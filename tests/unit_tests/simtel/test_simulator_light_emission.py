@@ -1167,8 +1167,9 @@ def test_make_sim_telarray_command_writes_config_with_nsb_settings(
 
     assert telescope_writer.nsb_settings == expected_settings
     assert telescope_writer.nsb_site_manual == pytest.approx(1.5)
+    # the rewritten configuration keeps the CTAO calibration metadata
     telescope_writer.write_sim_telarray_config_file.assert_called_once_with(
-        additional_models=simulator.site_model
+        additional_models=simulator.site_model, global_metadata=simulator.calibration_metadata
     )
 
 
