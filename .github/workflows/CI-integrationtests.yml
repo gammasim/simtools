@@ -52,10 +52,10 @@ on:
         type: string
         default: 'ghcr.io/gammasim/simtools-dev:latest'
       model_versions:
-        description: 'Model versions to test'
+        description: 'Model versions to test as JSON list (empty: prepare_test_resources default)'
         required: false
         type: string
-        default: '["8.0.0","7.0.0","6.0.2","6.0.2,6.1.1"]'
+        default: ''
       runner_labels:
         description: 'GitHub-hosted runner labels to test'
         required: false
@@ -420,12 +420,31 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       test_resources_version: ${{ steps.test_resources.outputs.resource_version }}
+      model_versions: ${{ steps.model_versions.outputs.model_versions }}
+      reference_model_version: ${{ steps.model_versions.outputs.reference_model_version }}
 
     defaults:
       run:
         shell: bash -leo pipefail {0}
 
     steps:
+      - name: Select model versions
+        id: model_versions
+        env:
+          MODEL_VERSIONS: ${{ inputs.model_versions }}
+          DEFAULT_MODEL_VERSIONS: '["8.0.0","7.0.0","6.0.2","6.0.2,6.1.1"]'
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import os
+
+          versions = json.loads(os.environ["MODEL_VERSIONS"] or os.environ["DEFAULT_MODEL_VERSIONS"])
+          if not versions or not all(isinstance(version, str) and version for version in versions):
+              raise SystemExit("model_versions must be a non-empty JSON list of strings.")
+          print(f"model_versions={json.dumps(versions, separators=(',', ':'))}")
+          print(f"reference_model_version={versions[0]}")
+          PY
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
       - name: Export dependency environment
@@ -478,12 +497,15 @@ jobs:
       IT_NAME: "corsika7-interaction-tables"
       SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH: ${{ github.workspace }}/corsika7-interaction-tables/interaction-tables
       SIMULATION_MODELS_GIT_PATH: ${{ github.workspace }}/simulation-models.git
+      MATRIX_MODEL_VERSION: ${{ matrix.model_version }}
+      # Model-version independent tests run only for the first matrix model version.
+      REFERENCE_MODEL_VERSION: ${{ needs.prepare_test_resources.outputs.reference_model_version }}
 
     strategy:
       fail-fast: false
       matrix:
         runner: ${{ fromJSON(inputs.runner_labels || '["ubuntu-26.04"]') }}
-        model_version: ${{ fromJSON(inputs.model_versions || '["8.0.0","7.0.0","6.0.2","6.0.2,6.1.1"]') }}
+        model_version: ${{ fromJSON(needs.prepare_test_resources.outputs.model_versions) }}
         model_source: [git]
 
     defaults:
@@ -594,8 +616,12 @@ jobs:
               --resource-benchmark-min-wall-time=${{ inputs.benchmark_min_wall_time }} \
               tests/integration_tests/
           else
+            SELECTION_ARGS=()
+            if [[ "$MATRIX_MODEL_VERSION" != "$REFERENCE_MODEL_VERSION" ]]; then
+              SELECTION_ARGS+=(--skip_model_version_independent)
+            fi
             pytest --model_version=${{ matrix.model_version }} --color=yes --durations=20 \
-              "${MODEL_SOURCE_ARGS[@]}" \
+              "${MODEL_SOURCE_ARGS[@]}" "${SELECTION_ARGS[@]}" \
               -n 4 --dist worksteal --retries 2 --retry-delay 5 --maxfail=1 --no-cov tests/integration_tests/
           fi
 
