@@ -45,6 +45,20 @@ segmentation; sim_telarray text is generated only by the simulator adapters.
    :members:
 ```
 
+## metadata_keys
+
+```{eval-rst}
+.. automodule:: data_model.metadata_keys
+   :members:
+```
+
+## product_checksum
+
+```{eval-rst}
+.. automodule:: data_model.product_checksum
+   :members:
+```
+
 (datamodelmodeldatawriter)=
 
 ## model_data_writer
