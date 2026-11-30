@@ -68,6 +68,10 @@ def test_serialize_job_grid_writes_empty_grid_header(tmp_test_directory):
     ]
     assert output_table.meta["job_grid_summary"]["simulation_rows"] == 0
     assert output_table.meta["job_grid_format_version"] == "0.4.0"
+    data = output_table.meta["ctao"]["product"]["data"]
+    assert data["division"] == "Service"
+    assert data["model"]["name"] == "production_generate_grid_density"
+    assert data["model"]["version"] == "0.4.0"
     assert "telescope" not in output_table.colnames
 
 

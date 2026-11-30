@@ -59,6 +59,7 @@ def _load_job_grid_schema():
         schema = schema[0]
     columns = next(item for item in schema["data"] if item["type"] == "data_table")["table_columns"]
     return SimpleNamespace(
+        name=schema["name"],
         version=schema["schema_version"],
         columns=tuple(column["name"] for column in columns),
         optional_columns=tuple(column["name"] for column in columns if not column.get("required")),
@@ -171,8 +172,15 @@ def serialize_job_grid(job_rows, output_file, metadata=None):
     }
     metadata = normalize_observatory_key(metadata)
     observatory_meta = metadata.setdefault(OBSERVATORY_KEY, {})
-    model_metadata = observatory_meta.setdefault("product", {}).setdefault("data", {})
-    model_metadata.setdefault("model", {})["url"] = SCHEMA_URL + "/" + _JOB_GRID_SCHEMA_FILE
+    product_data = observatory_meta.setdefault("product", {}).setdefault("data", {})
+    product_data["division"] = "Service"
+    product_data.setdefault("model", {}).update(
+        {
+            "name": JOB_GRID_SCHEMA.name,
+            "version": JOB_GRID_SCHEMA.version,
+            "url": f"{SCHEMA_URL}/{_JOB_GRID_SCHEMA_FILE}",
+        }
+    )
     observatory_meta["product"][product_checksum.SHA256_KEY] = product_checksum.CHECKSUM_PLACEHOLDER
     metadata["job_grid_format_version"] = JOB_GRID_SCHEMA.version
     metadata["job_grid_summary"] = build_job_grid_summary(

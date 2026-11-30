@@ -536,6 +536,8 @@ def test_fill_product_meta_without_data_model_has_no_placeholders():
     assert "filename" not in product
     assert product["format"] is None
     assert product["data"]["model"] == {"name": None, "version": None}
+    assert product["data"]["level"] is None
+    assert "type" not in product["data"]
     assert "undefined_model_name" not in str(collector.top_level_meta)
     collector = metadata_collector.MetadataCollector(
         args_dict={"label": "test", "output_file": "/abs/output/table.ecsv"}
@@ -550,6 +552,7 @@ def test_fill_product_meta_from_model_parameter_schema():
         model_parameter_name="altitude",
     )
     product = collector.get_top_level_metadata()["ctao"]["product"]
+    assert product["data"]["division"] == "Service"
     assert product["data"]["model"]["name"] == "altitude"
     assert product["data"]["model"]["version"] == "0.1.0"
     assert product["data"]["model"]["url"].startswith("https://")

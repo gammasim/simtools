@@ -102,6 +102,12 @@ class MetadataCollector:
         )
         self.input_metadata = self._read_input_metadata_from_file(metadata_file_name)
         self.collect_meta_data()
+        if schema_version in ("latest", "3.0.0"):
+            self._add_ctao_product_fields()
+        else:
+            self.top_level_meta[self.observatory]["product"]["data"].update(
+                {"level": "R1", "type": "Service"}
+            )
         if clean_meta:
             self.top_level_meta = self.clean_meta_data(self.top_level_meta)
             metadata_model.add_required_fields(
@@ -117,6 +123,24 @@ class MetadataCollector:
                 )
             except AttributeError:
                 self._logger.debug(f"Method _fill_{meta_type}_meta not implemented")
+
+    def _add_ctao_product_fields(self):
+        """Add explicit classification, curation and configuration provenance."""
+        block = self.top_level_meta[self.observatory]
+        data = block["product"]["data"]
+        if self.model_parameter_name:
+            data["division"] = "Service"
+        if classification := self.args_dict.get("product_classification"):
+            data.update(classification)
+        if curation := self.args_dict.get("product_curation"):
+            block["curation"] = deepcopy(curation)
+        else:
+            block.pop("curation", None)
+        if configuration_id := self.args_dict.get("configuration_id"):
+            block["activity"]["configuration_id"] = configuration_id
+        if model_version := self.args_dict.get("metadata_product_data_version"):
+            model = data["model"]
+            model["version"] = model["version"] or model_version
 
     def get_top_level_metadata(self):
         """
@@ -445,7 +469,7 @@ class MetadataCollector:
             "description"
         )
         product_dict["description"] = " ".join(description.split()) if description else None
-        product_dict["data"].update({"category": "SIM", "level": "R1", "type": "Service"})
+        product_dict["data"]["category"] = "SIM"
         try:
             product_dict["data"]["association"] = self.schema_dict["instrument"]["class"]
         except KeyError:

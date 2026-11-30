@@ -14,17 +14,19 @@ from simtools.constants import (
 )
 from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
+from simtools.data_model.metadata_model import CTAO_PRODUCT_MODEL_VERSION
 from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.runtime import dependencies
 from simtools.sim_events.simtel_io_metadata import normalize_sim_telarray_metadata
 from simtools.utils.primary_particle import PrimaryParticle
 
-PRODUCT_MODEL_VERSION = "2.2.0"
+PRODUCT_MODEL_VERSION = CTAO_PRODUCT_MODEL_VERSION
 _EMAIL_MAX_LENGTH = 254
 _EMAIL_LABEL_MAX_LENGTH = 63
 META_PARAMETER_SOURCE_TYPES = ("all", "generated", "model_parameter", "ctao_datamodel")
 # sources whose scope and values are fully described by the registry
 _REGISTRY_DEFINED_SOURCE_TYPES = {"generated", "ctao_datamodel"}
+_SOFTWARE_VERSION_KEYWORDS = {"SIMTELVER", "CORSIKAVER"}
 _REGISTRY_SAMPLE_ARGS = {
     "site": "North",
     "primary": "gamma",
@@ -82,7 +84,8 @@ def get_ctao_simtel_metadata(args, site_model=None, created=None, calibration=Fa
     production_id = args.get("production_id") or args.get("label") or "simulate_prod"
     if calibration:
         title, datatype = "Simulated CTAO calibration events", "CalibrationSim"
-        content = {"SIMNSB": _get_nsb_factor(args, site_model)}
+        # SIMNSB belongs to a CTAO simulation grid node, which requires shower angles.
+        content = {"CALNSB": _get_nsb_factor(args, site_model)}
     else:
         primary = PrimaryParticle(args.get("primary_id_type") or "common_name", args["primary"])
         title, datatype = "Simulated CTAO air-shower events", "AirShowerSim"
@@ -206,7 +209,9 @@ def get_ctao_metadata_registry():
             "name": keyword.lower(),
             "scope": "global",
             "mode": "set",
-            "source_type": "ctao_datamodel",
+            "source_type": (
+                "generated" if keyword in _SOFTWARE_VERSION_KEYWORDS else "ctao_datamodel"
+            ),
             "value_schema": {"kind": "scalar", "data_type": _get_value_type(value)},
         }
         for keyword, value in metadata.items()

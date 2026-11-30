@@ -8,12 +8,13 @@ from typing import get_args
 
 import astropy.units as u
 import pytest
+from astropy.io.fits import Header
 from astropy.time import Time
 
 pytest.importorskip("ctao_datamodel")
 
 # pylint: disable=wrong-import-position
-from ctao_datamodel import instance_to_fits_header
+from ctao_datamodel import fits_header_to_instance, instance_to_fits_header
 from ctao_datamodel.models.common import SiteID
 from ctao_datamodel.models.dataproducts import (
     Activity,
@@ -37,6 +38,8 @@ from ctao_datamodel.models.dataproducts import (
 from ctao_datamodel.models.dataproducts.reference import PRODUCT_MODEL_VERSION
 
 from simtools import version
+from simtools.data_model.metadata_model import build_ctao_product_metadata
+from simtools.sim_events.metadata import build_standard_metadata
 from simtools.simtel import sim_telarray_metadata
 from simtools.utils.primary_particle import PrimaryParticle
 
@@ -222,4 +225,58 @@ def test_registry_keywords_exist_in_data_model():
     """Every simtools keyword is declared by the data model."""
     discovered_keywords = _data_model_keywords(Product)
     registry = sim_telarray_metadata.get_ctao_metadata_registry()
-    assert set(registry) <= set(discovered_keywords)
+    standard_keywords = {
+        name for name, entry in registry.items() if entry["source_type"] == "ctao_datamodel"
+    }
+    assert standard_keywords <= set(discovered_keywords)
+    assert set(registry) - set(discovered_keywords) == {"simtelver", "corsikaver"}
+
+
+def test_reduced_event_metadata_validates_as_ctao_product():
+    metadata = build_standard_metadata(
+        {
+            **_BASE_ARGS,
+            "label": "simulate_prod",
+            "configuration_id": "https://example.org/configs/production-42",
+            "product_curation": {"license": "CC-BY-SA-4.0"},
+            "user_name": "Producer",
+            "user_email": "producer@example.org",
+            "_application_description": "Reduced CTAO air-shower simulation events.",
+        },
+        "reduced_event_data.hdf5",
+    )
+    product = Product.model_validate(build_ctao_product_metadata(metadata))
+
+    assert product.ctao_metadata_version == PRODUCT_MODEL_VERSION
+    assert product.data.type == DataType.AIRSHOWER_SIM
+    assert product.data.association == DataAssociation.ARRAY
+    assert product.instance.site_id == SiteID.CTAO_NORTH
+    assert product.activity.configuration_id == "https://example.org/configs/production-42"
+    assert product.model.name == "reduced_event_data"
+
+
+@pytest.mark.parametrize(
+    ("calibration", "expected_type", "expected_association"),
+    [
+        (False, DataType.AIRSHOWER_SIM, DataAssociation.ARRAY),
+        (True, DataType.CALIBRATION_SIM, DataAssociation.TELESCOPE),
+    ],
+)
+def test_simtel_header_validates_as_ctao_product(calibration, expected_type, expected_association):
+    metadata = sim_telarray_metadata.get_ctao_simtel_metadata(
+        {
+            **_BASE_ARGS,
+            "telescope": "LSTN-01",
+            "user_name": "Producer",
+            "user_organization": "CTAO",
+            "user_email": "producer@example.org",
+        },
+        created=_CREATED,
+        calibration=calibration,
+    )
+
+    product = fits_header_to_instance(Header(metadata), Product)
+
+    assert product.data.type == expected_type
+    assert product.data.association == expected_association
+    assert product.activity.configuration_id == _BASE_ARGS["production_id"]

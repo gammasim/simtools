@@ -9,8 +9,53 @@ Follows CTAO top-level data model definition.
 """
 
 import simtools.data_model.schema
-from simtools.data_model.metadata_keys import OBSERVATORY_KEY
+from simtools.data_model.metadata_keys import OBSERVATORY_KEY, get_observatory_metadata
 from simtools.utils import value_conversion
+
+CTAO_PRODUCT_MODEL_VERSION = "2.2.0"
+
+
+def build_ctao_product_metadata(metadata):
+    """
+    Project Simtools metadata onto the CTAO Product layout for validation.
+
+    Return a dictionary for CTAO Product validation. Unavailable required values
+    remain missing or null so the CTAO validator can report them.
+    """
+    block = get_observatory_metadata(metadata)
+    if not block:
+        raise ValueError("No CTAO metadata block found")
+    product = block.get("product") or {}
+    data = product.get("data") or {}
+    instance = {"id": product.get("id")}
+    site = (block.get("instrument") or {}).get("site")
+    if site in ("North", "South", "CTAO-North", "CTAO-South"):
+        instance["site_id"] = site if site.startswith("CTAO-") else f"CTAO-{site}"
+    if data.get("level") == "SIM":
+        instance["facility_name"] = "Simulated-CTAO"
+
+    document = {
+        "ctao_metadata_version": CTAO_PRODUCT_MODEL_VERSION,
+        "description": product.get("description"),
+        "creation_time": product.get("creation_time"),
+        "data": {key: data.get(key) for key in ("level", "division", "association", "type")},
+        "instance": instance,
+        "model": _known_fields(data.get("model"), ("name", "version", "url")),
+        "curation": block.get("curation"),
+        "contact": _known_fields(block.get("contact"), ("name", "organization", "email", "orcid")),
+    }
+    if activity := block.get("activity"):
+        document["activity"] = _known_fields(activity, ("name", "id", "start", "configuration_id"))
+        if software := _known_fields(activity.get("software"), ("name", "version", "url")):
+            document["activity"]["software"] = software
+        if process := (block.get("process") or {}).get("type"):
+            document["activity"]["process"] = process
+    return document
+
+
+def _known_fields(block, keys):
+    """Select fields with a value from an optional metadata block."""
+    return {key: value for key, value in (block or {}).items() if key in keys and value is not None}
 
 
 def get_default_metadata_dict(

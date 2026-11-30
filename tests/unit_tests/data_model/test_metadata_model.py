@@ -113,3 +113,75 @@ def test_get_default_metadata_dict_uses_ctao_block():
     assert metadata["ctao"]["contact"]["organization"] == "CTAO"
     # references to '#/definitions/ctao/...' are resolved
     assert "$ref" not in str(metadata)
+
+
+@pytest.mark.parametrize("observatory", ["ctao", "cta"])
+def test_build_ctao_product_metadata(observatory):
+    block = {
+        "product": {
+            "id": "0193e440-1250-7000-8000-123456789abc",
+            "description": "Simulated air-shower events",
+            "creation_time": "2026-01-02T03:04:05",
+            "data": {
+                "level": "SIM",
+                "division": "Event",
+                "association": "Array",
+                "type": "AirShowerSim",
+                "model": {"name": "ctao", "version": "2.2.0", "url": None},
+            },
+        },
+        "instrument": {"site": "North", "id": "LSTN-01"},
+        "curation": {"license": "CC-BY-SA-4.0"},
+        "contact": {"name": "Producer", "organization": "CTAO", "email": "producer@example.org"},
+        "process": {"type": "simulation"},
+        "activity": {
+            "id": "0193e440-1250-7000-8000-abcdef123456",
+            "name": "simulate_prod",
+            "start": "2026-01-02T03:04:05",
+            "configuration_id": "https://example.org/configs/production-42",
+        },
+    }
+
+    product = metadata_model.build_ctao_product_metadata({observatory: block})
+
+    assert product["data"] == {
+        "level": "SIM",
+        "division": "Event",
+        "association": "Array",
+        "type": "AirShowerSim",
+    }
+    assert product["instance"] == {
+        "id": block["product"]["id"],
+        "site_id": "CTAO-North",
+        "facility_name": "Simulated-CTAO",
+    }
+    assert product["model"] == {"name": "ctao", "version": "2.2.0"}
+    assert product["activity"]["configuration_id"] == block["activity"]["configuration_id"]
+    assert product["activity"]["process"] == "simulation"
+    assert product["curation"] == block["curation"]
+
+
+def test_build_ctao_product_metadata_leaves_unknown_classification_missing():
+    product = metadata_model.build_ctao_product_metadata(
+        {
+            "ctao": {
+                "product": {"data": {"division": "Service"}},
+                "instrument": {"site": ["North", "South"]},
+            }
+        }
+    )
+
+    assert product["data"] == {
+        "level": None,
+        "division": "Service",
+        "association": None,
+        "type": None,
+    }
+    assert "site_id" not in product["instance"]
+    assert "activity" not in product
+    assert product["curation"] is None
+
+
+def test_build_ctao_product_metadata_requires_observatory_block():
+    with pytest.raises(ValueError, match="No CTAO metadata block"):
+        metadata_model.build_ctao_product_metadata({})

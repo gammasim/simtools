@@ -45,6 +45,26 @@ definitions:
             default: 3.0.0
             pattern: "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
       ###############
+      curation:
+        description: License and publication information for this data product.
+        default: null
+        anyOf:
+          - type: "null"
+          - type: object
+            required:
+              - license
+            additionalProperties: false
+            properties:
+              license:
+                type: string
+              license_url:
+                type: string
+                format: uri
+              release:
+                type: string
+              reference:
+                type: string
+                format: uri
       contact:
         title: Contact
         description: |-
@@ -155,6 +175,8 @@ definitions:
                   Array element association.
                 enum:
                   - CTAO
+                  - Array
+                  - Region
                   - Site
                   - Subarray
                   - Telescope
@@ -168,6 +190,8 @@ definitions:
                 description: |-
                   CTAO data level
                 enum:
+                  - SIM
+                  - SciOps
                   - R0
                   - R1
                   - DL0
@@ -178,6 +202,15 @@ definitions:
                   - DL5
                   - DL6
                   - null
+              division:
+                description: Primary content of the data product.
+                enum:
+                  - Event
+                  - Monitoring
+                  - Service
+                  - Model
+                  - Binned
+                  - Catalog
               type:
                 anyOf:
                   - type: string
@@ -190,6 +223,8 @@ definitions:
                   - Monitoring
                   - Service
                   - DataCube
+                  - AirShowerSim
+                  - CalibrationSim
                   - Catalog
                   - null
               model:
@@ -418,6 +453,10 @@ definitions:
         type: object
         additionalProperties: false
         properties:
+          configuration_id:
+            type: string
+            minLength: 1
+            description: Identifier used to locate the software configuration.
           name:
             description: |-
               Name of activity that produced this data product,

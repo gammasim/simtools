@@ -39,6 +39,15 @@ def build_standard_metadata(
             "metadata_product_data_name": product_data_name,
         }
     )
+    if product_data_name == "reduced_event_data":
+        metadata_args["product_classification"] = {
+            "level": "SIM",
+            "division": "Event",
+            "association": "Array",
+            "type": "AirShowerSim",
+        }
+        # The compound HDF5 layout follows the Simtools writer release.
+        metadata_args["metadata_product_data_version"] = version.__version__
     metadata = MetadataCollector(
         args_dict=metadata_args, clean_meta=False, context=context
     ).get_top_level_metadata()

@@ -107,9 +107,9 @@ def test_get_ctao_simtel_metadata_calibration_run():
     assert metadata["ACTID"] == args["activity_id"]
     assert metadata["SIMTELVER"] == "2025.246.0"
     assert metadata["CORSIKAVER"] == "78010"
-    for air_shower_key in ("PDGID", "MSNGR", "SIMZEN", "SIMAZ", "SIMHA", "SIMDEC"):
+    for air_shower_key in ("PDGID", "MSNGR", "SIMZEN", "SIMAZ", "SIMHA", "SIMDEC", "SIMNSB"):
         assert air_shower_key not in metadata
-    assert math.isclose(metadata["SIMNSB"], 1.0)
+    assert math.isclose(metadata["CALNSB"], 1.0)
 
 
 def test_get_ctao_simtel_metadata_air_shower_activity_from_application():
@@ -229,6 +229,8 @@ def test_ctao_registry_uses_simtools_keywords():
     metadata = sim_telarray_metadata.get_ctao_simtel_metadata({**_BASE_ARGS, "ha": 1.0, "dec": 2.0})
 
     assert registry["dataid"]["source_type"] == "ctao_datamodel"
+    assert registry["simtelver"]["source_type"] == "generated"
+    assert registry["corsikaver"]["source_type"] == "generated"
     assert registry["simnsb"]["value_schema"]["data_type"] == "number"
     assert set(registry) >= {keyword.lower() for keyword in metadata}
     assert {"author", "origin", "email", "simtelver", "corsikaver"} <= set(registry)
