@@ -105,6 +105,17 @@ def test_add_required_fields():
     assert metadata["ctao"]["contact"] == {"name": None}
 
 
+def test_add_required_fields_in_associated_data():
+    metadata = {"ctao": {"context": {"associated_data": [{"data": {"category": "SIM"}}]}}}
+
+    metadata_model.add_required_fields(metadata)
+
+    data = metadata["ctao"]["context"]["associated_data"][0]["data"]
+    assert data["category"] == "SIM"
+    assert data["level"] is None
+    assert data["model"] == {"name": None, "version": None}
+
+
 def test_get_default_metadata_dict_uses_ctao_block():
     metadata = metadata_model.get_default_metadata_dict()
 

@@ -255,6 +255,69 @@ def test_read_input_metadata_from_legacy_cta_product(args_dict_site, tmp_test_di
     assert associated[0]["id"] == block["product"]["id"]
 
 
+_UPPERCASE_CTA_BLOCK = {
+    "ACTIVITY": {
+        "END": None,
+        "ID": None,
+        "NAME": "telescope_positions",
+        "START": None,
+        "TYPE": None,
+    },
+    "CONTACT": {
+        "EMAIL": "a@email.org",
+        "NAME": "CTAO Project Scientist",
+        "ORGANIZATION": "CTAO North",
+    },
+    "INSTRUMENT": {"CLASS": None, "ID": None, "SITE": "North", "TYPE": None},
+    "PROCESS": {"ID": None, "TYPE": None},
+    "PRODUCT": {
+        "CREATION_TIME": "2022-05-30T12:00:00+00:00",
+        "DATA": {
+            "ASSOCIATION": "Subarray",
+            "CATEGORY": "CAL",
+            "LEVEL": "R1",
+            "MODEL": {
+                "NAME": "array_coordinates_utm",
+                "URL": (
+                    "https://raw.githubusercontent.com/gammasim/simtools/main/"
+                    "src/simtools/schemas/model_parameters/array_coordinates_UTM.schema.yml"
+                ),
+                "VERSION": "0.1.0",
+            },
+            "TYPE": "Service",
+        },
+        "DESCRIPTION": "Telescope positions for the CTAO Northern site (UTM).",
+        "FILENAME": "telescope_positions-North-utm.ecsv",
+        "FORMAT": "ascii.ecsv",
+        "ID": None,
+        "VALID": {"START": "2022-05-30T12:00:00+00:00"},
+    },
+    "REFERENCE": {"VERSION": "1.0.0"},
+}
+
+
+@pytest.mark.parametrize("suffix", [".yml", ".ecsv"])
+def test_read_input_metadata_from_uppercase_cta_product(args_dict_site, tmp_test_directory, suffix):
+    """Products written with metaschema 1.0.0 use an uppercase CTA block and are read as ctao."""
+    input_file = Path(tmp_test_directory) / f"uppercase_input{suffix}"
+    metadata = {"CTA": copy.deepcopy(_UPPERCASE_CTA_BLOCK)}
+    if suffix == ".yml":
+        ascii_handler.write_data_to_file(metadata, input_file)
+    else:
+        Table({"value": [1]}, meta=metadata).write(input_file, format="ascii.ecsv")
+
+    collector = metadata_collector.MetadataCollector(
+        args_dict={**args_dict_site, "input_meta": input_file}
+    )
+
+    assert set(collector.input_metadata[0]) == {"ctao"}
+    assert collector.input_metadata[0]["ctao"]["reference"]["version"] == "1.0.0"
+    assert (
+        collector.get_data_model_schema_file_name()
+        == (collector.input_metadata[0]["ctao"]["product"]["data"]["model"]["url"])
+    )
+
+
 def test_merge_config_dicts(args_dict_site):
     d_low_priority = {
         "reference": {"version": "1.0.0"},
@@ -559,6 +622,25 @@ def test_fill_product_meta_from_model_parameter_schema():
     assert product["data"]["model"]["url"].endswith("/model_parameters/altitude.schema.yml")
     assert product["filename"] == "altitude-1.0.0.json"
     assert product["format"] == "json"
+
+
+@pytest.mark.parametrize(
+    ("parameter", "association"),
+    [
+        ("asum_threshold", "Telescope"),
+        ("primary_mirror_diameter", "Telescope"),
+        ("altitude", "Site"),
+        ("min_photons", None),
+        ("laser_photons", None),
+    ],
+)
+def test_model_parameter_product_association(parameter, association):
+    collector = metadata_collector.MetadataCollector(
+        args_dict={"label": "test"}, model_parameter_name=parameter, clean_meta=False
+    )
+    metadata = collector.get_top_level_metadata()
+    assert metadata["ctao"]["product"]["data"]["association"] == association
+    schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA, offline=True)
 
 
 def test_output_metadata_has_no_local_schema_path(tmp_test_directory):

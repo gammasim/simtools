@@ -99,7 +99,8 @@ def add_required_fields(metadata, observatory=OBSERVATORY_KEY, schema_version="l
     None (not applicable), so that cleaned metadata stays valid against the schema.
     """
     schema = simtools.data_model.schema.load_schema(schema_version=schema_version)
-    _add_required_fields(metadata[observatory], schema["definitions"][observatory.lower()])
+    resolved_schema = _resolve_references(schema["definitions"][observatory.lower()], observatory)
+    _add_required_fields(metadata[observatory], resolved_schema)
     return metadata
 
 
@@ -112,6 +113,15 @@ def _add_required_fields(metadata, schema_node):
     for key, sub_schema in properties.items():
         if isinstance(metadata.get(key), dict) and sub_schema.get("type") == "object":
             _add_required_fields(metadata[key], sub_schema)
+        elif isinstance(metadata.get(key), list) and sub_schema.get("type") == "array":
+            _add_required_fields_to_items(metadata[key], sub_schema.get("items", {}))
+
+
+def _add_required_fields_to_items(items, item_schema):
+    """Add required fields to object entries in a metadata array."""
+    for item in items:
+        if isinstance(item, dict):
+            _add_required_fields(item, item_schema)
 
 
 def _resolve_references(yaml_data, observatory=OBSERVATORY_KEY):

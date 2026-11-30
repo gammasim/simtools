@@ -55,6 +55,12 @@ _LOCAL_PATH_ARGUMENTS = frozenset(
 )
 # instrument classes of array element collections (see array_elements.yml)
 _INSTRUMENT_CLASSES = {"telescopes": "telescope", "calibration_devices": "calibration_device"}
+_PARAMETER_ASSOCIATIONS = {
+    "Camera": "Telescope",
+    "Structure": "Telescope",
+    "Telescope": "Telescope",
+    "Site": "Site",
+}
 
 
 class MetadataCollector:
@@ -470,10 +476,9 @@ class MetadataCollector:
         )
         product_dict["description"] = " ".join(description.split()) if description else None
         product_dict["data"]["category"] = "SIM"
-        try:
-            product_dict["data"]["association"] = self.schema_dict["instrument"]["class"]
-        except KeyError:
-            pass
+        instrument_class = self.schema_dict.get("instrument", {}).get("class")
+        if instrument_class in _PARAMETER_ASSOCIATIONS:
+            product_dict["data"]["association"] = _PARAMETER_ASSOCIATIONS[instrument_class]
         model["name"] = self.schema_dict.get("name") or self.args_dict.get(
             "metadata_product_data_name"
         )

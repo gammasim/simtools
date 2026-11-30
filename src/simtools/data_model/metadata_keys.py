@@ -15,10 +15,10 @@ def get_observatory_metadata(metadata):
 
 
 def normalize_observatory_key(metadata):
-    """Return metadata with the legacy ``cta`` block renamed to ``ctao``."""
-    if LEGACY_OBSERVATORY_KEY not in metadata or OBSERVATORY_KEY in metadata:
+    """Return metadata with the legacy ``cta`` block (any case) renamed to ``ctao``."""
+    if any(key.lower() == OBSERVATORY_KEY for key in metadata):
         return metadata
     return {
-        OBSERVATORY_KEY if key == LEGACY_OBSERVATORY_KEY else key: value
+        OBSERVATORY_KEY if key.lower() == LEGACY_OBSERVATORY_KEY else key: value
         for key, value in metadata.items()
     }

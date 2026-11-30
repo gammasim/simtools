@@ -26,6 +26,9 @@ def test_get_observatory_metadata(metadata, expected):
     [
         ({"cta": _BLOCK, "site": "North"}, {"ctao": _BLOCK, "site": "North"}),
         ({"ctao": _BLOCK, "cta": _OLD}, {"ctao": _BLOCK, "cta": _OLD}),
+        ({"CTA": _BLOCK}, {"ctao": _BLOCK}),
+        ({"CTAO": _BLOCK}, {"CTAO": _BLOCK}),
+        ({"CTA": _OLD, "ctao": _BLOCK}, {"CTA": _OLD, "ctao": _BLOCK}),
         ({"site": "North"}, {"site": "North"}),
     ],
 )
