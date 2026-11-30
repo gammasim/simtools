@@ -57,14 +57,14 @@ def write_embedded_sha256(file_name):
     The file must contain exactly one embedded checksum line. The digest replaces the
     placeholder in place, so the hashed content (without the line) is unchanged.
     """
-    file_name = Path(file_name)
-    data = file_name.read_bytes()
-    match = _checksum_match(data, file_name)
-    if match is None:
-        raise ValueError(f"Expected one embedded sha256 line in {file_name}, found 0.")
-    digest = _sha256_of_bytes(data, file_name)
-    start, end = match.span(1)
-    file_name.write_bytes(data[:start] + digest.encode("ascii") + data[end:])
+    with Path(file_name).open("r+b") as product:
+        data = product.read()
+        match = _checksum_match(data, file_name)
+        if match is None:
+            raise ValueError(f"Expected one embedded sha256 line in {file_name}, found 0.")
+        digest = _sha256_of_bytes(data, file_name)
+        product.seek(match.start(1))
+        product.write(digest.encode("ascii"))
     return digest
 
 

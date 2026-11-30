@@ -71,9 +71,7 @@ def get_ctao_simtel_metadata(args, site_model=None, created=None, calibration=Fa
     """
     if context is not None:
         args = {**args, **get_software_versions(context)}
-    site = args.get("site") or (site_model.site if calibration and site_model else None)
-    if site not in ("North", "South"):
-        raise ValueError(f"Unsupported CTAO site for sim_telarray metadata: {site!r}")
+    site = _get_site(args, site_model, calibration)
     if not calibration and not args.get("primary"):
         raise ValueError("A primary particle is required for CTAO sim_telarray metadata.")
 
@@ -87,17 +85,8 @@ def get_ctao_simtel_metadata(args, site_model=None, created=None, calibration=Fa
         # SIMNSB belongs to a CTAO simulation grid node, which requires shower angles.
         content = {"CALNSB": _get_nsb_factor(args, site_model)}
     else:
-        primary = PrimaryParticle(args.get("primary_id_type") or "common_name", args["primary"])
         title, datatype = "Simulated CTAO air-shower events", "AirShowerSim"
-        content = {
-            "PDGID": int(primary.pdg_id),
-            "MSNGR": _get_messenger(primary),
-            "SIMZEN": _get_angle_degrees(args, "zenith_angle", required=True),
-            "SIMAZ": _get_angle_degrees(args, "azimuth_angle", required=True),
-            "SIMHA": _get_angle_degrees(args, "ha"),
-            "SIMDEC": _get_angle_degrees(args, "dec"),
-            "SIMNSB": _get_nsb_factor(args, site_model),
-        }
+        content = _get_shower_metadata(args, site_model)
     metadata = {
         "CTAOMETA": PRODUCT_MODEL_VERSION,
         "TITLE": title,
@@ -131,6 +120,28 @@ def get_ctao_simtel_metadata(args, site_model=None, created=None, calibration=Fa
         **content,
     }
     return {key: value for key, value in metadata.items() if value is not None}
+
+
+def _get_site(args, site_model, calibration):
+    """Return the validated site for the simulation."""
+    site = args.get("site") or (site_model.site if calibration and site_model else None)
+    if site not in ("North", "South"):
+        raise ValueError(f"Unsupported CTAO site for sim_telarray metadata: {site!r}")
+    return site
+
+
+def _get_shower_metadata(args, site_model):
+    """Build the air-shower-specific metadata fields."""
+    primary = PrimaryParticle(args.get("primary_id_type") or "common_name", args["primary"])
+    return {
+        "PDGID": int(primary.pdg_id),
+        "MSNGR": _get_messenger(primary),
+        "SIMZEN": _get_angle_degrees(args, "zenith_angle", required=True),
+        "SIMAZ": _get_angle_degrees(args, "azimuth_angle", required=True),
+        "SIMHA": _get_angle_degrees(args, "ha"),
+        "SIMDEC": _get_angle_degrees(args, "dec"),
+        "SIMNSB": _get_nsb_factor(args, site_model),
+    }
 
 
 def get_software_versions(context=None):
