@@ -685,6 +685,7 @@ def test_get_data_model_schema_file_name_unknown_model_parameter():
 
 
 def test_data_model_url_for_remote_and_packaged_schema():
+    assert metadata_collector._data_model_url("http://example.org/a.schema.yml") is None
     assert metadata_collector._data_model_url("https://example.org/a.schema.yml") == (
         "https://example.org/a.schema.yml"
     )

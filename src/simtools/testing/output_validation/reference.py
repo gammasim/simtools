@@ -2,6 +2,7 @@
 
 import difflib
 import logging
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +82,14 @@ def compare_json_or_yaml_files(first_file, second_file, tolerance=1.0e-2):
         first.pop("schema_version", None)
     if isinstance(second, dict):
         second.pop("schema_version", None)
+    if isinstance(first, dict) and isinstance(second, dict):
+        if "unique_id" in first and first["unique_id"] is None:
+            try:
+                uuid.UUID(second.get("unique_id"))
+            except AttributeError, TypeError, ValueError:
+                pass
+            else:
+                second["unique_id"] = None
     return compare_values(first, second, tolerance)
 
 

@@ -639,13 +639,13 @@ def _data_model_url(schema_file):
     """
     Return the URL of a data model schema for the metadata (None for local files).
 
-    Packaged schema files map to their URL in the simtools schema repository; remote
-    URLs are returned unchanged. Other local paths are not written to the metadata.
+    Packaged schema files map to their URL in the simtools schema repository; HTTPS
+    URLs are returned unchanged. Other paths are not written to the metadata.
     """
     if schema_file is None:
         return None
     text = str(schema_file)
-    if text.startswith(("http://", "https://")):
+    if text.startswith("https://"):
         return text
     try:
         relative = Path(text).resolve().relative_to(Path(str(SCHEMA_PATH)).resolve())
