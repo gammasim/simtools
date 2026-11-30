@@ -32,6 +32,13 @@ def build_standard_metadata(
         Standard top-level metadata.
     """
     metadata_args = dict(args_dict or {})
+    metadata_args.setdefault(
+        "product_curation",
+        {
+            "license": "CC-BY-SA-4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        },
+    )
     metadata_args.update(
         {
             "output_file": str(output_file),

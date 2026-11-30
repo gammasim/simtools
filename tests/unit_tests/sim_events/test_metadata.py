@@ -19,6 +19,8 @@ def test_build_standard_metadata_keeps_required_metadata_fields():
 
     schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA)
     assert "instrument" in metadata["ctao"]
+    assert metadata["ctao"]["curation"]["license"] == "CC-BY-SA-4.0"
+    assert "configuration_id" not in metadata["ctao"]["activity"]
 
 
 def test_build_standard_metadata_uses_requested_product_data_name():
