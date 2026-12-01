@@ -97,15 +97,15 @@ class MetadataCollector:
     ):
         """Initialize metadata collector."""
         self._logger = logging.getLogger(__name__)
-        self.observatory = observatory
         self.context = context or RunContext.from_environment()
         self.args_dict = args_dict or {}
         self.model_parameter_name = model_parameter_name
         self.schema_file = None
         self.schema_dict = None
         self.top_level_meta = metadata_model.get_default_metadata_dict(
-            schema_version=schema_version
+            observatory=observatory, schema_version=schema_version
         )
+        self.observatory = next(iter(self.top_level_meta))
         self.input_metadata = self._read_input_metadata_from_file(metadata_file_name)
         self.collect_meta_data()
         if schema_version in ("latest", "3.0.0"):

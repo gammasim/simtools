@@ -22,6 +22,13 @@ from simtools.simtel import metadata_reader as simtel_metadata_reader
 logger = logging.getLogger()
 
 
+@pytest.mark.parametrize("version", ["2.0.0", "2.1.0"])
+def test_collector_uses_legacy_schema_key(version):
+    collector = metadata_collector.MetadataCollector(schema_version=version)
+    assert collector.observatory == "cta"
+    assert "product" in collector.top_level_meta["cta"]
+
+
 def test_associated_data_keeps_required_data_description(mocker):
     collector = metadata_collector.MetadataCollector.__new__(metadata_collector.MetadataCollector)
     collector.observatory = "ctao"

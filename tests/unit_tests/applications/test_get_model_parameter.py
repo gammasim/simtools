@@ -1,9 +1,11 @@
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import yaml
+from astropy.table import Table
 
 import simtools.applications.get_model_parameter as application
 from simtools.data_model import product_checksum
@@ -181,3 +183,47 @@ def test_run_writes_parameter_file_with_sidecar_metadata(tmp_test_directory):
     assert product_checksum.verify_sha256(
         parameter_file, expected=sidecar["ctao"]["product"]["sha256"]
     )
+
+
+@pytest.mark.parametrize(
+    ("export_file", "export_table"), [(True, False), (False, True), (True, True)]
+)
+def test_run_writes_sidecars_for_exports(tmp_test_directory, export_file, export_table):
+    output_path = Path(tmp_test_directory)
+    args = {
+        "parameter": "num_gains",
+        "site": "North",
+        "telescope": "LSTN-01",
+        "model_version": "6.0.2",
+        "parameter_version": None,
+        "output_file": "export.dat",
+        "export_model_file": export_file,
+        "export_model_file_as_table": export_table,
+    }
+
+    def export_model_file(**kwargs):
+        (output_path / "source.dat").write_text("data", encoding="utf-8")
+        return Table({"value": [1]})
+
+    context = RunContext.from_arguments(
+        args,
+        model_reader=SimpleNamespace(
+            get_model_parameter=lambda **kwargs: {
+                "num_gains": {"file": True, "value": "source.dat"}
+            },
+            export_model_file=export_model_file,
+        ),
+        paths=OutputPaths(output_path=output_path),
+    )
+    context = context.replace(logger=logging.getLogger(__name__))
+    application.run(context)
+    for filename in (["export.dat"] if export_file else []) + (
+        ["export.ecsv"] if export_table else []
+    ):
+        output = output_path / filename
+        metadata = yaml.safe_load(
+            output.with_name(f"{output.name}.meta.yml").read_text(encoding="utf-8")
+        )["ctao"]
+        assert product_checksum.verify_sha256(output, expected=metadata["product"]["sha256"])
+        assert metadata["product"]["data"]["model"]["name"] == "num_gains"
+        assert metadata["product"]["data"]["model"]["version"]

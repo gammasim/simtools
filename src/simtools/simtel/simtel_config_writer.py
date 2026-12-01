@@ -201,11 +201,12 @@ class SimtelConfigWriter:
                     if parameter in simtel_par
                 ],
             )
-            global_lines = [
-                f"metaparam global set {key}={value}"
-                for key, value in (global_metadata or {}).items()
-                if value is not None
-            ]
+            global_lines = []
+            for key, value in (global_metadata or {}).items():
+                if value is not None:
+                    self._validate_config_text(key)
+                    self._validate_config_text(value)
+                    global_lines.append(f"metaparam global set {key}={value}")
             sim_telarray_metadata.validate_metadata(global_lines)
             file.write("".join(f"{meta}\n" for meta in [*metadata, *global_lines]))
 

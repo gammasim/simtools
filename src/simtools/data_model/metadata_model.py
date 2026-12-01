@@ -9,7 +9,11 @@ Follows CTAO top-level data model definition.
 """
 
 import simtools.data_model.schema
-from simtools.data_model.metadata_keys import OBSERVATORY_KEY, get_observatory_metadata
+from simtools.data_model.metadata_keys import (
+    LEGACY_OBSERVATORY_KEY,
+    OBSERVATORY_KEY,
+    get_observatory_metadata,
+)
 from simtools.utils import value_conversion
 
 CTAO_PRODUCT_MODEL_VERSION = "2.2.0"
@@ -85,6 +89,8 @@ def get_default_metadata_dict(
 
     """
     schema = simtools.data_model.schema.load_schema(schema_file, schema_version=schema_version)
+    if observatory.lower() == OBSERVATORY_KEY and OBSERVATORY_KEY not in schema["definitions"]:
+        observatory = LEGACY_OBSERVATORY_KEY
     return value_conversion.change_dict_keys_case(
         data_dict=_fill_defaults(schema["definitions"], observatory.lower()),
         lower_case=lower_case,
