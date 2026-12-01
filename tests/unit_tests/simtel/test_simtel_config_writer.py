@@ -508,6 +508,16 @@ def test_write_array_config_file_rejects_invalid_include_filename(
         )
 
 
+@pytest.mark.parametrize("metadata", [{"AUTHOR": "bad\nline"}, {"bad\nkey": "value"}])
+def test_global_metadata_rejects_control_characters(
+    simtel_config_writer, tmp_test_directory, metadata
+):
+    with pytest.raises(ValueError, match="cannot contain control characters"):
+        simtel_config_writer.write_telescope_config_file(
+            tmp_test_directory / "config.txt", {}, global_metadata=metadata
+        )
+
+
 def test_write_tel_config_file(simtel_config_writer, io_handler, file_has_text):
     _file = io_handler.get_output_file(file_name="simtel-config-writer_telescope.txt")
     simtel_config_writer.write_telescope_config_file(

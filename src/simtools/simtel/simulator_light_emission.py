@@ -21,6 +21,7 @@ from simtools.model_repository.reader import resolve_model_reader
 from simtools.runtime.context import RunContext
 from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simtel.photon_bunch_file import bypass_optics_level
+from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simtel.simtel_runner import SimtelRunner, sim_telarray_env_as_string
 from simtools.simtel.simtel_seeds import instance_seed_pairs
@@ -60,6 +61,9 @@ class SimulatorLightEmission(SimtelRunner):
     label : str, optional
         Label for the simulation
     """
+
+    # CTAO metadata of the run, written into every telescope configuration (set on init)
+    calibration_metadata = None
 
     @staticmethod
     def get_available_wavelengths_from_config(config, model_reader=None, context=None):
@@ -148,8 +152,14 @@ class SimulatorLightEmission(SimtelRunner):
         )
         export_model_files(self.telescope_model)
         export_model_files(self.site_model)
+        self.calibration_metadata = get_ctao_simtel_metadata(
+            {**self.context.args, **light_emission_config, "telescope": self.telescope_model.name},
+            self.site_model,
+            calibration=True,
+            context=self.context,
+        )
         get_model_writer(self.telescope_model).write_sim_telarray_config_file(
-            additional_models=self.site_model
+            additional_models=self.site_model, global_metadata=self.calibration_metadata
         )
 
         self.light_emission_config = self._initialize_light_emission_configuration(
@@ -626,7 +636,9 @@ class SimulatorLightEmission(SimtelRunner):
             autoscale=not self.light_emission_config.get("disable_nsb_autoscaling", False),
         )
         writer.nsb_site_manual = site_nsb_factor(get_simtel_site_parameters(self.site_model))
-        writer.write_sim_telarray_config_file(additional_models=self.site_model)
+        writer.write_sim_telarray_config_file(
+            additional_models=self.site_model, global_metadata=self.calibration_metadata
+        )
 
     def calculate_distance_focal_plane_calibration_device(self):
         """

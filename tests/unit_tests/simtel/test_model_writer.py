@@ -218,6 +218,42 @@ def test_get_additional_simtel_metadata(array_model_north, mocker, run_context):
     assert metadata[_PDGID] == 22
 
 
+@pytest.mark.parametrize(
+    ("run_args", "expected"),
+    [
+        (
+            {_PRIMARY: "gamma", _ZENITH_ANGLE: 20.0 * u.deg, _AZIMUTH_ANGLE: 0.0 * u.deg},
+            {"DATATYPE": "AirShowerSim", "CORSIKAVER": "78010"},
+        ),
+        (
+            {"run_mode": "direct_injection", "application_label": "simulate_flasher"},
+            {
+                "DATATYPE": "CalibrationSim",
+                "ACTIVITY": "simulate_flasher",
+                "INSTRUME": "CTAO-North",
+            },
+        ),
+    ],
+)
+def test_get_additional_simtel_metadata_ctao_block(
+    array_model_north, mocker, run_context, run_args, expected
+):
+    """Air-shower and calibration runs carry CTAO metadata with the software versions."""
+    model = copy.deepcopy(array_model_north)
+    mocker.patch.object(model.site_model, _NSB_FLUX, return_value=42.0)
+    model.context = run_context.replace(args={"site": _NORTH, **run_args})
+    mocker.patch(
+        "simtools.simtel.sim_telarray_metadata.get_software_versions",
+        return_value={"simtel_version": "v2025-11-30-rc", "corsika_version": "78010"},
+    )
+
+    metadata = get_model_writer(model)._get_additional_simtel_metadata()
+
+    assert {key: metadata[key] for key in expected} == expected
+    assert metadata["SIMTELVER"] == "v2025-11-30-rc"
+    assert (_PDGID in metadata) == (_PRIMARY in run_args)
+
+
 def test_get_additional_simtel_metadata_records_nsb_autoscaling(array_model_north, mocker):
     array_model = copy.deepcopy(array_model_north)
     mocker.patch.object(array_model.site_model, _NSB_FLUX, return_value=42.0)

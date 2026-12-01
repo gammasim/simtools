@@ -14,16 +14,19 @@ from simtools.constants import (
 )
 from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
+from simtools.data_model.metadata_model import CTAO_PRODUCT_MODEL_VERSION
 from simtools.model.model_parameter import InvalidModelParameterError
+from simtools.runtime import dependencies
 from simtools.sim_events.simtel_io_metadata import normalize_sim_telarray_metadata
 from simtools.utils.primary_particle import PrimaryParticle
 
-PRODUCT_MODEL_VERSION = "2.2.0"
+PRODUCT_MODEL_VERSION = CTAO_PRODUCT_MODEL_VERSION
 _EMAIL_MAX_LENGTH = 254
 _EMAIL_LABEL_MAX_LENGTH = 63
 META_PARAMETER_SOURCE_TYPES = ("all", "generated", "model_parameter", "ctao_datamodel")
 # sources whose scope and values are fully described by the registry
 _REGISTRY_DEFINED_SOURCE_TYPES = {"generated", "ctao_datamodel"}
+_SOFTWARE_VERSION_KEYWORDS = {"SIMTELVER", "CORSIKAVER"}
 _REGISTRY_SAMPLE_ARGS = {
     "site": "North",
     "primary": "gamma",
@@ -33,10 +36,16 @@ _REGISTRY_SAMPLE_ARGS = {
     "dec": 0.0,
     "label": "simtools-registry",
     "activity_id": "12345678-1234-5678-1234-567812345678",
+    "application_label": "simulate_prod",
+    "user_name": "registry",
+    "user_organization": "registry",
+    "user_email": "registry@example.org",
+    "simtel_version": "0.0.0",
+    "corsika_version": "0.0.0",
 }
 
 
-def get_ctao_simtel_metadata(args, site_model=None, created=None):
+def get_ctao_simtel_metadata(args, site_model=None, created=None, calibration=False, context=None):
     """
     Build CTAO metadata for a sim_telarray configuration.
 
@@ -48,66 +57,111 @@ def get_ctao_simtel_metadata(args, site_model=None, created=None):
         Site model providing the NSB scaling factor when ``args`` does not override it.
     created : astropy.time.Time, optional
         Timestamp used for the product creation and activity start fields.
+    calibration : bool, optional
+        Build metadata for calibration (light source) runs without a primary particle.
+        Air-shower specific keywords are then omitted and the site defaults to the site model.
+    context : RunContext, optional
+        Run context; if given, its sim_telarray and CORSIKA versions are added.
 
     Returns
     -------
     dict
         FITS keywords and serialized values ready for sim_telarray ``metaparam`` lines.
+        Keywords without a known value (e.g. contact information not provided) are omitted.
     """
-    site = args.get("site")
-    if site not in ("North", "South"):
-        raise ValueError(f"Unsupported CTAO site for sim_telarray metadata: {site!r}")
-    if not args.get("primary"):
+    if context is not None:
+        args = {**args, **get_software_versions(context)}
+    site = _get_site(args, site_model, calibration)
+    if not calibration and not args.get("primary"):
         raise ValueError("A primary particle is required for CTAO sim_telarray metadata.")
 
     created = Time.now() if created is None else created
-    primary = PrimaryParticle(args.get("primary_id_type") or "common_name", args["primary"])
     activity_id = str(
         uuid.UUID(str(args["activity_id"])) if args.get("activity_id") else uuid.uuid4()
     )
     production_id = args.get("production_id") or args.get("label") or "simulate_prod"
+    if calibration:
+        title, datatype = "Simulated CTAO calibration events", "CalibrationSim"
+        # SIMNSB belongs to a CTAO simulation grid node, which requires shower angles.
+        content = {"CALNSB": _get_nsb_factor(args, site_model)}
+    else:
+        title, datatype = "Simulated CTAO air-shower events", "AirShowerSim"
+        content = _get_shower_metadata(args, site_model)
     metadata = {
         "CTAOMETA": PRODUCT_MODEL_VERSION,
-        "TITLE": "Simulated CTAO air-shower events",
+        "TITLE": title,
         "DATALEVL": "SIM",
         "DATADIV": "Event",
-        "DATAASSO": "Array",
-        "DATATYPE": "AirShowerSim",
+        "DATAASSO": "Telescope" if calibration and args.get("telescope") else "Array",
+        "DATATYPE": datatype,
         "DATAID": str(uuid.uuid4()),
         "TELESCOP": "Simulated-CTAO",
         "INSTRUME": f"CTAO-{site}",
-        "PDGID": int(primary.pdg_id),
-        "MSNGR": _get_messenger(primary),
         "LICENSE": "CC-BY-SA-4.0",
         "LICENURL": "https://creativecommons.org/licenses/by-sa/4.0/",
         "MODEL": "ctao",
         "MODELVER": PRODUCT_MODEL_VERSION,
         "MODELURL": "https://www.ctao.org/",
         "CREATED": _format_time(created),
-        "AUTHOR": args.get("user_name") or "not set",
-        "ORIGIN": args.get("user_organization") or "not set",
+        "AUTHOR": args.get("user_name"),
+        "ORIGIN": args.get("user_organization"),
         "EMAIL": _get_email(args),
         "ACTPROC": "simulation",
-        "ACTIVITY": "simulate_prod",
+        "ACTIVITY": args.get("application_label") or "simulate_prod",
         "ACTID": activity_id,
         "ACTSTART": _format_time(created),
         "SOFTWARE": "simtools",
         "SOFTVER": version.__version__,
         "SOFTURL": "https://github.com/gammasim/simtools",
+        "SIMTELVER": args.get("simtel_version"),
+        "CORSIKAVER": args.get("corsika_version"),
         "ACTCONF": production_id,
         "SIMPROD": production_id,
+        **content,
+    }
+    return {key: value for key, value in metadata.items() if value is not None}
+
+
+def _get_site(args, site_model, calibration):
+    """Return the validated site for the simulation."""
+    site = args.get("site") or (site_model.site if calibration and site_model else None)
+    if site not in ("North", "South"):
+        raise ValueError(f"Unsupported CTAO site for sim_telarray metadata: {site!r}")
+    return site
+
+
+def _get_shower_metadata(args, site_model):
+    """Build the air-shower-specific metadata fields."""
+    primary = PrimaryParticle(args.get("primary_id_type") or "common_name", args["primary"])
+    return {
+        "PDGID": int(primary.pdg_id),
+        "MSNGR": _get_messenger(primary),
         "SIMZEN": _get_angle_degrees(args, "zenith_angle", required=True),
         "SIMAZ": _get_angle_degrees(args, "azimuth_angle", required=True),
         "SIMHA": _get_angle_degrees(args, "ha"),
         "SIMDEC": _get_angle_degrees(args, "dec"),
         "SIMNSB": _get_nsb_factor(args, site_model),
     }
-    return {key: value for key, value in metadata.items() if value is not None}
+
+
+def get_software_versions(context=None):
+    """Return the known sim_telarray and CORSIKA versions (``simtel_version``, ...)."""
+    try:
+        build_options = dependencies.get_build_options(context=context)
+    except FileNotFoundError, TypeError:
+        return {}
+    versions = {
+        "simtel_version": build_options.get("simtel_tag"),
+        "corsika_version": build_options.get("corsika_build_id"),
+    }
+    return {key: str(value) for key, value in versions.items() if value is not None}
 
 
 def _get_email(args):
-    """Return the contact email (placeholder if unset); raise for a malformed address."""
-    email = args.get("user_email") or "not-set@example.org"
+    """Return the contact email (None if unset); raise for a malformed address."""
+    email = args.get("user_email")
+    if email is None:
+        return None
     if not _is_valid_email(email):
         raise ValueError(f"Invalid contact email for CTAO sim_telarray metadata: {email!r}")
     return email
@@ -166,7 +220,9 @@ def get_ctao_metadata_registry():
             "name": keyword.lower(),
             "scope": "global",
             "mode": "set",
-            "source_type": "ctao_datamodel",
+            "source_type": (
+                "generated" if keyword in _SOFTWARE_VERSION_KEYWORDS else "ctao_datamodel"
+            ),
             "value_schema": {"kind": "scalar", "data_type": _get_value_type(value)},
         }
         for keyword, value in metadata.items()
@@ -381,7 +437,7 @@ def _build_model_parameter_definition(source_name):
     model_schema = schema.get_model_parameter_schema(source_name)
     emitted_name, mode = _get_emitted_name_and_mode(model_schema)
     scope = "global" if model_schema.get("instrument", {}).get("class") == "Site" else "telescope"
-    return {
+    definition = {
         "name": emitted_name,
         "scope": scope,
         "mode": mode,
@@ -391,6 +447,9 @@ def _build_model_parameter_definition(source_name):
             or _derive_value_schema(model_schema)
         ),
     }
+    if model_schema.get("description"):
+        definition["description"] = " ".join(model_schema["description"].split())
+    return definition
 
 
 def _get_software_definition(model_schema):

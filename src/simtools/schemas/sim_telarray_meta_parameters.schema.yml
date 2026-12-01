@@ -12,6 +12,13 @@ description: |-
   Model-parameter-derived metadata are resolved automatically from the
   sim_telarray mapping declared in the model-parameter schemas.
 generated_meta_parameters:
+  # Night-sky background scaling factor for a calibration simulation.
+  calnsb:
+    scope: global
+    mode: set
+    value_schema:
+      kind: scalar
+      data_type: number
   array_config_name:
     scope: global
     mode: assign

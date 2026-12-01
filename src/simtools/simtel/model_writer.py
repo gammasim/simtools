@@ -13,6 +13,7 @@ from simtools.model.model_utils import export_model_files
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runtime.context import RunContext
 from simtools.sim_events.formats.readers import get_reader
+from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES
 from simtools.simtel import simtel_seeds, table_serializers
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import SimtelConfigWriter, get_simtel_site_parameters
@@ -85,7 +86,9 @@ class SimtelModelWriter:
         # NSB parameters as written by write_sim_telarray_config_file; None if not scaled
         self.written_nsb_parameters = None
 
-    def write_sim_telarray_config_file(self, additional_models=None, label=None):
+    def write_sim_telarray_config_file(
+        self, additional_models=None, label=None, global_metadata=None
+    ):
         """
         Write the sim_telarray configuration file.
 
@@ -95,6 +98,8 @@ class SimtelModelWriter:
             Model object for additional parameter to be written to the config file.
         label: str or None
             Optional label override used for output file naming.
+        global_metadata: dict or None
+            Global sim_telarray metadata (``metaparam global set``) written to the file.
         """
         parameters = self.model.parameters.copy()
         software_parameters = self.model.get_simulation_software_parameters(SIMTEL_SOFTWARE) or {}
@@ -129,6 +134,7 @@ class SimtelModelWriter:
             config_file_path=self.model.config_file_path,
             parameters=parameters,
             additional_metadata=metadata,
+            global_metadata=global_metadata,
         )
         return self.model.config_file_path
 
@@ -350,8 +356,13 @@ class SimtelModelWriter:
                 metadata[metadata_key] = (
                     value.to_value(u.deg) if hasattr(value, "to_value") else value
                 )
-        if args.get(_PRIMARY) is not None:
-            metadata.update(get_ctao_simtel_metadata(args, site_model=self.model.site_model))
+        calibration = args.get(_PRIMARY) is None
+        if not calibration or args.get("run_mode") in CALIBRATION_RUN_MODES:
+            metadata.update(
+                get_ctao_simtel_metadata(
+                    args, self.model.site_model, calibration=calibration, context=self.context
+                )
+            )
         return metadata
 
     def write_config_file(self, additional_models=None, label=None):
