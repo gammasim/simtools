@@ -19,8 +19,14 @@ from astropy.table import Table
 
 import simtools.utils.general as gen
 import simtools.version
-from simtools.constants import METADATA_JSON_SCHEMA
-from simtools.data_model import metadata_model, schema, schema_loader
+from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH, SCHEMA_URL
+from simtools.data_model import metadata_model, product_checksum, schema, schema_loader
+from simtools.data_model.metadata_keys import (
+    LEGACY_OBSERVATORY_KEY,
+    OBSERVATORY_KEY,
+    normalize_observatory_key,
+)
+from simtools.data_model.product_checksum import SHA256_KEY
 from simtools.io import ascii_handler
 from simtools.io.file_type import product_suffixes
 from simtools.runtime.context import RunContext
@@ -41,6 +47,20 @@ _FORMAT_READERS = {
     "sim_telarray_output": "simtools.simtel.metadata_reader",
     "corsika_output": "simtools.sim_events.metadata_reader",
 }
+# application arguments that point to the local file system (never written to metadata)
+_LOCAL_PATH_ARGUMENTS = frozenset(
+    """data_path data_search_path env_file grid_output_path log_file log_file_path output_path
+    runtime_environment_file simulation_models_git_path simulation_models_path value_data_path
+    """.split()
+)
+# instrument classes of array element collections (see array_elements.yml)
+_INSTRUMENT_CLASSES = {"telescopes": "telescope", "calibration_devices": "calibration_device"}
+_PARAMETER_ASSOCIATIONS = {
+    "Camera": "Telescope",
+    "Structure": "Telescope",
+    "Telescope": "Telescope",
+    "Site": "Site",
+}
 
 
 class MetadataCollector:
@@ -56,7 +76,7 @@ class MetadataCollector:
     model_parameter_name: str
         Name of model parameter.
     observatory: str
-        Name of observatory (default: "cta").
+        Top-level key of the observatory metadata block (default: "ctao").
     clean_meta: bool
         Clean metadata from None values and empty lists (default: True).
     schema_version: str
@@ -70,26 +90,35 @@ class MetadataCollector:
         args_dict=None,
         metadata_file_name=None,
         model_parameter_name=None,
-        observatory="cta",
+        observatory=OBSERVATORY_KEY,
         clean_meta=True,
         schema_version="latest",
         context=None,
     ):
         """Initialize metadata collector."""
         self._logger = logging.getLogger(__name__)
-        self.observatory = observatory
         self.context = context or RunContext.from_environment()
         self.args_dict = args_dict or {}
         self.model_parameter_name = model_parameter_name
         self.schema_file = None
         self.schema_dict = None
         self.top_level_meta = metadata_model.get_default_metadata_dict(
-            schema_version=schema_version
+            observatory=observatory, schema_version=schema_version
         )
+        self.observatory = next(iter(self.top_level_meta))
         self.input_metadata = self._read_input_metadata_from_file(metadata_file_name)
         self.collect_meta_data()
+        if schema_version in ("latest", "3.0.0"):
+            self._add_ctao_product_fields()
+        else:
+            self.top_level_meta[self.observatory]["product"]["data"].update(
+                {"level": "R1", "type": "Service"}
+            )
         if clean_meta:
             self.top_level_meta = self.clean_meta_data(self.top_level_meta)
+            metadata_model.add_required_fields(
+                self.top_level_meta, observatory=self.observatory, schema_version=schema_version
+            )
 
     def collect_meta_data(self):
         """Collect and verify product metadata for each main-level metadata type."""
@@ -101,15 +130,44 @@ class MetadataCollector:
             except AttributeError:
                 self._logger.debug(f"Method _fill_{meta_type}_meta not implemented")
 
+    def _add_ctao_product_fields(self):
+        """Add explicit classification, curation and configuration provenance."""
+        block = self.top_level_meta[self.observatory]
+        data = block["product"]["data"]
+        if self.model_parameter_name:
+            data["division"] = "Service"
+        if classification := self.args_dict.get("product_classification"):
+            data.update(classification)
+        if curation := self.args_dict.get("product_curation"):
+            block["curation"] = deepcopy(curation)
+        else:
+            block.pop("curation", None)
+        if configuration_id := self.args_dict.get("configuration_id"):
+            block["activity"]["configuration_id"] = configuration_id
+        if model_version := self.args_dict.get("metadata_product_data_version"):
+            model = data["model"]
+            model["version"] = model["version"] or model_version
+
     def get_top_level_metadata(self):
-        """Return top level metadata dictionary (with updated activity end time)."""
+        """
+        Return top level metadata dictionary for output.
+
+        The activity end time is updated. Local schema file paths are replaced by the URL
+        of the schema (or removed if the schema is not available from a URL).
+        """
         try:
             self.top_level_meta[self.observatory]["activity"]["end"] = self.args_dict.get(
                 "activity_end", gen.now_date_time_in_isoformat()
             )
         except KeyError:
             pass
-        return self.top_level_meta
+        metadata = deepcopy(self.top_level_meta)
+        model = metadata.get(self.observatory, {}).get("product", {}).get("data", {}).get("model")
+        if model is not None and "url" in model:
+            model["url"] = _data_model_url(model["url"])
+            if model["url"] is None:
+                model.pop("url")
+        return metadata
 
     @staticmethod
     def dump(args_dict, output_file, add_activity_name=False, context=None):
@@ -121,7 +179,9 @@ class MetadataCollector:
     def write(self, yml_file=None, keys_lower_case=True, add_activity_name=False):
         """Write top level metadata to a yaml file and return its name."""
         metadata = self.get_top_level_metadata()
-        activity_name = metadata.get("cta", {}).get("activity", {}).get("name", "").rstrip(".")
+        activity_name = (
+            metadata.get(self.observatory, {}).get("activity", {}).get("name") or ""
+        ).rstrip(".")
         suffix = f".{activity_name}.meta.yml" if add_activity_name else ".meta.yml"
         if yml_file is None:
             raise TypeError("No output file for metadata defined")
@@ -141,6 +201,10 @@ class MetadataCollector:
         self._logger.info(f"Writing metadata to {yml_file}")
         return yml_file
 
+    def set_product_checksum(self, sha256):
+        """Set the SHA-256 checksum of the data product (``product.sha256``)."""
+        self.top_level_meta[self.observatory]["product"][SHA256_KEY] = sha256
+
     def get_data_model_schema_file_name(self):
         """Return data model schema file name (command line, metadata, model name, input)."""
         if self.args_dict.get("schema_file"):
@@ -156,8 +220,15 @@ class MetadataCollector:
             pass
 
         if self.model_parameter_name:
-            self._logger.debug(f"Schema file from data model name: {self.model_parameter_name}")
-            return str(schema.get_model_parameter_schema_file(self.model_parameter_name))
+            try:
+                schema_file = str(schema.get_model_parameter_schema_file(self.model_parameter_name))
+            except FileNotFoundError:
+                self._logger.debug(
+                    f"No schema file for model parameter {self.model_parameter_name}"
+                )
+            else:
+                self._logger.debug(f"Schema file from data model name: {self.model_parameter_name}")
+                return schema_file
 
         try:
             url = self.input_metadata[0][self.observatory]["product"]["data"]["model"]["url"]
@@ -198,7 +269,7 @@ class MetadataCollector:
                 contact_dict["name"] = "UNKNOWN_USER"
                 self._logger.warning(f"Failed to get user name: {exc}, setting it to UNKNOWN_USER ")
         for key, arg in (
-            ("email", "user_mail"),
+            ("email", "user_email"),
             ("orcid", "user_orcid"),
             ("organization", "user_organization"),
         ):
@@ -246,7 +317,11 @@ class MetadataCollector:
         """Add the resolved, sanitized application configuration to the context."""
         if "application_configuration" not in context_dict:
             return
-        arguments = {key: value for key, value in self.args_dict.items() if not key.startswith("_")}
+        arguments = {
+            key: value
+            for key, value in self.args_dict.items()
+            if not key.startswith("_") and not _is_local_path_argument(key, value)
+        }
         context_dict["application_configuration"] = {
             "schema_version": "2.0.0",
             "application": self.args_dict.get("application_label") or self.args_dict.get("label"),
@@ -327,7 +402,11 @@ class MetadataCollector:
             else:
                 raise ValueError(f"Unknown metadata file format: {metadata_file}")
             schema.validate_dict_using_schema(input_metadata, schema_file=METADATA_JSON_SCHEMA)
-            metadata.append(value_conversion.change_dict_keys_case(input_metadata, lower_case=True))
+            metadata.append(
+                value_conversion.change_dict_keys_case(
+                    normalize_observatory_key(input_metadata), lower_case=True
+                )
+            )
         return metadata
 
     def _format_input_metadata(self, product_id, metadata_file_name):
@@ -341,13 +420,7 @@ class MetadataCollector:
         cta = metadata[self.observatory]
         cta["product"].update({"filename": str(metadata_file_name), "format": format_name})
         cta["product"]["data"].update({"category": "SIM", "type": "Event"})
-        cta["instrument"].update(
-            {
-                "site": fields.get("site"),
-                "class": "array" if instrument_id else None,
-                "id": instrument_id,
-            }
-        )
+        cta["instrument"].update(_instrument_fields(fields.get("site"), instrument_id))
         cta["process"]["type"] = "simulation"
         software = {"name": fields["software_name"], "version": fields["software_version"]}
         cta["activity"].update({"type": "software", "software": software})
@@ -360,16 +433,17 @@ class MetadataCollector:
     def _read_input_metadata_from_ecsv(self, metadata_file_name):
         """Read input metadata from ecsv file."""
         try:
-            return {
-                self.observatory.upper(): Table.read(metadata_file_name).meta[
-                    self.observatory.upper()
-                ]
-            }
-        except FileNotFoundError, KeyError, AttributeError:
+            table_meta = Table.read(metadata_file_name).meta
+        except FileNotFoundError, AttributeError:
             self._logger.error(
                 "Failed reading metadata for %s from %s", self.observatory, metadata_file_name
             )
             raise
+        for name in (self.observatory, LEGACY_OBSERVATORY_KEY):
+            for key in (name.upper(), name):
+                if key in table_meta:
+                    return {key: table_meta[key]}
+        raise KeyError(f"No {self.observatory} metadata block in {metadata_file_name}")
 
     def _read_input_metadata_from_yml_or_json(self, metadata_file_name):
         """Read input metadata from yml or json file."""
@@ -385,44 +459,52 @@ class MetadataCollector:
         return _input_metadata
 
     def _fill_product_meta(self, product_dict):
-        """Fill data product fields (product:data:model from the schema file, if given)."""
+        """
+        Fill data product fields.
+
+        Data model fields (name, version, url) come from the schema file if one is known;
+        otherwise they are left empty (no placeholder values). The product description is
+        the description of the application (if known), otherwise the schema description.
+        """
         self.schema_file = self.get_data_model_schema_file_name()
         self.schema_dict = self.get_data_model_schema_dict()
         model = product_dict["data"]["model"]
         product_dict["id"] = gen.get_uuid()
         product_dict["creation_time"] = gen.now_date_time_in_isoformat()
-        product_dict["description"] = self.schema_dict.get("description", None)
-        product_dict["data"].update({"category": "SIM", "level": "R1", "type": "Service"})
-        try:
-            product_dict["data"]["association"] = self.schema_dict["instrument"]["class"]
-        except KeyError:
-            pass
-        model["name"] = (
-            self.schema_dict.get("name")
-            or self.args_dict.get("metadata_product_data_name")
-            or "undefined_model_name"
+        description = self.args_dict.get("_application_description") or self.schema_dict.get(
+            "description"
         )
-        model["version"] = self.schema_dict.get("schema_version", "0.0.0")
+        product_dict["description"] = " ".join(description.split()) if description else None
+        product_dict["data"]["category"] = "SIM"
+        instrument_class = self.schema_dict.get("instrument", {}).get("class")
+        if instrument_class in _PARAMETER_ASSOCIATIONS:
+            product_dict["data"]["association"] = _PARAMETER_ASSOCIATIONS[instrument_class]
+        model["name"] = self.schema_dict.get("name") or self.args_dict.get(
+            "metadata_product_data_name"
+        )
+        model["version"] = self.schema_dict.get("schema_version")
         model["type"] = self.schema_dict.get("meta_schema", None)
         model["url"] = self.schema_file or self.args_dict.get("metadata_product_data_url")
-        product_dict["filename"] = str(self.args_dict.get("output_file", ""))
+        file_name = self.args_dict.get("output_file")
+        product_dict["filename"] = Path(file_name).name if file_name else None
         product_dict["format"] = (
             self.args_dict.get("output_file_format")
-            or Path(product_dict["filename"]).suffix.lstrip(".")
+            or (Path(file_name).suffix.lstrip(".") if file_name else None)
             or None
         )
 
     def _fill_instrument_meta(self, instrument_dict):
-        """Fill instrument fields ('ID' comes from 'instrument' or 'telescope')."""
-        instrument_dict["site"] = self.args_dict.get("site")
-        instrument_dict["ID"] = self.args_dict.get("instrument") or self.args_dict.get("telescope")
-        if instrument_dict["ID"]:
-            instrument_dict["class"] = names.get_collection_name_from_array_element_name(
-                instrument_dict["ID"], False
-            )
-            instrument_dict["type"] = instrument_dict.get("type") or (
-                names.get_array_element_type_from_name(instrument_dict["ID"])
-            )
+        """
+        Fill instrument fields (site, class, type, id).
+
+        The instrument is taken from 'instrument' or 'telescope'; without either, a site
+        is the instrument 'OBS-<site>'.
+        """
+        site = self.args_dict.get("site")
+        instrument_name = self.args_dict.get("instrument") or self.args_dict.get("telescope")
+        if instrument_name is None and site is not None:
+            instrument_name = f"OBS-{site}"
+        instrument_dict.update(_instrument_fields(site, instrument_name))
 
     def _fill_process_meta(self, process_dict):
         """Fill process fields in metadata."""
@@ -435,7 +517,7 @@ class MetadataCollector:
             {
                 "name": self.args_dict.get("label") or self.context.activity.activity_name,
                 "type": "software",
-                "id": self.args_dict.get("activity_id", "UNDEFINED_ACTIVITY_ID"),
+                "id": self.args_dict.get("activity_id") or self.context.activity.activity_id,
                 "start": start,
                 "end": self.args_dict.get("activity_end", start),
             }
@@ -499,6 +581,85 @@ class MetadataCollector:
             if not isinstance(value, (dict, list)) or value:
                 cleaned[key] = value
         return cleaned
+
+
+def write_sidecar_metadata(data_file, args_dict=None, context=None):
+    """
+    Write the metadata sidecar (``*.meta.yml``) with the SHA-256 checksum of a data product.
+
+    Use for written products that cannot embed their metadata (e.g., yml, json). The
+    arguments default to those of the run context. Returns the sidecar file name.
+    """
+    data_file = Path(data_file)
+    context = context or RunContext.from_environment()
+    args = args_dict if args_dict is not None else context.args
+    metadata = MetadataCollector(
+        args_dict={
+            **args,
+            "output_file": data_file.name,
+            "output_file_format": data_file.suffix.lstrip("."),
+        },
+        context=context,
+    )
+    metadata.set_product_checksum(product_checksum.sha256_of_file(data_file))
+    return metadata.write(data_file)
+
+
+def _instrument_fields(site, instrument_name):
+    """
+    Return the known site, class, type and id of an instrument.
+
+    Array elements (e.g. LSTN-01) give class 'telescope' or 'calibration_device' and their
+    array element type (e.g. LSTN). Site names and 'OBS-<site>' give class 'site'. Other
+    names (e.g. array configurations) give class 'array'.
+    """
+    instrument_class = instrument_type = None
+    if instrument_name:
+        try:
+            collection = names.get_collection_name_from_array_element_name(instrument_name, False)
+        except ValueError:
+            collection = None
+        if collection == "sites":
+            instrument_class = "site"
+            instrument_type = names.get_site_from_array_element_name(instrument_name)
+            site = site or instrument_type
+        elif collection in _INSTRUMENT_CLASSES:
+            instrument_class = _INSTRUMENT_CLASSES[collection]
+            instrument_type = names.get_array_element_type_from_name(instrument_name)
+            derived_site = names.get_site_from_array_element_name(instrument_name)
+            site = site or (derived_site if isinstance(derived_site, str) else None)
+        else:
+            instrument_class = "array"
+    fields = {"site": site, "class": instrument_class, "type": instrument_type}
+    fields["id"] = instrument_name or None
+    return {key: value for key, value in fields.items() if value is not None}
+
+
+def _data_model_url(schema_file):
+    """
+    Return the URL of a data model schema for the metadata (None for local files).
+
+    Packaged schema files map to their URL in the simtools schema repository; HTTPS
+    URLs are returned unchanged. Other paths are not written to the metadata.
+    """
+    if schema_file is None:
+        return None
+    text = str(schema_file)
+    if text.startswith("https://"):
+        return text
+    try:
+        relative = Path(text).resolve().relative_to(Path(str(SCHEMA_PATH)).resolve())
+    except ValueError:
+        return None
+    return f"{SCHEMA_URL}/{relative.as_posix()}"
+
+
+def _is_local_path_argument(key, value):
+    """Return True for arguments that refer to a local file system location."""
+    if key in _LOCAL_PATH_ARGUMENTS:
+        return True
+    values = value if isinstance(value, (list, tuple)) else [value]
+    return any(isinstance(item, str) and Path(item).is_absolute() for item in values)
 
 
 def _redact_assignment(match):

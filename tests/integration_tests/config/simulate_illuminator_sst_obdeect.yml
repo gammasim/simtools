@@ -12,7 +12,7 @@ applications:
     output_path: simtools-output
     site: South
     telescope: SSTS-17
-    flasher_photons: 1e9
+    flasher_photons: 1e8
     log_level: DEBUG
     simulation_software:
     - obdeect_illuminator
@@ -32,8 +32,8 @@ applications:
         event:
           pe_sum:
             range:
-            - 5000
-            - 30000
+            - 500
+            - 3000
   model_version_use_current: true
   test_name: run-sst_obdeect
 schema_name: application_workflow.metaschema

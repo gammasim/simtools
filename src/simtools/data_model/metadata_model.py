@@ -9,16 +9,66 @@ Follows CTAO top-level data model definition.
 """
 
 import simtools.data_model.schema
+from simtools.data_model.metadata_keys import (
+    LEGACY_OBSERVATORY_KEY,
+    OBSERVATORY_KEY,
+    get_observatory_metadata,
+)
 from simtools.utils import value_conversion
+
+CTAO_PRODUCT_MODEL_VERSION = "2.2.0"
+
+
+def build_ctao_product_metadata(metadata):
+    """
+    Project Simtools metadata onto the CTAO Product layout for validation.
+
+    Return a dictionary for CTAO Product validation. Unavailable required values
+    remain missing or null so the CTAO validator can report them.
+    """
+    block = get_observatory_metadata(metadata)
+    if not block:
+        raise ValueError("No CTAO metadata block found")
+    product = block.get("product") or {}
+    data = product.get("data") or {}
+    instance = {"id": product.get("id")}
+    site = (block.get("instrument") or {}).get("site")
+    if site in ("North", "South", "CTAO-North", "CTAO-South"):
+        instance["site_id"] = site if site.startswith("CTAO-") else f"CTAO-{site}"
+    if data.get("level") == "SIM":
+        instance["facility_name"] = "Simulated-CTAO"
+
+    document = {
+        "ctao_metadata_version": CTAO_PRODUCT_MODEL_VERSION,
+        "description": product.get("description"),
+        "creation_time": product.get("creation_time"),
+        "data": {key: data.get(key) for key in ("level", "division", "association", "type")},
+        "instance": instance,
+        "model": _known_fields(data.get("model"), ("name", "version", "url")),
+        "curation": block.get("curation"),
+        "contact": _known_fields(block.get("contact"), ("name", "organization", "email", "orcid")),
+    }
+    if activity := block.get("activity"):
+        document["activity"] = _known_fields(activity, ("name", "id", "start", "configuration_id"))
+        if software := _known_fields(activity.get("software"), ("name", "version", "url")):
+            document["activity"]["software"] = software
+        if process := (block.get("process") or {}).get("type"):
+            document["activity"]["process"] = process
+    return document
+
+
+def _known_fields(block, keys):
+    """Select fields with a value from an optional metadata block."""
+    return {key: value for key, value in (block or {}).items() if key in keys and value is not None}
 
 
 def get_default_metadata_dict(
-    schema_file=None, observatory="CTA", schema_version="latest", lower_case=True
+    schema_file=None, observatory=OBSERVATORY_KEY, schema_version="latest", lower_case=True
 ):
     """
     Return metadata schema with default values.
 
-    Follows the CTA Top-Level Data Model.
+    Follows the CTAO Top-Level Data Model.
 
     Parameters
     ----------
@@ -39,13 +89,48 @@ def get_default_metadata_dict(
 
     """
     schema = simtools.data_model.schema.load_schema(schema_file, schema_version=schema_version)
+    if observatory.lower() == OBSERVATORY_KEY and OBSERVATORY_KEY not in schema["definitions"]:
+        observatory = LEGACY_OBSERVATORY_KEY
     return value_conversion.change_dict_keys_case(
         data_dict=_fill_defaults(schema["definitions"], observatory.lower()),
         lower_case=lower_case,
     )
 
 
-def _resolve_references(yaml_data, observatory="CTA"):
+def add_required_fields(metadata, observatory=OBSERVATORY_KEY, schema_version="latest"):
+    """
+    Add missing schema-required fields to the metadata (in place) and return it.
+
+    Missing required objects are added as empty objects and missing required values as
+    None (not applicable), so that cleaned metadata stays valid against the schema.
+    """
+    schema = simtools.data_model.schema.load_schema(schema_version=schema_version)
+    resolved_schema = _resolve_references(schema["definitions"][observatory.lower()], observatory)
+    _add_required_fields(metadata[observatory], resolved_schema)
+    return metadata
+
+
+def _add_required_fields(metadata, schema_node):
+    """Recursively add required fields of a schema object to a metadata dictionary."""
+    properties = schema_node.get("properties", {})
+    for key in schema_node.get("required", []):
+        if key not in metadata:
+            metadata[key] = {} if properties.get(key, {}).get("type") == "object" else None
+    for key, sub_schema in properties.items():
+        if isinstance(metadata.get(key), dict) and sub_schema.get("type") == "object":
+            _add_required_fields(metadata[key], sub_schema)
+        elif isinstance(metadata.get(key), list) and sub_schema.get("type") == "array":
+            _add_required_fields_to_items(metadata[key], sub_schema.get("items", {}))
+
+
+def _add_required_fields_to_items(items, item_schema):
+    """Add required fields to object entries in a metadata array."""
+    for item in items:
+        if isinstance(item, dict):
+            _add_required_fields(item, item_schema)
+
+
+def _resolve_references(yaml_data, observatory=OBSERVATORY_KEY):
     """
     Resolve references in yaml data and expand the received dictionary accordingly.
 
@@ -95,7 +180,7 @@ def _resolve_references(yaml_data, observatory="CTA"):
     return _resolve_references_recursive(yaml_data)
 
 
-def _fill_defaults(schema, observatory="CTA"):
+def _fill_defaults(schema, observatory=OBSERVATORY_KEY):
     """
     Fill default values from json schema.
 
@@ -112,7 +197,7 @@ def _fill_defaults(schema, observatory="CTA"):
         Dictionary with default values.
     """
     defaults = {observatory: {}}
-    resolved_schema = _resolve_references(schema[observatory])
+    resolved_schema = _resolve_references(schema[observatory], observatory)
     _fill_defaults_recursive(resolved_schema, defaults[observatory])
     return defaults
 

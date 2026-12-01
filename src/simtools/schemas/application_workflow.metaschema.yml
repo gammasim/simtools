@@ -111,6 +111,11 @@ definitions:
             "Skip test if model version is changed via command line.
             Important e.g., for cases where the model repository is incomplete for some
             model versions."
+        run_for_all_model_versions:
+          type: boolean
+          description: |
+            "Run test for every requested model version, even if its configuration
+            has no model_version entry."
         differential_test:
           type: boolean
           description: "Include this integration case in differential output checks."
@@ -472,6 +477,12 @@ definitions:
       reference:
         type: string
         minLength: 1
+      ignore_parameters:
+        description: sim_telarray parameters not compared with the reference configuration.
+        type: array
+        items:
+          type: string
+          minLength: 1
     required: [type, reference]
   model_parameter_validator:
     type: object
@@ -592,6 +603,11 @@ definitions:
             "Skip test if model version is changed via command line.
             Important e.g., for cases where the model repository is incomplete for some
             model versions."
+        run_for_all_model_versions:
+          type: boolean
+          description: |
+            "Run test for every requested model version, even if its configuration
+            has no model_version entry."
         differential_test:
           type: boolean
           description: "Include this integration case in differential output checks."
@@ -1073,6 +1089,11 @@ definitions:
             "Skip test if model version is changed via command line.
             Important e.g., for cases where the model repository is incomplete for some
             model versions."
+        run_for_all_model_versions:
+          type: boolean
+          description: |
+            "Run test for every requested model version, even if its configuration
+            has no model_version entry."
         differential_test:
           type: boolean
           description: "Include this integration case in differential output checks."

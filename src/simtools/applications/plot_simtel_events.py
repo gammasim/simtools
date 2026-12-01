@@ -95,6 +95,11 @@ _ARGUMENTS = (
     cli.ArgumentDefinition(
         "save_pngs", action="store_true", help="Also save individual PNG images per plot"
     ),
+    cli.ArgumentDefinition(
+        "flat_fielding",
+        action="store_true",
+        help="Include median-normalized charge plots when using --plots all",
+    ),
 )
 
 
@@ -119,13 +124,21 @@ def main():
 
     plots = value_conversion.ensure_list(app_context.args.get("plots"))
     gain = app_context.args.get("gain", "high")
-    prepared_events = event_images.prepare_event_images(
-        app_context.args.get("simtel_file"),
-        app_context.args.get("telescope"),
-        value_conversion.ensure_list(app_context.args.get("event_id")),
-        max_events=app_context.args.get("max_events"),
-        gain=gain,
-    )
+    try:
+        prepared_events = event_images.prepare_event_images(
+            app_context.args.get("simtel_file"),
+            app_context.args.get("telescope"),
+            value_conversion.ensure_list(app_context.args.get("event_id")),
+            max_events=app_context.args.get("max_events"),
+            gain=gain,
+        )
+    except event_images.NoEventsError:
+        if app_context.args.get("event_id"):
+            raise
+        app_context.logger.warning(
+            "No events available for the selected telescope; no event plots will be produced."
+        )
+        return
     if (
         app_context.args.get("pedestal_source", PEDESTAL_SOURCE_WAVEFORM)
         == PEDESTAL_SOURCE_MONITORING
