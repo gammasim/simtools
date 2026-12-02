@@ -170,3 +170,13 @@ def test_environment_and_resources():
 
     assert runner.environment() == {"SHOWER_ENV": "1", "TELESCOPE_ENV": "1"}
     assert runner.get_resources(runtime=4.0)["runtime"] == pytest.approx(4.0)
+
+
+def test_resources_skip_stage_without_resource_reporting():
+    class AdapterStage(_fake_stage("adapter")):
+        def get_resources(self):
+            return {}
+
+    runner = _runner(AdapterStage, _fake_stage("simulator"))
+
+    assert runner.get_resources(runtime=4.0) == {"runtime": 4.0}

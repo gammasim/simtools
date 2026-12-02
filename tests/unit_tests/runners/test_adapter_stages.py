@@ -152,6 +152,24 @@ def test_corsika_to_stream_writes_stream_file_without_downstream(corsika_to_stre
     )
 
 
+@pytest.mark.parametrize(
+    ("input_file", "decompression_command"),
+    [
+        ("run.iact.zst", "zstd -dc run.iact.zst"),
+        ("run.iact.gz", "gzip -dc run.iact.gz"),
+        ("run.iact.bz2", "bzip2 -dc run.iact.bz2"),
+        ("run.iact.xz", "xz -dc run.iact.xz"),
+    ],
+)
+def test_corsika_to_stream_decompresses_files(corsika_to_stream, input_file, decompression_command):
+    lines = corsika_to_stream.prepare(
+        run_number=1, input_file=input_file, output=StreamTo(("sim_telarray -",))
+    )
+
+    assert f"{decompression_command} | " in lines[0]
+    assert lines[0].endswith("obdeect-stream-from-corsika - | sim_telarray -")
+
+
 def test_corsika_to_stream_requires_input(corsika_to_stream):
     with pytest.raises(ValueError, match="reads the CORSIKA output"):
         corsika_to_stream.prepare(run_number=1, output=StreamTo(("sim_telarray -",)))

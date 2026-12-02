@@ -1,8 +1,10 @@
 """Convert CORSIKA photons to streams and camera streams to sim_telarray input."""
 
 import shlex
+from pathlib import Path
 
 from simtools.runners.stages import (
+    STDIN,
     CatalogStage,
     StreamTo,
     efficiency_envelope_enabled,
@@ -70,12 +72,32 @@ class CorsikaToStreamStage(CatalogStage):
         """
         if input_file is None:
             raise ValueError(f"{self.name} reads the CORSIKA output: give a file or STDIN.")
-        command = shlex.join(streams.from_corsika_command(input_file))
+        decompressor = _corsika_decompressor(input_file)
+        if decompressor:
+            command = (
+                f"{shlex.join([*decompressor, str(input_file)])} | "
+                f"{shlex.join(streams.from_corsika_command(STDIN))}"
+            )
+        else:
+            command = shlex.join(streams.from_corsika_command(input_file))
         return _connect_output(self.name, command, output, self.output_file(run_number))
 
     def output_file(self, run_number):
         """Return the photon stream file of the run."""
         return stage_file(self, "output", run_number)
+
+
+def _corsika_decompressor(input_file):
+    """Return the command for decompressing a supported CORSIKA file, if needed."""
+    if str(input_file) == str(STDIN):
+        return None
+    suffix = Path(input_file).suffix.lower()
+    return {
+        ".zst": ["zstd", "-dc"],
+        ".gz": ["gzip", "-dc"],
+        ".bz2": ["bzip2", "-dc"],
+        ".xz": ["xz", "-dc"],
+    }.get(suffix)
 
 
 class StreamToSimtelStage(CatalogStage):
