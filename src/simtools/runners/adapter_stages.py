@@ -2,6 +2,7 @@
 
 import shlex
 
+from simtools.runners.sim_telarray_stage import BYPASS_NONE, BYPASS_OPTICS_OPTION, bypass_level
 from simtools.runners.stages import (
     CatalogStage,
     StreamTo,
@@ -96,6 +97,9 @@ class StreamToSimtelStage(CatalogStage):
         Efficiency factors pending upstream that sim_telarray does not apply (``--allow-pending``).
     scaled_factors : tuple of str
         Efficiency factors whose sim_telarray table holds f/f_env (``--scaled-factor``).
+    unity_factors : tuple of str
+        Factors applied upstream by the trace, for which sim_telarray is set to 1
+        (``--unity-factor``).
     write_atmprof : bool
         Write the atmospheric profile of the site for the converter (light-source streams).
     """
@@ -109,13 +113,17 @@ class StreamToSimtelStage(CatalogStage):
         allow_pending=(),
         scaled_factors=(),
         write_atmprof=False,
+        bypass_optics=None,
+        unity_factors=(),
     ):
         """Initialize StreamToSimtelStage."""
         self.run_files = run_files
         self.write_atmprof = write_atmprof
+        self.bypass_optics = bypass_optics
         self.array_model = array_model
         self.allow_pending = tuple(allow_pending)
         self.scaled_factors = tuple(scaled_factors)
+        self.unity_factors = tuple(unity_factors)
         self.file_list = None
 
     @classmethod
@@ -123,9 +131,22 @@ class StreamToSimtelStage(CatalogStage):
         """Return the stage of the array model (the first array model of the run)."""
         options = inputs.options_of(cls.name)
         scaled_factors = tuple(options.get("scaled_factors", ()))
+        # The Bypass_Optics mode of the downstream sim_telarray stage (camera-frame photons need it)
+        sim_options = inputs.options_of("sim_telarray")
+        bypass_optics = bypass_level(
+            sim_options.get(BYPASS_OPTICS_OPTION, BYPASS_NONE),
+            inputs.array_models[0].telescope_models,
+        )
         if efficiency_envelope_enabled(inputs):
             # sim_telarray's QE table holds QE / envelope (see simulation_software.efficiency)
             scaled_factors = tuple(dict.fromkeys((*scaled_factors, efficiency.OBDEECT_QE_FACTOR)))
+        unity = (
+            ()
+            if bypass_optics is None
+            else streams.unity_factors(
+                inputs.array_models[0].telescope_models, traced="obdeect_optics" in inputs.stages
+            )
+        )
         return [
             cls(
                 files_of_run(inputs, label),
@@ -134,6 +155,8 @@ class StreamToSimtelStage(CatalogStage):
                 scaled_factors=scaled_factors,
                 # light-source streams carry no ATMPROF block: the site profile is written
                 write_atmprof=inputs.calibration is not None,
+                bypass_optics=bypass_optics,
+                unity_factors=unity,
             )
         ]
 
@@ -165,6 +188,8 @@ class StreamToSimtelStage(CatalogStage):
             self.allow_pending,
             self.scaled_factors,
             atmprof=atmprof,
+            bypass_optics=self.bypass_optics,
+            unity_factor_names=self.unity_factors,
         )
         return _connect_output(self.name, shlex.join(command), output, self.output_file(run_number))
 

@@ -311,6 +311,15 @@ def ray_tracing_backends():
     }
 
 
+def camera_model_backends():
+    """Return the camera-model backend classes (``module:Class``) by software name."""
+    return {
+        name: entry["camera_model_backend"]
+        for name, entry in catalog()["software"].items()
+        if "camera_model_backend" in entry
+    }
+
+
 def load_object(path):
     """Return the Python object of a catalog reference ``module:attribute``."""
     module, attribute = path.split(":")

@@ -30,11 +30,14 @@ STREAM_TO_SIMTEL_CHAIN = [
 class _Telescope:
     """Telescope model parameters used by the camera map."""
 
-    def __init__(self, mirror_class, camera_rotate_deg=0.0):
+    def __init__(self, mirror_class, camera_rotate_deg=0.0, camera_transmission=1.0):
         self._mirror_class = mirror_class
         self._camera_rotate_deg = camera_rotate_deg
+        self._camera_transmission = camera_transmission
 
     def get_parameter_value(self, name):
+        if name == "camera_transmission":
+            return self._camera_transmission
         assert name == "mirror_class"
         return self._mirror_class
 
@@ -272,6 +275,32 @@ def test_stream_to_simtel_without_light_source_has_no_atmprof(stream_to_simtel, 
 def test_stream_to_simtel_requires_input(stream_to_simtel):
     with pytest.raises(ValueError, match="reads a photon stream"):
         stream_to_simtel.prepare(run_number=1, output=StreamTo(("sim_telarray -",)))
+
+
+@pytest.mark.parametrize(
+    ("camera_transmission", "expected"),
+    [(0.9, ("camera_transmission",)), (1.0, ())],
+)
+def test_unity_factor_follows_traced_camera_transmission(
+    corsika_config_mock_array_model, camera_transmission, expected
+):
+    # The trace applies a camera transmission other than 1: sim_telarray is set to 1 for it.
+    chain_items = (
+        "corsika",
+        "obdeect_atmosphere",
+        "obdeect_optics",
+        "stream_to_simtel",
+        "sim_telarray:bypass_optics=camera_entrance",
+    )
+    inputs = _inputs(
+        corsika_config_mock_array_model,
+        array_models=(_array_model(_Telescope(1, camera_transmission=camera_transmission)),),
+        chain_items=chain_items,
+    )
+
+    (stage,) = StreamToSimtelStage.instances(inputs)
+
+    assert stage.unity_factors == expected
 
 
 @pytest.mark.parametrize(

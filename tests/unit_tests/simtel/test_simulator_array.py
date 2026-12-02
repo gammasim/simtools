@@ -59,6 +59,33 @@ def test_make_run_command_without_bypass_option_is_unchanged(simtel_runner, mock
     assert legacy == ["common_command", "-C", "power_law=2.5", "-C", "show=all", "-"]
 
 
+def test_make_run_command_sets_camera_transmission_unity(simtel_runner, mocker):
+    # The trace applied the camera transmission: sim_telarray is set to 1, after Bypass_Optics.
+    simtel_runner.runner_service = mocker.Mock()
+    simtel_runner.runner_service.load_files.return_value = {}
+    simtel_runner.simulation_parameters.is_calibration_run = mocker.Mock(return_value=False)
+    mocker.patch.object(simtel_runner, "_common_run_command", return_value=["common_command"])
+    mocker.patch.object(simtel_runner, "_make_run_command_for_shower_simulations", return_value=[])
+
+    command = simtel_runner.make_run_command(
+        run_number=1, input_file="-", bypass_optics=1, camera_transmission_unity=True
+    )
+
+    assert command == [
+        "common_command",
+        "-C",
+        "Bypass_Optics=1",
+        "-C",
+        "camera_transmission=1",
+        "-C",
+        "show=all",
+        "-",
+    ]
+    assert "camera_transmission=1" not in simtel_runner.make_run_command(
+        run_number=1, input_file="-", bypass_optics=1
+    )
+
+
 def test_make_run_command_sets_bypass_optics_before_show_all(simtel_runner, mocker):
     simtel_runner.runner_service = mocker.Mock()
     simtel_runner.runner_service.load_files.return_value = {}

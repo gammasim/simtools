@@ -13,6 +13,7 @@ from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, sim_telarray_env_as_
 from simtools.simtel.simulator_array import SimulatorArray
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files, write_zero_transmission
+from simtools.simulation_software.obdeect import streams
 
 #: Chain option selecting the photons sim_telarray simulates (values: see the catalog).
 BYPASS_OPTICS_OPTION = "bypass_optics"
@@ -34,7 +35,7 @@ _logger = logging.getLogger(__name__)
 _MODE_3_INCOMPATIBLE_TAGS = frozenset({"v2025-11-30-rc"})
 
 
-def _bypass_level(mode, telescope_models):
+def bypass_level(mode, telescope_models):
     """
     Return sim_telarray's Bypass_Optics value for a bypass mode (None: sim_telarray optics).
 
@@ -96,6 +97,18 @@ def _check_camera_only_build(context):
         )
 
 
+def traced_camera_transmission_unity(inputs, telescope_models, mode):
+    """
+    Return True if sim_telarray runs with camera_transmission = 1 (the obdeect trace applied it).
+
+    The photons of a traced stream carry the constant camera transmission as applied (see
+    ``simtools.simulation_software.obdeect.streams.unity_factors``); the bypass modes read them.
+    """
+    if mode == BYPASS_NONE:
+        return False
+    return bool(streams.unity_factors(telescope_models, traced="obdeect_optics" in inputs.stages))
+
+
 def _array_instances(stage_class, inputs, label, mode, zero_extinction):
     """Return one sim_telarray stage per array model of a shower run."""
     envelope = efficiency_envelope_enabled(inputs)
@@ -112,12 +125,15 @@ def _array_instances(stage_class, inputs, label, mode, zero_extinction):
             array_model=array_model,
             label=label,
             context=inputs.context,
-            bypass_optics=_bypass_level(mode, array_model.telescope_models),
+            bypass_optics=bypass_level(mode, array_model.telescope_models),
             atmospheric_transmission=_transmission_file(
                 zero_extinction, array_model.site_model, inputs.context
             ),
             efficiency_envelope=envelope,
             photons_thinned=bool(thinning),
+            camera_transmission_unity=traced_camera_transmission_unity(
+                inputs, array_model.telescope_models, mode
+            ),
         )
         for parameters, array_model in zip(inputs.simulation_parameters, inputs.array_models)
     ]
@@ -131,9 +147,12 @@ def _light_instances(stage_class, inputs, mode, zero_extinction):
         LightSimTelArrayStage(
             stage_class,
             calibration,
-            _bypass_level(mode, {telescope_model.name: telescope_model}),
+            bypass_level(mode, {telescope_model.name: telescope_model}),
             atmospheric_transmission=_transmission_file(
                 zero_extinction, calibration.site_model, inputs.context
+            ),
+            camera_transmission_unity=traced_camera_transmission_unity(
+                inputs, {telescope_model.name: telescope_model}, mode
             ),
         )
     ]
@@ -161,6 +180,9 @@ class SimTelArrayStage(CatalogStage):
         the QE table divided by the envelope (see ``simtools.simulation_software.efficiency``).
     photons_thinned : bool
         True if an upstream stage thins the photons (sim_telarray runs with min_photons disabled).
+    camera_transmission_unity : bool
+        True if the trace applied the camera transmission: sim_telarray runs with
+        camera_transmission = 1.
     """
 
     streams = True
@@ -175,6 +197,7 @@ class SimTelArrayStage(CatalogStage):
         atmospheric_transmission=None,
         efficiency_envelope=False,
         photons_thinned=False,
+        camera_transmission_unity=False,
     ):
         """Initialize SimTelArrayStage."""
         self.simulator_array = SimulatorArray(
@@ -187,6 +210,7 @@ class SimTelArrayStage(CatalogStage):
         self.bypass_optics = bypass_optics
         self.atmospheric_transmission = atmospheric_transmission
         self.efficiency_envelope = efficiency_envelope
+        self.camera_transmission_unity = camera_transmission_unity
         if photons_thinned:
             self.simulator_array.min_photons = THINNED_MIN_PHOTONS
 
@@ -240,6 +264,7 @@ class SimTelArrayStage(CatalogStage):
             input_file=input_file,
             bypass_optics=self.bypass_optics,
             atmospheric_transmission=self.atmospheric_transmission,
+            camera_transmission_unity=self.camera_transmission_unity,
         )
         resources_file = self.runner_service.get_file_name(
             file_type="sim_telarray_resources", run_number=run_number
@@ -325,7 +350,14 @@ class LightSimTelArrayStage:
 
     streams = False
 
-    def __init__(self, stage_class, calibration, bypass_optics=None, atmospheric_transmission=None):
+    def __init__(
+        self,
+        stage_class,
+        calibration,
+        bypass_optics=None,
+        atmospheric_transmission=None,
+        camera_transmission_unity=False,
+    ):
         """Initialize LightSimTelArrayStage."""
         self.name = stage_class.name
         self.consumes = stage_class.consumes
@@ -333,6 +365,7 @@ class LightSimTelArrayStage:
         self.calibration = calibration
         self.bypass_optics = bypass_optics
         self.atmospheric_transmission = atmospheric_transmission
+        self.camera_transmission_unity = camera_transmission_unity
         self.file_list = {}
 
     def prepare(self, run_number, input_file=None, output=None):
@@ -362,6 +395,7 @@ class LightSimTelArrayStage:
             input_file=input_file,
             bypass_optics=self.bypass_optics,
             atmospheric_transmission=self.atmospheric_transmission,
+            camera_transmission_unity=self.camera_transmission_unity,
         )
         lines = [command.rstrip("\n")]
         if input_file is None or str(input_file) == str(iact_output):

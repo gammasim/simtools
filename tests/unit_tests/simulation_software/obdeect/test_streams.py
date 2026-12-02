@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import astropy.units as u
+import pytest
 
 from simtools.simulation_software.obdeect import streams
 from simtools.simulation_software.programs import program_command
@@ -27,6 +28,18 @@ def test_to_simtel_command_with_atmprof():
     ]
 
 
+def test_to_simtel_command_with_bypass_optics():
+    command = streams.to_simtel_command("map.txt", "in.pst", bypass_optics=3)
+
+    assert command == [
+        *program_command("obdeect", "obdeect-stream-to-simtel"),
+        *("--camera-map", "map.txt"),
+        *("--bypass-optics", "3"),
+        "in.pst",
+    ]
+    assert "--bypass-optics" not in streams.to_simtel_command("map.txt", "in.pst")
+
+
 def test_to_simtel_command_with_factors():
     command = streams.to_simtel_command(
         "map.txt", "in.pst", allow_pending=("a", "b"), scaled_factors=("c",)
@@ -39,6 +52,50 @@ def test_to_simtel_command_with_factors():
         *("--scaled-factor", "c"),
         "in.pst",
     ]
+
+
+class _Telescope:
+    """Telescope model with a camera transmission (the parameter the trace reads)."""
+
+    def __init__(self, camera_transmission):
+        self._camera_transmission = camera_transmission
+
+    def get_parameter_value(self, name):
+        assert name == "camera_transmission"
+        return self._camera_transmission
+
+
+def test_unity_factors_only_for_traced_camera_transmission():
+    traced = {"LSTN-01": _Telescope(0.9), "MSTN-01": _Telescope(0.9)}
+    assert streams.unity_factors(traced, traced=True) == ("camera_transmission",)
+    assert streams.unity_factors(traced, traced=False) == ()
+    assert streams.unity_factors({"LSTN-01": _Telescope(1.0)}, traced=True) == ()
+
+
+def test_unity_factors_need_one_camera_transmission_per_run():
+    mixed = {"LSTN-01": _Telescope(0.9), "MSTN-01": _Telescope(1.0)}
+    with pytest.raises(ValueError, match="one camera_transmission per sim_telarray run"):
+        streams.unity_factors(mixed, traced=True)
+
+
+def test_to_simtel_command_with_unity_factor(monkeypatch):
+    # The obdeect program is looked up on the installed package; the command shape is tested here.
+    monkeypatch.setattr(streams, "program_command", lambda software, name: ["obdeect", name])
+    command = streams.to_simtel_command(
+        "map.txt", "in.pst", bypass_optics=1, unity_factor_names=["camera_transmission"]
+    )
+    assert command == [
+        "obdeect",
+        "obdeect-stream-to-simtel",
+        "--camera-map",
+        "map.txt",
+        "--bypass-optics",
+        "1",
+        "--unity-factor",
+        "camera_transmission",
+        "in.pst",
+    ]
+    assert "--unity-factor" not in streams.to_simtel_command("map.txt", "in.pst")
 
 
 def test_write_camera_map(tmp_test_directory, monkeypatch):

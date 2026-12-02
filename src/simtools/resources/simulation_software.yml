@@ -109,6 +109,7 @@ software:
     description: Telescope optics, camera and electronics (sim_telarray and its LightEmission programs).
     dependency: sim_telarray
     ray_tracing_backend: simtools.ray_tracing.backends.sim_telarray:SimtelBackend
+    camera_model_backend: simtools.camera.backends.sim_telarray:SimtelCameraBackend
     formats:
       sim_telarray: [.simtel, .simtel.gz, .simtel.zst]
     files:
@@ -178,6 +179,7 @@ software:
     description: obdeect is a simulation chain for imaging atmospheric Cherenkov telescopes.
     dependency: python_package
     ray_tracing_backend: simtools.ray_tracing.backends.obdeect:ObdeectBackend
+    camera_model_backend: simtools.camera.backends.obdeect.backend:ObdeectCameraBackend
     package: obdeect
     command: obdeect
     command_module: obdeect.stream.cli
@@ -185,7 +187,6 @@ software:
       obdeect-propagation-run: propagation/bin/obdeect-propagation-run
       obdeect-stream-from-corsika: stream/bin/obdeect-stream-from-corsika
       obdeect-stream-to-simtel: stream/bin/obdeect-stream-to-simtel
-      obdeect-sources-point-source: sources/bin/obdeect-sources-point-source
       obdeect-sources-flasher: sources/bin/obdeect-sources-flasher
     files:
       photon_stream:

@@ -1012,6 +1012,14 @@ def test_make_sim_telarray_command_transmission_override(default_chain_simulator
     assert "-C atmospheric_transmission=/zero/zero.dat" in command
 
 
+def test_make_sim_telarray_command_camera_transmission_unity(default_chain_simulator):
+    simulator = default_chain_simulator
+    simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
+    command = simulator.make_sim_telarray_command(camera_transmission_unity=True)
+    assert "-C camera_transmission=1" in command
+    assert "-C camera_transmission=1" not in simulator.make_sim_telarray_command()
+
+
 def test_make_sim_telarray_command_input_and_bypass(default_chain_simulator):
     simulator = default_chain_simulator
     simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}

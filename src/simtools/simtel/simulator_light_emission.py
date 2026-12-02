@@ -514,7 +514,11 @@ class SimulatorLightEmission(SimtelRunner):
         return self.make_sim_telarray_command()
 
     def make_sim_telarray_command(
-        self, input_file=None, bypass_optics=None, atmospheric_transmission=None
+        self,
+        input_file=None,
+        bypass_optics=None,
+        atmospheric_transmission=None,
+        camera_transmission_unity=False,
     ):
         """
         Return the command to run sim_telarray on a file of photons.
@@ -528,6 +532,9 @@ class SimulatorLightEmission(SimtelRunner):
         atmospheric_transmission : str or Path, optional
             Transmission table read by sim_telarray (default: the table of the site model), e.g.
             a zero-depth table when an upstream stage applies the extinction.
+        camera_transmission_unity : bool, optional
+            True if the photons carry the camera transmission as applied: sim_telarray runs
+            with camera_transmission = 1.
 
         Returns
         -------
@@ -570,6 +577,8 @@ class SimulatorLightEmission(SimtelRunner):
 
         if bypass:
             options.append(("Bypass_Optics", f"{bypass}"))
+        if camera_transmission_unity:
+            options.append(("camera_transmission", 1))
         options.append(("random_seed", ",".join(str(seed) for seed in self._seeds())))
 
         input_file = input_file or self.runner_service.get_file_name(file_type="iact_output")
