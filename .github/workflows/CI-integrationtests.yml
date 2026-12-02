@@ -461,7 +461,7 @@ jobs:
         run: |
           python src/simtools/applications/dependency_versions.py --format github-output > dependency-output
           matrix=$(sed -n 's/^production_matrix=//p' dependency-output | \
-            jq -c '[.[] | select(.avx_flag == "generic")]')
+            jq -c '[.[] | select(.avx_flag == "generic")] | to_entries | map(.value + {full_suite: (.key == 0)})')
           test "$(printf '%s' "$matrix" | jq 'length')" -gt 0
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           for key in base_image python_version; do
@@ -512,6 +512,7 @@ jobs:
           retention-days: 30
 
   integration_tests:
+    if: ${{ inputs.benchmark || (inputs.container_image && inputs.container_image != 'ghcr.io/gammasim/simtools-dev:latest') }}
     needs: [prepare_interaction_tables, prepare_simulation_models, prepare_test_resources]
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -605,52 +606,21 @@ jobs:
         run: |
           [ -n "$SIMTOOLS_SIM_TELARRAY_PATH" ] && echo "$SIMTOOLS_SIM_TELARRAY_PATH" >> "$GITHUB_PATH"
 
-      - name: Install Python dependencies (prod container)
-        if: contains(inputs.container_image, 'simtools-prod')
+      - name: Install test dependencies
+        env:
+          OBDEECT_VERSION: ${{ needs.prepare_test_resources.outputs.obdeect_version }}
+          BENCHMARK: ${{ inputs.benchmark }}
         run: |
-          bash .github/scripts/install_python_dependencies.sh \
-            --no-cache-dir -e '.[tests]'
-
-      - name: Install resource benchmark dependency
-        if: ${{ inputs.benchmark }}
-        run: |
-          bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[benchmark]'
-
-      - name: Install Python dependencies (dev container)
-        if: ${{ !contains(inputs.container_image, 'simtools-prod') }}
-        run: |
-          bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
-
-      - name: Install pytest-retry
-        if: ${{ !inputs.benchmark }}
-        run: bash .github/scripts/install_python_dependencies.sh --no-cache-dir pytest-retry
-
-      - name: Read obdeect version from dependency catalog
-        run: |
-          python - <<'PY' >> "$GITHUB_ENV"
-          from simtools.model_repository.dependency_versions import load_dependency_catalog
-
-          catalog = load_dependency_catalog()
-          version = catalog.get("obdeect", {}).get("version")
-          if not version:
-              raise SystemExit("The dependency catalog must declare obdeect.version.")
-          print(f"OBDEECT_VERSION={version}")
-          PY
-
-      - name: Install pinned obdeect
-        run: |
-          pip uninstall -y obdeect || true
-          bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
-            "obdeect==$OBDEECT_VERSION"
-          python - <<'PY'
-          import pkg_resources
-          import os
-
-          expected = os.environ["OBDEECT_VERSION"]
-          installed = pkg_resources.get_distribution("obdeect").version
-          if installed != expected:
-              raise SystemExit(f"Expected obdeect {expected}, found {installed}.")
-          PY
+          python -m venv "$RUNNER_TEMP/simtools-test-env"
+          echo "$RUNNER_TEMP/simtools-test-env/bin" >> "$GITHUB_PATH"
+          source "$RUNNER_TEMP/simtools-test-env/bin/activate"
+          REQUIREMENTS=(-e '.[tests]' "obdeect==$OBDEECT_VERSION")
+          if [[ "$BENCHMARK" == true ]]; then
+            REQUIREMENTS+=(-e '.[benchmark]')
+          else
+            REQUIREMENTS+=(pytest-retry)
+          fi
+          bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${REQUIREMENTS[@]}"
           command -v obdeect
           obdeect --help >/dev/null
 
@@ -691,16 +661,17 @@ jobs:
           retention-days: 30
 
   simulation_software_tests:
-    name: simulation software (${{ matrix.corsika.corsika_tag }}, model ${{ matrix.model_version }})
+    name: integration tests (${{ matrix.corsika.corsika_tag }}, model ${{ matrix.model_version }})
     # Benchmark and explicitly selected container runs belong to the main integration job.
     if: ${{ !inputs.benchmark && (!inputs.container_image || inputs.container_image == 'ghcr.io/gammasim/simtools-dev:latest') }}
     needs: [prepare_interaction_tables, prepare_simulation_models, prepare_test_resources]
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
+        runner: ${{ fromJSON(inputs.runner_labels || '["ubuntu-26.04"]') }}
         corsika: ${{ fromJSON(needs.prepare_test_resources.outputs.corsika_image_matrix) }}
         model_version: ${{ fromJSON(needs.prepare_test_resources.outputs.model_versions) }}
 
@@ -759,15 +730,17 @@ jobs:
           CORSIKA_BUILD_ID: ${{ matrix.corsika.corsika_build_id }}
           REFERENCE_MODEL_VERSION: ${{ needs.prepare_test_resources.outputs.reference_model_version }}
           OBDEECT_VERSION: ${{ needs.prepare_test_resources.outputs.obdeect_version }}
+          FULL_SUITE: ${{ matrix.corsika.full_suite }}
         run: |
           docker run --rm --user 0 \
             --volume "$GITHUB_WORKSPACE:/workdir/external/simtools" \
-            --env MODEL_VERSION --env REFERENCE_MODEL_VERSION --env OBDEECT_VERSION \
+            --env MODEL_VERSION --env REFERENCE_MODEL_VERSION --env OBDEECT_VERSION --env FULL_SUITE \
             --workdir /workdir/external/simtools \
             "simtools-integration:$CORSIKA_BUILD_ID" \
             bash -lc '
               set -euo pipefail
-              source /workdir/env/bin/activate
+              python -m venv /tmp/simtools-test-env
+              source /tmp/simtools-test-env/bin/activate
               SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH="$PWD/corsika7-interaction-tables/interaction-tables"
               SIMTOOLS_TESTS_PATH="$PWD/simtools-tests/simtools-tests"
               SIMULATION_MODELS_GIT_PATH="$PWD/simulation-models.git"
@@ -779,9 +752,10 @@ jobs:
                 printf "SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH=%s\\n" "$SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH"
               } > .env
               export SIMTOOLS_TESTS_PATH SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH
-              bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e ".[tests]"
-              bash .github/scripts/install_python_dependencies.sh --no-cache-dir "obdeect==$OBDEECT_VERSION"
-              bash .github/scripts/install_python_dependencies.sh --no-cache-dir pytest-retry
+              bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
+                -e ".[tests]" "obdeect==$OBDEECT_VERSION" pytest-retry
+              command -v obdeect
+              obdeect --help >/dev/null
               MODEL_VERSION_ARGS=()
               if [[ "$MODEL_VERSION" != "$REFERENCE_MODEL_VERSION" ]]; then
                 MODEL_VERSION_ARGS+=(--skip_model_version_independent)
@@ -792,8 +766,12 @@ jobs:
                 --simulation_models_git_revision=HEAD
                 "${MODEL_VERSION_ARGS[@]}"
                 -n 4 --dist worksteal --retries 2 --retry-delay 5 --maxfail=1 --no-cov
-                -k simtools-simulate-prod tests/integration_tests/test_applications_from_config.py
               )
+              if [[ "$FULL_SUITE" == true ]]; then
+                TEST_ARGS+=(tests/integration_tests/)
+              else
+                TEST_ARGS+=(-k simtools-simulate-prod tests/integration_tests/test_applications_from_config.py)
+              fi
               pytest --collect-only -q "${TEST_ARGS[@]}"
               pytest \
                 "${TEST_ARGS[@]}"
