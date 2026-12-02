@@ -395,8 +395,9 @@ def pytest_generate_tests(metafunc):
         config_files,
         test_resources_path=metafunc.config.getoption("test_resources_path", default=None),
     )
-    if any("simulation_matrix" in config for config in test_configs):
-        test_configs = _expand_simulation_matrix(test_configs, _load_simulation_matrix_catalog())
+if any(
+    key in config for config in test_configs for key in ("simulation_matrix", "simulation_matrix_overrides")
+):
     test_ids = [
         f"{item.get('application', 'no-app-name')}_{item.get('test_name', 'no-test-name')}"
         for item in test_configs
