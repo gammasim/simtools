@@ -28,7 +28,6 @@ NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
 DISC_BITS_PER_BIN = 4
 # sim_telarray dsum_presum_max default meaning "no presum limit" (sim_config.c, DSUM_PRESUM_MAX).
 _DSUM_PRESUM_NONE = 16777215
-ELEMENTARY_CHARGE_C = elementary_charge
 # sim_telarray maximum shape length in FADC samples (common/mc_aux.h:106).
 MAX_SHAPE_LENGTH = 500
 
@@ -356,10 +355,7 @@ def _resolve_unsupported(active, ignore_unsupported):
 
 def _pixel_type_entries(source):
     """Return the camera pixel types keyed by type_id."""
-    types = {}
-    for entry in source.value("camera_pixel_types"):
-        types[int(entry["type_id"])] = entry
-    return types
+    return {int(entry["type_id"]): entry for entry in source.value("camera_pixel_types")}
 
 
 def _int_column(source, table, parameter_name, column_name):
@@ -419,15 +415,16 @@ def _pixels_section(source):
     shape, pixel_size, base_deg = pixel_shape(type_ids, pixel_types)
 
     theta_deg = source.scalar("camera_rotate", u.deg)
+    theta_rad = np.deg2rad(theta_deg)
     x, y = rotated(
         source.column(layout, name, "x_cm", u.m),
         source.column(layout, name, "y_cm", u.m),
-        np.deg2rad(theta_deg),
+        theta_rad,
     )
     nx, ny = rotated(
         source.column(layout, name, "normal_x", u.dimensionless_unscaled),
         source.column(layout, name, "normal_y", u.dimensionless_unscaled),
-        np.deg2rad(theta_deg),
+        theta_rad,
     )
     z = source.column(layout, name, "z_offset_cm", u.m)
     if module_tilt_applies(source):
@@ -437,7 +434,7 @@ def _pixels_section(source):
             source.column(layout, name, "y_cm", u.cm),
             _int_column(source, layout, name, "module"),
         )
-        tilt_nx, tilt_ny = rotated(tilt_nx, tilt_ny, np.deg2rad(theta_deg))
+        tilt_nx, tilt_ny = rotated(tilt_nx, tilt_ny, theta_rad)
         nx, ny = nx + tilt_nx, ny + tilt_ny
         z = np.asarray(z, dtype=float) + tilt_z
     if mirrored:
@@ -628,7 +625,7 @@ def _num_gains(source):
 
 
 def _spe_norm(source):
-    """Return the achieved mean single-p.e. amplitude of the camera (sim spe_norm)."""
+    """Return the mean single-p.e. amplitude of the camera sampler."""
     name = "pm_photoelectron_spectrum"
     table = source.table(name)
     amplitude = source.column(table, name, "amplitude", u.dimensionless_unscaled)
@@ -647,7 +644,7 @@ def _pixel_current(source):
         "pm_gain": pm_gain,
         "spe_norm": _spe_norm(source),
         "elementary_charge_c": source.constant(
-            "elementary_charge_c", ELEMENTARY_CHARGE_C, "scipy.constants.elementary_charge"
+            "elementary_charge_c", elementary_charge, "scipy.constants.elementary_charge"
         ),
     }
 
