@@ -93,7 +93,8 @@ def _expand_simulation_matrix_case(config, catalog, axes, choices, suffix_key, o
 
     test_config = copy.deepcopy(config)
     test_config["configuration"]["simulation_software"] = stages
-    test_config["test_name"] = f"{config['test_name']}_{suffix_key}"
+    display_suffix = "_".join(f"{axis}-{name}" for (axis, _), name in zip(axes, choices))
+    test_config["test_name"] = f"{config['test_name']}_{display_suffix}"
     del test_config["simulation_matrix"]
     test_config.pop("simulation_matrix_overrides", None)
     override = overrides.get(suffix_key, {})
@@ -101,7 +102,7 @@ def _expand_simulation_matrix_case(config, catalog, axes, choices, suffix_key, o
         raise ValueError(
             f"Override for simulation matrix variant {suffix_key!r} must be a mapping."
         )
-    unknown_fields = set(override) - {"configuration", "integration_tests"}
+    unknown_fields = set(override) - {"configuration", "integration_tests", "xfail"}
     if unknown_fields:
         raise ValueError(
             f"Unsupported override fields for simulation matrix variant {suffix_key!r}: "
@@ -116,6 +117,8 @@ def _expand_simulation_matrix_case(config, catalog, axes, choices, suffix_key, o
     test_config["configuration"].update(configuration_override)
     if "integration_tests" in override:
         test_config["integration_tests"] = copy.deepcopy(override["integration_tests"])
+    if "xfail" in override:
+        test_config["xfail"] = override["xfail"]
     return test_config
 
 
@@ -134,6 +137,7 @@ def test_expand_simulation_matrix_composes_axes_and_overrides(mocker):
         "simulation_matrix_overrides": {
             "shower-corsika__camera-camera": {
                 "configuration": {"corsika_seeds": [1]},
+                "xfail": "Known timing discrepancy",
                 "integration_tests": [{"test_outputs": []}],
             }
         },
@@ -148,14 +152,16 @@ def test_expand_simulation_matrix_composes_axes_and_overrides(mocker):
     configs = _expand_simulation_matrix([base_config], catalog)
 
     assert [item["test_name"] for item in configs] == [
-        "production_shower-corsika__camera-camera",
-        "production_shower-corsika_alt__camera-camera",
+        "production_shower-corsika_camera-camera",
+        "production_shower-corsika_alt_camera-camera",
     ]
     assert [item["configuration"]["simulation_software"] for item in configs] == [
         ["corsika", "sim_telarray"],
         ["corsika-alt", "sim_telarray"],
     ]
     assert configs[0]["configuration"]["corsika_seeds"] == [1]
+    assert configs[0]["xfail"] == "Known timing discrepancy"
+    assert "xfail" not in configs[1]
     assert configs[0]["integration_tests"] == [{"test_outputs": []}]
     assert configs[1]["configuration"]["corsika_seeds"] == [2]
     assert configs[1]["integration_tests"] == [{"test_outputs": [{"file": "base"}]}]

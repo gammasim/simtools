@@ -40,9 +40,10 @@ to map axis names to catalog choice names. Axis definitions are maintained in
 least one non-empty string value. Variant suffixes join each `axis-choice` pair
 with `__` in axis insertion order, for example
 `shower-corsika7__telescope-sim_telarray`. Use `simulation_matrix_overrides` to set
-variant-specific fields keyed by that suffix. An override may shallow-merge
+variant-specific fields keyed by that suffix. Test names join the pairs with a single
+underscore. An override may shallow-merge
 `configuration` values over the workflow configuration or replace
-`integration_tests` as a whole.
+`integration_tests` as a whole, or set `xfail` for the variant.
 
 ## Commands
 

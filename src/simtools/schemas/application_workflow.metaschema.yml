@@ -141,6 +141,9 @@ definitions:
                 type: array
                 items:
                   "$ref": "#/definitions/integration_test"
+              xfail:
+                type: string
+                description: "Reason the generated variant is expected to fail."
         docs:
           type: object
           additionalProperties: false

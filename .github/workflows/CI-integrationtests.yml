@@ -661,7 +661,10 @@ jobs:
           retention-days: 30
 
   simulation_software_tests:
-    name: integration tests (${{ matrix.corsika.corsika_tag }}, model ${{ matrix.model_version }})
+    name: >-
+      integration tests (${{ matrix.corsika.full_suite && 'full' || 'simulation' }},
+      CORSIKA ${{ matrix.corsika.corsika_tag }}, model ${{ matrix.model_version }},
+      ${{ matrix.runner }})
     # Benchmark and explicitly selected container runs belong to the main integration job.
     if: ${{ !inputs.benchmark && (!inputs.container_image || inputs.container_image == 'ghcr.io/gammasim/simtools-dev:latest') }}
     needs: [prepare_interaction_tables, prepare_simulation_models, prepare_test_resources]

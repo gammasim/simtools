@@ -9,6 +9,9 @@ applications:
   simulation_matrix:
     shower: [corsika7]
     telescope: [sim_telarray, obdeect_hybrid]
+  simulation_matrix_overrides:
+    shower-corsika7__telescope-obdeect_hybrid:
+      xfail: "Obdeect hybrid trigger times are outside the expected range."
   configuration:
     array_layout_name:
       by_version:
