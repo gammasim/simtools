@@ -222,7 +222,7 @@ Use `--disable_nsb_autoscaling` to disable the zenith-dependent NSB correction.
 ```{eval-rst}
 **FlashCam DC flasher example**
 
-A DC flasher run adds ``flasher_dc_pixel_rate`` (GHz) times the relative pixel map to the
+A DC flasher run adds ``flasher_dc_pixel_rate`` (GHz) times the relative per-pixel map (``flasher_dc_relative_photons_at_pixel``) to the
 per-pixel NSB rate for each telescope with a configured
 ``flat_fielding_dc`` device. Use an array layout whose telescopes all have the intended DC device.
 Use a model version containing the DC device and its pixel map. Run the DC "on" and "off" runs with identical settings. The

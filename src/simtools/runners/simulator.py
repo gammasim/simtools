@@ -805,23 +805,23 @@ class Simulator:
             if dc_rate_override is not None
             else calibration_model.get_parameter_value("flasher_dc_pixel_rate")
         )
-        table = calibration_model.get_parameter_table("flasher_dc_relative_pixel_map")
-        raw_pixel_id = np.asarray(table["pixel_id"])
-        pixel_id = np.asarray(raw_pixel_id, dtype=int)
-        if not np.array_equal(raw_pixel_id, pixel_id):
-            raise ValueError("DC relative pixel map pixel_id values must be integers.")
-        if not np.array_equal(np.sort(pixel_id), np.arange(len(pixel_id))):
-            raise ValueError("DC relative pixel map must contain each pixel_id once, from zero.")
+        relative_rate = np.asarray(
+            calibration_model.get_parameter_value("flasher_dc_relative_photons_at_pixel"),
+            dtype=float,
+        )
         camera_pixels = int(telescope_model.get_parameter_value("camera_pixels"))
-        if len(pixel_id) != camera_pixels:
+        if len(relative_rate) != camera_pixels:
             raise ValueError(
-                f"DC relative pixel map has {len(pixel_id)} pixels, but the camera has "
+                f"DC relative photon map has {len(relative_rate)} pixels, but the camera has "
                 f"{camera_pixels}."
             )
-        order = np.argsort(pixel_id)
-        relative_rate = np.asarray(table["relative_rate"], dtype=float)[order]
-        if not np.isclose(np.mean(relative_rate), 1.0):
-            raise ValueError("DC relative pixel rates must have a mean of 1.")
+        if not np.all(np.isfinite(relative_rate)) or np.any(relative_rate < 0):
+            raise ValueError("DC relative pixel rates must be finite and non-negative.")
+        used = relative_rate > 0
+        if not np.any(used) or not np.isclose(np.mean(relative_rate[used]), 1.0):
+            raise ValueError(
+                "DC relative pixel rates must have a mean of 1 over pixels with photons."
+            )
 
         nsb_old = telescope_model.get_parameter_value("nsb_pixel_rate")
         nsb_new = add_dc_flasher_rate(nsb_old, dc_rate_ghz, relative_rate, nsb_factor)

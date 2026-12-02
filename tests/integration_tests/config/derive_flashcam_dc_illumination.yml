@@ -1,52 +1,31 @@
 ---
-# This workflow stores true photoelectrons, but the current sim_telarray path
-# still runs electronics. Increase events for a statistically precise map.
 applications:
-- application: simtools-simulate-flasher
+- application: simtools-derive-flasher-dc-relative-photons
   docs:
-    title: Simulate FlashCam flasher illumination.
-    summary: Generate photoelectrons for the relative DC illumination map.
+    title: Derive the FlashCam DC relative photon map
+    summary: Trace the DC flasher light with obdeect and count photons per camera pixel.
   configuration:
-    run_mode: full_simulation
-    light_source: MSFx-FlashCam
-    telescopes: [MSTx-FlashCam]
-    model_version: 8.0.0
+    telescope: MSTx-FlashCam
     site: North
-    run_number: 1
-    number_of_events: 10000
-    flasher_photons: 1000000
+    model_version: 8.0.0
+    number_of_events: 1000
+    flasher_photons: 1e6
     instrument_seed: 12345
     simulation_seed: 12345
-    simulation_software: [obdeect_flasher, 'sim_telarray:bypass_optics=camera_entrance']
-    label: dc_illumination
-    output_path: __OUTPUT__/simulation
-    overwrite_model_parameters: >-
-      {"MSTx-FlashCam": {"qe_variation": 0, "store_photoelectrons": 0,
-      "nsb_pixel_rate": 0, "fadc_noise": 0}, "MSFx-FlashCam":
-      {"flasher_wavelength": 365, "flasher_angular_distribution": "Lambertian"}}
-  test_name: flashcam_dc_illumination_simulation
-- application: simtools-derive-flasher-dc-pixel-map
-  docs:
-    title: Derive the FlashCam DC illumination map
-    summary: Normalize true photoelectron counts over existing camera pixels.
-  configuration:
-    simtel_files:
-    - __OUTPUT__/simulation/sim_telarray/full_simulation_run000001_North_8.0.0_dc_illumination_MSTx-FlashCam.simtel.zst
-    telescope: MSTx-FlashCam
-    output_file: flashcam_dc_illumination.ecsv
+    output_file: flasher_dc_relative_photons_at_pixel-8.0.0.json
     plot: true
-    output_path: __OUTPUT__
+    output_path: __OUTPUT__/flasher_dc_relative_photons_at_pixe
+    max_workers: 4
   test_name: flashcam_dc_illumination_map
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: flashcam_dc_illumination.ecsv
-      validations:
-      - type: table
-        minimum_rows: 1764
+      file: flasher_dc_relative_photons_at_pixel-8.0.0.json
     - path_descriptor: output_path
-      file: flashcam_dc_illumination.png
+      file: flasher_dc_relative_photons_at_pixel-8.0.0.meta.yml
     - path_descriptor: output_path
-      file: flashcam_dc_illumination_radial.png
+      file: flasher_dc_relative_photons_at_pixel-8.0.0.png
+    - path_descriptor: output_path
+      file: flasher_dc_relative_photons_at_pixel-8.0.0_radial.png
 schema_name: application_workflow.metaschema
 schema_version: 0.7.0

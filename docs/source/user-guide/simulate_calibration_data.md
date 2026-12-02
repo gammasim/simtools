@@ -25,7 +25,7 @@ registered_rate_i = registered_nsb_rate_i + R_dc * w_i
 ```
 
 * ``R_dc``: model parameter ``flasher_dc_pixel_rate`` (mean registered rate in GHz).
-* ``w_i``: model parameter ``flasher_dc_relative_pixel_map`` (per pixel, mean 1).
+* ``w_i``: model parameter ``flasher_dc_relative_photons_at_pixel`` (per pixel, mean 1).
 
 The DC term is divided by sim_telarray's NSB scaling, mirror and camera degradation, and
 photo-electron collection efficiency so that ``R_dc * w_i`` is the registered rate. A constant
@@ -37,11 +37,11 @@ isolates the DC contribution, ``R_dc * w_i``.
 Run matching DC on and off simulations as shown in
 {doc}`applications/simtools-simulate-flasher`. Choose a model version and array layout whose
 telescopes have the intended DC device and relative pixel map configured. To derive a map for a
-model, see {doc}`applications/simtools-derive-flasher-dc-pixel-map`.
+model, see {doc}`applications/simtools-derive-flasher-dc-relative-photons`.
 
-The relative map reflects the simulated source distribution, optical acceptance, photon detection
-efficiency and, with obdeect, structure shadowing. It does not include source non-uniformity unless
-that is represented in the model used to derive the map.
+The relative map is the photon count per pixel before the light cones, from a Lambertian source traced
+with obdeect. It does not include quantum efficiency, light-cone angular acceptance or shadowing by
+the camera body and structures yet.
 
 ## Muons
 

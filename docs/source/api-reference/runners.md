@@ -150,3 +150,10 @@ simulation chains.
 .. automodule:: runners.optics_stage
    :members:
 ```
+
+### flasher_dc_photons
+
+```{eval-rst}
+.. automodule:: simtools.runners.flasher_dc_photons
+   :members:
+```

@@ -27,10 +27,10 @@ etc.) are required inputs.
    :members:
 ```
 
-### flasher_dc_pixel_map
+### flasher_dc_photons
 
 ```{eval-rst}
-.. automodule:: simtools.camera.flasher_dc_pixel_map
+.. automodule:: simtools.camera.flasher_dc_photons
    :members:
 ```
 

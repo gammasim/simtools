@@ -1,5 +1,6 @@
-"""Exercise the 365 nm flasher simulation and illumination-map workflow."""
+"""Exercise the 365 nm flasher relative photon map workflow (obdeect)."""
 
+import json
 import os
 import subprocess
 import sys
@@ -7,12 +8,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from astropy.table import Table
-from eventio import SimTelFile
 
 
 def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
-    """The map is normalized over configured pixels with HV enabled."""
+    """The map is a per-pixel list, normalized to mean 1 over existing pixels."""
     model_version = request.config.getoption("model_version")
     if model_version and model_version != "8.0.0":
         pytest.skip("The FlashCam illumination workflow uses model 8.0.0")
@@ -49,18 +48,15 @@ def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
         env=environment,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (tmp_path / "flashcam_dc_illumination.png").is_file()
-    assert (tmp_path / "flashcam_dc_illumination_radial.png").is_file()
-    table = Table.read(tmp_path / "flashcam_dc_illumination.ecsv", format="ascii.ecsv")
-    assert len(table) == 1764
-    assert table.meta["number_of_events"] == 10
-    rates = np.asarray(table["relative_rate"])
-    simtel_path = next((tmp_path / "simulation/sim_telarray").glob("*.simtel.zst"))
-    with SimTelFile(simtel_path) as simtel:
-        tel_id = simtel.header["tel_id"][0]
-        disabled = simtel.telescope_descriptions[tel_id]["disabled_pixels"]["HV_disabled"]
-    assert len(disabled) == 6
-    enabled = np.ones(len(rates), dtype=bool)
-    enabled[disabled] = False
-    assert np.all(rates[~enabled] == 0)
-    assert np.mean(rates[enabled]) == pytest.approx(1.0)
+    output = tmp_path / "flasher_dc_relative_photons_at_pixe"
+    stem = "flasher_dc_relative_photons_at_pixel-8.0.0"
+    assert (output / f"{stem}.png").is_file()
+    assert (output / f"{stem}_radial.png").is_file()
+    assert (output / f"{stem}.meta.yml").is_file()
+    with open(output / f"{stem}.json", encoding="utf-8") as file:
+        parameter = json.load(file)
+    rates = np.asarray(parameter["value"], dtype=float)
+    assert len(rates) == 1764
+    assert np.all(rates >= 0)
+    assert np.sum(rates == 0) >= 6
+    assert np.mean(rates[rates > 0]) == pytest.approx(1.0)

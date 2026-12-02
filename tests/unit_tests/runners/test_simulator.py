@@ -10,7 +10,6 @@ from unittest.mock import call
 
 import numpy as np
 import pytest
-from astropy.table import Table
 
 from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.model.model_parameter import InvalidModelParameterError
@@ -742,6 +741,15 @@ def _dc_simulator(
     return simulator
 
 
+def _set_calibration_values(calibration_model, dc_rate, relative_photons):
+    """Return the DC rate and the relative photon map of a calibration model mock."""
+    values = {
+        "flasher_dc_pixel_rate": dc_rate,
+        "flasher_dc_relative_photons_at_pixel": relative_photons,
+    }
+    calibration_model.get_parameter_value.side_effect = values.__getitem__
+
+
 def _dc_models(mocker, nsb_rate, dc_rate=0.1, device_name="CAL01", **telescope_parameters):
     """Return (array_model, telescope_model, calibration_model) mocks for one telescope."""
     parameters = {
@@ -763,11 +771,7 @@ def _dc_models(mocker, nsb_rate, dc_rate=0.1, device_name="CAL01", **telescope_p
     telescope_model.get_parameter_value.side_effect = get_parameter_value
 
     calibration_model = mocker.Mock()
-    calibration_model.get_parameter_value.return_value = dc_rate
-    # rows deliberately unsorted by pixel_id
-    calibration_model.get_parameter_table.return_value = Table(
-        {"pixel_id": [2, 0, 1], "relative_rate": [1.5, 0.5, 1.0]}
-    )
+    _set_calibration_values(calibration_model, dc_rate, [0.5, 1.0, 1.5])
 
     array_model = mocker.Mock()
     array_model.site_model.parameters = {}
@@ -785,7 +789,7 @@ def test_apply_flasher_dc_pixel_rate_uses_model_values(mocker, run_context):
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    calibration_model.get_parameter_table.assert_called_once_with("flasher_dc_relative_pixel_map")
+    calibration_model.get_parameter_value.assert_any_call("flasher_dc_relative_photons_at_pixel")
     telescope_model.overwrite_model_parameter.assert_called_once()
     par_name, new_rate = telescope_model.overwrite_model_parameter.call_args.args
     assert par_name == "nsb_pixel_rate"
@@ -800,7 +804,7 @@ def test_apply_flasher_dc_pixel_rate_cli_override(mocker, run_context):
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    calibration_model.get_parameter_value.assert_not_called()
+    assert call("flasher_dc_pixel_rate") not in calibration_model.get_parameter_value.call_args_list
     _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
     assert new_rate == pytest.approx([0.25, 0.5, 0.75])
 
@@ -860,19 +864,6 @@ def test_apply_flasher_dc_pixel_rate_rejects_active_sky_map(mocker, run_context)
     telescope_model.overwrite_model_parameter.assert_not_called()
 
 
-def test_apply_flasher_dc_pixel_rate_rejects_invalid_map_ids(mocker, run_context):
-    simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.0)
-    calibration_model.get_parameter_table.return_value = Table(
-        {"pixel_id": [0, 0, 2], "relative_rate": [1.0, 1.0, 1.0]}
-    )
-    simulator.array_models = [array_model]
-
-    with pytest.raises(ValueError, match="each pixel_id once"):
-        simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
-
-
 def test_apply_flasher_dc_pixel_rate_checks_camera_pixel_count(mocker, run_context):
     simulator = _dc_simulator(mocker, run_context)
     array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.0, camera_pixels=4)
@@ -890,9 +881,7 @@ def test_apply_flasher_dc_pixel_rate_checks_camera_pixel_count(mocker, run_conte
 def test_apply_flasher_dc_pixel_rate_rejects_invalid_map_values(mocker, run_context, relative_rate):
     simulator = _dc_simulator(mocker, run_context)
     array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.0)
-    calibration_model.get_parameter_table.return_value = Table(
-        {"pixel_id": [0, 1, 2], "relative_rate": relative_rate}
-    )
+    _set_calibration_values(calibration_model, 0.1, relative_rate)
     simulator.array_models = [array_model]
 
     with pytest.raises(ValueError, match="DC relative pixel rates"):
@@ -903,9 +892,7 @@ def test_apply_flasher_dc_pixel_rate_rejects_invalid_map_values(mocker, run_cont
 def test_apply_flasher_dc_pixel_rate_accepts_rounding_in_mean(mocker, run_context):
     simulator = _dc_simulator(mocker, run_context)
     array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.0)
-    calibration_model.get_parameter_table.return_value = Table(
-        {"pixel_id": [0, 1, 2], "relative_rate": [0.5, 1.0, 1.500001]}
-    )
+    _set_calibration_values(calibration_model, 0.1, [0.5, 1.0, 1.500001])
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()

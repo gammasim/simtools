@@ -10,7 +10,7 @@ description: |-
   Mean additional photo-electron rate per pixel produced by the DC flasher
   (MSFx-FlashCam-DC). The DC light is added to the night-sky background as an extra
   per-pixel rate: nsb_pixel_rate_i + flasher_dc_pixel_rate * w_i, where w_i
-  is the relative illumination of pixel i (flasher_dc_relative_pixel_map).
+  is the relative illumination of pixel i (flasher_dc_relative_photons_at_pixel).
 short_description: |-
   Mean additional photo-electron rate per pixel of the DC flasher.
 data:

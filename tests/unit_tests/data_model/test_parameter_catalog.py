@@ -45,7 +45,7 @@ def test_metadata_mode_for_missing_and_unmapped_parameter_software():
     ("parameter_name", "expected_class"),
     [
         ("flasher_dc_pixel_rate", "Calibration"),
-        ("flasher_dc_relative_pixel_map", "Calibration"),
+        ("flasher_dc_relative_photons_at_pixel", "Calibration"),
     ],
 )
 def test_dc_flasher_parameters(parameter_name, expected_class):
