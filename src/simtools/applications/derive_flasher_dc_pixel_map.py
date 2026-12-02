@@ -34,6 +34,8 @@ from simtools.camera.flasher_dc_pixel_map import (
 )
 from simtools.configuration import arguments as cli
 from simtools.utils.general import resolve_file_patterns
+from simtools.visualization.matplotlib_backend import pyplot as plt
+from simtools.visualization.visualize import save_figure
 
 SIMTEL_FILES = "simtel_files"
 OUTPUT_FILE = "output_file"
@@ -66,7 +68,7 @@ _ARGUMENTS = (
         PLOT,
         action="store_true",
         default=False,
-        help="Plot the relative pixel map on the camera",
+        help="Plot the camera map and its radial projection",
     ),
 )
 
@@ -85,7 +87,8 @@ def main():
     telescope = args["telescope"]
 
     pe_sum, number_of_events = sum_true_photoelectrons(simtel_files, telescope)
-    table = _make_pixel_map(pe_sum, active_pixel_mask(simtel_files, telescope))
+    active = active_pixel_mask(simtel_files, telescope)
+    table = _make_pixel_map(pe_sum, active)
     write_pixel_map(
         table,
         Path(output_dir) / args[OUTPUT_FILE],
@@ -95,7 +98,10 @@ def main():
     )
     if args[PLOT]:
         camera = read_camera(simtel_files[0], telescope)
-        plot_pixel_map(table, camera, Path(output_dir) / Path(args[OUTPUT_FILE]).stem)
+        camera.pixels["pix_on"] = active.tolist()
+        plot_path = Path(output_dir) / Path(args[OUTPUT_FILE]).stem
+        plot_pixel_map(table, camera, plot_path)
+        _plot_radial_map(table, camera, active, plot_path)
 
 
 def _make_pixel_map(pe_sum, active_mask):
@@ -118,6 +124,20 @@ def _make_pixel_map(pe_sum, active_mask):
     table["relative_rate"][active] = active_map["relative_rate"]
     table["relative_rate_error"][active] = active_map["relative_rate_error"]
     return table
+
+
+def _plot_radial_map(table, camera, active, output_file):
+    """Plot enabled pixel illumination against distance from camera centre."""
+    radius = np.hypot(camera.pixels["x"], camera.pixels["y"])
+    fig, ax = plt.subplots(dpi=300)
+    ax.scatter(
+        radius[active], np.asarray(table["relative_rate"])[active], s=6, alpha=0.5, linewidths=0
+    )
+    ax.set_xlabel("distance from camera centre [m]")
+    ax.set_ylabel("relative DC illumination")
+    fig.tight_layout()
+    output_file = Path(output_file)
+    save_figure(fig, output_file.with_name(f"{output_file.name}_radial"), close=True)
 
 
 if __name__ == "__main__":

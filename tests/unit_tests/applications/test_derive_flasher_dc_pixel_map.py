@@ -98,15 +98,20 @@ def test_main_plots_pixel_map(mocker, tmp_test_directory, run_context):
     mocker.patch.object(type(app.APPLICATION), "start", return_value=context)
     mocker.patch.object(app, "sum_true_photoelectrons", return_value=(np.array([1.0, 3.0]), 2))
     mocker.patch.object(app, "active_pixel_mask", return_value=np.array([True, True]))
-    camera = mocker.patch.object(app, "read_camera", return_value="camera")
+    camera_object = mocker.Mock(pixels={})
+    camera = mocker.patch.object(app, "read_camera", return_value=camera_object)
     plot = mocker.patch.object(app, "plot_pixel_map")
+    radial = mocker.patch.object(app, "_plot_radial_map")
 
     app.main()
 
     camera.assert_called_once_with(a_file, "MSTN-design")
     plot.assert_called_once()
-    assert plot.call_args.args[1] == "camera"
+    assert plot.call_args.args[1] is camera_object
+    assert camera_object.pixels["pix_on"] == [True, True]
     assert plot.call_args.args[2].name == "map"
+    radial.assert_called_once()
+    np.testing.assert_array_equal(radial.call_args.args[2], [True, True])
 
 
 def test_main_raises_without_matching_files(mocker, tmp_test_directory, run_context):
@@ -120,3 +125,19 @@ def test_main_raises_without_matching_files(mocker, tmp_test_directory, run_cont
 
     with pytest.raises(FileNotFoundError, match="No files found"):
         app.main()
+
+
+def test_radial_plot_excludes_disabled_pixels_and_uses_metres(mocker, tmp_test_directory):
+    camera = mocker.Mock()
+    camera.pixels = {"x": [0.0, 0.3, 0.6], "y": [0.0, 0.4, 0.8]}
+    table = Table({"relative_rate": [0.0, 1.5, 0.0]})
+    fig, ax = mocker.Mock(), mocker.Mock()
+    mocker.patch.object(app.plt, "subplots", return_value=(fig, ax))
+    save = mocker.patch.object(app, "save_figure")
+
+    app._plot_radial_map(table, camera, np.array([True, True, False]), tmp_test_directory / "map")
+
+    x, y = ax.scatter.call_args.args[:2]
+    np.testing.assert_allclose(x, [0.0, 0.5])
+    np.testing.assert_allclose(y, [0.0, 1.5])
+    assert save.call_args.args[1].name == "map_radial"

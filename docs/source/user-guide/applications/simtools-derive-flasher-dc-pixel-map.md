@@ -12,6 +12,9 @@ from a low-intensity flasher simulation. The application sums the true photo-ele
 over all events and writes a relative DC illumination map normalised to a mean of 1 over existing pixels (ECSV columns: ``pixel_id``,
 ``relative_rate``).
 
+With ``--plot``, the application also writes a camera image and a radial projection of enabled
+pixels against distance from the camera centre in metres.
+
 The map includes light-concentrator acceptance, photon detection efficiency and, with the obdeect
 ray-tracing backend, telescope-structure shadowing. The emitter itself is an ideal Lambertian source.
 

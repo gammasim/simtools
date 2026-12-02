@@ -217,7 +217,9 @@ def plot_pixel_map(table, telescope_camera, output_file):
     """
     fig = plot_pixel_layout_with_image(
         telescope_camera,
-        image=np.asarray(table[RELATIVE_RATE]),
+        image=np.ma.array(
+            table[RELATIVE_RATE], mask=~np.asarray(telescope_camera.pixels["pix_on"], dtype=bool)
+        ),
         color_bar_label="Relative DC rate",
     )
     save_figure(fig, output_file, log_title="flasher DC pixel map")

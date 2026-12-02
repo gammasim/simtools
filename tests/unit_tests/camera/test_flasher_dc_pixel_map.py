@@ -208,6 +208,7 @@ def test_sum_true_photoelectrons_unknown_telescope_raises():
 def test_plot_pixel_map_saves_figure(tmp_test_directory):
     table = pixel_map.relative_pixel_map(np.array([1.0, 3.0]))
     camera = mock.MagicMock()
+    camera.pixels = {"pix_on": [True, False]}
     fig = mock.MagicMock()
     with (
         mock.patch.object(pixel_map, "plot_pixel_layout_with_image", return_value=fig) as layout,
@@ -216,6 +217,8 @@ def test_plot_pixel_map_saves_figure(tmp_test_directory):
         pixel_map.plot_pixel_map(table, camera, f"{tmp_test_directory}/map")
 
     layout.assert_called_once()
-    np.testing.assert_allclose(layout.call_args.kwargs["image"], table["relative_rate"])
+    image = layout.call_args.kwargs["image"]
+    np.testing.assert_allclose(image.data, table["relative_rate"])
+    np.testing.assert_array_equal(image.mask, [False, True])
     save.assert_called_once()
     assert save.call_args.args[0] is fig

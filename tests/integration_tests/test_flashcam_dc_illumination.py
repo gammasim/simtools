@@ -49,6 +49,8 @@ def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
         env=environment,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "flashcam_dc_illumination.png").is_file()
+    assert (tmp_path / "flashcam_dc_illumination_radial.png").is_file()
     table = Table.read(tmp_path / "flashcam_dc_illumination.ecsv", format="ascii.ecsv")
     assert len(table) == 1764
     assert table.meta["number_of_events"] == 10
