@@ -643,11 +643,11 @@ jobs:
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
             "obdeect==$OBDEECT_VERSION"
           python - <<'PY'
-          from importlib.metadata import version
+          import pkg_resources
           import os
 
           expected = os.environ["OBDEECT_VERSION"]
-          installed = version("obdeect")
+          installed = pkg_resources.get_distribution("obdeect").version
           if installed != expected:
               raise SystemExit(f"Expected obdeect {expected}, found {installed}.")
           PY
