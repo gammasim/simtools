@@ -462,8 +462,8 @@ jobs:
           python src/simtools/applications/dependency_versions.py --format github-output > dependency-output
           matrix=$(sed -n 's/^production_matrix=//p' dependency-output | \
             jq -c '([.[] | select(.avx_flag == "generic")]) as $generic |
-              ($generic | map(.corsika_tag) | unique | sort | last) as $latest |
-              $generic | map(. + {full_suite: (.corsika_tag == $latest)})')
+              ($generic | map(.corsika_tag) | unique | sort | first) as $reference |
+              $generic | map(. + {full_suite: (.corsika_tag == $reference)})')
           test "$(printf '%s' "$matrix" | jq '[.[] | select(.full_suite)] | length')" -eq 1
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           for key in base_image python_version; do
