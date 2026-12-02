@@ -1,6 +1,7 @@
 """Run script for a chain of simulation stages."""
 
 import logging
+from inspect import signature
 from pathlib import Path
 
 from simtools.runners.stages import STDIN, StreamTo, check_array_models
@@ -139,5 +140,14 @@ class ChainRunner:
         return environment
 
     def get_resources(self, runtime=None):
-        """Return computing resources used (reported by the first stage)."""
-        return self.stages[0][0].get_resources(runtime=runtime)
+        """Return computing resources from the first stage that reports them."""
+        for instances in self.stages:
+            stage = instances[0]
+            resource_method = stage.get_resources
+            if "runtime" in signature(resource_method).parameters:
+                resources = resource_method(runtime=runtime)
+            else:
+                resources = resource_method()
+            if resources:
+                return resources
+        return {}

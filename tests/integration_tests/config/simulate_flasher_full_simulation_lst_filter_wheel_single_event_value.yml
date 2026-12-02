@@ -6,6 +6,8 @@ applications:
     summary: >-
       Propagate two flat-fielding intensities through a South LST using the same event count for
       each setting.
+  simulation_matrix:
+    flasher: [sim_telarray, obdeect_hybrid]
   configuration:
     run_mode: full_simulation
     light_source_type: flat_fielding
@@ -31,4 +33,4 @@ applications:
   model_version_use_current: true
   test_name: full_simulation_lst_filter_wheel_single_event_value
 schema_name: application_workflow.metaschema
-schema_version: 0.5.0
+schema_version: 0.7.0

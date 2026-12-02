@@ -1741,6 +1741,14 @@ properties:
     minItems: 1
     items:
       $ref: '#/definitions/simtel'
+  obdeect:
+    type: object
+    additionalProperties: false
+    required: [version]
+    properties:
+      version:
+        type: string
+        pattern: '^\d+\.\d+\.\d+$'
 definitions:
   tag:
     type: string

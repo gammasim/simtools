@@ -91,6 +91,25 @@ def test_json_reference_comparison_ignores_schema_version(tmp_test_directory):
     assert reference.compare_json_or_yaml_files(first, second)
 
 
+def test_json_reference_comparison_accepts_generated_uuid(tmp_test_directory):
+    """Accept a valid generated identifier when the reference has none."""
+    first = Path(tmp_test_directory) / "reference.json"
+    second = Path(tmp_test_directory) / "output.json"
+    first.write_text(json.dumps({"unique_id": None, "value": [221.68]}), encoding="utf-8")
+    second.write_text(
+        json.dumps({"unique_id": "01a22cfc-f3a7-7300-801d-d25dba47b1e9", "value": [221.682]}),
+        encoding="utf-8",
+    )
+    assert reference.compare_json_or_yaml_files(first, second, tolerance=0.01)
+    second.write_text(json.dumps({"unique_id": "invalid", "value": [221.682]}), encoding="utf-8")
+    assert not reference.compare_json_or_yaml_files(first, second, tolerance=0.01)
+    second.write_text(
+        json.dumps({"unique_id": "01a22cfc-f3a7-7300-801d-d25dba47b1e9", "value": [250]}),
+        encoding="utf-8",
+    )
+    assert not reference.compare_json_or_yaml_files(first, second, tolerance=0.01)
+
+
 def test_json_difference_report_identifies_generated_values(tmp_test_directory):
     """Report generated and reference lines in a unified diff."""
     reference_file = Path(tmp_test_directory) / "reference.json"

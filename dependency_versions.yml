@@ -36,3 +36,5 @@ corsika:
 - source-ref: v7.8050
 sim_telarray:
 - source-ref: v2025-11-30-rc
+obdeect:
+  version: 0.10.1

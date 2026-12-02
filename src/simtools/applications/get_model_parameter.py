@@ -6,6 +6,8 @@ from pprint import pprint
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
+from simtools.data_model import product_checksum
+from simtools.data_model.metadata_collector import MetadataCollector
 from simtools.io import ascii_handler
 from simtools.model_repository.asset_names import get_export_file_name
 
@@ -122,6 +124,23 @@ def _export_parameter_file(app_context, model_reader, parameters):
     return output_files
 
 
+def _write_parameter_sidecar(output_file, app_context, preserve_suffix=False):
+    metadata = MetadataCollector(
+        args_dict={
+            **app_context.args,
+            "output_file": output_file.name,
+            "output_file_format": output_file.suffix.lstrip("."),
+        },
+        model_parameter_name=app_context.args["parameter"],
+        context=app_context,
+    )
+    metadata.set_product_checksum(product_checksum.sha256_of_file(output_file))
+    sidecar_base = (
+        output_file.with_name(f"{output_file.name}.sidecar") if preserve_suffix else output_file
+    )
+    metadata.write(sidecar_base)
+
+
 def run(app_context):
     """Run the model-parameter retrieval using an initialized application context."""
     model_reader = app_context.model_reader
@@ -135,16 +154,17 @@ def run(app_context):
 
     if app_context.args["export_model_file"] or app_context.args["export_model_file_as_table"]:
         for output_file in _export_parameter_file(app_context, model_reader, parameters):
+            _write_parameter_sidecar(output_file, app_context, preserve_suffix=True)
             app_context.logger.info("Exported parameter output to %s", output_file)
         return
 
     parameter_data = parameters[app_context.args["parameter"]]
     if app_context.args["output_file"] is not None:
         data = dict(parameter_data)
-        ascii_handler.write_data_to_file(
-            data=data,
-            output_file=app_context.paths.get_output_file(app_context.args["output_file"]),
-        )
+        output_file = app_context.paths.get_output_file(app_context.args["output_file"])
+        ascii_handler.write_data_to_file(data=data, output_file=output_file)
+        # the parameter file keeps the model-repository format: metadata goes to a sidecar
+        _write_parameter_sidecar(output_file, app_context)
     else:
         pprint(parameter_data)
 
