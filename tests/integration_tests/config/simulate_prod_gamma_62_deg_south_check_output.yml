@@ -6,6 +6,9 @@ applications:
     summary: >-
       Run CORSIKA and sim_telarray for 62 deg gamma rays using curved-atmosphere settings and the
       South Beta layout.
+  simulation_matrix:
+    shower: [corsika7]
+    telescope: [sim_telarray]
   configuration:
     array_layout_name:
       by_version:

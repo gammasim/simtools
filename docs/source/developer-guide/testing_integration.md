@@ -34,6 +34,16 @@ Each workflow file should define:
 One focused workflow per file is preferred unless an existing application
 pattern already groups related cases.
 
+For application workflows that use the simulation matrix, set `simulation_matrix`
+to map axis names to catalog choice names. Axis definitions are maintained in
+`tests/integration_tests/simulation_matrix.yml`; each selected axis must have at
+least one non-empty string value. Variant suffixes join each `axis-choice` pair
+with `__` in axis insertion order, for example
+`shower-corsika7__telescope-sim_telarray`. Use `simulation_matrix_overrides` to set
+variant-specific fields keyed by that suffix. An override may shallow-merge
+`configuration` values over the workflow configuration or replace
+`integration_tests` as a whole.
+
 ## Commands
 
 Run all integration tests:

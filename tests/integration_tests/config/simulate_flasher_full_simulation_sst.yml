@@ -4,6 +4,8 @@ applications:
   docs:
     title: Simulate an SSFS flash for a South SST
     summary: Propagate an M2 flasher pulse to the camera of SSTS-12.
+  simulation_matrix:
+    flasher: [sim_telarray, obdeect_hybrid]
   configuration:
     run_mode: full_simulation
     light_source: SSFS-design
@@ -39,4 +41,4 @@ applications:
   model_version_use_current: true
   test_name: full_simulation_ssfs_design
 schema_name: application_workflow.metaschema
-schema_version: 0.6.0
+schema_version: 0.7.0

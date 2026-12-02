@@ -6,6 +6,9 @@ applications:
     summary: >-
       Run a compact CORSIKA and sim_telarray proton production for the North Alpha array and write
       reduced event data.
+  simulation_matrix:
+    shower: [corsika7]
+    telescope: [sim_telarray, obdeect_hybrid]
   configuration:
     array_layout_name:
       by_version:

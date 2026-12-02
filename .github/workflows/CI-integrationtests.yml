@@ -422,6 +422,10 @@ jobs:
       test_resources_version: ${{ steps.test_resources.outputs.resource_version }}
       model_versions: ${{ steps.model_versions.outputs.model_versions }}
       reference_model_version: ${{ steps.model_versions.outputs.reference_model_version }}
+      corsika_image_matrix: ${{ steps.corsika_image_matrix.outputs.matrix }}
+      integration_base_image: ${{ steps.corsika_image_matrix.outputs.base_image }}
+      integration_python_version: ${{ steps.corsika_image_matrix.outputs.python_version }}
+      obdeect_version: ${{ steps.corsika_image_matrix.outputs.obdeect_version }}
 
     defaults:
       run:
@@ -451,6 +455,29 @@ jobs:
         run: |
           bash .github/scripts/install_python_dependencies.sh packaging pyyaml
           python src/simtools/applications/dependency_versions.py --format env >> "$GITHUB_ENV"
+
+      - name: Select catalogued CORSIKA image matrix
+        id: corsika_image_matrix
+        run: |
+          python src/simtools/applications/dependency_versions.py --format github-output > dependency-output
+          matrix=$(sed -n 's/^production_matrix=//p' dependency-output | \
+            jq -c '[.[] | select(.avx_flag == "generic")]')
+          test "$(printf '%s' "$matrix" | jq 'length')" -gt 0
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          for key in base_image python_version; do
+            value=$(sed -n "s/^${key}=//p" dependency-output)
+            test -n "$value"
+            echo "${key}=$value" >> "$GITHUB_OUTPUT"
+          done
+          PYTHONPATH=src python - <<'PY' >> "$GITHUB_OUTPUT"
+          from simtools.model_repository.dependency_versions import load_dependency_catalog
+
+          catalog = load_dependency_catalog()
+          version = catalog.get("obdeect", {}).get("version")
+          if not version:
+              raise SystemExit("The dependency catalog must declare obdeect.version.")
+          print(f"obdeect_version={version}")
+          PY
 
       - name: Set test resource checkout
         id: test_resources
@@ -598,6 +625,34 @@ jobs:
         if: ${{ !inputs.benchmark }}
         run: bash .github/scripts/install_python_dependencies.sh --no-cache-dir pytest-retry
 
+      - name: Read obdeect version from dependency catalog
+        run: |
+          python - <<'PY' >> "$GITHUB_ENV"
+          from simtools.model_repository.dependency_versions import load_dependency_catalog
+
+          catalog = load_dependency_catalog()
+          version = catalog.get("obdeect", {}).get("version")
+          if not version:
+              raise SystemExit("The dependency catalog must declare obdeect.version.")
+          print(f"OBDEECT_VERSION={version}")
+          PY
+
+      - name: Install pinned obdeect
+        run: |
+          bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
+            "obdeect==$OBDEECT_VERSION"
+          python - <<'PY'
+          from importlib.metadata import version
+          import os
+
+          expected = os.environ["OBDEECT_VERSION"]
+          installed = version("obdeect")
+          if installed != expected:
+              raise SystemExit(f"Expected obdeect {expected}, found {installed}.")
+          PY
+          command -v obdeect
+          obdeect --help >/dev/null
+
       - name: Integration tests
         shell: bash -l {0}
         run: |
@@ -633,3 +688,112 @@ jobs:
           path: resource-benchmark-${{ matrix.model_source }}-${{ matrix.model_version }}
           if-no-files-found: error
           retention-days: 30
+
+  simulation_software_tests:
+    name: simulation software (${{ matrix.corsika.corsika_tag }}, model ${{ matrix.model_version }})
+    # Benchmark and explicitly selected container runs belong to the main integration job.
+    if: ${{ !inputs.benchmark && (!inputs.container_image || inputs.container_image == 'ghcr.io/gammasim/simtools-dev:latest') }}
+    needs: [prepare_interaction_tables, prepare_simulation_models, prepare_test_resources]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        corsika: ${{ fromJSON(needs.prepare_test_resources.outputs.corsika_image_matrix) }}
+        model_version: ${{ fromJSON(needs.prepare_test_resources.outputs.model_versions) }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+
+      - name: Export dependency environment
+        run: python src/simtools/applications/dependency_versions.py --format env >> "$GITHUB_ENV"
+
+      - name: Download CORSIKA interaction tables
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: corsika-interaction-tables
+          path: corsika7-interaction-tables
+
+      - name: Download simulation models repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: simulation-models-repo
+          path: .
+
+      - name: Extract simulation models repository
+        run: |
+          mkdir simulation-models.git
+          python -m zipfile -e simulation-models.git.zip simulation-models.git
+          git --git-dir=simulation-models.git rev-parse --verify HEAD
+
+      - name: Download test resources
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: simtools-test-resources
+          path: simtools-tests
+
+      - name: Build development test image for CORSIKA version
+        env:
+          CORSIKA_IMAGE: ${{ matrix.corsika.corsika_image }}
+          SIMTEL_IMAGE: ${{ matrix.corsika.simtel_image }}
+          IMAGE_TAG: ${{ matrix.corsika.corsika_build_id }}
+          BASE_IMAGE: ${{ needs.prepare_test_resources.outputs.integration_base_image }}
+          PYTHON_VERSION: ${{ needs.prepare_test_resources.outputs.integration_python_version }}
+        run: |
+          docker build \
+            --file docker/Dockerfile-simtools-dev \
+            --build-arg "CORSIKA_IMAGE=$CORSIKA_IMAGE" \
+            --build-arg "SIMTEL_IMAGE=$SIMTEL_IMAGE" \
+            --build-arg "BASE_IMAGE=$BASE_IMAGE" \
+            --build-arg "PYTHON_VERSION=$PYTHON_VERSION" \
+            --build-arg "SIMTOOLS_GIT_REVISION=$GITHUB_SHA" \
+            --tag "simtools-integration:$IMAGE_TAG" .
+
+      - name: Run software-matrix integration cases
+        env:
+          MODEL_VERSION: ${{ matrix.model_version }}
+          CORSIKA_BUILD_ID: ${{ matrix.corsika.corsika_build_id }}
+          REFERENCE_MODEL_VERSION: ${{ needs.prepare_test_resources.outputs.reference_model_version }}
+          OBDEECT_VERSION: ${{ needs.prepare_test_resources.outputs.obdeect_version }}
+        run: |
+          docker run --rm --user 0 \
+            --volume "$GITHUB_WORKSPACE:/workdir/external/simtools" \
+            --env MODEL_VERSION --env REFERENCE_MODEL_VERSION --env OBDEECT_VERSION \
+            --workdir /workdir/external/simtools \
+            "simtools-integration:$CORSIKA_BUILD_ID" \
+            bash -lc '
+              set -euo pipefail
+              source /workdir/env/bin/activate
+              SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH="$PWD/corsika7-interaction-tables/interaction-tables"
+              SIMTOOLS_TESTS_PATH="$PWD/simtools-tests/simtools-tests"
+              SIMULATION_MODELS_GIT_PATH="$PWD/simulation-models.git"
+              {
+                printf "SIMTOOLS_SIMULATION_MODELS_GIT_PATH=%s\\n" "$SIMULATION_MODELS_GIT_PATH"
+                printf "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=HEAD\\n"
+                printf "SIMTOOLS_SIM_TELARRAY_PATH=%s\\n" "$SIMTOOLS_SIM_TELARRAY_PATH"
+                printf "SIMTOOLS_CORSIKA_PATH=%s\\n" "$SIMTOOLS_CORSIKA_PATH"
+                printf "SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH=%s\\n" "$SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH"
+              } > .env
+              export SIMTOOLS_TESTS_PATH SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH
+              bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e ".[tests]"
+              bash .github/scripts/install_python_dependencies.sh --no-cache-dir "obdeect==$OBDEECT_VERSION"
+              bash .github/scripts/install_python_dependencies.sh --no-cache-dir pytest-retry
+              MODEL_VERSION_ARGS=()
+              if [[ "$MODEL_VERSION" != "$REFERENCE_MODEL_VERSION" ]]; then
+                MODEL_VERSION_ARGS+=(--skip_model_version_independent)
+              fi
+              TEST_ARGS=(
+                --model_version="$MODEL_VERSION"
+                --simulation_models_git_path="$SIMULATION_MODELS_GIT_PATH"
+                --simulation_models_git_revision=HEAD
+                "${MODEL_VERSION_ARGS[@]}"
+                -n 4 --dist worksteal --retries 2 --retry-delay 5 --maxfail=1 --no-cov
+                -k simtools-simulate-prod tests/integration_tests/test_applications_from_config.py
+              )
+              pytest --collect-only -q "${TEST_ARGS[@]}"
+              pytest \
+                "${TEST_ARGS[@]}"
+            '
