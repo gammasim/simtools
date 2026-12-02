@@ -66,6 +66,29 @@ def test_resource_paths_normalize_checkout_only():
     assert DIFFERENTIAL_OUTPUTS.normalize_value(unrelated) == unrelated
 
 
+@pytest.mark.parametrize("suffix", [".ecsv", ".yml"])
+def test_compare_product_checksums_preserves_content_changes(tmp_test_directory, suffix):
+    base = Path(tmp_test_directory) / f"base{suffix}"
+    head = Path(tmp_test_directory) / f"head{suffix}"
+
+    def write(path, checksum, value):
+        metadata = {"ctao": {"product": {"sha256": checksum}}, "input": {"sha256": "input"}}
+        if suffix == ".ecsv":
+            Table({"value": [value]}, meta=metadata).write(path, overwrite=True)
+        else:
+            path.write_text(json.dumps({**metadata, "value": value}), encoding="utf-8")
+
+    write(base, "a" * 64, 1)
+    write(head, "b" * 64, 1)
+    assert DIFFERENTIAL_OUTPUTS._compare_file(base, head) == []
+
+    write(head, "b" * 64, 2)
+    assert DIFFERENTIAL_OUTPUTS._compare_file(base, head)
+
+    other = {"input": {"sha256": "a"}, "ctao": {"product": {"sha256": None}}}
+    assert DIFFERENTIAL_OUTPUTS.normalize_value(other) == other
+
+
 @pytest.mark.parametrize("suffix", [".ecsv", ".yml", ".hdf5"])
 def test_compare_resource_checkout_paths(tmp_test_directory, suffix):
     root = Path(tmp_test_directory)

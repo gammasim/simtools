@@ -74,6 +74,7 @@ def _normalize_mapping(value, path):
                 ("ctao", "activity", "end"),
                 ("ctao", "product", "id"),
                 ("ctao", "product", "creation_time"),
+                ("ctao", "product", "sha256"),
                 ("ctao", "context", "application_configuration", "arguments", "activity_id"),
             }
             and item is not None
