@@ -639,6 +639,7 @@ jobs:
 
       - name: Install pinned obdeect
         run: |
+          pip uninstall -y obdeect || true
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
             "obdeect==$OBDEECT_VERSION"
           python - <<'PY'
