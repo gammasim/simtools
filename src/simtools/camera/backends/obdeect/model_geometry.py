@@ -1,10 +1,4 @@
-"""Pixel and focal-surface geometry of the obdeect camera configuration.
-
-Used by ``simtools.camera.backends.obdeect.model``. Pixel normals are rotated with
-``simtools.utils.geometry.rotate``. A curved focal surface is a polynomial in the radius
-(even powers, cm); pixels on it are tilted per module as sim_telarray does
-(sim_imaging.c camera_setup_inclined_pixels).
-"""
+"""Pixel and focal-surface geometry for obdeect camera configurations."""
 
 import math
 

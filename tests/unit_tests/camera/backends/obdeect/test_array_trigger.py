@@ -1,9 +1,12 @@
 """Tests of the obdeect array trigger configuration export."""
 
 import math
+from pathlib import Path
 
 import pytest
+from obdeect.camera import cli as camera_cli
 
+from simtools.atmosphere.atmosphere import AtmosphereProfile
 from simtools.camera.backends.obdeect import array_trigger as obdeect_trigger
 from simtools.simtel.simtel_config_writer import SimtelConfigWriter
 
@@ -50,17 +53,16 @@ def _telescope(name, x=0.0, y=0.0, z=0.0, focus=(6.55, 0.0, 0.0, 0.0), mirror=93
     }
 
 
-def test_air_light_speed_matches_sim_telarray_refractive_index():
-    # Nair(h) with h = 2.147 km (South observation level), sim_telarray common/mc_aux.h.
-    height_km = 2.147
-    n_air = 1.0 + 0.0002814 * math.exp(-0.0947982 * height_km - 0.00134614 * height_km**2)
-    assert obdeect_trigger.air_light_speed(2147.0) == pytest.approx(0.299792458 / n_air, rel=1e-12)
-    assert obdeect_trigger.air_light_speed(2147.0) == pytest.approx(0.299724, rel=1e-5)
+@pytest.fixture(autouse=True)
+def array_schema(monkeypatch):
+    monkeypatch.setattr(camera_cli, "ARRAY_SCHEMA_VERSION", "0.1.0", raising=False)
 
 
-def test_air_light_speed_is_below_vacuum_speed():
-    assert obdeect_trigger.air_light_speed(0.0) < 0.299792458
-    assert obdeect_trigger.air_light_speed(2000.0) < obdeect_trigger.air_light_speed(3000.0)
+@pytest.fixture
+def atmosphere_profile(tmp_test_directory):
+    path = Path(str(tmp_test_directory)) / "atmosphere.txt"
+    path.write_text("0 1 1 0.0003 1 1 1\n4 1 1 0.0001 1 1 1\n", encoding="utf-8")
+    return AtmosphereProfile(path)
 
 
 def test_telescope_delay_is_negative_path_over_speed():
@@ -143,7 +145,7 @@ def test_trigger_groups_missing_array_trigger_raises():
         obdeect_trigger.trigger_groups(triggers, ["LSTN-01", "LSTN-02", "MSTN-01", "MSTN-02"])
 
 
-def test_export_builds_schema_telescopes_and_groups():
+def test_export_builds_schema_telescopes_and_groups(atmosphere_profile):
     telescopes = [
         _telescope("LSTN-01", x=-70.91, y=-52.35, z=45.0),
         _telescope("LSTN-02", x=10.0, y=20.0, z=45.0),
@@ -152,16 +154,15 @@ def test_export_builds_schema_telescopes_and_groups():
         [_trigger("LSTN_array"), _trigger("LSTN_single_telescope")],
         telescopes,
         observation_height_m=2156.0,
+        atmosphere_profile=atmosphere_profile,
         name="CTAO-North-LSTs",
         provenance={"model_version": "7.0.0"},
     )
-    assert (
-        config["schema"] == obdeect_trigger.ARRAY_TRIGGER_SCHEMA == "obdeect.camera.array_trigger"
-    )
-    assert config["schema_version"] == "0.1.0"
+    assert config["schema"] == camera_cli.ARRAY_SCHEMA == "obdeect.camera.array_trigger"
+    assert config["schema_version"] == getattr(camera_cli, "ARRAY_SCHEMA_VERSION")
     assert config["name"] == "CTAO-North-LSTs"
     assert config["provenance"] == {"model_version": "7.0.0"}
-    assert config["wavefront_speed"] == pytest.approx(obdeect_trigger.air_light_speed(2156.0))
+    assert config["wavefront_speed"] == pytest.approx(0.299792458 / 1.0001922)
     assert [t["telescope"] for t in config["telescopes"]] == [1, 2]
     assert [t["name"] for t in config["telescopes"]] == ["LSTN-01", "LSTN-02"]
     assert config["telescopes"][0]["x"] == pytest.approx(-70.91)
@@ -173,40 +174,55 @@ def test_export_builds_schema_telescopes_and_groups():
     assert config["groups"][0]["telescopes"] == [1, 2]
 
 
-def test_export_omits_optional_keys_when_absent():
+def test_export_requires_obdeect_array_schema_version(monkeypatch, atmosphere_profile):
+    monkeypatch.delattr(camera_cli, "ARRAY_SCHEMA_VERSION")
+    with pytest.raises(RuntimeError, match="does not expose its array schema version"):
+        obdeect_trigger.export_obdeect_array_trigger(
+            [_trigger("LSTN_array")],
+            [_telescope("LSTN-01"), _telescope("LSTN-02")],
+            observation_height_m=2156.0,
+            atmosphere_profile=atmosphere_profile,
+        )
+
+
+def test_export_omits_optional_keys_when_absent(atmosphere_profile):
     config = obdeect_trigger.export_obdeect_array_trigger(
         [_trigger("LSTN_array"), _trigger("LSTN_single_telescope")],
         [_telescope("LSTN-01"), _telescope("LSTN-02")],
         observation_height_m=2156.0,
+        atmosphere_profile=atmosphere_profile,
     )
     assert "name" not in config
     assert "provenance" not in config
 
 
-def test_export_rejects_zenith_dependent_focus_bending():
+def test_export_rejects_zenith_dependent_focus_bending(atmosphere_profile):
     with pytest.raises(ValueError, match="zenith-dependent bending"):
         obdeect_trigger.export_obdeect_array_trigger(
             [_trigger("LSTN_array"), _trigger("LSTN_single_telescope")],
             [_telescope("LSTN-01", focus=(6.55, 0.0, 0.1, 0.0)), _telescope("LSTN-02")],
             observation_height_m=2156.0,
+            atmosphere_profile=atmosphere_profile,
         )
 
 
-def test_export_accepts_zero_bending_terms():
+def test_export_accepts_zero_bending_terms(atmosphere_profile):
     config = obdeect_trigger.export_obdeect_array_trigger(
         [_trigger("LSTN_array"), _trigger("LSTN_single_telescope")],
         [_telescope("LSTN-01", focus=(6.55, 0.0, 0.0, 0.0)), _telescope("LSTN-02")],
         observation_height_m=2156.0,
+        atmosphere_profile=atmosphere_profile,
     )
     assert len(config["telescopes"]) == 2
 
 
-def test_export_rejects_duplicate_names():
+def test_export_rejects_duplicate_names(atmosphere_profile):
     with pytest.raises(ValueError, match="must be unique"):
         obdeect_trigger.export_obdeect_array_trigger(
             NORTH_TRIGGERS,
             [_telescope("LSTN-01"), _telescope("LSTN-01")],
             observation_height_m=2156.0,
+            atmosphere_profile=atmosphere_profile,
         )
 
 

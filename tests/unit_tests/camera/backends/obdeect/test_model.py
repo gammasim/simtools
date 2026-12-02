@@ -9,6 +9,8 @@ import astropy.units as u
 import numpy as np
 import pytest
 from astropy.table import Table
+from obdeect.camera import model as camera_schema
+from scipy.constants import elementary_charge
 
 from simtools.camera.backends.obdeect import model as obdeect_model
 from tests.unit_tests.builders.obdeect_camera import (
@@ -30,8 +32,13 @@ from tests.unit_tests.builders.obdeect_camera import (
 
 
 def test_schema_constants():
-    assert obdeect_model.NATIVE_CAMERA_SCHEMA == "obdeect.camera.model"
-    assert obdeect_model.NATIVE_CAMERA_SCHEMA_VERSION == "0.1.0"
+    assert obdeect_model.NATIVE_CAMERA_SCHEMA == camera_schema.SCHEMA
+    assert obdeect_model.NATIVE_CAMERA_SCHEMA_VERSION == camera_schema.SCHEMA_VERSION
+
+
+def test_export_uses_obdeect_schema_version(monkeypatch):
+    monkeypatch.setattr(camera_schema, "SCHEMA_VERSION", "0.9.0")
+    assert export_camera_model()["schema_version"] == "0.9.0"
 
 
 def test_export_units_and_geometry():
@@ -195,21 +202,11 @@ def test_trigger_minima_from_parameters():
     assert isinstance(trigger["min_photoelectrons"], int)
 
 
-def test_trigger_minima_absent_take_sim_default_off_and_are_recorded():
-    model = export_camera_model()
-    trigger = model["trigger"]
-    assert trigger["min_photons"] == pytest.approx(0.0)
-    assert trigger["min_photoelectrons"] == 0
-    assert model["provenance"]["parameters"]["min_photons"] == {
-        "source": "sim_telarray default",
-        "ref": "cta_defaults.h:450",
-        "value": -1.0,
-    }
-    assert model["provenance"]["parameters"]["min_photoelectrons"] == {
-        "source": "sim_telarray default",
-        "ref": "cta_defaults.h:451",
-        "value": -1,
-    }
+def test_missing_min_photons_raises():
+    parameters = camera_parameters()
+    del parameters["min_photons"]
+    with pytest.raises(ValueError, match="min_photons"):
+        export_camera_model(parameters=parameters)
 
 
 def test_trigger_minima_not_positive_are_written_as_zero():
@@ -384,16 +381,11 @@ def test_digital_sum_delay_from_trigger_delay_compensation_index_two():
     assert trigger["delay"] == pytest.approx(-1.0)
 
 
-def test_digital_sum_absent_pedsub_takes_sim_default_and_is_recorded():
+def test_missing_dsum_pedsub_raises():
     parameters = digital_parameters()
     del parameters["dsum_pedsub"]
-    model = export_camera_model(parameters=parameters, tables=camera_tables("digitalsum"))
-    assert model["trigger"]["dsum_pedsub"] is True
-    assert model["provenance"]["parameters"]["dsum_pedsub"] == {
-        "source": "sim_telarray default",
-        "ref": "cta_defaults.h:250",
-        "value": True,
-    }
+    with pytest.raises(ValueError, match="dsum_pedsub"):
+        export_camera_model(parameters=parameters, tables=camera_tables("digitalsum"))
 
 
 @pytest.mark.parametrize(
@@ -429,26 +421,18 @@ def test_unsupported_zero_or_one_settings_do_not_raise(name, unit):
     assert model["schema"] == "obdeect.camera.model"
 
 
-def test_trigger_current_limit_absent_takes_sim_default_for_pixel_current():
+def test_missing_trigger_current_limit_raises():
     parameters = camera_parameters()
     del parameters["trigger_current_limit"]
-    model = export_camera_model(parameters=parameters)
-    assert model["electronics"]["pixel_current"]["limit_ua"] == pytest.approx(20.0)
-    assert model["provenance"]["parameters"]["trigger_current_limit"] == {
-        "source": "sim_telarray default",
-        "ref": "cta_defaults.h:230",
-        "value": 20.0,
-    }
+    with pytest.raises(ValueError, match="trigger_current_limit"):
+        export_camera_model(parameters=parameters)
 
 
-def test_absent_discriminator_output_variation_takes_sim_default_for_majority():
+def test_missing_discriminator_output_var_percent_raises():
     parameters = majority_parameters()
     del parameters["discriminator_output_var_percent"]
-    model = export_camera_model(parameters=parameters, tables=camera_tables("majority"))
-    assert model["variations"]["discriminator_output_var_percent"] == pytest.approx(10.0)
-    assert model["provenance"]["parameters"]["discriminator_output_var_percent"]["ref"] == (
-        "cta_defaults.h:311"
-    )
+    with pytest.raises(ValueError, match="discriminator_output_var_percent"):
+        export_camera_model(parameters=parameters, tables=camera_tables("majority"))
 
 
 def test_discriminator_output_variation_written_for_analog_sum():
@@ -473,14 +457,11 @@ def test_missing_fadc_sum_offset_raises():
         export_camera_model(parameters=parameters)
 
 
-def test_absent_pm_transit_time_takes_sim_default_in_voltage_relation():
+def test_missing_pm_transit_time_raises():
     parameters = camera_parameters()
     del parameters["pm_transit_time"]
-    model = export_camera_model(parameters=parameters)
-    assert model["variations"]["voltage"]["transit_time"] == pytest.approx(20.0)
-    assert model["variations"]["voltage"]["transit_time_first_dynode"] == pytest.approx(9.7)
-    assert model["provenance"]["parameters"]["pm_transit_time"]["ref"] == "cta_defaults.h:198"
-    assert model["pixels"]["time_offset"] == pytest.approx([0.0] * 7)
+    with pytest.raises(ValueError, match="pm_transit_time"):
+        export_camera_model(parameters=parameters)
 
 
 def test_missing_pm_gain_index_without_default_still_raises_name():
@@ -781,13 +762,11 @@ def test_nsb_rate_applies_degradation_and_manual_scaling():
     assert model["pixels"]["nsb_rate"] == pytest.approx([0.2 * 0.784 * 0.5 * 0.9 * 1.2] * 7)
 
 
-def test_nsb_rate_defaults_are_unity_and_recorded_as_sim_defaults():
-    model = export_camera_model()
-    assert model["pixels"]["nsb_rate"] == pytest.approx([0.2] * 7)
-    used = model["provenance"]["parameters"]
-    assert used["mirror_degraded_reflection"]["source"] == obdeect_model.SIM_DEFAULT_SOURCE
-    assert used["secondary_mirror_degraded_reflection"]["ref"] == "cta_defaults.h:121"
-    assert used["nsb_scaling_factor"]["value"] == pytest.approx(1.0)
+def test_missing_mirror_degraded_reflection_raises():
+    parameters = camera_parameters()
+    del parameters["mirror_degraded_reflection"]
+    with pytest.raises(ValueError, match="mirror_degraded_reflection"):
+        export_camera_model(parameters=parameters)
 
 
 def test_nsb_rate_excludes_pixel_qe_and_collection_efficiency():
@@ -868,12 +847,11 @@ def test_nsb_autoscale_airmass_telescope_value_written():
     assert used["unit"] is None
 
 
-def test_nsb_autoscale_airmass_absent_takes_sim_telarray_default():
-    model = export_camera_model()
-    assert model["electronics"]["nsb_autoscale_airmass"] == pytest.approx([0.0, 0.15])
-    used = model["provenance"]["parameters"]["nsb_autoscale_airmass"]
-    assert used["source"] == obdeect_model.SIM_DEFAULT_SOURCE
-    assert used["ref"] == "cta_defaults.h:400"
+def test_missing_nsb_autoscale_airmass_raises():
+    parameters = camera_parameters()
+    del parameters["nsb_autoscale_airmass"]
+    with pytest.raises(ValueError, match="nsb_autoscale_airmass"):
+        export_camera_model(parameters=parameters)
 
 
 def test_nsb_autoscale_airmass_zero_airglow_is_written_as_given():
@@ -1271,12 +1249,12 @@ def test_pixel_current_from_limit_gain_and_normalised_spe():
     current = model["electronics"]["pixel_current"]
     assert current["limit_ua"] == pytest.approx(20.0)
     assert current["pm_gain"] == pytest.approx(40000.0)
-    assert current["elementary_charge_c"] == pytest.approx(1.609e-19)
+    assert current["elementary_charge_c"] == pytest.approx(elementary_charge, abs=0.0)
     assert current["spe_norm"] == pytest.approx(0.9333333, abs=1e-6)
     assert model["provenance"]["parameters"]["elementary_charge_c"] == {
-        "source": "sim_telarray constant",
-        "ref": "sim_signal.c:889-890",
-        "value": 1.609e-19,
+        "source": "physical constant",
+        "ref": "scipy.constants.elementary_charge",
+        "value": elementary_charge,
     }
 
 
@@ -1288,13 +1266,11 @@ def test_pixel_current_pm_gain_uses_adjust_gain():
     assert model["electronics"]["pixel_current"]["pm_gain"] == pytest.approx(45000.0)
 
 
-def test_absent_pixel_current_parameters_take_sim_defaults():
+def test_missing_pm_average_gain_raises():
     parameters = camera_parameters()
-    parameters.pop("pm_average_gain", None)
-    parameters.pop("adjust_gain", None)
-    recorded = export_camera_model(parameters=parameters)["provenance"]["parameters"]
-    assert recorded["pm_average_gain"]["ref"] == "cta_defaults.h:187"
-    assert recorded["adjust_gain"]["ref"] == "cta_defaults.h:189"
+    del parameters["pm_average_gain"]
+    with pytest.raises(ValueError, match="pm_average_gain"):
+        export_camera_model(parameters=parameters)
 
 
 def test_ignored_low_gain_sensitivity_mean_is_written_as_high_gain():
@@ -1313,11 +1289,11 @@ def test_photon_delay_from_model_is_written_in_ns():
     assert model["provenance"]["parameters"]["photon_delay"]["unit"] == "ns"
 
 
-def test_absent_photon_delay_takes_sim_telarray_default_zero():
-    model = export_camera_model()
-    assert model["electronics"]["photon_delay"] == pytest.approx(0.0)
-    recorded = model["provenance"]["parameters"]["photon_delay"]
-    assert recorded == {"source": "sim_telarray default", "ref": "cta_defaults.h:217", "value": 0.0}
+def test_missing_photon_delay_raises():
+    parameters = camera_parameters()
+    del parameters["photon_delay"]
+    with pytest.raises(ValueError, match="photon_delay"):
+        export_camera_model(parameters=parameters)
 
 
 @pytest.mark.parametrize("trace_length_ns", [40.0, 75.0 / 1.024 + 0.01])
@@ -1326,17 +1302,11 @@ def test_trace_length_not_a_whole_number_of_fadc_bins_raises(trace_length_ns):
         export_camera_model(trace_length_ns=trace_length_ns)
 
 
-def test_absent_camera_transmission_and_long_sum_take_sim_defaults():
+def test_missing_camera_transmission_raises():
     parameters = camera_parameters()
-    for name in ("camera_transmission", "fadc_long_sum_bins"):
-        del parameters[name]
-    model = export_camera_model(parameters=parameters)
-    recorded = model["provenance"]["parameters"]
-    assert recorded["camera_transmission"]["ref"] == "cta_defaults.h:170"
-    assert recorded["fadc_long_sum_bins"]["ref"] == "cta_defaults.h:373"
-    assert model["provenance"]["ignored"] == []
-    assert math.isclose(model["detection"]["camera_transmission"], 1.0)
-    assert "applied_upstream" not in model["provenance"]
+    del parameters["camera_transmission"]
+    with pytest.raises(ValueError, match="camera_transmission"):
+        export_camera_model(parameters=parameters)
 
 
 def test_camera_transmission_is_exported_as_detection_value():

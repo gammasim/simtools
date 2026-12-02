@@ -1,76 +1,12 @@
-"""Export the array trigger of a telescope layout to the obdeect array trigger configuration.
-
-The output is the array configuration of ``obdeect camera run --array-config``: schema
-``obdeect.camera.array_trigger``, version 0.1.0 (documented in
-``obdeect/docs/camera/array-trigger.md``). It carries the telescopes of the layout (ground
-positions in m, the ids of sim_telarray's array, the fixed telescope delay in ns) and the
-coincidence groups of the array trigger.
-
-Mapping from sim_telarray (the reference for every rule below):
-
-- Telescope ids are 1, 2, ... in layout order. simtools writes sim_telarray's
-  ``array_triggers.dat`` with the same ids (``SimtelConfigWriter._write_array_triggers_file``,
-  ``simtools/simtel/simtel_config_writer.py``).
-- Groups are the ``Trigger`` lines of that file, built with the same rules: one group for each
-  hard-stereo telescope type; the non-hard-stereo types are one group per distinct
-  (width, minimum separation) pair when there is more than one such pair, and one combined group
-  with all of them, using the smallest width and the smallest minimum separation
-  (``common/sim_config.c`` parses the ``Trigger`` lines: ``width`` (ns), ``hardstereo``,
-  ``minsep``).
-- Trigger window: ``width`` of the array trigger parameter, in ns (``window``).
-- Multiplicity: ``multiplicity`` of the array trigger parameter (``Trigger N of ...``).
-- Minimum separation: ``min_separation`` in m (``minsep``). sim_telarray compares it with
-  distances in cm (``common/sim_telarray.c``, ``common/mc_aux.h``), while the simtools writer
-  passes the value in m. The export keeps the model value in m; see the note in the
-  ``telescopes`` documentation of the obdeect format.
-- Fixed telescope delay: ``telescope_delay = -(focal_length + focus_offset + mirror_offset) /
-  c_air`` (``common/sim_config.c``, ``init_setup``, line 5337; ``focus_offset`` is the first
-  element of the model value, the zenith-dependent bending must be zero).
-- Speed of the wavefront: ``c_air = c / Nair(h)`` with ``Nair(h) = 1 + 0.0002814
-  exp(-0.0947982 h - 0.00134614 h^2)`` and ``h`` the observation height in km
-  (``common/mc_aux.h``, ``common/sim_telarray.c``); ``c`` is 0.299792458 m/ns.
-- Pointing is not part of the export: it is a run input (the event records of the stream).
-
-Unrepresentable settings raise ValueError: a trigger type whose multiplicity differs from the
-other types (sim_telarray's writer uses the last type's multiplicity for every line), a focus
-offset with a zenith-dependent bending, a missing array trigger for a telescope type.
-"""
+"""Export telescope layouts to obdeect array trigger configurations."""
 
 import math
 
 import astropy.units as u
+from obdeect.camera import cli as camera_cli
 
+from simtools.atmosphere.atmosphere import air_light_speed
 from simtools.utils import names
-
-ARRAY_TRIGGER_SCHEMA = "obdeect.camera.array_trigger"
-ARRAY_TRIGGER_SCHEMA_VERSION = "0.1.0"
-
-LIGHT_SPEED_M_PER_NS = 0.299792458
-# sim_telarray Nair(hkm) coefficients (common/mc_aux.h).
-_NAIR_AMPLITUDE = 0.0002814
-_NAIR_LINEAR = 0.0947982
-_NAIR_QUADRATIC = 0.00134614
-_CM_PER_M = 100.0
-
-
-def air_light_speed(observation_height_m):
-    """Return the speed of the light front at the observation level in m/ns.
-
-    Parameters
-    ----------
-    observation_height_m: float
-        Observation level above sea level in m (the corsika_observation_level parameter).
-
-    Returns
-    -------
-    float
-        c / Nair with sim_telarray's refractive index formula (common/mc_aux.h).
-    """
-    height_km = 1.0e-3 * float(observation_height_m)
-    refractive_index = 1.0 + _NAIR_AMPLITUDE * math.exp(
-        -_NAIR_LINEAR * height_km - _NAIR_QUADRATIC * height_km * height_km
-    )
-    return LIGHT_SPEED_M_PER_NS / refractive_index
 
 
 def telescope_delay_ns(focal_length_cm, focus_offset_cm, mirror_offset_cm, light_speed_m_per_ns):
@@ -92,7 +28,9 @@ def telescope_delay_ns(focal_length_cm, focus_offset_cm, mirror_offset_cm, light
     float
         -(focal_length + focus_offset + mirror_offset) / c_air in ns.
     """
-    path_m = (float(focal_length_cm) + float(focus_offset_cm) + float(mirror_offset_cm)) / _CM_PER_M
+    path_m = (float(focal_length_cm) + float(focus_offset_cm) + float(mirror_offset_cm)) * u.cm.to(
+        u.m
+    )
     return -path_m / light_speed_m_per_ns
 
 
@@ -223,6 +161,7 @@ def export_obdeect_array_trigger(
     array_triggers,
     telescopes,
     observation_height_m,
+    atmosphere_profile,
     name=None,
     provenance=None,
 ):
@@ -239,6 +178,8 @@ def export_obdeect_array_trigger(
         required (see ``_check_focus_offset``).
     observation_height_m: float
         Observation level in m (corsika_observation_level).
+    atmosphere_profile : AtmosphereProfile
+        Atmospheric profile used to calculate the wavefront speed.
     name: str, optional
         Name of the layout.
     provenance: dict, optional
@@ -253,12 +194,13 @@ def export_obdeect_array_trigger(
     Raises
     ------
     ValueError
-        For unrepresentable settings (see the module documentation) or duplicate names.
+        If telescope names are duplicated, trigger definitions are missing, multiplicities
+        differ between telescope types, or focus offsets have zenith-dependent bending.
     """
     telescope_names = [telescope["name"] for telescope in telescopes]
     if len(set(telescope_names)) != len(telescope_names):
         raise ValueError("telescope names of the layout must be unique")
-    light_speed = air_light_speed(observation_height_m)
+    light_speed = air_light_speed(observation_height_m, atmosphere_profile)
     entries = []
     for number, telescope in enumerate(telescopes, start=1):
         delay = telescope_delay_ns(
@@ -277,9 +219,14 @@ def export_obdeect_array_trigger(
                 "delay": delay,
             }
         )
+    schema_version = getattr(camera_cli, "ARRAY_SCHEMA_VERSION", None)
+    if schema_version is None:
+        raise RuntimeError(
+            "The installed obdeect camera package does not expose its array schema version"
+        )
     config = {
-        "schema": ARRAY_TRIGGER_SCHEMA,
-        "schema_version": ARRAY_TRIGGER_SCHEMA_VERSION,
+        "schema": camera_cli.ARRAY_SCHEMA,
+        "schema_version": schema_version,
         "wavefront_speed": light_speed,
         "telescopes": entries,
         "groups": trigger_groups(array_triggers, telescope_names),

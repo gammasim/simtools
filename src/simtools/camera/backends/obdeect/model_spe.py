@@ -1,9 +1,4 @@
-"""Single-photoelectron normalisation and trigger minima of the obdeect camera model.
-
-Used by ``simtools.camera.backends.obdeect.model``. ``achieved_spe_norm`` reproduces
-sim_telarray's read_spe and make_random_ipol_table; ``minimum_count`` maps the sim_telarray
-minimum counts to the obdeect trigger settings.
-"""
+"""Single-photoelectron normalisation and trigger minima for obdeect cameras."""
 
 import numpy as np
 
@@ -14,12 +9,6 @@ SPE_NORM_TOLERANCE = 0.07
 
 def achieved_spe_norm(amplitude, response):
     """Return the mean single-p.e. amplitude that sim_telarray achieves from a prompt response.
-
-    Follows sim_telarray read_spe (``common/sim_signal.c:77-186``): trailing zero rows are
-    dropped (``sim_signal.c:122-127``), the response is turned into a cumulative table as in
-    make_random_ipol_table (``common/rndm_table.c:185-226``), and the mean of the inverse
-    cumulative distribution is taken at the midpoints of 10000 equal steps (``dr`` = 1e-4).
-    sim_telarray rejects a mean deviating by more than 0.07 from 1.
 
     Parameters
     ----------

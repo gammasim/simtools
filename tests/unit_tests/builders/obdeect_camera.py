@@ -163,6 +163,21 @@ def camera_parameters():
     sim_telarray: the low-gain value takes the high-gain value.
     """
     return {
+        "nsb_sky_map": scalar_entry("none"),
+        "nsb_offaxis": scalar_entry([0.0, 0.0, 0.0, 0.0, 0.0]),
+        "mirror_degraded_reflection": scalar_entry(1.0),
+        "secondary_mirror_degraded_reflection": scalar_entry(1.0),
+        "camera_degraded_efficiency": scalar_entry(1.0),
+        "nsb_scaling_factor": scalar_entry(1.0),
+        "nsb_autoscale_airmass": scalar_entry([0.0, 0.15]),
+        "fadc_sensitivity": scalar_entry(1.0),
+        "pm_average_gain": scalar_entry(40000.0),
+        "adjust_gain": scalar_entry(1.0),
+        "disc_bins": scalar_entry(20),
+        "photon_delay": scalar_entry(0.0, "ns"),
+        "min_photons": scalar_entry(0.0),
+        "min_photoelectrons": scalar_entry(0),
+        "discriminator_output_var_percent": scalar_entry(10.0, "%"),
         "mirror_class": scalar_entry(1, instrument="LSTN-design"),
         "camera_pixels": scalar_entry(len(PIXEL_IDS), instrument="LSTN-design"),
         "focal_length": scalar_entry(2800.0, "cm", instrument="LSTN-design"),

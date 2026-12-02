@@ -1,12 +1,5 @@
-"""Export resolved camera model parameters to the obdeect camera configuration.
+"""Export resolved camera model parameters to an obdeect camera configuration."""
 
-The output follows the ``obdeect.camera.model`` schema (version 0.1.0), documented in
-``obdeect/docs/camera/model.md``. The mapping from simulation-model parameters to that schema,
-with the sim_telarray references and the unconfirmed assumptions, is in
-``docs/source/api-reference/camera.md`` (section "Obdeect camera configuration export").
-"""
-
-import copy
 import hashlib
 import json
 import math
@@ -14,6 +7,8 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+from obdeect.camera import model as camera_schema
+from scipy.constants import elementary_charge
 
 from simtools.camera.backends.obdeect.model_geometry import (
     mirror_class,
@@ -26,15 +21,14 @@ from simtools.camera.backends.obdeect.model_geometry import (
 from simtools.camera.backends.obdeect.model_optics import camera_transmission, optics_section
 from simtools.camera.backends.obdeect.model_spe import achieved_spe_norm, minimum_count
 
-NATIVE_CAMERA_SCHEMA = "obdeect.camera.model"
-NATIVE_CAMERA_SCHEMA_VERSION = "0.1.0"
+NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
+NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
 
 # Discriminator sub-bins per FADC sample (sim_telarray common/mc_aux.h, DISC_BITS_4).
 DISC_BITS_PER_BIN = 4
 # sim_telarray dsum_presum_max default meaning "no presum limit" (sim_config.c, DSUM_PRESUM_MAX).
 _DSUM_PRESUM_NONE = 16777215
-# sim_telarray elementary charge used for the pixel DC current (sim_signal.c:889-890).
-ELEMENTARY_CHARGE_C = 1.609e-19
+ELEMENTARY_CHARGE_C = elementary_charge
 # sim_telarray maximum shape length in FADC samples (common/mc_aux.h:106).
 MAX_SHAPE_LENGTH = 500
 
@@ -42,8 +36,7 @@ MAX_SHAPE_LENGTH = 500
 # analog pre-summation before the discriminator, common/sim_imaging.c:6810-6850).
 PRESUM_SETTING = "camera_trigger_presum"
 
-SIM_DEFAULT_SOURCE = "sim_telarray default"
-SIM_CONSTANT_SOURCE = "sim_telarray constant"
+SIM_CONSTANT_SOURCE = "physical constant"
 
 _UNIT_ALIASES = {"ct": "count", "%": "percent"}
 _TRIGGER_KINDS = {"analogsum": "analog_sum", "majority": "majority", "digitalsum": "digital_sum"}
@@ -134,59 +127,6 @@ _KIND_REQUIRED = {
     "digital_sum": ("dsum_threshold",),
 }
 
-# sim_telarray defaults (hess/cta_defaults.h, the CTA build selected by CTA_DEFAULTS in
-# common/sim_config.c:602-603) for parameters that a camera may lack in the model. Each entry
-# is (value, unit, line of the entry in cta_defaults.h). simtools writes only the parameters it
-# has (simtel_config_writer._get_parameters_for_sim_telarray), so sim_telarray uses these values.
-_SIM_TELARRAY_DEFAULTS = {
-    "adjust_gain": (1.0, None, 189),
-    "camera_degraded_efficiency": (1.0, None, 175),
-    "mirror_degraded_reflection": (1.0, None, 118),
-    "nsb_offaxis": ([0.0, 0.0, 0.0, 0.0, 0.0], None, 393),
-    "nsb_sky_map": ("none", None, 403),
-    "nsb_scaling_factor": (1.0, None, 398),
-    "nsb_autoscale_airmass": ([0.0, 0.15], None, 400),
-    "secondary_mirror_degraded_reflection": (1.0, None, 121),
-    "asum_shaping": (None, None, 246),
-    "camera_transmission": (1.0, None, 170),
-    "disc_bins": (20, None, 314),
-    "disc_start": (0, None, 316),
-    "discriminator_output_var_percent": (10.0, "%", 311),
-    "discriminator_var_sigsum_over_threshold": (0.0, None, 300),
-    "dsum_clipping": (0, None, 258),
-    "dsum_offset": (0.0, "ns", 254),
-    "dsum_pedsub": (True, None, 250),
-    "dsum_pre_clipping": (0, None, 251),
-    "dsum_presum_max": (0, None, 259),
-    "dsum_presum_shift": (0, None, 260),
-    "dsum_prescale": ([0, 0], None, 257),
-    "dsum_shaping": (None, None, 252),
-    "dsum_shaping_renormalize": (False, None, 253),
-    "dsum_ignore_below": (0, None, 255),
-    "dsum_zero_clip": (0, None, 256),
-    "fadc_long_event_threshold": (0, None, 266),
-    "fadc_long_sum_bins": (0, None, 373),
-    "fadc_long_sum_offset": (0, None, 374),
-    "fadc_lg_sensitivity": (-1.0, "ct / mV", 380),
-    "fadc_per_channel": (1, None, 327),
-    "fadc_sensitivity": (1.0, None, 367),
-    "hg_lg_variation": (0.0, None, 339),
-    "min_photoelectrons": (-1, None, 451),
-    "min_photons": (-1.0, None, 450),
-    "pixeltrg_time_step": (0.0, "ns", 317),
-    "pm_average_gain": (40000.0, None, 187),
-    "pm_collection_efficiency": (1.0, None, 183),
-    "pm_gain_index": (4.0, None, 191),
-    "photon_delay": (0.0, "ns", 217),
-    "pm_transit_time": ([20.0, 9.7, 300.0, 1100.0], ["ns", "ns", "V", "V"], 198),
-    "pm_voltage_variation": (0.03, None, 196),
-    "transit_time_calib_error": (0.0, "ns", 203),
-    "transit_time_compensate_error": (0.0, "ns", 207),
-    "transit_time_compensate_step": (0.0, "ns", 205),
-    "transit_time_error": (0.0, "ns", 201),
-    "trigger_current_limit": (20.0, "uA", 230),
-}
-
 
 def _nonzero(value):
     return value != 0
@@ -259,20 +199,12 @@ class _Source:
         self.used = {}
 
     def _lookup(self, name):
-        """Return the model entry of a parameter, or its sim_telarray default entry."""
-        if name in self.parameters:
-            return self.parameters[name]
-        value, unit, line = _SIM_TELARRAY_DEFAULTS[name]
-        return {"value": copy.deepcopy(value), "unit": unit, "default_line": line}
+        """Return the model entry of a parameter."""
+        if name not in self.parameters:
+            raise ValueError(f"Camera parameter {name} is missing")
+        return self.parameters[name]
 
     def _record(self, name, entry, digest):
-        if "default_line" in entry:
-            self.used[name] = {
-                "source": SIM_DEFAULT_SOURCE,
-                "ref": f"cta_defaults.h:{entry['default_line']}",
-                "value": entry["value"],
-            }
-            return
         self.used[name] = {
             "instrument": entry.get("instrument"),
             "version": entry.get("parameter_version"),
@@ -287,13 +219,13 @@ class _Source:
         return entry.get("value")
 
     def setting(self, name):
-        """Return a checked setting; None when neither the model nor sim_telarray defines it."""
-        if name in self.parameters or name in _SIM_TELARRAY_DEFAULTS:
+        """Return a checked setting, or None when absent."""
+        if name in self.parameters:
             return self.value(name)
         return None
 
     def constant(self, name, value, ref):
-        """Record a sim_telarray constant that the export uses and return it."""
+        """Record a physical constant that the export uses and return it."""
         self.used[name] = {"source": SIM_CONSTANT_SOURCE, "ref": ref, "value": value}
         return value
 
@@ -336,10 +268,8 @@ class _Source:
 
 
 def _check_missing(parameters, required):
-    """Raise when a required parameter is absent and has no sim_telarray default."""
-    missing = sorted(
-        name for name in required if name not in parameters and name not in _SIM_TELARRAY_DEFAULTS
-    )
+    """Raise when a required parameter is absent."""
+    missing = sorted(name for name in required if name not in parameters)
     if missing:
         raise ValueError(f"Camera parameters are missing: {missing}")
 
@@ -439,7 +369,7 @@ def _int_column(source, table, parameter_name, column_name):
 
 
 def _nsb_offaxis_factors(source, x_cm, y_cm):
-    """Return the per-pixel NSB off-axis factors (sim_config.c:5969-5984); see module doc."""
+    """Return the per-pixel NSB off-axis factors."""
     values = source.value("nsb_offaxis")
     function = int(values[0])
     if function == 0:
@@ -454,7 +384,7 @@ def _nsb_offaxis_factors(source, x_cm, y_cm):
 
 
 def _nsb_rates(source, n_pixels, enabled, offaxis):
-    """Return the per-pixel NSB rates in GHz, sim_telarray's nightsky rate (see module doc)."""
+    """Return the per-pixel NSB rates in GHz."""
     entry = source.parameters["nsb_pixel_rate"]
     rates = np.asarray(source.value("nsb_pixel_rate"), dtype=float)
     if rates.shape != (n_pixels,):
@@ -717,7 +647,7 @@ def _pixel_current(source):
         "pm_gain": pm_gain,
         "spe_norm": _spe_norm(source),
         "elementary_charge_c": source.constant(
-            "elementary_charge_c", ELEMENTARY_CHARGE_C, "sim_signal.c:889-890"
+            "elementary_charge_c", ELEMENTARY_CHARGE_C, "scipy.constants.elementary_charge"
         ),
     }
 
@@ -1063,7 +993,7 @@ def _digital_sum_trigger(source):
         - source.scalar(
             "trigger_delay_compensation", u.ns, index=_DELAY_COMPENSATION_INDEX["digital_sum"]
         ),
-        "dsum_pedsub": bool(source.setting("dsum_pedsub")),
+        "dsum_pedsub": bool(source.value("dsum_pedsub")),
         "dsum_pre_clipping": _integer_count(
             source.scalar("dsum_pre_clipping", u.count), "dsum_pre_clipping"
         ),
@@ -1210,7 +1140,7 @@ def export_camera_model(
         Simulation model version written to the provenance.
     analog_step_ns, trace_start_ns, trace_length_ns : float
         Simulation steps with no model counterpart, in ns. The trigger time step is derived
-        from the sampling rate (see the module documentation).
+        from the sampling rate.
     ignore_unsupported : iterable of str, optional
         Names of active unsupported settings to drop on purpose. Each name must be an active
         unsupported setting; nothing is ignored by default. The dropped settings are listed in
@@ -1243,8 +1173,8 @@ def export_camera_model(
     electronics = _electronics_section(source, simulation_steps, num_gains, kind)
     dropped = {entry["name"] for entry in ignored}
     model = {
-        "schema": NATIVE_CAMERA_SCHEMA,
-        "schema_version": NATIVE_CAMERA_SCHEMA_VERSION,
+        "schema": camera_schema.SCHEMA,
+        "schema_version": camera_schema.SCHEMA_VERSION,
         "name": telescope_name,
         **pixels,
         "detection": _detection_section(source, pixel_types),

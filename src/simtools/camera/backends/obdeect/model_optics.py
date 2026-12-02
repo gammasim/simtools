@@ -1,12 +1,4 @@
-"""Telescope optics of the obdeect camera configuration (the optional ``optics`` section).
-
-Used by ``simtools.camera.backends.obdeect.model``. The focal length is the model parameter
-``focal_length`` (cm) and the effective focal length its first entry of
-``effective_focal_length`` (cm). sim_telarray keeps an effective focal length only within
-0.9 to 1.25 times the focal length and resets any other value to zero
-(``common/sim_config.c:4926-4927``); the export does the same and writes 0 (unknown) then.
-Both values are written in m, the unit of the obdeect camera configuration and of EventIO.
-"""
+"""Telescope optics for obdeect camera configurations."""
 
 import astropy.units as u
 
