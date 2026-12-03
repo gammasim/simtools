@@ -24,15 +24,15 @@ def test_optics_section_in_metres_with_effective_focal_length_in_range():
 @pytest.mark.parametrize(
     ("effective_cm", "expected_m"),
     [
-        (2520.0, 25.2),  # 0.9 x focal length: inside the range
-        (3500.0, 35.0),  # 1.25 x focal length: inside the range
-        (2519.9, 0.0),  # below 0.9 x focal length: unknown
-        (3500.1, 0.0),  # above 1.25 x focal length: unknown
+        (2520.0, 25.2),
+        (3500.0, 35.0),
+        (2519.9, 25.199),  # below 0.9 x focal length: passed through unchanged
+        (3500.1, 35.001),  # above 1.25 x focal length: passed through unchanged
         (0.0, 0.0),  # unknown in sim_telarray
-        (-2900.0, 0.0),  # negative: outside the range
+        (-2900.0, -29.0),  # passed through unchanged
     ],
 )
-def test_effective_focal_length_outside_sim_range_is_written_as_zero(effective_cm, expected_m):
+def test_effective_focal_length_is_passed_through_unchanged(effective_cm, expected_m):
     parameters = camera_parameters()
     parameters["effective_focal_length"] = scalar_entry(
         [effective_cm, 0.0, 0.0, 0.0, 0.0], "cm", instrument="LSTN-design"

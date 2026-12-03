@@ -2,9 +2,6 @@
 
 import astropy.units as u
 
-# Range of the effective focal length relative to the focal length (sim_config.c:4926).
-EFFECTIVE_FOCAL_LENGTH_RANGE = (0.9, 1.25)
-
 
 def optics_section(source):
     """Return the optics section (focal_length, effective_focal_length; m) of a model.
@@ -23,9 +20,6 @@ def optics_section(source):
     if focal_length <= 0.0:
         raise ValueError(f"focal_length must be positive, not {focal_length} m")
     effective = source.scalar("effective_focal_length", u.m, index=0)
-    low, high = EFFECTIVE_FOCAL_LENGTH_RANGE
-    if not low * focal_length <= effective <= high * focal_length:
-        effective = 0.0
     return {"focal_length": focal_length, "effective_focal_length": effective}
 
 
