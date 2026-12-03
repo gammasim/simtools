@@ -1,0 +1,336 @@
+"""Camera stage of the obdeect chain: response, trigger and readout (``obdeect camera run``)."""
+
+import importlib
+import json
+import shlex
+from pathlib import Path
+
+import astropy.units as u
+
+from simtools.atmosphere.atmosphere import AtmosphereProfile
+from simtools.corsika.corsika_config import corsika_telescope_ids
+from simtools.job_execution.process_accounting import build_accounting_command
+from simtools.model.model_utils import export_model_files
+from simtools.runners.atmosphere_stage import run_seed
+from simtools.runners.optics_stage import guarded_command
+from simtools.runners.stages import (
+    STDIN,
+    CatalogStage,
+    files_of_run,
+    stage_file,
+)
+from simtools.simulation_software.atmosphere import export_atmosphere_files
+from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
+from simtools.simulation_software.optics import seeds_of
+from simtools.simulation_software.programs import STDIO, program_command
+
+COMMAND_PROGRAM = "obdeect"
+#: Telescope id of the light-source stream (the flasher stream writes its telescope as 1).
+LIGHT_SOURCE_TELESCOPE_ID = 1
+#: Fields of the camera model that name the telescope and not the camera.
+_TELESCOPE_FIELDS = ("name", "provenance")
+
+
+class ObdeectCameraStage(CatalogStage):
+    """
+    Cameras of the telescopes of one array model, simulated by one ``obdeect camera run``.
+
+    Each telescope has its camera model (``--telescope-model``); telescopes with the same camera
+    share one model file. The command writes the telescope events in EventIO (hessio layout), which
+    is compressed with zstd. The stage takes photons in the camera frame and is the last stage of
+    its chain.
+
+    Parameters
+    ----------
+    run_files : RunnerServices
+        File naming of the run.
+    cameras : list of dict
+        Distinct camera models of the array (obdeect camera configurations).
+    telescope_cameras : dict
+        Index into ``cameras`` of the camera of each stream telescope id.
+    zenith_deg, azimuth_deg : float
+        Telescope pointing (deg, simtools convention).
+    seed : int
+        Random seed of the camera simulation.
+    model_version : str
+        Simulation model version.
+    in_run_directory : bool
+        Whether the output files are in the run directory (not for light-source outputs).
+    """
+
+    streams = True
+
+    def __init__(
+        self,
+        run_files,
+        cameras,
+        telescope_cameras,
+        zenith_deg,
+        azimuth_deg,
+        seed,
+        model_version,
+        in_run_directory=True,
+    ):
+        """Initialize ObdeectCameraStage."""
+        self.run_files = run_files
+        self.cameras = list(cameras)
+        self.telescope_cameras = dict(telescope_cameras)
+        self.zenith_deg = zenith_deg
+        self.azimuth_deg = azimuth_deg
+        self.seed = seed
+        self.seed_file = None
+        self.array_config = None
+        self.model_version = model_version
+        self.in_run_directory = in_run_directory
+        self.file_list = None
+
+    @classmethod
+    def instances(cls, inputs, label=None):
+        """Return the camera stage of the array model (one camera per telescope)."""
+        options = inputs.options_of(cls.name)
+        array_model = inputs.array_models[0]
+        pointing = inputs.simulation_parameters[0]
+        _instrument_seed, tracing_seed = seeds_of(array_model.sim_telarray_seed)
+        light_source = inputs.calibration is not None
+        exports = {
+            stream_id: _export_camera(
+                array_model.telescope_models[name],
+                array_model.model_version,
+                analog_step_ns=float(options["analog_step_ns"]),
+                trace_start_ns=float(options["trace_start_ns"]),
+            )
+            for name, stream_id in _stream_telescope_ids(array_model, light_source).items()
+        }
+        cameras, telescope_cameras = _camera_groups(exports)
+        stage = cls(
+            files_of_run(inputs, label),
+            cameras,
+            telescope_cameras,
+            zenith_deg=float(pointing.zenith_angle),
+            azimuth_deg=float(pointing.azimuth_angle),
+            seed=tracing_seed,
+            model_version=array_model.model_version,
+            # light-source outputs are not in a run directory (as for sim_telarray)
+            in_run_directory=not light_source,
+        )
+        if not light_source:
+            stage.array_config = _export_array_trigger(array_model)
+        seed_string = array_model.sim_telarray_seed.seed_string
+        if seed_string.startswith("file-by-run:"):
+            stage.seed_file = Path(seed_string.removeprefix("file-by-run:").rsplit(",", 1)[0])
+        return [stage]
+
+    def prepare(self, run_number, input_file=None, output=None):
+        """
+        Write the camera models and return the shell line that simulates the cameras.
+
+        Parameters
+        ----------
+        run_number : int
+            Run number.
+        input_file : str or Path
+            Photon stream file in the camera frame, or ``STDIN`` when reading a stream.
+        output : StreamTo or None
+            Must be None: the camera stage writes its files and ends the chain.
+
+        Returns
+        -------
+        list[str]
+            One shell line.
+        """
+        if input_file is None:
+            raise ValueError("The obdeect camera stage needs an input photon stream.")
+        if output is not None:
+            raise ValueError(
+                f"Stage {self.name!r} writes its files and must end the chain; "
+                f"it pipes into {len(output.commands)} downstream command(s)."
+            )
+        model_files = [
+            self.camera_model_file(run_number, index) for index in range(len(self.cameras))
+        ]
+        for model, model_file in zip(self.cameras, model_files):
+            _camera_module().write_camera_model(model, model_file)
+        streamed = input_file == STDIN
+        eventio_file = self.eventio_file(run_number)
+        command = [
+            *program_command(SOFTWARE, COMMAND_PROGRAM),
+            "camera",
+            "run",
+            STDIO if streamed else str(input_file),
+            "--seed",
+            str(self._seed_for_run(run_number)),
+            "--nsb",
+            "--pointing-zenith-deg",
+            str(self.zenith_deg),
+            "--pointing-azimuth-deg",
+            str(self.azimuth_deg),
+            "--eventio",
+            str(eventio_file),
+        ]
+        if self.array_config is not None:
+            array_file = self.camera_model_file(run_number, 0).with_name(
+                self.camera_model_file(run_number, 0).name.replace(
+                    ".camera0.camera.json", ".array.json"
+                )
+            )
+            array_file.write_text(json.dumps(self.array_config, indent=2) + "\n", encoding="utf-8")
+            command += ["--array-config", str(array_file)]
+        for telescope_id, index in sorted(self.telescope_cameras.items()):
+            command += ["--telescope-model", f"{telescope_id}={model_files[index]}"]
+        resources_file = stage_file(self, "resources", self._directory_run(run_number))
+        log_file = stage_file(self, "log", self._directory_run(run_number))
+        self.file_list = {
+            f"{self.name}_output": [self.output_file(run_number)],
+            f"{self.name}_resources": [resources_file],
+            f"{self.name}_log": [log_file],
+            f"{self.name}_camera_model": model_files,
+        }
+        accounted = build_accounting_command(
+            command,
+            resources_file,
+            self.name,
+            run_number,
+            model_version=self.model_version,
+            input_file=None if streamed else input_file,
+        )
+        simulation = guarded_command(shlex.join(accounted), log_file)
+        compress = shlex.join(["zstd", "-q", "-f", "--rm", str(eventio_file)])
+        return [f"{simulation} && {compress}"]
+
+    def _seed_for_run(self, run_number):
+        """Select the instrument seed and derive the camera seed for this run."""
+        if self.seed_file is None:
+            return self.seed
+        if run_number is None or run_number < 1:
+            raise ValueError("A positive run number is required for file-by-run camera seeds.")
+        seeds = []
+        for line in self.seed_file.read_text(encoding="utf-8").splitlines():
+            value = line.split("#", 1)[0].strip().split()
+            if value and value[0].isdigit() and int(value[0]) > 0:
+                seeds.append(int(value[0]))
+        if not seeds:
+            raise ValueError(f"No usable random seeds in {self.seed_file}.")
+        selected = seeds[(run_number - 1) % len(seeds)]
+        return run_seed(run_seed(self.seed, selected), run_number)
+
+    def _directory_run(self, run_number):
+        """Return the run number that names the run directory of the files (None: no directory)."""
+        return run_number if self.in_run_directory else None
+
+    def camera_model_file(self, run_number, index):
+        """Return the camera model file of camera ``index`` of the run."""
+        base = self.run_files.get_file_name(
+            "obdeect_camera_model", run_number=self._directory_run(run_number)
+        )
+        stem = base.name.removesuffix(".camera.json")
+        return base.with_name(f"{stem}.camera{index}.camera.json")
+
+    def eventio_file(self, run_number):
+        """Return the uncompressed EventIO file; zstd writes the output file from it."""
+        return self.output_file(run_number).with_suffix("")
+
+    def output_file(self, run_number):
+        """Return the compressed EventIO file of the telescope events."""
+        return self.run_files.get_file_name(
+            "obdeect_camera_events", run_number=self._directory_run(run_number)
+        )
+
+
+def _camera_module():
+    """Return the obdeect camera model module; it is imported only when a camera runs."""
+    return importlib.import_module("simtools.camera.backends.obdeect.model")
+
+
+def _stream_telescope_ids(array_model, light_source):
+    """Telescope id of each telescope in the photon stream (by element name)."""
+    if light_source:
+        return dict.fromkeys(array_model.telescope_models, LIGHT_SOURCE_TELESCOPE_ID)
+    ids = corsika_telescope_ids(array_model.telescope_models)
+    return {name: ids[name] + STREAM_TELESCOPE_ID_OFFSET for name in array_model.telescope_models}
+
+
+def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns):
+    """Return the camera model of one telescope (obdeect camera configuration)."""
+    export_model_files(telescope_model, update_if_necessary=True)
+    return _camera_module().export_camera_model(
+        telescope_model.parameters,
+        telescope_model.model_reader.get_parameter_table,
+        telescope_model.name,
+        model_version,
+        analog_step_ns=analog_step_ns,
+        trace_start_ns=trace_start_ns,
+        trace_length_ns=_trace_length_ns(telescope_model.parameters),
+    )
+
+
+def _camera_groups(exports):
+    """
+    Return the distinct camera models and the camera index of each telescope.
+
+    Telescopes whose cameras agree (apart from the telescope name and provenance) share a model.
+    """
+    cameras = []
+    index_by_camera = {}
+    telescope_cameras = {}
+    for telescope_id, model in sorted(exports.items()):
+        key = json.dumps(_camera_fields(model), sort_keys=True)
+        if key not in index_by_camera:
+            index_by_camera[key] = len(cameras)
+            cameras.append(model)
+        telescope_cameras[telescope_id] = index_by_camera[key]
+    if not telescope_cameras:
+        raise ValueError("The obdeect camera stage needs at least one telescope.")
+    return cameras, telescope_cameras
+
+
+def _camera_fields(model):
+    """Return the camera model without the telescope name and provenance."""
+    return {key: value for key, value in model.items() if key not in _TELESCOPE_FIELDS}
+
+
+def _trace_length_ns(parameters):
+    """Return the camera trace length (ns): the readout bins divided by the sampling rate."""
+    bins = parameters["fadc_bins"]["value"]
+    sampling_rate = u.Quantity(parameters["fadc_mhz"]["value"], parameters["fadc_mhz"]["unit"])
+    return float((bins / sampling_rate).to_value(u.ns))
+
+
+def _export_array_trigger(array_model):
+    """Export the layout trigger with positions and fixed telescope delays."""
+    exporter = importlib.import_module("simtools.camera.backends.obdeect.array_trigger")
+    site = array_model.site_model
+    profile_file, _ = export_atmosphere_files(site)
+    telescopes = []
+    for name, model in array_model.telescope_models.items():
+        position = model.get_parameter_value_with_unit("array_element_position_ground").to_value(
+            u.m
+        )
+        telescopes.append(
+            {
+                "name": name,
+                "x_m": position[0],
+                "y_m": position[1],
+                "z_m": position[2],
+                "focal_length_cm": model.get_parameter_value_with_unit("focal_length").to_value(
+                    u.cm
+                ),
+                "focus_offset_cm": _focus_offset_cm(model),
+                "mirror_offset_cm": model.get_parameter_value_with_unit("mirror_offset").to_value(
+                    u.cm
+                ),
+            }
+        )
+    return exporter.export_obdeect_array_trigger(
+        site.get_parameter_value("array_triggers"),
+        telescopes,
+        site.get_parameter_value_with_unit("corsika_observation_level").to_value(u.m),
+        AtmosphereProfile(profile_file),
+        name=array_model.layout_name,
+    )
+
+
+def _focus_offset_cm(model):
+    """Return the focus offset, converting its first (length) component to cm."""
+    values = model.get_parameter_value("focus_offset")
+    quantities = model.get_parameter_value_with_unit("focus_offset")
+    return [quantities[0].to_value(u.cm), *values[1:]]

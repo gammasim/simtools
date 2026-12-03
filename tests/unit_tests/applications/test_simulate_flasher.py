@@ -210,7 +210,7 @@ def test_full_simulation_runs_levels_concurrently(monkeypatch, tmp_test_director
         def simulate(self, script_writer=None):
             barrier.wait()
 
-        def validate_simulations(self):
+        def validate_simulations(self, chain_items=None):
             completed.append(self.run)
 
     args = _full_simulation_args(None) | {

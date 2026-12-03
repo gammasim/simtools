@@ -18,6 +18,7 @@ from simtools.model.model_utils import (
 )
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.model_repository.reader import resolve_model_reader
+from simtools.runtime import software_catalog
 from simtools.runtime.context import RunContext
 from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simtel.photon_bunch_file import bypass_optics_level
@@ -711,10 +712,33 @@ class SimulatorLightEmission(SimtelRunner):
             * u.m
         )
 
-    def validate_simulations(self):
-        """Validate that the simulations were successful."""
-        simtel_output_validation.validate_sim_telarray(
-            data_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_output")),
-            log_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_log")),
-            array_models=None,
-        )
+    def validate_simulations(self, chain_items=None):
+        """
+        Validate that the simulations were successful.
+
+        The default light-emission chain ends in sim_telarray, whose output and logs are checked.
+        Other chains end in their own stage: its output file must exist and not be empty.
+
+        Parameters
+        ----------
+        chain_items : list of str, optional
+            Stages of the configured chain (None or the default chain: sim_telarray output).
+        """
+        items = tuple(chain_items or ())
+        last_stage = items[-1].partition(":")[0].strip() if items else None
+        ends_in_sim_telarray = last_stage == "sim_telarray"
+        if (
+            not items
+            or items == software_catalog.default_chain(software_catalog.LIGHT_SOURCE)
+            or (ends_in_sim_telarray)
+        ):
+            simtel_output_validation.validate_sim_telarray(
+                data_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_output")),
+                log_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_log")),
+                array_models=None,
+            )
+            return
+        output_type = software_catalog.stage_spec(last_stage).file_type("output")
+        output = Path(self.runner_service.get_file_name(file_type=output_type))
+        if not output.is_file() or output.stat().st_size == 0:
+            raise ValueError(f"Chain {list(items)} produced no output file {output}.")

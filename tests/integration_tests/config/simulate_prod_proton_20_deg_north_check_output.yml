@@ -8,10 +8,28 @@ applications:
       reduced event data.
   simulation_matrix:
     shower: [corsika7]
-    telescope: [sim_telarray, obdeect_hybrid]
+    telescope: [sim_telarray, obdeect_camera]
   simulation_matrix_overrides:
-    shower-corsika7__telescope-obdeect_hybrid:
-      xfail: "Obdeect hybrid trigger times are outside the expected range."
+    shower-corsika7__telescope-obdeect_camera:
+      integration_tests:
+      - test_outputs:
+        - path_descriptor: grid_output_path
+          file: proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.simtel.zst
+          validations:
+          - type: simtel
+            event:
+              pe_sum:
+                range:
+                - 20
+                - 1000
+              photons:
+                range:
+                - 90
+                - 1000
+              trigger_time:
+                range:
+                - 0
+                - 50
   configuration:
     array_layout_name:
       by_version:

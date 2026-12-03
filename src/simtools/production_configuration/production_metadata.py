@@ -123,7 +123,7 @@ def _write_manifests(production_path, job_grid_file, args_dict, context):
             ],
             corsika_configurations=[],
         )
-        file_inventory = inventory_production_files(job_directory)
+        file_inventory = inventory_production_files(job_directory, args["simulation_software"])
         validate_required_production_outputs(
             file_inventory, args["simulation_software"], job_directory
         )
@@ -258,7 +258,7 @@ def build_production_job_manifest(
         "files": (
             file_inventory
             if file_inventory is not None
-            else inventory_production_files(output_directory)
+            else inventory_production_files(output_directory, args_dict.get("simulation_software"))
         ),
     }
     ctao_metadata = _get_ctao_output_metadata(output_directory, manifest["files"])

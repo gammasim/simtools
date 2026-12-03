@@ -139,6 +139,8 @@ properties:
     properties:
       sim_telarray:
         $ref: '#/definitions/FileList'
+      eventio:
+        $ref: '#/definitions/FileList'
       reduced_event_data:
         $ref: '#/definitions/FileList'
       sim_telarray_log:
@@ -151,6 +153,7 @@ properties:
         $ref: '#/definitions/FileList'
     anyOf:
       - required: [sim_telarray]
+      - required: [eventio]
       - required: [corsika]
 required:
   - schema_name
@@ -321,6 +324,8 @@ properties:
     properties:
       sim_telarray:
         $ref: '#/definitions/FileList'
+      eventio:
+        $ref: '#/definitions/FileList'
       reduced_event_data:
         $ref: '#/definitions/FileList'
       sim_telarray_log:
@@ -333,6 +338,7 @@ properties:
         $ref: '#/definitions/FileList'
     anyOf:
       - required: [sim_telarray]
+      - required: [eventio]
       - required: [corsika]
 required:
   - schema_name
@@ -491,6 +497,8 @@ properties:
     properties:
       sim_telarray:
         $ref: '#/definitions/FileList'
+      eventio:
+        $ref: '#/definitions/FileList'
       reduced_event_data:
         $ref: '#/definitions/FileList'
       sim_telarray_log:
@@ -503,6 +511,7 @@ properties:
         $ref: '#/definitions/FileList'
     anyOf:
       - required: [sim_telarray]
+      - required: [eventio]
       - required: [corsika]
 required:
   - schema_name

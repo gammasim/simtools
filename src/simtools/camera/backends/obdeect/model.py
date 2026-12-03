@@ -36,6 +36,24 @@ MAX_SHAPE_LENGTH = 500
 PRESUM_SETTING = "camera_trigger_presum"
 
 SIM_CONSTANT_SOURCE = "physical constant"
+SIM_DEFAULT_SOURCE = "sim_telarray default (cta_defaults.h)"
+#: Values that sim_telarray uses for a parameter that a telescope configuration does not set
+#: (``hess/cta_defaults.h``). simtools writes only the parameters the model defines, so these are
+#: the values sim_telarray applies to an absent parameter: (value, unit).
+SIM_TELARRAY_DEFAULTS = {
+    "adjust_gain": (1.0, "dimensionless"),
+    "camera_degraded_efficiency": (1.0, "dimensionless"),
+    "min_photoelectrons": (-1, "dimensionless"),
+    "min_photons": (-1.0, "dimensionless"),
+    "mirror_degraded_reflection": (1.0, "dimensionless"),
+    "nsb_scaling_factor": (1.0, "dimensionless"),
+    "pm_average_gain": (40000.0, "dimensionless"),
+    "pm_collection_efficiency": (1.0, "dimensionless"),
+    "pm_gain_index": (4.0, "dimensionless"),
+    "pm_transit_time": ([20.0, 9.7, 300.0, 1100.0], ["ns", "ns", "V", "V"]),
+    "pm_voltage_variation": (0.03, "dimensionless"),
+    "secondary_mirror_degraded_reflection": (1.0, "dimensionless"),
+}
 
 _UNIT_ALIASES = {"ct": "count", "%": "percent"}
 _TRIGGER_KINDS = {"analogsum": "analog_sum", "majority": "majority", "digitalsum": "digital_sum"}
@@ -162,6 +180,8 @@ _COMMON_RULES = (
     ("transit_time_error", _uniform_transit_error),
     ("discriminator_var_sigsum_over_threshold", _nonzero),
     ("pixeltrg_time_step", _positive),
+    # NSB gain drop: sim_telarray applies it, obdeect does not.
+    ("nsb_gain_drop_scale", _positive),
 )
 _KIND_RULES = {
     "analog_sum": (("asum_shaping", _is_shaping_file),),
@@ -198,10 +218,23 @@ class _Source:
         self.used = {}
 
     def _lookup(self, name):
-        """Return the model entry of a parameter."""
-        if name not in self.parameters:
+        """
+        Return the model entry of a parameter.
+
+        A parameter the model does not define takes the sim_telarray default (see
+        ``SIM_TELARRAY_DEFAULTS``); any other absent parameter is an error.
+        """
+        if name in self.parameters:
+            return self.parameters[name]
+        if name not in SIM_TELARRAY_DEFAULTS:
             raise ValueError(f"Camera parameter {name} is missing")
-        return self.parameters[name]
+        value, unit = SIM_TELARRAY_DEFAULTS[name]
+        return {
+            "value": value,
+            "unit": unit,
+            "instrument": SIM_DEFAULT_SOURCE,
+            "parameter_version": None,
+        }
 
     def _record(self, name, entry, digest):
         self.used[name] = {
@@ -267,8 +300,10 @@ class _Source:
 
 
 def _check_missing(parameters, required):
-    """Raise when a required parameter is absent."""
-    missing = sorted(name for name in required if name not in parameters)
+    """Raise when a required parameter has neither a value nor a sim_telarray default."""
+    missing = sorted(
+        name for name in required if name not in parameters and name not in SIM_TELARRAY_DEFAULTS
+    )
     if missing:
         raise ValueError(f"Camera parameters are missing: {missing}")
 
@@ -325,7 +360,7 @@ def _active_settings(source, kind, num_gains):
         active["fadc_lg_sensitivity"] = low_gain_mean
     if _has_analog_presum(source, kind):
         active[PRESUM_SETTING] = True
-    sky_map = source.value("nsb_sky_map")
+    sky_map = source.setting("nsb_sky_map")
     if sky_map not in (None, "", "none"):
         active["nsb_sky_map"] = sky_map
     return active
@@ -535,6 +570,7 @@ def _filter_section(source):
 
 def _detection_section(source, pixel_types):
     """Return the detection section."""
+    cells = source.setting("pixel_cells")
     detection = {
         "quantum_efficiency": _quantum_efficiency(source),
         "collection_efficiency": source.scalar(
@@ -553,6 +589,9 @@ def _detection_section(source, pixel_types):
         detection["filter"] = camera_filter
     if filter_angle is not None:
         detection["filter_angle"] = filter_angle
+    # SiPM cell saturation (sim_telarray's pixel_cells; absent or 0 = none)
+    if cells is not None and int(cells) > 0:
+        detection["pixel_cells"] = int(cells)
     return detection
 
 
@@ -1051,14 +1090,40 @@ def _threshold_sigma(source):
     return variation * scale
 
 
+def _is_exactly_zero(value):
+    """Return True for an exact zero (sim_telarray compares its transit times exactly)."""
+    return math.isclose(value, 0.0, rel_tol=0.0, abs_tol=0.0)
+
+
 def _voltage_relation(source):
-    """Return the PM voltage relation (sim_config.c:6080-6081)."""
+    """
+    Return the PM voltage relation (sim_config.c:6047-6062, 6080-6081).
+
+    pm_transit_time = (total, cathode to first dynode [ns], voltage ratio and total voltage [V]).
+    As sim_telarray: zero transit times without a total or a voltage ratio; out-of-range values
+    are an error.
+    """
+    total = source.scalar("pm_transit_time", u.ns, index=0)
+    first = source.scalar("pm_transit_time", u.ns, index=1)
     numerator = source.scalar("pm_transit_time", u.V, index=2)
     denominator = source.scalar("pm_transit_time", u.V, index=3)
+    # Exact comparisons, as sim_telarray (sim_config.c:6047-6051).
+    if _is_exactly_zero(total) or _is_exactly_zero(numerator):
+        first = numerator = denominator = 0.0
+    elif (
+        first >= total
+        or (_is_exactly_zero(denominator) and numerator >= 1.0)
+        or (not _is_exactly_zero(denominator) and numerator >= denominator)
+    ):
+        raise ValueError(
+            "pm_transit_time out of range: total transit time "
+            f"{total} ns, cathode to first dynode {first} ns, voltage ratio {numerator}, "
+            f"total voltage {denominator}"
+        )
     fraction = numerator / denominator if denominator > 0 else numerator
     return {
-        "transit_time": source.scalar("pm_transit_time", u.ns, index=0),
-        "transit_time_first_dynode": source.scalar("pm_transit_time", u.ns, index=1),
+        "transit_time": total,
+        "transit_time_first_dynode": first,
         "first_dynode_fraction": fraction,
         "gain_index": source.scalar("pm_gain_index", u.dimensionless_unscaled),
     }

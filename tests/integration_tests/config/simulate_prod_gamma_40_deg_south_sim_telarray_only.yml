@@ -7,10 +7,29 @@ applications:
       Read an existing CORSIKA gamma-ray file and simulate detector response for the South LST
       subarray.
   simulation_matrix:
-    telescope: [sim_telarray, obdeect_hybrid]
+    telescope: [sim_telarray, obdeect_camera]
   simulation_matrix_overrides:
-    telescope-obdeect_hybrid:
-      xfail: "Obdeect hybrid trigger times are outside the expected range."
+    telescope-obdeect_camera:
+      integration_tests:
+      - test_outputs:
+        - path_descriptor: output_path
+          output_sub_path: obdeect/run000007
+          file: gamma_run000007_za40deg_azm180deg_South_subsystem_lsts_7.0.0_test.simtel.zst
+          validations:
+          - type: simtel
+            event:
+              pe_sum:
+                range:
+                - 20
+                - 1000
+              photons:
+                range:
+                - 90
+                - 1000
+              trigger_time:
+                range:
+                - 0
+                - 50
   configuration:
     corsika_file: ${generated:gamma_run000007_za40deg_azm180deg_South_subsystem_lsts_7.0.0_test.corsika.zst}
     array_layout_name: subsystem_lsts

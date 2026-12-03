@@ -20,6 +20,7 @@ from astropy.constants import c as speed_of_light  # pylint: disable=no-name-in-
 from astropy.table import QTable
 from obdeect.ray_tracing import DETECTED, OpticalModel  # pylint: disable=no-name-in-module
 
+from simtools.model.mirrors import is_dual_mirror
 from simtools.model.model_utils import export_model_files
 from simtools.ray_tracing.backends.interface import image_file_name
 from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
@@ -193,7 +194,27 @@ class ObdeectRayTracer:
                 disk=disk,
                 direct=request.inside_telescope,
             )
-            yield (_at_plane(block, plane_z, model.propagation_group_index) for block in blocks)
+            yield (
+                _camera_frame(
+                    _at_plane(block, plane_z, model.propagation_group_index),
+                    dual=is_dual_mirror(self.telescope_model),
+                )
+                for block in blocks
+            )
+
+
+def _camera_frame(photons, *, dual):
+    """
+    Return the photons in the camera frame C (format.md, camera frame convention).
+
+    A dual mirror's camera frame is the telescope frame rotated by 180 deg about x (y, cy and cz
+    change sign), so that light enters the camera with cz > 0. The same rule as the ray tracer
+    (stream_trace.hpp); a single mirror is unchanged.
+    """
+    if dual:
+        photons["position_m"] = photons["position_m"] * np.array([1.0, -1.0, 1.0])
+        photons["direction"] = photons["direction"] * np.array([1.0, -1.0, -1.0])
+    return photons
 
 
 def _at_plane(photons, plane_z, group_index):

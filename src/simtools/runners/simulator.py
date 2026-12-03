@@ -650,7 +650,8 @@ class Simulator:
         for model in self.array_models:
             files_to_copy += value_conversion.ensure_list(model.pack_model_files())
 
-        files_to_move = self._files("sim_telarray_output")
+        last_output = f"{self.chain.stages[-1]}_output"
+        files_to_move = self._files(*dict.fromkeys(["sim_telarray_output", last_output]))
         if self.context.args.get("reduced_event_lists"):
             files_to_move += self._files("sim_telarray_event_data")
         if self.context.args.get("save_corsika_output"):

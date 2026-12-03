@@ -1260,3 +1260,18 @@ def test_missing_flasher_model_reports_telescope_and_model_version():
         simulator._initialize_light_emission_configuration(
             {"light_source_type": "flat_fielding", "model_version": "8.0.0"}
         )
+
+
+def test_validate_light_source_camera_output(simulator_instance, tmp_test_directory):
+    output = Path(tmp_test_directory) / "camera.simtel.zst"
+    simulator_instance.runner_service.get_file_name.return_value = output
+    output.write_bytes(b"events")
+    simulator_instance.validate_simulations(
+        ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+    )
+    simulator_instance.runner_service.get_file_name.assert_called_with(
+        file_type="obdeect_camera_events"
+    )
+    output.unlink()
+    with pytest.raises(ValueError, match="produced no output file"):
+        simulator_instance.validate_simulations(["obdeect_flasher", "obdeect_camera"])

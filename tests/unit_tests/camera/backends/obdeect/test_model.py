@@ -202,11 +202,15 @@ def test_trigger_minima_from_parameters():
     assert isinstance(trigger["min_photoelectrons"], int)
 
 
-def test_missing_min_photons_raises():
+def test_absent_min_photons_is_off_and_recorded():
     parameters = camera_parameters()
     del parameters["min_photons"]
-    with pytest.raises(ValueError, match="min_photons"):
-        export_camera_model(parameters=parameters)
+    model = export_camera_model(parameters=parameters)
+    assert model["trigger"]["min_photons"] == pytest.approx(0.0)
+    assert (
+        model["provenance"]["parameters"]["min_photons"]["instrument"]
+        == "sim_telarray default (cta_defaults.h)"
+    )
 
 
 def test_trigger_minima_not_positive_are_written_as_zero():
@@ -457,11 +461,13 @@ def test_missing_fadc_sum_offset_raises():
         export_camera_model(parameters=parameters)
 
 
-def test_missing_pm_transit_time_raises():
+def test_zero_total_transit_time_clears_the_dynode_terms():
     parameters = camera_parameters()
-    del parameters["pm_transit_time"]
-    with pytest.raises(ValueError, match="pm_transit_time"):
-        export_camera_model(parameters=parameters)
+    parameters["pm_transit_time"] = scalar_entry([0.0, 9.7, 300.0, 1100.0], ["ns", "ns", "V", "V"])
+    voltage = export_camera_model(parameters=parameters)["variations"]["voltage"]
+    assert voltage["transit_time"] == pytest.approx(0.0)
+    assert voltage["transit_time_first_dynode"] == pytest.approx(0.0)
+    assert voltage["first_dynode_fraction"] == pytest.approx(0.0)
 
 
 def test_missing_pm_gain_index_without_default_still_raises_name():
@@ -762,11 +768,13 @@ def test_nsb_rate_applies_degradation_and_manual_scaling():
     assert model["pixels"]["nsb_rate"] == pytest.approx([0.2 * 0.784 * 0.5 * 0.9 * 1.2] * 7)
 
 
-def test_missing_mirror_degraded_reflection_raises():
+def test_absent_mirror_degraded_reflection_is_identity():
     parameters = camera_parameters()
     del parameters["mirror_degraded_reflection"]
-    with pytest.raises(ValueError, match="mirror_degraded_reflection"):
-        export_camera_model(parameters=parameters)
+    model = export_camera_model(parameters=parameters)
+    assert model["pixels"]["nsb_rate"] == pytest.approx([0.2] * 7)
+    used = model["provenance"]["parameters"]["mirror_degraded_reflection"]
+    assert used["instrument"] == "sim_telarray default (cta_defaults.h)"
 
 
 def test_nsb_rate_excludes_pixel_qe_and_collection_efficiency():
@@ -833,6 +841,99 @@ def test_nsb_sky_map_raises_and_none_is_accepted():
     parameters["nsb_sky_map"] = scalar_entry("none")
     assert export_camera_model(parameters=parameters)["pixels"]["nsb_rate"] == pytest.approx(
         [0.2] * 7
+    )
+
+
+def test_nsb_sky_map_absent_from_model_is_not_an_error():
+    # Models without the optional nsb_sky_map parameter (e.g. model 7.0.0) export as no sky map.
+    parameters = camera_parameters()
+    del parameters["nsb_sky_map"]
+    assert export_camera_model(parameters=parameters)["pixels"]["nsb_rate"] == pytest.approx(
+        [0.2] * 7
+    )
+
+
+def test_identity_factors_absent_from_model_have_no_effect_and_are_recorded():
+    parameters = camera_parameters()
+    del parameters["secondary_mirror_degraded_reflection"]
+    del parameters["nsb_scaling_factor"]
+    model = export_camera_model(parameters=parameters)
+    assert model["pixels"]["nsb_rate"] == pytest.approx([0.2] * 7)
+    used = model["provenance"]["parameters"]
+    assert (
+        used["secondary_mirror_degraded_reflection"]["instrument"]
+        == "sim_telarray default (cta_defaults.h)"
+    )
+    assert used["nsb_scaling_factor"]["instrument"] == "sim_telarray default (cta_defaults.h)"
+
+
+def test_absent_gain_adjustment_leaves_pm_gain_unchanged():
+    parameters = camera_parameters()
+    reference = export_camera_model(parameters=parameters)["electronics"]["pixel_current"]
+    del parameters["adjust_gain"]
+    model = export_camera_model(parameters=parameters)
+    assert model["electronics"]["pixel_current"]["pm_gain"] == pytest.approx(reference["pm_gain"])
+    assert (
+        model["provenance"]["parameters"]["adjust_gain"]["instrument"]
+        == "sim_telarray default (cta_defaults.h)"
+    )
+
+
+def test_nsb_scaling_factor_is_applied_to_the_nsb_rate():
+    parameters = camera_parameters()
+    parameters["nsb_scaling_factor"] = scalar_entry(2.0, "dimensionless", instrument="LSTN-design")
+    assert export_camera_model(parameters=parameters)["pixels"]["nsb_rate"] == pytest.approx(
+        [0.4] * 7
+    )
+
+
+def _sipm_parameters(pixel_cells=0):
+    """Camera parameters of a SiPM camera: no PMT parameters, a pixel_cells parameter."""
+    parameters = camera_parameters()
+    for name in (
+        "pm_collection_efficiency",
+        "pm_average_gain",
+        "pm_gain_index",
+        "pm_transit_time",
+        "pm_voltage_variation",
+    ):
+        del parameters[name]
+    parameters["pixel_cells"] = scalar_entry(pixel_cells, instrument="SSTS-design")
+    return parameters
+
+
+def test_sipm_camera_uses_sim_telarray_defaults_for_absent_photodetector_values():
+    # A SiPM model has no PMT parameters: sim_telarray then applies its own defaults.
+    model = export_camera_model(parameters=_sipm_parameters())
+    assert model["detection"]["collection_efficiency"] == pytest.approx(1.0)
+    assert model["electronics"]["pixel_current"]["pm_gain"] == pytest.approx(40000.0)
+    voltage = model["variations"]["voltage"]
+    assert voltage["transit_time"] == pytest.approx(20.0)
+    assert voltage["transit_time_first_dynode"] == pytest.approx(9.7)
+    assert voltage["first_dynode_fraction"] == pytest.approx(300.0 / 1100.0)
+    assert voltage["gain_index"] == pytest.approx(4.0)
+    assert model["variations"]["voltage_relative_sigma"] == pytest.approx(0.03)
+    used = model["provenance"]["parameters"]
+    assert used["pm_collection_efficiency"]["instrument"] == "sim_telarray default (cta_defaults.h)"
+
+
+def test_sipm_cell_saturation_is_written_to_the_detection_section():
+    model = export_camera_model(parameters=_sipm_parameters(pixel_cells=14400))
+    assert model["detection"]["pixel_cells"] == 14400
+    assert (
+        "pixel_cells"
+        not in export_camera_model(parameters=_sipm_parameters(pixel_cells=0))["detection"]
+    )
+
+
+def test_absent_pm_average_gain_uses_sim_telarray_default():
+    parameters = camera_parameters()
+    del parameters["pm_average_gain"]
+    model = export_camera_model(parameters=parameters)
+    assert model["electronics"]["pixel_current"]["pm_gain"] == pytest.approx(40000.0)
+    assert (
+        model["provenance"]["parameters"]["pm_average_gain"]["instrument"]
+        == "sim_telarray default (cta_defaults.h)"
     )
 
 
@@ -1266,10 +1367,10 @@ def test_pixel_current_pm_gain_uses_adjust_gain():
     assert model["electronics"]["pixel_current"]["pm_gain"] == pytest.approx(45000.0)
 
 
-def test_missing_pm_average_gain_raises():
+def test_out_of_range_pm_transit_time_is_refused():
     parameters = camera_parameters()
-    del parameters["pm_average_gain"]
-    with pytest.raises(ValueError, match="pm_average_gain"):
+    parameters["pm_transit_time"] = scalar_entry([20.0, 25.0, 0.3, 0.0], ["ns", "ns", "V", "V"])
+    with pytest.raises(ValueError, match="pm_transit_time out of range"):
         export_camera_model(parameters=parameters)
 
 
