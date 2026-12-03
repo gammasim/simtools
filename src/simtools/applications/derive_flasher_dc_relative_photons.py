@@ -170,7 +170,7 @@ def main():
         f"maximum relative error {np.max(error):.4f}."
     )
 
-    output_file = output_dir / args["output_file"]
+    output_file = context.paths.get_output_directory(sub_dir=PARAMETER_NAME) / args["output_file"]
     ModelDataWriter.write_model_parameter(
         parameter_name=PARAMETER_NAME,
         value=[float(value) for value in relative],

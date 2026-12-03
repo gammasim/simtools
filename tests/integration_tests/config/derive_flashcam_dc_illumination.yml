@@ -14,15 +14,15 @@ applications:
     simulation_seed: 12345
     output_file: flasher_dc_relative_photons_at_pixel-8.0.0.json
     plot: true
-    output_path: __OUTPUT__/flasher_dc_relative_photons_at_pixe
+    output_path: __OUTPUT__
     max_workers: 4
   test_name: flashcam_dc_illumination_map
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: flasher_dc_relative_photons_at_pixel-8.0.0.json
+      file: flasher_dc_relative_photons_at_pixel/flasher_dc_relative_photons_at_pixel-8.0.0.json
     - path_descriptor: output_path
-      file: flasher_dc_relative_photons_at_pixel-8.0.0.meta.yml
+      file: flasher_dc_relative_photons_at_pixel/flasher_dc_relative_photons_at_pixel-8.0.0.meta.yml
     - path_descriptor: output_path
       file: flasher_dc_relative_photons_at_pixel-8.0.0.png
     - path_descriptor: output_path

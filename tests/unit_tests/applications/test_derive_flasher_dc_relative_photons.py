@@ -105,7 +105,9 @@ def test_main_writes_relative_photons(mocker, tmp_test_directory, run_context):
     assert kwargs["parameter_name"] == "flasher_dc_relative_photons_at_pixel"
     assert kwargs["instrument"] == "MSFx-FlashCam-DC"
     assert kwargs["unit"] == "dimensionless"
-    assert kwargs["output_file"] == context.paths.get_output_directory() / "map.json"
+    assert kwargs["output_file"] == (
+        context.paths.get_output_directory() / app.PARAMETER_NAME / "map.json"
+    )
     assert kwargs["metadata_input_dict"] is context.args
     assert kwargs["model_reader"] is context.model_reader
     # Existing pixels with photons: mean of [2, 6] is 4; the disabled pixel is zero.
