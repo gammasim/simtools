@@ -133,12 +133,12 @@ def trigger_groups(array_triggers, telescope_names):
             for (width, separation), ids in plain.items()
         )
     if plain_ids:
-        separations = [separation for _, separation in plain if separation is not None]
+        separations = [separation for (_, separation), _ in plain.items() if separation is not None]
         groups.append(
             _group(
                 sorted(plain_ids),
                 multiplicity,
-                min(width for width, _ in plain),
+                min(width for (width, _), _ in plain.items()),
                 False,
                 min(separations) if separations else None,
             )
