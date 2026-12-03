@@ -2,6 +2,7 @@
 
 import logging
 import math
+from collections import namedtuple
 
 import astropy.units as u
 import pytest
@@ -43,14 +44,58 @@ def ray_tracing_mst(telescope_model_mst, site_model_south, run_context):
     )
 
 
-def test_config_data_is_required(telescope_model_sst, site_model_south, run_context):
-    """The simulator cannot run without simulation parameters."""
+@pytest.mark.parametrize("config_data", [None, "config", [], ("zenith",), object()])
+def test_config_data_rejects_invalid_types(
+    telescope_model_sst, site_model_south, run_context, config_data
+):
+    """The simulator requires a dict or named tuple for the simulation parameters."""
     with pytest.raises(ValueError, match="config_data must be a dict or a named tuple"):
         SimulatorRayTracing(
             telescope_model=telescope_model_sst,
             site_model=site_model_south,
             context=run_context,
+            config_data=config_data,
         )
+
+
+def test_config_data_accepts_named_tuple(telescope_model_sst, site_model_south, run_context):
+    """A named tuple with the simulation parameters is used without conversion."""
+    Config = namedtuple(
+        "Config",
+        [
+            "zenith_angle",
+            "azimuth_angle",
+            "off_axis_x",
+            "off_axis_y",
+            "source_distance",
+            "single_mirror_mode",
+            "mirror_numbers",
+            "photons_per_run",
+            "parameter_changes",
+        ],
+    )
+    config_data = Config(
+        zenith_angle=20.0,
+        azimuth_angle=0.0,
+        off_axis_x=0.0,
+        off_axis_y=0.0,
+        source_distance=10,
+        single_mirror_mode=False,
+        mirror_numbers=None,
+        photons_per_run=1000,
+        parameter_changes={},
+    )
+
+    simulator = SimulatorRayTracing(
+        telescope_model=telescope_model_sst,
+        site_model=site_model_south,
+        context=run_context,
+        config_data=config_data,
+        label=LABEL,
+    )
+
+    assert simulator.config is config_data
+    assert simulator.photons_per_run == 1000
 
 
 @pytest.fixture

@@ -78,11 +78,14 @@ class SimulatorRayTracing(SimtelRunner):
             raise ValueError(
                 "config_data must be a dict or a named tuple with the simulation parameters"
             )
-        self.config = (
-            self._config_to_namedtuple(config_data)
-            if isinstance(config_data, dict)
-            else config_data
-        )
+        if isinstance(config_data, dict):
+            self.config = self._config_to_namedtuple(config_data)
+        elif not self._is_namedtuple(config_data):
+            raise ValueError(
+                "config_data must be a dict or a named tuple with the simulation parameters"
+            )
+        else:
+            self.config = config_data
         self.run_seeds = list(
             (config_data.get("seeds") if isinstance(config_data, dict) else None) or [None]
         )
@@ -270,6 +273,11 @@ class SimulatorRayTracing(SimtelRunner):
             file.write(f'PixType 1   0  0 300   1 300 0.00   "{self._funnel_file}"\n')
             file.write("Pixel 0 1 0. 0.  0  0  0 0x00 1\n")
             file.write("Trigger 1 of 0\n")
+
+    @staticmethod
+    def _is_namedtuple(config_data):
+        """Return whether config_data is a named tuple."""
+        return isinstance(config_data, tuple) and hasattr(config_data, "_fields")
 
     def _config_to_namedtuple(self, data_dict):
         """Convert dict to namedtuple for configuration."""

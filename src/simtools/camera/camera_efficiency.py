@@ -202,9 +202,7 @@ class CameraEfficiency:
             self.nsb_rate_ref_conditions if reference_conditions else self.nsb_pixel_pe_per_ns
         )
         if base_rate is None:
-            raise RuntimeError(
-                "NSB pixel rate is not available; run analyze(force=True) to calculate it."
-            )
+            raise RuntimeError("NSB pixel rate is not available; run analyze() to calculate it.")
         # Accept either a plain float (assumed already in GHz) or an astropy Quantity
         if isinstance(base_rate, u.Quantity):
             base_rate_ghz = base_rate.to(u.GHz).value
@@ -231,6 +229,7 @@ class CameraEfficiency:
         if "results" in self._file and not force:
             self._logger.info("Results file exists and force=False - skipping analyze")
             self._read_results()
+            self.nsb_pixel_pe_per_ns, self.nsb_rate_ref_conditions = self.calc_nsb_rate()
             return
 
         # List of parameters to be calculated and stored

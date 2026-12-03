@@ -183,13 +183,33 @@ def test_export_results(mocker, camera_efficiency_lst, caplog, prepare_results_f
     assert summary_file.with_name(summary_file.stem + ".meta.yml").exists()
 
 
-def test_analyze(camera_efficiency_lst, prepare_results_file):
+def test_analyze(camera_efficiency_lst, prepare_results_file, mocker):
     with pytest.raises(RuntimeError, match="must be simulated before it can be analyzed"):
         camera_efficiency_lst.analyze(export=False, force=True)
 
-    camera_efficiency_lst._read_results()
+    mocker.patch.object(camera_efficiency_lst, "calc_nsb_rate", return_value=(1.0, 2.0))
     camera_efficiency_lst.analyze()
     assert camera_efficiency_lst._has_results is True
+
+
+def test_analyze_existing_results_calculates_nsb_rates(
+    camera_efficiency_lst, prepare_results_file, mocker
+):
+    """analyze() of an existing results file must also calculate the NSB rates."""
+    calc_nsb_rate = mocker.patch.object(
+        camera_efficiency_lst, "calc_nsb_rate", return_value=(1.0, 2.0)
+    )
+    mocker.patch.object(
+        camera_efficiency_lst.telescope_model, "get_parameter_value", return_value=10
+    )
+
+    camera_efficiency_lst.analyze()
+
+    calc_nsb_rate.assert_called_once()
+    assert camera_efficiency_lst.nsb_pixel_pe_per_ns == pytest.approx(1.0)
+    assert camera_efficiency_lst.nsb_rate_ref_conditions == pytest.approx(2.0)
+    nsb_pixel_rate = camera_efficiency_lst.get_nsb_pixel_rate()
+    assert nsb_pixel_rate[0].value == pytest.approx(1.0)
 
 
 def test_analyze_calculates_derived_efficiencies(camera_efficiency_lst, mocker, tmp_test_directory):

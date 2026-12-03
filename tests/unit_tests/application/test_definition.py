@@ -99,14 +99,37 @@ def test_model_repository_definitions_initialize_the_reader_by_default():
     assert "model" in application.needs
 
 
-def test_needs_rejects_plain_string():
-    """A string for needs would silently become a tuple of characters."""
+@pytest.mark.parametrize("needs", ["corsika", b"corsika", 1, 1.5, {"corsika"}, {"corsika": True}])
+def test_needs_rejects_invalid_container_types(needs):
+    """needs must be a sequence of service names, not a string, bytes, or other type."""
     with pytest.raises(ValueError, match="needs must be a tuple of str"):
         ApplicationDefinition(
             module_name="simtools.applications.test",
             description="Test application.",
-            needs="corsika",
+            needs=needs,
         )
+
+
+@pytest.mark.parametrize("needs", [(1,), (b"corsika",), ["corsika", 1]])
+def test_needs_rejects_non_string_services(needs):
+    """Service names in needs must be strings."""
+    with pytest.raises(ValueError, match="needs entries must be str service names"):
+        ApplicationDefinition(
+            module_name="simtools.applications.test",
+            description="Test application.",
+            needs=needs,
+        )
+
+
+def test_needs_accepts_list_of_strings():
+    """A list of service names is normalized to a tuple."""
+    application = ApplicationDefinition(
+        module_name="simtools.applications.test",
+        description="Test application.",
+        needs=["corsika", "output"],
+    )
+
+    assert application.needs == ("corsika", "output")
 
 
 @pytest.mark.parametrize("arguments", [[], ["--help"], ["-h"]])
