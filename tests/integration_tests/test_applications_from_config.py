@@ -3,20 +3,198 @@
 
 import copy
 import importlib
+import itertools
 import logging
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from simtools.io import log_inspector
 from simtools.reporting.docs_pages import read_version_switcher
+from simtools.runners.chain_spec import parse_chain
 from simtools.simtel.simtel_config_writer import INCOMPATIBLE_SIMTEL_MARKER
 from simtools.testing import configuration, helpers, options
 from simtools.testing.output_validation.runner import validate_application_output
 
 logger = logging.getLogger()
+_SIMULATION_MATRIX_FILE = Path(__file__).parent / "simulation_matrix.yml"
+
+
+def _expand_simulation_matrix(configs, catalog):
+    """Expand named simulation-chain choices into independent workflow configurations."""
+    expanded_configs = []
+    for config in configs:
+        matrix = config.get("simulation_matrix")
+        if matrix is None:
+            if "simulation_matrix_overrides" in config:
+                raise ValueError("simulation_matrix_overrides requires simulation_matrix.")
+            expanded_configs.append(config)
+            continue
+        if not isinstance(matrix, dict) or not matrix:
+            raise ValueError("simulation_matrix must contain at least one named axis selection.")
+        axes = _validate_simulation_matrix(matrix, catalog)
+        overrides = config.get("simulation_matrix_overrides", {})
+        if not isinstance(overrides, dict):
+            raise ValueError(
+                "simulation_matrix_overrides must be a mapping of variants to patches."
+            )
+        variant_suffixes = set()
+        for choices in itertools.product(*(names for _, names in axes)):
+            suffix_key = "__".join(f"{axis}-{name}" for (axis, _), name in zip(axes, choices))
+            variant_suffixes.add(suffix_key)
+            expanded_configs.append(
+                _expand_simulation_matrix_case(
+                    config, catalog, axes, choices, suffix_key, overrides
+                )
+            )
+        unknown_variants = set(overrides) - variant_suffixes
+        if unknown_variants:
+            raise ValueError(
+                f"Overrides reference unknown simulation matrix variants: "
+                f"{sorted(unknown_variants)}."
+            )
+    return expanded_configs
+
+
+def _validate_simulation_matrix(matrix, catalog):
+    """Validate axis selections and return them in their configured order."""
+    axes = []
+    for axis, names in matrix.items():
+        if axis not in catalog:
+            raise ValueError(f"Unknown simulation_matrix axis {axis!r}.")
+        if not isinstance(names, list) or not names:
+            raise ValueError(
+                f"simulation_matrix axis {axis!r} must select at least one chain name."
+            )
+        if any(not isinstance(name, str) for name in names):
+            raise ValueError(f"simulation_matrix axis {axis!r} choices must be strings.")
+        if len(names) != len(set(names)):
+            raise ValueError(f"simulation_matrix axis {axis!r} contains duplicate chain names.")
+        for name in names:
+            if name not in catalog[axis]:
+                raise ValueError(f"Unknown simulation_matrix choice {name!r} for axis {axis!r}.")
+        axes.append((axis, names))
+    return axes
+
+
+def _expand_simulation_matrix_case(config, catalog, axes, choices, suffix_key, overrides):
+    """Build and validate one simulation-matrix workflow variant."""
+    stages = [stage for (axis, _), name in zip(axes, choices) for stage in catalog[axis][name]]
+    try:
+        parse_chain(stages)
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid simulation chain for {config.get('test_name', 'unnamed test')!r} "
+            f"({suffix_key}): {exc}"
+        ) from exc
+
+    test_config = copy.deepcopy(config)
+    test_config["configuration"]["simulation_software"] = stages
+    display_suffix = "_".join(f"{axis}-{name}" for (axis, _), name in zip(axes, choices))
+    test_config["test_name"] = f"{config['test_name']}_{display_suffix}"
+    del test_config["simulation_matrix"]
+    test_config.pop("simulation_matrix_overrides", None)
+    override = overrides.get(suffix_key, {})
+    if not isinstance(override, dict):
+        raise ValueError(
+            f"Override for simulation matrix variant {suffix_key!r} must be a mapping."
+        )
+    unknown_fields = set(override) - {"configuration", "integration_tests", "xfail"}
+    if unknown_fields:
+        raise ValueError(
+            f"Unsupported override fields for simulation matrix variant {suffix_key!r}: "
+            f"{sorted(unknown_fields)}."
+        )
+    configuration_override = override.get("configuration", {})
+    if not isinstance(configuration_override, dict):
+        raise ValueError(
+            f"Configuration override for simulation matrix variant {suffix_key!r} "
+            "must be a mapping."
+        )
+    test_config["configuration"].update(configuration_override)
+    if "integration_tests" in override:
+        test_config["integration_tests"] = copy.deepcopy(override["integration_tests"])
+    if "xfail" in override:
+        test_config["xfail"] = override["xfail"]
+    return test_config
+
+
+def _load_simulation_matrix_catalog():
+    """Load named simulation-chain alternatives for integration workflow matrices."""
+    with _SIMULATION_MATRIX_FILE.open(encoding="utf-8") as catalog_file:
+        return yaml.safe_load(catalog_file)
+
+
+def test_expand_simulation_matrix_composes_axes_and_overrides(mocker):
+    mock_parse_chain = mocker.patch(__name__ + ".parse_chain")
+    base_config = {
+        "application": "simtools-simulate-prod",
+        "test_name": "production",
+        "simulation_matrix": {"shower": ["corsika", "corsika_alt"], "camera": ["camera"]},
+        "simulation_matrix_overrides": {
+            "shower-corsika__camera-camera": {
+                "configuration": {"corsika_seeds": [1]},
+                "xfail": "Known timing discrepancy",
+                "integration_tests": [{"test_outputs": []}],
+            }
+        },
+        "configuration": {"simulation_software": ["old"], "corsika_seeds": [2]},
+        "integration_tests": [{"test_outputs": [{"file": "base"}]}],
+    }
+    catalog = {
+        "shower": {"corsika": ["corsika"], "corsika_alt": ["corsika-alt"]},
+        "camera": {"camera": ["sim_telarray"]},
+    }
+
+    configs = _expand_simulation_matrix([base_config], catalog)
+
+    assert [item["test_name"] for item in configs] == [
+        "production_shower-corsika_camera-camera",
+        "production_shower-corsika_alt_camera-camera",
+    ]
+    assert [item["configuration"]["simulation_software"] for item in configs] == [
+        ["corsika", "sim_telarray"],
+        ["corsika-alt", "sim_telarray"],
+    ]
+    assert configs[0]["configuration"]["corsika_seeds"] == [1]
+    assert configs[0]["xfail"] == "Known timing discrepancy"
+    assert "xfail" not in configs[1]
+    assert configs[0]["integration_tests"] == [{"test_outputs": []}]
+    assert configs[1]["configuration"]["corsika_seeds"] == [2]
+    assert configs[1]["integration_tests"] == [{"test_outputs": [{"file": "base"}]}]
+    assert "simulation_matrix" not in configs[0]
+    assert "simulation_matrix_overrides" not in configs[0]
+    assert base_config["configuration"]["simulation_software"] == ["old"]
+    assert mock_parse_chain.call_count == 2
+
+
+def test_expand_simulation_matrix_preserves_non_matrix_configs():
+    config = {"application": "simtools-test", "test_name": "single"}
+
+    assert _expand_simulation_matrix([config], {}) == [config]
+
+
+@pytest.mark.parametrize(
+    ("matrix", "catalog", "message"),
+    [
+        ({"unknown": ["choice"]}, {}, "Unknown simulation_matrix axis"),
+        ({"shower": ["missing"]}, {"shower": {}}, "Unknown simulation_matrix choice"),
+        ({"shower": []}, {"shower": {}}, "must select at least one chain name"),
+        ({}, {}, "must contain at least one named axis selection"),
+    ],
+)
+def test_expand_simulation_matrix_rejects_invalid_selections(matrix, catalog, message):
+    config = {
+        "test_name": "production",
+        "simulation_matrix": matrix,
+        "configuration": {},
+    }
+
+    with pytest.raises(ValueError, match=message):
+        _expand_simulation_matrix([config], catalog)
 
 
 def _skip_empty_docs_switcher(config, simtools_root_path):
@@ -184,6 +362,19 @@ def _prepare_model_parameter_inputs(
     config.update(configuration.resolve_prepared_resource_paths(config, prepared_resources_path))
 
 
+def _is_model_version_independent(config):
+    """Return whether a workflow runs the same commands for every requested model version.
+
+    The requested model version replaces only ``model_version`` entries of the
+    application and preparation configurations, so workflows without such an entry
+    are identical across model versions unless ``run_for_all_model_versions`` is set.
+    """
+    if config.get("run_for_all_model_versions"):
+        return False
+    steps = [config, *config.get("preparation", [])]
+    return not any("model_version" in (step.get("configuration") or {}) for step in steps)
+
+
 def pytest_generate_tests(metafunc):
     """Parametrize application tests using the configured test-resources path."""
     if "config" not in metafunc.fixturenames:
@@ -201,10 +392,20 @@ def pytest_generate_tests(metafunc):
         for path in Path(__file__).parent.glob("config/*.yml")
         if path.name not in saturation_workflows
     )
-    test_configs, test_ids = configuration.get_list_of_test_configurations(
+    test_configs, _ = configuration.get_list_of_test_configurations(
         config_files,
         test_resources_path=metafunc.config.getoption("test_resources_path", default=None),
     )
+    if any(
+        key in config
+        for config in test_configs
+        for key in ("simulation_matrix", "simulation_matrix_overrides")
+    ):
+        test_configs = _expand_simulation_matrix(test_configs, _load_simulation_matrix_catalog())
+    test_ids = [
+        f"{item.get('application', 'no-app-name')}_{item.get('test_name', 'no-test-name')}"
+        for item in test_configs
+    ]
     test_parameters = []
     for config, test_id in zip(test_configs, test_ids):
         marks = []
@@ -214,6 +415,8 @@ def pytest_generate_tests(metafunc):
             marks.append(pytest.mark.verifies_usecase(config["test_use_case"]))
         if config.get("xfail"):
             marks.append(pytest.mark.xfail(reason=config["xfail"]))
+        if _is_model_version_independent(config):
+            marks.append(pytest.mark.model_version_independent)
         test_parameters.append(pytest.param(config, id=test_id, marks=marks))
 
     metafunc.parametrize("config", test_parameters)
@@ -238,7 +441,9 @@ def test_applications_from_config(
     if model_version:
         model_version = model_version.split(",")
         model_version = model_version[0] if len(model_version) == 1 else model_version
-    skip_message = helpers.skip_multiple_version_test(tmp_config, model_version)
+    skip_message = None
+    if not _is_model_version_independent(tmp_config):
+        skip_message = helpers.skip_multiple_version_test(tmp_config, model_version)
     if skip_message:
         pytest.skip(skip_message)
 
@@ -544,3 +749,26 @@ def test_prepare_model_parameter_inputs_rejects_escaping_output_file(
         output_file = str((Path(tmp_test_directory) / "outside.json").resolve())
     with pytest.raises(ValueError, match="must stay within"):
         _validate_preparation_output_file(output_file)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "expected"),
+    [
+        ({"application": "simtools-validate-file-using-schema"}, True),
+        ({"application": "simtools-plot-camera", "configuration": None}, True),
+        ({"configuration": {"file_name": "input.json"}}, True),
+        ({"configuration": {"model_version": "6.0.2"}}, False),
+        ({"configuration": {"model_version": {"by_version": {">=7.0.0": "x"}}}}, False),
+        (
+            {
+                "configuration": {"array_layout_parameter_file": "layouts.json"},
+                "preparation": [{"configuration": {"model_version": "6.0.2"}}],
+            },
+            False,
+        ),
+        ({"configuration": {}, "run_for_all_model_versions": True}, False),
+    ],
+)
+def test_is_model_version_independent(workflow, expected):
+    """Identify workflows whose commands do not depend on the requested model version."""
+    assert _is_model_version_independent(workflow) is expected

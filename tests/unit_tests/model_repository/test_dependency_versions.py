@@ -1053,6 +1053,7 @@ def test_schema_0_10_0_validates_sim_telarray_catalog(simtools_root_path):
     catalog = _load_catalog(simtools_root_path)
     validated = dependency_versions.validate_dependency_catalog(copy.deepcopy(catalog))
     assert validated["sim_telarray"] == catalog["sim_telarray"]
+    assert validated["obdeect"] == catalog["obdeect"]
     assert "sim-telarray" not in validated
 
 

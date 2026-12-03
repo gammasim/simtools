@@ -70,6 +70,7 @@ class ObdeectRayTracer:
                 records,
                 lambda name: files[name].read_text(encoding="utf-8"),
                 configuration_seed=instrument_seed,
+                propagation_group_index=1.0,
                 zenith_deg=telescope_zenith,
                 provenance={
                     "telescope": self.telescope_model.name,

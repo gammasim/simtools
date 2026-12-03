@@ -8,6 +8,7 @@ output path.
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
+from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.science_tests import bias_curve_comparison
 from simtools.science_tests import telescope_throughput as throughput
 from simtools.visualization import plot_science_comparison as plots
@@ -91,7 +92,8 @@ def main():
     }
     try:
         tolerances = throughput.parse_tolerances(args[_TOLERANCE])
-        with pdf_report(output / _REPORT_FILE) as pdf_pages:
+        report_metadata = MetadataCollector(args, context=context).get_top_level_metadata()
+        with pdf_report(output / _REPORT_FILE, metadata=report_metadata) as pdf_pages:
             if args.get(_COMPARISON_TYPE, "telescope_throughput") == "bias_curves":
                 _compare_bias_curve_results(args, tolerances, result, pdf_pages)
             else:
@@ -111,6 +113,7 @@ def main():
     if result[_COMPARISONS] and not result[_DIAGNOSTICS]:
         result[_STATUS] = throughput.COMPLETE
     throughput.write_json(output / "science-comparison.json", result)
+    write_sidecar_metadata(output / "science-comparison.json", context=context)
 
 
 def _compare_bias_curve_results(args, tolerances, result, pdf_pages):

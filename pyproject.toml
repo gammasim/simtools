@@ -35,7 +35,7 @@ dependencies = [
   "jsonschema",
   "matplotlib",
   "numpy",
-  "obdeect>=0.10.1",
+  "obdeect>=0.11.2",
   "packaging",
   "particle",
   "pillow",
@@ -331,9 +331,10 @@ ini_options.addopts = [
   "-rsxXf",
 ]
 ini_options.markers = [
+  "model_version_independent: integration test whose commands do not depend on --model_version.",
   "uses_model_repository: test reads simulation-model repository data.",
   "verifies_requirement(name): integration test verifies a requirement.",
-  "verifies_usecase(name): integration test verifies a use case."
+  "verifies_usecase(name): integration test verifies a use case.",
 ]
 ini_options.filterwarnings = [
   # treat warnings as errors

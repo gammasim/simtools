@@ -260,9 +260,20 @@ def files_of_run(inputs, label=None, required=True):
             return None
         raise ValueError("The stages of a chain need a light-emission or a shower configuration.")
     config = inputs.shower_configurations[0]
+    if config is None:
+        # A chain reading an existing CORSIKA file has no shower configuration. Its
+        # output files still use the physical run settings and array model.
+        config = inputs.simulation_parameters[0]
+        array_model = inputs.array_models[0]
+    else:
+        array_model = None
     (run_type,) = stage_role(get_stage_class(inputs.stages[0]), "software")
     return RunnerServices(
-        config, run_type=run_type, label=label, context=inputs.context or config.context
+        config,
+        run_type=run_type,
+        label=label,
+        array_model=array_model,
+        context=inputs.context or getattr(config, "context", None),
     )
 
 

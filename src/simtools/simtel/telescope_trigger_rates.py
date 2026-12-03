@@ -132,7 +132,7 @@ def _calculate_trigger_rates(histograms, array_name, cr_spectrum_file=None):
 
     _logger.info(f"Scatter area from MC: {histograms.file_info['scatter_area'].to('m2')}")
     _logger.info(f"Solid angle from MC: {histograms.file_info['solid_angle']}")
-    _logger.info(f"Trigger rate for {array_name} array: {trigger_rate.to('Hz')}")
+    _logger.info(f"Trigger rate for {array_name} array: {trigger_rate}")
 
     histograms.histograms["cr_rates_mc"] = Histogram.from_edges(
         [energy_axis], cr_rates.value, axis_names=["energy"], axis_units=["TeV"]

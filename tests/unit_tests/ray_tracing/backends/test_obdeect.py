@@ -32,13 +32,13 @@ def test_star_direction():
 
 
 # A toy Davies-Cotton telescope with seven circular 1 m mirrors and f = 8 m.
-_MIRROR_LIST = """0 0 100.0 0.0 0
-125 0 100.0 0.0 0
--125 0 100.0 0.0 0
-62.5 108.3 100.0 0.0 0
--62.5 108.3 100.0 0.0 0
-62.5 -108.3 100.0 0.0 0
--62.5 -108.3 100.0 0.0 0
+_MIRROR_LIST = """0 0 100.0 0.0 0 0
+125 0 100.0 0.0 0 0
+-125 0 100.0 0.0 0 0
+62.5 108.3 100.0 0.0 0 0
+-62.5 108.3 100.0 0.0 0 0
+62.5 -108.3 100.0 0.0 0 0
+-62.5 -108.3 100.0 0.0 0 0
 """
 _STRUCTURE_FILE = "structure.ecsv"
 _MISSING_RECORD = "has no record in the telescope model"
@@ -52,7 +52,7 @@ def _record(value, unit=None, file=False):
 def toy_telescope(tmp_test_directory, mocker):
     """Telescope model with the parameters obdeect reads for a single-mirror-class dish."""
     (tmp_test_directory / "mirrors.dat").write_text(_MIRROR_LIST, encoding="utf-8")
-    (tmp_test_directory / "single_mirror.dat").write_text("0 0 100.0 0.0 0\n", encoding="utf-8")
+    (tmp_test_directory / "single_mirror.dat").write_text("0 0 100.0 0.0 0 0\n", encoding="utf-8")
     parameters = {
         "mirror_class": _record(0),
         "focal_length": _record(800.0, "cm"),
@@ -92,6 +92,7 @@ def test_make_shower_tracer(toy_telescope):
     tracer = make_shower_tracer(toy_telescope)
     assert isinstance(tracer, ObdeectRayTracer)
     assert tracer.optical_model(20.0, 3) is tracer.optical_model(20.0, 3)
+    assert math.isclose(tracer.optical_model(20.0, 3).propagation_group_index, 1.0)
 
 
 def test_trace_star(toy_telescope):

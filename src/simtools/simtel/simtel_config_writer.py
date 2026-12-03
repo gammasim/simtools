@@ -146,6 +146,7 @@ class SimtelConfigWriter:
         telescope_name=None,
         telescope_design_model=None,
         additional_metadata=None,
+        global_metadata=None,
     ):
         """
         Write the sim_telarray config file for a single telescope.
@@ -162,6 +163,8 @@ class SimtelConfigWriter:
             Telescope design model.
         additional_metadata: dict
             Additional telescope metadata to include.
+        global_metadata: dict, optional
+            Global sim_telarray metadata written as ``metaparam global set`` lines.
         """
         logger.debug(f"Writing telescope config file {config_file_path}")
 
@@ -207,7 +210,14 @@ class SimtelConfigWriter:
                     if parameter in simtel_par
                 ],
             )
-            file.write("".join(f"{meta}\n" for meta in metadata))
+            global_lines = []
+            for key, value in (global_metadata or {}).items():
+                if value is not None:
+                    self._validate_config_text(key)
+                    self._validate_config_text(value)
+                    global_lines.append(f"metaparam global set {key}={value}")
+            sim_telarray_metadata.validate_metadata(global_lines)
+            file.write("".join(f"{meta}\n" for meta in [*metadata, *global_lines]))
 
     @staticmethod
     def _uses_unified_fadc_schema(parameter_name, parameter_data):

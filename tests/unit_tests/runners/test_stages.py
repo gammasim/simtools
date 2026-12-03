@@ -186,6 +186,30 @@ def test_files_of_run_of_light_emission(run_context):
     assert stages.files_of_run(light) == "light-emission files"
 
 
+def test_files_of_run_with_existing_corsika_input(mocker, run_context):
+    runner_services = mocker.patch("simtools.runners.stages.RunnerServices")
+    parameters = SimpleNamespace()
+    array_model = SimpleNamespace()
+    inputs = StageInputs(
+        (array_model,),
+        (parameters,),
+        (None,),
+        {},
+        context=run_context,
+        chain=parse_chain(["sim_telarray"]),
+    )
+
+    stages.files_of_run(inputs, label="test")
+
+    runner_services.assert_called_once_with(
+        parameters,
+        run_type="sim_telarray",
+        label="test",
+        array_model=array_model,
+        context=run_context,
+    )
+
+
 def test_files_of_run_without_configuration():
     inputs = StageInputs((), (), (), {})
 

@@ -152,6 +152,24 @@ def test_corsika_to_stream_writes_stream_file_without_downstream(corsika_to_stre
     )
 
 
+@pytest.mark.parametrize(
+    ("input_file", "decompression_command"),
+    [
+        ("run.iact.zst", "zstd -dc run.iact.zst"),
+        ("run.iact.gz", "gzip -dc run.iact.gz"),
+        ("run.iact.bz2", "bzip2 -dc run.iact.bz2"),
+        ("run.iact.xz", "xz -dc run.iact.xz"),
+    ],
+)
+def test_corsika_to_stream_decompresses_files(corsika_to_stream, input_file, decompression_command):
+    lines = corsika_to_stream.prepare(
+        run_number=1, input_file=input_file, output=StreamTo(("sim_telarray -",))
+    )
+
+    assert f"{decompression_command} | " in lines[0]
+    assert lines[0].endswith("obdeect-stream-from-corsika - | sim_telarray -")
+
+
 def test_corsika_to_stream_requires_input(corsika_to_stream):
     with pytest.raises(ValueError, match="reads the CORSIKA output"):
         corsika_to_stream.prepare(run_number=1, output=StreamTo(("sim_telarray -",)))
@@ -183,7 +201,7 @@ def test_stream_to_simtel_command_with_options(stream_to_simtel):
 
     assert len(lines) == 1
     assert (
-        f"obdeect-stream-to-simtel --camera-map {camera_map} "
+        f"obdeect-stream-to-simtel --camera-map {camera_map} --bypass-optics 3 "
         "--allow-pending telescope_transmission_constant --scaled-factor qe - | sim_telarray -"
     ) in lines[0]
 
@@ -272,6 +290,48 @@ def test_stream_to_simtel_without_light_source_has_no_atmprof(stream_to_simtel, 
 def test_stream_to_simtel_requires_input(stream_to_simtel):
     with pytest.raises(ValueError, match="reads a photon stream"):
         stream_to_simtel.prepare(run_number=1, output=StreamTo(("sim_telarray -",)))
+
+
+@pytest.mark.parametrize(
+    ("mode", "mirror_class", "level"),
+    [("camera_entrance", 1, 1), ("camera_entrance", 2, 2), ("camera_only", 2, 3)],
+)
+def test_stream_to_simtel_matches_downstream_bypass(
+    corsika_config_mock_array_model, mode, mirror_class, level
+):
+    inputs = _inputs(
+        corsika_config_mock_array_model,
+        array_models=(_array_model(_Telescope(mirror_class)),),
+        chain_items=[
+            "corsika",
+            "obdeect_atmosphere",
+            "obdeect_optics",
+            f"sim_telarray:bypass_optics={mode}",
+        ],
+    )
+    (stage,) = StreamToSimtelStage.instances(inputs)
+
+    (command,) = stage.prepare(1, input_file=STDIN)
+
+    assert f"--bypass-optics {level} " in command
+
+
+def test_stream_to_simtel_rejects_mixed_mirrors_at_camera_entrance(
+    corsika_config_mock_array_model,
+):
+    inputs = _inputs(
+        corsika_config_mock_array_model,
+        array_models=(_array_model(_Telescope(1), _Telescope(2)),),
+        chain_items=[
+            "corsika",
+            "obdeect_atmosphere",
+            "obdeect_optics",
+            "sim_telarray:bypass_optics=camera_entrance",
+        ],
+    )
+
+    with pytest.raises(ValueError, match="share one mirror class"):
+        StreamToSimtelStage.instances(inputs)
 
 
 @pytest.mark.parametrize(

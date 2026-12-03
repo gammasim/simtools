@@ -15,6 +15,7 @@ each image. The catalog only names the published images.
 | --- | --- | --- |
 | `images` | Registry and tag suffix of the CORSIKA and sim_telarray images | Production and development image builds |
 | `corsika`, `sim_telarray` | Component version (`source-ref`), optional `build-id`, optional image digests | Production matrix, development images |
+| `obdeect.version` | Pinned obdeect Python package version | Integration-test CI |
 | `production-combinations` | CORSIKA and sim_telarray versions per production image, optional CPU variants | Production matrix |
 | `base-image`, `python`, `apptainer` | Container base image and tool versions | Image builds, summary export |
 | `corsika-interaction-tables` | Interaction tables reference | Integration test setup |
@@ -100,7 +101,9 @@ its parents before bundled catalogs.
 CI uses `model-repository.default-ref` from `dependency_versions.yml` unless overridden by the
 `SIMULATION_MODEL_BRANCH` repository variable or a workflow input. The `simtools-tests` Git ref
 defaults to `main` and can be overridden with `SIMTOOLS_TESTS_BRANCH` or its workflow input. Its
-resource directory is selected independently by `resource-version`.
+resource directory is selected independently by `resource-version`. Integration-test CI reads
+`obdeect.version` from the catalog to install and verify the obdeect package used by obdeect
+workflows.
 
 ## Model compatibility
 

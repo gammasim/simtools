@@ -6,6 +6,11 @@ applications:
     summary: >-
       Read an existing CORSIKA gamma-ray file and simulate detector response for the South LST
       subarray.
+  simulation_matrix:
+    telescope: [sim_telarray, obdeect_hybrid]
+  simulation_matrix_overrides:
+    telescope-obdeect_hybrid:
+      xfail: "Obdeect hybrid trigger times are outside the expected range."
   configuration:
     corsika_file: ${generated:gamma_run000007_za40deg_azm180deg_South_subsystem_lsts_7.0.0_test.corsika.zst}
     array_layout_name: subsystem_lsts

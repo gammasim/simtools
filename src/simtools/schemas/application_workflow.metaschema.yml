@@ -111,9 +111,39 @@ definitions:
             "Skip test if model version is changed via command line.
             Important e.g., for cases where the model repository is incomplete for some
             model versions."
+        run_for_all_model_versions:
+          type: boolean
+          description: |
+            "Run test for every requested model version, even if its configuration
+            has no model_version entry."
         differential_test:
           type: boolean
           description: "Include this integration case in differential output checks."
+        simulation_matrix:
+          type: object
+          description: "Select values for simulation matrix axes defined in the test catalog."
+          additionalProperties:
+            type: array
+            minItems: 1
+            items:
+              type: string
+              minLength: 1
+        simulation_matrix_overrides:
+          type: object
+          description: "Override workflow fields for generated simulation matrix variants."
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            properties:
+              configuration:
+                "$ref": "#/definitions/configuration"
+              integration_tests:
+                type: array
+                items:
+                  "$ref": "#/definitions/integration_test"
+              xfail:
+                type: string
+                description: "Reason the generated variant is expected to fail."
         docs:
           type: object
           additionalProperties: false
@@ -598,6 +628,11 @@ definitions:
             "Skip test if model version is changed via command line.
             Important e.g., for cases where the model repository is incomplete for some
             model versions."
+        run_for_all_model_versions:
+          type: boolean
+          description: |
+            "Run test for every requested model version, even if its configuration
+            has no model_version entry."
         differential_test:
           type: boolean
           description: "Include this integration case in differential output checks."
@@ -1079,6 +1114,11 @@ definitions:
             "Skip test if model version is changed via command line.
             Important e.g., for cases where the model repository is incomplete for some
             model versions."
+        run_for_all_model_versions:
+          type: boolean
+          description: |
+            "Run test for every requested model version, even if its configuration
+            has no model_version entry."
         differential_test:
           type: boolean
           description: "Include this integration case in differential output checks."
