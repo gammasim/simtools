@@ -124,6 +124,7 @@ modify files: inspect the diff and rerun the complete pre-commit suite afterward
   behavior. Do not record how behavior was introduced, changed, migrated, or replaced,
   and keep campaign details and schema-transition notes out of general documentation.
   Put version-specific information in release configuration or release notes.
+- Do not add legacy paths, compatibility fallbacks, or legacy/current naming; keep one code path.
 
 ## Tests And CI
 
