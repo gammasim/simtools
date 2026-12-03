@@ -20,7 +20,7 @@ def optics_section(source):
         When the focal length is not positive.
     """
     focal_length = source.scalar("focal_length", u.m)
-    if not focal_length > 0.0:
+    if focal_length <= 0.0:
         raise ValueError(f"focal_length must be positive, not {focal_length} m")
     effective = source.scalar("effective_focal_length", u.m, index=0)
     low, high = EFFECTIVE_FOCAL_LENGTH_RANGE
