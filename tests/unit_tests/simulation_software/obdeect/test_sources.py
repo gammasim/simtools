@@ -73,41 +73,25 @@ def _illuminator_request(**options):
     )
 
 
-def test_illuminator_command_and_tables(tmp_path, mocker):
-    program = mocker.patch.object(sources, "program_command", return_value=["point-source"])
+def test_illuminator_command_point_source(tmp_path, mocker):
+    program = mocker.patch.object(sources, "program_command", return_value=["obdeect"])
     tokens = sources.illuminator_command(
         _illuminator_request(), tmp_path, output=tmp_path / "i.pst", file_token="_x"
     )
     angular = tmp_path / "light_source_angular_distribution_x.dat"
     pulse = tmp_path / "light_source_pulse_shape_x.dat"
     assert tokens == [
-        "point-source",
+        "obdeect",
         "sources",
         "run",
         "point-source",
-        "--run-number",
-        "3",
-        "--events",
-        "2",
-        "--position",
-        "110,0,5",
-        "--direction=-1,0,0",
-        "--photons",
-        "1000000",
-        "--bunch-size",
-        "1",
-        "--spectrum",
-        "fixed:wavelength_nm=355",
-        "--pulse",
-        f"table:{pulse}",
-        "--angular",
-        f"table:{angular}",
-        "--observation-level",
-        "2158",
-        "--telescope",
-        "10,0,5,12",
-        "--seed",
-        "8",
+        *("--run-number", "3", "--events", "2"),
+        *("--position=110,0,5", "--direction=-1,0,0"),
+        *("--photons", "1000000", "--bunch-size", "1"),
+        *("--spectrum", "fixed:wavelength_nm=355"),
+        *("--pulse", f"table:{pulse}", "--angular", f"table:{angular}"),
+        *("--observation-level", "2158", "--telescope=10,0,5,12"),
+        *("--seed", "8"),
         "--set",
         'events[0].emissions[0].target={"kind":"disc","centre_m":[10.0,0.0,5.0],"normal":[1.0,0.0,0.0],"radius_m":12.0}',
         "-o",
@@ -144,40 +128,21 @@ def test_illuminator_command_with_program_tokens(tmp_path):
         angular=AngularDistribution("FilledCone", 2.0), pulse=PulseShape("Exponential", 0.0, 3.0)
     )
     tokens = sources.illuminator_command(request, tmp_path)
-    assert tokens[tokens.index("--angular") + 1] == "filled_cone:angle_deg=2"
-    assert tokens[tokens.index("--pulse") + 1] == "exponential:decay_ns=3"
+    assert tokens[tokens.index("--angular") + 1].startswith("table:")
     assert "-o" not in tokens
-    assert not (tmp_path / "light_source_angular_distribution.dat").exists()
+    assert (tmp_path / "light_source_angular_distribution.dat").exists()
 
 
-def test_illuminator_tokens_without_tables(tmp_path):
-    assert (
-        sources.illuminator_angular_token(AngularDistribution("isotropic", 0.0), tmp_path)
-        == "isotropic"
-    )
-    assert (
-        sources.illuminator_angular_token(AngularDistribution("Gauss", 3.0), tmp_path)
-        == "gauss:sigma_deg=3"
-    )
-    assert sources.illuminator_pulse_token(PulseShape("TopHat", 2.0, 0.0), tmp_path) == (
-        "tophat:width_ns=2"
-    )
-    assert sources.illuminator_pulse_token(PulseShape("Gauss", 0.0, 0.0), tmp_path) == (
-        "fixed:time_ns=0"
-    )
-    # An instantaneous pulse needs no table; an unknown shape with a width has none.
-    assert (
-        sources.illuminator_pulse_token(PulseShape("Triangle", 0.0, 0.0), tmp_path)
-        == "fixed:time_ns=0"
-    )
-    with pytest.raises(ValueError, match="has no tabulated profile"):
-        sources.illuminator_pulse_token(PulseShape("Triangle", 1.0, 0.0), tmp_path)
+def test_illuminator_command_instantaneous_pulse_has_no_table(tmp_path):
+    request = _illuminator_request(pulse=PulseShape("Triangle", 0.0, 0.0))
+    tokens = sources.illuminator_command(request, tmp_path)
+    assert tokens[tokens.index("--pulse") + 1] == "fixed:time_ns=0"
+    assert "-o" not in tokens
 
 
 def test_illuminator_command_executable_override(tmp_path):
     tokens = sources.illuminator_command(_illuminator_request(), tmp_path, executable="my-source")
-    assert tokens[0] == "my-source"
-    assert tokens[1:4] == ["sources", "run", "point-source"]
+    assert tokens[:4] == ["my-source", "sources", "run", "point-source"]
 
 
 def test_flasher_command_passes_simulation_models_path(tmp_path):
@@ -211,3 +176,10 @@ def test_source_command_passes_models_path_to_flasher_only(tmp_path):
     )
 
     assert flasher[flasher.index("--simulation-models-path") + 1] == "/models"
+
+
+def test_illuminator_command_isotropic_angular_is_native(tmp_test_directory):
+    request = _illuminator_request(angular=AngularDistribution("Isotropic", 0.0))
+    tokens = sources.illuminator_command(request, tmp_test_directory)
+    assert tokens[tokens.index("--angular") + 1] == "isotropic"
+    assert not (tmp_test_directory / "light_source_angular_distribution.dat").exists()

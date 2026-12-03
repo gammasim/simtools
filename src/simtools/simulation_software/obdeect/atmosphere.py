@@ -49,6 +49,8 @@ def propagation_command(
         str(request.seed),
         "--mode",
         request.mode,
+        "--pathlen",
+        "0",
     ]
     if request.wavelength_range_nm is not None:
         low, high = request.wavelength_range_nm

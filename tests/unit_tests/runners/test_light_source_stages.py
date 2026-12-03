@@ -227,17 +227,19 @@ def test_prepare_errors(flasher_stage):
         flasher_stage.prepare(1, output=StreamTo(("a", "b")))
 
 
-def test_illuminator_prepare_writes_position_file(light_source_context):
+def test_illuminator_prepare_builds_point_source_command(light_source_context):
     inputs = _inputs(
         light_source_context,
         light_source=_ILLUMINATOR,
         wavelength=355.0 * u.nm,
-        executable="obdeect-sources-point-source",
+        executable="obdeect",
     )
     (stage,) = IlluminatorSourceStage.instances(inputs)
     tokens = shlex.split(stage.prepare(2)[0])
+    assert tokens[0] == "obdeect"
     assert tokens[1:4] == ["sources", "run", "point-source"]
-    assert len(tokens[tokens.index("--telescope") + 1].split(",")) == 4
+    telescope = next(token for token in tokens if token.startswith("--telescope="))
+    assert len(telescope.removeprefix("--telescope=").split(",")) == 4
 
 
 class _FakeDownstream:

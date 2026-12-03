@@ -121,6 +121,8 @@ def test_prepare_reads_stdin_and_writes_file(atmosphere_stage, run_context):
         "3",
         "--mode",
         "thinned",
+        "--pathlen",
+        "0",
         "--telescope-pathlen",
         "1=28.0",
         "-i",

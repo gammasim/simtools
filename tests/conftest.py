@@ -16,6 +16,7 @@ SIMTOOLS_ROOT_PATH = Path(__file__).resolve().parent.parent
 DOTENV_PATHS_TO_VALIDATE = frozenset(
     {
         "SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_PATH",
         "SIMTOOLS_TESTS_PATH",
     }
 )

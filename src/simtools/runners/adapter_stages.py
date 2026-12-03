@@ -3,7 +3,11 @@
 import shlex
 from pathlib import Path
 
-from simtools.runners.sim_telarray_stage import BYPASS_NONE, BYPASS_OPTICS_OPTION, bypass_level
+from simtools.runners.sim_telarray_stage import (
+    BYPASS_CAMERA_ONLY,
+    BYPASS_OPTICS_OPTION,
+    bypass_level,
+)
 from simtools.runners.stages import (
     STDIN,
     CatalogStage,
@@ -156,7 +160,7 @@ class StreamToSimtelStage(CatalogStage):
         # The Bypass_Optics mode of the downstream sim_telarray stage (camera-frame photons need it)
         sim_options = inputs.options_of("sim_telarray")
         bypass_optics = bypass_level(
-            sim_options.get(BYPASS_OPTICS_OPTION, BYPASS_NONE),
+            sim_options.get(BYPASS_OPTICS_OPTION, BYPASS_CAMERA_ONLY),
             inputs.array_models[0].telescope_models,
         )
         if efficiency_envelope_enabled(inputs):

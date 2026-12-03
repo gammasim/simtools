@@ -332,10 +332,10 @@ def _illuminator_request(**options):
 def test_illuminator_source_builds_the_obdeect_command(tmp_path):
     request = _illuminator_request()
     tokens = light_sources.source_command(
-        "illuminator", request, tmp_path, output=tmp_path / "i.pst", executable="point-source"
+        "illuminator", request, tmp_path, output=tmp_path / "i.pst", executable="obdeect"
     )
     assert tokens == sources.illuminator_command(
-        request, tmp_path, tmp_path / "i.pst", executable="point-source"
+        request, tmp_path, tmp_path / "i.pst", executable="obdeect"
     )
 
 
