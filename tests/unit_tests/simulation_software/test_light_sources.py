@@ -332,9 +332,11 @@ def _illuminator_request(**options):
 def test_illuminator_source_builds_the_obdeect_command(tmp_path):
     request = _illuminator_request()
     tokens = light_sources.source_command(
-        "illuminator", request, tmp_path, output=tmp_path / "i.pst"
+        "illuminator", request, tmp_path, output=tmp_path / "i.pst", executable="point-source"
     )
-    assert tokens == sources.illuminator_command(request, tmp_path, tmp_path / "i.pst")
+    assert tokens == sources.illuminator_command(
+        request, tmp_path, tmp_path / "i.pst", executable="point-source"
+    )
 
 
 def test_source_dispatch(flasher_model, illuminator_model, telescope_model, site_model):

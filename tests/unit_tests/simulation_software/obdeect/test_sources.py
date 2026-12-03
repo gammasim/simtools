@@ -11,7 +11,6 @@ from simtools.simulation_software.light_sources import (
     PulseShape,
 )
 from simtools.simulation_software.obdeect import sources
-from simtools.simulation_software.programs import program_command
 
 
 def _flasher_request(**options):
@@ -74,14 +73,15 @@ def _illuminator_request(**options):
     )
 
 
-def test_illuminator_command_and_tables(tmp_path):
+def test_illuminator_command_and_tables(tmp_path, mocker):
+    program = mocker.patch.object(sources, "program_command", return_value=["point-source"])
     tokens = sources.illuminator_command(
         _illuminator_request(), tmp_path, output=tmp_path / "i.pst", file_token="_x"
     )
     angular = tmp_path / "light_source_angular_distribution_x.dat"
     pulse = tmp_path / "light_source_pulse_shape_x.dat"
     assert tokens == [
-        *program_command("obdeect", "obdeect"),
+        "point-source",
         "sources",
         "run",
         "point-source",
@@ -113,6 +113,7 @@ def test_illuminator_command_and_tables(tmp_path):
         "-o",
         str(tmp_path / "i.pst"),
     ]
+    program.assert_called_once_with("obdeect", "obdeect")
     angles, intensity = np.loadtxt(angular, unpack=True)
     assert angles[0] == pytest.approx(0.0)
     assert angles[-1] == pytest.approx(20.0)
