@@ -12,7 +12,7 @@ relative map is ``w_i = S_i / mean(S_j)``, where ``S_i`` is the sum of weights i
 Geometry
 --------
 - Photon positions are the focal-surface crossings at the camera plane [cm], in the
-  frame of the camera pixel positions of :class:`simtools.model.camera.Camera`.
+  frame of the camera pixel positions of :class:`model.camera.Camera`.
 - A photon belongs to the pixel with the nearest centre, if it lies inside that pixel's
   shape. The pixel diameter is the flat-to-flat distance of hexagons (shapes 1 and 3,
   orientation from the camera model) and the side of squares (shape 2), as in the
@@ -69,7 +69,7 @@ class PixelAssigner:
     Parameters
     ----------
     pixels : dict
-        Pixel dictionary of :class:`simtools.model.camera.Camera` (``x``, ``y`` [cm],
+        Pixel dictionary of :class:`model.camera.Camera` (``x``, ``y`` [cm],
         ``pixel_shape``, ``pixel_diameter`` [cm], ``orientation`` [deg]).
 
     Raises
@@ -191,7 +191,8 @@ def relative_photons(counts, existing):
     Parameters
     ----------
     counts : PhotonCounts
-        Weighted counts and weight-squared sums per pixel (see :func:`count_flasher_photons`).
+        Weighted counts and weight-squared sums per pixel (see
+        :func:`simtools.runners.flasher_dc_photons.count_flasher_photons`).
     existing : array-like of bool
         Existing (enabled) pixels.
 

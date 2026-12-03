@@ -33,7 +33,7 @@ def trace_flasher_pulses(telescope_model, calibration_model, site_model, config,
     site_model : SiteModel
         Site model.
     config : dict
-        Flasher settings as for :func:`simtools.simulation_software.light_sources.flasher_request`
+        Flasher settings as for :func:`simulation_software.light_sources.flasher_request`
         (``number_of_events``, optional ``flasher_photons``, ``instrument_seed`` and others).
     seed : int
         Simulation seed.
@@ -42,7 +42,7 @@ def trace_flasher_pulses(telescope_model, calibration_model, site_model, config,
     -------
     iterator
         One iterator per pulse over blocks of photons at the camera plane (see
-        :meth:`simtools.ray_tracing.backends.obdeect.ObdeectRayTracer.trace_light_source`).
+        :meth:`ray_tracing.backends.obdeect.ObdeectRayTracer.trace_light_source`).
     """
     request = flasher_request(calibration_model, telescope_model, site_model, config, seed=seed)
     return ObdeectRayTracer(telescope_model).trace_light_source(light_source_request(request))
@@ -189,7 +189,8 @@ def count_flasher_photons(
     -------
     PhotonCounts
         Weighted counts and weight-squared sums per pixel (see
-        :func:`count_photons_per_pixel`). The result does not depend on ``max_workers``.
+        :func:`simtools.camera.flasher_dc_photons.count_photons_per_pixel`). The result does not
+        depend on ``max_workers``.
 
     Raises
     ------
