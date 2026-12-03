@@ -18,13 +18,13 @@ from simtools.simulation_software.light_sources import (
 obdeect_stream = pytest.importorskip("obdeect.stream")
 
 # A toy Davies-Cotton telescope with seven circular 1 m mirrors and f = 8 m.
-_MIRROR_LIST = """0 0 100.0 0.0 0
-125 0 100.0 0.0 0
--125 0 100.0 0.0 0
-62.5 108.3 100.0 0.0 0
--62.5 108.3 100.0 0.0 0
-62.5 -108.3 100.0 0.0 0
--62.5 -108.3 100.0 0.0 0
+_MIRROR_LIST = """0 0 100.0 0.0 0 0
+125 0 100.0 0.0 0 0
+-125 0 100.0 0.0 0 0
+62.5 108.3 100.0 0.0 0 0
+-62.5 108.3 100.0 0.0 0 0
+62.5 -108.3 100.0 0.0 0 0
+-62.5 -108.3 100.0 0.0 0 0
 """
 
 

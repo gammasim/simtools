@@ -3,6 +3,12 @@
 import shlex
 from pathlib import Path
 
+from simtools.model.mirrors import is_dual_mirror
+from simtools.runners.sim_telarray_stage import (
+    BYPASS_CAMERA_ONLY,
+    BYPASS_OPTICS_OPTION,
+    CAMERA_ONLY_BYPASS_LEVEL,
+)
 from simtools.runners.stages import (
     STDIN,
     CatalogStage,
@@ -12,6 +18,7 @@ from simtools.runners.stages import (
     single_downstream,
     stage_file,
 )
+from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files
 from simtools.simulation_software.obdeect import streams
@@ -138,6 +145,7 @@ class StreamToSimtelStage(CatalogStage):
         self.array_model = array_model
         self.allow_pending = tuple(allow_pending)
         self.scaled_factors = tuple(scaled_factors)
+        self.bypass_optics = CAMERA_ONLY_BYPASS_LEVEL
         self.file_list = None
 
     @classmethod
@@ -148,16 +156,23 @@ class StreamToSimtelStage(CatalogStage):
         if efficiency_envelope_enabled(inputs):
             # sim_telarray's QE table holds QE / envelope (see simulation_software.efficiency)
             scaled_factors = tuple(dict.fromkeys((*scaled_factors, efficiency.OBDEECT_QE_FACTOR)))
-        return [
-            cls(
-                files_of_run(inputs, label),
-                inputs.array_models[0],
-                allow_pending=options.get("allow_pending", ()),
-                scaled_factors=scaled_factors,
-                # light-source streams carry no ATMPROF block: the site profile is written
-                write_atmprof=inputs.calibration is not None,
-            )
-        ]
+        stage = cls(
+            files_of_run(inputs, label),
+            inputs.array_models[0],
+            allow_pending=options.get("allow_pending", ()),
+            scaled_factors=scaled_factors,
+            # light-source streams carry no ATMPROF block: the site profile is written
+            write_atmprof=inputs.calibration is not None,
+        )
+        mode = inputs.options_of("sim_telarray").get(BYPASS_OPTICS_OPTION, BYPASS_CAMERA_ONLY)
+        if mode != BYPASS_CAMERA_ONLY:
+            mirror_classes = {
+                is_dual_mirror(t) for t in stage.array_model.telescope_models.values()
+            }
+            if len(mirror_classes) != 1:
+                raise ValueError("Bypass_Optics needs telescopes to share one mirror class.")
+            stage.bypass_optics = bypass_optics_level(mirror_classes.pop())
+        return [stage]
 
     def prepare(self, run_number, input_file=None, output=None):
         """
@@ -188,6 +203,8 @@ class StreamToSimtelStage(CatalogStage):
             self.scaled_factors,
             atmprof=atmprof,
         )
+        index = command.index("--camera-map") + 2
+        command[index:index] = ["--bypass-optics", str(self.bypass_optics)]
         return _connect_output(self.name, shlex.join(command), output, self.output_file(run_number))
 
     def camera_map_file(self, run_number):
