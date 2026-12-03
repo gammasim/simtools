@@ -74,6 +74,10 @@ class SimulatorRayTracing(SimtelRunner):
         self.io_handler = self.context.paths
         self._base_directory = self.io_handler.get_output_directory()
 
+        if config_data is None:
+            raise ValueError(
+                "config_data must be a dict or a named tuple with the simulation parameters"
+            )
         self.config = (
             self._config_to_namedtuple(config_data)
             if isinstance(config_data, dict)

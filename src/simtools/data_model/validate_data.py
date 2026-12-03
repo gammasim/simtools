@@ -133,16 +133,22 @@ class DataValidator:
         raise TypeError
 
     def validate_data_file(self, is_model_parameter=None):
-        """Read the data file (successful reading counts as file validation)."""
-        try:
-            if Path(self.data_file_name).suffix in (".yml", ".yaml", ".json"):
-                self.data_dict = ascii_handler.collect_data_from_file(self.data_file_name)
-                self.logger.info(f"Validating data from: {self.data_file_name}")
-            else:
-                self.data_table = Table.read(self.data_file_name, guess=True, delimiter=r"\s")
-                self.logger.info(f"Validating tabled data from: {self.data_file_name}")
-        except AttributeError, TypeError:
-            pass
+        """
+        Read the data file (successful reading counts as file validation).
+
+        Raises
+        ------
+        ValueError
+            If no data file name is set.
+        """
+        if not self.data_file_name:
+            raise ValueError("No data file name to validate.")
+        if Path(self.data_file_name).suffix in (".yml", ".yaml", ".json"):
+            self.data_dict = ascii_handler.collect_data_from_file(self.data_file_name)
+            self.logger.info(f"Validating data from: {self.data_file_name}")
+        else:
+            self.data_table = Table.read(self.data_file_name, guess=True, delimiter=r"\s")
+            self.logger.info(f"Validating tabled data from: {self.data_file_name}")
         if is_model_parameter:
             self.validate_parameter_and_file_name()
 

@@ -47,6 +47,11 @@ class ApplicationDefinition:
             "excluded_standard_arguments",
             tuple(self.excluded_standard_arguments),
         )
+        if isinstance(self.needs, str | bytes):
+            raise ValueError(
+                "needs must be a tuple of str (e.g., ('corsika', 'output')), "
+                f"not {type(self.needs).__name__}"
+            )
         needs = ("model",) if self.needs is None and self.model_repository else (self.needs or ())
         object.__setattr__(self, "needs", tuple(needs))
         self._validate_arguments(self.all_arguments)

@@ -99,6 +99,16 @@ def test_model_repository_definitions_initialize_the_reader_by_default():
     assert "model" in application.needs
 
 
+def test_needs_rejects_plain_string():
+    """A string for needs would silently become a tuple of characters."""
+    with pytest.raises(ValueError, match="needs must be a tuple of str"):
+        ApplicationDefinition(
+            module_name="simtools.applications.test",
+            description="Test application.",
+            needs="corsika",
+        )
+
+
 @pytest.mark.parametrize("arguments", [[], ["--help"], ["-h"]])
 def test_help_does_not_initialize_configuration(arguments, monkeypatch, mocker):
     """Help only requires parser construction, not configuration or runtime setup."""

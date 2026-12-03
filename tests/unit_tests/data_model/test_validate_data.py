@@ -101,6 +101,14 @@ def test_validate_case_sensitive_schema_from_file(tmp_test_directory):
     assert validator.validate_and_transform()["value"] == "Gauss"
 
 
+def test_validate_data_file_without_file_name_raises():
+    """A validator without a data file name fails with an actionable error."""
+    validator = validate_data.DataValidator()
+
+    with pytest.raises(ValueError, match="No data file name to validate"):
+        validator.validate_data_file()
+
+
 def _write_mirror_file(tmp_test_directory):
     mirror_table = Table(
         {

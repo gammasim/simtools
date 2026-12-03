@@ -322,6 +322,12 @@ def test_get_nsb_pixel_rate(camera_efficiency_lst, mocker, reference_conditions,
     assert nsb_pixel_rate[0].value == pytest.approx(expected)
 
 
+def test_get_nsb_pixel_rate_before_calculation_raises(camera_efficiency_lst):
+    """The NSB pixel rate requires a prior analysis run."""
+    with pytest.raises(RuntimeError, match="NSB pixel rate is not available"):
+        camera_efficiency_lst.get_nsb_pixel_rate()
+
+
 def test_get_x_max_for_efficiency_type_muon(camera_efficiency_lst, mocker, caplog):
     camera_efficiency_lst.efficiency_type = "muon"
     mock_atmo = mocker.MagicMock()

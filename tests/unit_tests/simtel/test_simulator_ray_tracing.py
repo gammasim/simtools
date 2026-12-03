@@ -43,6 +43,16 @@ def ray_tracing_mst(telescope_model_mst, site_model_south, run_context):
     )
 
 
+def test_config_data_is_required(telescope_model_sst, site_model_south, run_context):
+    """The simulator cannot run without simulation parameters."""
+    with pytest.raises(ValueError, match="config_data must be a dict or a named tuple"):
+        SimulatorRayTracing(
+            telescope_model=telescope_model_sst,
+            site_model=site_model_south,
+            context=run_context,
+        )
+
+
 @pytest.fixture
 def simulator_ray_tracing_sst(ray_tracing_sst, telescope_model_sst, site_model_south):
     return SimulatorRayTracing(
