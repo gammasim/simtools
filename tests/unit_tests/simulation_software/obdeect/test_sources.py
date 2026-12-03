@@ -11,7 +11,6 @@ from simtools.simulation_software.light_sources import (
     PulseShape,
 )
 from simtools.simulation_software.obdeect import sources
-from simtools.simulation_software.programs import program_command
 
 
 def _flasher_request(**options):
@@ -74,7 +73,8 @@ def _illuminator_request(**options):
     )
 
 
-def test_illuminator_command_and_tables(tmp_path):
+def test_illuminator_command_and_tables(tmp_path, mocker):
+    program = mocker.patch.object(sources, "program_command", return_value=["point-source"])
     tokens = sources.illuminator_command(
         _illuminator_request(), tmp_path, output=tmp_path / "i.pst", file_token="_x"
     )
@@ -82,13 +82,14 @@ def test_illuminator_command_and_tables(tmp_path):
     angular = tmp_path / "light_source_angular_distribution_x.dat"
     pulse = tmp_path / "light_source_pulse_shape_x.dat"
     assert tokens == [
-        *program_command("obdeect", "obdeect-sources-point-source"),
+        "point-source",
         *("-R", "3", "-N", "2"),
         *("-x", "11000", "-y", "0", "-z", "500", "-d", "-1,0,0"),
         *("-n", "1000000", "-b", "1", "-s", "355"),
         *("-p", str(pulse), "-a", str(angular), "-h", "2158"),
         *("--telpos-file", str(positions), "--seed", "8", "-o", str(tmp_path / "i.pst")),
     ]
+    program.assert_called_once_with("obdeect", "obdeect-sources-point-source")
     assert positions.read_text(encoding="utf-8").split() == ["1000", "0", "500", "1200"]
     angles, intensity = np.loadtxt(angular, unpack=True)
     assert angles[0] == pytest.approx(0.0)
@@ -105,7 +106,7 @@ def test_illuminator_command_with_program_tokens(tmp_path):
     request = _illuminator_request(
         angular=AngularDistribution("FilledCone", 2.0), pulse=PulseShape("Exponential", 0.0, 3.0)
     )
-    tokens = sources.illuminator_command(request, tmp_path)
+    tokens = sources.illuminator_command(request, tmp_path, executable="point-source")
     assert tokens[tokens.index("-a") + 1] == "FilledCone:2"
     assert tokens[tokens.index("-p") + 1] == "Exp:3"
     assert "-o" not in tokens

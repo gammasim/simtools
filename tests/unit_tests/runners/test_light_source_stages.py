@@ -228,7 +228,12 @@ def test_prepare_errors(flasher_stage):
 
 
 def test_illuminator_prepare_writes_position_file(light_source_context):
-    inputs = _inputs(light_source_context, light_source=_ILLUMINATOR, wavelength=355.0 * u.nm)
+    inputs = _inputs(
+        light_source_context,
+        light_source=_ILLUMINATOR,
+        wavelength=355.0 * u.nm,
+        executable="obdeect-sources-point-source",
+    )
     (stage,) = IlluminatorSourceStage.instances(inputs)
     tokens = shlex.split(stage.prepare(2)[0])
     assert tokens[0].endswith("obdeect-sources-point-source")

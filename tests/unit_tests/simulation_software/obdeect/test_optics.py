@@ -12,13 +12,13 @@ from simtools.simulation_software.obdeect import optics
 from simtools.simulation_software.optics import OpticsRequest
 from simtools.simulation_software.programs import program_command
 
-_MIRROR_LIST = """0 0 100.0 0.0 0
-125 0 100.0 0.0 0
--125 0 100.0 0.0 0
-62.5 108.3 100.0 0.0 0
--62.5 108.3 100.0 0.0 0
-62.5 -108.3 100.0 0.0 0
--62.5 -108.3 100.0 0.0 0
+_MIRROR_LIST = """0 0 100.0 0.0 0 0
+125 0 100.0 0.0 0 0
+-125 0 100.0 0.0 0 0
+62.5 108.3 100.0 0.0 0 0
+-62.5 108.3 100.0 0.0 0 0
+62.5 -108.3 100.0 0.0 0 0
+-62.5 -108.3 100.0 0.0 0 0
 """
 
 
@@ -222,7 +222,11 @@ def test_trace_stream_of_ground_photons(request_one, toy_telescope, tmp_test_dir
     roundtrip_file = Path(tmp_test_directory) / "roundtrip.pst"
     # the toy stream has no atmosphere status; sim_telarray would apply the atmosphere
     stream.stream_to_simtel(
-        output_file, simtel_file, {1: (1, 0.0), 3: (1, 0.0)}, allow_pending_atmosphere=True
+        output_file,
+        simtel_file,
+        {1: (1, 0.0), 3: (1, 0.0)},
+        allow_pending_atmosphere=True,
+        bypass_optics=1,
     )
     stream.corsika_to_stream(simtel_file, roundtrip_file)
     roundtrip = list(stream.Reader(str(roundtrip_file)))
