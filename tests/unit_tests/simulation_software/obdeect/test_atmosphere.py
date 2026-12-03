@@ -34,6 +34,8 @@ def test_propagation_command_default_stdio():
         "1",
         "--mode",
         "thinned",
+        "--pathlen",
+        "0",
         "--telescope-pathlen",
         "1=28.0",
         "--telescope-pathlen",
