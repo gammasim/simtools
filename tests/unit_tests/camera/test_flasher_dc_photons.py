@@ -190,7 +190,9 @@ def test_plot_pixel_map_masks_disabled_pixels(mocker, tmp_test_directory):
 
     image = plot.call_args.kwargs["image"]
     np.testing.assert_array_equal(image.mask, [False, True])
-    assert plot.call_args.kwargs["color_bar_label"] == "Relative DC photons"
+    assert (
+        plot.call_args.kwargs["color_bar_label"] == "Relative photon illumination from DC flasher"
+    )
     save.assert_called_once()
     assert save.call_args.args[0] == "fig"
 

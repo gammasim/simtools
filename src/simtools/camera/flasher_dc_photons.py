@@ -239,7 +239,7 @@ def plot_pixel_map(relative, camera, output_file):
     fig = plot_pixel_layout_with_image(
         camera,
         image=np.ma.array(relative, mask=~existing),
-        color_bar_label="Relative DC photons",
+        color_bar_label="Relative photon illumination from DC flasher",
     )
     save_figure(fig, output_file, log_title="flasher DC relative photons")
 
@@ -262,7 +262,7 @@ def plot_radial_map(relative, camera, output_file):
     fig, ax = plt.subplots(dpi=300)
     ax.scatter(radius_m[existing], np.asarray(relative)[existing], s=6, alpha=0.5, linewidths=0)
     ax.set_xlabel("distance from camera centre [m]")
-    ax.set_ylabel("relative DC photons")
+    ax.set_ylabel("relative photon illumination from DC flasher")
     fig.tight_layout()
     output_file = Path(output_file)
     save_figure(fig, output_file.with_name(f"{output_file.name}_radial"), close=True)

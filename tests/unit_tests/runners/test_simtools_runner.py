@@ -533,7 +533,17 @@ def test_run_applications_passes_workflow_instrument_context(monkeypatch, tmp_te
             },
         },
     ]
-    _patch_run_dependencies(monkeypatch, mock_configurations, tmp_test_directory / "simtools.log")
+
+    def submit(*args, **kwargs):
+        output = Path(kwargs["configuration"]["output_path"])
+        metadata = output / "pm_photoelectron_spectrum" / "pm_photoelectron_spectrum-2.0.1.meta.yml"
+        metadata.parent.mkdir(parents=True)
+        metadata.write_text("dummy: value", encoding="utf-8")
+        return mock.Mock(stdout="ok", stderr="")
+
+    _patch_run_dependencies(
+        monkeypatch, mock_configurations, tmp_test_directory / "simtools.log", submit_mock=submit
+    )
     workflow_build_mock = mock.Mock(return_value={"id": "wf-activity-id"})
     monkeypatch.setattr(
         "simtools.runners.simtools_runner.workflow_metadata.build_workflow_activity_metadata",
@@ -722,6 +732,54 @@ def test_get_model_parameter_metadata_file(tmp_test_directory):
     metadata_file.write_text("dummy: value\n", encoding="utf-8")
     config = {"output_path": str(tmp_path), "updated_parameter_version": "3.0.0"}
     assert simtools_runner._get_model_parameter_metadata_file(config) == metadata_file
+
+
+def test_collects_metadata_written_by_application(tmp_test_directory, monkeypatch):
+    output = Path(str(tmp_test_directory))
+    old = output / "parameter" / "parameter-8.0.0.meta.yml"
+    old.parent.mkdir(parents=True)
+    old.write_text("old", encoding="utf-8")
+    new = old.with_name("parameter-1.0.0.meta.yml")
+
+    def run(*args, **kwargs):
+        new.write_text("new", encoding="utf-8")
+        return mock.Mock()
+
+    monkeypatch.setattr("simtools.job_execution.execution.run_command", run)
+    collected = []
+    simtools_runner._submit_application_and_collect_metadata(
+        ["application"],
+        {"output_path": str(output), "parameter_version": "1.0.0"},
+        None,
+        collected,
+        None,
+    )
+    assert collected == [new]
+    assert old.read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.parametrize("write_metadata", [True, False])
+def test_collects_only_updated_metadata(tmp_test_directory, monkeypatch, write_metadata):
+    output = Path(str(tmp_test_directory))
+    metadata = output / "parameter" / "parameter-1.0.0.meta.yml"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text("old", encoding="utf-8")
+
+    def run(*args, **kwargs):
+        if write_metadata:
+            metadata.write_text("new content", encoding="utf-8")
+        return mock.Mock()
+
+    monkeypatch.setattr("simtools.job_execution.execution.run_command", run)
+    collected = []
+    simtools_runner._submit_application_and_collect_metadata(
+        ["application"],
+        {"output_path": str(output), "parameter_version": "1.0.0"},
+        None,
+        collected,
+        None,
+    )
+    assert collected == ([metadata] if write_metadata else [])
 
 
 def test_find_collection_files(tmp_test_directory):

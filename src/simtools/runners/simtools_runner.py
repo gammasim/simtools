@@ -555,10 +555,16 @@ def _submit_application_and_collect_metadata(
     model_parameter_metadata_files,
     container_env,
 ):
-    """Submit one application and collect metadata file before/after submission."""
-    metadata_file = _get_model_parameter_metadata_file(app_configuration)
-    if metadata_file is not None:
-        model_parameter_metadata_files.append(metadata_file)
+    """Submit one application and collect metadata written by that application."""
+    output_path = app_configuration.get("output_path")
+    previous = (
+        {
+            path: (path.stat().st_mtime_ns, path.stat().st_ctime_ns, path.stat().st_size)
+            for path in Path(output_path).rglob("*.meta.yml")
+        }
+        if output_path
+        else {}
+    )
 
     logger.info(f"Running application: {app}")
     result = execution.run_command(
@@ -571,9 +577,10 @@ def _submit_application_and_collect_metadata(
         capture_output=True,
     )
 
-    if metadata_file is None:
-        metadata_file = _get_model_parameter_metadata_file(app_configuration)
-        if metadata_file is not None:
+    metadata_file = _get_model_parameter_metadata_file(app_configuration)
+    if metadata_file is not None and metadata_file.is_file():
+        stat = metadata_file.stat()
+        if previous.get(metadata_file) != (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size):
             model_parameter_metadata_files.append(metadata_file)
     return result
 
@@ -772,8 +779,8 @@ def _get_model_parameter_metadata_file(app_configuration):
         return output_path / parameter / f"{parameter}-{parameter_version}.meta.yml"
 
     candidates = sorted(output_path.rglob("*.meta.yml"))
-    if len(candidates) == 1:
-        return candidates[0]
+    if not parameter_version:
+        return candidates[0] if len(candidates) == 1 else None
     matching = [
         f
         for f in candidates
