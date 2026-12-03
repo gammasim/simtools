@@ -7,12 +7,13 @@ meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/si
 meta_schema_version: 0.1.0
 name: flasher_dc_pixel_rate
 description: |-
-  Mean additional photo-electron rate per pixel produced by the DC flasher
-  (MSFx-FlashCam-DC). The DC light is added to the night-sky background as an extra
-  per-pixel rate: nsb_pixel_rate_i + flasher_dc_pixel_rate * w_i, where w_i
-  is the relative illumination of pixel i (flasher_dc_relative_photons_at_pixel).
+  Nominal additional photo-electron rate in a pixel with average photon illumination
+  and nominal detection efficiency, produced by the DC flasher (MSFx-FlashCam-DC).
+  The relative photon illumination w_i is given by flasher_dc_relative_photons_at_pixel.
+  The rate contribution is approximately flasher_dc_pixel_rate * w_i * qe_rel_i,
+  where qe_rel_i is the relative pixel detection efficiency applied by sim_telarray.
 short_description: |-
-  Mean additional photo-electron rate per pixel of the DC flasher.
+  Nominal additional photo-electron rate per pixel of the DC flasher.
 data:
   - type: float64
     unit: GHz

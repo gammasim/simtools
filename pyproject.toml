@@ -74,6 +74,7 @@ optional-dependencies.tests = [
 urls."bug tracker" = "https://github.com/gammasim/simtools/issues"
 urls.documentation = "https://gammasim.github.io/simtools/"
 urls.repository = "https://github.com/gammasim/simtools"
+scripts.simtools-analyze-flasher-dc = "simtools.applications.analyze_flasher_dc:main"
 scripts.simtools-analyze-flasher-response = "simtools.applications.analyze_flasher_response:main"
 scripts.simtools-compare-atmospheres = "simtools.applications.compare_atmospheres:main"
 scripts.simtools-compare-productions = "simtools.applications.compare_productions:main"

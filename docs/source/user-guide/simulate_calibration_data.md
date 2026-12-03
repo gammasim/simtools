@@ -21,18 +21,22 @@ angular distribution, are defined by the selected simulation model. The simulati
 contribution as an additional per-pixel rate:
 
 ```text
-registered_rate_i = registered_nsb_rate_i + R_dc * w_i
+dc_background_rate_i approximately = R_dc * w_i * qe_rel_i
 ```
 
-* ``R_dc``: model parameter ``flasher_dc_pixel_rate`` (mean registered rate in GHz).
-* ``w_i``: model parameter ``flasher_dc_relative_photons_at_pixel`` (per pixel, mean 1).
+* ``R_dc``: nominal photoelectron rate in GHz for average photon illumination and
+  nominal pixel detection efficiency.
+* ``w_i``: relative photon illumination at the light-cone entrance (mean 1 over
+  existing pixels with photons).
+* ``qe_rel_i``: relative pixel detection efficiency applied by sim_telarray.
 
 The DC term is divided by sim_telarray's NSB scaling, mirror and camera degradation, and
-photo-electron collection efficiency so that ``R_dc * w_i`` is the registered rate. A constant
+photo-electron collection efficiency. Pixel-to-pixel relative detection efficiency is
+then applied to the combined background. A constant
 ``nsb_offaxis`` and no NSB sky map are required.
 
 Set the DC rate to zero for an "off" run. The difference between matching "on" and "off" runs
-isolates the DC contribution, ``R_dc * w_i``.
+isolates the DC contribution, approximately ``R_dc * w_i * qe_rel_i``.
 
 Run matching DC on and off simulations as shown in
 {doc}`applications/simtools-simulate-flasher`. Choose a model version and array layout whose

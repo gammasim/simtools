@@ -52,6 +52,9 @@ def test_dc_dispatches_to_pedestal_simulator(mocker, run_context):
     simulate_flasher.main()
     args = simulator.call_args.kwargs["context"].args
     assert args["run_mode"] == "pedestals_flasher_dc"
+    assert args["simulation_software"] == list(
+        software_catalog.default_chain(software_catalog.AIR_SHOWER_SOURCE)
+    )
     assert args["number_of_events"] == 10
     simulator.return_value.simulate.assert_called_once()
     simulator.return_value.validate_simulations.assert_called_once()
@@ -249,3 +252,24 @@ def test_full_simulation_runs_levels_concurrently(monkeypatch, tmp_test_director
     monkeypatch.setattr(simulate_flasher, "SimulatorLightEmission", FakeSimulation)
     main()
     assert sorted(completed) == [100, 101]
+
+
+@pytest.mark.parametrize(
+    ("tokens", "expected"),
+    [(["3", "GHz"], 3.0), (["3000", "MHz"], 3.0), (["3"], 3.0), (["3 GHz"], 3.0)],
+)
+def test_dc_rate_accepts_frequency_units(tokens, expected):
+    parser = simulate_flasher.APPLICATION.build_parser()
+    args = parser.parse_explicit_args(["--flasher_dc_pixel_rate", *tokens])
+    args.update(run_mode="dc", number_of_events=[1])
+    _validate(args, {}, parser)
+    assert args["flasher_dc_pixel_rate"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("tokens", [["-1", "GHz"], ["3", "m"], ["3", "GHz", "MHz"]])
+def test_dc_rate_rejects_invalid_quantity(tokens):
+    parser = simulate_flasher.APPLICATION.build_parser()
+    args = parser.parse_explicit_args(["--flasher_dc_pixel_rate", *tokens])
+    args.update(run_mode="dc", number_of_events=[1])
+    with pytest.raises(SystemExit, match="2"):
+        _validate(args, {}, parser)

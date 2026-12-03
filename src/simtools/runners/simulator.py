@@ -744,7 +744,8 @@ class Simulator:
         Return the sim_telarray NSB factors that do not apply to DC flasher light.
 
         Divide the DC contribution by sim_telarray's NSB scaling, mirror and camera
-        degradation, and collection efficiency to obtain the requested registered rate.
+        degradation, and collection efficiency. Relative pixel detection efficiency is
+        still applied by sim_telarray.
         """
         offaxis = telescope_model.get_parameter_value("nsb_offaxis")
         if offaxis and not np.isclose(offaxis[0], 0.0, rtol=0, atol=0):

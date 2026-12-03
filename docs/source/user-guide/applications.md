@@ -66,6 +66,7 @@ finite choices declared by argparse.
 :glob: true
 :maxdepth: 1
 
+simtools-analyze-flasher-dc <applications/simtools-analyze-flasher-dc>
 simtools-analyze-flasher-response <applications/simtools-analyze-flasher-response>
 simtools-compare-atmospheres <applications/simtools-compare-atmospheres>
 simtools-compare-productions <applications/simtools-compare-productions>

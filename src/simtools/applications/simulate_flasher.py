@@ -2,13 +2,15 @@
 
 """Simulate flasher devices used e.g. for camera flat fielding."""
 
+import argparse
+import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import MappingProxyType
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
-from simtools.configuration.argument_helpers import scientific_int
+from simtools.configuration.argument_helpers import nonnegative_quantity, scientific_int
 from simtools.constants import SIMTEL_MAX_SEED
 from simtools.io.output_paths import OutputPaths
 from simtools.model.model_utils import get_array_elements_for_layout
@@ -71,9 +73,27 @@ def _validate_simulation_software(args_dict, _config_sources, parser):
         )
 
 
+def _validate_dc_rate(args_dict, parser):
+    """Convert the optional DC rate to a finite nonnegative value in GHz."""
+    value = args_dict.get("flasher_dc_pixel_rate")
+    if value is None:
+        return
+    tokens = value_conversion.ensure_list(value)
+    if not 1 <= len(tokens) <= 2:
+        parser.error("--flasher_dc_pixel_rate expects a value and optional frequency unit.")
+    try:
+        rate = nonnegative_quantity("GHz")(" ".join(str(token) for token in tokens)).value
+    except argparse.ArgumentTypeError as exc:
+        parser.error(f"Invalid --flasher_dc_pixel_rate: {exc}")
+    if not math.isfinite(rate):
+        parser.error("--flasher_dc_pixel_rate must be finite.")
+    args_dict["flasher_dc_pixel_rate"] = float(rate)
+
+
 def _validate(args_dict, config_sources, parser):
     """Validate the arguments of the application."""
     _validate_max_photoelectrons(args_dict, config_sources, parser)
+    _validate_dc_rate(args_dict, parser)
     _validate_simulation_software(args_dict, config_sources, parser)
 
 
@@ -125,8 +145,9 @@ _ARGUMENTS = (
     ),
     cli.ArgumentDefinition(
         "flasher_dc_pixel_rate",
-        help="Mean DC rate in GHz; defaults to the model value.",
-        type=float,
+        help="Nominal DC photoelectron rate (e.g. 3 GHz); unitless values use GHz.",
+        type=str,
+        nargs="+",
         default=None,
     ),
     cli.ArgumentDefinition(
@@ -187,6 +208,9 @@ def main():
     if app_context.args["run_mode"] == "dc":
         args = dict(app_context.args)
         args["run_mode"] = "pedestals_flasher_dc"
+        args["simulation_software"] = list(
+            software_catalog.default_chain(software_catalog.AIR_SHOWER_SOURCE)
+        )
         args["number_of_events"] = value_conversion.ensure_list(args["number_of_events"])[0]
         simulator = Simulator(
             label=args.get("label"),
