@@ -138,6 +138,9 @@ simulation chains.
 .. automodule:: runners.atmosphere_stage
    :members:
 
+.. automodule:: runners.camera_stage
+   :members:
+
 .. automodule:: runners.chain_spec
    :members:
 
