@@ -122,13 +122,14 @@ $defs:
       - Design telescopes with specific camera types (FlashCam, NectarCam)
       - Observatory sites (North/South)
       - Dummy telescopes for testing
-    pattern: '^([A-Za-z](ST|LL|CT|SF)[N,S,x]-\d{2,3}|[A-Za-z](ST|LL|CT|SF)[N,S,x]-(design|FlashCam|NectarCam)|OBS-(North|South)|Dummy-Telescope)$'
+    pattern: '^([A-Za-z](ST|LL|CT|SF)[N,S,x]-\d{2,3}|[A-Za-z](ST|LL|CT|SF)[N,S,x]-(design|FlashCam|NectarCam)|MSFx-FlashCam-DC|OBS-(North|South)|Dummy-Telescope)$'
     examples:
       - "LSTN-01"
       - "MSTN-02"
       - "SSTN-03"
       - "LSTN-design"
       - "MSTx-FlashCam"
+      - "MSFx-FlashCam-DC"
       - "SSTx-NectarCam"
       - "OBS-North"
       - "OBS-South"
