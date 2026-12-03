@@ -76,8 +76,8 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
     ----------
     args_dict : dict
         Command line arguments. Optional keys: ``overwrite_collection_files`` (allow
-        overwriting collection files with the same basename) and ``provenance_path``
-        (False omits the resolved workflow file).
+        overwriting collection files with the same basename), ``provenance_path``
+        (False omits the resolved workflow file) and ``skip_provenance`` (True omits it).
     run_time : list or None
         Prepared runtime command, reused instead of preparing the runtime environment.
     replacements : dict or None
@@ -133,7 +133,7 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
         configurations,
         effective_runtime,
         collection_config,
-        provenance_path=args_dict.get("provenance_path"),
+        provenance_path=_provenance_path_option(args_dict),
     )
     if args_dict.get("disable_log_file"):
         log_stream = nullcontext(sys.stdout)
@@ -704,11 +704,31 @@ def _iter_placeholder_matches(value):
             yield from _iter_placeholder_matches(item)
 
 
+def _provenance_path_option(args_dict):
+    """Return the provenance path option: False when the command-line flag skips provenance."""
+    if args_dict.get("skip_provenance"):
+        return False
+    return args_dict.get("provenance_path")
+
+
+def _workflow_skips_provenance(configuration_file):
+    """Return True when the workflow file sets ``skip_provenance``.
+
+    A missing file (workflow supplied without a file) does not set the key.
+    """
+    if configuration_file is None or not Path(configuration_file).is_file():
+        return False
+    workflow = ascii_handler.collect_data_from_file(configuration_file)
+    return bool(workflow.get("skip_provenance", False))
+
+
 def _write_resolved_workflow(
     configuration_file, configurations, runtime_environment, collection, provenance_path=None
 ):
     """Write execution provenance at an explicit path or below the first output."""
     if provenance_path is False:
+        return
+    if provenance_path is None and _workflow_skips_provenance(configuration_file):
         return
     output_path = next(
         (

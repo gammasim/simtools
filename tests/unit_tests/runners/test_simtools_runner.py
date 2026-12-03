@@ -853,6 +853,33 @@ def test_effective_overrides_are_recorded_before_launch(mocker, tmp_test_directo
     assert payload["applications"][0]["configuration"][SIMULATION_MODELS_GIT_REVISION] == "v1.2.3"
 
 
+def test_workflow_skip_provenance_key_omits_resolved_workflow(tmp_test_directory):
+    output = Path(tmp_test_directory) / "workflow-output"
+    configurations = [{"configuration": {"output_path": str(output)}}]
+    workflow = Path(tmp_test_directory) / "skip.yml"
+    workflow.write_text("skip_provenance: true\napplications: []\n", encoding="utf-8")
+    simtools_runner._write_resolved_workflow(str(workflow), configurations, None, None)
+    assert not output.exists()
+
+    workflow.write_text("applications: []\n", encoding="utf-8")
+    simtools_runner._write_resolved_workflow(str(workflow), configurations, None, None)
+    assert (output / "provenance" / "resolved-workflow.yml").is_file()
+
+
+def test_provenance_path_option_skip_flag():
+    assert simtools_runner._provenance_path_option({"skip_provenance": True}) is False
+    assert (
+        simtools_runner._provenance_path_option(
+            {"skip_provenance": True, "provenance_path": "resolved.yml"}
+        )
+        is False
+    )
+    assert simtools_runner._provenance_path_option({"provenance_path": "resolved.yml"}) == (
+        "resolved.yml"
+    )
+    assert simtools_runner._provenance_path_option({}) is None
+
+
 def test_resolved_workflow_written_only_with_provenance_path(tmp_test_directory):
     output = Path(tmp_test_directory) / "setting-output"
     simtools_runner._write_resolved_workflow(

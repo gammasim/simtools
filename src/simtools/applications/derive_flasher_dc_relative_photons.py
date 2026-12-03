@@ -30,6 +30,7 @@ Example
 """
 
 import logging
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -127,6 +128,12 @@ APPLICATION = ApplicationDefinition.for_module(
 def main():
     """See CLI description."""
     context = APPLICATION.start()
+    with tempfile.TemporaryDirectory() as model_directory:
+        _write_relative_photons(context, model_directory)
+
+
+def _write_relative_photons(context, model_directory):
+    """Trace the flasher and write the parameter; model files go to model_directory."""
     args = context.args
     output_dir = Path(context.paths.get_output_directory())
     site, telescope, model_version = args["site"], args["telescope"], args["model_version"]
@@ -137,6 +144,7 @@ def main():
         telescope_name=telescope,
         calibration_device_name=args.get("light_source"),
         calibration_device_type=None if args.get("light_source") else DC_CALIBRATION_DEVICE_TYPE,
+        model_directory=model_directory,
         context=context,
     )
     if calibration_model is None:

@@ -1,5 +1,7 @@
 """Tests for the derive-flasher-dc-relative-photons application."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -112,6 +114,10 @@ def test_main_writes_relative_photons(mocker, tmp_test_directory, run_context):
     assert kwargs["model_reader"] is context.model_reader
     # Existing pixels with photons: mean of [2, 6] is 4; the disabled pixel is zero.
     assert kwargs["value"] == pytest.approx([0.5, 1.5, 0.0])
+    # Model files are exported to a temporary directory outside the output and removed after the run.
+    model_directory = Path(init.call_args.kwargs["model_directory"])
+    assert context.paths.get_output_directory() not in model_directory.parents
+    assert not model_directory.exists()
 
 
 def test_main_plots_relative_photons(mocker, tmp_test_directory, run_context):
