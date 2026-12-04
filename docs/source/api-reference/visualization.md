@@ -165,6 +165,13 @@ the visualization module.
    :members:
 ```
 
+## plot_flasher_dc
+
+```{eval-rst}
+.. automodule:: visualization.plot_flasher_dc
+   :members:
+```
+
 (plot-production-grid)=
 
 ## plot_production_grid
