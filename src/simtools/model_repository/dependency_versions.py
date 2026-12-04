@@ -859,6 +859,7 @@ def dependency_catalog_summary(catalog):
             catalog["corsika-interaction-tables"], "ref", "tag", "version"
         ),
         "corsika_tables_revision": catalog["corsika-interaction-tables"].get("revision", ""),
+        "corsika_tables_source_url": catalog["corsika-interaction-tables"].get("source-url", ""),
         "model_repository": catalog["model-repository"].get("repository-url", ""),
         "model_repository_revision": model_repository_revision(catalog),
         "simtools_tests_repository": test_resources.get("repository", ""),
