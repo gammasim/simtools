@@ -19,7 +19,7 @@ applications:
   - test_outputs:
     - path_descriptor: output_path
       output_sub_path: sim_telarray/run000010
-      file: pedestals_flasher_dc_run000010_za20deg_azm000deg_South_8.0.0_dc-on.simtel.zst
+      file: flasher_dc_run000010_za20deg_azm000deg_South_8.0.0_dc-on.simtel.zst
       validations:
       - type: simtel
         event_type: pedestal

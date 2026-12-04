@@ -127,6 +127,14 @@ def test_get_file_basename_calibration_mode(runner_service_pedestals, model_vers
     assert basename_pedestals_no_label == expected_basename_no_label
 
 
+def test_get_file_basename_flasher_dc(runner_service_pedestals, model_version):
+    runner_service_pedestals.config.run_mode = "pedestals_flasher_dc"
+    assert runner_service_pedestals._get_file_basename(1) == (
+        f"flasher_dc_run000001_za20deg_azm000deg_South_test_layout_"
+        f"{model_version}_test-pedestals-runner"
+    )
+
+
 def test_get_file_name(runner_service):
     assert isinstance(runner_service.get_file_name("corsika_log", run_number=1), pathlib.Path)
     assert isinstance(runner_service.get_file_name("corsika_input", run_number=1), pathlib.Path)
