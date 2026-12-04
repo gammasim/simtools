@@ -725,7 +725,7 @@ class SimulatorLightEmission(RunnerBase):
             Stages of the configured chain (None or the default chain: sim_telarray output).
         """
         items = tuple(chain_items or ())
-        last_stage = items[-1].partition(":")[0].strip() if items else None
+        last_stage = next(iter(reversed(items)), "").partition(":")[0].strip()
         ends_in_sim_telarray = last_stage == "sim_telarray"
         if (
             not items

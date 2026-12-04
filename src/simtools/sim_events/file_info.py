@@ -1,5 +1,6 @@
 """Read run information and event counts through simulation-file readers."""
 
+import collections
 import warnings
 
 from eventio import SimTelFile
@@ -137,8 +138,7 @@ def validate_camera_output(files):
                         or set(ids) != set(output.telescope_descriptions)
                     ):
                         raise ValueError("inconsistent telescope IDs")
-                    for _event in output:
-                        pass
+                    collections.deque(output, maxlen=0)
         except (OSError, EOFError, StopIteration, ValueError, RuntimeError, TypeError) as exc:
             raise ValueError(f"Invalid obdeect camera output {path}: {exc}") from exc
         except UserWarning as exc:

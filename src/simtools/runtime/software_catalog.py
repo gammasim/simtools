@@ -272,7 +272,7 @@ def output_stage_and_type(items):
         Final stage name and its output file type.
     """
     items = [items] if isinstance(items, str) else list(items or ())
-    stage = items[-1].partition(":")[0].strip() if items else "sim_telarray"
+    stage = next(iter(reversed(items)), "sim_telarray").partition(":")[0].strip()
     if stage == "sim_telarray":
         return stage, "sim_telarray_output"
     return stage, stage_spec(stage).file_type("output")
