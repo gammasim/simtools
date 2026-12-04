@@ -52,12 +52,12 @@ RUN microdnf update -y && microdnf install -y \
 ARG CORSIKA_TABLES_REF
 ARG CORSIKA_TABLES_REVISION
 ARG CORSIKA_TABLES_SOURCE_URL
-RUN set -euo pipefail && \
+RUN set -eu && \
   export GIT_LFS_SKIP_SMUDGE=1 && \
   repo_dir=/workdir/simulation_software/corsika7-interaction-tables && \
   git clone --depth 1 --branch "${CORSIKA_TABLES_REF}" \
     "${CORSIKA_TABLES_SOURCE_URL}" "${repo_dir}" && \
-  if [[ -n "${CORSIKA_TABLES_REVISION}" ]]; then \
+  if [ -n "${CORSIKA_TABLES_REVISION}" ]; then \
     git -C /workdir/simulation_software/corsika7-interaction-tables \
       fetch --depth 1 origin "${CORSIKA_TABLES_REVISION}" && \
     git -C /workdir/simulation_software/corsika7-interaction-tables \
