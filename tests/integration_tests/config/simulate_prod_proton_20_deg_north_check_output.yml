@@ -11,6 +11,7 @@ applications:
     telescope: [sim_telarray, obdeect_camera]
   simulation_matrix_overrides:
     shower-corsika7__telescope-obdeect_camera:
+      model_version_use_current: true
       integration_tests:
       - test_outputs:
         - path_descriptor: grid_output_path
