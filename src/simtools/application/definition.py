@@ -47,8 +47,10 @@ class ApplicationDefinition:
             "excluded_standard_arguments",
             tuple(self.excluded_standard_arguments),
         )
-        needs = ("model",) if self.needs is None and self.model_repository else (self.needs or ())
-        object.__setattr__(self, "needs", tuple(needs))
+        needs = self._validate_needs(self.needs)
+        if self.needs is None and self.model_repository:
+            needs = ("model",)
+        object.__setattr__(self, "needs", needs)
         self._validate_arguments(self.all_arguments)
 
     @property
@@ -75,6 +77,21 @@ class ApplicationDefinition:
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
             raise ValueError(f"Duplicate command-line argument(s): {', '.join(duplicates)}")
+
+    @staticmethod
+    def _validate_needs(needs):
+        """Return needs as a tuple, rejecting invalid container types and entries."""
+        if needs is None:
+            return ()
+        if isinstance(needs, str | bytes) or not isinstance(needs, tuple | list):
+            raise ValueError(
+                "needs must be a tuple of str (e.g., ('corsika', 'output')), "
+                f"not {type(needs).__name__}"
+            )
+        for service in needs:
+            if not isinstance(service, str):
+                raise ValueError(f"needs entries must be str service names, not {service!r}")
+        return tuple(needs)
 
     def build_parser(self):
         """Build the complete parser without reading configuration or starting the application."""
