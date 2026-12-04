@@ -81,7 +81,10 @@ def _group(telescopes, multiplicity, window, hard_stereo, min_separation):
 
 
 def trigger_groups(array_triggers, telescope_names):
-    """Return the coincidence groups of the layout (the sim_telarray Trigger lines).
+    """Translate layout coincidences to groups using the sim_telarray reference convention.
+
+    The common multiplicity restriction applies to this translation of the simulation model,
+    rather than defining a restriction on obdeect's native array trigger configuration.
 
     Parameters
     ----------

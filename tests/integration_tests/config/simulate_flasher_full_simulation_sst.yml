@@ -6,11 +6,6 @@ applications:
     summary: Propagate an M2 flasher pulse to the camera of SSTS-12.
   simulation_matrix:
     flasher: [sim_telarray, obdeect_hybrid, obdeect_camera]
-  simulation_matrix_overrides:
-    flasher-obdeect_hybrid:
-      xfail: "Obdeect hybrid SSTS-12 output contains no flasher events."
-    flasher-obdeect_camera:
-      xfail: "Obdeect camera SSTS-12 mean pe_sum is above the sim_telarray range (open: mirror treatment of the flasher)."
   configuration:
     run_mode: full_simulation
     light_source: SSFS-design

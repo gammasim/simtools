@@ -64,6 +64,8 @@ etc.) are required inputs.
 The camera-model export is selected by backend name through the simulation software catalog
 (``camera_model_backend``). Callers use the request type and the contract; backend modules are
 loaded by name.
+Backends may also provide the in-memory export capability. The obdeect backend supports it;
+the sim_telarray backend implements the write contract only.
 
 ```{eval-rst}
 .. automodule:: simtools.camera.backends.interface
@@ -82,8 +84,23 @@ loaded by name.
 
 ### obdeect camera model
 
+The obdeect exporter translates the simulation model using sim_telarray reference conventions.
+When a model parameter is absent, values taken from the reference defaults are identified in the
+exported provenance by their source and checked source revision. Array trigger groups follow the
+same reference interpretation; its common-multiplicity requirement applies to this export.
+
 ```{eval-rst}
 .. automodule:: simtools.camera.backends.obdeect.model
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.camera.backends.obdeect.reference_defaults
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.camera.backends.obdeect.reference_defaults_check
    :members:
 ```
 

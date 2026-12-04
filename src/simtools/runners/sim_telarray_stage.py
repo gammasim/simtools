@@ -13,7 +13,7 @@ from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, sim_telarray_env_as_
 from simtools.simtel.simulator_array import SimulatorArray
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files, write_zero_transmission
-from simtools.simulation_software.obdeect import streams
+from simtools.simulation_software.obdeect import simtel as obdeect_streams
 
 #: Chain option selecting the photons sim_telarray simulates (values: see the catalog).
 BYPASS_OPTICS_OPTION = "bypass_optics"
@@ -102,11 +102,13 @@ def traced_camera_transmission_unity(inputs, telescope_models, mode):
     Return True if sim_telarray runs with camera_transmission = 1 (the obdeect trace applied it).
 
     The photons of a traced stream carry the constant camera transmission as applied (see
-    ``simtools.simulation_software.obdeect.streams.unity_factors``); the bypass modes read them.
+    ``simtools.simulation_software.obdeect.simtel.unity_factors``); the bypass modes read them.
     """
     if mode == BYPASS_NONE:
         return False
-    return bool(streams.unity_factors(telescope_models, traced="obdeect_optics" in inputs.stages))
+    return bool(
+        obdeect_streams.unity_factors(telescope_models, traced="obdeect_optics" in inputs.stages)
+    )
 
 
 def _array_instances(stage_class, inputs, label, mode, zero_extinction):

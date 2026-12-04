@@ -258,6 +258,26 @@ def stage_spec(name):
         ) from exc
 
 
+def output_stage_and_type(items):
+    """Return the final light-source stage and its output file type.
+
+    Parameters
+    ----------
+    items : list of str, str or None
+        Configured stages; None or an empty list selects the default chain.
+
+    Returns
+    -------
+    tuple of str
+        Final stage name and its output file type.
+    """
+    items = [items] if isinstance(items, str) else list(items or ())
+    stage = items[-1].partition(":")[0].strip() if items else "sim_telarray"
+    if stage == "sim_telarray":
+        return stage, "sim_telarray_output"
+    return stage, stage_spec(stage).file_type("output")
+
+
 def software(name):
     """Return the catalog entry of a simulation program."""
     try:

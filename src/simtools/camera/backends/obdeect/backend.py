@@ -17,10 +17,15 @@ class ObdeectCameraBackend:
 
     def write(self, request, output_path):
         """Write the camera model to ``output_path`` and return that path."""
+        model.write_camera_model(self.export(request), output_path)
+        return Path(output_path)
+
+    def export(self, request):
+        """Return the obdeect camera configuration in memory."""
         missing = [name for name in REQUIRED_SETTINGS if name not in request.settings]
         if missing:
             raise ValueError(f"Obdeect camera-model settings are missing: {missing}")
-        exported = model.export_camera_model(
+        return model.export_camera_model(
             request.parameters,
             request.read_table,
             request.telescope_name,
@@ -30,5 +35,3 @@ class ObdeectCameraBackend:
             trace_length_ns=request.settings["trace_length_ns"],
             ignore_unsupported=request.settings.get("ignore_unsupported", ()),
         )
-        model.write_camera_model(exported, output_path)
-        return Path(output_path)

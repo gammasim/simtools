@@ -16,20 +16,16 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
-from astropy.constants import c as speed_of_light  # pylint: disable=no-name-in-module
 from astropy.table import QTable
 from obdeect.ray_tracing import DETECTED, OpticalModel  # pylint: disable=no-name-in-module
 
-from simtools.model.mirrors import is_dual_mirror
 from simtools.model.model_utils import export_model_files
 from simtools.ray_tracing.backends.interface import image_file_name
 from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
-from simtools.simtel.simulator_ray_tracing import telescope_pointing
 from simtools.utils import geometry
-
-_SPEED_OF_LIGHT_M_PER_NS = speed_of_light.to_value(u.m / u.ns)
+from simtools.utils.geometry import telescope_pointing
 
 
 def star_direction(zenith_angle, off_axis_x, off_axis_y):
@@ -182,7 +178,8 @@ class ObdeectRayTracer:
             pulse_seed = int(
                 np.random.SeedSequence((simulation_seed, pulse_number)).generate_state(1)[0]
             )
-            blocks = model.trace_emitter_blocks(
+            # Camera-frame photons at the camera plane (obdeect applies the camera frame).
+            yield model.trace_emitter_blocks(
                 photons,
                 seed=pulse_seed,
                 first_id=0,
@@ -193,37 +190,8 @@ class ObdeectRayTracer:
                 wavelength_nm=request.wavelength_nm,
                 disk=disk,
                 direct=request.inside_telescope,
+                frame="camera",
             )
-            yield (
-                _camera_frame(
-                    _at_plane(block, plane_z, model.propagation_group_index),
-                    dual=is_dual_mirror(self.telescope_model),
-                )
-                for block in blocks
-            )
-
-
-def _camera_frame(photons, *, dual):
-    """
-    Return the photons in the camera frame C (format.md, camera frame convention).
-
-    A dual mirror's camera frame is the telescope frame rotated by 180 deg about x (y, cy and cz
-    change sign), so that light enters the camera with cz > 0. The same rule as the ray tracer
-    (stream_trace.hpp); a single mirror is unchanged.
-    """
-    if dual:
-        photons["position_m"] = photons["position_m"] * np.array([1.0, -1.0, 1.0])
-        photons["direction"] = photons["direction"] * np.array([1.0, -1.0, -1.0])
-    return photons
-
-
-def _at_plane(photons, plane_z, group_index):
-    """Move photons on the focal surface along their direction to the plane z = plane_z [m]."""
-    position, direction = photons["position_m"], photons["direction"]
-    path = (plane_z - position[:, 2]) / direction[:, 2]
-    photons["position_m"] = position + path[:, None] * direction
-    photons["time_ns"] = photons["time_ns"] + path * group_index / _SPEED_OF_LIGHT_M_PER_NS
-    return photons
 
 
 class ObdeectBackend:

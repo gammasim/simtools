@@ -1,5 +1,9 @@
 """Read run information and event counts through simulation-file readers."""
 
+import warnings
+
+from eventio import SimTelFile
+
 from simtools.sim_events.formats.readers import get_reader
 
 
@@ -101,3 +105,41 @@ def get_simulated_events(event_io_file, file_format="eventio"):
         Number of showers and number of MC events (MC events for sim_telarray files only).
     """
     return get_reader(event_io_file, file_format).count_events()
+
+
+def validate_camera_output(files):
+    """Validate the EventIO run header and telescope descriptions of camera outputs.
+
+    A valid simulation may have no triggered events. This check does not compare the
+    output against the input model or validate individual event data.
+
+    Parameters
+    ----------
+    files : list of pathlib.Path
+        Camera output files.
+
+    Raises
+    ------
+    ValueError
+        If no output is provided or an output has an invalid run or telescope description.
+    """
+    if not files:
+        raise ValueError("No obdeect camera output files were produced.")
+    for path in files:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", UserWarning)
+                with SimTelFile(path, skip_non_triggered=False) as output:
+                    ids = list(output.header["tel_id"])
+                    if (
+                        not ids
+                        or len(ids) != len(set(ids))
+                        or set(ids) != set(output.telescope_descriptions)
+                    ):
+                        raise ValueError("inconsistent telescope IDs")
+                    for _event in output:
+                        pass
+        except (OSError, EOFError, StopIteration, ValueError, RuntimeError, TypeError) as exc:
+            raise ValueError(f"Invalid obdeect camera output {path}: {exc}") from exc
+        except UserWarning as exc:
+            raise ValueError(f"Invalid obdeect camera output {path}: {exc}") from exc

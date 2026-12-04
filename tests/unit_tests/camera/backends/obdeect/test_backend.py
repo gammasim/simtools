@@ -39,6 +39,12 @@ def test_write_creates_obdeect_camera_model(tmp_test_directory):
     assert model["schema_version"] == "0.1.0"
 
 
+def test_export_returns_model_without_writing():
+    model = ObdeectCameraBackend().export(_request())
+    assert model["schema"] == "obdeect.camera.model"
+    assert model["name"] == "LSTN-01"
+
+
 def test_write_requires_simulation_settings(tmp_test_directory):
     with pytest.raises(ValueError, match="Obdeect camera-model settings are missing"):
         ObdeectCameraBackend().write(

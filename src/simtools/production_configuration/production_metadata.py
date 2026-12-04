@@ -261,6 +261,13 @@ def build_production_job_manifest(
             else inventory_production_files(output_directory, args_dict.get("simulation_software"))
         ),
     }
+    if manifest["files"].get("eventio"):
+        stage = args_dict["simulation_software"][-1].partition(":")[0].strip()
+        producer = next(iter(software_catalog.stage_spec(stage).software))
+        manifest["file_provenance"] = {
+            path: {"producer": producer, "format": "eventio"}
+            for path in manifest["files"]["eventio"]
+        }
     ctao_metadata = _get_ctao_output_metadata(output_directory, manifest["files"])
     if ctao_metadata:
         manifest["ctao_metadata"] = ctao_metadata

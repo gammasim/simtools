@@ -1,4 +1,8 @@
-"""Export resolved camera model parameters to an obdeect camera configuration."""
+"""Translate resolved simulation model parameters to an obdeect camera configuration.
+
+The model's sim_telarray conventions are interpreted at this boundary to support comparison
+with the reference simulator. The generated configuration is consumed by obdeect independently.
+"""
 
 import hashlib
 import json
@@ -20,6 +24,11 @@ from simtools.camera.backends.obdeect.model_geometry import (
 )
 from simtools.camera.backends.obdeect.model_optics import camera_transmission, optics_section
 from simtools.camera.backends.obdeect.model_spe import achieved_spe_norm, minimum_count
+from simtools.camera.backends.obdeect.reference_defaults import (
+    SIM_DEFAULT_REVISION,
+    SIM_DEFAULT_SOURCE,
+    SIM_TELARRAY_DEFAULTS,
+)
 
 NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
 NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
@@ -36,24 +45,6 @@ MAX_SHAPE_LENGTH = 500
 PRESUM_SETTING = "camera_trigger_presum"
 
 SIM_CONSTANT_SOURCE = "physical constant"
-SIM_DEFAULT_SOURCE = "sim_telarray default (cta_defaults.h)"
-#: Values that sim_telarray uses for a parameter that a telescope configuration does not set
-#: (``hess/cta_defaults.h``). simtools writes only the parameters the model defines, so these are
-#: the values sim_telarray applies to an absent parameter: (value, unit).
-SIM_TELARRAY_DEFAULTS = {
-    "adjust_gain": (1.0, "dimensionless"),
-    "camera_degraded_efficiency": (1.0, "dimensionless"),
-    "min_photoelectrons": (-1, "dimensionless"),
-    "min_photons": (-1.0, "dimensionless"),
-    "mirror_degraded_reflection": (1.0, "dimensionless"),
-    "nsb_scaling_factor": (1.0, "dimensionless"),
-    "pm_average_gain": (40000.0, "dimensionless"),
-    "pm_collection_efficiency": (1.0, "dimensionless"),
-    "pm_gain_index": (4.0, "dimensionless"),
-    "pm_transit_time": ([20.0, 9.7, 300.0, 1100.0], ["ns", "ns", "V", "V"]),
-    "pm_voltage_variation": (0.03, "dimensionless"),
-    "secondary_mirror_degraded_reflection": (1.0, "dimensionless"),
-}
 
 _UNIT_ALIASES = {"ct": "count", "%": "percent"}
 _TRIGGER_KINDS = {"analogsum": "analog_sum", "majority": "majority", "digitalsum": "digital_sum"}
@@ -233,7 +224,7 @@ class _Source:
             "value": value,
             "unit": unit,
             "instrument": SIM_DEFAULT_SOURCE,
-            "parameter_version": None,
+            "parameter_version": SIM_DEFAULT_REVISION,
         }
 
     def _record(self, name, entry, digest):
@@ -582,9 +573,6 @@ def _detection_section(source, pixel_types):
     if light_guide is not None:
         detection["light_guide"] = light_guide
     camera_filter, filter_angle = _filter_section(source)
-    if camera_filter is not None and module_tilt_applies(source):
-        # sim_telarray measures the filter angle in the pixel frame (sim_telarray.c:3166-3171)
-        filter_angle = "pixel_normal"
     if camera_filter is not None:
         detection["filter"] = camera_filter
     if filter_angle is not None:

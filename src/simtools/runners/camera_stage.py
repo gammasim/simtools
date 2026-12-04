@@ -3,11 +3,11 @@
 import importlib
 import json
 import shlex
-from pathlib import Path
 
 import astropy.units as u
 
 from simtools.atmosphere.atmosphere import AtmosphereProfile
+from simtools.camera.backends.interface import CameraModelRequest, get_backend
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.model.model_utils import export_model_files
@@ -21,7 +21,6 @@ from simtools.runners.stages import (
 )
 from simtools.simulation_software.atmosphere import export_atmosphere_files
 from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
-from simtools.simulation_software.optics import seeds_of
 from simtools.simulation_software.programs import STDIO, program_command
 
 COMMAND_PROGRAM = "obdeect"
@@ -90,7 +89,8 @@ class ObdeectCameraStage(CatalogStage):
         options = inputs.options_of(cls.name)
         array_model = inputs.array_models[0]
         pointing = inputs.simulation_parameters[0]
-        _instrument_seed, tracing_seed = seeds_of(array_model.sim_telarray_seed)
+        seeds = array_model.run_seeds
+        tracing_seed = seeds.simulation
         light_source = inputs.calibration is not None
         exports = {
             stream_id: _export_camera(
@@ -115,9 +115,7 @@ class ObdeectCameraStage(CatalogStage):
         )
         if not light_source:
             stage.array_config = _export_array_trigger(array_model)
-        seed_string = array_model.sim_telarray_seed.seed_string
-        if seed_string.startswith("file-by-run:"):
-            stage.seed_file = Path(seed_string.removeprefix("file-by-run:").rsplit(",", 1)[0])
+        stage.seed_file = seeds.run_file
         return [stage]
 
     def prepare(self, run_number, input_file=None, output=None):
@@ -252,15 +250,18 @@ def _stream_telescope_ids(array_model, light_source):
 def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns):
     """Return the camera model of one telescope (obdeect camera configuration)."""
     export_model_files(telescope_model, update_if_necessary=True)
-    return _camera_module().export_camera_model(
-        telescope_model.parameters,
-        telescope_model.model_reader.get_parameter_table,
-        telescope_model.name,
-        model_version,
-        analog_step_ns=analog_step_ns,
-        trace_start_ns=trace_start_ns,
-        trace_length_ns=_trace_length_ns(telescope_model.parameters),
+    request = CameraModelRequest(
+        parameters=telescope_model.parameters,
+        read_table=telescope_model.model_reader.get_parameter_table,
+        telescope_name=telescope_model.name,
+        model_version=model_version,
+        settings={
+            "analog_step_ns": analog_step_ns,
+            "trace_start_ns": trace_start_ns,
+            "trace_length_ns": _trace_length_ns(telescope_model.parameters),
+        },
     )
+    return get_backend("obdeect")().export(request)
 
 
 def _camera_groups(exports):

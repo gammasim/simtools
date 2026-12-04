@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import astropy.units as u
 import pytest
 
+from simtools.simulation_software.obdeect import simtel as obdeect_streams
 from simtools.simulation_software.obdeect import streams
 from simtools.simulation_software.programs import program_command
 
@@ -80,7 +81,9 @@ def test_unity_factors_need_one_camera_transmission_per_run():
 
 def test_to_simtel_command_with_unity_factor(monkeypatch):
     # The obdeect program is looked up on the installed package; the command shape is tested here.
-    monkeypatch.setattr(streams, "program_command", lambda software, name: ["obdeect", name])
+    monkeypatch.setattr(
+        obdeect_streams, "program_command", lambda software, name: ["obdeect", name]
+    )
     command = streams.to_simtel_command(
         "map.txt", "in.pst", bypass_optics=1, unity_factor_names=["camera_transmission"]
     )
@@ -107,7 +110,7 @@ def test_write_camera_map(tmp_test_directory, monkeypatch):
         for name, mirror_class, rotation in (("LSTN-01", 1, 0.0), ("MSTN-01", 2, 30.0))
     }
     monkeypatch.setattr(
-        streams, "corsika_telescope_ids", lambda _models: {"LSTN-01": 0, "MSTN-01": 1}
+        obdeect_streams, "corsika_telescope_ids", lambda _models: {"LSTN-01": 0, "MSTN-01": 1}
     )
     path = Path(tmp_test_directory) / "map.txt"
 

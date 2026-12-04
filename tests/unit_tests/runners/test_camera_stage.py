@@ -18,10 +18,13 @@ from simtools.runners.camera_stage import (
 )
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
+from simtools.sim_events.file_info import validate_camera_output
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
+from simtools.utils.run_seeds import RunSeeds
 from tests.unit_tests.builders.obdeect_camera import (
     camera_parameters,
     camera_tables,
+    export_camera_model,
     read_table_stub,
 )
 
@@ -34,6 +37,100 @@ SUFFIXES = {
     "stage_log": ".log",
     "stage_resources": ".resources.json",
 }
+
+
+def test_validate_camera_output_with_no_triggered_events(tmp_test_directory):
+    from obdeect.camera import _core
+    from zstandard import ZstdCompressor
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(
+            11,
+            0,
+            "",
+            "",
+            {
+                "telescopes": [{"telescope": 1, "x": 0.0, "y": 0.0, "z": 0.0}],
+                "groups": [],
+                "pointing_azimuth": 0.0,
+                "pointing_zenith": 0.0,
+            },
+        )
+        writer.write_telescope(export_camera_model(), 1)
+    finally:
+        writer.close()
+    validate_camera_output([output])
+    compressed = output.with_suffix(".simtel.zst")
+    compressed.write_bytes(ZstdCompressor().compress(output.read_bytes()))
+    validate_camera_output([compressed])
+
+
+def test_validate_camera_output_rejects_missing_and_invalid_files(tmp_test_directory):
+    output = Path(tmp_test_directory) / "camera.simtel"
+    with pytest.raises(ValueError, match="No obdeect camera output"):
+        validate_camera_output([])
+    with pytest.raises(ValueError, match="camera output"):
+        validate_camera_output([output])
+    output.write_bytes(b"not eventio")
+    with pytest.raises(ValueError, match="camera output"):
+        validate_camera_output([output])
+
+
+def test_validate_camera_output_rejects_mismatched_telescope_ids(tmp_test_directory):
+    from obdeect.camera import _core
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(
+            11,
+            0,
+            "",
+            "",
+            {
+                "telescopes": [{"telescope": 1, "x": 0.0, "y": 0.0, "z": 0.0}],
+                "groups": [],
+                "pointing_azimuth": 0.0,
+                "pointing_zenith": 0.0,
+            },
+        )
+        writer.write_telescope(export_camera_model(), 2)
+    finally:
+        writer.close()
+    with pytest.raises(ValueError, match="inconsistent telescope IDs"):
+        validate_camera_output([output])
+
+
+def test_validate_camera_output_rejects_truncated_event_payload(tmp_test_directory):
+    from obdeect.camera import _core
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    config = {
+        "telescopes": [{"telescope": 1, "x": 0.0, "y": 0.0, "z": 0.0}],
+        "groups": [{"telescopes": [1], "multiplicity": 1, "window": 1.0}],
+        "pointing_azimuth": 0.0,
+        "pointing_zenith": 0.0,
+    }
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(11, 0, "", "", config)
+        writer.write_telescope(export_camera_model(), 1)
+        writer.write_event(
+            1,
+            config,
+            [{"telescope": 1, "triggered": False, "time_origin": 0.0, "delay": 0.0}],
+            [],
+        )
+    finally:
+        writer.close()
+
+    validate_camera_output([output])
+    truncated = Path(tmp_test_directory) / "truncated.simtel"
+    truncated.write_bytes(output.read_bytes()[:-1])
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        validate_camera_output([truncated])
 
 
 class _RunFiles:
@@ -76,7 +173,7 @@ def array_model():
     return SimpleNamespace(
         telescope_models={"LSTN-01": _telescope("LSTN-01"), "LSTN-02": _telescope("LSTN-02")},
         model_version="7.0.0",
-        sim_telarray_seed=SimpleNamespace(seed_string="11,22", instrument_seed=None),
+        run_seeds=RunSeeds(11, 22),
     )
 
 
@@ -232,7 +329,7 @@ def test_file_list_records_the_run_files(stage):
 
 def test_light_source_run_uses_the_flasher_telescope_and_no_run_directory(array_model, run_files):
     array_model.telescope_models = {"MSTS-04": _telescope("MSTS-04")}
-    array_model.sim_telarray_seed = SimpleNamespace(seed_string="5,6", instrument_seed=None)
+    array_model.run_seeds = RunSeeds(5, 6)
     inputs = _inputs(array_model, run_files, chain=FLASHER_CHAIN, light_source=True)
     inputs = StageInputs(
         **{
@@ -273,9 +370,7 @@ def test_stream_telescope_ids_of_a_shower_array(array_model):
 def test_camera_seed_uses_run_and_seed_file(array_model, run_files, tmp_test_directory):
     seed_file = Path(tmp_test_directory) / "seeds.txt"
     seed_file.write_text("# instrument seeds\n101\n202\n", encoding="utf-8")
-    array_model.sim_telarray_seed = SimpleNamespace(
-        seed_string=f"file-by-run:{seed_file},6", instrument_seed=5, simulation_seed=6
-    )
+    array_model.run_seeds = RunSeeds(5, 6, seed_file)
     (stage,) = CameraStage.instances(_inputs(array_model, run_files))
     seeds = [
         int(_option(_command_tokens(stage.prepare(n, input_file="photons.pst")[0]), "--seed")[0])

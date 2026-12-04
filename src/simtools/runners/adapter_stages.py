@@ -19,6 +19,7 @@ from simtools.runners.stages import (
 )
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files
+from simtools.simulation_software.obdeect import simtel as obdeect_streams
 from simtools.simulation_software.obdeect import streams
 
 
@@ -169,7 +170,7 @@ class StreamToSimtelStage(CatalogStage):
         unity = (
             ()
             if bypass_optics is None
-            else streams.unity_factors(
+            else obdeect_streams.unity_factors(
                 inputs.array_models[0].telescope_models, traced="obdeect_optics" in inputs.stages
             )
         )
@@ -208,7 +209,7 @@ class StreamToSimtelStage(CatalogStage):
         if input_file is None:
             raise ValueError(f"{self.name} reads a photon stream: give a file or STDIN.")
         atmprof = self.write_atmprof_file(run_number) if self.write_atmprof else None
-        command = streams.to_simtel_command(
+        command = obdeect_streams.to_simtel_command(
             self.write_camera_map(run_number),
             input_file,
             self.allow_pending,
@@ -237,7 +238,7 @@ class StreamToSimtelStage(CatalogStage):
         Each line is ``telescope_id mirror_class camera_rotation_deg``, with the CORSIKA
         telescope id of the telescope.
         """
-        return streams.write_camera_map(
+        return obdeect_streams.write_camera_map(
             self.array_model.telescope_models, self.camera_map_file(run_number)
         )
 

@@ -55,6 +55,13 @@ class CameraModelBackend(Protocol):
         """
 
 
+class InMemoryCameraModelBackend(CameraModelBackend, Protocol):
+    """Optional backend capability for obtaining a model before writing it."""
+
+    def export(self, request):
+        """Return a backend-specific model in memory for the request."""
+
+
 def get_backend(name):
     """
     Return the camera-model backend class registered under a name.

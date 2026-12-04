@@ -13,6 +13,8 @@ import pytest
 from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.io.output_paths import OutputPaths
+from simtools.job_execution.runner_services import RunnerBase
+from simtools.simtel.simtel_runner import SimtelRunner
 from simtools.simtel.simulator_light_emission import LIGHT_SOURCE_POSITION, SimulatorLightEmission
 from simtools.simulation.configuration import get_light_source_writer
 from simtools.simulation.nsb import NsbSettings
@@ -33,6 +35,11 @@ IACT_OUTPUT = "iact_output"
 SIMTEL_OUTPUT = "sim_telarray_output"
 TELESCOPE_POINTING_METHOD = "_get_telescope_pointing"
 TEXT_ENCODING = "utf-8"
+
+
+def test_simulator_light_emission_is_not_a_simtel_runner():
+    assert not issubclass(SimulatorLightEmission, SimtelRunner)
+    assert issubclass(SimulatorLightEmission, RunnerBase)
 
 
 BASH_SCRIPT = "#!/bin/bash\n"
@@ -303,6 +310,23 @@ def test_prepare_run_output_file_exists(simulator_instance, tmp_test_directory):
         simulator_instance.prepare_run()
 
 
+def test_obdeect_run_checks_its_own_output(simulator_instance, tmp_test_directory):
+    simulator_instance.light_emission_config = {
+        "simulation_software": ["obdeect_flasher", "obdeect_camera"]
+    }
+    simtel_output = Path(tmp_test_directory) / "reference.simtel"
+    camera_output = Path(tmp_test_directory) / "camera.simtel"
+    simtel_output.touch()
+    simulator_instance.runner_service.get_file_name.side_effect = lambda file_type: {
+        "sim_telarray_output": simtel_output,
+        "obdeect_camera_events": camera_output,
+    }[file_type]
+    simulator_instance.run_script_file()
+    camera_output.touch()
+    with pytest.raises(FileExistsError, match="obdeect_camera output file exists"):
+        simulator_instance.run_script_file()
+
+
 def test_simulate(simulator_instance, tmp_test_directory):
     # Setup
     simulator_instance.output_directory = Path(tmp_test_directory) / "output"
@@ -422,7 +446,15 @@ def test__initialize_light_emission_configuration_with_position(simulator_instan
     assert LIGHT_SOURCE_TYPE not in result
 
 
-def test___init__(tmp_test_directory, run_context):
+@pytest.mark.parametrize(
+    ("chain", "writes_simtel"),
+    [
+        (None, True),
+        (["obdeect_flasher", "obdeect_camera"], False),
+        (["obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"], True),
+    ],
+)
+def test___init__(tmp_test_directory, run_context, chain, writes_simtel):
 
     # Mock the dependencies
     models_path = "simtools.simtel.simulator_light_emission.initialize_simulation_models"
@@ -450,6 +482,7 @@ def test___init__(tmp_test_directory, run_context):
             "telescope": "LSTN-01",
             "light_source": "calibration_device",
             "model_version": "6.0.0",
+            "simulation_software": chain,
         }
 
         # Create instance
@@ -478,11 +511,15 @@ def test___init__(tmp_test_directory, run_context):
         )
 
         # Verify telescope model config file was written
-        mock_telescope_model.configuration_writers[
+        write_config = mock_telescope_model.configuration_writers[
             "sim_telarray"
-        ].write_sim_telarray_config_file.assert_called_once_with(
-            additional_models=mock_site_model, global_metadata={}
-        )
+        ].write_sim_telarray_config_file
+        if writes_simtel:
+            write_config.assert_called_once_with(
+                additional_models=mock_site_model, global_metadata={}
+            )
+        else:
+            write_config.assert_not_called()
 
 
 def test___init___passes_custom_model_directory(tmp_test_directory, run_context):
@@ -1056,6 +1093,17 @@ def test_flasher_above_focal_surface(simulator_instance, mirror_class, flasher_z
     assert simulator_instance.flasher_above_focal_surface() is expected
 
 
+@pytest.mark.parametrize("position", [None, [0.0 * u.cm, 0.0 * u.cm]])
+def test_flasher_above_focal_surface_requires_three_position_coordinates(
+    simulator_instance, position
+):
+    simulator_instance.telescope_model.get_parameter_value.return_value = 2
+    simulator_instance.calibration_model.get_parameter_value_with_unit.return_value = position
+
+    with pytest.raises(ValueError, match="Flasher position must contain x, y, and z coordinates"):
+        simulator_instance.flasher_above_focal_surface()
+
+
 @pytest.fixture
 def default_chain_simulator(simulator_instance, telescope_writer):
     simulator_instance.site_model.get_parameter_value_with_unit.return_value = 2156 * u.m
@@ -1266,12 +1314,46 @@ def test_validate_light_source_camera_output(simulator_instance, tmp_test_direct
     output = Path(tmp_test_directory) / "camera.simtel.zst"
     simulator_instance.runner_service.get_file_name.return_value = output
     output.write_bytes(b"events")
-    simulator_instance.validate_simulations(
-        ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
-    )
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        simulator_instance.validate_simulations(
+            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+        )
     simulator_instance.runner_service.get_file_name.assert_called_with(
         file_type="obdeect_camera_events"
     )
     output.unlink()
     with pytest.raises(ValueError, match="produced no output file"):
         simulator_instance.validate_simulations(["obdeect_flasher", "obdeect_camera"])
+
+
+def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
+    simulator_instance, tmp_test_directory
+):
+    from obdeect.camera import _core
+
+    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(
+            11,
+            0,
+            "",
+            "",
+            {
+                "telescopes": [{"telescope": 2, "x": 0.0, "y": 0.0, "z": 0.0}],
+                "groups": [],
+                "pointing_azimuth": 0.0,
+                "pointing_zenith": 0.0,
+            },
+        )
+        writer.write_telescope(export_camera_model(), 2)
+    finally:
+        writer.close()
+
+    simulator_instance.runner_service.get_file_name.return_value = output
+    with pytest.raises(ValueError, match=r"telescope IDs \[2\].*configured IDs \[1\]"):
+        simulator_instance.validate_simulations(
+            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+        )

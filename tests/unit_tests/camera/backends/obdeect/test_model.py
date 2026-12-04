@@ -211,6 +211,9 @@ def test_absent_min_photons_is_off_and_recorded():
         model["provenance"]["parameters"]["min_photons"]["instrument"]
         == "sim_telarray default (cta_defaults.h)"
     )
+    assert model["provenance"]["parameters"]["min_photons"]["version"] == (
+        "750b2ff6dc2da74ed286183c3a16834044504f9c"
+    )
 
 
 def test_trigger_minima_not_positive_are_written_as_zero():
