@@ -151,7 +151,7 @@ _ARGUMENTS = (
         default=None,
     ),
     cli.ArgumentDefinition(
-        "nsb_scaling_factor", type=float, default=1.0, help="NSB scaling factor."
+        "nsb_scaling_factor", type=float, default=None, help="NSB scaling factor."
     ),
     cli.ArgumentDefinition("stars", type=str, default=None, help="Stars contributing to NSB."),
     cli.ArgumentDefinition(

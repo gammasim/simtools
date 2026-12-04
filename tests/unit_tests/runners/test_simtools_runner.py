@@ -734,7 +734,8 @@ def test_get_model_parameter_metadata_file(tmp_test_directory):
     assert simtools_runner._get_model_parameter_metadata_file(config) == metadata_file
 
 
-def test_collects_metadata_written_by_application(tmp_test_directory, monkeypatch):
+@pytest.mark.parametrize("version", ["1.0.0", None])
+def test_collects_metadata_written_by_application(tmp_test_directory, monkeypatch, version):
     output = Path(str(tmp_test_directory))
     old = output / "parameter" / "parameter-8.0.0.meta.yml"
     old.parent.mkdir(parents=True)
@@ -749,7 +750,7 @@ def test_collects_metadata_written_by_application(tmp_test_directory, monkeypatc
     collected = []
     simtools_runner._submit_application_and_collect_metadata(
         ["application"],
-        {"output_path": str(output), "parameter_version": "1.0.0"},
+        {"output_path": str(output), "parameter_version": version},
         None,
         collected,
         None,

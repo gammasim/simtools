@@ -577,11 +577,15 @@ def _submit_application_and_collect_metadata(
         capture_output=True,
     )
 
-    metadata_file = _get_model_parameter_metadata_file(app_configuration)
-    if metadata_file is not None and metadata_file.is_file():
-        stat = metadata_file.stat()
-        if previous.get(metadata_file) != (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size):
-            model_parameter_metadata_files.append(metadata_file)
+    changed = []
+    if output_path:
+        for path in Path(output_path).rglob("*.meta.yml"):
+            stat = path.stat()
+            if previous.get(path) != (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size):
+                changed.append(path)
+    metadata_file = _get_model_parameter_metadata_file(app_configuration, changed)
+    if metadata_file in changed:
+        model_parameter_metadata_files.append(metadata_file)
     return result
 
 
@@ -765,7 +769,7 @@ def _write_resolved_workflow(
         )
 
 
-def _get_model_parameter_metadata_file(app_configuration):
+def _get_model_parameter_metadata_file(app_configuration, candidates=None):
     """Return the expected metadata file of a model-parameter submission application."""
     output_path = app_configuration.get("output_path")
     if not output_path:
@@ -778,7 +782,7 @@ def _get_model_parameter_metadata_file(app_configuration):
     if parameter and parameter_version:
         return output_path / parameter / f"{parameter}-{parameter_version}.meta.yml"
 
-    candidates = sorted(output_path.rglob("*.meta.yml"))
+    candidates = sorted(output_path.rglob("*.meta.yml") if candidates is None else candidates)
     if not parameter_version:
         return candidates[0] if len(candidates) == 1 else None
     matching = [

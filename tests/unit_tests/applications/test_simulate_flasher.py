@@ -64,6 +64,11 @@ def _argument(application, name):
     return next(argument for argument in application.arguments if argument.name == name)
 
 
+def test_nsb_scaling_defaults_to_site_value():
+    argument = _argument(simulate_flasher.APPLICATION, "nsb_scaling_factor")
+    assert argument.kwargs.get("default") is None
+
+
 @pytest.mark.parametrize("module", ["simulate_flasher", "simulate_illuminator"])
 def test_simulation_software_default_is_light_emission_chain(module):
     application = importlib.import_module(f"simtools.applications.{module}").APPLICATION
