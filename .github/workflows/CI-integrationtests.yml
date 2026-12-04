@@ -256,7 +256,7 @@ jobs:
     name: download simulation models
     runs-on: ubuntu-26.04
     env:
-      SIMULATION_MODELS_FLAVOR: production
+      SIMULATION_MODELS_FLAVOR: development
 
     defaults:
       run:
@@ -304,10 +304,13 @@ jobs:
         id: simulation_model_branch
         env:
           BRANCH: ${{ inputs.simulation_model_branch || '' }}
+          FLAVOR: ${{ steps.simulation_model_repository.outputs.flavor }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          if [[ "$EVENT_NAME" == release ||
+          if [[ "$FLAVOR" == development ]]; then
+            BRANCH="${BRANCH:-202611-flashcam-flasher}"
+          elif [[ "$EVENT_NAME" == release ||
                 ( "$EVENT_NAME" == pull_request && "$PR_TITLE" == v*-rc* ) ]]; then
             BRANCH="$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"
           elif [[ "$EVENT_NAME" == pull_request ]]; then

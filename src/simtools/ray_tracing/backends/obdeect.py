@@ -177,7 +177,8 @@ class ObdeectRayTracer:
         axis = request.axis
         if request.inside_telescope:
             axis = (0.0, 0.0, 1.0 if request.position_m[2] < plane_z else -1.0)
-        for pulse_number, photons in enumerate(request.photons_per_pulse):
+        for index, photons in enumerate(request.photons_per_pulse):
+            pulse_number = request.first_pulse + index
             pulse_seed = int(
                 np.random.SeedSequence((simulation_seed, pulse_number)).generate_state(1)[0]
             )

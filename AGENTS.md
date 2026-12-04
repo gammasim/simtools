@@ -125,6 +125,8 @@ modify files: inspect the diff and rerun the complete pre-commit suite afterward
   and keep campaign details and schema-transition notes out of general documentation.
   Put version-specific information in release configuration or release notes.
 - Do not add legacy paths, compatibility fallbacks, or legacy/current naming; keep one code path.
+- Plot and import matplotlib only in `simtools.visualization` modules, through
+  `simtools.visualization.matplotlib_backend`.
 
 ## Tests And CI
 
