@@ -108,8 +108,6 @@ jobs:
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
-        env:
-          CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
@@ -122,7 +120,6 @@ jobs:
             CORSIKA_TABLES_REF=${{ needs.dependency-config.outputs.corsika_tables_ref }}
             CORSIKA_TABLES_REVISION=${{ needs.dependency-config.outputs.corsika_tables_revision }}
             CORSIKA_TABLES_SOURCE_URL=${{ needs.dependency-config.outputs.corsika_tables_source_url }}
-          secret-envs: CTAO_GITLAB_MIRROR=CTAO_GITLAB_MIRROR
           push: ${{ github.repository == 'gammasim/simtools' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc'))) }}
           file: ./docker/Dockerfile-simtools-dev
           tags: |

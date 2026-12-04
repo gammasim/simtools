@@ -52,17 +52,13 @@ RUN microdnf update -y && microdnf install -y \
 ARG CORSIKA_TABLES_REF
 ARG CORSIKA_TABLES_REVISION
 ARG CORSIKA_TABLES_SOURCE_URL
-RUN --mount=type=secret,id=ctao_gitlab_mirror \
-  set -euo pipefail && \
+RUN set -euo pipefail && \
   export GIT_LFS_SKIP_SMUDGE=1 && \
-  token="$(cat /run/secrets/ctao_gitlab_mirror)" && \
-  auth_header="$(printf 'x-access-token:%s' "${token}" | base64 -w0)" && \
   repo_dir=/workdir/simulation_software/corsika7-interaction-tables && \
   git clone --depth 1 --branch "${CORSIKA_TABLES_REF}" \
     "${CORSIKA_TABLES_SOURCE_URL}" "${repo_dir}" && \
   if [[ -n "${CORSIKA_TABLES_REVISION}" ]]; then \
     git -C /workdir/simulation_software/corsika7-interaction-tables \
-      -c "http.extraheader=AUTHORIZATION: basic ${auth_header}" \
       fetch --depth 1 origin "${CORSIKA_TABLES_REVISION}" && \
     git -C /workdir/simulation_software/corsika7-interaction-tables \
       checkout --detach "${CORSIKA_TABLES_REVISION}"; \
