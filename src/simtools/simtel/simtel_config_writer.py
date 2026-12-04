@@ -904,7 +904,8 @@ class SimtelConfigWriter:
             sep = trigger["min_separation"]
             minsep = None
             if all(sep[key] is not None for key in ["value", "unit"]):
-                minsep = sep["value"] * u.Unit(sep["unit"]).to("m")
+                # sim_telarray reads the minimum separation in cm
+                minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
             multiplicity = trigger["multiplicity"]["value"]  # Store for later use
             if trigger.get("hard_stereo", {}).get("value"):
                 lines.append(self._trigger_line(multiplicity, tel_list, width, minsep, True))
