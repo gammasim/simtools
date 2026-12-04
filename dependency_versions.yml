@@ -16,6 +16,7 @@ base-image:
   build-version: '9.8'
 corsika-interaction-tables:
   ref: v1.1.0
+  source-url: https://gitlab.cta-observatory.org/cta-computing/dpps/simpipe/simulation_software/corsika7-interaction-tables.git
 model-repository:
   name: CTAO-Simulation-Model
   default-ref: v0.19.0

@@ -5,8 +5,7 @@
 # CORSIKA and sim_telarray are installed, but not simtools itself.
 # It is expected that simtools is installed in an external directory
 # mounted in the container.
-# CORSIKA interaction tables are expected to be cloned into an external directory
-# and mounted to the container (set SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH accordingly).
+# CORSIKA interaction tables are cloned into the development image.
 #
 # hadolint global ignore=DL3013,DL3041
 # - DL3013, DL3041: ignore warnings about using latest
@@ -27,7 +26,6 @@ ARG SIMTEL_IMAGE
 ARG BASE_IMAGE
 ARG CONTAINER_UID="1000"
 ARG CONTAINER_GID="1000"
-
 COPY --from=corsika_img /workdir/simulation_software/corsika7  /workdir/simulation_software/corsika7
 COPY --from=simtel_img /workdir/simulation_software/sim_telarray /workdir/simulation_software/sim_telarray
 COPY --from=simtel_img /workdir/simulation_software/hessioxxx /workdir/simulation_software/hessioxxx
@@ -50,6 +48,28 @@ RUN microdnf update -y && microdnf install -y \
     printf '%s\n' "git config --global --add safe.directory \"/workdir/external\""; \
     printf '%s\n' "git config --global --add safe.directory \"/workdir/external/simtools\""; \
 } > /etc/profile.d/git_safe_dir.sh
+
+ARG CORSIKA_TABLES_REF
+ARG CORSIKA_TABLES_REVISION
+ARG CORSIKA_TABLES_SOURCE_URL
+RUN --mount=type=secret,id=ctao_gitlab_mirror \
+  set -euo pipefail && \
+  export GIT_LFS_SKIP_SMUDGE=1 && \
+  token="$(cat /run/secrets/ctao_gitlab_mirror)" && \
+  auth_header="$(printf 'x-access-token:%s' "${token}" | base64 -w0)" && \
+  repo_dir=/workdir/simulation_software/corsika7-interaction-tables && \
+  git clone --depth 1 --branch "${CORSIKA_TABLES_REF}" \
+    "${CORSIKA_TABLES_SOURCE_URL}" "${repo_dir}" && \
+  if [[ -n "${CORSIKA_TABLES_REVISION}" ]]; then \
+    git -C /workdir/simulation_software/corsika7-interaction-tables \
+      -c "http.extraheader=AUTHORIZATION: basic ${auth_header}" \
+      fetch --depth 1 origin "${CORSIKA_TABLES_REVISION}" && \
+    git -C /workdir/simulation_software/corsika7-interaction-tables \
+      checkout --detach "${CORSIKA_TABLES_REVISION}"; \
+  fi && \
+  git -C /workdir/simulation_software/corsika7-interaction-tables lfs pull \
+    --exclude="interaction-tables/qgsdat-II-04,interaction-tables/qgsdat-III"
+
 
 COPY docker/check_component_architecture.py /tmp/check_component_architecture.py
 

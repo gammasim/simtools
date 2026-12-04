@@ -307,6 +307,9 @@ def test_catalog_summary_uses_version_tags_without_digests(simtools_root_path):
     assert summary["base_image"] == f"{base['name']}:{base['runtime-version']}"
     assert summary["corsika_tables_ref"] == catalog["corsika-interaction-tables"]["ref"]
     assert summary["corsika_tables_revision"] == ""
+    assert (
+        summary["corsika_tables_source_url"] == catalog["corsika-interaction-tables"]["source-url"]
+    )
     build_id = corsika["source-ref"].removeprefix("v").replace(".", "")
     assert summary["dev_corsika_image"] == (
         f"ghcr.io/gammasim/corsika7:v{build_id}-generic{catalog['images']['tag-suffix']}"
@@ -976,9 +979,6 @@ def test_validate_dependency_catalog_rejects_invalid_images(simtools_root_path, 
         lambda data: data.update({"archives": {"autoconf": {"version": "2.71"}}}),
         lambda data: data["corsika"][0].update({"source-url": "https://example.test/c.git"}),
         lambda data: data["corsika"][0].update({"source-snapshot-digest": "sha256:" + "a" * 64}),
-        lambda data: data["corsika-interaction-tables"].update(
-            {"source-url": "https://example.test/t.git"}
-        ),
         lambda data: data["sim_telarray"][0].update({"hessio-ref": "v2025-12-01-rc"}),
         lambda data: data["images"].pop("registry"),
         lambda data: data["images"].update({"tag-suffix": "gl1"}),
