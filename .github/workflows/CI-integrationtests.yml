@@ -697,6 +697,10 @@ jobs:
           name: corsika-interaction-tables
           path: corsika7-interaction-tables
 
+      - name: Export dependency build configuration
+        id: dependency_config
+        run: python src/simtools/applications/dependency_versions.py --format github-output >> "$GITHUB_OUTPUT"
+
       - name: Download simulation models repository
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         with:
@@ -722,6 +726,9 @@ jobs:
           IMAGE_TAG: ${{ matrix.corsika.corsika_build_id }}
           BASE_IMAGE: ${{ needs.prepare_test_resources.outputs.integration_base_image }}
           PYTHON_VERSION: ${{ needs.prepare_test_resources.outputs.integration_python_version }}
+          CORSIKA_TABLES_REF: ${{ steps.dependency_config.outputs.corsika_tables_ref }}
+          CORSIKA_TABLES_REVISION: ${{ steps.dependency_config.outputs.corsika_tables_revision }}
+          CORSIKA_TABLES_SOURCE_URL: ${{ steps.dependency_config.outputs.corsika_tables_source_url }}
         run: |
           docker build \
             --file docker/Dockerfile-simtools-dev \
@@ -730,6 +737,9 @@ jobs:
             --build-arg "BASE_IMAGE=$BASE_IMAGE" \
             --build-arg "PYTHON_VERSION=$PYTHON_VERSION" \
             --build-arg "SIMTOOLS_GIT_REVISION=$GITHUB_SHA" \
+            --build-arg "CORSIKA_TABLES_REF=$CORSIKA_TABLES_REF" \
+            --build-arg "CORSIKA_TABLES_REVISION=$CORSIKA_TABLES_REVISION" \
+            --build-arg "CORSIKA_TABLES_SOURCE_URL=$CORSIKA_TABLES_SOURCE_URL" \
             --tag "simtools-integration:$IMAGE_TAG" .
 
       - name: Run software-matrix integration cases

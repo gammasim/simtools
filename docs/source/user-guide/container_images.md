@@ -51,9 +51,9 @@ QGSJet-II with `corsika_he_interaction=qgs2` (for example, with
 `--corsika_he_interaction qgs2` when using the simtools command-line applications).
 
 ```{important}
-Container images do not include the interaction tables required by CORSIKA. Follow the [CORSIKA
-documentation](../components/corsika.md#corsika-interaction-tables) for the current table set and
-installation instructions.
+The simtools development image includes EPOS and URQMD interaction tables. CORSIKA and simtools
+production images require a separate installation of the tables. Follow the [CORSIKA
+documentation](../components/corsika.md#corsika-interaction-tables) for installation instructions.
 ```
 
 ### sim_telarray Images
