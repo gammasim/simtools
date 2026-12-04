@@ -19,6 +19,7 @@ from simtools.runners.camera_stage import (
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.sim_events.file_info import validate_camera_output
+from simtools.simulation.nsb import NsbSettings, airmass_scale
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils.run_seeds import RunSeeds
 from tests.unit_tests.builders.obdeect_camera import (
@@ -26,6 +27,7 @@ from tests.unit_tests.builders.obdeect_camera import (
     camera_tables,
     export_camera_model,
     read_table_stub,
+    scalar_entry,
 )
 
 CameraStage = get_stage_class("obdeect_camera")
@@ -172,6 +174,7 @@ def run_files(tmp_test_directory):
 def array_model():
     return SimpleNamespace(
         telescope_models={"LSTN-01": _telescope("LSTN-01"), "LSTN-02": _telescope("LSTN-02")},
+        site_model=SimpleNamespace(get_simulation_software_parameters=lambda _: {}, parameters={}),
         model_version="7.0.0",
         run_seeds=RunSeeds(11, 22),
     )
@@ -434,3 +437,17 @@ def test_export_array_trigger_uses_layout_and_atmosphere(tmp_test_directory):
     assert config["telescopes"][1]["x"] == 50
     assert config["groups"][0]["multiplicity"] == 2
     assert config["groups"][0]["min_separation"] == 30
+
+
+def test_camera_model_carries_simtools_scaled_nsb():
+    parameters = camera_parameters()
+    parameters["nsb_autoscale_airmass"] = scalar_entry([0.5, 0.15])
+    telescope = _telescope("LSTN-01", parameters)
+    settings = NsbSettings(zenith_angle=60.0, manual_factor=None, autoscale=True)
+    plain = _export_camera(telescope, "7.0.0", 0.5, 0.0)
+    scaled = _export_camera(telescope, "7.0.0", 0.5, 0.0, nsb=(settings, 1.0))
+    expected = airmass_scale(60.0, 0.5, 0.15)
+    assert scaled["electronics"]["nsb_autoscale_airmass"] == [0.0, 0.15]
+    assert scaled["pixels"]["nsb_rate"][0] == pytest.approx(
+        plain["pixels"]["nsb_rate"][0] * expected
+    )

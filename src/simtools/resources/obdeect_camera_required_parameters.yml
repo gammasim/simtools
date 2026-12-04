@@ -1,0 +1,85 @@
+---
+# Model parameters that the obdeect camera exporter requires (see
+# simtools/camera/backends/obdeect/model.py). A parameter is accepted when it is either
+# present in the model or has a sim_telarray default. "kinds" lists the requirements per
+# trigger kind (analog_sum, majority, digital_sum); "low_gain" applies to two-gain cameras.
+common_scalars:
+  - focal_length
+  - effective_focal_length
+  - camera_pixels
+  - camera_rotate
+  - pm_collection_efficiency
+  - transit_time_jitter
+  - fadc_mhz
+  - fadc_bins
+  - fadc_sum_bins
+  - fadc_sum_offset
+  - num_gains
+  - fadc_amplitude
+  - fadc_pedestal
+  - fadc_noise
+  - fadc_max_signal
+  - trigger_pixels
+  - default_trigger
+  - trigger_delay_compensation
+  - pm_transit_time
+  - pm_gain_index
+  - pm_voltage_variation
+  - nsb_pixel_rate
+  - fadc_ac_coupled
+  - disc_ac_coupled
+  - flatfielding
+  - gain_variation
+  - qe_variation
+  - transit_time_random
+  - fadc_var_pedestal
+  - fadc_sysvar_pedestal
+  - fadc_var_sensitivity
+  - discriminator_var_threshold
+  - discriminator_scale_threshold
+  - discriminator_var_gate_length
+  - discriminator_var_time_over_threshold
+common_tables:
+  - camera_pixel_layout
+  - camera_pixel_types
+  - camera_trigger_groups
+  - camera_trigger_members
+  - quantum_efficiency
+  - pm_photoelectron_spectrum
+  - fadc_pulse_shape
+low_gain:
+  - fadc_lg_amplitude
+  - fadc_lg_pedestal
+  - fadc_lg_noise
+  - fadc_lg_max_signal
+  - fadc_lg_var_pedestal
+  - fadc_lg_sysvar_pedestal
+  - fadc_lg_var_sensitivity
+  - fadc_lg_sensitivity
+  - fadc_sensitivity
+kinds:
+  analog_sum:
+    - asum_threshold
+    - asum_clipping
+    - asum_offset
+    - discriminator_amplitude
+    - discriminator_gate_length
+    - discriminator_hysteresis
+    - discriminator_pulse_shape
+  majority:
+    - discriminator_threshold
+    - discriminator_amplitude
+    - discriminator_gate_length
+    - discriminator_hysteresis
+    - discriminator_time_over_threshold
+    - discriminator_sigsum_over_threshold
+    - discriminator_output_amplitude
+    - discriminator_rise_time
+    - discriminator_fall_time
+    - teltrig_min_time
+    - teltrig_min_sigsum
+    - discriminator_pulse_shape
+  digital_sum:
+    - dsum_threshold
+    - dsum_prescale
+    - dsum_presum_max

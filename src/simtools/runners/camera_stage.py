@@ -19,6 +19,8 @@ from simtools.runners.stages import (
     files_of_run,
     stage_file,
 )
+from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
+from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
 from simtools.simulation_software.atmosphere import export_atmosphere_files
 from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
 from simtools.simulation_software.programs import STDIO, program_command
@@ -91,6 +93,14 @@ class ObdeectCameraStage(CatalogStage):
         pointing = inputs.simulation_parameters[0]
         seeds = array_model.run_seeds
         tracing_seed = seeds.simulation
+        nsb = (
+            NsbSettings(
+                zenith_angle=float(pointing.zenith_angle),
+                manual_factor=inputs.args.get("nsb_scaling_factor"),
+                autoscale=not inputs.args.get("disable_nsb_autoscaling", False),
+            ),
+            site_nsb_factor(get_simtel_site_parameters(array_model.site_model)),
+        )
         light_source = inputs.calibration is not None
         exports = {
             stream_id: _export_camera(
@@ -98,6 +108,7 @@ class ObdeectCameraStage(CatalogStage):
                 array_model.model_version,
                 analog_step_ns=float(options["analog_step_ns"]),
                 trace_start_ns=float(options["trace_start_ns"]),
+                nsb=nsb,
             )
             for name, stream_id in _stream_telescope_ids(array_model, light_source).items()
         }
@@ -247,11 +258,18 @@ def _stream_telescope_ids(array_model, light_source):
     return {name: ids[name] + STREAM_TELESCOPE_ID_OFFSET for name in array_model.telescope_models}
 
 
-def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns):
-    """Return the camera model of one telescope (obdeect camera configuration)."""
+def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns, nsb=None):
+    """Return the camera model of one telescope (obdeect camera configuration).
+
+    ``nsb`` is (NsbSettings, site factor): the NSB rates are scaled by simtools as for
+    sim_telarray, so that the camera model carries the NSB rates to simulate.
+    """
     export_model_files(telescope_model, update_if_necessary=True)
+    parameters = telescope_model.parameters
+    if nsb is not None:
+        parameters = scale_nsb_parameters(parameters, *nsb)
     request = CameraModelRequest(
-        parameters=telescope_model.parameters,
+        parameters=parameters,
         read_table=telescope_model.model_reader.get_parameter_table,
         telescope_name=telescope_model.name,
         model_version=model_version,

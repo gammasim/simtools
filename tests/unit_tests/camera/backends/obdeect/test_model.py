@@ -8,11 +8,13 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 import pytest
+import yaml
 from astropy.table import Table
 from obdeect.camera import model as camera_schema
 from scipy.constants import elementary_charge
 
 from simtools.camera.backends.obdeect import model as obdeect_model
+from simtools.constants import RESOURCE_PATH
 from tests.unit_tests.builders.obdeect_camera import (
     ANALOG_STEP_NS,
     PIXEL_IDS,
@@ -34,6 +36,21 @@ from tests.unit_tests.builders.obdeect_camera import (
 def test_schema_constants():
     assert obdeect_model.NATIVE_CAMERA_SCHEMA == camera_schema.SCHEMA
     assert obdeect_model.NATIVE_CAMERA_SCHEMA_VERSION == camera_schema.SCHEMA_VERSION
+
+
+def test_required_parameter_resource_contains_expected_groups():
+    required = yaml.safe_load(
+        (Path(RESOURCE_PATH) / "obdeect_camera_required_parameters.yml").read_text(encoding="utf-8")
+    )
+    assert set(required) == {"common_scalars", "common_tables", "low_gain", "kinds"}
+    assert "focal_length" in required["common_scalars"]
+    assert "camera_pixel_layout" in required["common_tables"]
+    assert "fadc_lg_sensitivity" in required["low_gain"]
+    assert set(required["kinds"]) == {"analog_sum", "majority", "digital_sum"}
+    assert "fadc_sensitivity" in required["low_gain"]
+    assert {"dsum_threshold", "dsum_prescale", "dsum_presum_max"} <= set(
+        required["kinds"]["digital_sum"]
+    )
 
 
 def test_export_uses_obdeect_schema_version(monkeypatch):
@@ -492,6 +509,21 @@ def test_missing_low_gain_parameter_raises_for_two_gains():
     del parameters["fadc_lg_var_pedestal"]
     with pytest.raises(ValueError, match="fadc_lg_var_pedestal"):
         export_camera_model(parameters=parameters)
+
+
+def test_missing_high_gain_sensitivity_raises_for_two_gains():
+    parameters = camera_parameters()
+    del parameters["fadc_sensitivity"]
+    with pytest.raises(ValueError, match="fadc_sensitivity"):
+        export_camera_model(parameters=parameters)
+
+
+@pytest.mark.parametrize("name", ["dsum_prescale", "dsum_presum_max"])
+def test_missing_digital_sum_setting_raises(name):
+    parameters = digital_parameters()
+    del parameters[name]
+    with pytest.raises(ValueError, match=name):
+        export_camera_model(parameters=parameters, tables=camera_tables("digitalsum"))
 
 
 def test_readout_window_larger_than_trace_raises():

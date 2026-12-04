@@ -1,7 +1,8 @@
-"""Translate resolved simulation model parameters to an obdeect camera configuration.
+"""Import simulation models written with sim_telarray conventions and export them to obdeect.
 
-The model's sim_telarray conventions are interpreted at this boundary to support comparison
-with the reference simulator. The generated configuration is consumed by obdeect independently.
+The module exports to the obdeect camera schema. Its public surface is export_camera_model and
+write_camera_model. sim_telarray-specific conventions are confined to this module; obdeect
+consumes the generated configuration independently of them.
 """
 
 import hashlib
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+import yaml
 from obdeect.camera import model as camera_schema
 from scipy.constants import elementary_charge
 
@@ -29,6 +31,7 @@ from simtools.camera.backends.obdeect.reference_defaults import (
     SIM_DEFAULT_SOURCE,
     SIM_TELARRAY_DEFAULTS,
 )
+from simtools.constants import RESOURCE_PATH
 
 NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
 NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
@@ -51,89 +54,15 @@ _TRIGGER_KINDS = {"analogsum": "analog_sum", "majority": "majority", "digitalsum
 # Index into trigger_delay_compensation per kind (sim_signal.c:3424-3425, 3503-3504, 3676).
 _DELAY_COMPENSATION_INDEX = {"majority": 0, "analog_sum": 1, "digital_sum": 2}
 
-_COMMON_SCALARS = (
-    "focal_length",
-    "effective_focal_length",
-    "camera_pixels",
-    "camera_rotate",
-    "pm_collection_efficiency",
-    "transit_time_jitter",
-    "fadc_mhz",
-    "fadc_bins",
-    "fadc_sum_bins",
-    "fadc_sum_offset",
-    "num_gains",
-    "fadc_amplitude",
-    "fadc_pedestal",
-    "fadc_noise",
-    "fadc_max_signal",
-    "trigger_pixels",
-    "default_trigger",
-    "trigger_delay_compensation",
-    "pm_transit_time",
-    "pm_gain_index",
-    "pm_voltage_variation",
-    "nsb_pixel_rate",
-    "fadc_ac_coupled",
-    "disc_ac_coupled",
-    "flatfielding",
-    "gain_variation",
-    "qe_variation",
-    "transit_time_random",
-    "fadc_var_pedestal",
-    "fadc_sysvar_pedestal",
-    "fadc_var_sensitivity",
-    "discriminator_var_threshold",
-    "discriminator_scale_threshold",
-    "discriminator_var_gate_length",
-    "discriminator_var_time_over_threshold",
+# Required model parameter names per group; see resources/obdeect_camera_required_parameters.yml.
+_REQUIRED_PARAMETERS = yaml.safe_load(
+    (Path(RESOURCE_PATH) / "obdeect_camera_required_parameters.yml").read_text(encoding="utf-8")
 )
-_COMMON_TABLES = (
-    "camera_pixel_layout",
-    "camera_pixel_types",
-    "camera_trigger_groups",
-    "camera_trigger_members",
-    "quantum_efficiency",
-    "pm_photoelectron_spectrum",
-    "fadc_pulse_shape",
-)
+_COMMON_SCALARS = tuple(_REQUIRED_PARAMETERS["common_scalars"])
+_COMMON_TABLES = tuple(_REQUIRED_PARAMETERS["common_tables"])
 _COMMON_REQUIRED = (*_COMMON_SCALARS, *_COMMON_TABLES)
-_LOW_GAIN_REQUIRED = (
-    "fadc_lg_amplitude",
-    "fadc_lg_pedestal",
-    "fadc_lg_noise",
-    "fadc_lg_max_signal",
-    "fadc_lg_var_pedestal",
-    "fadc_lg_sysvar_pedestal",
-    "fadc_lg_var_sensitivity",
-    "fadc_lg_sensitivity",
-)
-_KIND_REQUIRED = {
-    "analog_sum": (
-        "asum_threshold",
-        "asum_clipping",
-        "asum_offset",
-        "discriminator_amplitude",
-        "discriminator_gate_length",
-        "discriminator_hysteresis",
-        "discriminator_pulse_shape",
-    ),
-    "majority": (
-        "discriminator_threshold",
-        "discriminator_amplitude",
-        "discriminator_gate_length",
-        "discriminator_hysteresis",
-        "discriminator_time_over_threshold",
-        "discriminator_sigsum_over_threshold",
-        "discriminator_output_amplitude",
-        "discriminator_rise_time",
-        "discriminator_fall_time",
-        "teltrig_min_time",
-        "teltrig_min_sigsum",
-        "discriminator_pulse_shape",
-    ),
-    "digital_sum": ("dsum_threshold",),
-}
+_LOW_GAIN_REQUIRED = tuple(_REQUIRED_PARAMETERS["low_gain"])
+_KIND_REQUIRED = {kind: tuple(names) for kind, names in _REQUIRED_PARAMETERS["kinds"].items()}
 
 
 def _nonzero(value):
