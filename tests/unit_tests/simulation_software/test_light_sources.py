@@ -5,7 +5,9 @@ import math
 import astropy.units as u
 import numpy as np
 import pytest
+from astropy.table import Table
 
+from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.simulation_software import light_sources
 from simtools.simulation_software.light_sources import (
     AngularDistribution,
@@ -28,6 +30,20 @@ class _Model:
 
     def get_parameter_value_with_unit(self, name):
         return self.parameters.get(name)
+
+    def get_parameter_table(self, name):
+        if name not in self.parameters:
+            raise InvalidModelParameterError(f"Parameter {name} does not have a value")
+        return self.parameters[name]
+
+
+class _ModelWithoutOptionalParameters(_Model):
+    """Model that raises for parameters it does not define (as the simtools models do)."""
+
+    def get_parameter_value(self, name):
+        if name not in self.parameters:
+            raise InvalidModelParameterError(f"Parameter {name} does not have a value")
+        return super().get_parameter_value(name)
 
 
 @pytest.fixture
@@ -363,3 +379,135 @@ def test_source_command_is_lazy(tmp_path):
 
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def _tabulated_flasher_model(flasher_model, table):
+    """Flasher model with a tabulated angular distribution."""
+    return _Model(
+        **(
+            flasher_model.parameters
+            | {
+                "flasher_angular_distribution": "Tabulated",
+                "flasher_angular_distribution_table": table,
+            }
+        )
+    )
+
+
+def _ecsv_table(directory, columns):
+    path = directory / "flasher_angular_distribution_table.ecsv"
+    Table(columns).write(path, format="ascii.ecsv", overwrite=True)
+    return Table.read(path)
+
+
+def test_angular_distribution_tabulated_one_dimensional(flasher_model, tmp_test_directory):
+    table = _ecsv_table(
+        tmp_test_directory,
+        {"angle": [0.0, 5.0, 10.0], "relative_intensity": [1.0, 2.0, 1.0]},
+    )
+    model = _tabulated_flasher_model(flasher_model, table)
+    distribution = light_sources.angular_distribution(model)
+    assert distribution.shape == "Tabulated"
+    # Width is read but not used by a tabulated profile.
+    assert distribution.width_deg == pytest.approx(2.5)
+    assert distribution.table == {
+        "angle_deg": [0.0, 5.0, 10.0],
+        "relative_intensity": [0.5, 1.0, 0.5],
+    }
+
+
+def test_angular_distribution_tabulated_two_dimensional(flasher_model, tmp_test_directory):
+    table = _ecsv_table(
+        tmp_test_directory,
+        {
+            "theta_x": [0.0, 1.0, 0.0, 1.0],
+            "theta_y": [0.0, 0.0, 1.0, 1.0],
+            "relative_intensity": [1.0, 2.0, 2.0, 4.0],
+        },
+    )
+    distribution = light_sources.angular_distribution(
+        _tabulated_flasher_model(flasher_model, table)
+    )
+    assert distribution.table["theta_x_deg"] == [0.0, 1.0]
+    assert distribution.table["theta_y_deg"] == [0.0, 1.0]
+    assert np.allclose(distribution.table["value"], [[0.25, 0.5], [0.5, 1.0]])
+
+
+def test_angular_distribution_shapes_have_no_table(flasher_model):
+    distribution = light_sources.angular_distribution(flasher_model)
+    assert distribution == AngularDistribution("FilledCone", 2.5)
+
+
+def test_angular_distribution_tabulated_errors(flasher_model, tmp_test_directory):
+    missing = _tabulated_flasher_model(flasher_model, None)
+    missing.parameters.pop("flasher_angular_distribution_table")
+    with pytest.raises(InvalidModelParameterError, match="flasher_angular_distribution_table"):
+        light_sources.angular_distribution(missing)
+    invalid = _ecsv_table(
+        tmp_test_directory,
+        {"theta_x": [0.0, 1.0, 0.0], "theta_y": [0.0, 0.0, 1.0], "relative_intensity": [1.0] * 3},
+    )
+    with pytest.raises(ValueError, match="complete regular grid"):
+        light_sources.angular_distribution(_tabulated_flasher_model(flasher_model, invalid))
+
+
+def test_flasher_request_tabulated(flasher_model, telescope_model, site_model, tmp_test_directory):
+    table = _ecsv_table(tmp_test_directory, {"angle": [0.0, 1.0], "relative_intensity": [1.0, 1.0]})
+    request = light_sources.flasher_request(
+        _tabulated_flasher_model(flasher_model, table), telescope_model, site_model, {}, 2
+    )
+    assert request.angular.shape == "Tabulated"
+    assert request.angular.table == {"angle_deg": [0.0, 1.0], "relative_intensity": [1.0, 1.0]}
+
+
+def test_flasher_request_pointing_and_variance_defaults(flasher_model, telescope_model, site_model):
+    # Parameters not defined by the model: optical axis and no photon fluctuation.
+    model = _ModelWithoutOptionalParameters(**flasher_model.parameters)
+    request = light_sources.flasher_request(model, telescope_model, site_model, {}, 2)
+    assert request.pointing_offset_deg == (0.0, 0.0)
+    assert request.photon_variance == pytest.approx(0.0)
+    # Parameters defined with no value (as the model accessors return None).
+    model = _Model(
+        **(
+            flasher_model.parameters
+            | {"flasher_pointing_offset": None, "flasher_var_photons": None}
+        )
+    )
+    request = light_sources.flasher_request(model, telescope_model, site_model, {}, 2)
+    assert request.pointing_offset_deg == (0.0, 0.0)
+    assert request.photon_variance == pytest.approx(0.0)
+
+
+def test_flasher_request_pointing_and_variance_from_model(
+    flasher_model, telescope_model, site_model
+):
+    model = _Model(
+        **(
+            flasher_model.parameters
+            | {"flasher_pointing_offset": [1.5, -0.5], "flasher_var_photons": 0.05}
+        )
+    )
+    request = light_sources.flasher_request(model, telescope_model, site_model, {}, 2)
+    assert request.pointing_offset_deg == pytest.approx((1.5, -0.5))
+    assert request.photon_variance == pytest.approx(0.05)
+
+
+def test_flasher_request_pointing_offset_needs_two_values(
+    flasher_model, telescope_model, site_model
+):
+    model = _Model(**(flasher_model.parameters | {"flasher_pointing_offset": [1.0, 2.0, 3.0]}))
+    with pytest.raises(ValueError, match="flasher_pointing_offset needs two values"):
+        light_sources.flasher_request(model, telescope_model, site_model, {}, 2)
+
+
+def test_flasher_request_json_round_trip_with_table_and_offsets(tmp_path):
+    table = {"angle_deg": [0.0, 1.0], "relative_intensity": [1.0, 0.5]}
+    request = _flasher_request(
+        angular=AngularDistribution("Tabulated", 0.0, table),
+        pointing_offset_deg=(1.0, -2.0),
+        photon_variance=0.1,
+    )
+    path = light_sources.request_to_json(request, tmp_path / "request.json")
+    restored = light_sources.flasher_request_from_json(path)
+    assert restored == request
+    assert restored.pointing_offset_deg == (1.0, -2.0)

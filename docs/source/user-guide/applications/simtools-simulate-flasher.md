@@ -30,7 +30,9 @@ source stage and has no ``corsika`` stage. The direct-injection run mode accepts
     --model_version 7.0.0 --site North --telescopes MSTN-04 \
     --simulation_software obdeect_flasher sim_telarray:bypass_optics=camera_entrance
 
-See :doc:`/components/obdeect` for the stages.
+See :doc:`/components/obdeect` for the stages. With the ``obdeect_flasher`` stage, the tabulated
+angular distribution, the beam pointing offset and the photon-number fluctuation of the flasher
+model apply; these are not used by the sim_telarray light emission.
 
 For multiple emitted-photon levels, ``--max_workers`` greater than one runs each level
 as a separate simulation, with successive run numbers and output directories such as

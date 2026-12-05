@@ -1,12 +1,15 @@
 #!/usr/bin/python3
 
+import math
 from pathlib import Path
 
 import astropy.units as u
 import numpy as np
 import pytest
 
+from simtools.ray_tracing.backends.interface import AngularTable2D
 from simtools.ray_tracing.backends.obdeect import ObdeectRayTracer
+from simtools.simulation.light_source_profiles import beam_axis
 from simtools.simulation_software import flasher_stream
 from simtools.simulation_software.light_sources import (
     AngularDistribution,
@@ -116,6 +119,51 @@ def test_light_source_request():
     assert light.wavelength_nm == pytest.approx(385.0)
     assert light.angular_profile[0][-1] == pytest.approx(2.0)
     assert light.pulse is not None
+
+
+def test_light_source_request_pointing_offset():
+    light = flasher_stream.light_source_request(_request(pointing_offset_deg=(2.0, -1.0)))
+    assert light.axis == pytest.approx(beam_axis((2.0, -1.0)))
+    assert math.degrees(math.atan2(light.axis[0], light.axis[2])) == pytest.approx(2.0)
+    assert math.degrees(math.atan2(light.axis[1], light.axis[2])) == pytest.approx(-1.0)
+
+
+def test_light_source_request_tabulated_profiles():
+    one_d = _request(
+        angular=AngularDistribution(
+            "Tabulated", 0.0, {"angle_deg": [0.0, 1.0, 2.0], "relative_intensity": [1.0, 0.5, 0.0]}
+        )
+    )
+    angles, intensities = flasher_stream.light_source_request(one_d).angular_profile
+    assert angles == pytest.approx([0.0, 1.0, 2.0])
+    assert intensities == pytest.approx([1.0, 0.5, 0.0])
+
+    two_d = _request(
+        angular=AngularDistribution(
+            "Tabulated",
+            0.0,
+            {
+                "theta_x_deg": [-1.0, 1.0],
+                "theta_y_deg": [0.0, 2.0],
+                "value": [[0.0, 1.0], [0.5, 0.25]],
+            },
+        )
+    )
+    profile = flasher_stream.light_source_request(two_d).angular_profile
+    assert isinstance(profile, AngularTable2D)
+    assert profile.theta_x_deg == pytest.approx([-1.0, 1.0])
+    assert profile.theta_y_deg == pytest.approx([0.0, 2.0])
+    assert np.allclose(profile.value, [[0.0, 1.0], [0.5, 0.25]])
+
+
+def test_light_source_request_photon_variance():
+    request = _request(events=(2,), photons=(1000,), photon_variance=0.1)
+    light = flasher_stream.light_source_request(request)
+    assert len(light.photons_per_pulse) == 2
+    assert light.photons_per_pulse != (1000.0, 1000.0)
+    assert light.photons_per_pulse == flasher_stream.light_source_request(request).photons_per_pulse
+    nominal = flasher_stream.light_source_request(_request(events=(2,), photons=(1000,)))
+    assert nominal.photons_per_pulse == (1000, 1000)
 
 
 def test_stream_matches_in_process_tracing(toy_telescope, tmp_path):

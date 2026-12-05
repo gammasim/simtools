@@ -9,7 +9,11 @@ from astropy.constants import c as speed_of_light
 from astropy.table import QTable
 
 from simtools.ray_tracing import parameter_changes
-from simtools.ray_tracing.backends.interface import LightSourceRequest, StarImageRequest
+from simtools.ray_tracing.backends.interface import (
+    AngularTable2D,
+    LightSourceRequest,
+    StarImageRequest,
+)
 from simtools.ray_tracing.backends.obdeect import (
     ObdeectBackend,
     ObdeectRayTracer,
@@ -18,6 +22,7 @@ from simtools.ray_tracing.backends.obdeect import (
     star_direction,
 )
 from simtools.simulation.configuration import get_model_writer
+from simtools.simulation.light_source_profiles import beam_axis
 
 
 def test_star_direction():
@@ -301,3 +306,86 @@ def test_flasher_above_camera_points_towards_plane(backend):
     )
     assert len(photons["weight"]) > 0
     assert np.all(photons["direction"][:, 2] < 0.0)
+
+
+def _table_rising_in_x():
+    """A table that is zero for theta_x <= 0 and rises towards +theta_x (beam frame)."""
+    return AngularTable2D(
+        theta_x_deg=np.array([-3.0, 0.0, 3.0]),
+        theta_y_deg=np.array([-3.0, 0.0, 3.0]),
+        value=np.array([[0.0, 0.0, 1.0]] * 3),
+    )
+
+
+@pytest.mark.parametrize("above_camera", [False, True])
+def test_two_dimensional_table_follows_the_beam_frame(backend, above_camera):
+    # The beam frame of a beam along the optical axis has x as the telescope x, also for a
+    # flasher above the camera plane, whose emission axis is flipped.
+    plane = backend._tracer.optical_model(0.0, 3).focal_surface_z_m
+    position = (0.0, 0.0, plane + 0.5 if above_camera else -0.5)
+    (photons,) = _pulses(
+        backend,
+        _light_source(
+            position_m=position,
+            angular_profile=_table_rising_in_x(),
+            photons_per_pulse=(2e6,),
+        ),
+    )
+    assert len(photons["weight"]) > 100
+    assert np.all(photons["direction"][:, 0] > 0.0)
+    assert np.all(photons["position_m"][:, 0] > 0.0)
+    again = _pulses(
+        backend,
+        _light_source(
+            position_m=position,
+            angular_profile=_table_rising_in_x(),
+            photons_per_pulse=(2e6,),
+        ),
+    )[0]
+    assert np.array_equal(again["position_m"], photons["position_m"])
+
+
+def test_two_dimensional_table_rising_in_y(backend):
+    table = AngularTable2D(
+        theta_x_deg=np.array([-3.0, 3.0]),
+        theta_y_deg=np.array([-3.0, 0.0, 3.0]),
+        value=np.array([[0.0, 0.0], [0.0, 0.0], [1.0, 1.0]]),
+    )
+    (photons,) = _pulses(backend, _light_source(angular_profile=table, photons_per_pulse=(2e6,)))
+    assert len(photons["weight"]) > 100
+    assert np.all(photons["direction"][:, 1] > 0.0)
+
+
+def test_tilted_flasher_axis(backend):
+    # The beam axis tilted by 1 deg in x (the camera plane is 9 m away): the direct photons
+    # keep the direction of the axis; a larger tilt would leave the camera radius.
+    (photons,) = _pulses(
+        backend,
+        _light_source(
+            position_m=(0.0, 0.0, -0.5),
+            axis=beam_axis((1.0, 0.0)),
+            angular_profile=([0.0, 0.5], [1.0, 1.0]),
+            photons_per_pulse=(2e5,),
+        ),
+    )
+    assert len(photons["weight"]) > 1000
+    assert np.mean(photons["direction"][:, 0]) == pytest.approx(
+        math.sin(math.radians(1.0)), abs=0.002
+    )
+    assert np.mean(photons["direction"][:, 1]) == pytest.approx(0.0, abs=0.002)
+
+
+def test_tilted_flasher_above_camera_points_towards_plane(backend):
+    plane = backend._tracer.optical_model(0.0, 3).focal_surface_z_m
+    (photons,) = _pulses(
+        backend,
+        _light_source(
+            position_m=(0.0, 0.0, plane + 0.5),
+            axis=beam_axis((4.0, 0.0)),
+            angular_profile=([0.0, 0.5], [1.0, 1.0]),
+            photons_per_pulse=(2e5,),
+        ),
+    )
+    assert len(photons["weight"]) > 0
+    assert np.all(photons["direction"][:, 2] < 0.0)
+    assert np.mean(photons["direction"][:, 0]) > 0.0

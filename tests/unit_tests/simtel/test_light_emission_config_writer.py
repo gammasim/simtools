@@ -32,6 +32,16 @@ def test__get_angular_distribution_string_for_sim_telarray(simulator_instance):
     )
 
 
+def test__get_angular_distribution_string_for_sim_telarray_tabulated_not_supported(
+    simulator_instance,
+):
+    simulator_instance.calibration_model.get_parameter_value.return_value = "Tabulated"
+    with pytest.raises(ValueError, match="only supported by the obdeect flasher path"):
+        get_light_source_writer(
+            simulator_instance
+        ).get_angular_distribution_string_for_sim_telarray()
+
+
 def test__get_angular_distribution_string_for_sim_telarray_lambertian(
     simulator_instance, tmp_test_directory
 ):

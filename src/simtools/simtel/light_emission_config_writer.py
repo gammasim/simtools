@@ -255,6 +255,12 @@ class LightEmissionConfigWriter:
         """
         opt = self.simulation.calibration_model.get_parameter_value("flasher_angular_distribution")
         option_string = str(opt).lower() if opt is not None else ""
+        if option_string == "tabulated":
+            raise ValueError(
+                "flasher_angular_distribution Tabulated is only supported by the obdeect flasher "
+                "path; the sim_telarray light emission does not read "
+                "flasher_angular_distribution_table."
+            )
         if option_string == "lambertian":
             try:
                 return self.generate_lambertian_angular_distribution_table()

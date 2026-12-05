@@ -7,11 +7,17 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 
+from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.runtime import software_catalog
+from simtools.simulation.light_source_profiles import normalised_angular_table
 from simtools.utils import value_conversion
 from simtools.utils.geometry import fiducial_radius_from_shape
 
 WAVELENGTH_TOLERANCE_NM = 0.5
+TABULATED_SHAPE = "tabulated"  # Value of flasher_angular_distribution for a tabulated profile.
+ANGULAR_TABLE_PARAMETER = "flasher_angular_distribution_table"
+POINTING_OFFSET_PARAMETER = "flasher_pointing_offset"
+PHOTON_VARIANCE_PARAMETER = "flasher_var_photons"
 #: Illuminator pointing of the artificial setup with the telescope at the origin.
 POINTING_DOWN = (0.0, 0.0, -1.0)
 _CM = u.cm
@@ -19,10 +25,24 @@ _CM = u.cm
 
 @dataclass(frozen=True)
 class AngularDistribution:
-    """Angular emission profile: shape name (as the model parameter) and width [deg]."""
+    """
+    Angular emission profile: shape name (as the model parameter), width [deg] and table.
+
+    Parameters
+    ----------
+    shape : str
+        Shape name (as the model parameter ``flasher_angular_distribution``).
+    width_deg : float
+        Width [deg]; not used by a tabulated profile.
+    table : dict or None
+        Normalised table of a tabulated profile (see
+        :func:`simtools.simulation.light_source_profiles.normalised_angular_table`), with
+        lists as values so that the request is JSON-serialisable; None otherwise.
+    """
 
     shape: str
     width_deg: float
+    table: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +88,12 @@ class FlasherRequest:
     emission_altitude_m : float or None
         Emission altitude of the flasher [m a.s.l.] (sim_telarray ``zem``); None uses the
         observation level.
+    pointing_offset_deg : tuple of float
+        Offsets (x, y) of the flasher beam centre from the telescope optical axis, in the
+        telescope frame [deg]; (0, 0) points the beam along the optical axis.
+    photon_variance : float
+        Relative standard deviation of the number of photons per pulse (model parameter
+        ``flasher_var_photons``); 0 keeps the nominal number of photons.
     """
 
     position_m: tuple
@@ -85,6 +111,8 @@ class FlasherRequest:
     seed: int = 1
     instrument_seed: int = 1
     emission_altitude_m: float | None = None
+    pointing_offset_deg: tuple = (0.0, 0.0)
+    photon_variance: float = 0.0
 
     @property
     def photons_per_pulse(self):
@@ -103,7 +131,7 @@ def request_to_json(request, path):
 def flasher_request_from_json(path):
     """Return the ``FlasherRequest`` written by :func:`request_to_json`."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    for name in ("position_m", "events", "photons"):
+    for name in ("position_m", "events", "photons", "pointing_offset_deg"):
         data[name] = tuple(data[name])
     data["angular"] = AngularDistribution(**data["angular"])
     data["pulse"] = PulseShape(**data["pulse"])
@@ -265,12 +293,50 @@ def select_wavelength(calibration_model, requested=None):
     return min(allowed, key=lambda wavelength: abs(wavelength - requested_nm))
 
 
+def _optional_parameter(model, name, default):
+    """Return a model parameter value, the default if the model does not define it."""
+    try:
+        value = model.get_parameter_value(name)
+    except InvalidModelParameterError:
+        return default
+    return default if value is None else value
+
+
+def _pointing_offset_deg(calibration_model):
+    """Return the flasher beam offsets (x, y) [deg] of the model (default: optical axis)."""
+    values = value_conversion.ensure_list(
+        _optional_parameter(calibration_model, POINTING_OFFSET_PARAMETER, (0.0, 0.0))
+    )
+    if len(values) != 2:
+        raise ValueError(
+            f"{POINTING_OFFSET_PARAMETER} needs two values (x, y) in deg; got {values}."
+        )
+    return tuple(float(value) for value in values)
+
+
+def _photon_variance(calibration_model):
+    """Return the relative photon-number fluctuation of the model (default: none)."""
+    return float(_optional_parameter(calibration_model, PHOTON_VARIANCE_PARAMETER, 0.0))
+
+
 def angular_distribution(calibration_model):
-    """Return the angular emission profile of the calibration device model."""
+    """
+    Return the angular emission profile of the calibration device model.
+
+    A tabulated profile reads and checks the table ``flasher_angular_distribution_table``;
+    its width is not used.
+    """
+    shape = str(calibration_model.get_parameter_value("flasher_angular_distribution"))
     width = calibration_model.get_parameter_value_with_unit("flasher_angular_distribution_width")
+    table = None
+    if shape.lower() == TABULATED_SHAPE:
+        table = normalised_angular_table(
+            calibration_model.get_parameter_table(ANGULAR_TABLE_PARAMETER)
+        )
     return AngularDistribution(
-        shape=str(calibration_model.get_parameter_value("flasher_angular_distribution")),
+        shape=shape,
         width_deg=0.0 if width is None else float(width.to_value(u.deg)),
+        table=table,
     )
 
 
@@ -378,6 +444,8 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
         emission_altitude_m=_flasher_emission_altitude_m(
             calibration_model, telescope_model, common["observation_level_m"]
         ),
+        pointing_offset_deg=_pointing_offset_deg(calibration_model),
+        photon_variance=_photon_variance(calibration_model),
         **common,
     )
 

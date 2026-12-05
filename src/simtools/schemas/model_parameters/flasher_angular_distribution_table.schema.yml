@@ -1,0 +1,89 @@
+%YAML 1.2
+---
+title: Schema for flasher_angular_distribution_table model parameter
+schema_version: 0.1.0
+meta_schema: simpipe-schema
+meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
+meta_schema_version: 0.1.0
+name: flasher_angular_distribution_table
+description: |-
+  Tabulated relative intensity per solid angle of the flasher diffuser. Used when
+  flasher_angular_distribution is Tabulated.
+  Two layouts are supported: a one-dimensional table with columns angle and
+  relative_intensity, or a two-dimensional regular grid with columns theta_x, theta_y and
+  relative_intensity (one row per grid node). The angle, theta_x and theta_y columns are
+  optional in the schema; the layout is checked when the table is read. The two-dimensional
+  offsets are in the beam frame of the flasher (x and y of the telescope for a beam along the
+  optical axis).
+data:
+  - type: file
+    unit: dimensionless
+    table_columns:
+      - name: angle
+        description: Emission angle from the flasher axis (one-dimensional layout)
+        type: float64
+        unit: deg
+        required: false
+      - name: theta_x
+        description: Emission angle in x (two-dimensional grid layout)
+        type: float64
+        unit: deg
+        required: false
+      - name: theta_y
+        description: Emission angle in y (two-dimensional grid layout)
+        type: float64
+        unit: deg
+        required: false
+      - name: relative_intensity
+        description: Relative intensity per solid angle
+        type: float64
+        unit: dimensionless
+        required: true
+        allowed_range:
+          min: 0
+instrument:
+  class: Calibration
+activity:
+  setting:
+    - SetParameterFromExternal
+  validation:
+    - ValidateParameterByExpert
+source:
+  - Initial instrument setup
+simulation_software:
+  - name: simtools
+    version: ">0.39.0"
+plot_configuration:
+  - type: flasher_angular_distribution_table
+    title: Flasher angular distribution
+    xtitle: Angle [deg]
+    ytitle: Relative intensity
+    no_markers: true
+    tables:
+      - parameter: flasher_angular_distribution_table
+        column_x: angle
+        column_y: relative_intensity
+  - type: flasher_angular_distribution_table_x
+    title: Flasher angular distribution (theta_y = 0)
+    xtitle: theta_x [deg]
+    ytitle: Relative intensity
+    no_markers: true
+    tables:
+      - parameter: flasher_angular_distribution_table
+        column_x: theta_x
+        column_y: relative_intensity
+        select_values:
+          column_name: theta_y
+          value: 0
+  - type: flasher_angular_distribution_table_y
+    title: Flasher angular distribution (theta_x = 0)
+    xtitle: theta_y [deg]
+    ytitle: Relative intensity
+    no_markers: true
+    tables:
+      - parameter: flasher_angular_distribution_table
+        column_x: theta_y
+        column_y: relative_intensity
+        select_values:
+          column_name: theta_x
+          value: 0

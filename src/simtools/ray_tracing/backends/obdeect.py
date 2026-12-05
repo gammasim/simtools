@@ -21,7 +21,7 @@ from astropy.table import QTable
 from obdeect.ray_tracing import DETECTED, OpticalModel  # pylint: disable=no-name-in-module
 
 from simtools.model.model_utils import export_model_files
-from simtools.ray_tracing.backends.interface import image_file_name
+from simtools.ray_tracing.backends.interface import AngularTable2D, image_file_name
 from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
@@ -175,8 +175,11 @@ class ObdeectRayTracer:
             else None  # The telescope entrance.
         )
         axis = request.axis
-        if request.inside_telescope:
-            axis = (0.0, 0.0, 1.0 if request.position_m[2] < plane_z else -1.0)
+        flipped = request.inside_telescope and request.position_m[2] >= plane_z
+        if flipped:
+            # Above the camera plane the light travels towards -z: flip the axis.
+            axis = (axis[0], axis[1], -axis[2])
+        intensity = _emitter_intensity(request.angular_profile, flipped)
         for pulse_number, photons in enumerate(request.photons_per_pulse):
             pulse_seed = int(
                 np.random.SeedSequence((simulation_seed, pulse_number)).generate_state(1)[0]
@@ -186,7 +189,7 @@ class ObdeectRayTracer:
                 seed=pulse_seed,
                 first_id=0,
                 position_m=request.position_m,
-                intensity=request.angular_profile,
+                intensity=intensity,
                 axis=axis,
                 pulse=request.pulse,
                 wavelength_nm=request.wavelength_nm,
@@ -194,6 +197,23 @@ class ObdeectRayTracer:
                 direct=request.inside_telescope,
             )
             yield (_at_plane(block, plane_z, model.propagation_group_index) for block in blocks)
+
+
+def _emitter_intensity(profile, flipped):
+    """
+    Return the angular intensity in the form of the obdeect emitter.
+
+    A one-dimensional profile is returned as it is. A two-dimensional table is given in the beam
+    frame of the request axis; the emitter takes the beam frame of the axis it emits along. When
+    that axis is the request axis flipped in z, the x basis vector of the beam frame is reversed,
+    so the table is mirrored in x.
+    """
+    if not isinstance(profile, AngularTable2D):
+        return profile
+    theta_x, value = np.asarray(profile.theta_x_deg), np.asarray(profile.value)
+    if flipped:
+        theta_x, value = -theta_x[::-1], value[:, ::-1]
+    return theta_x, np.asarray(profile.theta_y_deg), np.ascontiguousarray(value)
 
 
 def _at_plane(photons, plane_z, group_index):

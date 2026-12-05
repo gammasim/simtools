@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from typing import Protocol
 
+import numpy as np
+
 from simtools.runtime import software_catalog
 from simtools.runtime.context import RunContext
 from simtools.utils import names
@@ -79,6 +81,31 @@ class StarImageRequest:
 
 
 @dataclass(frozen=True)
+class AngularTable2D:
+    """
+    Two-dimensional angular intensity of a point emitter (regular grid of offsets).
+
+    The offsets are those of the emission direction from the request axis in its beam frame:
+    ``normalise(axis + tan(theta_x) e_x + tan(theta_y) e_y)``, with ``e_x = x`` and ``e_y = y``
+    for the z axis.
+
+    Parameters
+    ----------
+    theta_x_deg: numpy.ndarray
+        Strictly increasing offsets in x from the emitter axis [deg].
+    theta_y_deg: numpy.ndarray
+        Strictly increasing offsets in y from the emitter axis [deg].
+    value: numpy.ndarray
+        Relative intensity per solid angle; ``value[j, i]`` at ``(theta_x_deg[i],
+        theta_y_deg[j])``.
+    """
+
+    theta_x_deg: np.ndarray
+    theta_y_deg: np.ndarray
+    value: np.ndarray
+
+
+@dataclass(frozen=True)
 class LightSourceRequest:
     """
     The light of a calibration light source (a point emitter), pulse by pulse.
@@ -89,8 +116,9 @@ class LightSourceRequest:
         Emitter position in the telescope frame [m] (+z along the optical axis).
     axis: tuple of float
         Unit vector of the axis of the angular profile (telescope frame).
-    angular_profile: tuple of numpy.ndarray
-        Angles to the axis [deg] and relative intensities per solid angle.
+    angular_profile: tuple of numpy.ndarray or AngularTable2D
+        Angles to the axis [deg] and relative intensities per solid angle (one-dimensional
+        profile), or a two-dimensional table of the offsets from the axis.
     pulse: tuple of numpy.ndarray or None
         Emission times [ns] and relative rates; None: instantaneous.
     wavelength_nm: float

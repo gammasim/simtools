@@ -401,6 +401,61 @@ def test_generate_plot_configurations(
     assert result is None
 
 
+def _flasher_table(layout, offsets=(-20.0, 0.0, 20.0)):
+    """Return a one- or two-dimensional flasher angular table (columns of the model schema)."""
+    if layout == "1d":
+        angle = np.linspace(0.0, 40.0, 9)
+        return Table(
+            {"angle": angle * u.deg, "relative_intensity": np.cos(np.radians(angle))},
+        )
+    theta_x, theta_y = np.meshgrid(offsets, offsets)
+    return Table(
+        {
+            "theta_x": theta_x.ravel() * u.deg,
+            "theta_y": theta_y.ravel() * u.deg,
+            "relative_intensity": np.exp(-(theta_x**2 + theta_y**2).ravel() / 200.0),
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("layout", "offsets", "expected"),
+    [
+        ("1d", None, {"flasher_angular_distribution_table"}),
+        (
+            "2d",
+            (-20.0, 0.0, 20.0),
+            {"flasher_angular_distribution_table_x", "flasher_angular_distribution_table_y"},
+        ),
+        ("2d", (-20.0, -10.0, 10.0, 20.0), set()),
+    ],
+)
+@mock.patch("simtools.visualization.plot_tables._read_table_from_model_repository")
+@mock.patch("simtools.visualization.plot_tables._read_parameter_dict_from_model_repository")
+def test_flasher_angular_distribution_table_plots(
+    mock_read_parameter_dict, mock_read_table, layout, offsets, expected, tmp_test_directory
+):
+    mock_read_parameter_dict.return_value = {"model_parameter_schema_version": "0.1.0"}
+    mock_read_table.return_value = _flasher_table(layout, offsets or (0.0,))
+    result = plot_tables.generate_plot_configurations(
+        parameter="flasher_angular_distribution_table",
+        parameter_version="1.0.0",
+        site="North",
+        telescope="MSTN-04",
+        output_path=tmp_test_directory,
+        plot_type="all",
+    )
+    if not expected:
+        assert result is None
+        return
+    configs, output_files = result
+    assert {config["type"] for config in configs} == expected
+    for config, output_file in zip(configs, output_files):
+        plot_tables.plot(config, output_file)
+        # The figure format is set by the output settings (PNG by default).
+        assert any(Path(output_file).with_suffix(f".{ext}").exists() for ext in ("png", "pdf"))
+
+
 @mock.patch("simtools.visualization.plot_tables._read_table_from_model_repository")
 @mock.patch("simtools.visualization.plot_tables._read_parameter_dict_from_model_repository")
 @mock.patch("simtools.visualization.plot_tables.ascii_handler.collect_data_from_file")

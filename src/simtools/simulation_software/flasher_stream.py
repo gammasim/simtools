@@ -19,9 +19,15 @@ from simtools.model_repository.reader import (
     create_model_reader_from_source_config,
     resolve_model_reader,
 )
-from simtools.ray_tracing.backends.interface import LightSourceRequest
+from simtools.ray_tracing.backends.interface import AngularTable2D, LightSourceRequest
 from simtools.runtime.context import RunContext
-from simtools.simulation.light_source_profiles import angular_profile, pulse_profile
+from simtools.simulation.light_source_profiles import (
+    angular_profile,
+    beam_axis,
+    pulse_profile,
+    tabulated_profile,
+    varied_photons_per_pulse,
+)
 from simtools.simulation_software.light_sources import flasher_request_from_json
 from simtools.simulation_software.programs import STDIO
 
@@ -31,19 +37,41 @@ MAX_ROWS = 1 << 16
 _STREAM_COLUMNS = ("x", "y", "cx", "cy", "cz", "t", "w", "wavelength", "zem")
 
 
+def _angular_profile(angular):
+    """
+    Return the angular profile of a flasher: (angles, intensities), or a two-dimensional table.
+
+    A tabulated distribution uses its table; the shapes use the analytic profiles.
+    """
+    if angular.table is None:
+        return angular_profile(angular.shape, angular.width_deg)
+    if "angle_deg" in angular.table:
+        return tabulated_profile(angular.table)
+    return AngularTable2D(
+        theta_x_deg=np.asarray(angular.table["theta_x_deg"], dtype=float),
+        theta_y_deg=np.asarray(angular.table["theta_y_deg"], dtype=float),
+        value=np.asarray(angular.table["value"], dtype=float),
+    )
+
+
 def light_source_request(request):
     """
     Return the ray-tracing light-source request of a ``FlasherRequest``.
 
-    The flasher emits along the optical axis; the telescope points to the zenith.
+    The flasher emits along its beam axis: the optical axis, tilted by the pointing offsets
+    of the model (see :func:`simtools.simulation.light_source_profiles.beam_axis`). The
+    telescope points to the zenith. The number of photons of each pulse fluctuates with the
+    photon variance of the model, drawn from the simulation seed.
     """
     return LightSourceRequest(
         position_m=tuple(request.position_m),
-        axis=(0.0, 0.0, 1.0),
-        angular_profile=angular_profile(request.angular.shape, request.angular.width_deg),
+        axis=beam_axis(request.pointing_offset_deg),
+        angular_profile=_angular_profile(request.angular),
         pulse=pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns),
         wavelength_nm=request.wavelength_nm,
-        photons_per_pulse=request.photons_per_pulse,
+        photons_per_pulse=varied_photons_per_pulse(
+            request.photons_per_pulse, request.photon_variance, request.seed
+        ),
         telescope_zenith=0.0,
         seeds=(request.instrument_seed, request.seed),
         inside_telescope=True,
