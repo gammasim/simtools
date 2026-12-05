@@ -2,12 +2,14 @@
 
 import pathlib
 import shlex
+from types import SimpleNamespace
 
 import astropy.units as u
 import pytest
 
 from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runners.stages import StageInputs, StreamTo
+from simtools.runners.stream_fanout import main as stream_fanout_main
 
 
 def test_corsika_stage_directories(corsika_stage_mock_array_model):
@@ -31,6 +33,27 @@ def test_instances_use_first_shower_configuration(corsika_config_mock_array_mode
     assert stage.corsika_config is corsika_config_mock_array_model
     assert stage.sequential
     assert stage.save_output
+
+
+@pytest.mark.parametrize(
+    ("software", "expected"),
+    [(frozenset({"corsika", "obdeect"}), True), (frozenset({"corsika", "sim_telarray"}), False)],
+)
+def test_instances_select_direct_stream_for_obdeect_only(
+    corsika_config_mock_array_model, software, expected
+):
+    inputs = StageInputs(
+        array_models=(),
+        simulation_parameters=(),
+        shower_configurations=(corsika_config_mock_array_model,),
+        args={},
+        context=corsika_config_mock_array_model.context,
+        chain=SimpleNamespace(software=software),
+    )
+
+    (stage,) = CorsikaStage.instances(inputs)
+
+    assert stage.direct_stream is expected
 
 
 def test_prepare_writes_corsika_lines(corsika_stage_mock_array_model):
@@ -68,6 +91,174 @@ def test_prepare_streams_to_downstream_commands(corsika_stage_mock_array_model):
     assert "multipipe_corsika" in script_text
     assert "--sequential" in script_text
     assert "multi_pipe_config" in stage.file_list
+
+
+def test_prepare_uses_direct_script_for_one_downstream_command(corsika_stage_mock_array_model):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-direct-stream",
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+
+    stage.prepare(run_number=1, output=StreamTo(("obdeect camera run -",)))
+
+    script = stage.stream_service.get_file_name("multi_pipe_script", run_number=1)
+    script_text = script.read_text(encoding="utf-8")
+    assert script_text.startswith("#!/usr/bin/env bash\nset +e\n")
+    assert "status=$?" in script_text
+    assert f"printf '%s\\n' \"$status\" > {shlex.quote(str(stage.stream_status_file))}" in (
+        script_text
+    )
+    assert 'exit "$status"' in script_text
+    assert "multipipe_corsika" not in script_text
+    assert "obdeect camera run -" in script_text
+    assert "multi_pipe_config" not in stage.file_list
+    assert script.stat().st_mode & 0o111
+
+
+def _check_status_argv(run_lines):
+    """Return the stream_fanout argument vector of the status-check line from prepare."""
+    return shlex.split(run_lines[-1])[3:]
+
+
+def test_prepare_appends_status_check_for_direct_stream(corsika_stage_mock_array_model):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-status-check",
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+
+    lines = stage.prepare(run_number=1, output=StreamTo(("obdeect camera run -",)))
+
+    assert stage.stream_status_file is not None
+    assert (
+        stage.stream_status_file.parent
+        == stage.stream_service.get_file_name("multi_pipe_script", run_number=1).parent
+    )
+    assert stage.stream_status_file.name.startswith(
+        stage.stream_service.get_file_name("multi_pipe_script", run_number=1).name
+    )
+    command = shlex.split(lines[-1])
+    assert command[1:3] == ["-m", "simtools.runners.stream_fanout"]
+    assert _check_status_argv(lines) == ["--check-status", str(stage.stream_status_file)]
+
+
+def test_prepare_has_no_status_check_without_direct_stream(corsika_stage_mock_array_model):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-no-status-check",
+        context=corsika_stage_mock_array_model.context,
+    )
+
+    lines = stage.prepare(run_number=1, output=StreamTo(("sim_telarray -",)))
+
+    assert stage.stream_status_file is None
+    assert "--check-status" not in "\n".join(lines)
+
+
+def test_check_status_success_path(corsika_stage_mock_array_model, mocker, capsys):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-status-success",
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+    lines = stage.prepare(run_number=1, output=StreamTo(("obdeect camera run -",)))
+    stage.stream_status_file.write_text("0\n", encoding="utf-8")
+
+    mocker.patch("sys.argv", ["stream_fanout", *_check_status_argv(lines)])
+    assert stream_fanout_main() == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_check_status_failure_path(corsika_stage_mock_array_model, mocker, capsys):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-status-failure",
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+    lines = stage.prepare(run_number=1, output=StreamTo(("obdeect camera run -",)))
+    stage.stream_status_file.write_text("3\n", encoding="utf-8")
+
+    mocker.patch("sys.argv", ["stream_fanout", *_check_status_argv(lines)])
+    assert stream_fanout_main() == 1
+    assert "CORSIKA stream consumer exited with status 3." in capsys.readouterr().err
+
+
+def test_check_status_missing_marker_fails(corsika_stage_mock_array_model, mocker, capsys):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-status-missing",
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+    lines = stage.prepare(run_number=1, output=StreamTo(("obdeect camera run -",)))
+    stage.stream_status_file.unlink(missing_ok=True)
+
+    mocker.patch("sys.argv", ["stream_fanout", *_check_status_argv(lines)])
+    assert stream_fanout_main() == 1
+    assert "Cannot read successful CORSIKA stream status" in capsys.readouterr().err
+
+
+def test_prepare_fans_out_and_saves_obdeect_stream(corsika_stage_mock_array_model):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-direct-fanout",
+        save_output=True,
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+
+    stage.prepare(
+        run_number=1,
+        output=StreamTo(("obdeect consumer-a -", "obdeect consumer-b -")),
+    )
+
+    script = stage.stream_service.get_file_name("multi_pipe_script", run_number=1)
+    script_text = script.read_text(encoding="utf-8")
+    assert "simtools.runners.stream_fanout" in script_text
+    assert "--command 'obdeect consumer-a -'" in script_text
+    assert "--command 'obdeect consumer-b -'" in script_text
+    assert f"--command 'zstd > {stage.output_file(1)}'" in script_text
+    assert "multipipe_corsika" not in script_text
+    assert "multi_pipe_config" not in stage.file_list
+
+
+def test_prepare_uses_sequential_spooling_for_obdeect(corsika_stage_mock_array_model):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-sequential",
+        sequential=True,
+        context=corsika_stage_mock_array_model.context,
+    )
+    stage.direct_stream = True
+
+    stage.prepare(run_number=1, output=StreamTo(("obdeect camera run -",)))
+
+    script = stage.stream_service.get_file_name("multi_pipe_script", run_number=1)
+    script_text = script.read_text(encoding="utf-8")
+    assert "simtools.runners.stream_fanout" in script_text
+    assert "--sequential" in script_text
+    assert "multipipe_corsika" not in script_text
+
+
+def test_prepare_keeps_simtel_sequential_on_multipipe(corsika_stage_mock_array_model):
+    stage = CorsikaStage(
+        corsika_stage_mock_array_model.corsika_config,
+        label="test-simtel-sequential",
+        sequential=True,
+        context=corsika_stage_mock_array_model.context,
+    )
+
+    stage.prepare(run_number=1, output=StreamTo(("sim_telarray -",)))
+
+    script = stage.stream_service.get_file_name("multi_pipe_script", run_number=1)
+    script_text = script.read_text(encoding="utf-8")
+    assert "multipipe_corsika" in script_text
+    assert "--sequential" in script_text
 
 
 def test_prepare_stream_saves_corsika_output(corsika_stage_mock_array_model):

@@ -18,6 +18,7 @@ from simtools.model.telescope_model import TelescopeModel
 from simtools.model_repository.reader import resolve_model_reader
 from simtools.runtime.context import RunContext
 from simtools.utils import names
+from simtools.utils.run_seeds import RunSeeds
 
 
 class ArrayModel:
@@ -89,6 +90,13 @@ class ArrayModel:
 
         self.configuration_writers = {}
         self.sim_telarray_seed = None
+
+    @property
+    def run_seeds(self):
+        """Return the simulator-neutral run seeds, or None when unset."""
+        if self.sim_telarray_seed is None:
+            return None
+        return RunSeeds.from_configuration(self.sim_telarray_seed)
 
     def _initialize(self, site, array_elements_config, calibration_device_types):
         """

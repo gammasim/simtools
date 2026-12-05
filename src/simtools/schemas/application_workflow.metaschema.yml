@@ -144,6 +144,9 @@ definitions:
               xfail:
                 type: string
                 description: "Reason the generated variant is expected to fail."
+              model_version_use_current:
+                type: boolean
+                description: "Skip the generated variant if the model version is changed."
         docs:
           type: object
           additionalProperties: false

@@ -46,7 +46,7 @@ def table_file(name, destination, rows=None):
 
 
 def camera_configuration_file(destination):
-    """Write a native camera configuration with one enabled pixel and return its path."""
+    """Write a camera configuration with one enabled pixel and return its path."""
     destination = Path(destination)
     destination.write_text(
         'Rotate 0\nPixType 0 0 1 1 1 1 0 "none" "none"\nPixel 0 0 0 0 0 0 0 0 1\n',

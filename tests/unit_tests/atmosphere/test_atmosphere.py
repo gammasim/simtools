@@ -3,7 +3,7 @@ from pathlib import Path
 import astropy.units as u
 import pytest
 
-from simtools.atmosphere.atmosphere import AtmosphereProfile
+from simtools.atmosphere.atmosphere import AtmosphereProfile, air_light_speed
 
 
 def test_read_valid_file(tmp_test_directory):
@@ -97,3 +97,13 @@ def test_interpolate_invalid_column(tmp_test_directory):
 
     with pytest.raises(KeyError, match="Unknown column: unknown_col"):
         profile.interpolate(0.5 * u.km, column="unknown_col")
+
+
+def test_air_light_speed_uses_profile(tmp_test_directory):
+    atmosphere_file = Path(str(tmp_test_directory)) / "atmosphere.txt"
+    atmosphere_file.write_text("0 1 1 0.0003 1 1 1\n4 1 1 0.0001 1 1 1\n", encoding="utf-8")
+    profile = AtmosphereProfile(atmosphere_file)
+    assert air_light_speed(2000.0, profile) == pytest.approx(0.299792458 / 1.0002, rel=1e-12)
+    assert air_light_speed(0, profile) < air_light_speed(4000, profile)
+    with pytest.raises(ValueError, match="Altitude out of bounds"):
+        air_light_speed(5000, profile)

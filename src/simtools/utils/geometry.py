@@ -7,6 +7,30 @@ import numpy as np
 from astropy.units import UnitsError
 
 
+def telescope_pointing(zenith_angle, off_axis_x, off_axis_y, azimuth_angle=0.0):
+    """Return telescope zenith and azimuth angles in degrees for a camera star offset.
+
+    The star is at azimuth ``azimuth_angle`` and zenith ``zenith_angle``; the
+    telescope points ``off_axis_x`` upwards (camera x points down) and
+    ``off_axis_y`` sideways (camera y points right). The azimuth offset is omitted
+    for zenith angles at or below 1e-6 degrees.
+
+    Parameters
+    ----------
+    zenith_angle, off_axis_x, off_axis_y, azimuth_angle : float
+        Star direction and camera offsets in degrees.
+
+    Returns
+    -------
+    tuple of float
+        Telescope zenith and azimuth angles in degrees.
+    """
+    phi = azimuth_angle
+    if zenith_angle > 1.0e-6:
+        phi += off_axis_y / math.sin(math.radians(zenith_angle))
+    return zenith_angle - off_axis_x, phi
+
+
 @u.quantity_input(rotation_around_z_axis=u.rad, rotation_around_y_axis=u.rad)
 def rotate(x, y, rotation_around_z_axis, rotation_around_y_axis=0 * u.rad):
     """

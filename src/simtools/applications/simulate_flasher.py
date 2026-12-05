@@ -185,7 +185,9 @@ def main():
                     model_reader=app_context.model_reader,
                     context=app_context,
                 )
-                _run_light_sources([simulation], script_writer)
+                _run_light_sources(
+                    [simulation], script_writer, app_context.args.get("simulation_software")
+                )
         else:
             groups = [
                 [
@@ -204,7 +206,13 @@ def main():
                 max_workers=min(app_context.args["max_workers"], len(runs))
             ) as pool:
                 futures = [
-                    pool.submit(_run_light_sources, group, script_writer) for group in groups
+                    pool.submit(
+                        _run_light_sources,
+                        group,
+                        script_writer,
+                        app_context.args.get("simulation_software"),
+                    )
+                    for group in groups
                 ]
                 for future in futures:
                     future.result()
@@ -218,11 +226,11 @@ def main():
     app_context.logger.info("Flasher simulation completed.")
 
 
-def _run_light_sources(simulations, script_writer):
+def _run_light_sources(simulations, script_writer, chain_items=None):
     """Run and validate the light-source chains for one intensity."""
     for simulation in simulations:
         simulation.simulate(script_writer=script_writer)
-        simulation.validate_simulations()
+        simulation.validate_simulations(chain_items)
 
 
 def _full_simulation_runs(context):

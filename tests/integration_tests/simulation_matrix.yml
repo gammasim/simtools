@@ -5,11 +5,11 @@ shower:
 telescope:
   sim_telarray:
   - sim_telarray
-  obdeect_hybrid:
+  obdeect_camera:
   - corsika_to_stream
   - obdeect_atmosphere
   - obdeect_optics
-  - sim_telarray:bypass_optics=camera_entrance
+  - obdeect_camera
 flasher:
   sim_telarray:
   - light_emission
@@ -17,3 +17,6 @@ flasher:
   obdeect_hybrid:
   - obdeect_flasher
   - sim_telarray:bypass_optics=camera_entrance
+  obdeect_camera:
+  - obdeect_flasher
+  - obdeect_camera
