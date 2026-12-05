@@ -1,14 +1,14 @@
 ---
 # Model parameters that the obdeect camera exporter requires (see
 # simtools/camera/backends/obdeect/model.py). A parameter is accepted when it is either
-# present in the model or has a sim_telarray default. "kinds" lists the requirements per
-# trigger kind (analog_sum, majority, digital_sum); "low_gain" applies to two-gain cameras.
+# present in the model. "kinds" lists the requirements per trigger kind (analog_sum, majority,
+# digital_sum); "low_gain" applies to two-gain cameras; "photomultiplier" applies to a camera that
+# defines any of these parameters (a camera that defines none has no photomultiplier model).
 common_scalars:
   - focal_length
   - effective_focal_length
   - camera_pixels
   - camera_rotate
-  - pm_collection_efficiency
   - transit_time_jitter
   - fadc_mhz
   - fadc_bins
@@ -22,9 +22,6 @@ common_scalars:
   - trigger_pixels
   - default_trigger
   - trigger_delay_compensation
-  - pm_transit_time
-  - pm_gain_index
-  - pm_voltage_variation
   - nsb_pixel_rate
   - fadc_ac_coupled
   - disc_ac_coupled
@@ -47,6 +44,12 @@ common_tables:
   - quantum_efficiency
   - pm_photoelectron_spectrum
   - fadc_pulse_shape
+photomultiplier:
+  - pm_collection_efficiency
+  - pm_average_gain
+  - pm_gain_index
+  - pm_voltage_variation
+  - pm_transit_time
 low_gain:
   - fadc_lg_amplitude
   - fadc_lg_pedestal

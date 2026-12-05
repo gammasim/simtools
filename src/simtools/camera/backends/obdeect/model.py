@@ -26,11 +26,6 @@ from simtools.camera.backends.obdeect.model_geometry import (
 )
 from simtools.camera.backends.obdeect.model_optics import camera_transmission, optics_section
 from simtools.camera.backends.obdeect.model_spe import achieved_spe_norm, minimum_count
-from simtools.camera.backends.obdeect.reference_defaults import (
-    SIM_DEFAULT_REVISION,
-    SIM_DEFAULT_SOURCE,
-    SIM_TELARRAY_DEFAULTS,
-)
 from simtools.constants import RESOURCE_PATH
 
 NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
@@ -61,6 +56,7 @@ _REQUIRED_PARAMETERS = yaml.safe_load(
 _COMMON_SCALARS = tuple(_REQUIRED_PARAMETERS["common_scalars"])
 _COMMON_TABLES = tuple(_REQUIRED_PARAMETERS["common_tables"])
 _COMMON_REQUIRED = (*_COMMON_SCALARS, *_COMMON_TABLES)
+_PHOTOMULTIPLIER_REQUIRED = tuple(_REQUIRED_PARAMETERS["photomultiplier"])
 _LOW_GAIN_REQUIRED = tuple(_REQUIRED_PARAMETERS["low_gain"])
 _KIND_REQUIRED = {kind: tuple(names) for kind, names in _REQUIRED_PARAMETERS["kinds"].items()}
 
@@ -136,25 +132,27 @@ class _Source:
         self.parameters = parameters
         self.read_table = read_table
         self.used = {}
+        # A camera without any photomultiplier parameter (for example a SiPM camera) has no
+        # photomultiplier model; one with some of them must define all of them.
+        self.photomultiplier = any(name in parameters for name in _PHOTOMULTIPLIER_REQUIRED)
 
     def _lookup(self, name):
-        """
-        Return the model entry of a parameter.
-
-        A parameter the model does not define takes the sim_telarray default (see
-        ``SIM_TELARRAY_DEFAULTS``); any other absent parameter is an error.
-        """
-        if name in self.parameters:
-            return self.parameters[name]
-        if name not in SIM_TELARRAY_DEFAULTS:
+        """Return the model entry of a parameter; an absent parameter is an error."""
+        if name not in self.parameters:
             raise ValueError(f"Camera parameter {name} is missing")
-        value, unit = SIM_TELARRAY_DEFAULTS[name]
-        return {
-            "value": value,
-            "unit": unit,
-            "instrument": SIM_DEFAULT_SOURCE,
-            "parameter_version": SIM_DEFAULT_REVISION,
-        }
+        return self.parameters[name]
+
+    def optional_scalar(self, name, target, neutral):
+        """Return a scalar parameter, or ``neutral`` (no correction) when the model has none."""
+        if name in self.parameters:
+            return self.scalar(name, target)
+        return neutral
+
+    def optional_value(self, name, neutral):
+        """Return the raw value of a parameter, or ``neutral`` (not applied) when absent."""
+        if name in self.parameters:
+            return self.value(name)
+        return neutral
 
     def _record(self, name, entry, digest):
         self.used[name] = {
@@ -220,10 +218,8 @@ class _Source:
 
 
 def _check_missing(parameters, required):
-    """Raise when a required parameter has neither a value nor a sim_telarray default."""
-    missing = sorted(
-        name for name in required if name not in parameters and name not in SIM_TELARRAY_DEFAULTS
-    )
+    """Raise when a required parameter is missing from the model."""
+    missing = sorted(name for name in required if name not in parameters)
     if missing:
         raise ValueError(f"Camera parameters are missing: {missing}")
 
@@ -342,10 +338,12 @@ def _nsb_rates(source, n_pixels, enabled, offaxis):
         raise ValueError(f"nsb_pixel_rate has {rates.size} values, expected {n_pixels}")
     rates = (rates * _unit(entry.get("unit"), "nsb_pixel_rate")).to_value(u.GHz)
     degradation = (
-        source.scalar("mirror_degraded_reflection", u.dimensionless_unscaled)
-        * source.scalar("secondary_mirror_degraded_reflection", u.dimensionless_unscaled)
-        * source.scalar("camera_degraded_efficiency", u.dimensionless_unscaled)
-        * source.scalar("nsb_scaling_factor", u.dimensionless_unscaled)
+        source.optional_scalar("mirror_degraded_reflection", u.dimensionless_unscaled, 1.0)
+        * source.optional_scalar(
+            "secondary_mirror_degraded_reflection", u.dimensionless_unscaled, 1.0
+        )
+        * source.optional_scalar("camera_degraded_efficiency", u.dimensionless_unscaled, 1.0)
+        * source.optional_scalar("nsb_scaling_factor", u.dimensionless_unscaled, 1.0)
     )
     return (rates * degradation * np.asarray(enabled, dtype=float) * offaxis).tolist()
 
@@ -493,8 +491,8 @@ def _detection_section(source, pixel_types):
     cells = source.setting("pixel_cells")
     detection = {
         "quantum_efficiency": _quantum_efficiency(source),
-        "collection_efficiency": source.scalar(
-            "pm_collection_efficiency", u.dimensionless_unscaled
+        "collection_efficiency": source.optional_scalar(
+            "pm_collection_efficiency", u.dimensionless_unscaled, 1.0
         ),
         "camera_transmission": camera_transmission(source),
     }
@@ -592,9 +590,8 @@ def _spe_norm(source):
 def _pixel_current(source):
     """Return the pixel DC-current limit (sim_signal.c:885-896, sim_config.c:5927)."""
     dimensionless = u.dimensionless_unscaled
-    pm_gain = source.scalar("pm_average_gain", dimensionless) * source.scalar(
-        "adjust_gain", dimensionless
-    )
+    pm_gain = source.optional_scalar("pm_average_gain", dimensionless, 1.0)
+    pm_gain *= source.optional_scalar("adjust_gain", dimensionless, 1.0)
     return {
         "limit_ua": source.scalar("trigger_current_limit", u.uA),
         "pm_gain": pm_gain,
@@ -677,7 +674,7 @@ def _nsb_autoscale_airmass(source):
         )
     airglow, extinction = (float(item) for item in values)
     # Exact comparison, as sim_telarray (sim_config.c:4037, 5934).
-    factor = source.scalar("nsb_scaling_factor", u.dimensionless_unscaled)
+    factor = source.optional_scalar("nsb_scaling_factor", u.dimensionless_unscaled, 1.0)
     if not math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=0.0):
         return [0.0, 0.0]
     return [airglow, extinction]
@@ -985,8 +982,8 @@ def _trigger_section(source, kind, groups, pixel_index, sampling_rate, dropped):
         "kind": kind,
         "groups": _trigger_groups(source, groups, pixel_index, kind, dropped),
         "time_step": _trigger_time_step(sampling_rate, kind),
-        "min_photons": minimum_count(source.value("min_photons"), float),
-        "min_photoelectrons": minimum_count(source.value("min_photoelectrons"), int),
+        "min_photons": minimum_count(source.optional_value("min_photons", 0), float),
+        "min_photoelectrons": minimum_count(source.optional_value("min_photoelectrons", 0), int),
         **specific,
     }
 
@@ -1018,8 +1015,15 @@ def _voltage_relation(source):
 
     pm_transit_time = (total, cathode to first dynode [ns], voltage ratio and total voltage [V]).
     As sim_telarray: zero transit times without a total or a voltage ratio; out-of-range values
-    are an error.
+    are an error. A camera without a photomultiplier model has no voltage relation.
     """
+    if not source.photomultiplier:
+        return {
+            "transit_time": 0.0,
+            "transit_time_first_dynode": 0.0,
+            "first_dynode_fraction": 0.0,
+            "gain_index": 0.0,
+        }
     total = source.scalar("pm_transit_time", u.ns, index=0)
     first = source.scalar("pm_transit_time", u.ns, index=1)
     numerator = source.scalar("pm_transit_time", u.V, index=2)
@@ -1063,7 +1067,9 @@ def _variations_section(source, num_gains):
     return {
         "qe_relative_sigma": source.scalar("qe_variation", dimensionless),
         "gain_relative_sigma": source.scalar("gain_variation", dimensionless),
-        "voltage_relative_sigma": source.scalar("pm_voltage_variation", dimensionless),
+        "voltage_relative_sigma": source.optional_scalar(
+            "pm_voltage_variation", dimensionless, 0.0
+        ),
         "sensitivity_relative_sigma": _per_gain(
             source, "fadc_var_sensitivity", "fadc_lg_var_sensitivity", num_gains, dimensionless
         ),
@@ -1138,6 +1144,7 @@ def export_camera_model(
     """
     source = _Source(parameters, read_table)
     _check_missing(parameters, _COMMON_REQUIRED)
+    _check_missing(parameters, _PHOTOMULTIPLIER_REQUIRED if source.photomultiplier else ())
     num_gains = _num_gains(source)
     _check_missing(parameters, _LOW_GAIN_REQUIRED if num_gains == 2 else ())
     kind, groups = _trigger_kind(source)

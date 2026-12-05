@@ -1,18 +1,5 @@
 # Unit Tests
 
-## Check obdeect sim_telarray reference defaults
-
-When a local sim_telarray source checkout is available, compare the recorded obdeect camera
-defaults and their source revision with `hess/cta_defaults.h`:
-
-```console
-python -m simtools.camera.backends.obdeect.reference_defaults_check \
-  --source-path ../sim_telarray
-```
-
-The checker does not access the network. It reports a mismatch if the checkout revision differs
-from the recorded revision or if any tracked default differs from the header.
-
 Unit tests cover library code in `src/simtools/` at module and function level.
 Application workflows are covered by integration tests. Application modules are
 also included in unit-test coverage measurement when unit tests exercise them.

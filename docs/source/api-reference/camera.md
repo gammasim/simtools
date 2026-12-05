@@ -95,16 +95,6 @@ same reference interpretation; its common-multiplicity requirement applies to th
 ```
 
 ```{eval-rst}
-.. automodule:: simtools.camera.backends.obdeect.reference_defaults
-   :members:
-```
-
-```{eval-rst}
-.. automodule:: simtools.camera.backends.obdeect.reference_defaults_check
-   :members:
-```
-
-```{eval-rst}
 .. automodule:: simtools.camera.backends.obdeect.model_spe
    :members:
 ```
