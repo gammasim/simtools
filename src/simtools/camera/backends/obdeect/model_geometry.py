@@ -49,8 +49,7 @@ def normal_z(nx, ny):
 def focal_surface_coefficients(source):
     """Return the focal surface polynomial in cm (even powers of the radius), or None when flat.
 
-    sim_telarray divides coefficient i by the reference radius to the power 2 i - 1
-    (sim_config.c:4560-4562).
+    sim_telarray divides coefficient i by the reference radius to the power 2 i - 1.
     """
     if "focal_surface_parameters" not in source.parameters:
         return None

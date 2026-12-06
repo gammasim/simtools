@@ -31,11 +31,11 @@ from simtools.constants import RESOURCE_PATH
 NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
 NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
 
-# Discriminator sub-bins per FADC sample (sim_telarray common/mc_aux.h, DISC_BITS_4).
+# Discriminator sub-bins per FADC sample.
 DISC_BITS_PER_BIN = 4
-# sim_telarray dsum_presum_max default meaning "no presum limit" (sim_config.c, DSUM_PRESUM_MAX).
+# sim_telarray dsum_presum_max default meaning "no presum limit".
 _DSUM_PRESUM_NONE = 16777215
-# sim_telarray maximum shape length in FADC samples (common/mc_aux.h:106).
+# sim_telarray maximum shape length in FADC samples.
 MAX_SHAPE_LENGTH = 500
 
 # Unsupported setting name for pre-summed pixels of analog-sum and majority groups (sim_telarray
@@ -46,7 +46,7 @@ SIM_CONSTANT_SOURCE = "physical constant"
 
 _UNIT_ALIASES = {"ct": "count", "%": "percent"}
 _TRIGGER_KINDS = {"analogsum": "analog_sum", "majority": "majority", "digitalsum": "digital_sum"}
-# Index into trigger_delay_compensation per kind (sim_signal.c:3424-3425, 3503-3504, 3676).
+# Index into trigger_delay_compensation per kind.
 _DELAY_COMPENSATION_INDEX = {"majority": 0, "analog_sum": 1, "digital_sum": 2}
 
 # Required model parameter names per group; see resources/obdeect_camera_required_parameters.yml.
@@ -225,7 +225,7 @@ def _check_missing(parameters, required):
 
 
 def _sensitivity_shared(source, num_gains):
-    """Return True when sim_telarray draws one sensitivity for both gains (sim_signal.c:783-785).
+    """Return True when sim_telarray draws one sensitivity for both gains.
 
     The low-gain sensitivity is the sim_telarray default -1 (equal to the high gain) or the
     value of ``fadc_lg_sensitivity``. The condition is evaluated on the raw values, as sim_telarray
@@ -244,7 +244,7 @@ def _sensitivity_shared(source, num_gains):
 def _low_gain_mean_setting(source, num_gains):
     """Return a positive low-gain sensitivity mean that differs from the high gain, else None.
 
-    sim_telarray uses this mean for the low-gain amplitude (sim_signal.c:779-789). The native
+    sim_telarray uses this mean for the low-gain amplitude. The native
     model has no low-gain sensitivity mean, so such a value is an unsupported setting.
     """
     if num_gains != 2:
@@ -548,7 +548,6 @@ def _gain_entries(source, num_gains):
         max_signal = source.scalar(f"{prefix}max_signal", u.count)
         if index > 0 > max_signal:
             # sim_telarray: a negative low-gain maximum takes the high-gain limit
-            # (sim_config.c:5298-5299).
             max_signal = high_max_signal
         gains.append(
             {
@@ -588,7 +587,7 @@ def _spe_norm(source):
 
 
 def _pixel_current(source):
-    """Return the pixel DC-current limit (sim_signal.c:885-896, sim_config.c:5927)."""
+    """Return the pixel DC-current limit."""
     dimensionless = u.dimensionless_unscaled
     pm_gain = source.optional_scalar("pm_average_gain", dimensionless, 1.0)
     pm_gain *= source.optional_scalar("adjust_gain", dimensionless, 1.0)
@@ -615,8 +614,7 @@ def _check_discriminator_window(source, trace_bins):
 def _trigger_path_offset(source, sampling_rate):
     """Return the start of the discriminator window relative to the trace in ns.
 
-    sim_telarray starts the discriminator window disc_start FADC bins before the readout window
-    (``sim_signal.c:1479``, ``sim_config.c:5260-5268``).
+    sim_telarray starts the discriminator window disc_start FADC bins before the readout window.
     """
     disc_start = source.scalar("disc_start", u.dimensionless_unscaled)
     return 0.0 - disc_start / sampling_rate
@@ -663,9 +661,8 @@ def _check_trace_length(trace_length_ns, sampling_rate, trace_bins):
 def _nsb_autoscale_airmass(source):
     """Return electronics.nsb_autoscale_airmass [airglow fraction a, extinction e].
 
-    sim_telarray applies the zenith auto-scale only for a manual scaling factor of exactly 1
-    (sim_config.c:4036-4040, 5933-5938). Any other factor is already in nsb_rate, so [0, 0]
-    (auto-scale off) is written then.
+    sim_telarray applies the zenith auto-scale only for a manual scaling factor of exactly 1.
+    Any other factor is already in nsb_rate, so [0, 0] (auto-scale off) is written then.
     """
     values = source.value("nsb_autoscale_airmass")
     if not isinstance(values, list | tuple) or len(values) != 2:
@@ -673,7 +670,7 @@ def _nsb_autoscale_airmass(source):
             "nsb_autoscale_airmass needs two values (airglow fraction, extinction coefficient)"
         )
     airglow, extinction = (float(item) for item in values)
-    # Exact comparison, as sim_telarray (sim_config.c:4037, 5934).
+    # Exact comparison, as sim_telarray.
     factor = source.optional_scalar("nsb_scaling_factor", u.dimensionless_unscaled, 1.0)
     if not math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=0.0):
         return [0.0, 0.0]
@@ -868,9 +865,9 @@ def _integer_count(value, name):
 def _rebinned_shape(time, coefficient):
     """Return (taps, centre) of a shaping table as sim_telarray read_shape computes them.
 
-    The table times are in FADC samples (sim_config.c:5391, timestep 1). The taps are the
+    The table times are in FADC samples. The taps are the
     values at t[0] + i (linear interpolation, constant extension at the ends). The centre is
-    ``(int)(sum i x tap / sum tap)`` (``sim_signal.c:4505-4507``), 0 when the taps sum to zero.
+    ``(int)(sum i x tap / sum tap)``, 0 when the taps sum to zero.
     """
     t = np.asarray(time, dtype=float)
     s = np.asarray(coefficient, dtype=float)
@@ -998,7 +995,7 @@ def _per_gain(source, high_name, low_name, num_gains, target):
 
 
 def _threshold_sigma(source):
-    """Return the discriminator threshold sigma: var x scale (sim_telarray sim_signal.c:1142)."""
+    """Return the discriminator threshold sigma: var x scale."""
     variation = source.scalar("discriminator_var_threshold", u.mV)
     scale = source.scalar("discriminator_scale_threshold", u.dimensionless_unscaled)
     return variation * scale
@@ -1011,7 +1008,7 @@ def _is_exactly_zero(value):
 
 def _voltage_relation(source):
     """
-    Return the PM voltage relation (sim_config.c:6047-6062, 6080-6081).
+    Return the PM voltage relation.
 
     pm_transit_time = (total, cathode to first dynode [ns], voltage ratio and total voltage [V]).
     As sim_telarray: zero transit times without a total or a voltage ratio; out-of-range values
@@ -1028,7 +1025,7 @@ def _voltage_relation(source):
     first = source.scalar("pm_transit_time", u.ns, index=1)
     numerator = source.scalar("pm_transit_time", u.V, index=2)
     denominator = source.scalar("pm_transit_time", u.V, index=3)
-    # Exact comparisons, as sim_telarray (sim_config.c:6047-6051).
+    # Exact comparisons, as sim_telarray.
     if _is_exactly_zero(total) or _is_exactly_zero(numerator):
         first = numerator = denominator = 0.0
     elif (
@@ -1051,7 +1048,7 @@ def _voltage_relation(source):
 
 
 def _transit_time_error(source):
-    """Return the Gaussian transit-time error in ns (sim_signal.c:906-946).
+    """Return the Gaussian transit-time error in ns.
 
     sim_telarray applies a Gaussian only for positive values; other values except -1 are
     ignored. The special value -1 is an unsupported setting (see _COMMON_RULES) and is written

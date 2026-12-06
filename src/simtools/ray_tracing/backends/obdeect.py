@@ -17,7 +17,10 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 from astropy.table import QTable
-from obdeect.ray_tracing import DETECTED, OpticalModel  # pylint: disable=no-name-in-module
+from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
+    DETECTED,
+    optical_model_from_records,
+)
 
 from simtools.model.model_utils import export_model_files
 from simtools.ray_tracing.backends.interface import image_file_name
@@ -63,7 +66,7 @@ class ObdeectRayTracer:
         key = (round(telescope_zenith, 9), instrument_seed, repr(sorted(changes.items())))
         if key not in self._models:
             records, files = self._records(changes)
-            self._models[key] = OpticalModel.from_records(
+            self._models[key] = optical_model_from_records(
                 records,
                 lambda name: files[name].read_text(encoding="utf-8"),
                 configuration_seed=instrument_seed,
