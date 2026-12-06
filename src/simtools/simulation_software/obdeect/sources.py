@@ -1,5 +1,6 @@
 """Build obdeect flasher and illuminator commands from light-source requests."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -92,6 +93,28 @@ def flasher_command(
     ]
 
 
+def _horizontal_target_overrides(request):
+    """Aim at the telescope when a source lies in its horizontal plane."""
+    offset = np.asarray(request.position_m, dtype=float) - request.telescope_position_m
+    distance = float(np.linalg.norm(offset))
+    if offset[2] != 0 or distance <= request.telescope_radius_m:
+        return []
+    if request.angular.shape.lower() == "isotropic":
+        return []
+    target = {
+        "kind": "disc",
+        "centre_m": [float(value) for value in request.telescope_position_m],
+        "normal": (offset / distance).tolist(),
+        "radius_m": float(request.telescope_radius_m),
+    }
+    value = json.dumps(target, separators=(",", ":"))
+    return [
+        token
+        for index in range(len(request.photons))
+        for token in ("--set", f"events[{index}].emissions[0].target={value}")
+    ]
+
+
 def illuminator_command(
     request,
     work_directory,
@@ -167,5 +190,6 @@ def illuminator_command(
         f"--telescope={_numbers(telescope)}",
         "--seed",
         str(request.seed),
+        *_horizontal_target_overrides(request),
         *_output_tokens(output),
     ]

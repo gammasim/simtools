@@ -91,7 +91,11 @@ def test_illuminator_command_point_source(tmp_path, mocker):
         *("--spectrum", "fixed:wavelength_nm=355"),
         *("--pulse", f"table:{pulse}", "--angular", f"table:{angular}"),
         *("--observation-level", "2158", "--telescope=10,0,5,12"),
-        *("--seed", "8", "-o", str(tmp_path / "i.pst")),
+        *("--seed", "8"),
+        "--set",
+        'events[0].emissions[0].target={"kind":"disc","centre_m":[10.0,0.0,5.0],"normal":[1.0,0.0,0.0],"radius_m":12.0}',
+        "-o",
+        str(tmp_path / "i.pst"),
     ]
     program.assert_called_once_with("obdeect", "obdeect")
     angles, intensity = np.loadtxt(angular, unpack=True)
@@ -103,6 +107,30 @@ def test_illuminator_command_point_source(tmp_path, mocker):
     assert np.all(np.diff(times) > 0.0)
     assert rates.max() > 0.0
     assert np.all(rates >= 0.0)
+
+
+def test_illuminator_horizontal_target_per_intensity(tmp_path):
+    request = _illuminator_request(photons=(10, 20))
+    tokens = sources.illuminator_command(request, tmp_path)
+    overrides = [tokens[i + 1] for i, token in enumerate(tokens) if token == "--set"]
+    assert len(overrides) == 2
+    assert overrides[0].startswith("events[0].emissions[0].target=")
+    assert overrides[1].startswith("events[1].emissions[0].target=")
+
+
+def test_illuminator_nonhorizontal_uses_automatic_target(tmp_path):
+    request = _illuminator_request(position_m=(110.0, 0.0, 20.0))
+    assert "--set" not in sources.illuminator_command(request, tmp_path)
+
+
+def test_illuminator_command_with_program_tokens(tmp_path):
+    request = _illuminator_request(
+        angular=AngularDistribution("FilledCone", 2.0), pulse=PulseShape("Exponential", 0.0, 3.0)
+    )
+    tokens = sources.illuminator_command(request, tmp_path)
+    assert tokens[tokens.index("--angular") + 1].startswith("table:")
+    assert "-o" not in tokens
+    assert (tmp_path / "light_source_angular_distribution.dat").exists()
 
 
 def test_illuminator_command_instantaneous_pulse_has_no_table(tmp_path):

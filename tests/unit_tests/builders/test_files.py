@@ -127,7 +127,7 @@ def test_table_file_rejects_empty_rows(tmp_test_directory):
 
 
 def test_camera_configuration_file_round_trips(tmp_test_directory):
-    """The native camera writer provides a complete pixel type and one enabled pixel."""
+    """The camera configuration writer provides a complete pixel type and one enabled pixel."""
     destination = Path(tmp_test_directory) / "camera.dat"
 
     path = camera_configuration_file(destination)

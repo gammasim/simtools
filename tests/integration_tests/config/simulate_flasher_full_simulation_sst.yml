@@ -5,10 +5,7 @@ applications:
     title: Simulate an SSFS flash for a South SST
     summary: Propagate an M2 flasher pulse to the camera of SSTS-12.
   simulation_matrix:
-    flasher: [sim_telarray, obdeect_hybrid]
-  simulation_matrix_overrides:
-    flasher-obdeect_hybrid:
-      xfail: "Obdeect hybrid SSTS-12 output contains no flasher events."
+    flasher: [sim_telarray, obdeect_hybrid, obdeect_camera]
   configuration:
     run_mode: full_simulation
     light_source: SSFS-design

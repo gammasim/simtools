@@ -109,6 +109,7 @@ software:
     description: Telescope optics, camera and electronics (sim_telarray and its LightEmission programs).
     dependency: sim_telarray
     ray_tracing_backend: simtools.ray_tracing.backends.sim_telarray:SimtelBackend
+    camera_model_backend: simtools.camera.backends.sim_telarray:SimtelCameraBackend
     formats:
       sim_telarray: [.simtel, .simtel.gz, .simtel.zst]
     files:
@@ -178,6 +179,7 @@ software:
     description: obdeect is a simulation chain for imaging atmospheric Cherenkov telescopes.
     dependency: python_package
     ray_tracing_backend: simtools.ray_tracing.backends.obdeect:ObdeectBackend
+    camera_model_backend: simtools.camera.backends.obdeect.backend:ObdeectCameraBackend
     package: obdeect
     command: obdeect
     command_module: obdeect.stream.cli
@@ -207,6 +209,20 @@ software:
         role: input
         retention: persistent
         directory: run
+      obdeect_camera_model:
+        suffixes: [.camera.json]
+        default_suffix: .camera.json
+        role: input
+        retention: persistent
+        directory: run
+        note: Camera model of the telescopes of a run (obdeect camera configuration).
+      obdeect_camera_events:
+        suffixes: [.simtel.zst]
+        default_suffix: .simtel.zst
+        role: result
+        retention: persistent
+        directory: run
+        note: Telescope events in EventIO (hessio layout), written by obdeect camera run.
 
 # Files of any stage (named <run base name>.<stage name><suffix>).
 files:
@@ -357,6 +373,30 @@ stages:
     files:
       output: photon_bunches
       camera_map: camera_map
+
+  obdeect_camera:
+    description: Camera response, local and array trigger and readout (obdeect camera run); replaces sim_telarray.
+    software: obdeect
+    implementation: simtools.runners.camera_stage:ObdeectCameraStage
+    single_array_model: true
+    consumes: [photons_camera]
+    produces: camera_events
+    applies: [quantum_efficiency]
+    production_result: production_eventio
+    options:
+      analog_step_ns:
+        type: number
+        default: 0.5
+        description: Analog step of the camera traces (ns).
+      trace_start_ns:
+        type: number
+        default: 0.0
+        description: Start of the camera traces relative to the telescope trigger time (ns).
+    files:
+      output: obdeect_camera_events
+      model: obdeect_camera_model
+      log: stage_log
+      resources: stage_resources
 
   sim_telarray:
     description: Telescopes (optics unless bypassed), camera and electronics.

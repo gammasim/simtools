@@ -59,6 +59,7 @@ def test_stage_inputs(light_simulation):
     assert list(array.telescope_models) == ["MSTN-04"]
     assert (array.site, array.model_version) == ("North", "6.0.2")
     assert array.sim_telarray_seed.seed_string == "11,13"
+    assert (array.run_seeds.instrument, array.run_seeds.simulation) == (11, 13)
     (pointing,) = inputs.simulation_parameters
     assert (pointing.zenith_angle, pointing.azimuth_angle) == (0.0, 0.0)
     assert inputs.shower_configurations == ()
