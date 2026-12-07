@@ -192,6 +192,7 @@ class ObdeectRayTracer:
                 axis=axis,
                 pulse=request.pulse,
                 wavelength_nm=request.wavelength_nm,
+                wavelength_fwhm_nm=request.wavelength_fwhm_nm,
                 disk=disk,
                 direct=request.inside_telescope,
                 frame="camera",
