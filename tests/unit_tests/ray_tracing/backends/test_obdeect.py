@@ -97,7 +97,7 @@ def test_camera_window_options():
 
 def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mocker):
     compile_records = mocker.patch(
-        "simtools.ray_tracing.backends.obdeect.OpticalModel.from_records"
+        "simtools.ray_tracing.backends.obdeect.optical_model_from_records"
     )
     tracer = ObdeectRayTracer(toy_telescope)
     tracer.optical_model(20.0, 3)
