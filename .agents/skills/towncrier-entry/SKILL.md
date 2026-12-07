@@ -22,8 +22,8 @@ Find the actual PR number using the supplied PR context or
 estimate the next shared GitHub issue/PR number:
 
 ```bash
-latest=$(gh api -X GET repos/:owner/:repo/issues -f state=all -f per_page=100 \
-  | jq -er '[.[].number] | max // 0')
+latest=$(gh api --paginate --slurp -X GET 'repos/{owner}/{repo}/issues' \
+  -f state=all -f per_page=100 | jq -er '[.[][] | .number] | max // 0')
 echo "Estimated next GitHub issue/PR number: $((latest + 1))"
 ```
 

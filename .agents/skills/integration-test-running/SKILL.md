@@ -34,7 +34,7 @@ its paths for the container, preserving unrelated settings and secrets:
 - `SIMTOOLS_SIMULATION_MODELS_PATH` points to the intended model checkout, or
   select a Git source with `--simulation_models_git_path` and
   `--simulation_models_git_revision` instead of a filesystem source.
-- `SIMTOOLS_TESTS_PATH` points to the simtools-tests checkout or its resource
+- `SIMTOOLS_TESTS_PATH` points to the simtools-tests checkout or its parent
   directory; the version comes from `dependency_versions.yml`.
 - `SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH` points to the interaction-tables
   directory. Check CORSIKA and sim_telarray settings against the image too.
