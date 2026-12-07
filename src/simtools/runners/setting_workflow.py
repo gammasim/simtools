@@ -171,9 +171,7 @@ def _resolve_default_releases(runtime):
     models = environment.get("simulation_models")
     image_missing = environment.get("image") is None
     local_runtime = (
-        "image" not in environment
-        and models is not None
-        and models.get("git_revision") is not None
+        "image" not in environment and models is not None and models.get("git_revision") is not None
     )
     resolve_image = image_missing and not local_runtime
     if models is None and resolve_image:
