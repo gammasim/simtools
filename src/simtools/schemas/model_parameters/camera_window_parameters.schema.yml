@@ -7,11 +7,12 @@ meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/si
 meta_schema_version: 0.1.0
 name: camera_window_parameters
 description: >-
-  Geometry of a camera window (e.g. a PMMA dome) traced in front of the focal
+  Geometry of a camera window traced in front of the focal
   plane: shape (flat plate or spherical shell, convex towards the mirror), radius
   of curvature of the outer surface, uniform thickness, diameter of the clear
-  aperture, outer diameter (photons between aperture and outer diameter are
-  absorbed), and distance of the flange plane in front of the focal plane.
+  aperture, outer diameter, whether the rim is opaque, and distance of the flange plane in front of the focal plane.
+  opaque_rim defaults to true. If false, the specified surface extends to the
+  outer diameter; a spherical extension approximates any transition or flange.
   When the window is traced, camera_filter must not include the window
   transmission.
 short_description: Geometry of the camera window in front of the focal plane.
@@ -42,6 +43,9 @@ data:
         outer_diameter_cm:
           type: number
           exclusiveMinimum: 0
+        opaque_rim:
+          type: boolean
+          default: true
         flange_offset_cm:
           type: number
           minimum: 0

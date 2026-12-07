@@ -896,7 +896,7 @@ def test_get_sim_telarray_metadata_without_model_parameters(simtel_config_writer
     [
         "camera_window_parameters",
         "camera_window_refractive_index",
-        "camera_window_internal_transmittance",
+        "camera_window_transmittance",
     ],
 )
 def test_camera_window_parameters_are_not_written_to_simtel(
