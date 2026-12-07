@@ -1,5 +1,7 @@
 """Construct the configured simulation-model reader."""
 
+import os
+
 from simtools.model_repository import dependency_versions
 from simtools.model_repository import reader as model_repository_reader
 
@@ -29,6 +31,16 @@ def create_model_reader(
         Reader backed by the selected source.
     """
     if simulation_models_path is None and simulation_models_git_path is None:
+        environment_git_path = os.getenv("SIMTOOLS_SIMULATION_MODELS_GIT_PATH")
+        environment_filesystem_path = os.getenv("SIMTOOLS_SIMULATION_MODELS_PATH")
+        if (
+            simulation_models_git_revision is not None
+            and environment_git_path
+            and not environment_filesystem_path
+        ):
+            return model_repository_reader.SimulationModelReader.from_git(
+                environment_git_path, simulation_models_git_revision
+            )
         reader = model_repository_reader.resolve_model_reader()
         if reader is None:
             raise ValueError("A filesystem path or Git simulation-model source is required.")
