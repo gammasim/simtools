@@ -71,7 +71,7 @@ $defs:
 
   run_time_environment:
     type: object
-    description: Container runtime configuration used to execute simtools applications.
+    description: Runtime configuration used to execute simtools applications.
     additionalProperties: false
     properties:
       container_engine:
@@ -111,8 +111,44 @@ $defs:
             type: string
             minLength: 1
             description: Git tag or commit of the simulation-models repository.
-    required:
-      - image
+    anyOf:
+      - required: [image]
+      - required: [simulation_models]
+        properties:
+          simulation_models:
+            required: [git_revision]
+            properties:
+              git_revision:
+                pattern: '^[0-9a-f]{40}
+  telescope_name_pattern:
+    type: string
+    description: |
+      Pattern for valid telescope names including:
+      - Standard telescope types (LST, MST, SST, CT) with site (N/S/x) and number
+      - Design telescopes with specific camera types (FlashCam, NectarCam)
+      - Observatory sites (North/South)
+      - Dummy telescopes for testing
+    pattern: '^([A-Za-z](ST|LL|CT|SF)[N,S,x]-\d{2,3}|[A-Za-z](ST|LL|CT|SF)[N,S,x]-(design|FlashCam|NectarCam)|OBS-(North|South)|Dummy-Telescope)$'
+    examples:
+      - "LSTN-01"
+      - "MSTN-02"
+      - "SSTN-03"
+      - "LSTN-design"
+      - "MSTx-FlashCam"
+      - "SSTx-NectarCam"
+      - "OBS-North"
+      - "OBS-South"
+      - "Dummy-Telescope"
+
+  semantic_version_pattern:
+    type: string
+    description: Semantic version pattern (MAJOR.MINOR.PATCH)
+    pattern: '^\d+\.\d+\.\d+$'
+    examples:
+      - "1.0.0"
+      - "2.1.3"
+      - "0.5.12"
+
 
   telescope_name_pattern:
     type: string

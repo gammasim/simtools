@@ -156,8 +156,8 @@ def _runtime_configuration(args):
             _resolve_default_releases(runtime)
         except (OSError, ValueError, KeyError, yaml.YAMLError) as exc:
             raise ValueError(
-                "Could not resolve the latest runtime releases. Check network access or set "
-                "the image and simulation-models revision in runtime.default.yml."
+                "Could not resolve the runtime releases. Check network access or set the "
+                "required revisions in runtime.default.yml."
             ) from exc
     schema.validate_dict_using_schema(
         runtime, schema_file=RUN_TIME_ENVIRONMENT_SCHEMA, offline=True
@@ -168,15 +168,21 @@ def _runtime_configuration(args):
 def _resolve_default_releases(runtime):
     """Fill empty default runtime values with immutable current release references."""
     environment = runtime.get("runtime_environment", {})
-    image_missing = environment.get("image") is None
     models = environment.get("simulation_models")
-    if models is None and image_missing:
+    image_missing = environment.get("image") is None
+    local_runtime = (
+        "image" not in environment
+        and models is not None
+        and models.get("git_revision") is not None
+    )
+    resolve_image = image_missing and not local_runtime
+    if models is None and resolve_image:
         models = environment["simulation_models"] = {}
     models_missing = models is not None and models.get("git_revision") is None
-    if not image_missing and not models_missing:
+    if not resolve_image and not models_missing:
         return
     catalog = dependency_versions.load_dependency_catalog()
-    if image_missing:
+    if resolve_image:
         environment["image"] = runtime_releases.latest_simtools_image(catalog)
     if models_missing:
         models["git_revision"] = runtime_releases.latest_models_commit(catalog)

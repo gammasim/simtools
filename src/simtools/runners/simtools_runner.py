@@ -822,6 +822,8 @@ def read_runtime_environment(runtime_environment):
     """Read the runtime environment (e.g. docker runtime) and return the required command."""
     if runtime_environment is None:
         return []
+    if "image" not in runtime_environment:
+        return []
 
     engine = runtime_environment.get("container_engine", "podman")
     if shutil.which(engine) is None:
