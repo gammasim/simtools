@@ -16,19 +16,19 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
-from astropy.constants import c as speed_of_light  # pylint: disable=no-name-in-module
 from astropy.table import QTable
-from obdeect.ray_tracing import DETECTED, OpticalModel  # pylint: disable=no-name-in-module
+from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
+    DETECTED,
+    optical_model_from_records,
+)
 
 from simtools.model.model_utils import export_model_files
 from simtools.ray_tracing.backends.interface import image_file_name
 from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
-from simtools.simtel.simulator_ray_tracing import telescope_pointing
 from simtools.utils import geometry
-
-_SPEED_OF_LIGHT_M_PER_NS = speed_of_light.to_value(u.m / u.ns)
+from simtools.utils.geometry import telescope_pointing
 
 
 def star_direction(zenith_angle, off_axis_x, off_axis_y):
@@ -66,7 +66,7 @@ class ObdeectRayTracer:
         key = (round(telescope_zenith, 9), instrument_seed, repr(sorted(changes.items())))
         if key not in self._models:
             records, files = self._records(changes)
-            self._models[key] = OpticalModel.from_records(
+            self._models[key] = optical_model_from_records(
                 records,
                 lambda name: files[name].read_text(encoding="utf-8"),
                 configuration_seed=instrument_seed,
@@ -181,7 +181,8 @@ class ObdeectRayTracer:
             pulse_seed = int(
                 np.random.SeedSequence((simulation_seed, pulse_number)).generate_state(1)[0]
             )
-            blocks = model.trace_emitter_blocks(
+            # Camera-frame photons at the camera plane (obdeect applies the camera frame).
+            yield model.trace_emitter_blocks(
                 photons,
                 seed=pulse_seed,
                 first_id=0,
@@ -192,17 +193,8 @@ class ObdeectRayTracer:
                 wavelength_nm=request.wavelength_nm,
                 disk=disk,
                 direct=request.inside_telescope,
+                frame="camera",
             )
-            yield (_at_plane(block, plane_z, model.propagation_group_index) for block in blocks)
-
-
-def _at_plane(photons, plane_z, group_index):
-    """Move photons on the focal surface along their direction to the plane z = plane_z [m]."""
-    position, direction = photons["position_m"], photons["direction"]
-    path = (plane_z - position[:, 2]) / direction[:, 2]
-    photons["position_m"] = position + path[:, None] * direction
-    photons["time_ns"] = photons["time_ns"] + path * group_index / _SPEED_OF_LIGHT_M_PER_NS
-    return photons
 
 
 class ObdeectBackend:

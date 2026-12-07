@@ -13,7 +13,6 @@ from simtools.ray_tracing.backends.interface import LightSourceRequest, StarImag
 from simtools.ray_tracing.backends.obdeect import (
     ObdeectBackend,
     ObdeectRayTracer,
-    _at_plane,
     make_shower_tracer,
     star_direction,
 )
@@ -241,11 +240,11 @@ def _pulses(backend, request):
 
 def test_camera_photons_of_a_flasher(backend):
     first, second = _pulses(backend, _light_source())
-    plane = backend._tracer.optical_model(0.0, 3).focal_surface_z_m
     for photons in (first, second):
         # Straight from the flasher to the camera plane: a 2 deg cone lights 31 cm.
         assert len(photons["weight"]) > 1000
-        assert np.allclose(photons["position_m"][:, 2], plane)
+        # Camera frame: the camera plane is z = 0 (the focal plane is at z = plane in T).
+        assert np.allclose(photons["position_m"][:, 2], 0.0)
         assert np.all(np.hypot(*photons["position_m"][:, :2].T) < 0.3)
         assert np.all((photons["weight"] > 0.0) & (photons["weight"] <= 1.0))
         assert np.allclose(photons["wavelength_nm"], 385.0, rtol=1e-6, atol=1e-12)
@@ -272,19 +271,6 @@ def test_camera_photons_of_an_illuminator(backend):
     assert np.all(photons["weight"] < 1.0)
     light_speed = speed_of_light.to_value(u.m / u.ns)
     assert np.median(photons["time_ns"]) == pytest.approx((300.0 + 8.5) / light_speed, rel=0.01)
-
-
-def test_at_plane():
-    photons = {
-        "position_m": np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]]),
-        "direction": np.array([[0.0, 0.6, 0.8], [0.0, 0.0, -1.0]]),
-        "time_ns": np.array([0.0, 10.0]),
-    }
-    moved = _at_plane(photons, 0.2, 1.0)
-    assert moved["position_m"] == pytest.approx(np.array([[0.0, -0.6, 0.2], [1.0, 0.0, 0.2]]))
-    # Backwards along the direction: earlier.
-    light_speed = speed_of_light.to_value(u.m / u.ns)
-    assert moved["time_ns"] == pytest.approx([-1.0 / light_speed, 10.0 - 0.2 / light_speed])
 
 
 def test_flasher_pulses_keep_photon_ids_bounded(backend):

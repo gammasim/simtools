@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import numpy as np
@@ -268,3 +269,12 @@ def test_build_calibration_models(run_context):
 
         # Check that CalibrationModel was called twice with correct parameters
         assert mock_calibration_model.call_count == 2
+
+
+def test_run_seeds_track_configured_seed(array_model_north_from_list):
+    model = array_model_north_from_list
+    assert model.run_seeds is None
+    model.sim_telarray_seed = SimpleNamespace(seed_string="11,22")
+    assert (model.run_seeds.instrument, model.run_seeds.simulation) == (11, 22)
+    model.sim_telarray_seed = SimpleNamespace(seed_string="33,44")
+    assert (model.run_seeds.instrument, model.run_seeds.simulation) == (33, 44)

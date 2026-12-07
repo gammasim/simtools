@@ -12,6 +12,12 @@ _ZENITH_RANGE = "zenith_range"
 _MIRROR_OFFSET = "mirror_offset"
 
 
+def test_telescope_pointing():
+    assert transf.telescope_pointing(20.0, 1.0, 0.0) == (19.0, 0.0)
+    assert transf.telescope_pointing(90.0, 2.0, 3.0, 10.0) == pytest.approx((88.0, 13.0))
+    assert transf.telescope_pointing(0.0, 0.0, 1.0, 10.0) == (0.0, 10.0)
+
+
 def test_rotate_telescope_position(caplog) -> None:
     x = np.array([-10, -10, 10, 10]).astype(float)
     y = np.array([-10.0, 10.0, -10.0, 10.0]).astype(float)
