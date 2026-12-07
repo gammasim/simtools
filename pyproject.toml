@@ -35,7 +35,7 @@ dependencies = [
   "jsonschema",
   "matplotlib",
   "numpy",
-  "obdeect>=0.11.2",
+  "obdeect>=0.13",
   "packaging",
   "particle",
   "pillow",

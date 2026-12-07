@@ -1463,6 +1463,11 @@ properties:
     properties:
       ref:
         $ref: '#/definitions/source-ref'
+      source-url:
+        type: string
+        pattern: ^https://
+      revision:
+        $ref: '#/definitions/revision'
   images:
     type: object
     additionalProperties: false
@@ -1655,6 +1660,11 @@ properties:
     properties:
       ref:
         $ref: '#/definitions/source-ref'
+      source-url:
+        type: string
+        pattern: ^https://
+      revision:
+        $ref: '#/definitions/revision'
   images:
     type: object
     additionalProperties: false

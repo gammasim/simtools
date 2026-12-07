@@ -1521,6 +1521,52 @@ def test_validate_simulations_sim_telarray(array_simulator, mocker):
     mock_corsika_validator.assert_not_called()
 
 
+def test_validate_simulations_obdeect_rejects_invalid_output(array_simulator, tmp_test_directory):
+    output = Path(tmp_test_directory) / "camera.simtel"
+    output.write_bytes(b"not eventio")
+    array_simulator.file_list["obdeect_camera_output"] = [output]
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        array_simulator.validate_simulations()
+
+
+@pytest.mark.parametrize(("output_telescope_id", "valid"), [(1, True), (2, False)])
+def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
+    array_simulator, tmp_test_directory, output_telescope_id, valid
+):
+    from obdeect.camera import _core
+
+    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    config = {
+        "telescopes": [{"telescope": output_telescope_id, "x": 0.0, "y": 0.0, "z": 0.0}],
+        "groups": [],
+        "pointing_azimuth": 0.0,
+        "pointing_zenith": 0.0,
+    }
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(11, 0, "", "", config)
+        writer.write_telescope(export_camera_model(), output_telescope_id)
+    finally:
+        writer.close()
+
+    array_simulator.array_models = [mock.Mock(telescope_models={"LSTN-01": mock.Mock()})]
+    array_simulator.file_list["obdeect_camera_output"] = [output]
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+
+    if valid:
+        array_simulator.validate_simulations()
+    else:
+        with pytest.raises(ValueError, match=r"telescope IDs \[2\].*array mappings \[\[1\]\]"):
+            array_simulator.validate_simulations()
+
+
 @pytest.mark.parametrize(
     ("chain_items", "expected"),
     [

@@ -393,6 +393,10 @@ class SimtelConfigWriter:
         self._camera_file_cache[output] = cache_key
         return result
 
+    def write_camera_file(self, parameters, config_file_path, telescope_name):
+        """Write the sim_telarray camera file of one telescope; return its file name or None."""
+        return self._write_camera_file(parameters, config_file_path, telescope_name=telescope_name)
+
     def _write_lightguide_tables(self, parameters, destination, telescope_name):
         """Return pixel types with light-guide table references written to sim_telarray files."""
         pixel_types = deepcopy(self._parameter_value(parameters, "camera_pixel_types"))

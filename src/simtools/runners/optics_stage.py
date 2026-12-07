@@ -100,7 +100,7 @@ class ObdeectOpticsStage(CatalogStage):
             f"{self.name}_resources": [resources_file],
             f"{self.name}_log": [log_file],
         }
-        text = _guarded(
+        text = guarded_command(
             shlex.join(
                 build_accounting_command(
                     command,
@@ -130,7 +130,7 @@ def _threads(options, args):
     return os.process_cpu_count() or 1
 
 
-def _guarded(command_text, log_file):
+def guarded_command(command_text, log_file):
     """
     Return the command with stderr in a log file, as a group that can start a pipeline.
 

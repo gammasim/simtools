@@ -122,22 +122,28 @@ def test_stream_matches_in_process_tracing(toy_telescope, tmp_path):
     request = _request()
     output = tmp_path / "flasher.pst"
     total = flasher_stream.write_flasher_stream(ObdeectRayTracer(toy_telescope), request, output)
+    assert total > 100
 
     (pulse,) = ObdeectRayTracer(toy_telescope).trace_light_source(
         flasher_stream.light_source_request(request)
     )
     blocks = list(pulse)
+    # the detected photons of the pulse: the same sampling as the writer, with the same seed
+    rng = np.random.default_rng(np.random.SeedSequence((request.seed, 1)))
+    sampled = [flasher_stream.sample_photons(block, rng) for block in blocks]
     expected = {
-        name: np.concatenate([block[name] for block in blocks])
+        name: np.concatenate([block[name] for block in sampled])
         for name in ("position_m", "direction", "time_ns", "weight", "wavelength_nm")
     }
     records, photons, columns = _read(output)
 
+    event = next(r for r in records if r["type"] == "event")
+    assert event["metadata"]["primary_id"] == flasher_stream.LIGHT_SOURCE_PRIMARY_ID
+    assert event["metadata"]["zenith_rad"] == pytest.approx(0.0)
     run = next(r for r in records if r["type"] == "run")
     assert run["metadata"]["telescope_x_m"] == [0.0]
     assert run["metadata"]["telescope_z_m"] == [0.0]
     assert run["metadata"]["telescope_r_m"] == pytest.approx([1.5])
-    assert total == len(expected["weight"]) > 1000
     assert [r["type"] for r in records if r["type"] != "photons"] == [
         "stream",
         "run",
@@ -152,7 +158,8 @@ def test_stream_matches_in_process_tracing(toy_telescope, tmp_path):
     assert np.allclose(columns["y"], expected["position_m"][:, 1], atol=1e-6)
     assert np.allclose(columns["cz"], expected["direction"][:, 2], atol=1e-6)
     assert np.allclose(columns["t"], expected["time_ns"], rtol=1e-6, atol=1e-4)
-    assert np.allclose(columns["w"], expected["weight"], atol=1e-6)
+    # detected photons are unit photons
+    assert np.allclose(columns["w"], 1.0)
     assert np.allclose(columns["wavelength"], 385.0)
     # emission altitude: the observation level when the request has none
     assert np.allclose(columns["zem"], 2158.0)
@@ -245,3 +252,41 @@ def test_main_receives_model_context(toy_telescope, tmp_test_directory, monkeypa
     assert seen["overrides"] == overrides
     assert seen["request"] == _request()
     assert seen["path"] is None
+
+
+def test_sample_photons_keeps_each_photon_with_its_weight():
+    weight = np.array([0.0, 1.0, 0.5, 0.25] * 2500)
+    block = {
+        "weight": weight,
+        "time_ns": np.arange(weight.size, dtype=float),
+        "pair": np.ones((weight.size, 3)),
+        "direction": np.tile([0.0, 0.0, 1.0], (weight.size, 1)),
+    }
+    sampled = flasher_stream.sample_photons(block, np.random.default_rng(7))
+    assert np.allclose(sampled["weight"], 1.0)
+    assert len(sampled["time_ns"]) == len(sampled["weight"]) == len(sampled["pair"])
+    # no photon with zero weight is kept; the kept count follows the sum of weights
+    assert np.all(weight[sampled["time_ns"].astype(int)] > 0.0)
+    assert len(sampled["time_ns"]) == pytest.approx(weight.sum(), rel=0.03)
+
+
+def test_sample_photons_is_reproducible():
+    weight = np.full(1000, 0.3)
+    block = {
+        "weight": weight,
+        "time_ns": np.arange(1000, dtype=float),
+        "direction": np.tile([0.0, 0.0, 1.0], (1000, 1)),
+    }
+    first = flasher_stream.sample_photons(block, np.random.default_rng(3))
+    second = flasher_stream.sample_photons(block, np.random.default_rng(3))
+    assert np.array_equal(first["time_ns"], second["time_ns"])
+
+
+def test_sample_photons_drops_photons_moving_away_from_the_camera():
+    weight = np.ones(2000)
+    direction = np.zeros((2000, 3))
+    direction[:, 2] = np.where(np.arange(2000) % 2 == 0, 1.0, -1.0)
+    block = {"weight": weight, "direction": direction, "time_ns": np.arange(2000, dtype=float)}
+    sampled = flasher_stream.sample_photons(block, np.random.default_rng(1))
+    assert np.all(sampled["direction"][:, 2] > 0.0)
+    assert len(sampled["time_ns"]) == 1000

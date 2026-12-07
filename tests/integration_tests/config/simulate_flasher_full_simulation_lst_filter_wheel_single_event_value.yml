@@ -7,7 +7,7 @@ applications:
       Propagate two flat-fielding intensities through a South LST using the same event count for
       each setting.
   simulation_matrix:
-    flasher: [sim_telarray, obdeect_hybrid]
+    flasher: [sim_telarray, obdeect_hybrid, obdeect_camera]
   configuration:
     run_mode: full_simulation
     light_source_type: flat_fielding
