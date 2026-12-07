@@ -126,7 +126,11 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
         )
         run_time, container_env = _container_simtools_environment(run_time)
 
-    env_file = None if effective_runtime else get_explicit_env_file(args_dict)
+    env_file = (
+        None
+        if effective_runtime and "image" in effective_runtime
+        else get_explicit_env_file(args_dict)
+    )
     apply_execution_overrides(configurations, args_dict, source_options, env_file)
     _write_resolved_workflow(
         args_dict["config_file"],
