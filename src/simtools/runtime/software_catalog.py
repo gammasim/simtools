@@ -258,6 +258,26 @@ def stage_spec(name):
         ) from exc
 
 
+def output_stage_and_type(items):
+    """Return the final light-source stage and its output file type.
+
+    Parameters
+    ----------
+    items : list of str, str or None
+        Configured stages; None or an empty list selects the default chain.
+
+    Returns
+    -------
+    tuple of str
+        Final stage name and its output file type.
+    """
+    items = [items] if isinstance(items, str) else list(items or ())
+    stage = next(iter(reversed(items)), "sim_telarray").partition(":")[0].strip()
+    if stage == "sim_telarray":
+        return stage, "sim_telarray_output"
+    return stage, stage_spec(stage).file_type("output")
+
+
 def software(name):
     """Return the catalog entry of a simulation program."""
     try:
@@ -308,6 +328,15 @@ def ray_tracing_backends():
         name: entry["ray_tracing_backend"]
         for name, entry in catalog()["software"].items()
         if "ray_tracing_backend" in entry
+    }
+
+
+def camera_model_backends():
+    """Return the camera-model backend classes (``module:Class``) by software name."""
+    return {
+        name: entry["camera_model_backend"]
+        for name, entry in catalog()["software"].items()
+        if "camera_model_backend" in entry
     }
 
 

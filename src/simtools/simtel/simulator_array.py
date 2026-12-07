@@ -42,7 +42,12 @@ class SimulatorArray(SimtelRunner):
         self.min_photons = None
 
     def make_run_command(
-        self, run_number=None, input_file=None, bypass_optics=None, atmospheric_transmission=None
+        self,
+        run_number=None,
+        input_file=None,
+        bypass_optics=None,
+        atmospheric_transmission=None,
+        camera_transmission_unity=False,
     ):
         """
         Build and return the command to run sim_telarray.
@@ -59,6 +64,9 @@ class SimulatorArray(SimtelRunner):
         atmospheric_transmission: str or Path (optional)
             Transmission table that sim_telarray reads instead of the model's table (e.g. a
             table with optical depth 0 when an upstream stage applies the extinction).
+        camera_transmission_unity: bool (optional)
+            True if the photons carry the camera transmission as applied (the trace applied it):
+            sim_telarray runs with camera_transmission = 1, so that it is not applied again.
 
         Returns
         -------
@@ -76,6 +84,8 @@ class SimulatorArray(SimtelRunner):
             command += self._make_run_command_for_shower_simulations()
 
         bypass = [] if bypass_optics is None else ["-C", f"Bypass_Optics={bypass_optics}"]
+        if camera_transmission_unity:
+            bypass += ["-C", "camera_transmission=1"]
         if self.min_photons is not None:
             bypass += ["-C", f"min_photons={self.min_photons}"]
         transmission = (

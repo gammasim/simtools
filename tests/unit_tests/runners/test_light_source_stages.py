@@ -238,7 +238,8 @@ def test_illuminator_prepare_builds_point_source_command(light_source_context):
     tokens = shlex.split(stage.prepare(2)[0])
     assert tokens[0] == "obdeect"
     assert tokens[1:4] == ["sources", "run", "point-source"]
-    assert "--telescope" in " ".join(tokens)
+    telescope = next(token for token in tokens if token.startswith("--telescope="))
+    assert len(telescope.removeprefix("--telescope=").split(",")) == 4
 
 
 class _FakeDownstream:

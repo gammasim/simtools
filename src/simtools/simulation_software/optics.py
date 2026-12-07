@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from simtools.model import mirrors
+from simtools.utils.run_seeds import RunSeeds
 
 #: Prefix of the seed string of a seed file, see ``SimtelSeeds``.
 SEED_FILE_PREFIX = "file-by-run:"
@@ -111,12 +112,8 @@ def seeds_of(sim_telarray_seed):
     tuple of int
         Instrument seed and tracing seed.
     """
-    if sim_telarray_seed.seed_string.startswith(SEED_FILE_PREFIX):
-        if sim_telarray_seed.instrument_seed is None:
-            raise ValueError("Instrument seed is not set for the seed file of sim_telarray")
-        return int(sim_telarray_seed.instrument_seed), int(sim_telarray_seed.simulation_seed)
-    instrument, tracing = sim_telarray_seed.seed_string.split(",")
-    return int(instrument), int(tracing)
+    seeds = RunSeeds.from_configuration(sim_telarray_seed)
+    return seeds.instrument, seeds.simulation
 
 
 def optics_requests(
@@ -154,7 +151,8 @@ def optics_requests(
     list of OpticsRequest
         One request per telescope, in the order of the array.
     """
-    instrument_seed, tracing_seed = seeds_of(array_model.sim_telarray_seed)
+    instrument_seed = array_model.run_seeds.instrument
+    tracing_seed = array_model.run_seeds.simulation
     return [
         OpticsRequest(
             telescope_type=telescope.name,

@@ -5,7 +5,7 @@ applications:
     title: Simulate an MSFx flash for a South FlashCam
     summary: Propagate an MSFx calibration pulse through the optics and FlashCam camera of MSTS-04.
   simulation_matrix:
-    flasher: [sim_telarray, obdeect_hybrid]
+    flasher: [sim_telarray, obdeect_hybrid, obdeect_camera]
   configuration:
     run_mode: full_simulation
     light_source: MSFx-FlashCam
