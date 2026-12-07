@@ -1,16 +1,14 @@
-"""Convert CORSIKA IACT photons to streams and camera streams to sim_telarray input."""
+"""Commands for converting CORSIKA and camera photon streams."""
 
-import astropy.units as u
+from importlib import import_module
 
-from simtools.corsika.corsika_config import corsika_telescope_ids
-from simtools.model import mirrors
 from simtools.simulation_software.programs import program_command
 
 SOFTWARE = "obdeect"
-#: Photon-stream id of a telescope = its CORSIKA IACT id + this offset (streams start at 1).
 STREAM_TELESCOPE_ID_OFFSET = 1
 FROM_CORSIKA_PROGRAM = "obdeect-stream-from-corsika"
 TO_SIMTEL_PROGRAM = "obdeect-stream-to-simtel"
+CAMERA_TRANSMISSION = "camera_transmission"
 
 
 def from_corsika_command(input_file):
@@ -30,7 +28,46 @@ def from_corsika_command(input_file):
     return [*program_command(SOFTWARE, FROM_CORSIKA_PROGRAM), str(input_file)]
 
 
-def to_simtel_command(camera_map, input_file, allow_pending=(), scaled_factors=(), atmprof=None):
+def unity_factors(telescope_models, traced):
+    """
+    Return the factors that sim_telarray must not apply because the photons carry them.
+
+    The obdeect ray tracing applies the constant camera transmission of each telescope when it
+    traces the photons (efficiency status ``applied``). sim_telarray then runs with
+    ``camera_transmission = 1``, which is one setting for all telescopes of the run: the
+    telescopes must therefore share one value that differs from 1.
+
+    Parameters
+    ----------
+    telescope_models : dict
+        Telescope models by telescope name.
+    traced : bool
+        True if the photons are traced through the optics of the telescopes (obdeect_optics).
+
+    Returns
+    -------
+    tuple of str
+        ``("camera_transmission",)`` if the trace applies a camera transmission, else ``()``.
+
+    Raises
+    ------
+    ValueError
+        If the telescopes of a traced run do not share one camera transmission.
+    """
+    return import_module("simtools.simulation_software.obdeect.simtel").unity_factors(
+        telescope_models, traced
+    )
+
+
+def to_simtel_command(
+    camera_map,
+    input_file,
+    allow_pending=(),
+    scaled_factors=(),
+    atmprof=None,
+    bypass_optics=None,
+    unity_factor_names=(),
+):
     """
     Return the command tokens converting a camera-frame photon stream to sim_telarray input.
 
@@ -47,21 +84,27 @@ def to_simtel_command(camera_map, input_file, allow_pending=(), scaled_factors=(
     atmprof : str or Path, optional
         Atmospheric profile (atmprof text) written as ATMPROF before the events. Needed when the
         stream has no ATMPROF block of its own (e.g. light-source streams).
+    bypass_optics : int, optional
+        sim_telarray Bypass_Optics mode of the receiving run (1, 2 or 3), passed as
+        ``--bypass-optics``. Required for camera-frame photons; None for ground-frame streams.
+    unity_factor_names : iterable of str
+        Factors applied upstream whose sim_telarray setting is 1 (see :func:`unity_factors`),
+        passed as ``--unity-factor``.
 
     Returns
     -------
     list of str
         Command tokens; the converted stream is written to stdout.
     """
-    command = [*program_command(SOFTWARE, TO_SIMTEL_PROGRAM), "--camera-map", str(camera_map)]
-    if atmprof is not None:
-        command.extend(["--atmprof", str(atmprof)])
-    for factor in allow_pending:
-        command.extend(["--allow-pending", factor])
-    for factor in scaled_factors:
-        command.extend(["--scaled-factor", factor])
-    command.append(str(input_file))
-    return command
+    return import_module("simtools.simulation_software.obdeect.simtel").to_simtel_command(
+        camera_map,
+        input_file,
+        allow_pending,
+        scaled_factors,
+        atmprof,
+        bypass_optics,
+        unity_factor_names,
+    )
 
 
 def write_camera_map(telescope_models, path):
@@ -85,12 +128,6 @@ def write_camera_map(telescope_models, path):
     Path
         The file written.
     """
-    ids = corsika_telescope_ids(telescope_models)
-    lines = []
-    for name, telescope in telescope_models.items():
-        # stream-to-simtel takes 1 (single mirror) or 2 (dual mirror)
-        mirror_class = 2 if mirrors.is_dual_mirror(telescope) else 1
-        rotation_deg = telescope.get_parameter_value_with_unit("camera_rotate").to_value(u.deg)
-        lines.append(f"{ids[name] + STREAM_TELESCOPE_ID_OFFSET} {mirror_class} {rotation_deg}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return path
+    return import_module("simtools.simulation_software.obdeect.simtel").write_camera_map(
+        telescope_models, path
+    )

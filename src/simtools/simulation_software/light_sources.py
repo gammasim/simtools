@@ -7,6 +7,7 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 
+from simtools.model.flasher_geometry import flasher_distance_m
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
 from simtools.utils.geometry import fiducial_radius_from_shape
@@ -301,32 +302,26 @@ def _common_settings(calibration_model, site_model, config):
     }
 
 
-def _vertical_focus_offset_m(telescope_model):
-    """Return the vertical focus offset of the telescope [m] (as the light-emission run)."""
-    values = telescope_model.get_parameter_value_with_unit("focus_offset")
-    if values is None:
-        return 0.0
-    values = value_conversion.ensure_list(values)
-    offset = values[0].to_value(u.m)
-    if len(values) < 4 or not (values[2].value and values[3].value):
-        return offset
-    reference = values[1].to_value(u.rad)
-    return offset + (
-        values[2].value * (1.0 - np.cos(reference)) - values[3].value * np.sin(reference)
-    ) * values[0].unit.to(u.m)
-
-
 def _flasher_emission_altitude_m(calibration_model, telescope_model, observation_level_m):
     """
     Return the emission altitude of the flasher [m a.s.l.] as the light-emission run.
 
-    The flasher is at the distance focal length + focus offset - flasher z from the focal plane
-    (the distance of the light-emission run), at the observation level plus that distance.
+    The emission altitude is the observation level plus the flasher distance from the focal
+    plane (see :func:`flasher_distance_m`).
+
+    Raises
+    ------
+    ValueError
+        If the emission altitude is not above the observation level.
     """
-    focal_length_m = _meters(telescope_model.get_parameter_value_with_unit("focal_length"))
-    flasher_z_m = _meters(calibration_model.get_parameter_value_with_unit("flasher_position")[2])
-    distance_m = focal_length_m + _vertical_focus_offset_m(telescope_model) - flasher_z_m
-    return observation_level_m + distance_m
+    altitude_m = observation_level_m + flasher_distance_m(calibration_model, telescope_model)
+    if altitude_m <= observation_level_m:
+        raise ValueError(
+            f"Flasher emission altitude {altitude_m:.3f} m is not above the observation level "
+            f"{observation_level_m:.3f} m. Check the flasher z position against the focal-plane "
+            "height (focal length or focal-surface vertex, plus focus offset) of the telescope."
+        )
+    return altitude_m
 
 
 def flasher_request(calibration_model, telescope_model, site_model, config, seed=1):
