@@ -349,3 +349,51 @@ class RunnerServices:
             }
         self._logger.warning("Number of events cannot be determined from non-CORSIKA config.")
         return {"runtime": runtime, "n_events": None}
+
+
+class RunnerBase:
+    """Shared context and file-service setup for simulation runners.
+
+    Parameters
+    ----------
+    run_type : str
+        Output-directory type used by the runner services.
+    label : str, optional
+        Instance label used in output file names.
+    config : CorsikaConfig or dict, optional
+        Simulation configuration.
+    array_model : ArrayModel, optional
+        Telescope and site models used for file naming.
+    context : RunContext, optional
+        Runtime context for paths and configuration.
+    """
+
+    def __init__(self, *, run_type, label=None, config=None, array_model=None, context=None):
+        """Initialize shared runner state and file services."""
+        self._logger = logging.getLogger(type(self).__module__)
+        self.label = label
+        self.context = context or getattr(config, "context", None) or RunContext.from_environment()
+        self._base_directory = None
+        self.runner_service = RunnerServices(
+            config,
+            run_type=run_type,
+            label=label,
+            array_model=array_model,
+            context=self.context,
+        )
+        self.file_list = None
+
+    def get_resources(self, runtime=None):
+        """Return resources used by the simulation.
+
+        Parameters
+        ----------
+        runtime : float, optional
+            Wall-clock runtime in seconds.
+
+        Returns
+        -------
+        dict
+            Runtime and event count when available.
+        """
+        return self.runner_service.get_resources(runtime=runtime)

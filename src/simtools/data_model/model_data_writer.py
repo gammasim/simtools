@@ -7,13 +7,19 @@ import packaging.version
 from astropy.io.registry.base import IORegistryError
 
 import simtools.utils.general as gen
-from simtools.data_model import schema, validate_data
+from simtools.data_model import product_checksum, schema, validate_data
 from simtools.data_model.json_validation import validate_finite_json_values
 from simtools.data_model.metadata_collector import MetadataCollector
+from simtools.data_model.metadata_keys import OBSERVATORY_KEY
 from simtools.io import ascii_handler
 from simtools.io.output_paths import OutputPaths
 from simtools.runtime.context import RunContext
 from simtools.utils import names, value_conversion
+
+# run-context arguments that identify the producer and the application of a data product
+_RUN_CONTEXT_METADATA_KEYS = (
+    "user_name user_email user_orcid user_organization _application_description".split()
+)
 
 
 class ModelDataWriter:
@@ -175,20 +181,25 @@ class ModelDataWriter:
             output_file, output_path_label=writer.output_label
         )
 
-        unique_id = None
-        metadata = None
-        if metadata_input_dict is not None:
-            metadata_input_dict = dict(metadata_input_dict)
-            metadata_input_dict["output_file"] = Path(output_file).name
-            metadata_input_dict["output_file_format"] = Path(output_file).suffix.lstrip(".")
-            if metadata_input_dict.get("activity_id") is None:
-                activity_id = gen.extract_uuid7_from_path(output_file)
-                if activity_id is not None:
-                    metadata_input_dict["activity_id"] = activity_id
-            metadata = MetadataCollector(args_dict=metadata_input_dict, context=context)
-            unique_id = (
-                metadata.get_top_level_metadata().get("cta", {}).get("product", {}).get("id")
-            )
+        metadata_input_dict = dict(metadata_input_dict or {})
+        for key in _RUN_CONTEXT_METADATA_KEYS:
+            if metadata_input_dict.get(key) is None and writer.context.args.get(key) is not None:
+                metadata_input_dict[key] = writer.context.args[key]
+        metadata_input_dict.setdefault("instrument", instrument)
+        metadata_input_dict["output_file"] = Path(output_file).name
+        metadata_input_dict["output_file_format"] = Path(output_file).suffix.lstrip(".")
+        if metadata_input_dict.get("activity_id") is None:
+            activity_id = gen.extract_uuid7_from_path(output_file)
+            if activity_id is not None:
+                metadata_input_dict["activity_id"] = activity_id
+        metadata = MetadataCollector(
+            args_dict=metadata_input_dict,
+            model_parameter_name=parameter_name,
+            context=context,
+        )
+        unique_id = (
+            metadata.get_top_level_metadata().get(OBSERVATORY_KEY, {}).get("product", {}).get("id")
+        )
 
         _json_dict = writer.get_validated_parameter_dict(
             parameter_name,
@@ -200,8 +211,8 @@ class ModelDataWriter:
             unit=unit,
         )
         output_file = writer.write_model_parameter_dict_json(output_file, _json_dict)
-        if metadata is not None:
-            metadata.write(output_file)
+        metadata.set_product_checksum(product_checksum.sha256_of_file(output_file))
+        metadata.write(output_file)
         return _json_dict
 
     def check_for_existing_parameter(self, parameter_name, instrument, parameter_version):
@@ -486,11 +497,39 @@ class ModelDataWriter:
         if product_data is None:
             return
 
-        if metadata is not None:
+        explicit_metadata = metadata is not None
+        is_table = not isinstance(product_data, dict)
+        is_ecsv = is_table and Path(self.output_file).suffix == ".ecsv"
+        if metadata is None:
+            metadata = MetadataCollector(
+                args_dict={
+                    **self.context.args,
+                    "output_file": Path(self.output_file).name,
+                    "output_file_format": Path(self.output_file).suffix.lstrip("."),
+                },
+                context=self.context,
+            )
+        if is_ecsv:
+            metadata.set_product_checksum(product_checksum.CHECKSUM_PLACEHOLDER)
+        if is_table and (explicit_metadata or is_ecsv):
             product_data.meta.update(
                 value_conversion.change_dict_keys_case(metadata.get_top_level_metadata(), True)
             )
 
+        self._write_product_data(product_data)
+        if is_ecsv:
+            metadata.set_product_checksum(product_checksum.write_embedded_sha256(self.output_file))
+        else:
+            metadata.set_product_checksum(product_checksum.sha256_of_file(self.output_file))
+        # embedded metadata (ecsv) is written with the data; sidecars otherwise
+        if explicit_metadata or not is_ecsv:
+            metadata.write(
+                metadata_output_file or self.output_file,
+                add_activity_name=True,
+            )
+
+    def _write_product_data(self, product_data):
+        """Write product data (table or model-parameter dictionary) to the output file."""
         self._logger.info(f"Writing data to {self.output_file}")
         if isinstance(product_data, dict) and Path(self.output_file).suffix == ".json":
             self.write_model_parameter_dict_json(self.output_file, product_data)
@@ -500,11 +539,6 @@ class ModelDataWriter:
         except IORegistryError:
             self._logger.error(f"Error writing model data to {self.output_file}.")
             raise
-        if metadata is not None:
-            metadata.write(
-                metadata_output_file or self.output_file,
-                add_activity_name=True,
-            )
 
     def write_model_parameter_dict_json(self, file_name, data_dict):
         """
@@ -527,6 +561,8 @@ class ModelDataWriter:
         Path
             Resolved output file path.
         """
+        if "unique_id" in data_dict and data_dict["unique_id"] is None:
+            data_dict["unique_id"] = gen.get_uuid()
         data_dict = ModelDataWriter.prepare_data_dict_for_writing(data_dict)
         output_file = self.io_handler.get_output_file(
             file_name, output_path_label=self.output_label

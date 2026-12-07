@@ -6,6 +6,9 @@ applications:
     summary: >-
       Run a small CORSIKA and sim_telarray gamma-ray production for the version-appropriate South
       Alpha layout.
+  simulation_matrix:
+    shower: [corsika7]
+    telescope: [sim_telarray]
   configuration:
     array_layout_name:
       by_version:
@@ -33,6 +36,7 @@ applications:
     primary_id_type: corsika7_id
     run_number: 1
     save_corsika_output: true
+    write_hdata: true
     reduced_event_lists: true
     simulation_seed:
     - 1745
@@ -45,11 +49,11 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.0.2_multiple_model_versions.simtel.log.gz
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.0.2_multiple_model_versions.simtel.log.gz
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.0.2_multiple_model_versions.hdata.zst
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.0.2_multiple_model_versions.hdata.zst
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.0.2_multiple_model_versions.simtel.zst
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.0.2_multiple_model_versions.simtel.zst
       validations:
       - type: simtel
         event:
@@ -66,17 +70,17 @@ applications:
             - 0
             - 50
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.0.2_multiple_model_versions.reduced_event_data.hdf5
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.0.2_multiple_model_versions.reduced_event_data.hdf5
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.0.2_multiple_model_versions.corsika.zst
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.0.2_multiple_model_versions.corsika.zst
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.1_multiple_model_versions.simtel.log.gz
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.1.1_multiple_model_versions.simtel.log.gz
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.1_multiple_model_versions.hdata.zst
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.1.1_multiple_model_versions.hdata.zst
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.1_multiple_model_versions.simtel.zst
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.1.1_multiple_model_versions.simtel.zst
     - path_descriptor: grid_output_path
-      file: gamma_run000001_za20deg_azm085deg_South_CTAO-South-Alpha_6.1_multiple_model_versions.reduced_event_data.hdf5
+      file: gamma_run000001_za20deg_azm085deg_South_alpha_6.1.1_multiple_model_versions.reduced_event_data.hdf5
   test_name: gamma_20_deg_multiple_model_versions
 schema_name: application_workflow.metaschema
-schema_version: 0.5.0
+schema_version: 0.7.0

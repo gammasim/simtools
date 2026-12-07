@@ -4,6 +4,8 @@ applications:
   docs:
     title: Simulate an LST filter-wheel intensity sequence
     summary: Propagate two LSFS photon intensities through a South LST optics and camera model.
+  simulation_matrix:
+    flasher: [sim_telarray, obdeect_hybrid, obdeect_camera]
   configuration:
     run_mode: full_simulation
     light_source: LSFS-design
@@ -28,4 +30,4 @@ applications:
   model_version_use_current: true
   test_name: full_simulation_lst_filter_wheel_different_intensities
 schema_name: application_workflow.metaschema
-schema_version: 0.5.0
+schema_version: 0.7.0

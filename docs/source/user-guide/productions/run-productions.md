@@ -24,12 +24,16 @@ The stage names and options are described in
 Typical outputs are:
 
 - CORSIKA, sim_telarray, and simtools log files
-- sim_telarray eventio files and histogram files
+- sim_telarray eventio files and optional histogram files (`--write_hdata`)
 - reduced event-data HDF5 files (enabled by default; disable with `--reduced_event_lists`)
 - `simulate_prod_job_metadata.yml`, containing the resolved job configuration and output inventory
 - output and log file lists when `--save_file_lists` is used
-- copied grid output files, including logs, histogram files, model archives, moved event files,
+- copied grid output files, including logs, optional histogram files, model archives, moved event files,
   and `simtools.log.gz`, when `--grid_output_path` is configured
+
+For EventIO outputs, the job manifest's `file_provenance` records the producing software and
+format for each file. The `.simtel.zst` suffix identifies a compatible file format; consult the
+manifest to identify its producer.
 
 CORSIKA and sim_telarray stdout is saved in `.log.gz` files; matching `.err.gz` files
 contain stderr. Both streams are retained when packaging grid outputs and inspecting logs.

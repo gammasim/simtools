@@ -48,3 +48,13 @@ def test_missing_dotenv_path_ignores_other_dependency_path(tmp_path):
         ROOT_CONFIGURATION._missing_dotenv_path("SIMTOOLS_SIM_TELARRAY_PATH", str(input_path))
         is None
     )
+
+
+def test_missing_dotenv_path_reports_simulation_models_path(tmp_test_directory, monkeypatch):
+    input_path = Path(str(tmp_test_directory)) / "missing-models"
+    monkeypatch.delenv("SIMTOOLS_SIMULATION_MODELS_PATH", raising=False)
+
+    assert (
+        ROOT_CONFIGURATION._missing_dotenv_path("SIMTOOLS_SIMULATION_MODELS_PATH", str(input_path))
+        == f"  SIMTOOLS_SIMULATION_MODELS_PATH: {input_path}"
+    )

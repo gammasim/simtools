@@ -6,10 +6,17 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+from eventio import SimTelFile
 
 from simtools.job_execution import execution, runner_services
 from simtools.job_execution.process_accounting import build_accounting_command
+from simtools.job_execution.runner_services import RunnerBase
 from simtools.model.calibration_model import CalibrationModel
+from simtools.model.flasher_geometry import (
+    flasher_distance_m,
+    flasher_z_m,
+    focal_plane_height_m,
+)
 from simtools.model.mirrors import is_dual_mirror
 from simtools.model.model_utils import (
     export_model_files,
@@ -18,18 +25,25 @@ from simtools.model.model_utils import (
 )
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.model_repository.reader import resolve_model_reader
+from simtools.runtime import software_catalog
 from simtools.runtime.context import RunContext
+from simtools.sim_events.file_info import validate_camera_output
 from simtools.simtel import output_validation as simtel_output_validation
-from simtools.simtel.simtel_runner import SimtelRunner, sim_telarray_env_as_string
+from simtools.simtel.photon_bunch_file import bypass_optics_level
+from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
+from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
+from simtools.simtel.simtel_runner import sim_telarray_env_as_string
 from simtools.simtel.simtel_seeds import instance_seed_pairs
 from simtools.simulation.configuration import (
     get_light_source_writer,
     get_model_writer,
 )
+from simtools.simulation.nsb import NsbSettings, site_nsb_factor
 from simtools.utils import value_conversion
 
 AXES_OFFSETS = "axes_offsets"
 CORSIKA_OBSERVATION_LEVEL = "corsika_observation_level"
+LIGHT_SOURCE_OUTPUT_TELESCOPE_ID = 1
 FLASHER_PHOTONS = "flasher_photons"
 FLASHER_POSITION = "flasher_position"
 FLASHER_WAVELENGTH = "flasher_wavelength"
@@ -42,11 +56,26 @@ RUN_NUMBER = "run_number"
 TELESCOPE_SPHERE_RADIUS = "telescope_sphere_radius"
 
 
-class SimulatorLightEmission(SimtelRunner):
-    """
-    Light emission simulation (e.g. illuminators or flashers).
+def _validate_light_source_camera_output(output):
+    """Validate EventIO integrity and the light-source telescope ID mapping."""
+    validate_camera_output([output])
+    with SimTelFile(output, skip_non_triggered=False) as camera_output:
+        telescope_ids = {int(telescope_id) for telescope_id in camera_output.header["tel_id"]}
+    if telescope_ids != {LIGHT_SOURCE_OUTPUT_TELESCOPE_ID}:
+        raise ValueError(
+            f"Invalid obdeect camera output {output}: telescope IDs "
+            f"{sorted(telescope_ids)} do not match configured IDs "
+            f"[{LIGHT_SOURCE_OUTPUT_TELESCOPE_ID}]"
+        )
 
-    Uses the sim_telarray LightEmission package to simulate the light emission.
+
+class SimulatorLightEmission(RunnerBase):
+    """
+    Run full-simulation chains for light sources such as illuminators and flashers.
+
+    The default chain uses sim_telarray's LightEmission program followed by sim_telarray. A
+    configured chain can use a light-source stage and other simulation stages. Flasher runs in
+    direct-injection mode are orchestrated by :class:`simtools.runners.simulator.Simulator`.
 
     Parameters
     ----------
@@ -57,6 +86,9 @@ class SimulatorLightEmission(SimtelRunner):
     label : str, optional
         Label for the simulation
     """
+
+    # CTAO metadata of the run, written into every telescope configuration (set on init)
+    calibration_metadata = None
 
     @staticmethod
     def get_available_wavelengths_from_config(config, model_reader=None, context=None):
@@ -123,7 +155,12 @@ class SimulatorLightEmission(SimtelRunner):
         if wavelength is not None:  # always include in the label for consistency
             label = f"{label}_{wavelength.to(u.nm).value:.0f}nm"
 
-        super().__init__(label=label, config=light_emission_config, context=self.context)
+        super().__init__(
+            run_type="sim_telarray",
+            label=label,
+            config=light_emission_config,
+            context=self.context,
+        )
         self.submission_files = runner_services.RunnerServices(
             light_emission_config, run_type="sub", label=label, context=self.context
         )
@@ -145,9 +182,24 @@ class SimulatorLightEmission(SimtelRunner):
         )
         export_model_files(self.telescope_model)
         export_model_files(self.site_model)
-        get_model_writer(self.telescope_model).write_sim_telarray_config_file(
-            additional_models=self.site_model
-        )
+        chain = light_emission_config.get("simulation_software")
+        chain = [chain] if isinstance(chain, str) else chain
+        if not chain or any(
+            item.partition(":")[0].strip() in {"light_emission", "sim_telarray"} for item in chain
+        ):
+            self.calibration_metadata = get_ctao_simtel_metadata(
+                {
+                    **self.context.args,
+                    **light_emission_config,
+                    "telescope": self.telescope_model.name,
+                },
+                self.site_model,
+                calibration=True,
+                context=self.context,
+            )
+            get_model_writer(self.telescope_model).write_sim_telarray_config_file(
+                additional_models=self.site_model, global_metadata=self.calibration_metadata
+            )
 
         self.light_emission_config = self._initialize_light_emission_configuration(
             light_emission_config
@@ -155,6 +207,13 @@ class SimulatorLightEmission(SimtelRunner):
 
     def _initialize_light_emission_configuration(self, config):
         """Initialize light emission configuration from the calibration model."""
+        if self.calibration_model is None:
+            raise ValueError(
+                f"No calibration device for telescope {self.telescope!r}, "
+                f"type {config.get(LIGHT_SOURCE_TYPE)!r}, model version "
+                f"{config.get('model_version')!r}. Check calibration_devices in the selected "
+                "simulation model source or select a light source explicitly."
+            )
         flasher_type = self.calibration_model.get_parameter_value("flasher_type")
         if flasher_type:
             config[LIGHT_SOURCE_TYPE] = flasher_type.lower()
@@ -250,12 +309,15 @@ class SimulatorLightEmission(SimtelRunner):
         Raises
         ------
         FileExistsError
-            If the sim_telarray output file of this simulation exists.
+            If the output file of the selected simulation chain exists.
         """
-        output_file = self.runner_service.get_file_name(file_type="sim_telarray_output")
+        stage, output_type = software_catalog.output_stage_and_type(
+            self.light_emission_config.get("simulation_software")
+        )
+        output_file = self.runner_service.get_file_name(file_type=output_type)
         if output_file.exists():
             raise FileExistsError(
-                f"sim_telarray output file exists, cancelling simulation: {output_file}"
+                f"{stage} output file exists, cancelling simulation: {output_file}"
             )
         return self.submission_files.get_file_name(file_type="sub_script")
 
@@ -292,8 +354,10 @@ class SimulatorLightEmission(SimtelRunner):
         return self._seeds()
 
     def _bypass_optics(self):
-        """Return sim_telarray's Bypass_Optics value: 1 for flat fielding, else 0."""
-        return 1 if self.light_emission_config[LIGHT_SOURCE_TYPE] == FLAT_FIELDING else 0
+        """Return the optics bypass level for the default light-emission chain."""
+        if self.light_emission_config[LIGHT_SOURCE_TYPE] == FLAT_FIELDING:
+            return bypass_optics_level(is_dual_mirror(self.telescope_model))
+        return 0
 
     def make_run_command(self, run_number=None, input_file=None):  # pylint: disable=unused-argument
         """Return the lines of the default run script: LightEmission program, then sim_telarray."""
@@ -514,7 +578,11 @@ class SimulatorLightEmission(SimtelRunner):
         return self.make_sim_telarray_command()
 
     def make_sim_telarray_command(
-        self, input_file=None, bypass_optics=None, atmospheric_transmission=None
+        self,
+        input_file=None,
+        bypass_optics=None,
+        atmospheric_transmission=None,
+        camera_transmission_unity=False,
     ):
         """
         Return the command to run sim_telarray on a file of photons.
@@ -528,6 +596,9 @@ class SimulatorLightEmission(SimtelRunner):
         atmospheric_transmission : str or Path, optional
             Transmission table read by sim_telarray (default: the table of the site model), e.g.
             a zero-depth table when an upstream stage applies the extinction.
+        camera_transmission_unity : bool, optional
+            True if the photons carry the camera transmission as applied: sim_telarray runs
+            with camera_transmission = 1.
 
         Returns
         -------
@@ -536,6 +607,7 @@ class SimulatorLightEmission(SimtelRunner):
         """
         bypass = self._bypass_optics() if bypass_optics is None else bypass_optics
         theta, phi = (0.0, 0.0) if bypass else self._get_telescope_pointing()
+        self._write_config_with_nsb_scaling(theta)
         simtel_bin = str(self.context.software.sim_telarray_exe)
 
         parts = [
@@ -570,17 +642,22 @@ class SimulatorLightEmission(SimtelRunner):
 
         if bypass:
             options.append(("Bypass_Optics", f"{bypass}"))
+        if camera_transmission_unity:
+            options.append(("camera_transmission", 1))
         options.append(("random_seed", ",".join(str(seed) for seed in self._seeds())))
 
         input_file = input_file or self.runner_service.get_file_name(file_type="iact_output")
         output_file = self.runner_service.get_file_name(file_type="sim_telarray_output")
-        histo_file = self.runner_service.get_file_name(file_type="sim_telarray_histogram")
+
+        histogram_file = "/dev/null"
+        if self.context.args.get("write_hdata"):
+            histogram_file = self.runner_service.get_file_name(file_type="sim_telarray_histogram")
 
         options += [
             ("power_law", "2.68"),
             ("input_file", f"{input_file}"),
             ("output_file", f"{output_file}"),
-            ("histogram_file", f"{histo_file}"),
+            ("histogram_file", f"{histogram_file}"),
         ]
 
         for key, value in options:
@@ -601,72 +678,69 @@ class SimulatorLightEmission(SimtelRunner):
             environment += f"MAX_PHOTOELECTRONS={shlex.quote(str(max_photoelectrons))} "
         return environment + shlex.join(command) + "\n"
 
+    def _write_config_with_nsb_scaling(self, zenith_angle):
+        """Write the telescope configuration with simtools NSB scaling for the zenith angle."""
+        writer = get_model_writer(self.telescope_model)
+        writer.nsb_settings = NsbSettings(
+            zenith_angle=float(zenith_angle),
+            manual_factor=self.light_emission_config.get("nsb_scaling_factor"),
+            autoscale=not self.light_emission_config.get("disable_nsb_autoscaling", False),
+        )
+        writer.nsb_site_manual = site_nsb_factor(get_simtel_site_parameters(self.site_model))
+        writer.write_sim_telarray_config_file(
+            additional_models=self.site_model, global_metadata=self.calibration_metadata
+        )
+
     def calculate_distance_focal_plane_calibration_device(self):
         """
         Return the distance between the focal plane and a flasher.
 
-        Single-mirror telescopes: focal length + focus offset - flasher z.
-        Dual-mirror telescopes: focal-surface vertex height + focus offset, and the
-        absolute separation from the flasher (the flasher sits on either side of the
-        focal surface).
+        The distance follows the light-emission run (see
+        :func:`model.flasher_geometry.flasher_distance_m`).
 
         Returns
         -------
         astropy.units.Quantity
             Distance between calibration device and focal plane.
         """
-        flasher_z = self.calibration_model.get_parameter_value_with_unit(FLASHER_POSITION)[2].to(
-            u.m
-        )
-        distance = self._focal_plane_height() - flasher_z
-        return abs(distance) if is_dual_mirror(self.telescope_model) else distance
+        return flasher_distance_m(self.calibration_model, self.telescope_model) * u.m
 
     def flasher_above_focal_surface(self):
         """Return True if a dual-mirror telescope's flasher sits above the focal surface."""
         if not is_dual_mirror(self.telescope_model):
             return False
-        flasher_z = self.calibration_model.get_parameter_value_with_unit(FLASHER_POSITION)[2].to(
-            u.m
-        )
-        return bool(self._focal_plane_height() < flasher_z)
+        flasher_z = flasher_z_m(self.calibration_model)
+        return bool(focal_plane_height_m(self.telescope_model) < flasher_z)
 
-    def _focal_plane_height(self):
+    def validate_simulations(self, chain_items=None):
         """
-        Return the height of the focal plane in the primary-mirror frame, including focus offset.
+        Validate that the simulations were successful.
 
-        Single-mirror telescopes use the focal length; dual-mirror telescopes use the
-        focal-surface vertex (first element of focal_surface_parameters).
+        The default light-emission chain ends in sim_telarray, whose output and logs are checked.
+        Other chains end in their own stage: its output file must exist and not be empty.
+
+        Parameters
+        ----------
+        chain_items : list of str, optional
+            Stages of the configured chain (None or the default chain: sim_telarray output).
         """
-        if is_dual_mirror(self.telescope_model):
-            coefficients = self.telescope_model.get_parameter_value_with_unit(
-                "focal_surface_parameters"
+        items = tuple(chain_items or ())
+        last_stage = next(iter(reversed(items)), "").partition(":")[0].strip()
+        ends_in_sim_telarray = last_stage == "sim_telarray"
+        if (
+            not items
+            or items == software_catalog.default_chain(software_catalog.LIGHT_SOURCE)
+            or (ends_in_sim_telarray)
+        ):
+            simtel_output_validation.validate_sim_telarray(
+                data_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_output")),
+                log_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_log")),
+                array_models=None,
             )
-            base = u.Quantity(coefficients).ravel()[0].to(u.m)
-        else:
-            base = self.telescope_model.get_parameter_value_with_unit("focal_length").to(u.m)
-        return base + self._vertical_focus_offset()
-
-    def _vertical_focus_offset(self):
-        """Return the vertical-telescope focus offset (zenith terms only if both are non-zero)."""
-        values = self.telescope_model.get_parameter_value_with_unit("focus_offset")
-        if values is None:
-            return 0.0 * u.m
-        values = value_conversion.ensure_list(values)
-        offset = values[0].to(u.m)
-        if len(values) < 4 or not (values[2].value and values[3].value):
-            return offset
-        reference = values[1].to(u.rad).value
-        return (
-            offset
-            + (values[2].value * (1.0 - np.cos(reference)) - values[3].value * np.sin(reference))
-            * values[0].unit.to(u.m)
-            * u.m
-        )
-
-    def validate_simulations(self):
-        """Validate that the simulations were successful."""
-        simtel_output_validation.validate_sim_telarray(
-            data_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_output")),
-            log_files=Path(self.runner_service.get_file_name(file_type="sim_telarray_log")),
-            array_models=None,
-        )
+            return
+        _, output_type = software_catalog.output_stage_and_type(items)
+        output = Path(self.runner_service.get_file_name(file_type=output_type))
+        if not output.is_file() or output.stat().st_size == 0:
+            raise ValueError(f"Chain {list(items)} produced no output file {output}.")
+        if last_stage == "obdeect_camera":
+            _validate_light_source_camera_output(output)

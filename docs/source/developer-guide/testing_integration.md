@@ -34,6 +34,17 @@ Each workflow file should define:
 One focused workflow per file is preferred unless an existing application
 pattern already groups related cases.
 
+For application workflows that use the simulation matrix, set `simulation_matrix`
+to map axis names to catalog choice names. Axis definitions are maintained in
+`tests/integration_tests/simulation_matrix.yml`; each selected axis must have at
+least one non-empty string value. Variant suffixes join each `axis-choice` pair
+with `__` in axis insertion order, for example
+`shower-corsika7__telescope-sim_telarray`. Use `simulation_matrix_overrides` to set
+variant-specific fields keyed by that suffix. Test names join the pairs with a single
+underscore. An override may shallow-merge
+`configuration` values over the workflow configuration or replace
+`integration_tests` as a whole, or set `xfail` for the variant.
+
 ## Commands
 
 Run all integration tests:
@@ -62,6 +73,12 @@ Run with a selected model version:
 pytest -v --model_version 6.0.2 -k "<test_name>" \
   tests/integration_tests/test_applications_from_config.py
 ```
+
+Workflows without a `model_version` entry in their application or preparation
+configuration run the same commands for every model version and are marked
+`model_version_independent`. `--skip_model_version_independent` deselects them; CI passes
+this option for all matrix model versions except the first one. Set
+`run_for_all_model_versions: true` on a workflow to keep it in every model-version run.
 
 ### Run with simulation models from Git
 

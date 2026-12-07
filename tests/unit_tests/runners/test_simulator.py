@@ -223,9 +223,13 @@ def test_get_files_returns_empty_list_for_unknown_type(array_simulator):
     assert array_simulator.get_files("unknown_file_type") == []
 
 
+@pytest.mark.parametrize("write_hdata", [False, True])
 def test_pack_for_register(
-    array_simulator, mocker, model_version, caplog, tmp_test_directory, request
+    array_simulator, mocker, model_version, caplog, tmp_test_directory, request, write_hdata
 ):
+    array_simulator.context = array_simulator.context.replace(
+        args={**array_simulator.context.args, "write_hdata": write_hdata}
+    )
     source_dir = Path(str(tmp_test_directory)) / "source"
     source_dir.mkdir(parents=True, exist_ok=True)
     output_file = source_dir / f"output_file_{model_version}_simtel.zst"
@@ -292,9 +296,7 @@ def test_pack_for_register(
         directory_for_grid_upload / log_file.name, "rt", encoding=TEXT_ENCODING
     ) as handle:
         assert handle.read() == "log"
-    assert (directory_for_grid_upload / histogram_file.name).read_text(
-        encoding=TEXT_ENCODING
-    ) == "hist"
+    assert (directory_for_grid_upload / histogram_file.name).exists() is write_hdata
     with gzip.open(
         directory_for_grid_upload / corsika_log_file.name, "rt", encoding=TEXT_ENCODING
     ) as handle:
@@ -1258,16 +1260,62 @@ def test_validate_simulations_sim_telarray(array_simulator, mocker):
         expected_mc_events=500,
         expected_shower_events=1000,
         curved_atmo=False,
-        allow_for_changes=["nsb_scaling_factor", "stars"],
+        allow_for_changes=["stars"],
     )
     mock_corsika_validator.assert_not_called()
+
+
+def test_validate_simulations_obdeect_rejects_invalid_output(array_simulator, tmp_test_directory):
+    output = Path(tmp_test_directory) / "camera.simtel"
+    output.write_bytes(b"not eventio")
+    array_simulator.file_list["obdeect_camera_output"] = [output]
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        array_simulator.validate_simulations()
+
+
+@pytest.mark.parametrize(("output_telescope_id", "valid"), [(1, True), (2, False)])
+def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
+    array_simulator, tmp_test_directory, output_telescope_id, valid
+):
+    from obdeect.camera import _core
+
+    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    config = {
+        "telescopes": [{"telescope": output_telescope_id, "x": 0.0, "y": 0.0, "z": 0.0}],
+        "groups": [],
+        "pointing_azimuth": 0.0,
+        "pointing_zenith": 0.0,
+    }
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(11, 0, "", "", config)
+        writer.write_telescope(export_camera_model(), output_telescope_id)
+    finally:
+        writer.close()
+
+    array_simulator.array_models = [mock.Mock(telescope_models={"LSTN-01": mock.Mock()})]
+    array_simulator.file_list["obdeect_camera_output"] = [output]
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+
+    if valid:
+        array_simulator.validate_simulations()
+    else:
+        with pytest.raises(ValueError, match=r"telescope IDs \[2\].*array mappings \[\[1\]\]"):
+            array_simulator.validate_simulations()
 
 
 @pytest.mark.parametrize(
     ("chain_items", "expected"),
     [
-        (["sim_telarray"], ["nsb_scaling_factor", "stars"]),
-        (["corsika", "sim_telarray:bypass_optics=none"], ["nsb_scaling_factor", "stars"]),
+        (["sim_telarray"], ["stars"]),
+        (["corsika", "sim_telarray:bypass_optics=none"], ["stars"]),
         (
             [
                 "corsika",
@@ -1275,7 +1323,7 @@ def test_validate_simulations_sim_telarray(array_simulator, mocker):
                 "obdeect_optics",
                 "sim_telarray:bypass_optics=camera_entrance",
             ],
-            ["nsb_scaling_factor", "stars", "atmospheric_transmission"],
+            ["stars", "atmospheric_transmission"],
         ),
     ],
 )

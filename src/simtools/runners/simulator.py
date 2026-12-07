@@ -8,8 +8,10 @@ from pathlib import Path
 from types import MappingProxyType
 
 import numpy as np
+from eventio import SimTelFile
 
 from simtools.corsika import output_validation as corsika_output_validation
+from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.io import table_handler
 from simtools.io.file_type import product_value
 from simtools.job_execution import execution, runner_services
@@ -18,6 +20,7 @@ from simtools.job_execution.job import JobSpec
 from simtools.model.array_model import ArrayModel
 from simtools.model_repository.reader import with_resolved_model_reader
 from simtools.runners import chain_spec
+from simtools.runners.camera_stage import ObdeectCameraStage
 from simtools.runners.chain_runner import ChainRunner
 from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runners.sim_telarray_stage import SimTelArrayStage
@@ -30,6 +33,7 @@ from simtools.sim_events.metadata import build_simulation_metadata, build_standa
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simulation.configuration import get_model_writer, get_shower_configuration
+from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils import general, value_conversion
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
@@ -73,6 +77,29 @@ def _gzip_file(source, destination):
     """Write a gzip-compressed copy of a file."""
     with Path(source).open("rb") as file_in, gzip.open(destination, "wb") as file_out:
         shutil.copyfileobj(file_in, file_out)
+
+
+def _validate_camera_output_telescope_mapping(files, array_models):
+    """Require output IDs to match a configured shower-array stream mapping."""
+    expected_mappings = [
+        {
+            telescope_id + STREAM_TELESCOPE_ID_OFFSET
+            for telescope_id in corsika_telescope_ids(model.telescope_models).values()
+        }
+        for model in array_models
+    ]
+    if not expected_mappings:
+        raise ValueError("No array model is configured for obdeect camera output validation.")
+
+    for path in files:
+        with SimTelFile(path, skip_non_triggered=False) as output:
+            telescope_ids = {int(telescope_id) for telescope_id in output.header["tel_id"]}
+        if telescope_ids not in expected_mappings:
+            raise ValueError(
+                f"Invalid obdeect camera output {path}: telescope IDs "
+                f"{sorted(telescope_ids)} do not match configured array mappings "
+                f"{[sorted(mapping) for mapping in expected_mappings]}"
+            )
 
 
 def _broadcast_to_runs(values, n_runs, name, hint):
@@ -638,7 +665,6 @@ class Simulator:
         simtools_log_file = _simtools_log_file_path()
         files_to_copy = self._files(
             "sim_telarray_log",
-            "sim_telarray_histogram",
             "corsika_log",
             "corsika_resources",
             "sim_telarray_resources",
@@ -646,10 +672,13 @@ class Simulator:
             "sim_telarray_err",
             "corsika_err",
         )
+        if self.context.args.get("write_hdata"):
+            files_to_copy += self._files("sim_telarray_histogram")
         for model in self.array_models:
             files_to_copy += value_conversion.ensure_list(model.pack_model_files())
 
-        files_to_move = self._files("sim_telarray_output")
+        last_output = f"{self.chain.stages[-1]}_output"
+        files_to_move = self._files(*dict.fromkeys(["sim_telarray_output", last_output]))
         if self.context.args.get("reduced_event_lists"):
             files_to_move += self._files("sim_telarray_event_data")
         if self.context.args.get("save_corsika_output"):
@@ -707,7 +736,7 @@ class Simulator:
 
     def _allowed_metadata_changes(self):
         """Model parameters that sim_telarray may read differently from the model (-C options)."""
-        allowed = ["nsb_scaling_factor", "stars"]
+        allowed = ["stars"]
         if any(self.chain.skipped_factors(name) for name in self.chain.stages):
             # the zero-depth table replaces the atmospheric transmission of the model
             allowed.append("atmospheric_transmission")
@@ -733,6 +762,10 @@ class Simulator:
                 curved_atmo=parameters.use_curved_atmosphere,
                 allow_for_changes=self._allowed_metadata_changes(),
             )
+        if self.chain.runs(ObdeectCameraStage):
+            camera_files = self.get_files(file_type="obdeect_camera_output")
+            file_info.validate_camera_output(camera_files)
+            _validate_camera_output_telescope_mapping(camera_files, self.array_models)
         if self.chain.runs(CorsikaStage):
             corsika_output_validation.validate_corsika_output(
                 data_files=self.get_files(file_type="corsika_output")
@@ -750,7 +783,7 @@ class Simulator:
             )
 
     def update_file_lists(self):
-        """Update file lists with the data, log, histogram and submission files."""
+        """Update file lists with the data, log and submission files."""
         if self.file_list is None:
             self.file_list = self._simulation_runner.file_list
         else:

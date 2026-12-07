@@ -2,6 +2,7 @@
 
 from simtools import version
 from simtools.data_model.metadata_collector import MetadataCollector
+from simtools.data_model.metadata_keys import OBSERVATORY_KEY
 from simtools.io.ascii_handler import to_builtin
 
 SIMULATION_METADATA_SCHEMA_NAME = "simtools.reduced_event_list.simulation_metadata"
@@ -31,6 +32,13 @@ def build_standard_metadata(
         Standard top-level metadata.
     """
     metadata_args = dict(args_dict or {})
+    metadata_args.setdefault(
+        "product_curation",
+        {
+            "license": "CC-BY-SA-4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        },
+    )
     metadata_args.update(
         {
             "output_file": str(output_file),
@@ -38,10 +46,19 @@ def build_standard_metadata(
             "metadata_product_data_name": product_data_name,
         }
     )
+    if product_data_name == "reduced_event_data":
+        metadata_args["product_classification"] = {
+            "level": "SIM",
+            "division": "Event",
+            "association": "Array",
+            "type": "AirShowerSim",
+        }
+        # The compound HDF5 layout follows the Simtools writer release.
+        metadata_args["metadata_product_data_version"] = version.__version__
     metadata = MetadataCollector(
         args_dict=metadata_args, clean_meta=False, context=context
     ).get_top_level_metadata()
-    instrument = metadata.get("cta", {}).get("instrument", {})
+    instrument = metadata.get(OBSERVATORY_KEY, {}).get("instrument", {})
     if "ID" in instrument:
         instrument["id"] = instrument.pop("ID")
     return metadata

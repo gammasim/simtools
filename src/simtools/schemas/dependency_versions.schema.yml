@@ -1463,6 +1463,11 @@ properties:
     properties:
       ref:
         $ref: '#/definitions/source-ref'
+      source-url:
+        type: string
+        pattern: ^https://
+      revision:
+        $ref: '#/definitions/revision'
   images:
     type: object
     additionalProperties: false
@@ -1655,6 +1660,11 @@ properties:
     properties:
       ref:
         $ref: '#/definitions/source-ref'
+      source-url:
+        type: string
+        pattern: ^https://
+      revision:
+        $ref: '#/definitions/revision'
   images:
     type: object
     additionalProperties: false
@@ -1741,6 +1751,14 @@ properties:
     minItems: 1
     items:
       $ref: '#/definitions/simtel'
+  obdeect:
+    type: object
+    additionalProperties: false
+    required: [version]
+    properties:
+      version:
+        type: string
+        pattern: '^\d+\.\d+\.\d+$'
 definitions:
   tag:
     type: string

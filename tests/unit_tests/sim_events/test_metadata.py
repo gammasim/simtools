@@ -18,7 +18,9 @@ def test_build_standard_metadata_keeps_required_metadata_fields():
     metadata = build_standard_metadata({}, "reduced_event_data.hdf5")
 
     schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA)
-    assert "instrument" in metadata["cta"]
+    assert "instrument" in metadata["ctao"]
+    assert metadata["ctao"]["curation"]["license"] == "CC-BY-SA-4.0"
+    assert "configuration_id" not in metadata["ctao"]["activity"]
 
 
 def test_build_standard_metadata_uses_requested_product_data_name():
@@ -27,7 +29,7 @@ def test_build_standard_metadata_uses_requested_product_data_name():
         {}, "trigger_histograms.hdf5", product_data_name="trigger_histograms"
     )
 
-    assert metadata["cta"]["product"]["data"]["model"]["name"] == "trigger_histograms"
+    assert metadata["ctao"]["product"]["data"]["model"]["name"] == "trigger_histograms"
 
 
 def test_build_standard_metadata_normalizes_instrument_id(mocker):
@@ -36,13 +38,13 @@ def test_build_standard_metadata_normalizes_instrument_id(mocker):
         return_value=type(
             "Collector",
             (),
-            {"get_top_level_metadata": lambda self: {"cta": {"instrument": {"ID": "CTA"}}}},
+            {"get_top_level_metadata": lambda self: {"ctao": {"instrument": {"ID": "CTA"}}}},
         )(),
     )
 
     metadata = build_standard_metadata({}, "output.hdf5")
 
-    assert metadata["cta"]["instrument"] == {"id": "CTA"}
+    assert metadata["ctao"]["instrument"] == {"id": "CTA"}
 
 
 def test_build_simulation_metadata_marks_missing_models_unavailable():
@@ -174,3 +176,29 @@ def test_simulation_software_is_supplied_by_input_reader(sources, expected):
     assert metadata["provenance"]["simulation_software"]["name"] == expected
     explicit = build_simulation_metadata(sources, simulation_software="explicit")
     assert explicit["provenance"]["simulation_software"]["name"] == "explicit"
+
+
+def test_build_standard_metadata_classifies_air_shower_events():
+    metadata = build_standard_metadata(
+        {
+            "primary": "gamma",
+            "site": "North",
+            "configuration_id": "https://example.org/config/production",
+            "product_curation": {"license": "CC-BY-SA-4.0"},
+        },
+        "reduced_event_data.hdf5",
+    )
+
+    schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA)
+    block = metadata["ctao"]
+    data = block["product"]["data"]
+    assert (data["level"], data["division"], data["association"], data["type"]) == (
+        "SIM",
+        "Event",
+        "Array",
+        "AirShowerSim",
+    )
+    assert data["model"]["name"] == "reduced_event_data"
+    assert data["model"]["version"] is not None
+    assert block["activity"]["configuration_id"] == "https://example.org/config/production"
+    assert block["curation"] == {"license": "CC-BY-SA-4.0"}

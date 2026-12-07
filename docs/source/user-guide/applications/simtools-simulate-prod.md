@@ -57,6 +57,15 @@ simulation_software:
   - sim_telarray
 ```
 
+## Sequential mode and temporary disk space
+
+With `--sequential` and an obdeect chain (a CORSIKA stage followed by obdeect stages), the
+CORSIKA output stream is first spooled to a temporary file in the directory given by `TMPDIR`,
+then read once for each consumer. The spool holds the complete stream of the run, so free disk
+space of at least that size is required on the temporary-directory file system. The spool is
+released when the fan-out process exits. Without `--sequential`, obdeect streams are fanned out
+concurrently without a spool file. sim_telarray chains do not use the spool.
+
 ## Command line arguments
 
 ```{eval-rst}
@@ -102,3 +111,5 @@ and observation height without constructing a CORSIKA configuration.
 See [configuration and file formats](../../developer-guide/simulation_formats.md)
 for the interfaces used to add formats. Available simulation programs remain
 CORSIKA7 and sim_telarray.
+
+Use `--disable_nsb_autoscaling` to disable the zenith-dependent NSB correction. A configured manual NSB scaling factor still applies.

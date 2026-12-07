@@ -4,6 +4,8 @@ applications:
   docs:
     title: Simulate an MSFx flash for a North NectarCam
     summary: Propagate an MSFx calibration pulse through the optics and NectarCam camera of MSTN-04.
+  simulation_matrix:
+    flasher: [sim_telarray, obdeect_hybrid, obdeect_camera]
   configuration:
     run_mode: full_simulation
     light_source: MSFx-NectarCam
@@ -34,4 +36,4 @@ applications:
   model_version_use_current: true
   test_name: full_simulation_msfx_nectarcam
 schema_name: application_workflow.metaschema
-schema_version: 0.5.0
+schema_version: 0.7.0

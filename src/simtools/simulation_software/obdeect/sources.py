@@ -1,5 +1,6 @@
 """Build obdeect flasher and illuminator commands from light-source requests."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -10,7 +11,6 @@ from simtools.simulation_software.light_sources import request_to_json
 from simtools.simulation_software.obdeect.streams import SOFTWARE
 from simtools.simulation_software.programs import program_command
 
-ILLUMINATOR_PROGRAM = "obdeect-sources-point-source"
 FLASHER_MODULE = "simtools.simulation_software.flasher_stream"
 
 
@@ -30,34 +30,6 @@ def _write_table(path, columns, header):
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savetxt(path, np.column_stack(columns), header=header, fmt="%.10g")
     return path
-
-
-def illuminator_angular_token(angular, work_directory, file_token=""):
-    """Return the angular distribution as point-source option value (a table when needed)."""
-    shape = angular.shape.lower()
-    if shape == "isotropic":
-        return "isotropic"
-    if shape in ("gauss", "filledcone"):
-        return f"{'Gauss' if shape == 'gauss' else 'FilledCone'}:{_number(angular.width_deg)}"
-    angles, values = angular_profile(angular.shape, angular.width_deg)
-    path = Path(work_directory) / f"light_source_angular_distribution{file_token}.dat"
-    return str(_write_table(path, (angles, values), "angle [deg], relative intensity"))
-
-
-def illuminator_pulse_token(pulse, work_directory, file_token=""):
-    """Return the pulse shape as point-source option value (a table when needed)."""
-    shape = pulse.shape.lower()
-    if shape == "gauss":
-        return f"Gauss:{_number(pulse.width_ns)}"
-    if shape == "tophat":
-        return f"Simple:{_number(pulse.width_ns)}"
-    if shape == "exponential":
-        return f"Exp:{_number(pulse.decay_ns)}"
-    profile = pulse_profile(pulse.shape, pulse.width_ns, pulse.decay_ns)
-    if profile is None:
-        return "Simple:0"
-    path = Path(work_directory) / f"light_source_pulse_shape{file_token}.dat"
-    return str(_write_table(path, profile, "time [ns], relative rate"))
 
 
 def _output_tokens(output):
@@ -121,6 +93,28 @@ def flasher_command(
     ]
 
 
+def _horizontal_target_overrides(request):
+    """Aim at the telescope when a source lies in its horizontal plane."""
+    offset = np.asarray(request.position_m, dtype=float) - request.telescope_position_m
+    distance = float(np.linalg.norm(offset))
+    if offset[2] != 0 or distance <= request.telescope_radius_m:
+        return []
+    if request.angular.shape.lower() == "isotropic":
+        return []
+    target = {
+        "kind": "disc",
+        "centre_m": [float(value) for value in request.telescope_position_m],
+        "normal": (offset / distance).tolist(),
+        "radius_m": float(request.telescope_radius_m),
+    }
+    value = json.dumps(target, separators=(",", ":"))
+    return [
+        token
+        for index in range(len(request.photons))
+        for token in ("--set", f"events[{index}].emissions[0].target={value}")
+    ]
+
+
 def illuminator_command(
     request,
     work_directory,
@@ -132,21 +126,20 @@ def illuminator_command(
     """
     Return the command tokens that make the photons of an illuminator request.
 
-    The telescope position file (``x y z r`` in cm) and the tables of a profile without
-    a program token are written to ``work_directory``.
+    Profile tables are written to ``work_directory``.
 
     Parameters
     ----------
     request : IlluminatorRequest
         Illuminator request.
     work_directory : str or Path
-        Directory for the telescope position file and tables.
+        Directory for the profile tables.
     output : str or Path, optional
         Output file; without it the program writes the photon stream to stdout.
     file_token : str
         Suffix of the table file names.
     executable : str, optional
-        Program (default: the point-source program of the program catalog).
+        obdeect program (default: the obdeect program of the program catalog).
     simulation_models_path : str or Path, optional
         Not used: the illuminator needs no model files (same signature as the flasher).
 
@@ -156,42 +149,47 @@ def illuminator_command(
         Command tokens.
     """
     del simulation_models_path
-    telescope_file = Path(work_directory) / f"light_source_telescope_position{file_token}.dat"
-    telescope_file.parent.mkdir(parents=True, exist_ok=True)
-    telescope_file.write_text(
-        f"{_numbers(request.telescope_position_m, 100.0).replace(',', ' ')} "
-        f"{_number(request.telescope_radius_m * 100.0)}\n",
-        encoding="utf-8",
-    )
+    program = [executable] if executable else program_command(SOFTWARE, SOFTWARE)
+    if request.angular.shape.lower() == "isotropic":
+        angular_token = "isotropic"
+    else:
+        angular = angular_profile(request.angular.shape, request.angular.width_deg)
+        angular_file = Path(work_directory) / f"light_source_angular_distribution{file_token}.dat"
+        _write_table(angular_file, angular, "angle [deg], relative intensity")
+        angular_token = f"table:{angular_file}"
+    pulse = pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns)
+    pulse_token = "fixed:time_ns=0"
+    if pulse is not None:
+        pulse_file = Path(work_directory) / f"light_source_pulse_shape{file_token}.dat"
+        _write_table(pulse_file, pulse, "time [ns], relative rate")
+        pulse_token = f"table:{pulse_file}"
+    telescope = (*request.telescope_position_m, request.telescope_radius_m)
     return [
-        *([executable] if executable else program_command(SOFTWARE, ILLUMINATOR_PROGRAM)),
-        "-R",
+        *program,
+        "sources",
+        "run",
+        "point-source",
+        "--run-number",
         str(request.run_number),
-        "-N",
+        "--events",
         str(request.events),
-        "-x",
-        _number(request.position_m[0] * 100.0),
-        "-y",
-        _number(request.position_m[1] * 100.0),
-        "-z",
-        _number(request.position_m[2] * 100.0),
-        "-d",
-        _numbers(request.pointing),
-        "-n",
-        ",".join(str(n) for n in request.photons),
-        "-b",
+        f"--position={_numbers(request.position_m)}",
+        f"--direction={_numbers(request.pointing)}",
+        "--photons",
+        *(str(n) for n in request.photons),
+        "--bunch-size",
         _number(request.bunch_size),
-        "-s",
-        _number(request.wavelength_nm),
-        "-p",
-        illuminator_pulse_token(request.pulse, work_directory, file_token),
-        "-a",
-        illuminator_angular_token(request.angular, work_directory, file_token),
-        "-h",
+        "--spectrum",
+        f"fixed:wavelength_nm={_number(request.wavelength_nm)}",
+        "--pulse",
+        pulse_token,
+        "--angular",
+        angular_token,
+        "--observation-level",
         _number(request.observation_level_m),
-        "--telpos-file",
-        str(telescope_file),
+        f"--telescope={_numbers(telescope)}",
         "--seed",
         str(request.seed),
+        *_horizontal_target_overrides(request),
         *_output_tokens(output),
     ]

@@ -11,6 +11,7 @@ from astropy.table import Table
 
 from simtools.camera.camera_efficiency import CameraEfficiency
 from simtools.camera.camera_efficiency_calculator import CameraEfficiencyCalculator
+from simtools.data_model import product_checksum
 from simtools.simulation.configuration import get_model_writer
 
 logger = logging.getLogger()
@@ -175,14 +176,40 @@ def test_export_results(mocker, camera_efficiency_lst, caplog, prepare_results_f
         camera_efficiency_lst.export_results()
     assert "Exporting summary results" in caplog.text
 
+    results_file = camera_efficiency_lst._file["results"]
+    assert "ctao" in Table.read(results_file, format="ascii.ecsv").meta
+    assert product_checksum.verify_sha256(results_file)
+    summary_file = Path(str(results_file).replace(".ecsv", "_summary.yml"))
+    assert summary_file.with_name(summary_file.stem + ".meta.yml").exists()
 
-def test_analyze(camera_efficiency_lst, prepare_results_file):
+
+def test_analyze(camera_efficiency_lst, prepare_results_file, mocker):
     with pytest.raises(RuntimeError, match="must be simulated before it can be analyzed"):
         camera_efficiency_lst.analyze(export=False, force=True)
 
-    camera_efficiency_lst._read_results()
+    mocker.patch.object(camera_efficiency_lst, "calc_nsb_rate", return_value=(1.0, 2.0))
     camera_efficiency_lst.analyze()
     assert camera_efficiency_lst._has_results is True
+
+
+def test_analyze_existing_results_calculates_nsb_rates(
+    camera_efficiency_lst, prepare_results_file, mocker
+):
+    """analyze() of an existing results file must also calculate the NSB rates."""
+    calc_nsb_rate = mocker.patch.object(
+        camera_efficiency_lst, "calc_nsb_rate", return_value=(1.0, 2.0)
+    )
+    mocker.patch.object(
+        camera_efficiency_lst.telescope_model, "get_parameter_value", return_value=10
+    )
+
+    camera_efficiency_lst.analyze()
+
+    calc_nsb_rate.assert_called_once()
+    assert camera_efficiency_lst.nsb_pixel_pe_per_ns == pytest.approx(1.0)
+    assert camera_efficiency_lst.nsb_rate_ref_conditions == pytest.approx(2.0)
+    nsb_pixel_rate = camera_efficiency_lst.get_nsb_pixel_rate()
+    assert nsb_pixel_rate[0].value == pytest.approx(1.0)
 
 
 def test_analyze_calculates_derived_efficiencies(camera_efficiency_lst, mocker, tmp_test_directory):
@@ -313,6 +340,12 @@ def test_get_nsb_pixel_rate(camera_efficiency_lst, mocker, reference_conditions,
     assert nsb_pixel_rate.unit == u.GHz
     assert len(nsb_pixel_rate) == (20 if reference_conditions else 10)
     assert nsb_pixel_rate[0].value == pytest.approx(expected)
+
+
+def test_get_nsb_pixel_rate_before_calculation_raises(camera_efficiency_lst):
+    """The NSB pixel rate requires a prior analysis run."""
+    with pytest.raises(RuntimeError, match="NSB pixel rate is not available"):
+        camera_efficiency_lst.get_nsb_pixel_rate()
 
 
 def test_get_x_max_for_efficiency_type_muon(camera_efficiency_lst, mocker, caplog):

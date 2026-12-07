@@ -13,8 +13,13 @@ import pytest
 from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.io.output_paths import OutputPaths
+from simtools.job_execution.runner_services import RunnerBase
+from simtools.simtel.simtel_runner import SimtelRunner
 from simtools.simtel.simulator_light_emission import LIGHT_SOURCE_POSITION, SimulatorLightEmission
 from simtools.simulation.configuration import get_light_source_writer
+from simtools.simulation.nsb import NsbSettings
+
+_CALIBRATION_METADATA_PATH = "simtools.simtel.simulator_light_emission.get_ctao_simtel_metadata"
 
 MAKE_COMMAND_METHOD = "make_command"
 
@@ -32,6 +37,11 @@ TELESCOPE_POINTING_METHOD = "_get_telescope_pointing"
 TEXT_ENCODING = "utf-8"
 
 
+def test_simulator_light_emission_is_not_a_simtel_runner():
+    assert not issubclass(SimulatorLightEmission, SimtelRunner)
+    assert issubclass(SimulatorLightEmission, RunnerBase)
+
+
 BASH_SCRIPT = "#!/bin/bash\n"
 ATM_DAT = "atm.dat"
 ATM_TRANS_DAT = "atm_trans.dat"
@@ -45,6 +55,17 @@ POSITION_M = "position_m"
 TELESCOPE_SPHERE_RADIUS = "telescope_sphere_radius"
 
 
+@pytest.fixture
+def telescope_writer(simulator_instance):
+    """Telescope model configuration writer; records the sim_telarray configuration writes."""
+    writer = Mock()
+    simulator_instance.telescope_model.configuration_writers = {"sim_telarray": writer}
+    simulator_instance.site_model.parameters = {}
+    simulator_instance.site_model.get_simulation_software_parameters.return_value = {}
+    return writer
+
+
+@pytest.mark.usefixtures("telescope_writer")
 def test__make_simtel_script_bypass_optics_condition(simulator_instance):
     # Setup minimal mocks
     simulator_instance.telescope_model.config_file_directory = "/mock/config"
@@ -78,6 +99,15 @@ def test__make_simtel_script_bypass_optics_condition(simulator_instance):
         assert "Bypass_Optics=1" not in options
 
 
+@pytest.mark.parametrize(("mirror_class", "expected"), [(1, 1), (2, 2)])
+def test_flasher_bypasses_mirrors(simulator_instance, mirror_class, expected):
+    simulator_instance.telescope_model.get_parameter_value.return_value = mirror_class
+    simulator_instance.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
+
+    assert simulator_instance._bypass_optics() == expected
+
+
+@pytest.mark.usefixtures("telescope_writer")
 def test__make_simtel_script_uses_generated_atmospheric_transmission_file(simulator_instance):
     simulator_instance.telescope_model.config_file_path = "/mock/config/CTAO-MSTN-04.cfg"
     simulator_instance.site_model.get_parameter_value_with_unit.return_value = 2200 * u.m
@@ -280,6 +310,23 @@ def test_prepare_run_output_file_exists(simulator_instance, tmp_test_directory):
         simulator_instance.prepare_run()
 
 
+def test_obdeect_run_checks_its_own_output(simulator_instance, tmp_test_directory):
+    simulator_instance.light_emission_config = {
+        "simulation_software": ["obdeect_flasher", "obdeect_camera"]
+    }
+    simtel_output = Path(tmp_test_directory) / "reference.simtel"
+    camera_output = Path(tmp_test_directory) / "camera.simtel"
+    simtel_output.touch()
+    simulator_instance.runner_service.get_file_name.side_effect = lambda file_type: {
+        "sim_telarray_output": simtel_output,
+        "obdeect_camera_events": camera_output,
+    }[file_type]
+    simulator_instance.run_script_file()
+    camera_output.touch()
+    with pytest.raises(FileExistsError, match="obdeect_camera output file exists"):
+        simulator_instance.run_script_file()
+
+
 def test_simulate(simulator_instance, tmp_test_directory):
     # Setup
     simulator_instance.output_directory = Path(tmp_test_directory) / "output"
@@ -399,14 +446,25 @@ def test__initialize_light_emission_configuration_with_position(simulator_instan
     assert LIGHT_SOURCE_TYPE not in result
 
 
-def test___init__(tmp_test_directory, run_context):
+@pytest.mark.parametrize(
+    ("chain", "writes_simtel"),
+    [
+        (None, True),
+        (["obdeect_flasher", "obdeect_camera"], False),
+        (["obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"], True),
+    ],
+)
+def test___init__(tmp_test_directory, run_context, chain, writes_simtel):
 
     # Mock the dependencies
     models_path = "simtools.simtel.simulator_light_emission.initialize_simulation_models"
     output_path = Path(tmp_test_directory) / "output"
     context = run_context.replace(paths=OutputPaths(output_path, run_context.paths.model_path))
 
-    with patch(models_path) as mock_init_models:
+    with (
+        patch(models_path) as mock_init_models,
+        patch(_CALIBRATION_METADATA_PATH, return_value={}),
+    ):
         mock_telescope_model = Mock()
         mock_telescope_model.configuration_writers = {"sim_telarray": Mock()}
         mock_site_model = Mock()
@@ -424,6 +482,7 @@ def test___init__(tmp_test_directory, run_context):
             "telescope": "LSTN-01",
             "light_source": "calibration_device",
             "model_version": "6.0.0",
+            "simulation_software": chain,
         }
 
         # Create instance
@@ -452,9 +511,15 @@ def test___init__(tmp_test_directory, run_context):
         )
 
         # Verify telescope model config file was written
-        mock_telescope_model.configuration_writers[
+        write_config = mock_telescope_model.configuration_writers[
             "sim_telarray"
-        ].write_sim_telarray_config_file.assert_called_once_with(additional_models=mock_site_model)
+        ].write_sim_telarray_config_file
+        if writes_simtel:
+            write_config.assert_called_once_with(
+                additional_models=mock_site_model, global_metadata={}
+            )
+        else:
+            write_config.assert_not_called()
 
 
 def test___init___passes_custom_model_directory(tmp_test_directory, run_context):
@@ -462,7 +527,10 @@ def test___init___passes_custom_model_directory(tmp_test_directory, run_context)
     models_path = "simtools.simtel.simulator_light_emission.initialize_simulation_models"
     model_directory = Path(tmp_test_directory) / "model" / "isolated"
 
-    with patch(models_path) as mock_init_models:
+    with (
+        patch(models_path) as mock_init_models,
+        patch(_CALIBRATION_METADATA_PATH, return_value={}),
+    ):
         telescope = Mock(configuration_writers={"sim_telarray": Mock()})
         mock_init_models.return_value = (telescope, Mock(), Mock())
         SimulatorLightEmission(
@@ -480,6 +548,41 @@ def test___init___passes_custom_model_directory(tmp_test_directory, run_context)
     assert mock_init_models.call_args.kwargs["model_directory"] == model_directory
 
 
+def test___init___writes_calibration_metadata_to_telescope_config(tmp_test_directory, run_context):
+    """Light emission telescope configuration carries the CTAO calibration metadata."""
+    models_path = "simtools.simtel.simulator_light_emission.initialize_simulation_models"
+    telescope = Mock(configuration_writers={"sim_telarray": Mock()})
+    telescope.name = "LSTN-01"
+    site_model = Mock()
+    site_model.site = "North"
+    calibration_model = Mock()
+    calibration_model.get_parameter_value.return_value = None
+    metadata = {"CTAOMETA": "2.2.0", "DATATYPE": "CalibrationSim"}
+    with (
+        patch(models_path) as mock_init_models,
+        patch(_CALIBRATION_METADATA_PATH, return_value=metadata) as mock_metadata,
+        patch("simtools.simtel.simulator_light_emission.get_model_writer") as mock_writer,
+    ):
+        mock_init_models.return_value = (telescope, site_model, calibration_model)
+        SimulatorLightEmission(
+            {
+                "site": "North",
+                "telescope": "LSTN-01",
+                "light_source": "calibration_device",
+                "model_version": "6.0.0",
+            },
+            label="test_label",
+            context=run_context,
+        )
+
+    assert mock_metadata.call_args.args[0]["telescope"] == "LSTN-01"
+    assert mock_metadata.call_args.args[1] is site_model
+    assert (
+        mock_writer.return_value.write_sim_telarray_config_file.call_args.kwargs["global_metadata"]
+        == metadata
+    )
+
+
 def test___init___with_wavelength(tmp_test_directory, run_context):
 
     # Mock the dependencies
@@ -487,7 +590,10 @@ def test___init___with_wavelength(tmp_test_directory, run_context):
     output_path = Path(tmp_test_directory) / "output"
     context = run_context.replace(paths=OutputPaths(output_path, run_context.paths.model_path))
 
-    with patch(models_path) as mock_init_models:
+    with (
+        patch(models_path) as mock_init_models,
+        patch(_CALIBRATION_METADATA_PATH, return_value={}),
+    ):
         mock_telescope_model = Mock()
         mock_telescope_model.configuration_writers = {"sim_telarray": Mock()}
         mock_site_model = Mock()
@@ -880,9 +986,11 @@ def test_run_command_preserves_pipeline_failure(
         assert handle.read() == "diagnostic\n"
 
 
+@pytest.mark.parametrize("write_hdata", [False, True])
 @pytest.mark.parametrize(FAILING_STAGE_PARAMETER, [None, EMISSION_STAGE, SIMTEL_STAGE])
+@pytest.mark.usefixtures("telescope_writer")
 def test_run_script_separates_diagnostics(
-    simulator_instance, tmp_test_directory, mocker, failing_stage
+    simulator_instance, tmp_test_directory, mocker, failing_stage, write_hdata
 ):
     root = Path(tmp_test_directory) / "simulation with spaces"
     source = root / "LightEmission" / FLASHER_APPLICATION
@@ -931,8 +1039,14 @@ def test_run_script_separates_diagnostics(
         "simtools.simtel.simulator_light_emission.sim_telarray_env_as_string", return_value=""
     )
 
+    simulator_instance.context = simulator_instance.context.replace(
+        args={"write_hdata": write_hdata}
+    )
+    command = "".join(simulator_instance.make_run_command())
+    histogram = file_names["sim_telarray_histogram"] if write_hdata else "/dev/null"
+    assert f"histogram_file={histogram}" in command
     result = subprocess.run(
-        ["bash", "-c", "".join(simulator_instance.make_run_command())],
+        ["bash", "-c", command],
         capture_output=True,
         check=False,
         timeout=20,
@@ -979,8 +1093,19 @@ def test_flasher_above_focal_surface(simulator_instance, mirror_class, flasher_z
     assert simulator_instance.flasher_above_focal_surface() is expected
 
 
+@pytest.mark.parametrize("position", [None, [0.0 * u.cm, 0.0 * u.cm]])
+def test_flasher_above_focal_surface_requires_three_position_coordinates(
+    simulator_instance, position
+):
+    simulator_instance.telescope_model.get_parameter_value.return_value = 2
+    simulator_instance.calibration_model.get_parameter_value_with_unit.return_value = position
+
+    with pytest.raises(ValueError, match="Flasher position must contain x, y, and z coordinates"):
+        simulator_instance.flasher_above_focal_surface()
+
+
 @pytest.fixture
-def default_chain_simulator(simulator_instance):
+def default_chain_simulator(simulator_instance, telescope_writer):
     simulator_instance.site_model.get_parameter_value_with_unit.return_value = 2156 * u.m
     simulator_instance.site_model.get_parameter_value.return_value = ATM_TRANS_DAT
     simulator_instance.telescope_model.config_file_directory = "/mock/config"
@@ -1003,6 +1128,14 @@ def test_make_sim_telarray_command_transmission_override(default_chain_simulator
     simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
     command = simulator.make_sim_telarray_command(atmospheric_transmission="/zero/zero.dat")
     assert "-C atmospheric_transmission=/zero/zero.dat" in command
+
+
+def test_make_sim_telarray_command_camera_transmission_unity(default_chain_simulator):
+    simulator = default_chain_simulator
+    simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
+    command = simulator.make_sim_telarray_command(camera_transmission_unity=True)
+    assert "-C camera_transmission=1" in command
+    assert "-C camera_transmission=1" not in simulator.make_sim_telarray_command()
 
 
 def test_make_sim_telarray_command_input_and_bypass(default_chain_simulator):
@@ -1031,9 +1164,13 @@ def test_light_emission_command_and_check(default_chain_simulator):
     )
 
 
-def test_default_chain_script_text(default_chain_simulator):
+@pytest.mark.parametrize("write_hdata", [False, True])
+def test_default_chain_script_text(default_chain_simulator, write_hdata):
     """The script of the default chain is fixed text (as written before simulation chains)."""
     default_chain_simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
+    default_chain_simulator.context = default_chain_simulator.context.replace(
+        args={"write_hdata": write_hdata}
+    )
     with patch.object(
         get_light_source_writer(default_chain_simulator),
         MAKE_COMMAND_METHOD,
@@ -1049,13 +1186,47 @@ def test_default_chain_script_text(default_chain_simulator):
             "{ echo 'LightEmission did not produce IACT file' >&2; exit 1; }\n\n"
         ),
     ]
+    histogram = "/out/sim_telarray_histogram.dat" if write_hdata else "/dev/null"
     assert lines[4].endswith(
         "-C telescope_theta=0.0 -C telescope_phi=0.0 -C Bypass_Optics=1 -C random_seed=11,13 "
         "-C power_law=2.68 -C input_file=/out/iact_output.dat "
         "-C output_file=/out/sim_telarray_output.dat "
-        "-C histogram_file=/out/sim_telarray_histogram.dat\n\n\n"
+        f"-C histogram_file={histogram}\n\n\n"
     )
     assert lines[5:] == ["rm -f '/out/iact_output.dat'\n\n"]
+
+
+@pytest.mark.parametrize(
+    ("light_config", "expected_settings"),
+    [
+        ({LIGHT_SOURCE_TYPE: FLAT_FIELDING}, NsbSettings(0.0, None, True)),
+        (
+            {
+                LIGHT_SOURCE_TYPE: ILLUMINATOR,
+                "nsb_scaling_factor": 2.0,
+                "disable_nsb_autoscaling": True,
+            },
+            NsbSettings(20.0, 2.0, False),
+        ),
+    ],
+)
+def test_make_sim_telarray_command_writes_config_with_nsb_settings(
+    default_chain_simulator, telescope_writer, light_config, expected_settings
+):
+    simulator = default_chain_simulator
+    simulator.light_emission_config = light_config
+    simulator.site_model.get_simulation_software_parameters.return_value = {
+        "nsb_scaling_factor": {"value": 1.5}
+    }
+    with patch.object(simulator, TELESCOPE_POINTING_METHOD, return_value=(20.0, 30.0)):
+        simulator.make_sim_telarray_command()
+
+    assert telescope_writer.nsb_settings == expected_settings
+    assert telescope_writer.nsb_site_manual == pytest.approx(1.5)
+    # the rewritten configuration keeps the CTAO calibration metadata
+    telescope_writer.write_sim_telarray_config_file.assert_called_once_with(
+        additional_models=simulator.site_model, global_metadata=simulator.calibration_metadata
+    )
 
 
 @pytest.mark.parametrize(("light_source_type", "bypass"), [(FLAT_FIELDING, 1), (ILLUMINATOR, 0)])
@@ -1127,3 +1298,62 @@ def test_simulate_executes_script_of_script_writer(simulator_instance, tmp_test_
         stdout=tmp_test_directory / "sub_out.log",
         stderr=tmp_test_directory / "sub_err.log",
     )
+
+
+def test_missing_flasher_model_reports_telescope_and_model_version():
+    simulator = SimulatorLightEmission.__new__(SimulatorLightEmission)
+    simulator.telescope = "SSTS-01"
+    simulator.calibration_model = None
+    with pytest.raises(ValueError, match=r"SSTS-01.*flat_fielding.*8\.0\.0.*calibration_devices"):
+        simulator._initialize_light_emission_configuration(
+            {"light_source_type": "flat_fielding", "model_version": "8.0.0"}
+        )
+
+
+def test_validate_light_source_camera_output(simulator_instance, tmp_test_directory):
+    output = Path(tmp_test_directory) / "camera.simtel.zst"
+    simulator_instance.runner_service.get_file_name.return_value = output
+    output.write_bytes(b"events")
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        simulator_instance.validate_simulations(
+            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+        )
+    simulator_instance.runner_service.get_file_name.assert_called_with(
+        file_type="obdeect_camera_events"
+    )
+    output.unlink()
+    with pytest.raises(ValueError, match="produced no output file"):
+        simulator_instance.validate_simulations(["obdeect_flasher", "obdeect_camera"])
+
+
+def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
+    simulator_instance, tmp_test_directory
+):
+    from obdeect.camera import _core
+
+    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+
+    output = Path(tmp_test_directory) / "camera.simtel"
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(
+            11,
+            0,
+            "",
+            "",
+            {
+                "telescopes": [{"telescope": 2, "x": 0.0, "y": 0.0, "z": 0.0}],
+                "groups": [],
+                "pointing_azimuth": 0.0,
+                "pointing_zenith": 0.0,
+            },
+        )
+        writer.write_telescope(export_camera_model(), 2)
+    finally:
+        writer.close()
+
+    simulator_instance.runner_service.get_file_name.return_value = output
+    with pytest.raises(ValueError, match=r"telescope IDs \[2\].*configured IDs \[1\]"):
+        simulator_instance.validate_simulations(
+            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+        )

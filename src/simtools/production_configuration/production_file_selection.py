@@ -24,6 +24,7 @@ _RUN_NUMBER_PATTERN = re.compile(r"(?:^|_)run0*(\d+)(?:_|\.|$)")
 _FILE_TYPE_PRODUCTS = {
     "reduced_event_data": "production_reduced_event_data",
     "sim_telarray": "production_sim_telarray",
+    "eventio": "production_eventio",
     "sim_telarray_log": "production_sim_telarray_log",
     "sim_telarray_histogram": "production_sim_telarray_histogram",
     "corsika": "production_corsika",
@@ -255,17 +256,30 @@ def _validate_no_unlisted_files(manifest, seen_paths):
         )
 
 
-def inventory_production_files(job_directory):
+def _result_file_type(simulation_software):
+    """Return the file type of the principal output of the last stage of the chain (or None)."""
+    last_stage = parse_chain(simulation_software).stages[-1]
+    result = stage_role(get_stage_class(last_stage), "production_result")
+    return next(
+        (file_type for file_type, product in _FILE_TYPE_PRODUCTS.items() if product == result),
+        None,
+    )
+
+
+def inventory_production_files(job_directory, simulation_software=None):
     """Return nested production outputs grouped by manifest file type.
 
     Paths in the returned inventory are relative to ``job_directory`` so that
     manifests can describe the standard ``sim_telarray/runNNNNNN`` and
-    ``corsika/runNNNNNN`` output layout.
+    ``corsika/runNNNNNN`` output layout. With ``simulation_software`` (the chain), files
+    with a suffix shared by several types (EventIO and sim_telarray, ``.simtel.zst``) get
+    the type of the chain's principal output.
     """
     job_directory = Path(job_directory)
+    preferred = _result_file_type(simulation_software) if simulation_software else None
     inventory = {}
     for file_path in sorted(path for path in job_directory.rglob("*") if path.is_file()):
-        file_type = _production_file_type(file_path)
+        file_type = _production_file_type(file_path, preferred)
         if file_type is not None:
             relative_path = file_path.relative_to(job_directory).as_posix()
             inventory.setdefault(file_type, []).append(relative_path)
@@ -275,11 +289,7 @@ def inventory_production_files(job_directory):
 def validate_required_production_outputs(file_inventory, simulation_software, job_directory):
     """Require the principal output of the last stage of the chain before marking a job complete."""
     last_stage = parse_chain(simulation_software).stages[-1]
-    result = stage_role(get_stage_class(last_stage), "production_result")
-    required_type = next(
-        (file_type for file_type, product in _FILE_TYPE_PRODUCTS.items() if product == result),
-        None,
-    )
+    required_type = _result_file_type(simulation_software)
     if required_type is None:
         raise ValueError(
             f"Cannot check the output of stage '{last_stage}': it does not end a production chain."
@@ -472,11 +482,16 @@ def _validate_file_type(file_path, file_type, manifest_path):
         )
 
 
-def _production_file_type(file_path):
-    """Return the manifest type for a recognized production output file."""
-    for file_type, suffixes in _FILE_TYPE_SUFFIXES.items():
+def _production_file_type(file_path, preferred=None):
+    """Return the manifest type for a recognized production output file.
+
+    ``preferred`` wins over the other types whose suffixes match the file.
+    """
+    candidates = [preferred] if preferred else []
+    candidates += [file_type for file_type in _FILE_TYPE_SUFFIXES if file_type != preferred]
+    for file_type in candidates:
         if file_type != "trigger_histograms" and any(
-            file_path.name.endswith(suffix) for suffix in suffixes
+            file_path.name.endswith(suffix) for suffix in _FILE_TYPE_SUFFIXES[file_type]
         ):
             return file_type
     return None

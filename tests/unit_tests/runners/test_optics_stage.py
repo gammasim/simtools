@@ -12,6 +12,7 @@ from simtools.runners.chain_runner import ChainRunner
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.simulation_software.optics import derive_seed
+from simtools.utils.run_seeds import RunSeeds
 
 CHERENKOV_PHOTONS = "cherenkov_photons"
 CAMERA_PHOTONS_IACT = "camera_photons_iact"
@@ -19,13 +20,13 @@ PHOTONS_CAMERA = "photons_camera"
 PHOTONS_GROUND = "photons_ground"
 ObdeectOpticsStage = get_stage_class("obdeect_optics")
 
-_MIRROR_LIST = """0 0 100.0 0.0 0
-125 0 100.0 0.0 0
--125 0 100.0 0.0 0
-62.5 108.3 100.0 0.0 0
--62.5 108.3 100.0 0.0 0
-62.5 -108.3 100.0 0.0 0
--62.5 -108.3 100.0 0.0 0
+_MIRROR_LIST = """0 0 100.0 0.0 0 0
+125 0 100.0 0.0 0 0
+-125 0 100.0 0.0 0 0
+62.5 108.3 100.0 0.0 0 0
+-62.5 108.3 100.0 0.0 0 0
+62.5 -108.3 100.0 0.0 0 0
+-62.5 -108.3 100.0 0.0 0 0
 """
 
 
@@ -110,7 +111,7 @@ def array_model(tmp_test_directory):
         },
         model_version="7.0.0",
         site="North",
-        sim_telarray_seed=SimpleNamespace(seed_string="11,22", instrument_seed=None),
+        run_seeds=RunSeeds(11, 22),
     )
 
 

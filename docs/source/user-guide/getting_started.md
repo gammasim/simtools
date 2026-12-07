@@ -29,7 +29,9 @@ Pre-built images are hosted on the [simtools package registry](https://github.co
 
 
 ```{important}
-Container images do not include the interaction tables required by CORSIKA. Follow the instructions in the [CORSIKA documentation](../components/corsika.md#corsika-interaction-tables) to download and install the interaction tables.
+The simtools development image includes EPOS and URQMD interaction tables. For production images,
+follow the [CORSIKA documentation](../components/corsika.md#corsika-interaction-tables) to install
+the required tables.
 ```
 
 ### Running a simtools Production Image

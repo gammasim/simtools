@@ -46,6 +46,9 @@ jobs:
       python_version: ${{ steps.config.outputs.python_version }}
       dev_corsika_image: ${{ steps.config.outputs.dev_corsika_image }}
       dev_simtel_image: ${{ steps.config.outputs.dev_simtel_image }}
+      corsika_tables_ref: ${{ steps.config.outputs.corsika_tables_ref }}
+      corsika_tables_revision: ${{ steps.config.outputs.corsika_tables_revision }}
+      corsika_tables_source_url: ${{ steps.config.outputs.corsika_tables_source_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - id: config
@@ -83,7 +86,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
 
       - name: Log in to the Container registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -114,6 +117,9 @@ jobs:
             SIMTEL_IMAGE=${{ needs.dependency-config.outputs.dev_simtel_image }}${{ !contains(needs.dependency-config.outputs.dev_simtel_image, '@') && matrix.suffix || '' }}
             PYTHON_VERSION=${{ needs.dependency-config.outputs.python_version }}
             SIMTOOLS_GIT_REVISION=${{ env.SIMTOOLS_GIT_REVISION }}
+            CORSIKA_TABLES_REF=${{ needs.dependency-config.outputs.corsika_tables_ref }}
+            CORSIKA_TABLES_REVISION=${{ needs.dependency-config.outputs.corsika_tables_revision }}
+            CORSIKA_TABLES_SOURCE_URL=${{ needs.dependency-config.outputs.corsika_tables_source_url }}
           push: ${{ github.repository == 'gammasim/simtools' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc'))) }}
           file: ./docker/Dockerfile-simtools-dev
           tags: |
@@ -138,7 +144,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
 
       - name: Log in to the Container registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}

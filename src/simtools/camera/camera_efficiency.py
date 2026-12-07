@@ -14,15 +14,15 @@ from simtools.camera.camera_efficiency_calculator import (
     RESULT_COLUMN_DESCRIPTIONS,
     CameraEfficiencyCalculator,
 )
+from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.io import ascii_handler
 from simtools.model.model_utils import export_model_files, initialize_simulation_models
-from simtools.model_repository.asset_names import get_simtel_table_file_name
+from simtools.model_repository.asset_names import ECSV_SUFFIX, get_simtel_table_file_name
 from simtools.runtime.context import RunContext
 from simtools.simulation.configuration import get_model_writer
 from simtools.utils import names
 from simtools.visualization import visualize
 
-ECSV_SUFFIX = ".ecsv"
 _PREPARED_RESOURCE_PLACEHOLDER = "${prepared:"
 
 
@@ -192,10 +192,17 @@ class CameraEfficiency:
         -------
         list
             Expected NSB pixel rate in p.e./ns for the provided NSB spectrum.
+
+        Raises
+        ------
+        RuntimeError
+            If the NSB pixel rate has not been calculated yet.
         """
         base_rate = (
             self.nsb_rate_ref_conditions if reference_conditions else self.nsb_pixel_pe_per_ns
         )
+        if base_rate is None:
+            raise RuntimeError("NSB pixel rate is not available; run analyze() to calculate it.")
         # Accept either a plain float (assumed already in GHz) or an astropy Quantity
         if isinstance(base_rate, u.Quantity):
             base_rate_ghz = base_rate.to(u.GHz).value
@@ -222,6 +229,7 @@ class CameraEfficiency:
         if "results" in self._file and not force:
             self._logger.info("Results file exists and force=False - skipping analyze")
             self._read_results()
+            self.nsb_pixel_pe_per_ns, self.nsb_rate_ref_conditions = self.calc_nsb_rate()
             return
 
         # List of parameters to be calculated and stored
@@ -384,10 +392,16 @@ class CameraEfficiency:
             self._logger.error("Cannot export results because they do not exist")
         else:
             self._logger.info(f"Exporting camera efficiency table to {self._file['results']}")
-            self._results.write(self._file["results"], format=f"ascii{ECSV_SUFFIX}", overwrite=True)
+            writer.ModelDataWriter.write_product_data(
+                output_file=self._file["results"],
+                output_file_format=f"ascii{ECSV_SUFFIX}",
+                product_data=self._results,
+                context=self.context,
+            )
             _results_summary_file = str(self._file["results"]).replace(ECSV_SUFFIX, "_summary.yml")
             self._logger.info(f"Exporting summary results to {_results_summary_file}")
             ascii_handler.write_data_to_file(self.results_summary(), Path(_results_summary_file))
+            write_sidecar_metadata(_results_summary_file, context=self.context)
 
     def _read_results(self):
         """Read existing results file and store it in _results."""
@@ -632,7 +646,14 @@ class CameraEfficiency:
         plot_file = self.output_dir.joinpath(
             self.label + "_" + self.telescope_model.name + "_" + plot_title
         )
-        visualize.save_figure(fig, plot_file, log_title=f"{plot_title} efficiency")
+        visualize.save_figure(
+            fig,
+            plot_file,
+            log_title=f"{plot_title} efficiency",
+            metadata=MetadataCollector(
+                self.context.args, context=self.context
+            ).get_top_level_metadata(),
+        )
 
     def dump_nsb_pixel_rate(self):
         """Write NSB pixel rate parameter file."""

@@ -6,6 +6,31 @@ applications:
     summary: >-
       Run a compact CORSIKA and sim_telarray proton production for the North Alpha array and write
       reduced event data.
+  simulation_matrix:
+    shower: [corsika7]
+    telescope: [sim_telarray, obdeect_camera]
+  simulation_matrix_overrides:
+    shower-corsika7__telescope-obdeect_camera:
+      model_version_use_current: true
+      integration_tests:
+      - test_outputs:
+        - path_descriptor: grid_output_path
+          file: proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.simtel.zst
+          validations:
+          - type: simtel
+            event:
+              pe_sum:
+                range:
+                - 20
+                - 1000
+              photons:
+                range:
+                - 90
+                - 1000
+              trigger_time:
+                range:
+                - 0
+                - 50
   configuration:
     array_layout_name:
       by_version:
@@ -41,13 +66,16 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      output_sub_path: model/run000001/5.0.0
+      output_sub_path: model/run000001/8.0.0
       file: CTAO-LSTN-01.cfg
       model_versions:
-      - 5.0.0
+      - 8.0.0
       validations:
       - type: simtel_config
-        reference: ${generated:sim_telarray_configurations/5.0.0/CTAO-LSTN-01.cfg}
+        reference: ${generated:sim_telarray_configurations/8.0.0/CTAO-LSTN-01.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
       output_sub_path: model/run000001/7.0.0
       file: CTAO-LSTN-01.cfg
@@ -56,14 +84,20 @@ applications:
       validations:
       - type: simtel_config
         reference: ${generated:sim_telarray_configurations/7.0.0/CTAO-LSTN-01.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
-      output_sub_path: model/run000001/5.0.0
+      output_sub_path: model/run000001/8.0.0
       file: CTAO-LSTN-02.cfg
       model_versions:
-      - 5.0.0
+      - 8.0.0
       validations:
       - type: simtel_config
-        reference: ${generated:sim_telarray_configurations/5.0.0/CTAO-LSTN-02.cfg}
+        reference: ${generated:sim_telarray_configurations/8.0.0/CTAO-LSTN-02.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
       output_sub_path: model/run000001/7.0.0
       file: CTAO-LSTN-02.cfg
@@ -72,14 +106,20 @@ applications:
       validations:
       - type: simtel_config
         reference: ${generated:sim_telarray_configurations/7.0.0/CTAO-LSTN-02.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
-      output_sub_path: model/run000001/5.0.0
+      output_sub_path: model/run000001/8.0.0
       file: CTAO-MSTN-01.cfg
       model_versions:
-      - 5.0.0
+      - 8.0.0
       validations:
       - type: simtel_config
-        reference: ${generated:sim_telarray_configurations/5.0.0/CTAO-MSTN-01.cfg}
+        reference: ${generated:sim_telarray_configurations/8.0.0/CTAO-MSTN-01.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
       output_sub_path: model/run000001/7.0.0
       file: CTAO-MSTN-01.cfg
@@ -88,14 +128,20 @@ applications:
       validations:
       - type: simtel_config
         reference: ${generated:sim_telarray_configurations/7.0.0/CTAO-MSTN-01.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
-      output_sub_path: model/run000001/5.0.0
+      output_sub_path: model/run000001/8.0.0
       file: CTAO-North-alpha.cfg
       model_versions:
-      - 5.0.0
+      - 8.0.0
       validations:
       - type: simtel_config
-        reference: ${generated:sim_telarray_configurations/5.0.0/CTAO-North-alpha.cfg}
+        reference: ${generated:sim_telarray_configurations/8.0.0/CTAO-North-CTAO-North-Alpha.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: output_path
       output_sub_path: model/run000001/7.0.0
       file: CTAO-North-CTAO-North-Alpha.cfg
@@ -104,10 +150,11 @@ applications:
       validations:
       - type: simtel_config
         reference: ${generated:sim_telarray_configurations/7.0.0/CTAO-North-CTAO-North-Alpha.cfg}
+        ignore_parameters:
+        - nightsky_background
+        - nsb_autoscale_airmass
     - path_descriptor: grid_output_path
       file: proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.simtel.log.gz
-    - path_descriptor: grid_output_path
-      file: proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.hdata.zst
     - path_descriptor: grid_output_path
       file: proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.simtel.zst
       validations:
@@ -127,4 +174,4 @@ applications:
             - 50
   test_name: proton_20_deg_north_check_output
 schema_name: application_workflow.metaschema
-schema_version: 0.5.0
+schema_version: 0.7.0
