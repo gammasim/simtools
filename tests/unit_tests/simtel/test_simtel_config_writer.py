@@ -741,7 +741,7 @@ def test_convert_model_parameters_to_simtel_format(
         content = f.read()
         assert "Trigger 1 of 1" in content
         assert "hardstereo" in content
-        assert "minsep 40" in content
+        assert "minsep 4000" in content
         assert "width 10" in content
 
 
@@ -771,7 +771,7 @@ def test_convert_model_parameters_to_simtel_format_hard_stereo_false(
         content = f.read()
         assert "Trigger 1 of 1" in content
         assert "hardstereo" not in content
-        assert "minsep 40" in content
+        assert "minsep 4000" in content
         assert "width 10" in content
 
 
@@ -1105,17 +1105,17 @@ def test_write_array_triggers_file_different_parameters(simtel_config_writer, tm
 
     # Check that MSTs have their own line (different parameters)
     mst_line = next(line for line in lines if "3, 4" in line and "width 300.0" in line)
-    assert "Trigger 2 of 3, 4 width 300.0 minsep 25.0" in mst_line
+    assert "Trigger 2 of 3, 4 width 300.0 minsep 2500.0" in mst_line
 
     # Check that SSTs have their own line (different parameters)
     sst_line = next(
-        line for line in lines if "5, 6" in line and "width 400.0" in line and "30" in line
+        line for line in lines if "5, 6" in line and "width 400.0" in line and "3000" in line
     )
-    assert "Trigger 2 of 5, 6 width 400.0 minsep 30.0" in sst_line
+    assert "Trigger 2 of 5, 6 width 400.0 minsep 3000.0" in sst_line
 
     # Check that there's a combined line with all non-hardstereo telescopes using shortest values
     combined_line = next(line for line in lines if "3, 4, 5, 6" in line)
-    assert "Trigger 2 of 3, 4, 5, 6 width 300.0 minsep 25.0" in combined_line  # shortest values
+    assert "Trigger 2 of 3, 4, 5, 6 width 300.0 minsep 2500.0" in combined_line  # shortest values
 
 
 def test_trigger_line(simtel_config_writer):

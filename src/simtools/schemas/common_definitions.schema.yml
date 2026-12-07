@@ -71,7 +71,7 @@ $defs:
 
   run_time_environment:
     type: object
-    description: Container runtime configuration used to execute simtools applications.
+    description: Runtime configuration used to execute simtools applications.
     additionalProperties: false
     properties:
       container_engine:
@@ -111,8 +111,15 @@ $defs:
             type: string
             minLength: 1
             description: Git tag or commit of the simulation-models repository.
-    required:
-      - image
+    anyOf:
+      - required: [image]
+      - required: [simulation_models]
+        properties:
+          simulation_models:
+            required: [git_revision]
+            properties:
+              git_revision:
+                pattern: '^[0-9a-f]{40}$'
 
   telescope_name_pattern:
     type: string

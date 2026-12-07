@@ -1131,6 +1131,31 @@ def test_prepare_runtime_environment_accepts_simulation_models(tmp_test_director
 
 
 @pytest.mark.parametrize(
+    ("simulation_models", "valid"),
+    [
+        ({"git_revision": "a" * 40}, True),
+        ({}, False),
+        ({"git_revision": "a" * 39}, False),
+    ],
+)
+def test_image_less_runtime_requires_full_model_revision(
+    tmp_test_directory, simulation_models, valid
+):
+    runtime_file = Path(tmp_test_directory) / "runtime.yml"
+    runtime_file.write_text(
+        yaml.safe_dump({"runtime_environment": {"simulation_models": simulation_models}})
+    )
+
+    if valid:
+        runtime_environment, run_time = simtools_runner.prepare_runtime_environment(runtime_file)
+        assert runtime_environment == {"simulation_models": simulation_models}
+        assert run_time == []
+    else:
+        with pytest.raises(jsonschema.ValidationError):
+            simtools_runner.prepare_runtime_environment(runtime_file)
+
+
+@pytest.mark.parametrize(
     "simulation_models",
     [{}, {"git_revision": ""}, {"git_path": "/models", "unknown": "value"}],
 )
@@ -1354,3 +1379,28 @@ def test_container_does_not_pass_host_env_file_to_child(monkeypatch, tmp_test_di
     }
     simtools_runner.run_applications(args, run_time=["podman", "run", "image"])
     assert "env_file" not in submit.call_args.kwargs["configuration"]
+
+
+def test_image_less_runtime_passes_explicit_env_file_to_child(monkeypatch, tmp_test_directory):
+    submit = mock.Mock(return_value=mock.Mock(output="", error_output=""))
+    configs = [
+        {
+            "application": TELESCOPE_THROUGHPUT_APPLICATION,
+            "run_application": True,
+            "configuration": {},
+        }
+    ]
+    _patch_run_dependencies(
+        monkeypatch, configs, Path(tmp_test_directory) / "workflow.log", submit_mock=submit
+    )
+    args = {
+        **_runner_args(),
+        "env_file": "/host/production.env",
+        "_metadata_configuration_sources": {"env_file": "cli"},
+        "provenance_path": False,
+        "runtime_environment": {"simulation_models": {"git_revision": "a" * 40}},
+    }
+
+    simtools_runner.run_applications(args)
+
+    assert submit.call_args.kwargs["configuration"]["env_file"] == "/host/production.env"

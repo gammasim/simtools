@@ -126,7 +126,11 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
         )
         run_time, container_env = _container_simtools_environment(run_time)
 
-    env_file = None if effective_runtime else get_explicit_env_file(args_dict)
+    env_file = (
+        None
+        if effective_runtime and "image" in effective_runtime
+        else get_explicit_env_file(args_dict)
+    )
     apply_execution_overrides(configurations, args_dict, source_options, env_file)
     _write_resolved_workflow(
         args_dict["config_file"],
@@ -852,6 +856,8 @@ def _set_input_output_directories(path):
 def read_runtime_environment(runtime_environment):
     """Read the runtime environment (e.g. docker runtime) and return the required command."""
     if runtime_environment is None:
+        return []
+    if "image" not in runtime_environment:
         return []
 
     engine = runtime_environment.get("container_engine", "podman")
