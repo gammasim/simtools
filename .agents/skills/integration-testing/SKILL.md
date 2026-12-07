@@ -45,7 +45,9 @@ The schema is authoritative for application-level keys. In particular:
   `test_use_case`, and `test_requirement` for documentation and markers.
 
 Use `${static:path}`, `${generated:path}`, and `${downloaded:path}` for
-versioned test resources. Declare output artifacts with `test_outputs` and
+versioned test resources. The resource version comes from `resource-version`
+in `dependency_versions.yml`; update that catalog entry to select another
+resource directory. Declare output artifacts with `test_outputs` and
 choose explicit `validations` suited to the product. Consult the guide and
 schema for options, and inspect nearby configs and the integration harness when
 behavior is unclear.

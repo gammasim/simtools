@@ -59,7 +59,10 @@ pytest -n 4 --dist loadscope tests/unit_tests/
   HTCondor), network access, model sources (through the shared model-reader
   fixtures), and time/uuid/randomness. Do not add patches of other
   `simtools.*` internals (see [Architecture Rules](architecture.md)).
-- Use `pytest.approx()` for floating-point values.
+- Use `pytest.approx()` for floating-point values. When an operand is a float
+  literal or a variable assigned one, use `math.isclose()` or `numpy.isclose()`
+  to satisfy Sonar. Use appropriate tolerances, including a positive absolute
+  tolerance near zero.
 - Use `astropy.tests.helper.assert_quantity_allclose` for astropy quantities.
 
 Keep local fixtures close to the test module that uses them.
