@@ -22,29 +22,25 @@ For exact mechanics, inspect
 `src/simtools/testing/`, and
 `src/simtools/schemas/application_workflow.metaschema.yml`.
 
+## Coverage and efficiency
+
+Cover each use case with typical configuration settings. Keep the complete
+integration suite under 10 minutes in GitHub CI: use minimal statistics and
+measure the affected cases and suite in the relevant CI configuration. Use
+reference files from `simtools-tests` when practical; generate new references
+through the documented test-resource workflow when needed, with authorization
+for changes to shared resources. Use semantic checks when reference comparison
+is unsuitable. See `docs/source/developer-guide/testing_resources.md`.
+
+For container setup and executing tests, use the `integration-test-running`
+skill. Standalone simulator runs are outside this skill's scope.
+
 ## Model Source and Environment
 
 Integration tests read simulation models from a filesystem checkout or a fixed Git
 revision. Pass `--simulation_models_path`, or pass
 `--simulation_models_git_path` and `--simulation_models_git_revision`. Filesystem
 and Git sources cannot be configured together.
-
-On DESY working-group servers, run integration tests in the published simtools
-Apptainer development environment. From the repository checkout, start the
-container and prepare the editable installation:
-
-```bash
-apptainer shell --writable-tmpfs \
-  --bind "$PWD:/workdir/external" \
-  docker://ghcr.io/gammasim/simtools-dev:latest
-source /workdir/env/bin/activate
-cd /workdir/external
-pip install --no-build-isolation -e .
-```
-
-Apptainer downloads and caches the OCI image locally, normally under
-`~/.apptainer/cache`. Set `APPTAINER_CACHEDIR` when that location is unsuitable.
-Pin a published image tag instead of `latest` for reproducible runs.
 
 ## Config Shape
 
