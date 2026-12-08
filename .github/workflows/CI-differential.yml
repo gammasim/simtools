@@ -26,15 +26,14 @@ jobs:
         run: |
           bash .github/scripts/install_python_dependencies.sh packaging pyyaml
           python src/simtools/applications/dependency_versions.py --format env >> "$GITHUB_ENV"
+          python src/simtools/applications/dependency_versions.py --format github-output \
+            | sed -n 's/^model_repository=/SIM_MODELS_REPO=/p' >> "$GITHUB_ENV"
       - name: Clone simulation models repository
         env:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         run: |
           set -euo pipefail
-          repositories=(
-            "https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models-dev.git"
-            "https://github.com/gammasim/simulation-models-dev.git"
-          )
+          repositories=("$SIM_MODELS_REPO" "https://github.com/gammasim/simulations-models.git")
           cloned=false
           for repository in "${repositories[@]}"; do
             args=()
@@ -45,7 +44,7 @@ jobs:
               auth=$(printf 'x-access-token:%s' "$CTAO_GITLAB_MIRROR" | base64 -w0)
               args=(-c "http.extraheader=AUTHORIZATION: basic $auth")
             fi
-            if git "${args[@]}" clone --bare --depth 1 --branch 202611-flashcam-flasher "$repository" simulation-models.git; then
+            if git "${args[@]}" clone --bare --depth 1 --branch "$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION" "$repository" simulation-models.git; then
               cloned=true
               break
             fi
