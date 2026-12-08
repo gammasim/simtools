@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 from packaging.version import InvalidVersion, Version
 
+from simtools.data_model import parameter_catalog as catalog
 from simtools.io import ascii_handler
 from simtools.model_repository import maintenance
 
@@ -182,8 +183,10 @@ def review_markdown(results):
     lines = [
         "# Parameter-setting review",
         "",
-        "| Instrument | Parameter | Version | Value | Previous value | Previous model version |"
-        " Kind |",
+        (
+            "| Instrument | Parameter | Version | Value | Previous value | "
+            "Previous model version | Kind |"
+        ),
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in results:
@@ -197,7 +200,7 @@ def review_markdown(results):
         root = r["root"]
         lines += ["", f"## {r['instrument']} / {r['parameter']} {r['version']}", ""]
         if r["derived"]:
-            chain = " → ".join(a for a in r["applications"] if a)
+            chain = " -> ".join(a for a in r["applications"] if a)
             lines += [f"Derivation: {chain}", ""]
         for plot in r["plots"]:
             lines += [f"![{plot.stem}]({_link(plot, root)})", ""]
@@ -277,14 +280,34 @@ def _block_end(lines, start, indent):
 
 
 def _find_key(lines, start, stop, indent, key):
-    """Return the index of ``key:`` at the given indentation within lines[start:stop]."""
+    """Return the index of the ``key:`` line at the given indentation within lines[start:stop].
+
+    The key matches regardless of what follows the colon (block mapping, flow mapping,
+    scalar value or trailing comment), so existing keys are never duplicated.
+    """
     prefix = " " * indent + f"{key}:"
-    for i in range(start, stop):
-        if lines[i].startswith(prefix) and not lines[i][len(prefix) :].strip(" ").startswith(
-            ("#", "{", "[")
-        ):
-            return i
-    return None
+    return next((i for i in range(start, stop) if lines[i].startswith(prefix)), None)
+
+
+def _is_flow_style(line, indent, key):
+    """Return True if the value of the ``key:`` line is a flow-style collection (``{...}``)."""
+    value = line[len(" " * indent + f"{key}:") :].strip()
+    return value.startswith(("{", "["))
+
+
+def _flow_parameter_lines(line, parameter, entry):
+    """Return block-style lines for a flow-style parameter entry, updated to ``entry``.
+
+    ``value`` and ``unit`` are dropped (as for block-style entries); other keys are kept.
+    """
+    data = yaml.safe_load(line.strip())[parameter]
+    if not isinstance(data, dict):
+        raise ValueError(f"Parameter '{parameter}' in info.yml is not a mapping: {line.strip()}")
+    data = {k: v for k, v in data.items() if k not in ("value", "unit")}
+    data["version"] = entry["version"]
+    data["activity_id"] = entry["activity_id"]
+    block = yaml.safe_dump({parameter: data}, sort_keys=False, default_flow_style=False)
+    return [f"    {text}" for text in block.splitlines()]
 
 
 def _merge_parameter(lines, start, entry):
@@ -351,47 +374,64 @@ def update_production_info(info_file, changes):
         start = next(i for i, line in enumerate(lines) if line.rstrip() == "changes:")
     except StopIteration as exc:
         raise ValueError(f"{info_file} has no block-style 'changes:' entry.") from exc
-    actions = []
-    for instrument, parameters in changes.items():
-        for parameter, entry in parameters.items():
-            end = _block_end(lines, start, 0)
-            instrument_line = _find_key(lines, start + 1, end, 2, instrument)
-            if instrument_line is None:
-                lines[end:end] = [f"  {instrument}:", *_parameter_lines(parameter, entry)]
-                actions.append(f"{instrument} {parameter}: added")
-                continue
-            instrument_end = _block_end(lines, instrument_line, 2)
-            parameter_line = _find_key(lines, instrument_line + 1, instrument_end, 4, parameter)
-            if parameter_line is None:
-                lines[instrument_end:instrument_end] = _parameter_lines(parameter, entry)
-                actions.append(f"{instrument} {parameter}: added")
-                continue
-            current = before.get(instrument, {}).get(parameter, {})
-            if (
-                str(current.get("version")) == entry["version"]
-                and str(current.get("activity_id")) == entry["activity_id"]
-                and "value" not in current
-            ):
-                actions.append(f"{instrument} {parameter}: unchanged")
-                continue
-            _merge_parameter(lines, parameter_line, entry)
-            actions.append(f"{instrument} {parameter}: updated")
+    actions = [
+        _update_parameter_lines(lines, start, instrument, parameter, entry, before)
+        for instrument, parameters in changes.items()
+        for parameter, entry in parameters.items()
+    ]
     updated = "\n".join(lines) + ("\n" if original.endswith("\n") else "")
-    after = yaml.safe_load(updated).get("changes") or {}
+    _check_production_changes(yaml.safe_load(updated).get("changes") or {}, changes, info_file)
+    if updated != original:
+        info_file.write_text(updated, encoding="utf-8")
+    return actions
+
+
+def _update_parameter_lines(lines, start, instrument, parameter, entry, before):
+    """Add or update one instrument parameter in the ``changes:`` block (edits ``lines``).
+
+    Returns the action text: ``added``, ``updated`` or ``unchanged``.
+    """
+    end = _block_end(lines, start, 0)
+    instrument_line = _find_key(lines, start + 1, end, 2, instrument)
+    if instrument_line is None:
+        lines[end:end] = [f"  {instrument}:", *_parameter_lines(parameter, entry)]
+        return f"{instrument} {parameter}: added"
+    if _is_flow_style(lines[instrument_line], 2, instrument):
+        raise ValueError(f"Instrument '{instrument}' in info.yml must use block style.")
+    instrument_end = _block_end(lines, instrument_line, 2)
+    parameter_line = _find_key(lines, instrument_line + 1, instrument_end, 4, parameter)
+    if parameter_line is None:
+        lines[instrument_end:instrument_end] = _parameter_lines(parameter, entry)
+        return f"{instrument} {parameter}: added"
+    current = before.get(instrument, {}).get(parameter, {})
+    if (
+        str(current.get("version")) == entry["version"]
+        and str(current.get("activity_id")) == entry["activity_id"]
+        and "value" not in current
+    ):
+        return f"{instrument} {parameter}: unchanged"
+    if _is_flow_style(lines[parameter_line], 4, parameter):
+        lines[parameter_line : parameter_line + 1] = _flow_parameter_lines(
+            lines[parameter_line], parameter, entry
+        )
+    else:
+        _merge_parameter(lines, parameter_line, entry)
+    return f"{instrument} {parameter}: updated"
+
+
+def _check_production_changes(written, changes, info_file):
+    """Raise ValueError if the re-read ``changes`` do not match the requested entries."""
     for instrument, parameters in changes.items():
         for parameter, entry in parameters.items():
-            written = after.get(instrument, {}).get(parameter, {})
+            written_entry = written.get(instrument, {}).get(parameter, {})
             if (
-                str(written.get("version")) != entry["version"]
-                or str(written.get("activity_id")) != entry["activity_id"]
-                or "value" in written
+                str(written_entry.get("version")) != entry["version"]
+                or str(written_entry.get("activity_id")) != entry["activity_id"]
+                or "value" in written_entry
             ):
                 raise ValueError(
                     f"Could not update {instrument} {parameter} in {info_file}; file unchanged."
                 )
-    if updated != original:
-        info_file.write_text(updated, encoding="utf-8")
-    return actions
 
 
 def add_previous_values(results, simulation_models_path, model_version):
@@ -425,7 +465,7 @@ def add_previous_values(results, simulation_models_path, model_version):
             used = (
                 ascii_handler.collect_data_from_file(table)
                 .get("parameters", {})
-                .get(result["instrument"], {})
+                .get(_production_scope(result["instrument"], result["parameter"]), {})
                 .get(result["parameter"])
             )
             if used is None or used == result["version"]:
@@ -434,6 +474,20 @@ def add_previous_values(results, simulation_models_path, model_version):
                 simulation_models_path, result, used, model_version=version
             )
             break
+
+
+def _production_scope(instrument, parameter_name):
+    """Return the key under which a production table stores a parameter.
+
+    Mirrors the scope rule used when resolving model parameter files
+    (``maintenance._get_model_parameter_scope``): process-wide parameters are stored
+    under ``global``, all others under the instrument name.
+    """
+    if instrument in (None, "global", "configuration_corsika"):
+        return "global"
+    if catalog.is_global_sim_telarray_parameter(parameter_name):
+        return "global"
+    return instrument
 
 
 def _is_older(version, model_version):

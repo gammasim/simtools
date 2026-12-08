@@ -34,8 +34,8 @@ def _write_scalar(root, activity_id, version, value):
 
 
 @pytest.fixture
-def repo_root(tmp_path):
-    root = tmp_path / "parameter-setting"
+def repo_root(tmp_test_directory):
+    root = Path(tmp_test_directory) / "parameter-setting"
     derived = root / "output" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY
     parameter_dir = derived / "asum_threshold"
     parameter_dir.mkdir(parents=True)
@@ -136,7 +136,7 @@ def test_review_markdown_table_row(repo_root):
     assert "| LSTN-design | min_photons | 2.0.1 | `120` |  |  | set |" in markdown
     assert "| LSTN-design | asum_threshold | 4.0.0 |" in markdown
     assert "| derived |" in markdown
-    assert "Derivation: simtools-submit-model-parameter-from-external → " in markdown
+    assert "Derivation: simtools-submit-model-parameter-from-external -> " in markdown
 
 
 def test_review_markdown_image_link(repo_root):
@@ -156,9 +156,9 @@ def test_review_markdown_production_changes(repo_root):
     assert block in markdown
 
 
-def test_write_review_files(repo_root, tmp_path):
+def test_write_review_files(repo_root, tmp_test_directory):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
-    output_path = tmp_path / "review"
+    output_path = Path(tmp_test_directory) / "review"
     written = setting_review.write_review(results, output_path)
 
     assert written["summary"] == output_path / "REVIEW.md"
@@ -170,9 +170,9 @@ def test_write_review_files(repo_root, tmp_path):
     assert len(written["per_activity"]) == len(results)
 
 
-def test_write_review_changes_file_loads(repo_root, tmp_path):
+def test_write_review_changes_file_loads(repo_root, tmp_test_directory):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
-    written = setting_review.write_review(results, tmp_path / "review")
+    written = setting_review.write_review(results, Path(tmp_test_directory) / "review")
     loaded = ascii_handler.collect_data_from_file(written["changes"])
     assert loaded == {"changes": setting_review.production_changes(results)}
     assert Path(written["changes"]).name == "production_changes.yml"
@@ -200,14 +200,14 @@ changes:
 """
 
 
-def _info_file(tmp_path, text=INFO_YML):
-    info_file = tmp_path / "info.yml"
+def _info_file(tmp_test_directory, text=INFO_YML):
+    info_file = Path(tmp_test_directory) / "info.yml"
     info_file.write_text(text, encoding="utf-8")
     return info_file
 
 
-def test_update_production_info(tmp_path):
-    info_file = _info_file(tmp_path)
+def test_update_production_info(tmp_test_directory):
+    info_file = _info_file(tmp_test_directory)
     changes = {
         "LSTN-design": {
             "asum_threshold": {"version": "4.0.0", "activity_id": "new-1"},
@@ -236,8 +236,8 @@ def test_update_production_info(tmp_path):
     assert data["MSTx-FlashCam"]["telescope_structure"]["version"] == "1.0.0"
 
 
-def test_update_production_info_idempotent(tmp_path):
-    info_file = _info_file(tmp_path)
+def test_update_production_info_idempotent(tmp_test_directory):
+    info_file = _info_file(tmp_test_directory)
     changes = {"LSTN-01": {"nsb_pixel_rate": {"version": "4.0.0", "activity_id": "new-1"}}}
     setting_review.update_production_info(info_file, changes)
     first = info_file.read_text(encoding="utf-8")
@@ -247,8 +247,8 @@ def test_update_production_info_idempotent(tmp_path):
     assert info_file.read_text(encoding="utf-8") == first
 
 
-def test_update_production_info_without_changes_block(tmp_path):
-    info_file = _info_file(tmp_path, 'model_version: "8.0.0"\n')
+def test_update_production_info_without_changes_block(tmp_test_directory):
+    info_file = _info_file(tmp_test_directory, 'model_version: "8.0.0"\n')
     with pytest.raises(ValueError, match="no block-style"):
         setting_review.update_production_info(info_file, {})
     assert info_file.read_text(encoding="utf-8") == 'model_version: "8.0.0"\n'
@@ -265,8 +265,8 @@ def test_review_markdown_data_file_is_link(repo_root):
     assert "sha256" not in markdown
 
 
-def _models_repo(tmp_path):
-    root = tmp_path / "models"
+def _models_repo(base_directory):
+    root = Path(base_directory) / "models"
     for version, used in (("6.0.0", "2.0.0"), ("7.0.0", "3.0.0"), ("7.0.1", "3.0.0")):
         table = root / "simulation-models/productions" / version / f"{INSTRUMENT}.json"
         table.parent.mkdir(parents=True)
@@ -287,8 +287,8 @@ def _models_repo(tmp_path):
     return root
 
 
-def test_add_previous_values(repo_root, tmp_path):
-    models = _models_repo(tmp_path)
+def test_add_previous_values(repo_root, tmp_test_directory):
+    models = _models_repo(tmp_test_directory)
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
     setting_review.add_previous_values(results, models, "8.0.0")
 
@@ -301,3 +301,61 @@ def test_add_previous_values(repo_root, tmp_path):
     markdown = setting_review.review_markdown(results)
     assert "| `150.0` mV (3.0.0) | 7.0.1 |" in markdown
     assert "| `120` |  |  | set |" in markdown
+
+
+def test_add_previous_values_global_scope(tmp_test_directory):
+    models = _models_repo(tmp_test_directory)
+    # global parameters are stored under the 'global' key of the production table
+    table = models / "simulation-models/productions/7.0.1" / f"{INSTRUMENT}.json"
+    table.write_text(
+        json.dumps({"parameters": {"global": {"iobuf_maximum": "1.0.0"}}}), encoding="utf-8"
+    )
+    global_file = (
+        models / "simulation-models/model_parameters/global/iobuf_maximum/iobuf_maximum-1.0.0.json"
+    )
+    global_file.parent.mkdir(parents=True)
+    global_file.write_text(json.dumps({"value": 1000, "unit": None}), encoding="utf-8")
+    results = [{"instrument": INSTRUMENT, "parameter": "iobuf_maximum", "version": "2.0.0"}]
+
+    setting_review.add_previous_values(results, models, "8.0.0")
+
+    assert results[0]["previous"] == {
+        "version": "1.0.0",
+        "value": 1000,
+        "unit": None,
+        "model_version": "7.0.1",
+    }
+
+
+INFO_KEY_WITH_COMMENT = {
+    "LSTN-design": {"asum_threshold": {"version": "4.0.0", "activity_id": "n1"}}
+}
+
+
+def test_update_production_info_instrument_key_with_inline_comment(tmp_test_directory):
+    text = INFO_YML.replace("  LSTN-design:\n", "  LSTN-design: # keep this section\n")
+    info_file = _info_file(tmp_test_directory, text)
+
+    actions = setting_review.update_production_info(info_file, INFO_KEY_WITH_COMMENT)
+
+    assert actions == ["LSTN-design asum_threshold: updated"]
+    updated = info_file.read_text(encoding="utf-8")
+    assert updated.count("  LSTN-design:") == 1
+    data = yaml.safe_load(updated)["changes"]["LSTN-design"]["asum_threshold"]
+    assert data == {"version": "4.0.0", "activity_id": "n1"}
+
+
+def test_update_production_info_flow_style_parameter(tmp_test_directory):
+    text = INFO_YML.replace(
+        '    asum_threshold:\n      version: "3.0.0"\n      value: 319.1\n      unit: mV\n',
+        '    asum_threshold: {version: "3.0.0", value: 319.1, unit: mV}\n',
+    )
+    info_file = _info_file(tmp_test_directory, text)
+
+    actions = setting_review.update_production_info(info_file, INFO_KEY_WITH_COMMENT)
+
+    assert actions == ["LSTN-design asum_threshold: updated"]
+    updated = info_file.read_text(encoding="utf-8")
+    assert updated.count("asum_threshold:") == 1
+    data = yaml.safe_load(updated)["changes"]["LSTN-design"]["asum_threshold"]
+    assert data == {"version": "4.0.0", "activity_id": "n1"}
