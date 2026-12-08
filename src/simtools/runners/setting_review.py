@@ -1,0 +1,460 @@
+"""Collect parameter-setting results into a review summary and a production-info snippet."""
+
+from pathlib import Path
+
+import yaml
+from packaging.version import InvalidVersion, Version
+
+from simtools.io import ascii_handler
+from simtools.model_repository import maintenance
+
+REVIEW_FILE = "REVIEW.md"
+_PLOT_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg", ".gif")
+_LINK_SUFFIXES = (".pdf",)
+_SUBMIT_APPLICATION = "simtools-submit-model-parameter-from-external"
+
+
+def collect_setting_results(repository_root, activity_ids):
+    """Collect the submitted parameters of the given workflow activities.
+
+    Parameters
+    ----------
+    repository_root : str or pathlib.Path
+        Root of the parameter-setting repository.
+    activity_ids : list of str
+        Workflow activity IDs (directory names below ``output/<instrument>/<parameter>/``).
+
+    Returns
+    -------
+    list of dict
+        One entry per submitted parameter version, sorted by instrument and parameter.
+
+    Raises
+    ------
+    FileNotFoundError
+        If an activity ID has no output directory or no parameter JSON file.
+    """
+    root = Path(repository_root).resolve()
+    results = []
+    for activity_id in activity_ids:
+        directories = sorted((root / "output").glob(f"*/*/{activity_id}"))
+        if not directories:
+            raise FileNotFoundError(f"No output found for activity {activity_id} in {root}.")
+        for directory in directories:
+            results.extend(_collect_activity(root, directory))
+    return sorted(results, key=lambda r: (r["instrument"], r["parameter"], r["activity_id"]))
+
+
+def _collect_activity(root, directory):
+    """Return the parameter entries of one activity output directory."""
+    parameter = directory.parent.name
+    files = sorted((directory / parameter).glob(f"{parameter}-*.json"))
+    if not files:
+        raise FileNotFoundError(f"No parameter JSON file in {directory / parameter}.")
+    plots = sorted(p for p in directory.iterdir() if p.suffix.lower() in _PLOT_SUFFIXES)
+    links = sorted(p for p in directory.iterdir() if p.suffix.lower() in _LINK_SUFFIXES)
+    applications = _workflow_applications(root, directory)
+    metadata = sorted((directory / parameter).glob("*.meta.yml")) + sorted(
+        directory.glob("*.meta.yml")
+    )
+    return [
+        {
+            **_parameter_summary(json_file),
+            "activity_id": directory.name,
+            "directory": directory,
+            "root": root,
+            "plots": plots,
+            "documents": links,
+            "metadata": metadata,
+            "derived": any(app != _SUBMIT_APPLICATION for app in applications),
+            "applications": applications,
+        }
+        for json_file in files
+    ]
+
+
+def _workflow_applications(root, directory):
+    """Return the application names of the workflow configuration (empty if not found)."""
+    config_file = (
+        root / "input" / directory.parent.parent.name / directory.parent.name / directory.name
+    ) / "config.yml"
+    if not config_file.is_file():
+        return []
+    config = ascii_handler.collect_data_from_file(config_file)
+    return [step.get("application") for step in config.get("applications", [])]
+
+
+def _parameter_summary(json_file):
+    """Read the reviewable content of a model parameter JSON file."""
+    data = ascii_handler.collect_data_from_file(json_file)
+    summary = {
+        "instrument": data["instrument"],
+        "parameter": data["parameter"],
+        "version": data["parameter_version"],
+        "value": data["value"],
+        "unit": data.get("unit"),
+        "is_file": bool(data.get("file")),
+        "json_file": json_file,
+    }
+    if summary["is_file"]:
+        summary["data_file"] = json_file.parent / str(data["value"])
+    return summary
+
+
+def production_changes(results):
+    """Build the ``changes`` entries for the production ``info.yml``.
+
+    Parameters
+    ----------
+    results : list of dict
+        Output of :func:`collect_setting_results`.
+
+    Returns
+    -------
+    dict
+        ``{instrument: {parameter: {"version": ..., "activity_id": ...}}}``
+
+    Raises
+    ------
+    ValueError
+        If one instrument parameter is set by more than one activity or version.
+    """
+    changes = {}
+    for result in results:
+        entry = {"version": result["version"], "activity_id": result["activity_id"]}
+        previous = changes.setdefault(result["instrument"], {}).setdefault(
+            result["parameter"], entry
+        )
+        if previous != entry:
+            raise ValueError(
+                f"Ambiguous setting for {result['instrument']} {result['parameter']}: "
+                f"{previous} and {entry}. Select a single activity."
+            )
+    return changes
+
+
+def production_changes_yaml(results):
+    """Return the production changes as YAML text to merge into ``info.yml`` ``changes:``."""
+    return yaml.safe_dump({"changes": production_changes(results)}, sort_keys=True)
+
+
+def _format_value(result):
+    """Return the value; data files are links to the file in the repository."""
+    if result["is_file"]:
+        return f"[{result['value']}]({_link(result['data_file'], result['root'])})"
+    unit = f" {result['unit']}" if result["unit"] not in (None, "dimensionless") else ""
+    return f"`{result['value']}`{unit}"
+
+
+def _format_previous(result):
+    """Return the previous value (with its parameter version) and the previous model version."""
+    previous = result.get("previous")
+    if not previous:
+        return "", ""
+    unit = f" {previous['unit']}" if previous["unit"] not in (None, "dimensionless") else ""
+    value = f"`{previous['value']}`{unit} ({previous['version']})"
+    return value, previous["model_version"]
+
+
+def _link(path, root):
+    """Return a link target relative to the repository root, with a leading slash.
+
+    GitLab resolves such links against the project root, independent of where the markdown
+    is shown (committed file or merge-request description).
+    """
+    path = Path(path)
+    return "/" + path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+def review_markdown(results):
+    """Render values and plots for reviewers, without metadata.
+
+    Parameters
+    ----------
+    results : list of dict
+        Output of :func:`collect_setting_results`.
+
+    Returns
+    -------
+    str
+        Markdown text.
+    """
+    lines = [
+        "# Parameter-setting review",
+        "",
+        "| Instrument | Parameter | Version | Value | Previous value | Previous model version |"
+        " Kind |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in results:
+        kind = "derived" if r["derived"] else "set"
+        previous_value, previous_model_version = _format_previous(r)
+        lines.append(
+            f"| {r['instrument']} | {r['parameter']} | {r['version']} | "
+            f"{_format_value(r)} | {previous_value} | {previous_model_version} | {kind} |"
+        )
+    for r in results:
+        root = r["root"]
+        lines += ["", f"## {r['instrument']} / {r['parameter']} {r['version']}", ""]
+        if r["derived"]:
+            chain = " → ".join(a for a in r["applications"] if a)
+            lines += [f"Derivation: {chain}", ""]
+        for plot in r["plots"]:
+            lines += [f"![{plot.stem}]({_link(plot, root)})", ""]
+        lines += [
+            "- Model parameter:",
+            f"  - [{r['json_file'].name}]({_link(r['json_file'], root)})",
+        ]
+        if r["is_file"]:
+            lines += [f"  - [{r['data_file'].name}]({_link(r['data_file'], root)})"]
+        if r["metadata"]:
+            lines += ["- Metadata:"]
+            lines += [f"  - [{m.name}]({_link(m, root)})" for m in r["metadata"]]
+        if r["plots"] or r["documents"]:
+            lines += ["- Plots and documents:"]
+            lines += [f"  - [{f.name}]({_link(f, root)})" for f in r["plots"] + r["documents"]]
+    lines += [
+        "",
+        "## Production changes",
+        "",
+        "```yaml",
+        production_changes_yaml(results).rstrip(),
+        "```",
+    ]
+    lines.append("")
+    return "\n".join(lines)
+
+
+def write_review(results, output_path):
+    """Write one ``REVIEW.md`` per activity and a combined summary and info snippet.
+
+    Parameters
+    ----------
+    results : list of dict
+        Output of :func:`collect_setting_results`.
+    output_path : pathlib.Path
+        Directory for the combined ``REVIEW.md`` and ``production_changes.yml``.
+
+    Returns
+    -------
+    dict
+        Paths of the written files: ``per_activity`` (list), ``summary`` and ``changes``.
+    """
+    output_path = Path(output_path)
+    output_path.mkdir(parents=True, exist_ok=True)
+    per_activity = []
+    for result in results:
+        file = result["directory"] / REVIEW_FILE
+        file.write_text(review_markdown([result]), encoding="utf-8")
+        per_activity.append(file)
+    summary = output_path / REVIEW_FILE
+    summary.write_text(review_markdown(results), encoding="utf-8")
+    changes = output_path / "production_changes.yml"
+    changes.write_text(production_changes_yaml(results), encoding="utf-8")
+    return {"per_activity": per_activity, "summary": summary, "changes": changes}
+
+
+def _indent(line):
+    """Return the indentation of a non-blank line, or None for blank lines."""
+    return None if not line.strip() else len(line) - len(line.lstrip(" "))
+
+
+def _block_end(lines, start, indent):
+    """Return the index after the last content line of the block starting at ``start``.
+
+    The block contains all following lines indented deeper than ``indent``; blank and
+    comment-only lines directly before the next sibling are not part of it.
+    """
+    end = start + 1
+    for i in range(start + 1, len(lines)):
+        depth = _indent(lines[i])
+        if depth is None or lines[i].lstrip().startswith("#"):
+            continue
+        if depth <= indent:
+            break
+        end = i + 1
+    return end
+
+
+def _find_key(lines, start, stop, indent, key):
+    """Return the index of ``key:`` at the given indentation within lines[start:stop]."""
+    prefix = " " * indent + f"{key}:"
+    for i in range(start, stop):
+        if lines[i].startswith(prefix) and not lines[i][len(prefix) :].strip(" ").startswith(
+            ("#", "{", "[")
+        ):
+            return i
+    return None
+
+
+def _merge_parameter(lines, start, entry):
+    """Set version and activity_id of a parameter entry; drop ``value``/``unit``."""
+    end = _block_end(lines, start, 4)
+    new_lines = {"version": f'      version: "{entry["version"]}"', "activity_id": None}
+    new_lines["activity_id"] = f"      activity_id: {entry['activity_id']}"
+    kept = []
+    seen = set()
+    for line in lines[start + 1 : end]:
+        key = line.strip().split(":", 1)[0] if _indent(line) == 6 else None
+        if key in new_lines:
+            kept.append(new_lines[key])
+            seen.add(key)
+        elif key in ("value", "unit"):
+            continue
+        else:
+            kept.append(line)
+    kept[0:0] = [new_lines[k] for k in ("version", "activity_id") if k not in seen]
+    lines[start + 1 : end] = kept
+
+
+def _parameter_lines(parameter, entry):
+    """Return the text lines of a new parameter entry."""
+    return [
+        f"    {parameter}:",
+        f'      version: "{entry["version"]}"',
+        f"      activity_id: {entry['activity_id']}",
+    ]
+
+
+def update_production_info(info_file, changes):
+    """Merge production changes into the ``changes:`` block of an ``info.yml`` file.
+
+    Only the ``changes:`` block is edited as text; comments, ordering and quoting elsewhere
+    are preserved. Existing parameter entries get the new ``version`` and ``activity_id``
+    (a ``value`` and ``unit`` are removed, as a source must be unique); other keys are kept.
+    The result is re-read and checked before the file is written.
+
+    Parameters
+    ----------
+    info_file : str or pathlib.Path
+        Production ``info.yml`` file.
+    changes : dict
+        Output of :func:`production_changes`.
+
+    Returns
+    -------
+    list of str
+        One line per instrument parameter: ``added``, ``updated`` or ``unchanged``.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    ValueError
+        If the file has no block-style ``changes:`` entry or the edit cannot be verified.
+    """
+    info_file = Path(info_file)
+    original = info_file.read_text(encoding="utf-8")
+    before = yaml.safe_load(original).get("changes") or {}
+    lines = original.splitlines()
+    try:
+        start = next(i for i, line in enumerate(lines) if line.rstrip() == "changes:")
+    except StopIteration as exc:
+        raise ValueError(f"{info_file} has no block-style 'changes:' entry.") from exc
+    actions = []
+    for instrument, parameters in changes.items():
+        for parameter, entry in parameters.items():
+            end = _block_end(lines, start, 0)
+            instrument_line = _find_key(lines, start + 1, end, 2, instrument)
+            if instrument_line is None:
+                lines[end:end] = [f"  {instrument}:", *_parameter_lines(parameter, entry)]
+                actions.append(f"{instrument} {parameter}: added")
+                continue
+            instrument_end = _block_end(lines, instrument_line, 2)
+            parameter_line = _find_key(lines, instrument_line + 1, instrument_end, 4, parameter)
+            if parameter_line is None:
+                lines[instrument_end:instrument_end] = _parameter_lines(parameter, entry)
+                actions.append(f"{instrument} {parameter}: added")
+                continue
+            current = before.get(instrument, {}).get(parameter, {})
+            if (
+                str(current.get("version")) == entry["version"]
+                and str(current.get("activity_id")) == entry["activity_id"]
+                and "value" not in current
+            ):
+                actions.append(f"{instrument} {parameter}: unchanged")
+                continue
+            _merge_parameter(lines, parameter_line, entry)
+            actions.append(f"{instrument} {parameter}: updated")
+    updated = "\n".join(lines) + ("\n" if original.endswith("\n") else "")
+    after = yaml.safe_load(updated).get("changes") or {}
+    for instrument, parameters in changes.items():
+        for parameter, entry in parameters.items():
+            written = after.get(instrument, {}).get(parameter, {})
+            if (
+                str(written.get("version")) != entry["version"]
+                or str(written.get("activity_id")) != entry["activity_id"]
+                or "value" in written
+            ):
+                raise ValueError(
+                    f"Could not update {instrument} {parameter} in {info_file}; file unchanged."
+                )
+    if updated != original:
+        info_file.write_text(updated, encoding="utf-8")
+    return actions
+
+
+def add_previous_values(results, simulation_models_path, model_version):
+    """Add the value of the previous parameter version and its model version to the results.
+
+    The previous entry is taken from the newest production older than ``model_version`` whose
+    production table for the instrument uses a different version of the parameter. Results
+    without such a production (first submission) get ``previous`` set to None.
+
+    Parameters
+    ----------
+    results : list of dict
+        Output of :func:`collect_setting_results`; modified in place.
+    simulation_models_path : str or pathlib.Path
+        Path to the simulation models repository (containing ``simulation-models/``).
+    model_version : str
+        Model version of the production that is being prepared.
+    """
+    productions = maintenance.get_production_directory(simulation_models_path)
+    older = sorted(
+        (d.name for d in productions.iterdir() if d.is_dir() and _is_older(d.name, model_version)),
+        key=Version,
+        reverse=True,
+    )
+    for result in results:
+        result["previous"] = None
+        for version in older:
+            table = productions / version / f"{result['instrument']}.json"
+            if not table.is_file():
+                continue
+            used = (
+                ascii_handler.collect_data_from_file(table)
+                .get("parameters", {})
+                .get(result["instrument"], {})
+                .get(result["parameter"])
+            )
+            if used is None or used == result["version"]:
+                continue
+            result["previous"] = _previous_entry(
+                simulation_models_path, result, used, model_version=version
+            )
+            break
+
+
+def _is_older(version, model_version):
+    """Return True for a valid semantic version older than model_version."""
+    try:
+        return Version(version) < Version(model_version)
+    except InvalidVersion:
+        return False
+
+
+def _previous_entry(simulation_models_path, result, parameter_version, model_version):
+    """Read the previous parameter version from the model parameter repository."""
+    file = maintenance.get_model_parameter_file_path(
+        simulation_models_path, result["instrument"], result["parameter"], parameter_version
+    )
+    if not file.is_file():
+        return None
+    data = ascii_handler.collect_data_from_file(file)
+    return {
+        "version": parameter_version,
+        "value": data["value"],
+        "unit": data.get("unit"),
+        "model_version": model_version,
+    }

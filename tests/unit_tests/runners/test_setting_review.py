@@ -1,0 +1,303 @@
+"""Tests for summarizing executed parameter-setting workflows for review."""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from simtools.io import ascii_handler
+from simtools.runners import setting_review
+
+INSTRUMENT = "LSTN-design"
+DERIVED_ACTIVITY = "5d1e7c52-6b7a-4c1e-9d55-7a1f0c2b9e01"
+SCALAR_ACTIVITY = "9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c02"
+LATER_ACTIVITY = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e03"
+ECSV_BYTES = b"# %ECSV 1.0\n# ---\n"
+PNG_BYTES = b"\x89PNG\r\n\x1a\nfake"
+
+
+def _write_scalar(root, activity_id, version, value):
+    directory = root / "output" / INSTRUMENT / "min_photons" / activity_id / "min_photons"
+    directory.mkdir(parents=True)
+    ascii_handler.write_data_to_file(
+        {
+            "instrument": INSTRUMENT,
+            "parameter": "min_photons",
+            "parameter_version": version,
+            "value": value,
+            "unit": "dimensionless",
+            "file": False,
+        },
+        directory / f"min_photons-{version}.json",
+    )
+
+
+@pytest.fixture
+def repo_root(tmp_path):
+    root = tmp_path / "parameter-setting"
+    derived = root / "output" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY
+    parameter_dir = derived / "asum_threshold"
+    parameter_dir.mkdir(parents=True)
+    (parameter_dir / "asum_threshold-4.0.0.ecsv").write_bytes(ECSV_BYTES)
+    ascii_handler.write_data_to_file(
+        {
+            "instrument": INSTRUMENT,
+            "parameter": "asum_threshold",
+            "parameter_version": "4.0.0",
+            "value": "asum_threshold-4.0.0.ecsv",
+            "unit": None,
+            "file": True,
+        },
+        parameter_dir / "asum_threshold-4.0.0.json",
+    )
+    (derived / "asum_plot.png").write_bytes(PNG_BYTES)
+    config_dir = root / "input" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY
+    config_dir.mkdir(parents=True)
+    ascii_handler.write_data_to_file(
+        {
+            "applications": [
+                {"application": "simtools-submit-model-parameter-from-external"},
+                {"application": "simtools-derive-asum-threshold"},
+            ]
+        },
+        config_dir / "config.yml",
+    )
+    _write_scalar(root, SCALAR_ACTIVITY, "2.0.1", 120)
+    return root
+
+
+def test_collect_setting_results_scalar(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [SCALAR_ACTIVITY])
+    assert len(results) == 1
+    result = results[0]
+    assert result["instrument"] == INSTRUMENT
+    assert result["parameter"] == "min_photons"
+    assert result["version"] == "2.0.1"
+    assert result["value"] == 120
+    assert result["is_file"] is False
+    assert result["activity_id"] == SCALAR_ACTIVITY
+    assert result["plots"] == []
+    assert result["derived"] is False
+
+
+def test_collect_setting_results_file_parameter(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
+    assert len(results) == 1
+    result = results[0]
+    assert result["is_file"] is True
+    assert result["value"] == "asum_threshold-4.0.0.ecsv"
+    assert result["data_file"].name == "asum_threshold-4.0.0.ecsv"
+    assert "file_size" not in result
+
+
+def test_collect_setting_results_finds_plots(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
+    plots = results[0]["plots"]
+    assert plots == [
+        repo_root / "output" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY / "asum_plot.png"
+    ]
+
+
+def test_collect_setting_results_derived_flag(repo_root):
+    derived = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])[0]
+    assert derived["derived"] is True
+    assert derived["applications"] == [
+        "simtools-submit-model-parameter-from-external",
+        "simtools-derive-asum-threshold",
+    ]
+
+
+def test_collect_setting_results_unknown_activity(repo_root):
+    with pytest.raises(FileNotFoundError, match="No output found for activity"):
+        setting_review.collect_setting_results(repo_root, ["00000000-0000-4000-8000-000000000000"])
+
+
+def test_production_changes_shape(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
+    assert setting_review.production_changes(results) == {
+        INSTRUMENT: {
+            "asum_threshold": {"version": "4.0.0", "activity_id": DERIVED_ACTIVITY},
+            "min_photons": {"version": "2.0.1", "activity_id": SCALAR_ACTIVITY},
+        }
+    }
+
+
+def test_production_changes_two_versions_raise(repo_root):
+    _write_scalar(repo_root, LATER_ACTIVITY, "2.0.2", 121)
+    results = setting_review.collect_setting_results(repo_root, [SCALAR_ACTIVITY, LATER_ACTIVITY])
+    with pytest.raises(ValueError, match="Ambiguous setting"):
+        setting_review.production_changes(results)
+
+
+def test_review_markdown_table_row(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
+    markdown = setting_review.review_markdown(results)
+    assert "| LSTN-design | min_photons | 2.0.1 | `120` |  |  | set |" in markdown
+    assert "| LSTN-design | asum_threshold | 4.0.0 |" in markdown
+    assert "| derived |" in markdown
+    assert "Derivation: simtools-submit-model-parameter-from-external → " in markdown
+
+
+def test_review_markdown_image_link(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
+    markdown = setting_review.review_markdown(results)
+    assert (
+        f"![asum_plot](/output/{INSTRUMENT}/asum_threshold/{DERIVED_ACTIVITY}/asum_plot.png)"
+        in markdown
+    )
+
+
+def test_review_markdown_production_changes(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
+    markdown = setting_review.review_markdown(results)
+    block = "```yaml\n" + setting_review.production_changes_yaml(results).rstrip() + "\n```"
+    assert "## Production changes" in markdown
+    assert block in markdown
+
+
+def test_write_review_files(repo_root, tmp_path):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
+    output_path = tmp_path / "review"
+    written = setting_review.write_review(results, output_path)
+
+    assert written["summary"] == output_path / "REVIEW.md"
+    assert written["summary"].is_file()
+    assert written["changes"] == output_path / "production_changes.yml"
+    assert written["changes"].is_file()
+    for result in results:
+        assert (result["directory"] / "REVIEW.md").is_file()
+    assert len(written["per_activity"]) == len(results)
+
+
+def test_write_review_changes_file_loads(repo_root, tmp_path):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
+    written = setting_review.write_review(results, tmp_path / "review")
+    loaded = ascii_handler.collect_data_from_file(written["changes"])
+    assert loaded == {"changes": setting_review.production_changes(results)}
+    assert Path(written["changes"]).name == "production_changes.yml"
+
+
+INFO_YML = """---
+# header comment
+model_version: "8.0.0"
+changes:
+  LSTN-design:
+    asum_threshold:
+      version: "3.0.0"
+      value: 319.1
+      unit: mV
+    fadc_pulse_shape:
+      version: "3.0.0"
+      activity_id: old-id
+      model_parameter_schema_version: "0.4.0"
+  # comment between instruments
+  LSTN-01:
+    nsb_pixel_rate:
+      version: "3.0.0"
+      value: 1.17
+      unit: GHz
+"""
+
+
+def _info_file(tmp_path, text=INFO_YML):
+    info_file = tmp_path / "info.yml"
+    info_file.write_text(text, encoding="utf-8")
+    return info_file
+
+
+def test_update_production_info(tmp_path):
+    info_file = _info_file(tmp_path)
+    changes = {
+        "LSTN-design": {
+            "asum_threshold": {"version": "4.0.0", "activity_id": "new-1"},
+            "fadc_pulse_shape": {"version": "3.0.0", "activity_id": "old-id"},
+            "min_photons": {"version": "2.0.1", "activity_id": "new-2"},
+        },
+        "MSTx-FlashCam": {"telescope_structure": {"version": "1.0.0", "activity_id": "new-3"}},
+    }
+    actions = setting_review.update_production_info(info_file, changes)
+
+    assert actions == [
+        "LSTN-design asum_threshold: updated",
+        "LSTN-design fadc_pulse_shape: unchanged",
+        "LSTN-design min_photons: added",
+        "MSTx-FlashCam telescope_structure: added",
+    ]
+    text = info_file.read_text(encoding="utf-8")
+    assert text.startswith("---\n# header comment\n")
+    assert "  # comment between instruments\n" in text
+    assert text.endswith("\n")
+    data = yaml.safe_load(text)["changes"]
+    assert data["LSTN-design"]["asum_threshold"] == {"version": "4.0.0", "activity_id": "new-1"}
+    assert data["LSTN-design"]["fadc_pulse_shape"]["model_parameter_schema_version"] == "0.4.0"
+    assert data["LSTN-design"]["min_photons"]["activity_id"] == "new-2"
+    assert "value" in data["LSTN-01"]["nsb_pixel_rate"]
+    assert data["MSTx-FlashCam"]["telescope_structure"]["version"] == "1.0.0"
+
+
+def test_update_production_info_idempotent(tmp_path):
+    info_file = _info_file(tmp_path)
+    changes = {"LSTN-01": {"nsb_pixel_rate": {"version": "4.0.0", "activity_id": "new-1"}}}
+    setting_review.update_production_info(info_file, changes)
+    first = info_file.read_text(encoding="utf-8")
+    assert setting_review.update_production_info(info_file, changes) == [
+        "LSTN-01 nsb_pixel_rate: unchanged"
+    ]
+    assert info_file.read_text(encoding="utf-8") == first
+
+
+def test_update_production_info_without_changes_block(tmp_path):
+    info_file = _info_file(tmp_path, 'model_version: "8.0.0"\n')
+    with pytest.raises(ValueError, match="no block-style"):
+        setting_review.update_production_info(info_file, {})
+    assert info_file.read_text(encoding="utf-8") == 'model_version: "8.0.0"\n'
+
+
+def test_review_markdown_data_file_is_link(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
+    markdown = setting_review.review_markdown(results)
+    assert (
+        f"[asum_threshold-4.0.0.ecsv](/output/{INSTRUMENT}/asum_threshold/{DERIVED_ACTIVITY}/"
+        "asum_threshold/asum_threshold-4.0.0.ecsv)"
+    ) in markdown
+    assert "bytes" not in markdown
+    assert "sha256" not in markdown
+
+
+def _models_repo(tmp_path):
+    root = tmp_path / "models"
+    for version, used in (("6.0.0", "2.0.0"), ("7.0.0", "3.0.0"), ("7.0.1", "3.0.0")):
+        table = root / "simulation-models/productions" / version / f"{INSTRUMENT}.json"
+        table.parent.mkdir(parents=True)
+        table.write_text(
+            json.dumps({"parameters": {INSTRUMENT: {"asum_threshold": used}}}), encoding="utf-8"
+        )
+    (root / "simulation-models/productions/8.0.0").mkdir(parents=True)
+    for version, value in (("2.0.0", 100.0), ("3.0.0", 150.0)):
+        file = (
+            root
+            / "simulation-models/model_parameters"
+            / INSTRUMENT
+            / "asum_threshold"
+            / f"asum_threshold-{version}.json"
+        )
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"value": value, "unit": "mV"}), encoding="utf-8")
+    return root
+
+
+def test_add_previous_values(repo_root, tmp_path):
+    models = _models_repo(tmp_path)
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
+    setting_review.add_previous_values(results, models, "8.0.0")
+
+    by_parameter = {r["parameter"]: r for r in results}
+    previous = by_parameter["asum_threshold"]["previous"]
+    assert previous["version"] == "3.0.0"
+    assert previous["model_version"] == "7.0.1"
+    assert by_parameter["min_photons"]["previous"] is None
+
+    markdown = setting_review.review_markdown(results)
+    assert "| `150.0` mV (3.0.0) | 7.0.1 |" in markdown
+    assert "| `120` |  |  | set |" in markdown
