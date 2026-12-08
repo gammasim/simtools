@@ -853,6 +853,18 @@ def test_apply_flasher_dc_pixel_rate_compensates_camera_efficiencies(mocker, run
     assert new_rate == pytest.approx([0.4, 0.8, 1.2])
 
 
+@pytest.mark.parametrize("sky_map", [None, "", "none"])
+def test_apply_flasher_dc_pixel_rate_accepts_inactive_sky_map(mocker, run_context, sky_map):
+    simulator = _dc_simulator(mocker, run_context)
+    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.2)
+    array_model.site_model.get_parameter_value.return_value = sky_map
+    simulator.array_models = [array_model]
+
+    simulator._apply_flasher_dc_pixel_rate()
+
+    telescope_model.overwrite_model_parameter.assert_called_once()
+
+
 def test_apply_flasher_dc_pixel_rate_rejects_active_sky_map(mocker, run_context):
     simulator = _dc_simulator(mocker, run_context)
     array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.0)

@@ -786,7 +786,7 @@ class Simulator:
             sky_map = site_model.get_parameter_value("nsb_sky_map")
         except InvalidModelParameterError:
             sky_map = None
-        if sky_map:
+        if sky_map not in (None, "", "none"):
             raise ValueError(
                 "DC flasher simulation cannot compensate an active 'nsb_sky_map'; "
                 "disable it for this run."
