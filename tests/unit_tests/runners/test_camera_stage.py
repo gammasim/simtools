@@ -153,14 +153,18 @@ class _RunFiles:
         return self.directory / f"{self._base(run_number)}.{stage_name}{SUFFIXES[file_type]}"
 
 
-def _telescope(name, parameters=None):
+def _telescope(name, parameters=None, configuration=None):
     """Telescope model with the camera parameters of the test builder."""
     parameters = camera_parameters() if parameters is None else parameters
+    configuration = {} if configuration is None else configuration
     return SimpleNamespace(
         name=name,
         model_version="7.0.0",
         model_files_exported=True,
         parameters=parameters,
+        get_simulation_software_parameters=lambda software: (
+            configuration if software == "sim_telarray" else None
+        ),
         model_reader=SimpleNamespace(get_parameter_table=read_table_stub(camera_tables())),
     )
 
@@ -451,3 +455,18 @@ def test_camera_model_carries_simtools_scaled_nsb():
     assert scaled["pixels"]["nsb_rate"][0] == pytest.approx(
         plain["pixels"]["nsb_rate"][0] * expected
     )
+
+
+def test_export_camera_takes_the_skip_cuts_of_the_sim_telarray_configuration():
+    """min_photons and min_photoelectrons are sim_telarray configuration, not instrument parameters."""
+    configuration = {
+        "min_photons": {"value": 450.0},
+        "min_photoelectrons": {"value": 30},
+        "store_photoelectrons": {"value": 1},
+    }
+    camera = _export_camera(_telescope("LSTN-01", configuration=configuration), "7.0.0", 0.5, 0.0)
+    assert camera["trigger"]["min_photons"] == pytest.approx(450.0)
+    assert camera["trigger"]["min_photoelectrons"] == 30
+    without = _export_camera(_telescope("LSTN-01"), "7.0.0", 0.5, 0.0)
+    assert without["trigger"]["min_photons"] == pytest.approx(0.0)
+    assert without["trigger"]["min_photoelectrons"] == 0
