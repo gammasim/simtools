@@ -1479,8 +1479,8 @@ def test_digital_shaping_table_needs_two_columns():
         export_camera_model(parameters=parameters, tables=tables)
 
 
-def test_dual_mirror_exports_the_camera_frame_rotated_about_x():
-    # Rotate the positions about x and orient the rotated plane normal toward +z.
+def test_dual_mirror_exports_the_telescope_aligned_orientation():
+    # Positions, heights and rotation are those of the camera file; the normal points to -z.
     params, tables = camera_parameters(), camera_tables()
     layout = tables["camera_pixel_layout.ecsv"]
     layout["normal_x"][1] = 0.1
@@ -1490,14 +1490,18 @@ def test_dual_mirror_exports_the_camera_frame_rotated_about_x():
     params["mirror_class"] = scalar_entry(2, instrument="LSTN-design")
     dual = export_camera_model(parameters=params, tables=tables)
     p1, p2 = single["pixels"], dual["pixels"]
+    assert "pixel_frame" not in single
+    assert "mirror_class" not in single
+    assert dual["pixel_frame"] == "T"
+    assert dual["mirror_class"] == 2
     assert p2["id"] == p1["id"]
     assert np.allclose(p2["x"], p1["x"])
-    assert np.allclose(p2["y"], -np.asarray(p1["y"]))
+    assert np.allclose(p2["y"], p1["y"])
+    assert np.allclose(p2["z"], p1["z"])
     assert np.allclose(p2["nx"], -np.asarray(p1["nx"]))
-    assert np.allclose(p2["ny"], p1["ny"])
-    assert np.allclose(p2["nz"], p1["nz"])
-    assert np.allclose(p2["z"], -np.asarray(p1["z"]))
-    assert dual["pixel_rotation"] == pytest.approx(-single["pixel_rotation"])
+    assert np.allclose(p2["ny"], -np.asarray(p1["ny"]))
+    assert np.allclose(p2["nz"], -np.asarray(p1["nz"]))
+    assert dual["pixel_rotation"] == pytest.approx(single["pixel_rotation"])
 
 
 def test_mirror_class_is_required_and_checked():

@@ -351,8 +351,11 @@ def _nsb_rates(source, n_pixels, enabled, offaxis):
 def _pixels_section(source):
     """Return the pixel section, the pixel ID to index mapping and the pixel types.
 
-    Mirror class 2 rotates the pixel centres 180 degrees about x. The plane normal is
-    then oriented towards +z, the receiving direction in the obdeect camera frame.
+    Pixels are given in the telescope-aligned orientation (``pixel_frame`` "T") for dual-mirror
+    telescopes (mirror class 2): positions, ``pixel_rotation`` and heights are those of the camera
+    file, and the plane normal points against the incoming light, i.e. towards -z. obdeect converts
+    to the sim_telarray orientation when it writes EventIO. Single-mirror telescopes are written
+    as before, without ``pixel_frame``.
     """
     mirrored = mirror_class(source) == 2
     layout = source.table("camera_pixel_layout")
@@ -390,9 +393,9 @@ def _pixels_section(source):
         tilt_nx, tilt_ny = rotated(tilt_nx, tilt_ny, theta_rad)
         nx, ny = nx + tilt_nx, ny + tilt_ny
         z = np.asarray(z, dtype=float) + tilt_z
-    if mirrored:
-        y, z, nx = -y, -z, -nx
     nz = normal_z(nx, ny)
+    if mirrored:
+        nx, ny, nz = -nx, -ny, -nz
     enabled = [int(value != 0) for value in _int_column(source, layout, name, "enabled")]
     offaxis = _nsb_offaxis_factors(
         source,
@@ -420,9 +423,12 @@ def _pixels_section(source):
     section = {
         "pixel_shape": shape,
         "pixel_size": pixel_size,
-        "pixel_rotation": float(np.deg2rad((-1.0 if mirrored else 1.0) * (base_deg + theta_deg))),
+        "pixel_rotation": float(np.deg2rad(base_deg + theta_deg)),
         "pixels": columns,
     }
+    if mirrored:
+        section["pixel_frame"] = "T"
+        section["mirror_class"] = 2
     return section, {int(pixel_id): index for index, pixel_id in enumerate(ids)}, pixel_types
 
 
