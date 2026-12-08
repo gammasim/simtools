@@ -1,96 +1,64 @@
 # Coordinate Systems
 
-simtools uses multiple coordinate systems for telescope positioning, simulations, and analysis. This document describes the systems and how they are used.
-Please refer to the CORSIKA and sim_telarray documentation for details on systems used in these simulation tools.
+Overview of the coordinate systems used in simtools, CORSIKA 7, sim_telarray and obdeect, and how they relate to the
+CTAO standard CTA-STD-SEI-000000-0005 ("Spatial CRSs") (Issue 1 Rev. e; section numbers below).
+Axes are listed as (x, y, z); N/E/S/W are geographic directions, N<sub>mag</sub>/W<sub>mag</sub> geomagnetic ones.
+For details see the CORSIKA, sim_telarray and obdeect manuals.
 
-## Geospatial Coordinate Systems
+## Positions
 
-Three coordinate systems define array element positions on Earth, implemented via `GeoCoordinates` and `TelescopePosition` classes in `simtools.layout`.
-The [pyproj](https://pyproj4.github.io/pyproj/stable/) library is used for transformations between these systems.
+| System | Used in | x | y | z | Origin | CTAO CRS | Conversion to CTAO |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| WGS84 (EPSG:4326) | simtools site and array reference point | latitude | longitude | height | Earth | WGS84 (5.1, 5.2) | none (CTAO also lists latitude first) |
+| UTM (EPSG:32628 North, EPSG:32719 South) | simtools (`utm_east`, `utm_north`, `altitude`) | easting | northing | altitude a.s.l. | UTM zone | CTAO-N/S projected CRS (5.4) | none |
+| `ground` (Local Transverse Mercator, `axis=nwu`) | simtools array layout; sim_telarray telescope positions; CORSIKA `TELESCOPE` input; obdeect sky frame (code 0) and EventIO telescope positions | **N** | **W** | up | array reference point (obdeect sky: array centre on the observation level) | Ground CRS (8.5.5); *differs from* array CRS (6.1: x = E, y = N) | x<sub>CTAO</sub> = -y<sub>ground</sub>, y<sub>CTAO</sub> = x<sub>ground</sub> |
+| obdeect ground G (code 1) | obdeect CORSIKA import, sources, propagation, ray tracing (input) | N | W | up (sphere runs); plane runs: plane z = 0 | telescope sphere centre | as `ground` | positions relative to the telescope |
+| CORSIKA shower frame | CORSIKA internal | N<sub>mag</sub> | W<sub>mag</sub> | up | observation level | none | rotate by `ARRANG` (done by the CORSIKA IACT package) |
+| CORSIKA `position_z` | simtools telescope `position_z` | - | - | altitude - observation level + telescope axis height | observation level | - | `TelescopePosition.convert_telescope_altitude_{to,from}_corsika_system` |
+| WGS84 ECEF (EPSG:4978) | obdeect satellite source (input) | geocentric | geocentric | geocentric | Earth centre | - | output in G sphere rows (N, W, up) |
+| GrISU | `obdeect stream to-grisu` | E | N | up | as `ground` | - | x<sub>g</sub> = -y<sub>c</sub>, y<sub>g</sub> = -x<sub>c</sub> |
 
-### Local Transverse Mercator (WGS84)
+The `ground` scale factor is $k_0=(R+altitude)/R$ (WGS84 ellipsoid, $R$ the geocentric radius).
+The CORSIKA observation level must be below all telescopes (positive `position_z`).
 
-Geographic latitude and longitude
+## Directions
 
-- **Axes:** Latitude (x), Longitude (y)
-- **Units:** Degrees
-- **Altitude:** Height above sea level (meters)
+| Quantity | Used in | Reference | Positive sense | Meaning | CTAO CRS | Conversion |
+| --- | --- | --- | --- | --- | --- | --- |
+| Azimuth $A$ | simtools input; sim_telarray pointing; obdeect telescope pointing (`--pointing-azimuth-deg`, run keys `telescope_pointing_*_rad`) | geographic N | N -> E (clockwise) | direction **from** which the primary arrives (pointing: where the telescope points) | Horizontal CRS (4.2) | none |
+| Altitude / zenith angle | simtools, sim_telarray (altitude); CORSIKA `THETAP` (zenith); obdeect (zenith) | horizon / zenith | up | - | altitude (4.2) | zenith = 90 deg - altitude |
+| CORSIKA `PHIP` $\phi$ | CORSIKA input | N<sub>mag</sub> | N -> W (counter-clockwise) | direction **towards** which the primary propagates | none | $\phi = \mathrm{ARRANG} + 180^\circ - A$ (see below) |
+| obdeect shower `azimuth_deg` | obdeect shower | geographic N | N -> W (counter-clockwise) | direction the primary travels **towards** (as `PHIP`, but geographic N) | none | $\phi = 180^\circ - A$ |
+| obdeect source presets (`--zenith`, `--azimuth`, ...) | obdeect sources | vertical; geographic N | N -> E (clockwise) | sky sources: direction the light comes **from**; beams (`laser-beam`, `lidar`, `beam-scan`): direction the beam **points to** | Horizontal CRS (4.2) | none |
+| obdeect stream event key `azimuth_rad` | obdeect stream (from CORSIKA) | as written by the producer | as written by the producer | shower direction; equals `atan2(cy, cx)` in sky axes; not transformed or checked | - | - |
 
-This implementation uses **Latitude=x** and **Longitude=y**, which is unconventional compared to standard GIS and geographic conventions. Most geographic information systems follow (longitude, latitude) or equivalently (x, y) where:
+`ARRANG` is the simtools model parameter `geomag_rotation`: positive if geomagnetic North lies **east** of geographic North
+(negative at both CTAO sites). simtools: `geographic_to_corsika_azimuth` and `CorsikaConfig._to_corsika_phi`.
 
-- x = Longitude (east-west axis)
-- y = Latitude (north-south axis)
+## Telescope and camera
 
-### UTM (Universal Transverse Mercator) System
+| System | Used in | Axes (az = zenith = 0) | CTAO CRS | Conversion to CTAO |
+| --- | --- | --- | --- | --- |
+| Mount (azimuth, altitude) | sim_telarray | az from N towards E; altitude axis horizontal | Azimuthal and altitudinal mount CRS (6.3, 6.4: x = E at az = 0) | none for angles |
+| Telescope / reflector frame | sim_telarray mirror positions, `axes_offsets`; obdeect telescope frame T (code 2), origin at the telescope reference point (dish vertex at z = -`mirror_offset`) | x -> N, y -> W, z up (along the optical axis) | Reflector CRS (6.5: x = E, z along optical axis) | x<sub>CTAO</sub> = -y, y<sub>CTAO</sub> = x |
+| Pixel coordinates | sim_telarray camera file (cm), before `Rotate` | x -> N, y -> W, z from dish to camera | Focal plane CRS (6.6: x right, y up for an observer at the dish looking at the camera; z towards the dish) | see camera coordinates |
+| Camera coordinates | simtools `model.camera.Camera` | pixel coordinates rotated by `Rotate` + 90 deg | as above | rotation only; for a single-mirror telescope $x_{cam}$ points down and $y_{cam}$ left in the default plot (observer facing the camera) |
+| obdeect camera frame C (code 3) | obdeect ray tracing (output), camera, dish flashers | camera plane z = 0, optics at z < 0, z along the optical axis towards the sky; photons travel with cz > 0. Single mirror: camera-file x, y. Dual mirror: camera-file frame rotated by 180 deg about x (y, z flip) | as pixel coordinates | `obdeect stream to-simtel` converts to the sim_telarray `Bypass_Optics` input: single mirror (x, y) -> (x, -y); dual mirror undoes the 180 deg rotation and applies the camera rotation |
+| Shower frame | sim_telarray; simtools `project_ground_to_corsika_shower_coordinates` | `ground` tilted so that z follows the shower direction | Tilted ground CRS (8.5.6) | as for `ground` |
 
-UTM coordinates
+For a camera rotation angle $\phi$ (`Rotate`) simtools applies
+$x_{cam} = x_{pix}\cos\phi - y_{pix}\sin\phi$ and $y_{cam} = x_{pix}\sin\phi + y_{pix}\cos\phi$
+(plus the additional 90 deg for the view of an observer facing the camera).
 
-- **Axes:** Easting (x), Northing (y)
-- **Units:** Meters
-- **Scale factor:** $k_0 = 0.9996$ at central meridian
-- **Altitude:** Height above sea level (meters)
+## Pitfalls
 
-### Ground (Local/sim_telarray) System
-
-Local Cartesian system centered at array center.
-
-- **Origin:** Array center (reference point)
-- **Axes:** X→North, Y→West, Z→Up (NWU)
-- **Units:** Meters
-- **Projection:** Transverse Mercator centered at array
-- **Scale factor:** $k_0=(R+altitude)/R$ depends on latitude and altitude (WGS84 ellipsoid; R is the geocentric radius)
-- **Z coordinate:** `position_z`, height above a reference altitude (e.g., CORSIKA observation level), in meters
-- **Usage:** CORSIKA and sim_telarray simulations (native system)
-
-Note the differences between the altitude of the array center and the CORSIKA observation level.
-
-#### CORSIKA Specifics
-
-Telescope positions in CORSIKA are defined by their (x, y) coordinates in the ground system and an altitude (z) calculated as:
-
-$$\text{position\_z} = \text{altitude} - \text{corsika\_observation\_level} + \text{telescope\_axis\_height}$$
-The CORSIKA observation level must be below the altitude of any telescope to ensure positive position_z values.
-
-CORSIKA uses the ARRANGE card to specify geomagnetic field rotation, aligning the shower coordinate system with geographic North when needed.
-
-## Shower Coordinate System
-
-Local frame aligned with shower propagation direction. Used for ray-tracing and event reconstruction. Transforms ground coordinates based on shower azimuth and zenith angle.
-
-**Implementation:** `simtools.utils.geometry.project_ground_to_corsika_shower_coordinates()`
-
-## Camera Coordinate Systems
-
-### Pixel Coordinates
-
-Photosensor positions in the focal plane as read from the sim_telarray camera configuration file,
-before the `Rotate` angle is applied.
-
-- **Plane:** Focal plane
-- **Origin:** Camera center
-- **Units:** Centimeters (cm)
-- **Pixel shapes:** Hexagonal (codes 1, 3 for different orientation) or Square (code 2)
-- **Data source:** sim_telarray camera configuration files
-
-Includes pixel position (x, y), ID, on/off status, and diameter. The pixel coordinates define
-a coordinate basis aligned with the unrotated pixel layout.
-
-### Camera Coordinates
-
-Pixel positions after applying the camera rotation from the `Rotate` entry in the sim_telarray
-camera configuration file. `simtools.model.camera.Camera` applies this rotation during
-initialization via `Camera._rotate_pixels`, so the coordinates stored in the `Camera` class are
-the rotated camera coordinates. For a rotation angle $\phi$, simtools uses
-
-$$
-x_{cam} = x_{pix}\cos(\phi) - y_{pix}\sin(\phi),
-$$
-
-$$
-y_{cam} = x_{pix}\sin(\phi) + y_{pix}\cos(\phi).
-$$
-
-Camera plots can additionally transform these coordinates to show the layout from the requested
-viewpoint. For a single-mirror telescope, the default is the view of an observer facing the
-camera. In that view, $x_{cam}$ points down and $y_{cam}$ points left. The displayed
-$x_{pix}$ and $y_{pix}$ axes show the unrotated pixel basis expressed in this camera view.
+- `ground` is (N, W, up); the CTAO array CRS is (E, N, up).
+- Azimuth is the direction **from** (clockwise, geographic N) in simtools and sim_telarray, but the direction **towards**
+  (counter-clockwise, geomagnetic N) in CORSIKA.
+- obdeect uses both conventions: telescope pointing and source presets are clockwise (N -> E), the shower component is counter-clockwise (N -> W, travel direction).
+- The CORSIKA shower frame is rotated by the magnetic declination relative to `ground`.
+- Altitudes are a.s.l. in simtools but relative to the observation level in CORSIKA.
+- The sign of the magnetic declination: positive towards East (CORSIKA `ARRANG`, simtools `geomag_rotation`). The
+  sim_telarray manual states the opposite sign in its coordinate chapter, but its `ARRANG` section and example agree with the convention used here.
+- The latitude/longitude order (x = latitude) differs from common GIS usage (longitude, latitude).
+- obdeect camera-frame photons are not in the sim_telarray `Bypass_Optics` input convention (single mirror: y flip; dual mirror: 180 deg rotation about x); only `obdeect stream to-simtel` converts.
