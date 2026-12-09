@@ -258,8 +258,9 @@ def _stream_telescope_ids(array_model, light_source):
     return {name: ids[name] + STREAM_TELESCOPE_ID_OFFSET for name in array_model.telescope_models}
 
 
-#: sim_telarray configuration parameters of the cut below which a telescope event is not simulated.
-SKIP_CUT_PARAMETERS = ("min_photons", "min_photoelectrons")
+#: sim_telarray configuration parameters: the cuts below which a telescope event is not simulated,
+#: and the photo-electron list selection (``store_photoelectrons``), which the camera model needs.
+SKIP_CUT_PARAMETERS = ("min_photons", "min_photoelectrons", "store_photoelectrons")
 
 
 def _with_skip_cuts(telescope_model, parameters):

@@ -458,15 +458,17 @@ def test_camera_model_carries_simtools_scaled_nsb():
 
 
 def test_export_camera_takes_the_skip_cuts_of_the_sim_telarray_configuration():
-    """min_photons and min_photoelectrons are sim_telarray configuration, not instrument parameters."""
+    """min_photons, min_photoelectrons and store_photoelectrons are sim_telarray configuration."""
     configuration = {
         "min_photons": {"value": 450.0},
         "min_photoelectrons": {"value": 30},
-        "store_photoelectrons": {"value": 1},
+        "store_photoelectrons": {"value": 26},
     }
     camera = _export_camera(_telescope("LSTN-01", configuration=configuration), "7.0.0", 0.5, 0.0)
     assert camera["trigger"]["min_photons"] == pytest.approx(450.0)
     assert camera["trigger"]["min_photoelectrons"] == 30
+    assert camera["trigger"]["store_photoelectrons"] == 26
     without = _export_camera(_telescope("LSTN-01"), "7.0.0", 0.5, 0.0)
     assert without["trigger"]["min_photons"] == pytest.approx(0.0)
     assert without["trigger"]["min_photoelectrons"] == 0
+    assert "store_photoelectrons" not in without["trigger"]
