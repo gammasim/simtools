@@ -471,4 +471,4 @@ def test_export_camera_takes_the_skip_cuts_of_the_sim_telarray_configuration():
     without = _export_camera(_telescope("LSTN-01"), "7.0.0", 0.5, 0.0)
     assert without["trigger"]["min_photons"] == pytest.approx(0.0)
     assert without["trigger"]["min_photoelectrons"] == 0
-    assert without["trigger"]["store_photoelectrons"] == -1
+    assert "store_photoelectrons" not in without["trigger"]
