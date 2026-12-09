@@ -29,7 +29,6 @@ This changelog is generated using [Towncrier](https://towncrier.readthedocs.io/)
 
 ### New Features
 
-- Change default simulation-models version to v0.20.0.
 - **Obdeect simulation chain**: camera-model backends (`simtools.camera.backends`) with obdeect camera export, the `obdeect_camera` chain stage (response, trigger and readout, EventIO output), `min_photons` and `min_photoelectrons` parameters, and validation of simulation chains (no double-applied efficiencies, one array model per run, camera-only support check). ([#2842](https://github.com/gammasim/simtools/pull/2842), [#2800](https://github.com/gammasim/simtools/pull/2800), [#2852](https://github.com/gammasim/simtools/pull/2852))
 - **Flasher and flat-fielding studies**: SST flasher support, parallel intensity scans (`--max_workers`, `--max_photoelectrons`), response analysis, and camera signal and timing plots. ([#2805](https://github.com/gammasim/simtools/pull/2805), [#2777](https://github.com/gammasim/simtools/pull/2777), [#2801](https://github.com/gammasim/simtools/pull/2801))
 - **Night-sky background**: scaling is calculated in simtools and recorded in the sim_telarray metadata; `--disable_nsb_autoscaling` disables the zenith-dependent correction; `simtools-generate-array-config` accepts `--zenith_angle`. ([#2821](https://github.com/gammasim/simtools/pull/2821))
@@ -51,7 +50,7 @@ This changelog is generated using [Towncrier](https://towncrier.readthedocs.io/)
 
 ### Simulation model
 
-- Change default simulation-models version to v0.19.0. ([#2774](https://github.com/gammasim/simtools/pull/2774))
+- Change default simulation-models version to v0.20.0.
 
 
 ## [v0.39.0](https://github.com/gammasim/simtools/releases/tag/v0.39.0) - 2026-11-05
