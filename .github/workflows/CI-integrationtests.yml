@@ -729,8 +729,10 @@ jobs:
           CORSIKA_TABLES_REF: ${{ steps.dependency_config.outputs.corsika_tables_ref }}
           CORSIKA_TABLES_REVISION: ${{ steps.dependency_config.outputs.corsika_tables_revision }}
           CORSIKA_TABLES_SOURCE_URL: ${{ steps.dependency_config.outputs.corsika_tables_source_url }}
+          CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         run: |
           docker build \
+            --secret id=ctao_gitlab_mirror,env=CTAO_GITLAB_MIRROR \
             --file docker/Dockerfile-simtools-dev \
             --build-arg "CORSIKA_IMAGE=$CORSIKA_IMAGE" \
             --build-arg "SIMTEL_IMAGE=$SIMTEL_IMAGE" \

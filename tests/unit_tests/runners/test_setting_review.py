@@ -1,6 +1,7 @@
 """Tests for summarizing executed parameter-setting workflows for review."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,9 @@ import yaml
 from simtools.io import ascii_handler
 from simtools.runners import setting_review
 
+REVIEW_BRANCH = "review-branch"
+REMOTE = "git@gitlab.example.org:group/simulation-model.git"
+WEB_BASE = "https://gitlab.example.org/group/simulation-model"
 INSTRUMENT = "LSTN-design"
 DERIVED_ACTIVITY = "5d1e7c52-6b7a-4c1e-9d55-7a1f0c2b9e01"
 SCALAR_ACTIVITY = "9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c02"
@@ -36,6 +40,9 @@ def _write_scalar(root, activity_id, version, value):
 @pytest.fixture
 def repo_root(tmp_test_directory):
     root = Path(tmp_test_directory) / "parameter-setting"
+    root.mkdir()
+    subprocess.run(["git", "init", "-b", REVIEW_BRANCH, str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "remote", "add", "origin", REMOTE], check=True)
     derived = root / "output" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY
     parameter_dir = derived / "asum_threshold"
     parameter_dir.mkdir(parents=True)
@@ -143,9 +150,50 @@ def test_review_markdown_image_link(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     markdown = setting_review.review_markdown(results)
     assert (
-        f"![asum_plot](/output/{INSTRUMENT}/asum_threshold/{DERIVED_ACTIVITY}/asum_plot.png)"
-        in markdown
-    )
+        f"![asum_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/asum_threshold/"
+        f"{DERIVED_ACTIVITY}/asum_plot.png?ref_type=heads)"
+    ) in markdown
+
+
+def test_review_markdown_links_use_review_branch(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
+    markdown = setting_review.review_markdown(results)
+    assert f"]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/" in markdown
+    assert "?ref_type=heads)" in markdown
+    assert "](/output/" not in markdown
+
+
+@pytest.mark.parametrize(
+    ("remote", "expected"),
+    [
+        ("git@gitlab.example.org:group/repo.git", "https://gitlab.example.org/group/repo"),
+        ("https://gitlab.example.org/group/repo.git", "https://gitlab.example.org/group/repo"),
+        ("https://user@gitlab.example.org/group/repo/", "https://gitlab.example.org/group/repo"),
+        ("ssh://git@gitlab.example.org/group/repo", "https://gitlab.example.org/group/repo"),
+        (
+            "ssh://git@gitlab.example.org:2222/group/repo.git",
+            "https://gitlab.example.org/group/repo",
+        ),
+        ("https://gitlab.example.org:8443/group/repo.git", "https://gitlab.example.org/group/repo"),
+        ("git@gitlab.example.org:group/sub/repo", "https://gitlab.example.org/group/sub/repo"),
+    ],
+)
+def test_web_base_from_remote(remote, expected):
+    assert setting_review._web_base_from_remote(remote) == expected
+
+
+def test_web_base_from_remote_invalid():
+    with pytest.raises(ValueError, match="Cannot convert git remote"):
+        setting_review._web_base_from_remote("not-a-remote")
+
+
+def test_collect_setting_results_detached_head(repo_root):
+    git = ["git", "-C", str(repo_root)]
+    identity = ["-c", "user.name=test", "-c", "user.email=test@example.org"]
+    subprocess.run([*git, *identity, "commit", "--allow-empty", "-m", "initial"], check=True)
+    subprocess.run([*git, "checkout", "--detach"], check=True, capture_output=True)
+    with pytest.raises(ValueError, match="Cannot determine the review branch"):
+        setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
 
 
 def test_review_markdown_production_changes(repo_root):
@@ -165,9 +213,9 @@ def test_write_review_files(repo_root, tmp_test_directory):
     assert written["summary"].is_file()
     assert written["changes"] == output_path / "production_changes.yml"
     assert written["changes"].is_file()
+    assert set(written) == {"summary", "changes"}
     for result in results:
-        assert (result["directory"] / "REVIEW.md").is_file()
-    assert len(written["per_activity"]) == len(results)
+        assert not (result["directory"] / "REVIEW.md").exists()
 
 
 def test_write_review_changes_file_loads(repo_root, tmp_test_directory):
@@ -258,8 +306,9 @@ def test_review_markdown_data_file_is_link(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     markdown = setting_review.review_markdown(results)
     assert (
-        f"[asum_threshold-4.0.0.ecsv](/output/{INSTRUMENT}/asum_threshold/{DERIVED_ACTIVITY}/"
-        "asum_threshold/asum_threshold-4.0.0.ecsv)"
+        f"[asum_threshold-4.0.0.ecsv]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/"
+        f"asum_threshold/{DERIVED_ACTIVITY}/asum_threshold/asum_threshold-4.0.0.ecsv"
+        "?ref_type=heads)"
     ) in markdown
     assert "bytes" not in markdown
     assert "sha256" not in markdown
