@@ -78,7 +78,9 @@ RUN --mount=type=secret,id=ctao_gitlab_mirror,required=false \
       [ -n "${mirror_token}" ] && \
       echo "Primary source failed; using mirror ${CORSIKA_TABLES_MIRROR_URL}" >&2 && \
       url="${CORSIKA_TABLES_MIRROR_URL}" && \
-      auth=$(printf 'x-access-token:%s' "${mirror_token}" | base64 -w0) && \
+      printf 'x-access-token:%s' "${mirror_token}" > /tmp/mirror_auth && \
+      auth=$(base64 -w0 /tmp/mirror_auth) && \
+      rm -f /tmp/mirror_auth && \
       fetch_tables -c http.connectTimeout=30 \
         -c "http.extraheader=AUTHORIZATION: basic ${auth}"; \
     }; \
