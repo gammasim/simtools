@@ -981,6 +981,8 @@ def _trigger_section(source, kind, groups, pixel_index, sampling_rate, dropped):
         "time_step": _trigger_time_step(sampling_rate, kind),
         "min_photons": minimum_count(source.optional_value("min_photons", 0), float),
         "min_photoelectrons": minimum_count(source.optional_value("min_photoelectrons", 0), int),
+        # Photo-electron list output (sim_telarray store_photoelectrons): -1 (absent) or below: off.
+        "store_photoelectrons": max(int(source.optional_value("store_photoelectrons", -1)), -1),
         **specific,
     }
 
