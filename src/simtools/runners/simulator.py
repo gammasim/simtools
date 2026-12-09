@@ -424,17 +424,30 @@ class Simulator:
         """
         Save reduced event lists with event data on simulated and triggered events.
 
-        The files are saved using the configured simulation file list entries.
+        The sim_telarray chain reads its sim_telarray output and writes the file-list entries
+        of the reduced event data. The obdeect chain (without sim_telarray) reads the telescope
+        events of its camera stage; the reduced event data is written next to each camera file
+        and registered in the file list.
         """
-        if not self.chain.runs(SimTelArrayStage):
+        if self.chain.runs(SimTelArrayStage):
+            input_files = self._files("sim_telarray_output")
+            output_files = self._files("sim_telarray_event_data")
+        elif self.chain.runs(ObdeectCameraStage):
+            input_files = self._files("obdeect_camera_output")
+            output_files = [
+                Simulator._build_output_file_for_input_batch(None, [file]) for file in input_files
+            ]
+            self.file_list["sim_telarray_event_data"] = output_files
+        else:
             self.logger.warning(
-                "Reduced event lists can only be saved for sim_telarray simulations."
+                "Reduced event lists can only be saved for sim_telarray or obdeect camera "
+                "simulations."
             )
             return
 
         Simulator.write_reduced_event_lists(
-            input_files=self._files("sim_telarray_output"),
-            output_files=self._files("sim_telarray_event_data"),
+            input_files=input_files,
+            output_files=output_files,
             array_models=self.array_models,
             context=self.context,
         )
