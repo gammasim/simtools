@@ -7,6 +7,52 @@ This changelog is generated using [Towncrier](https://towncrier.readthedocs.io/)
 
 <!-- towncrier release notes start -->
 
+## [v0.40.0](https://github.com/gammasim/simtools/releases/tag/v0.40.0) - 2026-12-09
+
+### API Changes
+
+- `--simulation_software` takes a list of chain stages (e.g. `corsika sim_telarray` or `corsika obdeect_atmosphere obdeect_optics sim_telarray:bypass_optics=camera_only`) instead of a single choice. Programs, stages and stage options are declared in `resources/simulation_software.yml` (read with `simtools.runtime.software_catalog`). Ray-tracing backends are selected with `--ray_tracing_backend`. The shower-route modules and options (`--shower_route_mode`, `--shower_route_threads`) are removed; `bypass_optics` takes `none`, `camera_entrance` or `camera_only`. Production definition schema 1.1.0 lists the chain stages. ([#2800](https://github.com/gammasim/simtools/pull/2800))
+- `SimulatorLightEmission` no longer inherits from `SimtelRunner` (use `simulate()` or `prepare_run()`); random seeds are passed as a `RunSeeds` object. ([#2842](https://github.com/gammasim/simtools/pull/2842))
+- HTCondor jobs and results use versioned JSON instead of pickle; existing pickle jobs are not supported. ([#2826](https://github.com/gammasim/simtools/pull/2826))
+- Bias-curve functions moved from `simtools.visualization.plot_tables` to `simtools.simtel.bias_curve_generator`. ([#2779](https://github.com/gammasim/simtools/pull/2779))
+- Dependency catalog schema 0.9.0 declares component images instead of source URLs; the `--update-source-revisions` option of `simtools-dependency-versions` is removed. ([#2788](https://github.com/gammasim/simtools/pull/2788))
+- Git model-repository access: `Pygit2ObjectStore` renamed to `GitCommandObjectStore` and `GitModelSourceDependencyError` to `GitNotInstalledError`. ([#2795](https://github.com/gammasim/simtools/pull/2795))
+
+### Bugfixes
+
+- Security hardening: CORSIKA output paths, control characters in sim_telarray configuration records, include paths, symlink traversal in model assets, and EventIO object sizes. ([#2822](https://github.com/gammasim/simtools/pull/2822), [#2823](https://github.com/gammasim/simtools/pull/2823), [#2824](https://github.com/gammasim/simtools/pull/2824), [#2825](https://github.com/gammasim/simtools/pull/2825))
+- Fix flasher simulations: geometry for dual-mirror telescopes (e.g. SST), light axis direction, and emission altitude (flasher positions giving an invalid altitude are rejected). ([#2802](https://github.com/gammasim/simtools/pull/2802), [#2842](https://github.com/gammasim/simtools/pull/2842))
+- Use the correct trigger window for bias-curve rate calculation. ([#2811](https://github.com/gammasim/simtools/pull/2811))
+- Write the array trigger `min_separation` in cm in the sim_telarray array trigger file. ([#2848](https://github.com/gammasim/simtools/pull/2848))
+- Fix container architecture selection and verify that CORSIKA and sim_telarray executables match the target architecture. ([#2808](https://github.com/gammasim/simtools/pull/2808))
+- Fix cyclic imports in simulation stages, git ownership check in `validate_release`, and the `focus_offset` parameter description. ([#2799](https://github.com/gammasim/simtools/pull/2799), [#2793](https://github.com/gammasim/simtools/pull/2793), [#2816](https://github.com/gammasim/simtools/pull/2816))
+
+### New Features
+
+- **Obdeect simulation chain**: camera-model backends (`simtools.camera.backends`) with obdeect camera export, the `obdeect_camera` chain stage (response, trigger and readout, EventIO output), `min_photons` and `min_photoelectrons` parameters, and validation of simulation chains (no double-applied efficiencies, one array model per run, camera-only support check). ([#2842](https://github.com/gammasim/simtools/pull/2842), [#2800](https://github.com/gammasim/simtools/pull/2800), [#2852](https://github.com/gammasim/simtools/pull/2852))
+- **Flasher and flat-fielding studies**: SST flasher support, parallel intensity scans (`--max_workers`, `--max_photoelectrons`), response analysis, and camera signal and timing plots. ([#2805](https://github.com/gammasim/simtools/pull/2805), [#2777](https://github.com/gammasim/simtools/pull/2777), [#2801](https://github.com/gammasim/simtools/pull/2801))
+- **Night-sky background**: scaling is calculated in simtools and recorded in the sim_telarray metadata; `--disable_nsb_autoscaling` disables the zenith-dependent correction; `simtools-generate-array-config` accepts `--zenith_angle`. ([#2821](https://github.com/gammasim/simtools/pull/2821))
+- **Production and metadata**: CTAO metadata and event counts in production job manifests and reduced-event HDF5 files; SHA-256 checksums and wider metadata coverage across data products. ([#2804](https://github.com/gammasim/simtools/pull/2804), [#2832](https://github.com/gammasim/simtools/pull/2832))
+- **Science tests**: bias-curve comparisons, `--run_label` for isolated local runs, parallel resource generation (`--n_workers`), and model-repository selection in integration tests. ([#2797](https://github.com/gammasim/simtools/pull/2797), [#2785](https://github.com/gammasim/simtools/pull/2785), [#2775](https://github.com/gammasim/simtools/pull/2775), [#2806](https://github.com/gammasim/simtools/pull/2806))
+- **Configuration**: application defaults in `~/.config/simtools/config`; runtime environments can pin the simulation-models repository; `--overwrite_model_parameters` accepts single-entry JSON files. ([#2814](https://github.com/gammasim/simtools/pull/2814), [#2790](https://github.com/gammasim/simtools/pull/2790), [#2791](https://github.com/gammasim/simtools/pull/2791))
+- Add `simtools-prepare-setting-review` to summarize setting-workflow values and plots and generate the production `info.yml` snippet. ([#2853](https://github.com/gammasim/simtools/pull/2853))
+- Release and CI: CHANGELOG and simtools-prod package list in release text, custom component images for `build-simtools-prod`, simulation software matrices for CI integration tests, EPOS and URQMD tables in the simtools-dev container. ([#2787](https://github.com/gammasim/simtools/pull/2787), [#2788](https://github.com/gammasim/simtools/pull/2788), [#2839](https://github.com/gammasim/simtools/pull/2839), [#2847](https://github.com/gammasim/simtools/pull/2847))
+
+### Maintenance
+
+- Limit CTAO datamodel compatibility checks to the metadata used by simtools and monitor newer datamodel releases separately. ([#2778](https://github.com/gammasim/simtools/pull/2778))
+- Replace `pygit2` with the `git` executable for reading model repositories. ([#2795](https://github.com/gammasim/simtools/pull/2795))
+- Container builds for CORSIKA 7 and sim_telarray moved to the `simulation-containers` GitLab repository (linux/amd64 only for now). ([#2788](https://github.com/gammasim/simtools/pull/2788))
+- Rename the resource-generation application to `simtools-generate-test-resources`. ([#2789](https://github.com/gammasim/simtools/pull/2789))
+- Write sim_telarray hdata files only with `--write_hdata`. ([#2809](https://github.com/gammasim/simtools/pull/2809))
+- Integration testing: fail early on missing paths, run model-independent tests once, SST illuminator test, simplified path settings, updated test configurations (model version 8.0.0). ([#2783](https://github.com/gammasim/simtools/pull/2783), [#2830](https://github.com/gammasim/simtools/pull/2830), [#2831](https://github.com/gammasim/simtools/pull/2831), [#2784](https://github.com/gammasim/simtools/pull/2784), [#2845](https://github.com/gammasim/simtools/pull/2845), [#2828](https://github.com/gammasim/simtools/pull/2828))
+- CI and dependencies: runners on ubuntu 26.04, obdeect pinned to v0.7.2, simplified Zstandard and pytest plugin dependencies. ([#2807](https://github.com/gammasim/simtools/pull/2807), [#2798](https://github.com/gammasim/simtools/pull/2798), [#2818](https://github.com/gammasim/simtools/pull/2818))
+
+### Simulation model
+
+- Change default simulation-models version to v0.19.0. ([#2774](https://github.com/gammasim/simtools/pull/2774))
+
+
 ## [v0.39.0](https://github.com/gammasim/simtools/releases/tag/v0.39.0) - 2026-11-05
 
 ### New features
