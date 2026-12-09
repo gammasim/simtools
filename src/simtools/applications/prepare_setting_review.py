@@ -54,7 +54,7 @@ APPLICATION = ApplicationDefinition.for_module(
 
 
 def main():
-    """Write REVIEW.md files and the production-info snippet; report where they are."""
+    """Write the combined REVIEW.md and the production-info snippet; report where they are."""
     context = APPLICATION.start()
     args = context.args
     results = setting_review.collect_setting_results(

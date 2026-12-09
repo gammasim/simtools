@@ -1,5 +1,7 @@
 """Collect parameter-setting results into a review summary and a production-info snippet."""
 
+import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -8,6 +10,7 @@ from packaging.version import InvalidVersion, Version
 from simtools.data_model import parameter_catalog as catalog
 from simtools.io import ascii_handler
 from simtools.model_repository import maintenance
+from simtools.model_repository.git_backend import run_git
 
 REVIEW_FILE = "REVIEW.md"
 _PLOT_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg", ".gif")
@@ -36,17 +39,54 @@ def collect_setting_results(repository_root, activity_ids):
         If an activity ID has no output directory or no parameter JSON file.
     """
     root = Path(repository_root).resolve()
+    web_base, ref = _repository_web_location(root)
     results = []
     for activity_id in activity_ids:
         directories = sorted((root / "output").glob(f"*/*/{activity_id}"))
         if not directories:
             raise FileNotFoundError(f"No output found for activity {activity_id} in {root}.")
         for directory in directories:
-            results.extend(_collect_activity(root, directory))
+            results.extend(_collect_activity(root, directory, web_base, ref))
     return sorted(results, key=lambda r: (r["instrument"], r["parameter"], r["activity_id"]))
 
 
-def _collect_activity(root, directory):
+def _repository_web_location(root):
+    """Return the web URL of the repository and the checked-out branch name.
+
+    Links in the review point to this branch, so they work in a merge request description.
+
+    Raises
+    ------
+    ValueError
+        If the repository has no origin remote with a web URL or HEAD is detached.
+    """
+    try:
+        remote = run_git(root, "remote", "get-url", "origin").decode("utf-8").strip()
+        branch = run_git(root, "symbolic-ref", "--short", "HEAD").decode("utf-8").strip()
+    except (subprocess.CalledProcessError, UnicodeDecodeError) as exc:
+        raise ValueError(
+            f"Cannot determine the review branch of {root}: check out the branch "
+            "and make sure it has an 'origin' remote."
+        ) from exc
+    return _web_base_from_remote(remote), branch
+
+
+def _web_base_from_remote(remote):
+    """Convert a git remote (SSH or HTTP(S) URL) to the repository's web base URL.
+
+    Raises
+    ------
+    ValueError
+        If the remote URL cannot be converted.
+    """
+    match = re.fullmatch(r"(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)[:/](.+?)/?(?:\.git)?", remote)
+    if match is None:
+        raise ValueError(f"Cannot convert git remote '{remote}' to a web URL.")
+    host, path = match.groups()
+    return f"https://{host}/{path}"
+
+
+def _collect_activity(root, directory, web_base, ref):
     """Return the parameter entries of one activity output directory."""
     parameter = directory.parent.name
     files = sorted((directory / parameter).glob(f"{parameter}-*.json"))
@@ -64,6 +104,8 @@ def _collect_activity(root, directory):
             "activity_id": directory.name,
             "directory": directory,
             "root": root,
+            "web_base": web_base,
+            "ref": ref,
             "plots": plots,
             "documents": links,
             "metadata": metadata,
@@ -142,7 +184,7 @@ def production_changes_yaml(results):
 def _format_value(result):
     """Return the value; data files are links to the file in the repository."""
     if result["is_file"]:
-        return f"[{result['value']}]({_link(result['data_file'], result['root'])})"
+        return f"[{result['value']}]({_link(result['data_file'], result)})"
     unit = f" {result['unit']}" if result["unit"] not in (None, "dimensionless") else ""
     return f"`{result['value']}`{unit}"
 
@@ -157,14 +199,14 @@ def _format_previous(result):
     return value, previous["model_version"]
 
 
-def _link(path, root):
-    """Return a link target relative to the repository root, with a leading slash.
+def _link(path, result):
+    """Return an absolute GitLab link to a repository file on the review branch.
 
-    GitLab resolves such links against the project root, independent of where the markdown
-    is shown (committed file or merge-request description).
+    Relative links in a merge request description resolve against the default branch,
+    so the link names the review branch explicitly.
     """
-    path = Path(path)
-    return "/" + path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+    relative = Path(path).relative_to(result["root"]).as_posix()
+    return f"{result['web_base']}/-/blob/{result['ref']}/{relative}?ref_type=heads"
 
 
 def review_markdown(results):
@@ -197,25 +239,24 @@ def review_markdown(results):
             f"{_format_value(r)} | {previous_value} | {previous_model_version} | {kind} |"
         )
     for r in results:
-        root = r["root"]
         lines += ["", f"## {r['instrument']} / {r['parameter']} {r['version']}", ""]
         if r["derived"]:
             chain = " -> ".join(a for a in r["applications"] if a)
             lines += [f"Derivation: {chain}", ""]
         for plot in r["plots"]:
-            lines += [f"![{plot.stem}]({_link(plot, root)})", ""]
+            lines += [f"![{plot.stem}]({_link(plot, r)})", ""]
         lines += [
             "- Model parameter:",
-            f"  - [{r['json_file'].name}]({_link(r['json_file'], root)})",
+            f"  - [{r['json_file'].name}]({_link(r['json_file'], r)})",
         ]
         if r["is_file"]:
-            lines += [f"  - [{r['data_file'].name}]({_link(r['data_file'], root)})"]
+            lines += [f"  - [{r['data_file'].name}]({_link(r['data_file'], r)})"]
         if r["metadata"]:
             lines += ["- Metadata:"]
-            lines += [f"  - [{m.name}]({_link(m, root)})" for m in r["metadata"]]
+            lines += [f"  - [{m.name}]({_link(m, r)})" for m in r["metadata"]]
         if r["plots"] or r["documents"]:
             lines += ["- Plots and documents:"]
-            lines += [f"  - [{f.name}]({_link(f, root)})" for f in r["plots"] + r["documents"]]
+            lines += [f"  - [{f.name}]({_link(f, r)})" for f in r["plots"] + r["documents"]]
     lines += [
         "",
         "## Production changes",
@@ -229,7 +270,7 @@ def review_markdown(results):
 
 
 def write_review(results, output_path):
-    """Write one ``REVIEW.md`` per activity and a combined summary and info snippet.
+    """Write the combined ``REVIEW.md`` summary and the production-info snippet.
 
     Parameters
     ----------
@@ -241,20 +282,15 @@ def write_review(results, output_path):
     Returns
     -------
     dict
-        Paths of the written files: ``per_activity`` (list), ``summary`` and ``changes``.
+        Paths of the written files: ``summary`` and ``changes``.
     """
     output_path = Path(output_path)
     output_path.mkdir(parents=True, exist_ok=True)
-    per_activity = []
-    for result in results:
-        file = result["directory"] / REVIEW_FILE
-        file.write_text(review_markdown([result]), encoding="utf-8")
-        per_activity.append(file)
     summary = output_path / REVIEW_FILE
     summary.write_text(review_markdown(results), encoding="utf-8")
     changes = output_path / "production_changes.yml"
     changes.write_text(production_changes_yaml(results), encoding="utf-8")
-    return {"per_activity": per_activity, "summary": summary, "changes": changes}
+    return {"summary": summary, "changes": changes}
 
 
 def _indent(line):
