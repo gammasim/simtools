@@ -25,7 +25,6 @@ A workflow is marked as derived when its `input/.../config.yml` lists an applica
 
 The command writes the following files without changing the parameter outputs:
 
-- `REVIEW.md` in each activity output directory, for that activity only,
 - `REVIEW.md` in the review directory, with all activities combined,
 - `production_changes.yml`, containing the `changes:` block for the production `info.yml`.
 
@@ -43,9 +42,14 @@ previous model version, and kind (`set` or `derived`). Each parameter then has i
   the metadata files (`*.meta.yml`), and the plots and PDF documents.
 
 The file ends with a "Production changes" section containing the contents of
-`production_changes.yml` in a code block. Links start at the repository root (for example `/output/INSTRUMENT/PARAMETER/ACTIVITY/plot.png`),
-which GitLab resolves against the project, so they also work in a merge-request description once
-the files are on the branch being viewed.
+`production_changes.yml` in a code block.
+
+Links are absolute URLs to the file on the checked-out branch of the repository, for example
+`https://HOST/GROUP/REPO/-/blob/BRANCH/output/INSTRUMENT/PARAMETER/ACTIVITY/plot.png?ref_type=heads`.
+The web base is derived from the `origin` remote (SSH and HTTP(S) remotes are both accepted; a
+port in the remote URL is dropped), and the branch is the checked-out branch. The command fails if
+HEAD is detached or `origin` is missing. The links point to the pushed branch, so they work in a
+merge-request description once the files are on that branch.
 
 ## Previous values
 

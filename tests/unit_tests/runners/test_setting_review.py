@@ -170,6 +170,12 @@ def test_review_markdown_links_use_review_branch(repo_root):
         ("https://gitlab.example.org/group/repo.git", "https://gitlab.example.org/group/repo"),
         ("https://user@gitlab.example.org/group/repo/", "https://gitlab.example.org/group/repo"),
         ("ssh://git@gitlab.example.org/group/repo", "https://gitlab.example.org/group/repo"),
+        (
+            "ssh://git@gitlab.example.org:2222/group/repo.git",
+            "https://gitlab.example.org/group/repo",
+        ),
+        ("https://gitlab.example.org:8443/group/repo.git", "https://gitlab.example.org/group/repo"),
+        ("git@gitlab.example.org:group/sub/repo", "https://gitlab.example.org/group/sub/repo"),
     ],
 )
 def test_web_base_from_remote(remote, expected):

@@ -3,6 +3,7 @@
 import re
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 from packaging.version import InvalidVersion, Version
@@ -79,10 +80,15 @@ def _web_base_from_remote(remote):
     ValueError
         If the remote URL cannot be converted.
     """
-    match = re.fullmatch(r"(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)[:/](.+?)/?(?:\.git)?", remote)
-    if match is None:
+    if "://" in remote:
+        parts = urlsplit(remote)
+        host, path = parts.hostname, parts.path
+    else:
+        match = re.fullmatch(r"(?:[^@/]+@)?([^/:]+):(.+)", remote)
+        host, path = match.groups() if match else (None, "")
+    path = path.strip("/").removesuffix(".git")
+    if not host or not path:
         raise ValueError(f"Cannot convert git remote '{remote}' to a web URL.")
-    host, path = match.groups()
     return f"https://{host}/{path}"
 
 
