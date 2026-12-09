@@ -254,7 +254,9 @@ class MetadataCollector:
             source = self.input_metadata[0] if from_input_meta else self.top_level_meta
             _site = source[self.observatory]["instrument"]["site"]
             if _site is not None:
-                return names.validate_site_name(_site)
+                return names.site_value(
+                    [names.validate_site_name(name) for name in value_conversion.ensure_list(_site)]
+                )
         except KeyError, TypeError, IndexError:
             pass
         return None
@@ -500,7 +502,7 @@ class MetadataCollector:
         The instrument is taken from 'instrument' or 'telescope'; without either, a site
         is the instrument 'OBS-<site>'.
         """
-        site = self.args_dict.get("site")
+        site = names.site_value(self.args_dict.get("site"))
         instrument_name = self.args_dict.get("instrument") or self.args_dict.get("telescope")
         if instrument_name is None and site is not None:
             instrument_name = f"OBS-{site}"

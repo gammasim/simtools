@@ -16,6 +16,7 @@ from simtools.model import telescope_geometry
 from simtools.model.model_utils import export_model_files
 from simtools.model.telescope_model import TelescopeModel
 from simtools.ray_tracing.telescope_shadowing import shadowing_shares
+from simtools.utils import value_conversion
 from simtools.visualization import plot_telescope_structure as structure
 
 _ARGUMENTS = (
@@ -59,7 +60,7 @@ APPLICATION = ApplicationDefinition.for_module(
         *_ARGUMENTS,
         cli.MODEL_VERSION,
         cli.OVERWRITE_MODEL_PARAMETERS,
-        cli.SITE,
+        cli.SITES(required=True),
         cli.TELESCOPE,
         *cli.OUTPUT_PATH_ARGUMENTS,
     ),
@@ -71,10 +72,19 @@ def main():
     """See CLI description."""
     app_context = APPLICATION.start()
     args = app_context.args
+    sites = value_conversion.ensure_list(args["site"])
+    for site in sites:
+        suffix = f"_{site}" if len(sites) > 1 else ""
+        _plot_site(app_context, site, suffix)
+
+
+def _plot_site(app_context, site, suffix):
+    """Plot the telescope structure for one site; the suffix separates figures of several sites."""
+    args = app_context.args
     label = "plot_telescope_structure"
     with TemporaryDirectory(prefix="simtools-plot-telescope-structure-") as model_directory:
         tel_model = TelescopeModel(
-            site=args["site"],
+            site=site,
             telescope_name=args["telescope"],
             model_version=args["model_version"],
             label=label,
@@ -116,7 +126,7 @@ def main():
             )
         output_dir = app_context.paths.get_output_directory()
         structure.plot_telescope_structure(
-            geometry, output_dir.joinpath(f"{label}_{tel_model.name}"), shares
+            geometry, output_dir.joinpath(f"{label}_{tel_model.name}{suffix}"), shares
         )
 
 

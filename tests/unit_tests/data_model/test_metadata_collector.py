@@ -746,3 +746,16 @@ def test_write_sidecar_metadata_writes_checksum_and_cta_block(tmp_test_directory
     assert metadata["product"]["description"] == "Summarize a test."
     assert metadata["product"]["sha256"] == product_checksum.sha256_of_file(data_file)
     assert product_checksum.verify_sha256(data_file, expected=metadata["product"]["sha256"])
+
+
+@pytest.mark.parametrize(
+    ("site", "expected"),
+    [(["North", "South"], ["North", "South"]), (["North"], "North")],
+)
+def test_instrument_site_list_in_metadata(args_dict_site, site, expected):
+    args = {**args_dict_site, "site": site, "instrument": "MSTx-FlashCam"}
+    collector = metadata_collector.MetadataCollector(args_dict=args)
+    assert collector.get_site() == expected
+    instrument = collector.get_top_level_metadata()["ctao"]["instrument"]
+    assert instrument["site"] == expected
+    assert instrument["id"] == "MSTx-FlashCam"

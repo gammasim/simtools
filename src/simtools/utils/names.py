@@ -24,6 +24,7 @@ from simtools.constants import (
     RESOURCE_PATH,
     SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH,
 )
+from simtools.utils import value_conversion
 
 _logger = logging.getLogger(__name__)
 
@@ -216,6 +217,31 @@ def validate_array_element_id_name(array_element_id, array_element_type=None):
     if array_element_id in array_element_design_types(array_element_type):
         return str(array_element_id)
     raise ValueError(f"Invalid array element ID name {array_element_id}")
+
+
+def site_value(sites):
+    """
+    Return site name(s) in the form used for model data and metadata.
+
+    A single site is returned as a string; several sites (instruments shared between
+    sites) are returned as a list.
+
+    Parameters
+    ----------
+    sites: str, list of str, or None
+        Site name(s).
+
+    Returns
+    -------
+    str, list, or None
+        Site name, list of site names, or None if no site is given.
+    """
+    site_list = value_conversion.ensure_list(sites)
+    if not site_list:
+        return None
+    if len(site_list) == 1:
+        return site_list[0]
+    return site_list
 
 
 def validate_site_name(site_name):
