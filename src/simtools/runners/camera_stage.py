@@ -258,6 +258,23 @@ def _stream_telescope_ids(array_model, light_source):
     return {name: ids[name] + STREAM_TELESCOPE_ID_OFFSET for name in array_model.telescope_models}
 
 
+#: sim_telarray configuration parameters of the cut below which a telescope event is not simulated.
+SKIP_CUT_PARAMETERS = ("min_photons", "min_photoelectrons")
+
+
+def _with_skip_cuts(telescope_model, parameters):
+    """
+    Return the parameters with the skip cuts of the sim_telarray configuration of the telescope.
+
+    The cuts (``min_photons``, ``min_photoelectrons``) are simulation configuration of the
+    telescope, not instrument parameters; the camera model needs them so that the telescopes
+    that sim_telarray does not simulate are skipped as well.
+    """
+    configuration = telescope_model.get_simulation_software_parameters("sim_telarray") or {}
+    cuts = {name: configuration[name] for name in SKIP_CUT_PARAMETERS if name in configuration}
+    return {**parameters, **cuts}
+
+
 def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns, nsb=None):
     """Return the camera model of one telescope (obdeect camera configuration).
 
@@ -265,7 +282,7 @@ def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_n
     sim_telarray, so that the camera model carries the NSB rates to simulate.
     """
     export_model_files(telescope_model, update_if_necessary=True)
-    parameters = telescope_model.parameters
+    parameters = _with_skip_cuts(telescope_model, telescope_model.parameters)
     if nsb is not None:
         parameters = scale_nsb_parameters(parameters, *nsb)
     request = CameraModelRequest(
