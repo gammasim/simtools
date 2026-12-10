@@ -19,6 +19,14 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.OVERWRITE_MODEL_PARAMETERS,
         cli.SITE,
         cli.TELESCOPE,
+        cli.ArgumentDefinition(
+            "refractive_index_file",
+            help=(
+                "ECSV file with the refractive index (columns wavelength and refractive_index) "
+                "to use instead of the camera_window_refractive_index model parameter."
+            ),
+            type=Path,
+        ),
         *cli.OUTPUT_PATH_ARGUMENTS,
         *cli.OUTPUT_ARGUMENTS,
     ),

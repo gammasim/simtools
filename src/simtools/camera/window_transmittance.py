@@ -106,6 +106,7 @@ def derive_transmittance(filter_table, refractive_index_table):
             "transmittance": np.clip(ratio, 0.0, 1.0),
         }
     )
+    table["wavelength"].description = "Wavelength"
     table["transmittance"].description = "Transmittance at normal incidence"
     return table, clipped, index_at_wavelength
 
@@ -119,6 +120,37 @@ def _read_model_table(telescope, parameter):
     return Table.read(path, format="ascii.ecsv"), record
 
 
+def load_refractive_index(telescope, args_dict):
+    """
+    Return the refractive-index table and a description of where it came from.
+
+    A file given with ``refractive_index_file`` replaces the model parameter
+    ``camera_window_refractive_index``; it is used while the table is not yet in the model.
+
+    Parameters
+    ----------
+    telescope: simtools.model.telescope_model.TelescopeModel
+        Telescope model.
+    args_dict: dict
+        Application arguments; may contain ``refractive_index_file``.
+
+    Returns
+    -------
+    tuple
+        Table and a short text describing its source.
+    """
+    index_file = args_dict.get("refractive_index_file")
+    if index_file:
+        return Table.read(Path(index_file), format="ascii.ecsv"), f"file {Path(index_file).name}"
+    try:
+        table, record = _read_model_table(telescope, "camera_window_refractive_index")
+    except ValueError as error:
+        raise ValueError(
+            f"{error}; add it to the model or give the table with --refractive_index_file"
+        ) from error
+    return table, f"model parameter, version {record.get('parameter_version')}"
+
+
 def derive_and_write(telescope, args_dict, *, context):
     """
     Derive the camera-window transmittance of a telescope model and write it with metadata.
@@ -126,9 +158,11 @@ def derive_and_write(telescope, args_dict, *, context):
     Parameters
     ----------
     telescope: simtools.model.telescope_model.TelescopeModel
-        Telescope model with camera_filter and camera_window_refractive_index.
+        Telescope model with camera_filter (and camera_window_refractive_index, unless a file is
+        given).
     args_dict: dict
-        Application arguments; ``output_file`` names the product file.
+        Application arguments; ``output_file`` names the product file and the optional
+        ``refractive_index_file`` replaces the model's refractive-index table.
     context: simtools.runtime.context.RunContext
         Runtime context.
 
@@ -138,17 +172,19 @@ def derive_and_write(telescope, args_dict, *, context):
         The derived table.
     """
     filter_table, filter_record = _read_model_table(telescope, "camera_filter")
-    index_table, index_record = _read_model_table(telescope, "camera_window_refractive_index")
+    index_table, index_source = load_refractive_index(telescope, args_dict)
     table, clipped, _ = derive_transmittance(filter_table, index_table)
     if clipped:
         _logger.warning(f"{clipped} transmittance values above one were clipped to one")
     table.meta.update(
         {
             "parameter_name": OUTPUT_PARAMETER,
+            "parameter_version": args_dict.get("parameter_version"),
             "instrument": telescope.name,
+            "site": args_dict.get("site"),
             "model_version": telescope.model_version,
             "camera_filter": f"version {filter_record.get('parameter_version')}",
-            "camera_window_refractive_index": f"version {index_record.get('parameter_version')}",
+            "camera_window_refractive_index": index_source,
             "method": "camera_filter / (1 - R)^2 with R = ((n - 1) / (n + 1))^2, clipped to [0, 1]",
             "assumption": THICKNESS_ASSUMPTION,
         }

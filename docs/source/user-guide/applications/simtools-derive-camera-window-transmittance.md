@@ -23,7 +23,8 @@ with n the refractive index at each filter wavelength, and clips values above on
 refractive index is interpolated linearly and held constant outside its table; a table with a
 single row is a constant refractive index.
 
-The result is written as an ECSV table with its metadata. It is meant to be the first step of a
+As long as the refractive index is not yet a parameter of the model, give it as an ECSV file with
+`--refractive_index_file`; the file then replaces the model parameter. The result is written as an ECSV table with its metadata. It is meant to be the first step of a
 setting workflow, followed by `simtools-submit-model-parameter-from-external`.
 
 Limits: the thickness of the window samples measured for `camera_filter` is not documented and is
