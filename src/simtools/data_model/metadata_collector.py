@@ -500,11 +500,15 @@ class MetadataCollector:
         Fill instrument fields (site, class, type, id).
 
         The instrument is taken from 'instrument' or 'telescope'; without either, a site
-        is the instrument 'OBS-<site>'.
+        is the instrument 'OBS-<site>'. Several sites require an instrument or telescope.
         """
         site = names.site_value(self.args_dict.get("site"))
         instrument_name = self.args_dict.get("instrument") or self.args_dict.get("telescope")
         if instrument_name is None and site is not None:
+            if isinstance(site, list):
+                raise ValueError(
+                    f"Multiple sites {site} require an instrument or telescope in the metadata."
+                )
             instrument_name = f"OBS-{site}"
         instrument_dict.update(_instrument_fields(site, instrument_name))
 

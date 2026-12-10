@@ -598,6 +598,17 @@ def test_fill_instrument_meta(args, expected):
     assert instrument.keys() == {"class", "id", "site", "type"}
 
 
+def test_fill_instrument_meta_multiple_sites_without_instrument():
+    with pytest.raises(ValueError, match="Multiple sites"):
+        metadata_collector.MetadataCollector(
+            args_dict={"label": "test", "site": ["North", "South"]}
+        )
+    collector = metadata_collector.MetadataCollector(
+        args_dict={"label": "test", "site": ["North", "South"], "instrument": "FlashCam"}
+    )
+    assert collector.top_level_meta["ctao"]["instrument"]["site"] == ["North", "South"]
+
+
 def test_fill_product_meta_without_data_model_has_no_placeholders():
     collector = metadata_collector.MetadataCollector(
         args_dict={"label": "test", "output_file": None}
