@@ -180,7 +180,7 @@ def _draw_image_pair(fig, axes, pair):
         )
         images.append(image)
         axis.set_title(
-            f"{title}; offset {offset:g} deg; field ±{limit:g} deg\n"
+            f"{title}; offset {offset:g} deg; field +/-{limit:g} deg\n"
             f"center ({center[0]:g}, {center[1]:g}) deg"
         )
         axis.set_xlabel("Sky x relative to pair centre [deg]")
