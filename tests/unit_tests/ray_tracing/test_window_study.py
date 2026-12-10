@@ -169,6 +169,13 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
     assert "ray_angle_max_deg" in results.colnames
     assert len(results.meta["panel_ray_angle_range_deg"]) == 2
     assert results.meta["opaque_rim"] is False
+    summary = Table.read(directory / "camera_window_centroid_summary.ecsv")
+    assert len(summary) == len(results) // 3
+    assert np.allclose(
+        summary["centroid_x_shift_spherical_minus_flat_deg"],
+        summary["centroid_x_shift_spherical_minus_no_window_deg"]
+        - summary["centroid_x_shift_flat_minus_no_window_deg"],
+    )
     assert (directory / "camera_window_optics.png").is_file()
     assert (directory / "camera_window_images.png").is_file()
 

@@ -253,6 +253,32 @@ def _add_differences(records, filter_transmission):
             )
 
 
+def centroid_summary(records, focal_length_m):
+    """Return the centroid shifts between the cases for each offset.
+
+    Columns hold the radial (x) and tangential (y) shifts, in degrees and in focal-plane
+    millimetres, of: flat minus no window, spherical minus no window, spherical minus flat.
+    """
+    pairs = (
+        ("flat", "reference", "flat_minus_no_window"),
+        ("spherical", "reference", "spherical_minus_no_window"),
+        ("spherical", "flat", "spherical_minus_flat"),
+    )
+    mm_per_deg = focal_length_m * 1000.0 * np.pi / 180.0
+    summary = Table({"offset_deg": [row["offset_deg"] for row in records["reference"]] * u.deg})
+    for axis in ("x", "y"):
+        for case, other, label in pairs:
+            shift = np.array(
+                [
+                    a[f"centroid_{axis}_deg"] - b[f"centroid_{axis}_deg"]
+                    for a, b in zip(records[case], records[other], strict=True)
+                ]
+            )
+            summary[f"centroid_{axis}_shift_{label}_deg"] = shift * u.deg
+            summary[f"centroid_{axis}_shift_{label}_mm"] = shift * mm_per_deg * u.mm
+    return summary
+
+
 def evaluate_window_study(telescope, args, destination):
     """Evaluate one telescope model and write the study products."""
     count = int(args["number_of_photons"])
@@ -327,6 +353,24 @@ def evaluate_window_study(telescope, args, destination):
     )
     destination = Path(destination)
     table.write(destination / "camera_window_optics.ecsv", format="ascii.ecsv", overwrite=True)
+    summary = centroid_summary(records, focus_m)
+    summary.meta.update(table.meta)
+    summary.write(
+        destination / "camera_window_centroid_summary.ecsv", format="ascii.ecsv", overwrite=True
+    )
+    logger.info(
+        "Centroid shifts (radial x, deg):\n%s",
+        "\n".join(
+            summary[
+                [
+                    "offset_deg",
+                    "centroid_x_shift_flat_minus_no_window_deg",
+                    "centroid_x_shift_spherical_minus_no_window_deg",
+                    "centroid_x_shift_spherical_minus_flat_deg",
+                ]
+            ].pformat(max_lines=-1, max_width=-1)
+        ),
+    )
     columns = {
         name: {key: [row[key] for row in rows] for key in rows[0]} for name, rows in records.items()
     }

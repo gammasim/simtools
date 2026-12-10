@@ -29,7 +29,10 @@ panels, widened by the field offset. The table records the observed minimum and 
 `ray_angle_within_panel_range`; a warning is logged when the check fails. The ray angle equals the
 incidence angle on the flat window; the incidence angle on the spherical surface is not recorded.
 
-The result table `camera_window_optics.ecsv` records the inputs and measurements. The figure
+The summary table `camera_window_centroid_summary.ecsv` (also logged) gives the radial and tangential
+centroid shifts per offset in degrees and focal-plane millimetres for flat minus no window,
+spherical minus no window and spherical minus flat. The result table `camera_window_optics.ecsv`
+records the inputs and all measurements. The figure
 `camera_window_optics.png` compares image shifts, D80 and transmission; `camera_window_images.png`
 shows flat and spherical images at the centre, an intermediate offset and the edge.
 

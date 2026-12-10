@@ -9,7 +9,9 @@ name: camera_window_refractive_index
 description: >-
   Refractive index of the camera window material as a function of wavelength,
   used for refraction (Snell's law), Fresnel reflection losses and the photon
-  delay inside the window.
+  delay inside the window. Values are interpolated linearly and held constant
+  outside the tabulated range. A table with a single row is a constant
+  refractive index that applies at all wavelengths.
 short_description: Refractive index of the camera window material.
 data:
   - type: file
