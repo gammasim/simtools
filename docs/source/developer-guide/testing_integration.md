@@ -228,7 +228,9 @@ test_outputs:
 `minimum_rows` rejects empty or unexpectedly short tables. `unique_columns`
 checks complete columns for duplicate values. Column rules support
 `allowed_values` and inclusive or exclusive numerical `range` bounds, with an
-optional unit. Metadata paths use dotted mapping notation.
+optional unit. A `range` with `allow_nan: true` does not check undefined (NaN)
+values, for example the width of a pulse that leaves the readout window.
+Metadata paths use dotted mapping notation.
 
 Metadata relations compare a dotted metadata path with either the table row
 count or a named column sum.
