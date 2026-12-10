@@ -52,19 +52,43 @@ RUN microdnf update -y && microdnf install -y \
 ARG CORSIKA_TABLES_REF
 ARG CORSIKA_TABLES_REVISION
 ARG CORSIKA_TABLES_SOURCE_URL
-RUN set -eu && \
+ARG CORSIKA_TABLES_MIRROR_URL=https://github.com/gammasim/corsika7-interaction-tables.git
+# The primary source (GitLab) is tried first; the private GitHub mirror is the backup.
+# The mirror token is passed as the optional BuildKit secret "ctao_gitlab_mirror".
+RUN --mount=type=secret,id=ctao_gitlab_mirror,required=false \
+  set -eu && \
   export GIT_LFS_SKIP_SMUDGE=1 && \
   repo_dir=/workdir/simulation_software/corsika7-interaction-tables && \
-  git clone --depth 1 --branch "${CORSIKA_TABLES_REF}" \
-    "${CORSIKA_TABLES_SOURCE_URL}" "${repo_dir}" && \
-  if [ -n "${CORSIKA_TABLES_REVISION}" ]; then \
-    git -C /workdir/simulation_software/corsika7-interaction-tables \
-      fetch --depth 1 origin "${CORSIKA_TABLES_REVISION}" && \
-    git -C /workdir/simulation_software/corsika7-interaction-tables \
-      checkout --detach "${CORSIKA_TABLES_REVISION}"; \
-  fi && \
-  git -C /workdir/simulation_software/corsika7-interaction-tables lfs pull \
-    --exclude="interaction-tables/qgsdat-II-04,interaction-tables/qgsdat-III"
+  mirror_token=$(cat /run/secrets/ctao_gitlab_mirror 2>/dev/null || true) && \
+  fetch_tables() { \
+    rm -rf "${repo_dir}" && \
+    git -c http.connectTimeout=30 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+      "$@" clone --depth 1 --branch "${CORSIKA_TABLES_REF}" "${url}" "${repo_dir}" && \
+    if [ -n "${CORSIKA_TABLES_REVISION}" ]; then \
+      git -c http.connectTimeout=30 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+        "$@" -C "${repo_dir}" fetch --depth 1 origin "${CORSIKA_TABLES_REVISION}" && \
+      git -C "${repo_dir}" checkout --detach "${CORSIKA_TABLES_REVISION}"; \
+    fi && \
+    git -c http.connectTimeout=30 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+      "$@" -C "${repo_dir}" lfs pull \
+      --exclude="interaction-tables/qgsdat-II-04,interaction-tables/qgsdat-III"; \
+  } && \
+  url="${CORSIKA_TABLES_SOURCE_URL}" && \
+  { \
+    fetch_tables || \
+    fetch_tables || \
+    { \
+      [ -n "${mirror_token}" ] && \
+      echo "Primary source failed; using mirror ${CORSIKA_TABLES_MIRROR_URL}" >&2 && \
+      url="${CORSIKA_TABLES_MIRROR_URL}" && \
+      printf 'x-access-token:%s' "${mirror_token}" > /tmp/mirror_auth && \
+      auth=$(base64 -w0 /tmp/mirror_auth) && \
+      rm -f /tmp/mirror_auth && \
+      fetch_tables \
+        -c "http.extraheader=AUTHORIZATION: basic ${auth}"; \
+    }; \
+  } && \
+  git -C "${repo_dir}" remote set-url origin "${CORSIKA_TABLES_SOURCE_URL}"
 
 
 COPY docker/check_component_architecture.py /tmp/check_component_architecture.py

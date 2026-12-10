@@ -975,7 +975,7 @@ def _trigger_section(source, kind, groups, pixel_index, sampling_rate, dropped):
         "majority": _majority_trigger,
         "digital_sum": _digital_sum_trigger,
     }[kind](source)
-    return {
+    trigger = {
         "kind": kind,
         "groups": _trigger_groups(source, groups, pixel_index, kind, dropped),
         "time_step": _trigger_time_step(sampling_rate, kind),
@@ -983,6 +983,12 @@ def _trigger_section(source, kind, groups, pixel_index, sampling_rate, dropped):
         "min_photoelectrons": minimum_count(source.optional_value("min_photoelectrons", 0), int),
         **specific,
     }
+    # Photo-electron list output: enabled for values of zero or above (-1 is off). The obdeect
+    # reader rejects unknown trigger keys, so the key is only emitted when enabled.
+    store_photoelectrons = int(source.optional_value("store_photoelectrons", -1))
+    if store_photoelectrons >= 0:
+        trigger["store_photoelectrons"] = store_photoelectrons
+    return trigger
 
 
 def _per_gain(source, high_name, low_name, num_gains, target):
