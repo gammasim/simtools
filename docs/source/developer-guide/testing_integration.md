@@ -182,7 +182,7 @@ Available validator types are `format`, `reference`, `data_schema`, `table`,
 `metadata`, `hdf5_datasets`, `hdf5_product`, `log`, `simtel`,
 `simtel_config`, and `model_parameter`.
 
-The validation interface has no legacy aliases: output checks must use
+The validation interface has no aliases for other names: output checks must use
 `test_outputs` and explicit validator types.
 
 Keep generated outputs deterministic by fixing seeds, labels, event counts,

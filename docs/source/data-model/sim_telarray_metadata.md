@@ -39,6 +39,6 @@ The generated global metadata includes the simtools, CORSIKA, sim_telarray, hess
 Python versions; the simtools Git revision; relevant CORSIKA build variants; and
 `simtools_dependency_manifest_sha256`.
 
-The manifest digest identifies the complete canonical record stored in the container at
+The manifest digest identifies the complete record stored in the container at
 `/opt/simtools/provenance/dependency-manifest.json`. Use it to match an output file to the OCI
 image and its release metadata. The full manifest is not embedded in every event file.

@@ -1,0 +1,256 @@
+"""Validate installed model records, production tables and resolved bundles.
+
+The checks read the ``simulation-models`` directory named by the environment variable
+``SIMTOOLS_MODEL_VALIDATION_PATH`` and, for resolved bundles, the directory named by
+``SIMTOOLS_MODEL_BUNDLE_PATH`` (one subdirectory with ``model.json`` per instrument).
+Without these variables the tests are skipped.
+
+Records that are inconsistent with the documented record conventions are listed in
+``KNOWN_DATA_DEFECTS``. The descriptors are not loosened for them; the tests fail if a
+listed defect is fixed (so that the list is updated) and for every other failure.
+"""
+
+import json
+import os
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from simtools.constants import MODEL_SCHEMA_PATH
+from simtools.data_model.model_schema import (
+    _load_descriptors,
+    _validate_parameter_value,
+    _validate_table_columns,
+)
+
+MODEL_PATH_ENV = "SIMTOOLS_MODEL_VALIDATION_PATH"
+BUNDLE_PATH_ENV = "SIMTOOLS_MODEL_BUNDLE_PATH"
+MODEL_PATH = os.environ.get(MODEL_PATH_ENV)
+BUNDLE_PATH = os.environ.get(BUNDLE_PATH_ENV)
+
+requires_model = pytest.mark.skipif(
+    not MODEL_PATH, reason=f"{MODEL_PATH_ENV} not set (simulation-models directory)"
+)
+requires_bundles = pytest.mark.skipif(
+    not BUNDLE_PATH, reason=f"{BUNDLE_PATH_ENV} not set (resolved bundles)"
+)
+
+KNOWN_DATA_DEFECTS = {
+    "SSTS-design/telescope/camera/photodetector/gain/gain-1.0.0.json": (
+        "gain record has channel variations but no mean value (audit: intended SiPM gain "
+        "quantity and its explicit value are unresolved)"
+    ),
+}
+
+# Parameter paths whose records in the installed model contradict the descriptor (see
+# KNOWN_DATA_DEFECTS). Their bundle copies inherit the same defect.
+KNOWN_BUNDLE_DEFECT_PATHS = {"telescope.camera.photodetector.gain"}
+
+
+def _model_root():
+    return Path(MODEL_PATH)
+
+
+def _record_files():
+    return sorted((_model_root() / "model_parameters").rglob("*.json"))
+
+
+def _relative(path):
+    return path.relative_to(_model_root() / "model_parameters").as_posix()
+
+
+def _shared_schema(name):
+    return json.loads((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def descriptors():
+    return _load_descriptors()
+
+
+def _record_errors(record_file, descriptors, record_schema):
+    """Return the validation errors of one installed record (empty if it is valid)."""
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    try:
+        jsonschema.validate(record, record_schema)
+    except jsonschema.ValidationError as exc:
+        return [f"envelope: {exc.message}"]
+    descriptor = descriptors.get(record["parameter"])
+    if descriptor is None:
+        return [f"no descriptor for {record['parameter']}"]
+    try:
+        _validate_parameter_value(record["parameter"], record["value"], descriptor)
+    except ValueError as exc:
+        return [str(exc)]
+    errors = []
+    tables = _table_references(record["value"])
+    for table in tables:
+        try:
+            _validate_table_columns(record["parameter"], record_file.parent / table, descriptor)
+        except ValueError as exc:
+            errors.append(str(exc))
+    return errors
+
+
+def _declares_table(schema):
+    """Return whether a value schema declares a table reference (property or asset reference)."""
+    if isinstance(schema, dict):
+        if "table" in schema.get("properties", {}):
+            return True
+        if str(schema.get("$ref", "")).endswith("#/$defs/asset"):
+            return True
+        return any(_declares_table(item) for item in schema.values())
+    if isinstance(schema, list):
+        return any(_declares_table(item) for item in schema)
+    return False
+
+
+def _table_references(value):
+    """Return table file names referenced by a value (at any depth)."""
+    if isinstance(value, dict):
+        found = [value["table"]] if isinstance(value.get("table"), str) else []
+        for item in value.values():
+            found.extend(_table_references(item))
+        return found
+    if isinstance(value, list):
+        return [table for item in value for table in _table_references(item)]
+    return []
+
+
+@requires_model
+def test_descriptors_cover_exactly_the_installed_parameter_paths(descriptors):
+    installed = set()
+    for record_file in _record_files():
+        installed.add(json.loads(record_file.read_text(encoding="utf-8"))["parameter"])
+    assert set(descriptors) == installed, (
+        f"descriptors without records: {sorted(set(descriptors) - installed)}; "
+        f"records without descriptors: {sorted(installed - set(descriptors))}"
+    )
+
+
+@requires_model
+def test_descriptor_table_sections_match_table_valued_records(descriptors):
+    table_paths = set()
+    for record_file in _record_files():
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+        if _table_references(record["value"]):
+            table_paths.add(record["parameter"])
+    with_section = {path for path, descriptor in descriptors.items() if "table" in descriptor}
+    assert with_section == table_paths
+    for path in table_paths:
+        assert _declares_table(descriptors[path]["value_schema"]), path
+
+
+@requires_model
+def test_every_installed_record_validates(descriptors):
+    record_schema = _shared_schema("record.schema.json")
+    failures = {}
+    for record_file in _record_files():
+        errors = _record_errors(record_file, descriptors, record_schema)
+        if errors:
+            failures[_relative(record_file)] = errors
+    unexpected = {
+        name: errors for name, errors in failures.items() if name not in KNOWN_DATA_DEFECTS
+    }
+    assert not unexpected, f"{len(unexpected)} records fail: {list(unexpected.items())[:5]}"
+    fixed = sorted(set(KNOWN_DATA_DEFECTS) - set(failures))
+    assert not fixed, f"known data defects no longer fail; remove them from the list: {fixed}"
+
+
+@requires_model
+def test_installed_table_references_exist(descriptors):
+    for record_file in _record_files():
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+        for table in _table_references(record["value"]):
+            assert (record_file.parent / table).is_file(), f"{_relative(record_file)}: {table}"
+
+
+def _production_versions():
+    """Return the production model versions installed in the model directory."""
+    if not MODEL_PATH:
+        return []
+    return sorted(path.name for path in (_model_root() / "productions").iterdir() if path.is_dir())
+
+
+@requires_model
+@pytest.mark.parametrize("production_version", _production_versions())
+def test_production_tables_validate_and_reference_installed_records(production_version):
+    production_schema = _shared_schema("production.schema.json")
+    installed = {}
+    for record_file in _record_files():
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+        installed.setdefault(record["parameter"], set()).add(record["parameter_version"])
+
+    production_files = sorted((_model_root() / "productions" / production_version).glob("*.json"))
+    assert production_files, f"no production tables for {production_version}"
+    for production_file in production_files:
+        production = json.loads(production_file.read_text(encoding="utf-8"))
+        jsonschema.validate(production, production_schema)
+        for path, version in _production_leaves(production["parameters"]):
+            assert version in installed.get(path, set()), (
+                f"{production_file.name}: {path} version {version} is not installed"
+            )
+
+
+def _production_leaves(node, prefix=""):
+    """Yield (parameter path, version) for every selected leaf of a production tree."""
+    for key, value in node.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            yield from _production_leaves(value, path)
+        elif value is not None:
+            yield path, value
+
+
+@requires_bundles
+def test_resolved_bundles_validate(descriptors):
+    bundle_schema = _shared_schema("resolved_bundle.schema.json")
+    bundle_files = sorted(Path(BUNDLE_PATH).glob("*/model.json"))
+    assert bundle_files, f"no model.json bundles found in {BUNDLE_PATH}"
+    failures = {}
+    for bundle_file in bundle_files:
+        errors = _bundle_errors(bundle_file, descriptors, bundle_schema)
+        if errors:
+            failures[bundle_file.parent.name] = errors
+    assert not failures, f"{len(failures)} bundles fail: {list(failures.items())[:5]}"
+
+
+def _bundle_errors(bundle_file, descriptors, bundle_schema):
+    bundle = json.loads(bundle_file.read_text(encoding="utf-8"))
+    try:
+        jsonschema.validate(bundle, bundle_schema)
+    except jsonschema.ValidationError as exc:
+        return [f"schema: {exc.message}"]
+    errors = _absent_path_errors(bundle)
+    for path, entry in bundle["parameters"].items():
+        errors.extend(_parameter_errors(bundle_file, path, entry, descriptors))
+    return errors
+
+
+def _absent_path_errors(bundle):
+    """Return errors in the sorting and resolved/absent split of a bundle."""
+    errors = []
+    if bundle["absent"] != sorted(bundle["absent"]):
+        errors.append("absent paths are not sorted")
+    if set(bundle["absent"]) & set(bundle["parameters"]):
+        errors.append("a path is both absent and resolved")
+    return errors
+
+
+def _parameter_errors(bundle_file, path, entry, descriptors):
+    """Return errors of one resolved parameter: descriptor, value and bundle assets."""
+    descriptor = descriptors.get(path)
+    if descriptor is None:
+        return [f"{path}: no descriptor"]
+    if path in KNOWN_BUNDLE_DEFECT_PATHS:
+        return []
+    try:
+        _validate_parameter_value(path, entry["value"], descriptor)
+    except ValueError as exc:
+        return [str(exc)]
+    return [
+        f"{path}: missing bundle asset {table}"
+        for table in _table_references(entry["value"])
+        if not table.startswith("assets/") or not (bundle_file.parent / table).is_file()
+    ]

@@ -5,9 +5,16 @@
 Modules in the `data_model` sections provide functionality for reading, writing, and validation of data.
 Data products ingested or produced by simtools generally follows the CTAO data model.
 
-File-backed model parameters use validated Astropy ECSV assets as their canonical tabular
+File-backed model parameters use validated Astropy ECSV assets as their tabular
 representation. Structured JSON records are reserved for non-tabular values such as mirror
 segmentation; sim_telarray text is generated only by the simulator adapters.
+
+## model_schema
+
+```{eval-rst}
+.. automodule:: simtools.data_model.model_schema
+   :members:
+```
 
 (datareader)=
 

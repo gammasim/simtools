@@ -33,7 +33,7 @@ computes them, so they can be tested without matplotlib.
 
 Prefer data over code for anything that is expected to grow:
 
-- A new model parameter is a schema in `schemas/model_parameters/` plus model
+- A new model parameter is a schema in `schemas/sim_telarray_parameters/` plus model
   data. Simulator-specific names and formats belong in schema fields
   (`simulation_software`, `internal_parameter_name`). Add code only for a new
   output format.
@@ -52,7 +52,7 @@ Each axis where simtools grows has one extension point:
 
 | Axis | Extension point |
 | --- | --- |
-| Model parameter | schema YAML in `schemas/model_parameters/` |
+| Model parameter | descriptor `schemas/model_parameters/<path>.schema.yml` ([Model schemas](model_schemas.md)); sim_telarray name mapping in `model/model_export.py` |
 | Simulation configuration writer and result reader | see [Simulation formats](simulation_formats.md) |
 | Ray-tracing backend | `RayTracingBackend` Protocol in `ray_tracing/backends/interface.py`, declared by the `ray_tracing_backend` field of a software entry in `resources/simulation_software.yml`; see [Extend the simulation chain](extending/simulation-chain.md#ray-tracing-applications) |
 | Event-file format | `EventReader` Protocol in `sim_events/formats/readers.py` |

@@ -7,109 +7,56 @@
 ```
 
 ```{eval-rst}
-The application supports three output modes:
+The application reads one model parameter record by its dotted parameter path (for example
+``telescope.optics.primary.segmented.facets``) for an element or observatory of a model version.
+The record holds the parameter version, the schema version and the value.
 
-1. Print the model parameter to stdout.
-2. Write the model parameter to a JSON or YAML file using output_file.
-3. Export table-type model parameters using export_model_file.
-
-The export_model_file mode is type-dependent:
-
-- File-backed parameters are exported as model files.
-    Use output_file to override the exported file name.
-- Dict-backed table parameters are exported as ECSV, using output_file as the base name.
-
-For file-backed parameters, export_model_file_as_table can be added to also write an
-ECSV representation next to the exported file.
+The output is either printed (default) or written to a JSON file with ``--output_file``.
+Table-valued parameters keep their table reference in the value; the table itself is not
+exported.
 
 **Command line arguments**
 
 parameter (str, required)
-    Parameter name
+    Dotted parameter path.
 
 parameter_version (str, optional)
-    Parameter version
+    Required parameter version; the application fails if the model has another version.
 
 model_version (str, required)
-    Model version
+    Model version.
 
 site (str, required)
     South or North.
 
 telescope (str, optional)
-    Telescope model name (e.g. LST-1, SST-D, ...)
+    Telescope name (for example LSTN-01). Without a telescope the observatory record is read.
 
 output_file (str, optional)
-    Output file name for writing the model parameter, overriding the exported
-    file name for file-backed parameters, or base file name for exporting
-    dict-backed tables as ECSV.
-
-export_model_file (bool, optional)
-    Export parameter data (model files for file-backed parameters, ECSV for
-    dict-backed table parameters).
-
-export_model_file_as_table (bool, optional)
-    Export file-backed parameters as astropy tables in addition to the
-    original file export. Use together with export_model_file.
+    Output file name for the record (JSON); a metadata sidecar is written next to it.
 
 **Raises**
 
-KeyError in case the parameter requested does not exist in the model parameters.
+ValueError if the parameter is not defined for the element or the version does not match.
 
 **Example**
 
-Print the mirror_list parameter entry used for a given model_version.
+Print the ground and UTM position record of MSTN-09 for a model version.
 
 .. code-block:: console
 
-    simtools-get-model-parameter --parameter mirror_list \\
-            --site North --telescope LSTN-01 \\
-            --model_version 5.0.0
+    simtools-get-model-parameter --parameter telescope.position \\
+            --site North --telescope MSTN-09 \\
+            --model_version 8.0.0
 
-Write the model parameter for a parameter to a JSON file.
-
-.. code-block:: console
-
-    simtools-get-model-parameter --parameter array_element_position_ground \\
-            --site North --telescope LSTN-01 \\
-            --parameter_version 6.0.0 \\
-            --output_file array_element_position_ground.json
-
-Export a file-backed parameter using the original file name stored in the model repository.
+Write the record of the observatory array layouts to a JSON file.
 
 .. code-block:: console
 
-    simtools-get-model-parameter --parameter mirror_list \\
-            --site North --telescope LSTN-01 \\
-            --parameter_version 1.0.0 \\
-            --export_model_file
-
-Export a file-backed parameter and override the output file name.
-
-.. code-block:: console
-
-    simtools-get-model-parameter --parameter mirror_list \
-            --site North --telescope LSTN-01 \
-            --parameter_version 1.0.0 \
-            --export_model_file --output_file my_mirror_list.dat
-
-Export a file-backed parameter and also write an ECSV table representation.
-
-.. code-block:: console
-
-    simtools-get-model-parameter --parameter mirror_reflectivity \\
-            --site North --telescope LSTN-01 \\
-            --model_version 6.0.2 \\
-            --export_model_file --export_model_file_as_table
-
-Export a dict-backed table parameter as ECSV. The .ecsv suffix is added automatically.
-
-.. code-block:: console
-
-    simtools-get-model-parameter --parameter fadc_pulse_shape \\
-            --site North --telescope LSTN-01 \\
-            --parameter_version 2.0.0 \\
-            --export_model_file --output_file fadc_pulse_shape
+    simtools-get-model-parameter --parameter array.layout \\
+            --site North \\
+            --model_version 8.0.0 \\
+            --output_file array_layout.json
 ```
 
 ## Command line arguments

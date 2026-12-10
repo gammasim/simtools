@@ -9,10 +9,13 @@ applications:
     input_meta: null
     instrument: OBS-North
     output_path: simtools-output
-    parameter: reference_point_altitude
+    parameter: site.location
     parameter_version: 0.1.0
     site: North
-    value: 2.177 km
+    value: '{"coordinate_system": {"value": "EPSG:32628"}, "frame": "site", "observation_level": {"unit": "m", "value": 2156.0},
+      "reference_point": {"altitude": {"unit": "m", "value": 2177.0}, "frame": "site", "latitude": {"unit": "deg", "value": 28.7621661},
+      "longitude": {"unit": "deg", "value": -17.8920302}, "utm_east": {"unit": "m", "value": 217608.975},
+      "utm_north": {"unit": "m", "value": 3185067.275}}}'
   test_name: submit_reference_point_altitude
   test_use_case: UC-150-2.1.1
 schema_name: application_workflow.metaschema

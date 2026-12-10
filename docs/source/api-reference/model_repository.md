@@ -2,8 +2,30 @@
 
 # Simulation model repository
 
-The model repository API provides source-neutral, read-only access to simulation-model
-parameters, production tables, and referenced files.
+The model repository reads the simulation model: production tables, parameter records and
+table assets. See [Model access](../developer-guide/model_access.md) for how the model is
+selected and used.
+
+## repository
+
+```{eval-rst}
+.. automodule:: model_repository.repository
+   :members:
+```
+
+## bundle
+
+```{eval-rst}
+.. automodule:: model_repository.bundle
+   :members:
+```
+
+## source
+
+```{eval-rst}
+.. automodule:: model_repository.source
+   :members:
+```
 
 ## reader
 
@@ -19,27 +41,6 @@ parameters, production tables, and referenced files.
    :members:
 ```
 
-## source
-
-```{eval-rst}
-.. automodule:: model_repository.source
-   :members:
-```
-
-## files
-
-```{eval-rst}
-.. automodule:: model_repository.files
-   :members:
-```
-
-## asset names
-
-```{eval-rst}
-.. automodule:: model_repository.asset_names
-   :members:
-```
-
 ## Git backend
 
 ```{eval-rst}
@@ -47,23 +48,9 @@ parameters, production tables, and referenced files.
    :members:
 ```
 
-## parsing
+## asset names
 
 ```{eval-rst}
-.. automodule:: model_repository.parsing
-   :members:
-```
-
-## application model-reader factory
-
-```{eval-rst}
-.. automodule:: application.model_reader
-   :members:
-```
-
-## Compatibility
-
-```{eval-rst}
-.. automodule:: model_repository.compatibility
+.. automodule:: model_repository.asset_names
    :members:
 ```

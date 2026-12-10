@@ -7,40 +7,38 @@
 ```
 
 ```{eval-rst}
-Input and metadata is validated, and if necessary enriched and converted following
-the model parameter schemas. Model parameter data is written in the simtools-style
-json format, metadata as a yaml file.
+The value is validated against the descriptor of the parameter path and written as a
+model record (JSON) with the parameter path, instrument, parameter version, schema version
+and value. Metadata is written as a yaml sidecar.
 
 **Command line arguments**
 
 parameter (str)
-    model parameter name
-value (str or list of str)
-    Input value. Lists with different element types may be passed as multiple values.
+    Dotted parameter path.
+value (str)
+    Record value as JSON, in the shape given by the parameter descriptor.
 instrument (str)
-    instrument name.
+    Instrument name.
 site (str)
-    site location.
+    Site location.
 parameter_version (str)
     Parameter version.
-model_parameter_schema_version (str, optional)
-    Version of the model-parameter schema to use for validation and value interpretation.
 input_meta (str, optional)
-    input meta data file (yml format)
+    Input metadata file(s) (yml format).
 
 **Example**
 
-Submit the number of gains for the LSTN-design readout chain:
+Submit the elevation-axis height of an LST (a quantity record):
 
 .. code-block:: console
 
-    simtools-submit-model-parameter-from-external \
-        --parameter num_gains \\
-        --value 2 \\
-        --instrument LSTN-design \\
+    simtools-submit-model-parameter-from-external \\
+        --parameter telescope.positioner.elevation_axis_height \\
+        --value '{"value": 2.5, "unit": "m"}' \\
+        --instrument LSTN-01 \\
         --site North \\
-        --parameter_version 0.1.0 \\
-        --input_meta num_gains.metadata.yml
+        --parameter_version 1.0.0 \\
+        --input_meta elevation_axis_height.metadata.yml
 ```
 
 ## Command line arguments

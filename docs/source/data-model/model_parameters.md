@@ -1,176 +1,143 @@
 # Simulation Model Parameters
 
-## Introduction
+## Overview
 
-Model parameter data structures are defined in schema files.
-To ensure consistency and correctness of the model parameters, these schema files are used to validate the model parameter files with `simtools-validate-file-using-schema`.
-Strict versioning of schemas and metaschema is introduced to ensure that the model parameters are always compatible with the schema files.
+The simulation model describes the CTAO instruments and sites with hierarchical parameter
+paths. A path is a dotted name built from lowercase segments, for example
+`telescope.optics.primary.segmented.facets` or `conditions.night_sky.scaling`. Its roots are
+`site`, `array`, `telescope`, `light_source`, `software`, `physics` and `conditions`.
 
-The model parameters are stored in JSON-style files in the [model repository](https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models).
-A typical model parameter file looks like:
+Three kinds of files define the model. The shared schema documents and the parameter
+descriptors are packaged with simtools; the records and production tables are in the
+simulation-model repository (`simulation-models/`), which simtools reads at run time.
+
+| File | Content |
+| --- | --- |
+| `schemas/model_parameters/<path as directories>.schema.yml` | Descriptor: allowed values, units, optionality and table columns of one path. |
+| `simulation-models/model_parameters/<owner>/<path>/<leaf>-<version>.json` | Record: one value of a path, with its parameter version. |
+| `simulation-models/model_parameters/<owner>/<path>/<table>.ecsv` | Table asset referenced by a record. |
+| `simulation-models/productions/<model_version>/<table>.json` | Production table: the parameter versions an element, design, site or `global` uses. |
+
+The shared documents that validate these files are described in
+[Model schemas](../developer-guide/model_schemas.md).
+
+## Descriptors
+
+A descriptor is a YAML document, one per parameter path:
+
+```yaml
+---
+schema_version: 1.0.0
+parameter: telescope.camera.digitiser.sampling_rate
+description: Sampling rate for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  - unit
+  properties:
+    value:
+      type: number
+    unit:
+      const: GHz
+optional: false
+```
+
+- `parameter` equals the dotted path; the file is `<path as directories>.schema.yml`.
+- `value_schema` is a Draft 2020-12 JSON schema of the record value. Quantities are
+  `{"value", "unit"}` nodes; the unit is fixed or constrained by the schema.
+- `optional: true` allows an explicit `null` in a production table that clears the path.
+- `selector` and `applies_to` describe alternative branches of a value, for example the
+  photodetector type. `table` lists the required columns of a table asset.
+
+The value shape of a path is therefore read from its descriptor, not from the record.
+
+## Records
+
+A record stores one value of one path and one parameter version:
 
 ```json
 {
-    "schema_version": "0.1.0",
-    "model_parameter_schema_version": "0.1.0",
-    "parameter": "num_gains",
-    "instrument": "LSTN-01",
-    "site": "North",
-    "parameter_version": "1.0.0",
-    "unique_id": null,
-    "value": 2,
-    "unit": null,
-    "type": "int64",
-    "file": false
+  "parameter": "telescope.camera.digitiser.sampling_rate",
+  "instrument": "MSTx-FlashCam",
+  "parameter_version": "1.0.0",
+  "schema_version": "1.0.0",
+  "value": {"value": 0.25, "unit": "GHz"}
 }
 ```
 
-Two types of schema definitions need to be distinguished:
+- `parameter` and `parameter_version` identify the entry; the file name is
+  `<leaf>-<parameter_version>.json`.
+- `instrument` is the owner: an element, a design, `OBS-<site>` or `global`.
+- `schema_version` is the descriptor version the value conforms to.
+- A table-valued value is `{"table": "<file>.ecsv"}`; the table file is stored next to the record.
 
-1. **Meta schema:** The meta schema defines the structure of the model parameter file. It is a multi-document YAML file including several schema versions. The meta schema is used to validate the model parameter files. The `schema_version` field is used to identify the correct meta schema.
-2. **Model parameter schema:** The model parameter schema defines the properties of the model parameter. It is a human-readable YAML file that describes the model parameter in detail. The `model_parameter_schema_version` field is used to identify the correct model parameter schema (optional field; default value is `0.1.0`).
+A value is one of:
 
-The metaschema [model_parameter.metaschema.yml](https://github.com/gammasim/simtools/blob/main/src/simtools/schemas/model_parameter.metaschema.yml) defines the JSON data structure used for model parameters. This meta schema defines e.g., that `parameter` must be a string or `file` a boolean. No additional properties are allowed.
+- a scalar, a list or an object, as the descriptor declares;
+- a quantity node `{"value": ..., "unit": ...}`;
+- a selection node, for example `{"selected": "pmt"}`, whose branches are described by the
+  descriptor;
+- a table reference `{"table": "<file>.ecsv"}`.
 
-Model parameter schemas are defined in YAML format and located in the [src/simtools/schemas/model_parameters](https://github.com/gammasim/simtools/tree/main/src/simtools/schemas/model_parameters) directory. Each schema file specifies fields such as `name`, `type`, `format`, `units`, and applicable telescopes.  Schemas also include metadata on default values, validation rules, data sources, and links to relevant simulation software.  Model parameter descriptions are primarily derived from the [sim_telarray manual](https://www.mpi-hd.mpg.de/hfm/~bernlohr/sim_telarray/), ensuring alignment with its definitions and conventions.
+## Production tables
 
-For above example the schema file [num_gains.schema.yml](https://github.com/gammasim/simtools/blob/main/src/simtools/schemas/model_parameters/num_gains.schema.yml) is:
+A production table lists, for one owner and one model version, which parameter version each
+path uses. The tables are the `simulation-models/productions/<model_version>/` files:
 
-```yaml
-%YAML 1.2
----
-title: Schema for num_gains model parameter
-version: 0.1.0
-meta_schema: simpipe-schema
-meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
-meta_schema_version: 0.1.0
-name: num_gains
-description: Number of different gains the input signal gets digitized.
-data:
-  - type: int
-    unit: dimensionless
-    default: 1
-    allowed_range:
-      min: 1
-      max: 2
-instrument:
-  class: Camera
-  type:
-    - LSTN
-    - LSTS
-    - MSTN
-    - MSTS
-    - SSTS
-    - SCTS
-activity:
-  setting:
-    - SetParameterFromExternal
-  validation:
-    - ValidateParameterByExpert
-source:
-  - Initial instrument setup
-simulation_software:
-  - name: sim_telarray
+```json
+{
+  "production_table_name": "LSTN-01",
+  "model_version": "8.0.0",
+  "design": "LSTN-design",
+  "parameters": {
+    "telescope": {
+      "camera": {"digitiser": {"sampling_rate": "1.0.0"}},
+      "position": "1.0.0"
+    }
+  }
+}
 ```
 
-Model parameter schema files follow the fixed meta schema (see `meta_schema`, `meta_schema_url`, and `meta_schema_version` fields in above example and [model_parameter_and_data_schema.metaschema.yml](https://github.com/gammasim/simtools/blob/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml)).
+- `production_table_name` is the owner: a telescope or light-source name, a design name
+  (for example `LSTN-design`), `OBS-North` or `OBS-South`, or `global`.
+- `design` names the table the owner inherits from. Paths of the owner replace inherited
+  paths; an inherited path is cleared by `null`.
+- `parameters` is a tree of namespaces; each leaf is a parameter version or `null`.
 
-## Valid Keys
+Design tables are inheritance sources only. A telescope table is resolved with its design and
+its site table; `global` applies to every element.
 
-Valid keys are described in detail in [model_parameter_and_data_schema.metaschema.yml](https://github.com/gammasim/simtools/blob/main/simtools/schemas/model_parameter_and_data_schema.metaschema.yml). The most important parameters are:
+## Resolved bundles
 
-### Header section
+Resolving a production table gives its applicable records after design inheritance. A bundle
+is written as a directory:
 
-- `title`: Title of the schema file.
-- `version`: Version of this schema file.
-- `meta_schema`: Name of the base schema.
-- `meta_schema_url`: URL of the base schema.
-- `meta_schema_version`: Version of the base schema.
-
-### Parameter description
-
-- `name`: Name of the parameter.
-- `description`: Description of the parameter.
-- `short_description`: Short description of the parameter (optional).
-
-### Parameter data
-
-The `data` field is used to describe the actual type, format, and allowed values of the parameter.
-
-- `type`: Data type of the parameter.
-- `unit`: Units of the parameter (compatible with astropy units).
-- `default`: Default value of the parameter.
-- `allowed_range`: Allowed range of the parameter.
-- `allowed_values`: Allowed values of the parameter. Use if values are not continuous and restricted to a small list of allowed values.
-- `case_sensitive`: Set to `true` to compare string values with `allowed_values` case-sensitively. The default is `false`.
-
-Tables of any dimensions can be described using the `data_table` field. Example:
-
-```yaml
-data:
-  - type: data_table
-    table_columns:
-      - name: wavelength
-        description: Wavelength.
-        required: true
-        unit: nm
-        type: double
-        required_range:
-          min: 300.0
-          max: 700.0
-        input_processing:
-          - remove_duplicates
-          - sort
-      - name: photo_detection_efficiency
-        description: Average quantum or photon detection efficiency.
-        required: true
-        unit: dimensionless
-        type: double
-        allowed_range:
-          min: 0.0
-          max: 1.0
+```text
+<bundle>/
+  model.json
+  assets/<owner>/<dotted.path>/<table>.ecsv
 ```
 
-Input processing in form of sorting, removing of duplicates, etc. can be specified using the `input_processing` field.
+`model.json` has the fields `format` (`ctao.simulation-model.resolved`), `format_version`,
+`model_version`, `instrument`, `design` (`null` for `global`), `parameters` and `absent`.
+Each entry of `parameters` has `value`, `parameter_version`, `owner` (the table that defines
+the record) and `schema_version`. `absent` lists the paths cleared by `null`. Table references in
+`value` are bundle-relative paths under `assets/`. The layout is described by
+`resolved_bundle.schema.json`.
 
-:::{Warning}
-The `data_table` field is not yet implemented in the simtools schema and parameter files.
-:::
+## Overrides
 
-### Instrument description
+A model can change values in memory without changing the repository. Overrides are given per
+element as `{element: {path: value}}`. The element is the model's element name, its design,
+`OBS-<site>` or `global`. Each value is validated against the descriptor of its path.
 
-- `class`: Instrument class. Allow values are *Camera*, *Site*, *Structure*, *Telescope*
-- `type`: Instrument type following CTAO Naming.
-- `site`: CTAO site. Allowed values are *North* and *South*.
+## Using parameters in code
 
-## Activity description
+Code reads model parameters through `ModelParameter` methods (`value`, `quantity`, `table`,
+`has`, `parameter_version`, `override`). See
+[Model access](../developer-guide/model_access.md).
 
-Describes setting and validation activities. Each activity corresponds to a workflow as described in the [simtools workflows repository](https://github.com/gammasim/workflows).
-
-:::{Warning}
-The implementation of activities and workflows is incomplete and in progress.
-:::
-
-## Data source description
-
-Describes the source of the data or parameter (e.g., *Calibration*)
-
-## Simulation software description
-
-Describes the simulation software (e.g., *sim_telarray* or *corsika*) the parameter is used for.
-
-```yaml
-simulation_software:
-  - name: corsika
-```
-
-Allowed is here to add the internal simulation software parameter naming (if different than the name used here in the schema).
-This is important to write correct and consistent CORSIKA or sim\_telarray configuration files.
-
- Example:
-
-```yaml
-simulation_software:
-  - name: sim_telarray
-    internal_parameter_name: secondary_ref_radius
-```
+The sim_telarray configuration uses different names and units. `simtools/model/model_export.py`
+maps the model paths to them; no other module uses sim_telarray names.

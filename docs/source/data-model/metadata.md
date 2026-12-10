@@ -32,7 +32,7 @@ rules are documented in [sim_telarray metadata](sim_telarray_metadata.md).
 
 Reduced event-list HDF5 files embed two one-record metadata tables:
 
-- `METADATA` is the canonical standard document produced by `MetadataCollector`.
+- `METADATA` is the standard document produced by `MetadataCollector`.
 - `SIMULATION_METADATA` contains input run headers, sim_telarray `HistoryMeta`, and the resolved
   site, layout, telescope, calibration, and parameter records. Model-file contents are not
   embedded. Its statistics count shower and trigger records in the reduced output, with

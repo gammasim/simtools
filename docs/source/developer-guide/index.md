@@ -10,6 +10,8 @@ This section outlines how to contribute effectively to the `simtools` project.
 - [Architecture Rules](architecture.md): Package layers, extension points, API, and test policy.
 - [Pull Requests](pull_requests.md): How to open a PR via [GitHub](https://github.com/gammasim/simtools/pulls).
 - [Documentation](documentation.md): Contributing to user and developer documentation.
+- [Model schemas](model_schemas.md): Validate model parameter descriptors, records and production tables.
+- [Model access](model_access.md): Read the simulation model and resolve model parameters.
 - [Simulation formats](simulation_formats.md): Add configuration writers and result readers.
 - [Simulation chain](extending/simulation-chain.md): Extend a simulation stage or ray-tracing backend.
 - [Testing](testing.md): Unit, integration, and science tests.
@@ -44,6 +46,8 @@ pull_requests.md
 documentation.md
 testing.md
 simulation_formats.md
+model_schemas.md
+model_access.md
 extending/simulation-chain.md
 continuous_integration.md
 simtools_build_images.md

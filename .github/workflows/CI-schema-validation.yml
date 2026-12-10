@@ -8,12 +8,17 @@ on:
       - '.github/scripts/install_python_dependencies.sh'
       - '.github/workflows/CI-schema-validation.yml'
       - 'src/simtools/schemas/model_parameters/**'
+      - 'src/simtools/schemas/sim_telarray_parameters/**'
+      - 'src/simtools/schemas/canonical_model/**'
+      - 'src/simtools/data_model/canonical_schema.py'
+      - 'tests/unit_tests/data_model/test_canonical_schema.py'
       - 'src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml'
       - 'src/simtools/schemas/application_workflow.metaschema.yml'
       - 'src/simtools/data_model/schema.py'
       - 'src/simtools/data_model/schema_loader.py'
       - 'src/simtools/applications/validate_file_using_schema.py'
       - 'tests/integration_tests/config/**'
+      - 'tests/integration_tests/data_model/test_canonical_schemas.py'
 
 permissions: {}
 
@@ -46,7 +51,7 @@ jobs:
       - name: Check for files without the suffix *.schema.yml
         run: |
           shopt -s nullglob globstar
-          files=(src/simtools/schemas/model_parameters/**/*.yml)
+          files=(src/simtools/schemas/model_parameters/**/*.yml src/simtools/schemas/sim_telarray_parameters/*.yml)
           if (( ${#files[@]} == 0 )); then
             echo "No model parameter YAML files found"
             exit 1
@@ -61,12 +66,24 @@ jobs:
       - name: Model parameter schema validation
         run: |
           simtools-validate-file-using-schema \
-            --file_directory src/simtools/schemas/model_parameters \
+            --file_directory src/simtools/schemas/sim_telarray_parameters \
             --file_name '*.yml' \
             --schema_file model_parameter_and_data_schema.metaschema.yml \
             --data_type schema \
             --ignore_software_version \
             --log_level INFO
+
+      - name: Canonical model schema validation
+        run: |
+          python - <<'PY'
+          from simtools.data_model.canonical_schema import _load_descriptors
+
+          descriptors = _load_descriptors()
+          print(f"Validated {len(descriptors)} canonical parameter schemas")
+          PY
+          python -m pytest \
+            tests/unit_tests/data_model/test_canonical_schema.py \
+            tests/integration_tests/data_model/test_canonical_schemas.py
 
       - name: Integration test config file validation
         run: |
