@@ -552,3 +552,11 @@ def test_normalize_array_element_identifier_container():
 )
 def test_is_two_mirror_telescope(telescope_name, expected):
     assert names.is_two_mirror_telescope(telescope_name) == expected
+
+
+def test_site_value():
+    assert names.site_value("North") == "North"
+    assert names.site_value(["North"]) == "North"
+    assert names.site_value(["North", "South"]) == ["North", "South"]
+    assert names.site_value([]) is None
+    assert names.site_value(None) is None

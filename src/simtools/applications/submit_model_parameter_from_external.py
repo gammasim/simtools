@@ -17,7 +17,7 @@ _ARGUMENTS = (
         "parameter", type=str, required=True, help="Parameter for simulation model"
     ),
     cli.ArgumentDefinition("instrument", type=instrument, required=True, help="Instrument name"),
-    cli.SITE(required=True),
+    cli.SITES(required=True),
     cli.ArgumentDefinition("parameter_version", type=str, required=True, help="Parameter version"),
     cli.ArgumentDefinition(
         "model_parameter_schema_version",
@@ -104,6 +104,7 @@ def main():
         check_for_existing_parameter=app_context.args.get("check_parameter_version", False),
         model_parameter_schema_version=model_parameter_schema_version,
         context=app_context,
+        site=app_context.args["site"],
     )
 
 
