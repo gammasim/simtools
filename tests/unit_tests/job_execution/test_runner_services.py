@@ -284,6 +284,21 @@ def test_get_file_base_name_from_core_config_illuminator_with_light_source(run_c
     assert basename == "illuminator_North_ILLN-01_7.0.0_simulate_illuminator_MSTN-04"
 
 
+def test_get_file_base_name_from_core_config_direct_injection_with_telescopes(run_context):
+    config = {
+        "run_mode": "direct_injection",
+        "telescopes": ["LSTN-01", "LSTN-02"],
+        "site": "North",
+        "model_version": "7.0.1",
+    }
+    runner_service = runner_services.RunnerServices(
+        config=config, label="flatfield-1x", run_type=SIM_TELARRAY, context=run_context
+    )
+
+    basename = runner_service._get_file_base_name_from_core_config()
+    assert basename == "direct_injection_North_LSTN-01_LSTN-02_7.0.1_flatfield-1x"
+
+
 @pytest.mark.parametrize("prefix", [CORSIKA, SIM_TELARRAY, "light_emission"])
 def test_stderr_file_matches_stdout_name(runner_service, prefix):
     stdout_file = runner_service.get_file_name(f"{prefix}_log", run_number=1)

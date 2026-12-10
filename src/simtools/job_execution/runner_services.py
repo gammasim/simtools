@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from simtools.io.file_type import product_value, products_in_directory
 from simtools.runtime.context import RunContext
 from simtools.sim_events.simulation_parameters import SimulationParameters
+from simtools.utils.value_conversion import ensure_list
 
 _logger = logging.getLogger(__name__)
 _DIRAC_MAX_FILENAME_LENGTH = 128
@@ -185,6 +186,11 @@ class RunnerServices:
             if run_mode == "illuminator" and cfg.get("light_source")
             else ""
         )
+        telescope_suffix = (
+            f"{'_'.join(ensure_list(cfg['telescopes']))}_"
+            if run_mode == "direct_injection" and cfg.get("telescopes")
+            else ""
+        )
 
         parts = [
             f"{run_mode}_" if run_mode else "",
@@ -194,6 +200,7 @@ class RunnerServices:
             f"{cfg['site']}_" if cfg.get("site") else "",
             light_source_suffix,
             f"{cfg['layout']}_" if cfg.get("layout") else "",
+            telescope_suffix,
             cfg.get("model_version", ""),
             f"_{self.label}" if self.label else "",
         ]
