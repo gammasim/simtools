@@ -11,7 +11,6 @@ import simtools.data_model.model_data_writer as writer
 from simtools.constants import MODEL_PARAMETER_SCHEMA_URL
 from simtools.data_model import schema
 from simtools.data_model.metadata_collector import MetadataCollector
-from simtools.model_repository.asset_names import ECSV_SUFFIX
 
 _logger = logging.getLogger(__name__)
 
@@ -87,6 +86,8 @@ def derive_transmittance(filter_table, refractive_index_table):
         Table with the columns wavelength [nm] and transmittance, the number of values that were
         clipped to one, and the refractive index used at each filter wavelength.
     """
+    if "incidence_angle" in filter_table.colnames:
+        raise ValueError("Normal-incidence derivation requires a wavelength-only camera_filter")
     wavelength_nm, transmission = _response_arrays(
         filter_table, "transmission", name="camera_filter", lower=0.0, upper=1.0
     )
@@ -171,6 +172,8 @@ def derive_and_write(telescope, args_dict, *, context):
     astropy.table.Table
         The derived table.
     """
+    if args_dict.get("output_file_format") not in (None, "ecsv", "ascii.ecsv"):
+        raise ValueError("Camera-window transmittance output requires ECSV format")
     filter_table, filter_record = _read_model_table(telescope, "camera_filter")
     index_table, index_source = load_refractive_index(telescope, args_dict)
     table, clipped, _ = derive_transmittance(filter_table, index_table)
@@ -192,6 +195,7 @@ def derive_and_write(telescope, args_dict, *, context):
     output_file = Path(args_dict["output_file"]).with_suffix(".ecsv")
     metadata_args = dict(args_dict)
     metadata_args["output_file"] = output_file.name
+    metadata_args["output_file_format"] = "ecsv"
     metadata_args["metadata_product_data_name"] = OUTPUT_PARAMETER
     metadata_args["metadata_product_data_url"] = (
         f"{MODEL_PARAMETER_SCHEMA_URL}/{OUTPUT_PARAMETER}.schema.yml"
@@ -199,13 +203,10 @@ def derive_and_write(telescope, args_dict, *, context):
     metadata = MetadataCollector(args_dict=metadata_args, context=context)
     writer.ModelDataWriter.write_product_data(
         output_file=output_file,
-        output_file_format=args_dict.get("output_file_format"),
+        output_file_format="ascii.ecsv",
         metadata=metadata,
         product_data=table,
         validate_schema_file=schema.get_model_parameter_schema_file(OUTPUT_PARAMETER),
-        metadata_output_file=(
-            Path(context.paths.get_output_directory()) / output_file.name
-        ).with_suffix(ECSV_SUFFIX),
         context=context,
     )
     return table

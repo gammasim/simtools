@@ -114,6 +114,11 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
             "camera_window_transmittance": record("transmittance.ecsv", file=True),
         },
     )
+    window = telescope.parameters["camera_window_parameters"]["value"]
+    window["shape"] = "flat"
+    with pytest.raises(ValueError, match="requires spherical input geometry"):
+        _compile_models(telescope, 20, 1)
+    window["shape"] = "sphere"
     models = _compile_models(telescope, 20, 1)
     assert telescope.parameters["camera_window_parameters"]["value"]["opaque_rim"] is True
     optics = {name: model.document["optics"] for name, model in models.items()}

@@ -1,5 +1,6 @@
 """Tests for the camera-window transmittance derivation."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import astropy.units as u
@@ -8,10 +9,12 @@ import pytest
 from astropy.table import Table
 
 from simtools.camera.window_transmittance import (
+    derive_and_write,
     derive_transmittance,
     load_refractive_index,
     surface_reflectance,
 )
+from simtools.data_model.product_checksum import verify_sha256
 
 
 def _filter(wavelength=(300.0, 400.0, 700.0), transmission=(0.5, 0.9, 0.92)):
@@ -96,3 +99,48 @@ def test_refractive_index_from_model_and_missing_table(tmp_path):
     telescope.parameters = {}
     with pytest.raises(ValueError, match="--refractive_index_file"):
         load_refractive_index(telescope, {})
+
+
+def test_derivation_rejects_an_oblique_filter_table():
+    table = _filter()
+    table["incidence_angle"] = [15, 15, 15] * u.deg
+    with pytest.raises(ValueError, match="requires a wavelength-only camera_filter"):
+        derive_transmittance(table, _index([589.3], [1.49]))
+
+
+def test_derivation_rejects_csv_output():
+    with pytest.raises(ValueError, match="requires ECSV format"):
+        derive_and_write(None, {"output_file_format": "ascii.csv"}, context=None)
+
+
+def test_derivation_writes_nested_ecsv_and_sidecar(tmp_test_directory, run_context):
+    model_path = Path(tmp_test_directory) / "model"
+    _filter().write(model_path / "filter.ecsv")
+    _index([589.3], [1.49]).write(model_path / "index.ecsv")
+    telescope = SimpleNamespace(
+        name="LSTN-design",
+        model_version="8.0.0",
+        config_file_directory=model_path,
+        parameters={
+            "camera_filter": {"value": "filter.ecsv", "parameter_version": "1.0.0"},
+            "camera_window_refractive_index": {
+                "value": "index.ecsv",
+                "parameter_version": "1.0.0",
+            },
+        },
+    )
+    relative_path = Path("nested/window-1.0.0.ecsv")
+    args = {
+        "output_file": relative_path,
+        "output_file_format": "ascii.ecsv",
+        "site": "North",
+        "telescope": telescope.name,
+        "parameter_version": "1.0.0",
+    }
+    derive_and_write(telescope, args, context=run_context)
+    output = run_context.paths.get_output_directory()
+    product = output / relative_path
+    assert Table.read(product, format="ascii.ecsv").meta["ctao"]["product"]["format"] == "ecsv"
+    assert verify_sha256(product)
+    assert len(list(product.parent.glob("window-1.0.0.*.meta.yml"))) == 1
+    assert not list(output.glob("window-1.0.0.*.meta.yml"))

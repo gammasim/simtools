@@ -28,7 +28,9 @@ APPLICATION = ApplicationDefinition.for_module(
             type=Path,
         ),
         *cli.OUTPUT_PATH_ARGUMENTS,
-        *cli.OUTPUT_ARGUMENTS,
+        cli.OUTPUT_FILE,
+        cli.OUTPUT_FILE_FORMAT(choices=("ecsv", "ascii.ecsv")),
+        cli.SKIP_OUTPUT_VALIDATION,
     ),
     needs=("model", "output"),
 )

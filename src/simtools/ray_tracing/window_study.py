@@ -13,12 +13,9 @@ from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
 )
 
 from simtools.model.model_utils import initialize_simulation_models
-from simtools.ray_tracing.window_study_analysis import (
-    measure_image,
-    plot_comparison,
-    plot_image_pairs,
-)
+from simtools.ray_tracing.window_study_analysis import measure_image
 from simtools.ray_tracing.window_study_geometry import camera_edge_angle, panel_ray_angle_range
+from simtools.visualization.camera_window_plots import plot_comparison, plot_image_pairs
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +57,10 @@ def _compile_models(telescope, zenith_deg, instrument_seed):
     }
     if "camera_window_parameters" not in records:
         raise ValueError("The telescope model requires camera_window_parameters")
-    records["camera_window_parameters"]["value"]["opaque_rim"] = False
+    window = records["camera_window_parameters"]["value"]
+    if window.get("shape") != "sphere":
+        raise ValueError("The camera-window comparison requires spherical input geometry")
+    window["opaque_rim"] = False
     directory = Path(telescope.config_file_directory)
 
     def read_file(name):
@@ -256,7 +256,7 @@ def _add_differences(records, filter_transmission):
 def centroid_summary(records, focal_length_m):
     """Return the centroid shifts between the cases for each offset.
 
-    Columns hold the radial (x) and tangential (y) shifts, in degrees and in focal-plane
+    Columns hold the camera-axis x and y shifts, in degrees and in focal-plane
     millimetres, of: flat minus no window, spherical minus no window, spherical minus flat.
     """
     pairs = (
@@ -359,7 +359,7 @@ def evaluate_window_study(telescope, args, destination):
         destination / "camera_window_centroid_summary.ecsv", format="ascii.ecsv", overwrite=True
     )
     logger.info(
-        "Centroid shifts (radial x, deg):\n%s",
+        "Centroid shifts (camera x, deg):\n%s",
         "\n".join(
             summary[
                 [
