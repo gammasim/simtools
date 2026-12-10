@@ -3,6 +3,7 @@
 import copy
 import logging
 import pathlib
+from unittest import mock
 
 import pytest
 
@@ -282,6 +283,50 @@ def test_get_file_base_name_from_core_config_illuminator_with_light_source(run_c
 
     basename = runner_service._get_file_base_name_from_core_config()
     assert basename == "illuminator_North_ILLN-01_7.0.0_simulate_illuminator_MSTN-04"
+
+
+def test_get_file_basename_direct_injection_telescopes(
+    corsika_config_mock_array_model, model_version
+):
+    config = copy.deepcopy(corsika_config_mock_array_model)
+    config.run_mode = "direct_injection"
+    array_model = mock.MagicMock()
+    array_model.site = "South"
+    array_model.layout_name = None
+    array_model.model_version = model_version
+    array_model.telescope_models = {"LSTS-01": object(), "MSTS-05": object()}
+    runner_service = runner_services.RunnerServices(
+        config=config,
+        label="flasher",
+        run_type=SIM_TELARRAY,
+        array_model=array_model,
+        context=corsika_config_mock_array_model.context,
+    )
+    basename = runner_service._get_file_basename(1)
+
+    assert "South_LSTS-01_MSTS-05_" + model_version in basename
+
+
+def test_get_file_basename_direct_injection_layout_has_no_telescope_names(
+    corsika_config_mock_array_model, model_version
+):
+    config = copy.deepcopy(corsika_config_mock_array_model)
+    config.run_mode = "direct_injection"
+    array_model = mock.MagicMock()
+    array_model.site = "South"
+    array_model.layout_name = "test_layout"
+    array_model.model_version = model_version
+    array_model.telescope_models = {"LSTS-01": object()}
+    runner_service = runner_services.RunnerServices(
+        config=config,
+        label="flasher",
+        run_type=SIM_TELARRAY,
+        array_model=array_model,
+        context=corsika_config_mock_array_model.context,
+    )
+    basename = runner_service._get_file_basename(1)
+
+    assert "LSTS-01" not in basename
 
 
 @pytest.mark.parametrize("prefix", [CORSIKA, SIM_TELARRAY, "light_emission"])

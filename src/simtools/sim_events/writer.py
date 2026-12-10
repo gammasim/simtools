@@ -78,13 +78,19 @@ class EventDataWriter:
         Maximum number of files to process. By default, process all input files.
     file_format : str
         Registered simulation-file format, by default "eventio".
+    file_info_overrides : dict, optional
+        Values that replace the run-level entries of the FILE_INFO rows (e.g. the energy range,
+        spectral index, core scatter or viewcone) for files whose run header does not carry them.
     """
 
-    def __init__(self, input_files, max_files=None, file_format="eventio"):
+    def __init__(
+        self, input_files, max_files=None, file_format="eventio", file_info_overrides=None
+    ):
         """Initialize class."""
         self._logger = logging.getLogger(__name__)
         self.input_files = input_files
         self.file_format = file_format
+        self.file_info_overrides = dict(file_info_overrides or {})
         try:
             number_of_input_files = len(input_files)
         except TypeError as exc:
@@ -126,6 +132,8 @@ class EventDataWriter:
                 "FILE_INFO": self.file_info,
             }
             for table_name, row in reader.iter_records(file_id=file_id):
+                if table_name == "FILE_INFO":
+                    row = {**row, **self.file_info_overrides}
                 data[table_name].append(row)
                 counts[table_name] += 1
                 if table_name != "FILE_INFO" and len(data[table_name]) >= chunk_size:

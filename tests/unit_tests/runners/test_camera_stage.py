@@ -15,6 +15,7 @@ from simtools.runners.camera_stage import (
     _camera_groups,
     _export_camera,
     _trace_length_ns,
+    _with_skip_cuts,
 )
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
@@ -478,6 +479,44 @@ def test_export_camera_takes_the_skip_cuts_of_the_sim_telarray_configuration():
     assert without["trigger"]["min_photons"] == pytest.approx(0.0)
     assert without["trigger"]["min_photoelectrons"] == 0
     assert "store_photoelectrons" not in without["trigger"]
+
+
+def test_with_skip_cuts_adds_only_the_skip_cut_parameters():
+    configuration = {
+        "min_photons": {"value": 450.0},
+        "min_photoelectrons": {"value": 30},
+        "store_photoelectrons": {"value": 26},
+        "trigger_telescopes": {"value": 2},
+    }
+    parameters = {"mirror_class": {"value": 1}}
+    result = _with_skip_cuts(_telescope("LSTN-01", configuration=configuration), parameters)
+    assert result == {
+        "mirror_class": {"value": 1},
+        "min_photons": {"value": 450.0},
+        "min_photoelectrons": {"value": 30},
+        "store_photoelectrons": {"value": 26},
+    }
+    assert parameters == {"mirror_class": {"value": 1}}
+
+
+def test_with_skip_cuts_takes_the_configured_cuts_only():
+    configuration = {"min_photoelectrons": {"value": 10}}
+    result = _with_skip_cuts(_telescope("LSTN-01", configuration=configuration), {})
+    assert result == {"min_photoelectrons": {"value": 10}}
+
+
+def test_with_skip_cuts_configuration_overrides_instrument_parameter():
+    telescope = _telescope("LSTN-01", configuration={"min_photons": {"value": 50.0}})
+    result = _with_skip_cuts(telescope, {"min_photons": {"value": 0.0}, "x": {"value": 1}})
+    assert result == {"min_photons": {"value": 50.0}, "x": {"value": 1}}
+
+
+@pytest.mark.parametrize("configuration", [{}, None])
+def test_with_skip_cuts_without_configuration_keeps_parameters(configuration):
+    telescope = _telescope("LSTN-01")
+    telescope.get_simulation_software_parameters = lambda software: configuration
+    parameters = {"mirror_class": {"value": 1}}
+    assert _with_skip_cuts(telescope, parameters) == parameters
 
 
 def test_simulation_metadata_names_array_site_and_telescopes(array_model):

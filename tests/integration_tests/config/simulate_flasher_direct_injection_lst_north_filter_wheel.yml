@@ -27,10 +27,10 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: direct_injection_run000010_za20deg_azm000deg_North_7.0.0_test-flasher-direct-injection-lst-north-filter-wheel.simtel.zst
+      file: direct_injection_run000010_za20deg_azm000deg_North_LSTN-01_7.0.0_test-flasher-direct-injection-lst-north-filter-wheel.simtel.zst
       output_sub_path: sim_telarray/run000010
     - path_descriptor: output_path
-      file: direct_injection_run000011_za20deg_azm000deg_North_7.0.0_test-flasher-direct-injection-lst-north-filter-wheel.simtel.zst
+      file: direct_injection_run000011_za20deg_azm000deg_North_LSTN-01_7.0.0_test-flasher-direct-injection-lst-north-filter-wheel.simtel.zst
       output_sub_path: sim_telarray/run000011
   test_name: direct_injection_lstn_filter_wheel_sequence
 schema_name: application_workflow.metaschema
