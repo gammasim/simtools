@@ -64,6 +64,16 @@ APPLICATION = ApplicationDefinition.for_module(
 )
 
 
+def _boolean_value(value):
+    """Return a bool for 'true' or 'false' (any case); reject everything else (e.g., 0 or 1)."""
+    if isinstance(value, bool):
+        return value
+    mapping = {"true": True, "false": False}
+    if isinstance(value, str) and value.strip().lower() in mapping:
+        return mapping[value.strip().lower()]
+    raise ValueError(f"Boolean model-parameter values must be true or false, got {value!r}")
+
+
 def main():
     """See CLI description."""
     app_context = APPLICATION.start()
@@ -83,6 +93,9 @@ def main():
         except json.JSONDecodeError as exc:
             raise ValueError("Structured model-parameter values must be valid JSON") from exc
         validate_finite_json_values(value)
+
+    if parameter_type == "boolean":
+        value = _boolean_value(value)
 
     if app_context.args.get("output_path"):
         output_path = app_context.paths.get_output_directory(
