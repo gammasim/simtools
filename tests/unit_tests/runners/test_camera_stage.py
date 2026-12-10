@@ -178,7 +178,13 @@ def run_files(tmp_test_directory):
 def array_model():
     return SimpleNamespace(
         telescope_models={"LSTN-01": _telescope("LSTN-01"), "LSTN-02": _telescope("LSTN-02")},
-        site_model=SimpleNamespace(get_simulation_software_parameters=lambda _: {}, parameters={}),
+        site_model=SimpleNamespace(
+            get_simulation_software_parameters=lambda _: {},
+            parameters={},
+            site="North",
+            get_nsb_integrated_flux=lambda: 0.2,
+        ),
+        layout_name="test-layout",
         model_version="7.0.0",
         run_seeds=RunSeeds(11, 22),
     )
@@ -472,3 +478,60 @@ def test_export_camera_takes_the_skip_cuts_of_the_sim_telarray_configuration():
     assert without["trigger"]["min_photons"] == pytest.approx(0.0)
     assert without["trigger"]["min_photoelectrons"] == 0
     assert "store_photoelectrons" not in without["trigger"]
+
+
+def test_simulation_metadata_names_array_site_and_telescopes(array_model):
+    metadata = camera_stage._simulation_metadata(array_model, {"LSTN-01": 1, "LSTN-02": 2})
+    assert metadata["global"]["array_config_name"] == "test-layout"
+    assert metadata["global"]["array_config_version"] == "7.0.0"
+    assert metadata["global"]["site_config_name"] == "North"
+    assert metadata["global"]["nsb_integrated_flux"] == pytest.approx(0.2)
+    assert metadata["global"]["simtools_version"]
+    assert metadata["telescopes"] == {
+        1: {"optics_config_variant": "LSTN-01", "camera_config_variant": "LSTN-01"},
+        2: {"optics_config_variant": "LSTN-02", "camera_config_variant": "LSTN-02"},
+    }
+
+
+def test_simulation_metadata_without_telescope_names_for_shared_ids(array_model):
+    """Light-source runs give all telescopes one stream id: no per-telescope names."""
+    metadata = camera_stage._simulation_metadata(array_model, {"LSTN-01": 1, "LSTN-02": 1})
+    assert metadata["telescopes"] == {}
+    assert metadata["global"]["array_config_name"] == "test-layout"
+
+
+def test_simulation_metadata_adds_dependency_provenance(array_model, mocker):
+    mocker.patch.object(
+        camera_stage.dependencies,
+        "get_dependency_metadata",
+        return_value={"simtools_git_revision": "abc123"},
+    )
+    metadata = camera_stage._simulation_metadata(array_model, {"LSTN-01": 1}, context="context")
+    assert metadata["global"]["simtools_git_revision"] == "abc123"
+
+
+def test_prepare_writes_metadata_file_for_eventio_output(stage, run_files):
+    (line,) = stage.prepare(None, input_file="run000001.photon_stream.pst")
+    tokens = _command_tokens(line)
+    (metadata_path,) = _option(tokens, "--metadata")
+    metadata_file = Path(metadata_path)
+    assert metadata_file.name.endswith(".metadata.json")
+    assert json.loads(metadata_file.read_text(encoding="utf-8")) == json.loads(
+        json.dumps(stage.metadata)
+    )
+    # The stage fixture is a light-source run (one stream id for all telescopes): no names.
+    assert stage.metadata["telescopes"] == {}
+    assert stage.metadata["global"]["array_config_name"] == "test-layout"
+
+
+def test_light_source_metadata_names_the_flasher_telescope(array_model):
+    """A light-source run has one telescope, with stream id 1: its name is in the metadata."""
+    array_model.telescope_models = {"MSTS-04": _telescope("MSTS-04")}
+    telescope_ids = camera_stage._stream_telescope_ids(array_model, light_source=True)
+    metadata = camera_stage._simulation_metadata(array_model, telescope_ids)
+    assert metadata["telescopes"] == {
+        camera_stage.LIGHT_SOURCE_TELESCOPE_ID: {
+            "optics_config_variant": "MSTS-04",
+            "camera_config_variant": "MSTS-04",
+        }
+    }
