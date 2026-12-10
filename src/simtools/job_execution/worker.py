@@ -234,9 +234,7 @@ def _configuration_arguments(configuration):
     """Convert application configuration to command-line arguments."""
     arguments = []
     for key, value in configuration.items():
-        if isinstance(value, bool) and key == "value":
-            arguments.extend((f"--{key}", str(value).lower()))  # parameter value, not a flag
-        elif isinstance(value, bool):
+        if isinstance(value, bool):
             if value:
                 arguments.append(f"--{key}")
         elif isinstance(value, list):

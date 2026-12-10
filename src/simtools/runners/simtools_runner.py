@@ -30,6 +30,7 @@ from simtools.runtime import dependencies
 from simtools.utils import value_conversion
 
 logger = logging.getLogger(__name__)
+SUBMIT_PARAMETER_APPLICATION = "simtools-submit-model-parameter-from-external"
 _SIMULATION_MODELS_PATH = "simulation_models_path"
 _SIMULATION_MODELS_GIT_PATH = "simulation_models_git_path"
 _SIMULATION_MODELS_GIT_REVISION = "simulation_models_git_revision"
@@ -656,6 +657,7 @@ def _read_application_configuration(
             derived_output_path,
             setting_workflow,
         )
+        _stringify_boolean_parameter_value(config)
         if config["configuration"].get("activity_id") is None:
             config["configuration"]["activity_id"] = gen.get_uuid()
         configurations[step_count - 1] = config
@@ -827,6 +829,15 @@ def _replace_placeholders_in_configuration(
     if output_path:
         configuration.setdefault("output_path", str(output_path))
     return configuration
+
+
+def _stringify_boolean_parameter_value(config):
+    """Pass a boolean model-parameter value as 'true'/'false' (not as a command-line flag)."""
+    configuration = config.get("configuration", {})
+    if config.get("application") == SUBMIT_PARAMETER_APPLICATION and isinstance(
+        configuration.get("value"), bool
+    ):
+        configuration["value"] = str(configuration["value"]).lower()
 
 
 def _prepare_application_configuration(configuration, output_path, setting_workflow):

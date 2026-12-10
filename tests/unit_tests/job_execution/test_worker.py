@@ -368,11 +368,3 @@ def test_command_job_without_options_inherits_output(capfd):
 
     assert execute_job_spec(job) == 0
     assert "child output" in capfd.readouterr().out
-
-
-def test_configuration_arguments_boolean_value_is_not_a_flag():
-    arguments = worker._configuration_arguments(
-        {"value": True, "check_parameter_version": True, "skip": False}
-    )
-    assert arguments == ["--value", "true", "--check_parameter_version"]
-    assert worker._configuration_arguments({"value": False}) == ["--value", "false"]

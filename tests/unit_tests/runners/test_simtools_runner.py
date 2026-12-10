@@ -1404,3 +1404,18 @@ def test_image_less_runtime_passes_explicit_env_file_to_child(monkeypatch, tmp_t
     simtools_runner.run_applications(args)
 
     assert submit.call_args.kwargs["configuration"]["env_file"] == "/host/production.env"
+
+
+@pytest.mark.parametrize(
+    ("application", "value", "expected"),
+    [
+        (simtools_runner.SUBMIT_PARAMETER_APPLICATION, True, "true"),
+        (simtools_runner.SUBMIT_PARAMETER_APPLICATION, False, "false"),
+        (simtools_runner.SUBMIT_PARAMETER_APPLICATION, "5 cm", "5 cm"),
+        ("other-application", True, True),
+    ],
+)
+def test_stringify_boolean_parameter_value(application, value, expected):
+    config = {"application": application, "configuration": {"value": value}}
+    simtools_runner._stringify_boolean_parameter_value(config)
+    assert config["configuration"]["value"] == expected
