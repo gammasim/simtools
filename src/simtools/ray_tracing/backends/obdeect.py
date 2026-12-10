@@ -44,14 +44,21 @@ def star_direction(zenith_angle, off_axis_x, off_axis_y):
 def camera_window_options(records):
     """Return the obdeect camera-window option for these parameter records.
 
-    A model with ``camera_window_parameters`` has its window traced ("sphere": refraction,
-    Fresnel and bulk loss from the window records); obdeect then requires ``camera_filter`` to
-    be "none", so the window transmission is not counted twice. Models without a window give no
-    option and compile as before.
+    The treatment of a window (``camera_window_parameters``) follows ``camera_filter``:
+
+    - ``camera_filter`` is "none" or empty: the window is traced ("sphere": refraction, Fresnel
+      and bulk loss from the window records).
+    - ``camera_filter`` is a transmission table: the window is not traced ("flat") and the
+      table holds its transmission. Tracing it as well would count the transmission twice.
+
+    Models without a window give no option.
     """
-    if "camera_window_parameters" in records:
+    if "camera_window_parameters" not in records:
+        return {}
+    value = records.get("camera_filter", {}).get("value")
+    if value is None or str(value).strip().lower() in ("", "none"):
         return {"camera_window": "sphere"}
-    return {}
+    return {"camera_window": "flat"}
 
 
 class ObdeectRayTracer:

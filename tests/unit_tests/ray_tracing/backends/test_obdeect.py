@@ -90,9 +90,15 @@ def toy_telescope(tmp_test_directory, mocker):
 
 def test_camera_window_options():
     assert camera_window_options({"mirror_class": _record(0)}) == {}
-    assert camera_window_options({"camera_window_parameters": _record({"shape": "sphere"})}) == {
+    window = _record({"shape": "sphere"})
+    assert camera_window_options({"camera_window_parameters": window}) == {
         "camera_window": "sphere"
     }
+    for no_filter in ("none", "None", "", None):
+        records = {"camera_window_parameters": window, "camera_filter": _record(no_filter)}
+        assert camera_window_options(records) == {"camera_window": "sphere"}
+    records = {"camera_window_parameters": window, "camera_filter": _record("filter.ecsv")}
+    assert camera_window_options(records) == {"camera_window": "flat"}
 
 
 def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mocker):
