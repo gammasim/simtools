@@ -448,7 +448,7 @@ def test_generate_plot_combinations_all_sites_and_versions(monkeypatch):
         "all_sites": True,
     }
     model_reader = Mock()
-    model_reader.get_model_versions.return_value = ["6.0.0", "7.0.0"]
+    model_reader.model_versions.return_value = ["6.0.0", "7.0.0"]
     monkeypatch.setattr(
         "simtools.visualization.plot_array_layout.names.site_names",
         Mock(return_value=["North", "South"]),

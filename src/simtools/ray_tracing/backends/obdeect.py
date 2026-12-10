@@ -1,17 +1,18 @@
 """Ray tracing with obdeect, in process.
 
-obdeect compiles the model parameters of a telescope into an optical model and
-traces star light through the optics to the camera entrance. The light source,
-the telescope pointing and the parameter changes of the ray-tracing modes are
-those of the sim_telarray backend, so that both backends answer the same
-question. Images stay in memory.
+obdeect compiles the resolved canonical bundles of a telescope and its site into an optical
+model and traces star light through the optics to the camera entrance. The light source, the
+telescope pointing and the ray-tracing modes are those of the sim_telarray backend, so that both
+backends answer the same question. Images stay in memory.
 
-obdeect also makes the light of calibration light sources (point emitters) and
-traces it to the camera entrance.
+obdeect also makes the light of calibration light sources (point emitters) and traces it to the
+camera entrance.
 """
 
 import math
-from copy import deepcopy
+import shutil
+import tempfile
+import weakref
 from pathlib import Path
 
 import astropy.units as u
@@ -19,12 +20,14 @@ import numpy as np
 from astropy.table import QTable
 from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
     DETECTED,
-    optical_model_from_records,
+    optical_model_from_bundle,
 )
 
-from simtools.model.model_utils import export_model_files
+from simtools.model_repository.obdeect_bundles import (
+    telescope_bounding_sphere_m,
+    write_telescope_bundles,
+)
 from simtools.ray_tracing.backends.interface import image_file_name
-from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
 from simtools.utils import geometry
@@ -44,67 +47,48 @@ def star_direction(zenith_angle, off_axis_x, off_axis_y):
 class ObdeectRayTracer:
     """Trace star light through one telescope model with obdeect.
 
+    The optical models are compiled from the canonical bundles of the telescope and its site
+    (written once, in a temporary directory removed with the tracer). ``sphere_radius_m`` is the
+    bounding-sphere radius of the telescope optics (m).
+
     Parameters
     ----------
     telescope_model: TelescopeModel
-        Telescope model.
+        Telescope model (name and model version select the canonical bundles).
     """
 
     def __init__(self, telescope_model):
         self.telescope_model = telescope_model
-        export_model_files(telescope_model, update_if_necessary=True)
+        directory = Path(tempfile.mkdtemp(prefix="simtools-obdeect-ray-tracing-"))
+        weakref.finalize(self, shutil.rmtree, directory, ignore_errors=True)
+        self._telescope_bundle, self._site_bundle = write_telescope_bundles(
+            telescope_model.model_version, telescope_model.name, directory
+        )
+        self.sphere_radius_m = telescope_bounding_sphere_m(self._telescope_bundle)
         self._models = {}
 
     def optical_model(self, telescope_zenith, instrument_seed, changes=None):
         """Optical model at a telescope zenith angle [deg] (cached).
 
-        ``instrument_seed`` fixes the random mirror errors of this instrument
-        instance; ``changes`` are model-parameter values replacing those of the
-        telescope model (see ``simtools.ray_tracing.parameter_changes``).
+        ``instrument_seed`` fixes the random mirror errors of this instrument instance.
+        ``changes`` (ray-tracing mode parameter changes) are not supported with canonical
+        bundles yet and raise an error.
         """
-        changes = changes or {}
-        key = (round(telescope_zenith, 9), instrument_seed, repr(sorted(changes.items())))
+        if changes:
+            raise ValueError(
+                "Ray-tracing parameter changes are not supported by the obdeect backend with "
+                f"canonical bundles yet (changes: {sorted(changes)})"
+            )
+        key = (round(telescope_zenith, 9), instrument_seed)
         if key not in self._models:
-            records, files = self._records(changes)
-            self._models[key] = optical_model_from_records(
-                records,
-                lambda name: files[name].read_text(encoding="utf-8"),
+            self._models[key] = optical_model_from_bundle(
+                self._telescope_bundle,
+                self._site_bundle,
                 configuration_seed=instrument_seed,
-                propagation_group_index=1.0,
                 zenith_deg=telescope_zenith,
-                provenance={
-                    "telescope": self.telescope_model.name,
-                    "model_version": self.telescope_model.model_version,
-                },
+                propagation_group_index=1.0,
             )
         return self._models[key]
-
-    def _records(self, changes):
-        """Parameter records and their files, with the changes of this run."""
-        directory = self.telescope_model.config_file_directory
-        records = {
-            name: record
-            for name, record in self.telescope_model.parameters.items()
-            if isinstance(record, dict) and "value" in record
-        }
-        files = {
-            name: directory / record["value"]
-            for name, record in records.items()
-            if record.get("file") and isinstance(record["value"], str)
-        }
-        for name, value in changes.items():
-            if name not in records:
-                if name == TELESCOPE_STRUCTURE and value == "none":
-                    continue
-                model = f"{self.telescope_model.name} ({self.telescope_model.model_version})"
-                raise ValueError(
-                    f"Ray-tracing change of '{name}' has no record in the telescope model {model}"
-                )
-            if records[name].get("file"):
-                files[name] = Path(value)
-                value = Path(value).name
-            records[name] = deepcopy(records[name]) | {"value": value}
-        return records, files
 
     def trace_star(
         self,

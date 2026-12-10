@@ -33,6 +33,69 @@ TEXT_ENCODING = "utf-8"
 STDOUT_LOG_SUFFIX = ".log.gz"
 
 
+class _InlineBundle:
+    def __init__(self, parameters):
+        self.design = None
+        self.parameters = parameters
+
+    def has(self, path):
+        return path in self.parameters
+
+    def value(self, path):
+        return self.parameters[path]["value"]
+
+    def parameter_version(self, path):
+        return self.parameters[path]["parameter_version"]
+
+
+def _q(value, unit="m"):
+    return {"value": value, "unit": unit}
+
+
+class _InlineModelReader:
+    def bundle(self, model_version, element):
+        if element == "global":
+            return _InlineBundle({})
+        if element.startswith("OBS-"):
+            return _InlineBundle(
+                {
+                    "site.location": {
+                        "value": {
+                            "observation_level": _q(2147.0),
+                            "reference_point": {
+                                "altitude": _q(2177.0),
+                                "utm_east": _q(217611.227),
+                                "utm_north": _q(3185066.278),
+                            },
+                            "coordinate_system": {"value": 32628},
+                        },
+                        "parameter_version": "1.0.0",
+                    },
+                    "array.layout": {
+                        "value": {"value": [{"name": "test_layout", "elements": ["LSTN-01"]}]},
+                        "parameter_version": "1.0.0",
+                    },
+                }
+            )
+        return _InlineBundle(
+            {
+                "telescope.positioner.elevation_axis_height": {
+                    "value": _q(12.0),
+                    "parameter_version": "1.0.0",
+                },
+                "telescope.optics.bounding_sphere": {
+                    "value": _q(5.0),
+                    "parameter_version": "1.0.0",
+                },
+            }
+        )
+
+
+@pytest.fixture
+def model_repository():
+    return _InlineModelReader()
+
+
 @pytest.fixture
 def simulations_args_dict(corsika_config_data, model_version):
     """Return a dictionary with the simulation command line arguments."""
@@ -43,6 +106,7 @@ def simulations_args_dict(corsika_config_data, model_version):
     args_dict["array_layout_name"] = "test_layout"
     args_dict["site"] = "North"
     args_dict["keep_seeds"] = False
+    args_dict["sim_telarray_seed_file"] = "sim_telarray_instrument_seeds.txt"
     args_dict["run_number"] = 1
     args_dict["run_number_offset"] = 0
     args_dict["showers_per_run"] = 10
@@ -51,27 +115,8 @@ def simulations_args_dict(corsika_config_data, model_version):
 
 
 @pytest.fixture
-def mock_array_model(model_version):
-    """Create a mock ArrayModel for testing without model repository access."""
-    array_model = mock.MagicMock()
-    array_model.layout_name = "test_layout"
-    array_model.site = "North"
-    array_model.model_version = model_version
-    array_model.site_model = mock.MagicMock()
-    array_model.site_model._parameters = {"geomag_rotation": -4.533}
-
-    def mock_get_parameter_value(par_name):
-        return array_model.site_model._parameters.get(par_name)
-
-    array_model.site_model.get_parameter_value.side_effect = mock_get_parameter_value
-    array_model.pack_model_files.return_value = []
-
-    return array_model
-
-
-@pytest.fixture
-def make_simulator(io_handler, run_context, simulations_args_dict, mock_array_model, mocker):
-    """Return a factory creating a Simulator with the model repository and runner stubbed."""
+def make_simulator(io_handler, run_context, simulations_args_dict, mocker):
+    """Return a factory creating a Simulator with the real unit-test model and runner stubbed."""
 
     def _make(simulation_software, label, add_resources=False, **extra_args):
         args_dict = copy.deepcopy(simulations_args_dict)
@@ -81,7 +126,6 @@ def make_simulator(io_handler, run_context, simulations_args_dict, mock_array_mo
         else:
             args_dict["simulation_software"] = simulation_software
 
-        mocker.patch("simtools.runners.simulator.ArrayModel", return_value=mock_array_model)
         mocker.patch("simtools.runners.simulator.get_shower_configuration")
         runner_service = mocker.patch("simtools.runners.simulator.runner_services.RunnerServices")
         runner_service.return_value.load_files.return_value = {}
@@ -743,21 +787,15 @@ def test_overwrite_flasher_photons_for_direct_injection(mocker, run_context):
     simulator.array_models = [array_model]
 
     for calib in (calib_1, calib_2):
-        calib.name = "CAL"
-        calib.site = "North"
-        calib.parameters = {
-            "flasher_photons_at_pixel": {
-                "value": 100000,
-                "parameter": "flasher_photons_at_pixel",
-            },
-        }
-        calib.get_parameter_value.side_effect = [100000, 1234567]
+        calib.value.return_value = {"value": 100000, "unit": None}
 
     simulator._overwrite_flasher_photons_for_direct_injection()
 
-    expected_calls = [call("flasher_photons_at_pixel", 1234567)]
-    assert calib_1.overwrite_model_parameter.call_args_list == expected_calls
-    assert calib_2.overwrite_model_parameter.call_args_list == expected_calls
+    expected_calls = [
+        call(simulator_module.PHOTONS_AT_PIXEL_PATH, {"value": 1234567, "unit": None})
+    ]
+    assert calib_1.override.call_args_list == expected_calls
+    assert calib_2.override.call_args_list == expected_calls
 
 
 def test_overwrite_flasher_photons_for_direct_injection_noop_without_value(mocker, run_context):
@@ -1282,7 +1320,7 @@ def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
 ):
     from obdeect.camera import _core
 
-    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+    from tests.unit_tests.builders.obdeect_camera import synthetic_camera_model
 
     output = Path(tmp_test_directory) / "camera.simtel"
     config = {
@@ -1294,7 +1332,7 @@ def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
     writer = _core.EventioWriter(str(output))
     try:
         writer.write_run(11, 0, "", "", config)
-        writer.write_telescope(export_camera_model(), output_telescope_id)
+        writer.write_telescope(synthetic_camera_model(), output_telescope_id)
     finally:
         writer.close()
 

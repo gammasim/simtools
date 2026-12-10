@@ -1,0 +1,77 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.segmentation
+description: Secondary-mirror segmentation description.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    properties:
+      value:
+        type: 'null'
+    required:
+    - value
+  - type: object
+    additionalProperties: false
+    properties:
+      value:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            kind:
+              type: string
+            count:
+              type: integer
+              minimum: 1
+            r_min:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: &id001
+                    - m
+                    - cm
+                    - mm
+            r_max:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+            phi0:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: &id002
+                    - deg
+                    - rad
+            dphi:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id002
+            gap:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+          required:
+          - kind
+          - count
+          - r_min
+          - r_max
+          - phi0
+          - dphi
+          - gap
+        minItems: 1
+    required:
+    - value
+optional: true
+applies_to:
+  telescope.optics.type:
+  - dual_mirror

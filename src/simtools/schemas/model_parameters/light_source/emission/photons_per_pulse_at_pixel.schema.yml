@@ -1,0 +1,23 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.photons_per_pulse_at_pixel
+description: Nominal photon count per pulse at the reference pixel.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: integer
+      minimum: 0
+    variations:
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+      minItems: 1
+  required:
+  - value
+applies_to:
+  light_source.emission.mode:
+  - flasher
+  - led
+optional: false

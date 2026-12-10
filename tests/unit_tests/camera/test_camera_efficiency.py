@@ -12,25 +12,36 @@ from astropy.table import Table
 from simtools.camera.camera_efficiency import CameraEfficiency
 from simtools.camera.camera_efficiency_calculator import CameraEfficiencyCalculator
 from simtools.data_model import product_checksum
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import SimtelModelWriter
 
 logger = logging.getLogger()
 _TELESCOPE_THROUGHPUT_FILE_PREFIX = "telescope_throughput_"
 
 
 @pytest.fixture
-def config_data_lst(model_version_prod5):
+def config_data_lst(model_version):
     return {
         "telescope": "LSTN-01",
         "site": "North",
-        "model_version": model_version_prod5,
+        "model_version": model_version,
         "zenith_angle": 20 * u.deg,
         "azimuth_angle": 0 * u.deg,
     }
 
 
 @pytest.fixture
-def camera_efficiency_lst(config_data_lst, mocker, run_context):
+def lst_camera_records(model_repository):
+    """Add the LST camera and optics records used by the NSB calculations."""
+    model_repository.set_record("LSTN-01", "telescope.camera.pixels.count", {"value": 10})
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.optics.obscuration.parametrised.transmission",
+        {"function": "constant", "on_axis": {"value": 0.9}},
+    )
+
+
+@pytest.fixture
+def camera_efficiency_lst(config_data_lst, mocker, run_context, lst_camera_records):
     camera_eff = CameraEfficiency(
         config_data=config_data_lst,
         efficiency_type="shower",
@@ -107,6 +118,7 @@ def test_init_reuses_supplied_simulation_models(
         "simtools.camera.camera_efficiency.initialize_simulation_models",
         return_value=(MagicMock(site="North", name="LSTN-01"), MagicMock(), None),
     )
+    mocker.patch("simtools.camera.camera_efficiency.export_model_files")
     kwargs = {name: MagicMock() for name, given in supplied.items() if given}
 
     camera_efficiency = CameraEfficiency(
@@ -124,8 +136,7 @@ def test_init_reuses_supplied_simulation_models(
 
 def test_simulate(camera_efficiency_lst, caplog, mocker):
     export_correction = mocker.patch.object(
-        get_model_writer(camera_efficiency_lst.telescope_model),
-        "export_nsb_spectrum_to_telescope_altitude_correction_file",
+        SimtelModelWriter, "export_nsb_spectrum_to_telescope_altitude_correction_file"
     )
     mock_calculate = mocker.patch.object(
         CameraEfficiencyCalculator, "calculate", return_value=Table()
@@ -158,7 +169,7 @@ def test_read_results_and_derived_efficiencies(camera_efficiency_lst, prepare_re
 def test_calc_nsb_rate(camera_efficiency_lst, prepare_results_file, mocker):
     camera_efficiency_lst._read_results()
     mocker.patch.object(
-        camera_efficiency_lst.telescope_model, "get_parameter_value", return_value=[1.0]
+        camera_efficiency_lst.telescope_model, "quantity", return_value=u.Quantity(1.0)
     )
     _, nsb_rate_ref_conditions = camera_efficiency_lst.calc_nsb_rate()
     assert camera_efficiency_lst.nsb_pixel_pe_per_ns == pytest.approx(0.04806)
@@ -199,10 +210,6 @@ def test_analyze_existing_results_calculates_nsb_rates(
     calc_nsb_rate = mocker.patch.object(
         camera_efficiency_lst, "calc_nsb_rate", return_value=(1.0, 2.0)
     )
-    mocker.patch.object(
-        camera_efficiency_lst.telescope_model, "get_parameter_value", return_value=10
-    )
-
     camera_efficiency_lst.analyze()
 
     calc_nsb_rate.assert_called_once()
@@ -322,11 +329,10 @@ def test_save_plot(camera_efficiency_lst, mocker, caplog):
     ("reference_conditions", "value", "expected"),
     [(False, 5.0, 5.0), (False, 6.0 * u.GHz, 6.0), (True, None, 7.0)],
 )
-def test_get_nsb_pixel_rate(camera_efficiency_lst, mocker, reference_conditions, value, expected):
-    mocker.patch.object(
-        camera_efficiency_lst.telescope_model,
-        "get_parameter_value",
-        return_value=20 if reference_conditions else 10,
+def test_get_nsb_pixel_rate(camera_efficiency_lst, reference_conditions, value, expected):
+    pixel_count = 20 if reference_conditions else 10
+    camera_efficiency_lst.telescope_model.override(
+        "telescope.camera.pixels.count", {"value": pixel_count}
     )
     if reference_conditions:
         camera_efficiency_lst.nsb_rate_ref_conditions = 7.0
@@ -338,7 +344,7 @@ def test_get_nsb_pixel_rate(camera_efficiency_lst, mocker, reference_conditions,
     )
 
     assert nsb_pixel_rate.unit == u.GHz
-    assert len(nsb_pixel_rate) == (20 if reference_conditions else 10)
+    assert len(nsb_pixel_rate) == pixel_count
     assert nsb_pixel_rate[0].value == pytest.approx(expected)
 
 
@@ -348,54 +354,19 @@ def test_get_nsb_pixel_rate_before_calculation_raises(camera_efficiency_lst):
         camera_efficiency_lst.get_nsb_pixel_rate()
 
 
-def test_get_x_max_for_efficiency_type_muon(camera_efficiency_lst, mocker, caplog):
+def test_get_x_max_for_efficiency_type_muon(camera_efficiency_lst, caplog):
     camera_efficiency_lst.efficiency_type = "muon"
-    mock_atmo = mocker.MagicMock()
-    mock_atmo.interpolate.return_value = 850.5
-    mocker.patch("simtools.camera.camera_efficiency.AtmosphereProfile", return_value=mock_atmo)
-    mocker.patch.object(
-        camera_efficiency_lst.site_model, "get_parameter_value_with_unit", return_value=5 * u.km
-    )
-    mocker.patch.object(
-        camera_efficiency_lst.site_model, "get_parameter_value", return_value="atmosphere.txt"
+    profile = camera_efficiency_lst.site_model.table("conditions.atmosphere.profile")
+    altitude = camera_efficiency_lst.site_model.quantity("site.location", "observation_level")
+    expected = np.interp(
+        (altitude + 0.1 * u.km).to_value(u.km),
+        np.asarray(profile["altitude"], dtype=float),
+        np.asarray(profile["thickness"], dtype=float),
     )
     with caplog.at_level(logging.INFO):
         x_max = camera_efficiency_lst._get_x_max_for_efficiency_type()
-    assert x_max == pytest.approx(850.5)
+    assert x_max == pytest.approx(expected)
     assert "Using X-max for muon efficiency" in caplog.text
-
-
-def test_get_x_max_for_efficiency_type_muon_exports_ecsv_profile(camera_efficiency_lst, mocker):
-    camera_efficiency_lst.efficiency_type = "muon"
-    mock_atmo = mocker.MagicMock()
-    mock_atmo.interpolate.return_value = 850.5
-    mocker.patch("simtools.camera.camera_efficiency.AtmosphereProfile", return_value=mock_atmo)
-    mocker.patch.object(
-        camera_efficiency_lst.site_model, "get_parameter_value_with_unit", return_value=5 * u.km
-    )
-    mocker.patch.object(
-        camera_efficiency_lst.site_model,
-        "get_parameter_value",
-        return_value="atmospheric_profile-1.0.0.ecsv",
-    )
-    export_file = mocker.patch.object(
-        get_model_writer(camera_efficiency_lst.site_model),
-        "export_model_parameter_as_simtel_file",
-    )
-
-    x_max = camera_efficiency_lst._get_x_max_for_efficiency_type()
-
-    expected_file = (
-        f"atmospheric_profile-"
-        f"{Path(camera_efficiency_lst.telescope_model.config_file_path).stem}.dat"
-    )
-    export_file.assert_called_once_with(
-        "atmospheric_profile",
-        camera_efficiency_lst.telescope_model.config_file_directory,
-        table_format="plain",
-        output_name=expected_file,
-    )
-    assert x_max == pytest.approx(850.5)
 
 
 def test_dump_nsb_pixel_rate(camera_efficiency_lst, mocker, caplog, run_context):
@@ -406,7 +377,7 @@ def test_dump_nsb_pixel_rate(camera_efficiency_lst, mocker, caplog, run_context)
         return_value=u.Quantity(np.full(10, 5.0), u.GHz),
     )
     mock_dump = mocker.patch(
-        "simtools.data_model.model_data_writer.ModelDataWriter.write_model_parameter"
+        "simtools.data_model.model_data_writer.ModelDataWriter.write_model_record"
     )
     camera_efficiency_lst.context = run_context.replace(
         args={"telescope": "LSTN-01", "parameter_version": "1.0.0"}
@@ -415,7 +386,8 @@ def test_dump_nsb_pixel_rate(camera_efficiency_lst, mocker, caplog, run_context)
         camera_efficiency_lst.dump_nsb_pixel_rate()
     mock_dump.assert_called_once()
     call_kwargs = mock_dump.call_args[1]
-    assert call_kwargs["parameter_name"] == "nsb_pixel_rate"
+    assert call_kwargs["parameter"] == "telescope.camera.night_sky.pixel_rate"
+    assert call_kwargs["value"] == {"value": 5.0, "unit": "GHz", "applies_to": "all_pixels"}
     assert call_kwargs["instrument"] == "LSTN-01"
     assert call_kwargs["parameter_version"] == "1.0.0"
 

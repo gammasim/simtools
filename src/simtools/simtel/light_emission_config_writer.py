@@ -15,6 +15,40 @@ TELESCOPE_CONFIG_KEY = "telescope"
 LIGHT_SOURCE_CONFIG_KEY = "light_source"
 DEFAULT_LIGHT_SOURCE_TOKEN = "calibration"
 LIGHT_EMISSION_OUTPUT_DIRECTORY = "light_emission"
+# model pulse-shape types to the sim_telarray pulse-shape tokens
+_PULSE_SHAPE_TOKENS = {"gaussian": "gauss", "gaussian_exponential": "gauss-exponential"}
+
+
+def _sim_telarray_value(model, parameter_name):
+    """Return the sim_telarray value of a parameter as written for the model."""
+    parameters, _ = model.sim_telarray_parameters()
+    return parameters[parameter_name]["value"]
+
+
+def _ground_position(model):
+    """Return the ground position (x, y, z) of a light source as quantities."""
+    return [model.quantity("light_source.position", f"ground.{axis}") for axis in "xyz"]
+
+
+def _angular_distribution(model):
+    """Return the angular distribution type and its width (None if not defined)."""
+    node = model.value("light_source.emission.angular_distribution")
+    width = None
+    if "width" in node:
+        width = model.quantity("light_source.emission.angular_distribution", "width")
+    return node["type"], width
+
+
+def _pulse_shape(model):
+    """Return pulse shape token, width and exponential decay (ns) of a light source."""
+    path = "light_source.emission.pulse_shape"
+    node = model.value(path)
+    shape = _PULSE_SHAPE_TOKENS.get(node["type"], node["type"])
+    width = model.quantity(path, "width").to_value(u.ns) if "width" in node else 0.0
+    exp_decay = 0.0
+    if "exponential_decay" in node:
+        exp_decay = model.quantity(path, "exponential_decay").to_value(u.ns)
+    return shape, width, exp_decay
 
 
 class LightEmissionConfigWriter:
@@ -52,8 +86,8 @@ class LightEmissionConfigWriter:
         as configuration parameter the atmosphere id ('--atmosphere id').
 
         """
-        src_path = config_directory / self.simulation.site_model.get_parameter_value(
-            "atmospheric_profile"
+        src_path = config_directory / _sim_telarray_value(
+            self.simulation.site_model, "atmospheric_profile"
         )
         self._logger.debug(f"Using atmosphere profile: {src_path}")
 
@@ -88,9 +122,7 @@ class LightEmissionConfigWriter:
             The commands to run the Light Emission package
         """
         config_directory = self.simulation.telescope_model.config_file_directory
-        obs_level = self.simulation.site_model.get_parameter_value_with_unit(
-            "corsika_observation_level"
-        )
+        obs_level = self.simulation.site_model.quantity("site.location", "observation_level")
 
         app = self.get_light_emission_application_name()
         cmd = [
@@ -107,7 +139,7 @@ class LightEmissionConfigWriter:
                 (
                     shlex.quote(
                         f"{config_directory}/"
-                        f"{self.simulation.site_model.get_parameter_value('atmospheric_profile')}"
+                        f"{_sim_telarray_value(self.simulation.site_model, 'atmospheric_profile')}"
                     )
                 ),
             ]
@@ -158,18 +190,16 @@ class LightEmissionConfigWriter:
     def add_flasher_command_options(self):
         """Add flasher options for all telescope types (ff-1m style)."""
         events, photons = self.simulation.build_flasher_event_and_photon_sequences()
-        flasher_xyz = self.simulation.calibration_model.get_parameter_value_with_unit(
-            "flasher_position"
-        )
+        flasher_xyz = _ground_position(self.simulation.calibration_model)
         camera_diam_cm = (
-            self.simulation.telescope_model.get_parameter_value_with_unit("camera_body_diameter")
+            self.simulation.telescope_model.quantity("telescope.camera.body.diameter")
             .to(u.cm)
             .value
         )
-        camera_shape = self.simulation.telescope_model.get_parameter_value("camera_body_shape")
+        camera_shape = _sim_telarray_value(self.simulation.telescope_model, "camera_body_shape")
         camera_radius = fiducial_radius_from_shape(camera_diam_cm, camera_shape)
-        flasher_wavelength = self.simulation.calibration_model.get_parameter_value_with_unit(
-            "flasher_wavelength"
+        flasher_wavelength = self.simulation.calibration_model.quantity(
+            "light_source.emission.spectrum", "wavelength"
         )
         distance = self.simulation.calculate_distance_focal_plane_calibration_device()
         dist_cm = distance.to(u.cm).value
@@ -177,7 +207,9 @@ class LightEmissionConfigWriter:
 
         pulse_arg = self.get_pulse_shape_argument_for_sim_telarray()
 
-        bunch_size = self.simulation.calibration_model.get_parameter_value("flasher_bunch_size")
+        bunch_size = self.simulation.calibration_model.value("software.simtools.photon_bunch_size")[
+            "value"
+        ]
         return [
             f"--events {','.join(str(event) for event in events)}",
             f"--photons {','.join(str(photon) for photon in photons)}",
@@ -195,8 +227,8 @@ class LightEmissionConfigWriter:
         pos = self.simulation.get_illuminator_position()
         x_cal, y_cal, z_cal = pos
         pointing_vector = self.simulation.get_illuminator_pointing_vector(pos)
-        flasher_wavelength = self.simulation.calibration_model.get_parameter_value_with_unit(
-            "flasher_wavelength"
+        flasher_wavelength = self.simulation.calibration_model.quantity(
+            "light_source.emission.spectrum", "wavelength"
         )
         angular_distribution = self.get_angular_distribution_string_for_sim_telarray()
 
@@ -227,13 +259,8 @@ class LightEmissionConfigWriter:
             or DEFAULT_LIGHT_SOURCE_TOKEN
         )
         fname = f"flasher_angular_distribution_{tel}_{cal}.dat"
-        max_angle_deg = (
-            self.simulation.calibration_model.get_parameter_value_with_unit(
-                "flasher_angular_distribution_width"
-            )
-            .to(u.deg)
-            .value
-        )
+        _, width = _angular_distribution(self.simulation.calibration_model)
+        max_angle_deg = width.to(u.deg).value
         path = simtel_file_writer.write_angular_distribution_table_lambertian(
             file_path=self.simulation.io_handler.get_output_directory(
                 LIGHT_EMISSION_OUTPUT_DIRECTORY
@@ -253,7 +280,7 @@ class LightEmissionConfigWriter:
         str
             The angular distribution string.
         """
-        opt = self.simulation.calibration_model.get_parameter_value("flasher_angular_distribution")
+        opt, width = _angular_distribution(self.simulation.calibration_model)
         option_string = str(opt).lower() if opt is not None else ""
         if option_string == "lambertian":
             try:
@@ -268,9 +295,6 @@ class LightEmissionConfigWriter:
         if option_string == "isotropic":
             return option_string
 
-        width = self.simulation.calibration_model.get_parameter_value_with_unit(
-            "flasher_angular_distribution_width"
-        )
         return f"{option_string}:{width.to(u.deg).value}" if width is not None else option_string
 
     def get_pulse_shape_argument_for_sim_telarray(self):
@@ -285,12 +309,7 @@ class LightEmissionConfigWriter:
         str
             The pulse shape argument (either a file path or a token string).
         """
-        pulse_shape_value = self.simulation.calibration_model.get_parameter_value(
-            "flasher_pulse_shape"
-        )
-        shape_name = pulse_shape_value[0]
-        width_ns = pulse_shape_value[1]
-        exp_ns = pulse_shape_value[2]
+        shape_name, width_ns, exp_ns = _pulse_shape(self.simulation.calibration_model)
 
         if normalize_model_enum(shape_name) != "gauss-exponential":
             return self.get_pulse_shape_string_token(shape_name, width_ns, exp_ns)
@@ -315,7 +334,7 @@ class LightEmissionConfigWriter:
                 self.simulation.io_handler.get_output_directory(LIGHT_EMISSION_OUTPUT_DIRECTORY)
                 / fname
             )
-            fadc_bins = self.simulation.telescope_model.get_parameter_value("fadc_sum_bins")
+            fadc_bins = _sim_telarray_value(self.simulation.telescope_model, "fadc_sum_bins")
 
             simtel_file_writer.write_light_pulse_table_gauss_exp_conv(
                 file_path=table_path,

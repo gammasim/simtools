@@ -1,0 +1,50 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.pulse_shape
+description: |-
+  Time profile of the emitted light pulse. The width is the top-hat full width or the
+  Gaussian rms width; the exponential decay time applies to exponential and
+  Gaussian-exponential shapes (sim_telarray LASER_PULSE_TWIDth, LASER_PULSE_SIGTime,
+  LASER_PULSE_EXPTime).
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    properties:
+      type:
+        type: string
+        minLength: 1
+      width: &id001
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+    required:
+    - type
+    - width
+  - type: object
+    additionalProperties: false
+    properties:
+      type:
+        const: gaussian_exponential
+      width: *id001
+      exponential_decay: *id001
+    required:
+    - type
+    - width
+    - exponential_decay
+  - type: object
+    additionalProperties: false
+    properties:
+      type:
+        const: exponential
+      exponential_decay: *id001
+    required:
+    - type
+    - exponential_decay
+  - type: object
+    additionalProperties: false
+    properties:
+      offset: *id001
+      sigma: *id001
+    required:
+    - offset
+    - sigma
+optional: false

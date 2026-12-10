@@ -3,15 +3,14 @@
 
 import math
 import re
-import shlex
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import MagicMock
 
+import astropy.units as u
 import pytest
 
-from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.backends import sim_telarray as backend_module
 from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.ray_tracing.backends.sim_telarray import SimtelBackend, _ImagingList
@@ -25,16 +24,13 @@ _IMAGING_HEADER = """# Column 2: Pixel number hit
 
 
 @pytest.fixture
-def models():
-    tel = MagicMock()
-    tel.name = "LSTN-01"
-    tel.site = "North"
-    tel.config_file_path = Path("cfg.cfg")
-    tel.config_file_directory = Path()
-    tel.configuration_writers = {"sim_telarray": MagicMock()}
-    site = MagicMock()
-    site.get_parameter_value.return_value = 2150.0
-    return SimpleNamespace(tel=tel, site=site)
+def models(telescope_model_lst, mocker):
+    """Telescope model fixture with a site stub (observation level) and a mocked config writer."""
+    writer = MagicMock(name="sim_telarray_config_writer")
+    mocker.patch.object(backend_module, "get_model_writer", return_value=writer)
+    site = MagicMock(name="site_model")
+    site.quantity.return_value = 2200.0 * u.m
+    return SimpleNamespace(tel=telescope_model_lst, site=site, writer=writer)
 
 
 @pytest.fixture
@@ -79,23 +75,6 @@ def _imaging_rows(rows):
         parts += [str(sx), str(sy), "0", str(secondary)]
         lines.append(" ".join(parts) + "\n")
     return "".join(lines)
-
-
-@pytest.mark.parametrize("offset", [-2.0, 0.0, 2.0])
-def test_incidence_script_points_the_telescope(backend, tmp_test_directory, offset):
-    script = Path(tmp_test_directory) / "run.sh"
-    photons, stars = Path(tmp_test_directory) / "p.lis", Path(tmp_test_directory) / "s.lis"
-    request = _request(offset, parameter_changes.PERFECT_MIRROR)
-    backend._write_incidence_inputs(request, photons, stars)
-    backend._write_incidence_script(request, script, photons, stars, Path("run.log"))
-    assert float(stars.read_text().split()[1]) == pytest.approx(70.0)
-    text = script.read_text()
-    assert "exec > 'run.log' 2> 'run.err'" in text
-    options = dict(token.split("=", 1) for token in shlex.split(text) if "=" in token)
-    assert float(options["telescope_theta"]) == pytest.approx(20.0 - offset)
-    assert float(options["telescope_phi"]) == pytest.approx(0.0)
-    assert options["random_seed"] == "11,22"
-    assert options["mirror_reflection_random_angle"] == "0.0,0.0,0.0"
 
 
 @pytest.mark.parametrize("keep_files", [False, True])
@@ -345,13 +324,12 @@ def test_update_indices_from_header_desc_primary_secondary():
 
 def test_simulate_creates_one_simulator_per_image(backend, models, mocker):
     simulator = mocker.patch.object(backend_module, "SimulatorRayTracing")
+    writer = models.writer
     requests = [_request(0.0), _request(1.0)]
 
     backend.simulate(requests, test=True, force=True, compress_photons=False)
 
-    models.tel.configuration_writers[
-        "sim_telarray"
-    ].write_sim_telarray_config_file.assert_called_once()
+    writer.write_sim_telarray_config_file.assert_called_once()
     assert simulator.call_count == 2
     config = simulator.call_args.kwargs["config_data"]
     assert config["off_axis_x"] == pytest.approx(1.0)

@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
+from simtools.model.array_model import ArrayModel
+from simtools.simtel.model_writer import get_model_writer
 from simtools.simtel.output_validation import (
     _read_sim_telarray_items,
     assert_events_of_type,
@@ -19,49 +21,56 @@ from simtools.simtel.output_validation import (
     validate_sim_telarray_logs,
     validate_sim_telarray_metadata,
 )
-from simtools.simulation.nsb import NsbSettings, airmass_scale
+from simtools.simtel.simtel_config_writer import (
+    get_simtel_site_parameters,
+    instrument_and_global_parameters,
+)
+from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
 
 
-def _sim_telarray_writer(settings=None, written_nsb=None, exported=True):
-    """Return a sim_telarray configuration writer mock with recorded NSB values."""
-    writer = MagicMock()
-    writer.telescope_model_files_exported = exported
-    writer.array_model_file_exported = exported
-    writer.nsb_settings = settings
-    writer.written_nsb_parameters = written_nsb
-    return writer
+@pytest.fixture
+def array_model_lst(model_version, run_context, model_repository):
+    """Return a real North array model with one LST telescope from the test model repository."""
+    model_repository.set_record("LSTN-01", "telescope.camera.pixels.count", {"value": 1855})
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.camera.night_sky.pixel_rate",
+        {"value": 0.2, "unit": "GHz", "applies_to": "all_pixels"},
+    )
+    model_repository.set_record(
+        "OBS-North",
+        "conditions.night_sky.airmass_scaling",
+        {
+            "airglow_fraction": {"value": 0.2},
+            "airmass_model": "garstang_1989",
+            "extinction_coefficient": {"value": 0.15},
+        },
+    )
+    return ArrayModel(
+        model_version=model_version,
+        site="North",
+        array_elements=["LSTN-01"],
+        model_reader=model_repository,
+        context=run_context,
+    )
 
 
-def test_telescope_count_mismatch(tmp_path):
+def test_telescope_count_mismatch(tmp_path, array_model_lst):
     sim_file = tmp_path / "test.simtel.zst"
     sim_file.write_bytes(b"dummy")
-
-    array_model_mock = MagicMock()
-    array_model_mock.site_model.parameters = {}
-    array_model_mock.sim_telarray_seed = None
-    array_model_mock.configuration_writers = {"sim_telarray": _sim_telarray_writer()}
-    array_model_mock.telescope_models = {
-        "LST-01": MagicMock(),
-        "MST-01": MagicMock(),
-    }
+    array_model = _nsb_array_model(array_model_lst)
 
     with patch("simtools.simtel.output_validation.read_sim_telarray_metadata") as read_meta_mock:
         read_meta_mock.return_value = ({}, {1: {}, 2: {}, 3: {}})
 
         with pytest.raises(ValueError, match="Number of telescopes"):
-            assert_sim_telarray_metadata(sim_file, array_model_mock)
+            assert_sim_telarray_metadata(sim_file, array_model)
 
 
-def test_telescope_not_found(tmp_path):
+def test_telescope_not_found(tmp_path, array_model_lst):
     sim_file = tmp_path / "test.simtel.zst"
     sim_file.write_bytes(b"dummy")
-
-    array_model_mock = MagicMock()
-    array_model_mock.site_model.parameters = {}
-    array_model_mock.sim_telarray_seed = None
-    array_model_mock.configuration_writers = {"sim_telarray": _sim_telarray_writer()}
-    array_model_mock.telescope_models = {"LST-01": MagicMock()}
-    array_model_mock.telescope_models["LST-01"].parameters = {}
+    array_model = _nsb_array_model(array_model_lst)
 
     with patch("simtools.simtel.output_validation.read_sim_telarray_metadata") as read_meta_mock:
         read_meta_mock.return_value = ({}, {1: {}})
@@ -72,19 +81,13 @@ def test_telescope_not_found(tmp_path):
             get_id_mock.return_value = None
 
             with pytest.raises(ValueError, match="not found"):
-                assert_sim_telarray_metadata(sim_file, array_model_mock)
+                assert_sim_telarray_metadata(sim_file, array_model)
 
 
-def test_valid_metadata(tmp_path):
+def test_valid_metadata(tmp_path, array_model_lst):
     sim_file = tmp_path / "test.simtel.zst"
     sim_file.write_bytes(b"dummy")
-
-    array_model_mock = MagicMock()
-    array_model_mock.site_model.parameters = {}
-    array_model_mock.sim_telarray_seed = None
-    array_model_mock.configuration_writers = {"sim_telarray": _sim_telarray_writer()}
-    array_model_mock.telescope_models = {"LST-01": MagicMock()}
-    array_model_mock.telescope_models["LST-01"].parameters = {}
+    array_model = _nsb_array_model(array_model_lst)
 
     with patch("simtools.simtel.output_validation.read_sim_telarray_metadata") as read_meta_mock:
         read_meta_mock.return_value = ({}, {1: {}})
@@ -94,7 +97,7 @@ def test_valid_metadata(tmp_path):
         ) as get_id_mock:
             get_id_mock.return_value = 1
 
-            assert_sim_telarray_metadata(sim_file, array_model_mock)
+            assert_sim_telarray_metadata(sim_file, array_model)
 
 
 @pytest.mark.parametrize(
@@ -384,93 +387,78 @@ def test_assert_events_of_type_not_found(tmp_path, caplog):
         assert "No events of type" in caplog.text
 
 
-def _nsb_array_model(settings, written_nsb=None, exported=True):
-    """Return an array model mock with one telescope and optionally recorded NSB settings."""
-    array_model = MagicMock()
-    array_model.model_version = "6.0.0"
-    array_model.site_model.parameters = {"nsb_scaling_factor": {"value": 1.0, "type": "float64"}}
-    array_model.site_model.get_simulation_software_parameters.return_value = {}
-    array_model.sim_telarray_seed = None
-    telescope = MagicMock()
-    telescope.name = "LST-01"
-    telescope.parameters = {
-        "nsb_pixel_rate": {"value": 0.2, "type": "float64"},
-        "nsb_autoscale_airmass": {"value": [0.84, 0.29], "type": "float64"},
-    }
-    telescope.configuration_writers = {
-        "sim_telarray": _sim_telarray_writer(written_nsb=written_nsb)
-    }
-    array_model.telescope_models = {"LST-01": telescope}
-    array_model.configuration_writers = {
-        "sim_telarray": _sim_telarray_writer(settings=settings, exported=exported)
-    }
+def _nsb_array_model(array_model, settings=None, exported=True):
+    """Return the array model with one telescope and a sim_telarray writer that recorded NSB."""
+    array_model.telescope_models = dict(list(array_model.telescope_models.items())[:1])
+    writer = get_model_writer(array_model)
+    writer.nsb_settings = settings
+    writer.array_model_file_exported = exported
+    array_model.configuration_writers["sim_telarray"] = writer
     return array_model
 
 
-def _written_nsb(pixel_rate):
-    """Return NSB parameters as written to the telescope configuration."""
-    return {
-        "nsb_pixel_rate": {"value": pixel_rate},
-        "nsb_autoscale_airmass": {"value": [0.0, 0.29]},
-        "nsb_scaling_factor": {"value": 1.0},
-    }
+def _expected_nsb_metadata(array_model, settings):
+    """Return the NSB-scaled telescope and site values as written to the configuration."""
+    telescope = next(iter(array_model.telescope_models.values()))
+    site_factor = site_nsb_factor(get_simtel_site_parameters(array_model.site_model))
+    telescope_parameters, _ = instrument_and_global_parameters(telescope)
+    scaled = scale_nsb_parameters(telescope_parameters, settings, site_factor)
+    return scaled["nsb_pixel_rate"]["value"], scaled["nsb_autoscale_airmass"]["value"]
 
 
 def _assert_nsb_metadata(tmp_path, array_model, pixel_rate, airmass):
     sim_file = tmp_path / "test.simtel.zst"
     sim_file.write_bytes(b"dummy")
-    global_meta = {"nsb_scaling_factor": 1.0}
+    telescope_name = next(iter(array_model.telescope_models))
+    global_meta = {}
     telescope_meta = {"nsb_pixel_rate": pixel_rate, "nsb_autoscale_airmass": airmass}
     with (
         patch("simtools.simtel.output_validation.read_sim_telarray_metadata") as read_meta,
         patch("simtools.simtel.output_validation.get_sim_telarray_telescope_id", return_value=1),
-        patch("simtools.simtel.output_validation.sim_telarray_metadata.validate_metadata_values"),
     ):
         read_meta.return_value = (global_meta, {1: telescope_meta})
         assert_sim_telarray_metadata(sim_file, array_model)
+    assert telescope_name
 
 
-def test_assert_sim_telarray_metadata_accepts_recorded_nsb_scaling(tmp_path):
+def test_assert_sim_telarray_metadata_accepts_nsb_scaled_values(tmp_path, array_model_lst):
     settings = NsbSettings(zenith_angle=20.0, manual_factor=None, autoscale=True)
-    expected_rate = 0.2 * airmass_scale(20.0, 0.84, 0.29)
-    array_model = _nsb_array_model(settings, written_nsb=_written_nsb(expected_rate))
+    array_model = _nsb_array_model(array_model_lst, settings)
+    pixel_rate, airmass = _expected_nsb_metadata(array_model, settings)
 
-    _assert_nsb_metadata(tmp_path, array_model, pixel_rate=expected_rate, airmass="0.0 0.29")
+    _assert_nsb_metadata(tmp_path, array_model, pixel_rate=pixel_rate, airmass=airmass)
 
 
-def test_assert_sim_telarray_metadata_uses_recorded_nsb_values(tmp_path):
+def test_assert_sim_telarray_metadata_rejects_unscaled_nsb_rate(tmp_path, array_model_lst):
     settings = NsbSettings(zenith_angle=20.0, manual_factor=None, autoscale=True)
-    array_model = _nsb_array_model(settings, written_nsb=_written_nsb(0.5))
-
-    # recorded value is used even if it differs from a recomputation of the scaling
-    _assert_nsb_metadata(tmp_path, array_model, pixel_rate=0.5, airmass="0.0 0.29")
-
-
-def test_assert_sim_telarray_metadata_rejects_unscaled_nsb_rate(tmp_path):
-    settings = NsbSettings(zenith_angle=20.0, manual_factor=None, autoscale=True)
-    expected_rate = 0.2 * airmass_scale(20.0, 0.84, 0.29)
-    array_model = _nsb_array_model(settings, written_nsb=_written_nsb(expected_rate))
+    array_model = _nsb_array_model(array_model_lst, settings)
+    scaled_rate, airmass = _expected_nsb_metadata(array_model, settings)
+    telescope = next(iter(array_model.telescope_models.values()))
+    parameters, _ = instrument_and_global_parameters(telescope)
+    unscaled_rate = parameters["nsb_pixel_rate"]["value"]
+    assert scaled_rate != unscaled_rate
 
     with pytest.raises(ValueError, match="nsb_pixel_rate"):
-        _assert_nsb_metadata(tmp_path, array_model, pixel_rate=0.2, airmass="0.0 0.29")
+        _assert_nsb_metadata(tmp_path, array_model, pixel_rate=unscaled_rate, airmass=airmass)
 
 
-def test_assert_sim_telarray_metadata_without_recorded_nsb_uses_model_values(tmp_path):
-    array_model = _nsb_array_model(None)
+def test_assert_sim_telarray_metadata_without_nsb_settings_uses_model_values(
+    tmp_path, array_model_lst
+):
+    array_model = _nsb_array_model(array_model_lst, None)
+    telescope = next(iter(array_model.telescope_models.values()))
+    parameters, _ = instrument_and_global_parameters(telescope)
 
-    _assert_nsb_metadata(tmp_path, array_model, pixel_rate=0.2, airmass="0.84 0.29")
+    _assert_nsb_metadata(
+        tmp_path,
+        array_model,
+        pixel_rate=parameters["nsb_pixel_rate"]["value"],
+        airmass=parameters["nsb_autoscale_airmass"]["value"],
+    )
 
 
-def test_assert_sim_telarray_metadata_with_settings_requires_recorded_telescope_nsb(tmp_path):
-    settings = NsbSettings(zenith_angle=20.0, manual_factor=None, autoscale=True)
-    array_model = _nsb_array_model(settings, written_nsb=None)
-
-    with pytest.raises(ValueError, match="are unknown"):
-        _assert_nsb_metadata(tmp_path, array_model, pixel_rate=0.2, airmass="0.0 0.29")
-
-
-def test_assert_sim_telarray_metadata_requires_exported_configuration(tmp_path):
-    array_model = _nsb_array_model(None, exported=False)
+def test_assert_sim_telarray_metadata_requires_exported_configuration(tmp_path, array_model_lst):
+    array_model = _nsb_array_model(array_model_lst, exported=False)
 
     with pytest.raises(ValueError, match="are unknown"):
         _assert_nsb_metadata(tmp_path, array_model, pixel_rate=0.2, airmass="0.84 0.29")

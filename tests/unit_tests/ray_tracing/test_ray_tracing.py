@@ -76,7 +76,11 @@ def off_axis_string():
 def telescope_model_lst_mock(mocker, tmp_test_directory, io_handler):
     mock_telescope_model = mocker.Mock()
     mock_telescope_model.mirrors.number_of_mirrors = 3
-    mock_telescope_model.get_parameter_value.return_value = 10.0
+    mock_telescope_model.quantity.return_value = 10.0 * u.cm
+    mock_telescope_model.sim_telarray_parameters.return_value = (
+        {"telescope_transmission": {"value": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]}},
+        {},
+    )
     mock_telescope_model.site = "North"
     mock_telescope_model.name = "LSTN-01"
     mock_telescope_model.label = "ray_tracing"

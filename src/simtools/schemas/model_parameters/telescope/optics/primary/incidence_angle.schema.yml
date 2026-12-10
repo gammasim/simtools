@@ -1,0 +1,31 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.incidence_angle
+description: Primary-mirror incidence-angle response table.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: incidence_angle
+    unit: deg
+    datatype: float64
+  - name: fraction
+    unit: null
+    datatype: float64
+optional: false
+plot_configuration:
+- type: primary_mirror_incidence_angle
+  title: Primary mirror incidence angle
+  xtitle: Incident angle [deg]
+  ytitle: Fraction
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.primary.incidence_angle
+    column_x: incidence_angle
+    column_y: fraction

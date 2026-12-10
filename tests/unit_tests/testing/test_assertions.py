@@ -5,7 +5,7 @@ from pathlib import Path
 import h5py
 import pytest
 
-from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH
+from simtools.constants import SIM_TELARRAY_PARAMETER_SCHEMA_PATH
 from simtools.testing import assertions
 
 logging.getLogger().setLevel(logging.DEBUG)
@@ -13,7 +13,7 @@ logging.getLogger().setLevel(logging.DEBUG)
 
 @pytest.fixture
 def test_yaml_file():
-    return MODEL_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
+    return SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
 
 
 @pytest.fixture

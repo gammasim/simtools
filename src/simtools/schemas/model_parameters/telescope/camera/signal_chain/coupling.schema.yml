@@ -1,0 +1,13 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.coupling
+description: Coupling for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: boolean
+optional: false

@@ -1,0 +1,13 @@
+---
+schema_version: 1.0.0
+parameter: conditions.night_sky.scaling
+description: Global scaling applied to night-sky brightness.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: number
+  required:
+  - value
+optional: false

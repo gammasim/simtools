@@ -23,7 +23,7 @@ _RUNTIME_FILE = "runtime.yml"
 _DEFAULT_RUNTIME_FILE = "runtime.default.yml"
 
 
-def create_setting_workflow(args, model_reader=None, context=None):
+def create_setting_workflow(args, context=None):
     """Create validated input files, or reuse an identical setting.
 
     Parameters
@@ -32,8 +32,6 @@ def create_setting_workflow(args, model_reader=None, context=None):
         Parameter, instrument, value, parameter_version, description, and optional
         site, source_url, workflow_runtime_file, output_path (repository root),
         model_parameter_schema_version, and standard contact arguments.
-    model_reader : object, optional
-        Reader used to check for an already submitted parameter version.
 
     Returns
     -------
@@ -55,9 +53,9 @@ def create_setting_workflow(args, model_reader=None, context=None):
     if not args["description"].strip():
         raise ValueError("A scientific description is required.")
 
-    writer = ModelDataWriter(model_reader=model_reader, context=context)
+    writer = ModelDataWriter(context=context)
     parameter = _validated_parameter(writer, args)
-    args["model_parameter_schema_version"] = parameter["model_parameter_schema_version"]
+    args["model_parameter_schema_version"] = parameter["schema_version"]
     args["activity_id"] = general.get_uuid()
     config = _workflow_config(args)
     runtime = _runtime_configuration(args)
@@ -69,9 +67,6 @@ def create_setting_workflow(args, model_reader=None, context=None):
         _check_matching_inputs(existing, config, metadata, runtime, writer, parameter)
         return existing
 
-    writer.check_for_existing_parameter(
-        args["parameter"], args["instrument"], args["parameter_version"]
-    )
     activity_id = args["activity_id"]
     metadata[OBSERVATORY_KEY]["activity"]["id"] = activity_id
     config_file = directory / activity_id / "config.yml"
@@ -98,18 +93,9 @@ def _setting_site(args):
 
 
 def _validated_parameter(writer, args):
-    """Validate simple values through the existing model data writer."""
-    parameter_type = writer.get_parameter_type_for_schema(
-        args["parameter"], args.get("model_parameter_schema_version")
-    )
-    if parameter_type in ("file", "dict"):
-        raise ValueError("Use an existing derivation workflow for file or structured parameters.")
-    parameter = writer.get_validated_parameter_dict(
-        parameter_name=args["parameter"],
-        value=args["value"],
-        instrument=args["instrument"],
-        parameter_version=args["parameter_version"],
-        model_parameter_schema_version=args.get("model_parameter_schema_version"),
+    """Validate the parameter value against its model parameter descriptor."""
+    parameter = writer.get_model_record(
+        args["parameter"], args["value"], args["instrument"], args["parameter_version"]
     )
     return ascii_handler.to_builtin(parameter)
 

@@ -1,0 +1,17 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.pmt.gain_voltage_response
+description: Gain voltage response for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: number
+      minimum: 0
+optional: false
+applies_to:
+  telescope.camera.photodetector.type:
+  - pmt

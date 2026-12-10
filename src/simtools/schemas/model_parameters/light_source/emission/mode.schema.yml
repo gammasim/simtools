@@ -1,0 +1,22 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.mode
+description: Selected physical emission mode.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    selected:
+      type: string
+      enum:
+      - flasher
+      - laser
+      - led
+  required:
+  - selected
+selector:
+  values:
+  - flasher
+  - laser
+  - led
+optional: false

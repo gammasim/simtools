@@ -1,0 +1,19 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.type
+description: Photodetector technology selected for this camera.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - selected
+  properties:
+    selected:
+      enum:
+      - pmt
+      - sipm
+optional: false
+selector:
+  values:
+  - pmt
+  - sipm

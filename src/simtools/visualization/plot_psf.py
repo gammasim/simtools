@@ -90,14 +90,9 @@ def _create_base_plot_figure(data_to_plot, simulated_data=None):
 
 
 def _build_parameter_title(pars, is_best):
+    """Return the title lines of the facet orientation (horizontal and vertical axes)."""
     lines = []
-    if "mirror_reflection_random_angle" in pars:
-        refl = pars["mirror_reflection_random_angle"]
-        lines.append(f"reflection = {refl[0]:.5f}, {refl[1]:.5f}, {refl[2]:.5f}")
-    for key, name in (
-        ("mirror_align_random_vertical", "align_vertical"),
-        ("mirror_align_random_horizontal", "align_horizontal"),
-    ):
+    for key, name in (("vertical", "align_vertical"), ("horizontal", "align_horizontal")):
         if key in pars:
             lines.append(f"{name} = " + ", ".join(f"{x:.5f}" for x in pars[key]))
     return ("* " if is_best else "") + "\n".join(lines)

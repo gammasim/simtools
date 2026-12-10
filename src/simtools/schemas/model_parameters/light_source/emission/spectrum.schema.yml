@@ -1,0 +1,17 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.spectrum
+description: Emission spectrum, including a monochromatic wavelength where applicable.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    type:
+      type: string
+      minLength: 1
+    wavelength:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+  required:
+  - type
+  - wavelength
+optional: false

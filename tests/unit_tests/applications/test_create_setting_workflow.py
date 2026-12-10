@@ -10,7 +10,11 @@ from simtools.applications import create_setting_workflow
 from simtools.data_model.model_data_writer import ModelDataWriter
 from simtools.runners import setting_workflow
 
-PULSE_SHAPE_VALUE = '["Gauss-Exponential", "0.4 ns", "1.59 ns"]'
+PULSE_SHAPE_PATH = "light_source.emission.pulse_shape"
+PULSE_SHAPE_VALUE = (
+    '{"type": "gaussian_exponential", "width": {"value": 0.4, "unit": "ns"}, '
+    '"exponential_decay": {"value": 1.59, "unit": "ns"}}'
+)
 VALUE_OPTION = "--value"
 
 
@@ -35,7 +39,7 @@ def test_main(mocker, tmp_test_directory, execute):
     )
     run = mocker.patch.object(create_setting_workflow, "run_setting_workflow")
     create_setting_workflow.main()
-    prepare.assert_called_once_with(context.args, context.model_reader, context=context)
+    prepare.assert_called_once_with(context.args, context=context)
     context.logger.info.assert_any_call(
         "Add the following to the corresponding production-info file:\n%s",
         'LSTN-design:\n  min_photons:\n    version: "2.0.1"\n    activity_id: activity',
@@ -75,7 +79,7 @@ def test_value_argument_parses_and_validates_heterogeneous_list(run_context):
             "--instrument",
             "LSFN-design",
             "--parameter",
-            "flasher_pulse_shape",
+            PULSE_SHAPE_PATH,
             VALUE_OPTION,
             PULSE_SHAPE_VALUE,
             "--parameter_version",
@@ -89,7 +93,7 @@ def test_value_argument_parses_and_validates_heterogeneous_list(run_context):
         ModelDataWriter(context=run_context), vars(args)
     )
 
-    assert validated["value"][0] == "Gauss-Exponential"
-    assert math.isclose(validated["value"][1], 0.4)
-    assert math.isclose(validated["value"][2], 1.59)
-    assert validated["unit"] == [None, "ns", "ns"]
+    assert validated["value"]["type"] == "gaussian_exponential"
+    assert math.isclose(validated["value"]["width"]["value"], 0.4)
+    assert math.isclose(validated["value"]["exponential_decay"]["value"], 1.59)
+    assert validated["value"]["width"]["unit"] == "ns"

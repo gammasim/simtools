@@ -1,409 +1,512 @@
-#!/usr/bin/python3
+"""Unit tests for the resolved simulation model of one element (ModelParameter).
 
-import copy
-import logging
+The model repository is replaced by an in-memory fake. Its inline values are the inputs of
+the tests; no simulation-model data files are read.
+"""
+
+import io
 from pathlib import Path
 
+import astropy.units as u
 import pytest
-from astropy import units as u
+from astropy.table import Table
+from astropy.tests.helper import assert_quantity_allclose
 
-from simtools.data_model import parameter_catalog as catalog
-from simtools.model.model_parameter import (
-    InvalidModelParameterError,
-    ModelParameter,
-    _normalise_overrides,
-)
-from simtools.model.telescope_model import TelescopeModel
-from simtools.utils import value_conversion
+from simtools.model import model_parameter
+from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
+from simtools.model_repository import source
+from simtools.model_repository.bundle import Bundle
+from simtools.model_repository.repository import ModelRepositoryError
+from simtools.utils import names
 
-# Capture the original static method at import time, before autouse fixtures can mock it
-_check_model_parameter_versions = ModelParameter.__dict__[
-    "_check_model_parameter_versions"
-].__func__
-
-logger = logging.getLogger()
+MODEL_VERSION = "8.0.0"
+SIGNAL_CHAIN_GAIN = "telescope.camera.signal_chain.gain_channels"
+FACETS_REF = "assets/facets.ecsv"
+PIXEL_LAYOUT_REF = "assets/LSTN-01/telescope.camera.pixels.layout/camera_pixel_layout-1.0.0.ecsv"
+REFLECTIVITY_REF = "assets/reflectivity.ecsv"
 
 
-def test_model_parameter_without_array_element_does_not_load_design_model(mocker):
-    model_reader = mocker.Mock()
+def _ecsv(columns):
+    """Return the ECSV text of a small table as bytes."""
+    buffer = io.StringIO()
+    Table(columns).write(buffer, format="ascii.ecsv")
+    return buffer.getvalue().encode("utf-8")
 
-    ModelParameter(model_version="1.0.0", model_reader=model_reader)
 
-    model_reader.get_design_model.assert_not_called()
+ASSETS = {
+    FACETS_REF: _ecsv({"mirror_diameter": [1.2, 1.2] * u.m, "mirror_x": [0.0, 1.0] * u.m}),
+    PIXEL_LAYOUT_REF: _ecsv({"pixel_id": [0, 1], "x": [0.0, 1.0] * u.m}),
+    REFLECTIVITY_REF: _ecsv({"wavelength": [300.0, 400.0] * u.nm, "reflectivity": [0.9, 0.9]}),
+}
+
+
+def _record(value, parameter_version="1.0.0", owner="LSTN-design"):
+    return {
+        "value": value,
+        "parameter_version": parameter_version,
+        "owner": owner,
+        "schema_version": "1.0.0",
+    }
+
+
+def _bundle(name, records, design=None):
+    return Bundle(
+        model_version=MODEL_VERSION,
+        instrument=name,
+        parameters=records,
+        read_asset=lambda relative: ASSETS[relative],
+        design=design,
+    )
+
+
+class _FakeRepository:
+    """In-memory model repository with one bundle per element, site and global records."""
+
+    def __init__(self):
+        lst_records = {
+            "telescope.camera.body.diameter": _record({"unit": "m", "value": 3.48}),
+            "telescope.camera.digitiser.sampling_rate": _record({"unit": "GHz", "value": 1.024}),
+            "telescope.camera.pixels.layout": _record({"table": PIXEL_LAYOUT_REF}),
+            "telescope.camera.signal_chain.pulse_shape": _record(
+                {"shape": "gaussian"}, parameter_version="2.0.0"
+            ),
+            SIGNAL_CHAIN_GAIN: _record({"channels": 2}),
+            "telescope.position": _record(
+                {
+                    "frame": "ground",
+                    "ground": {
+                        "x": {"unit": "m", "value": -70.91},
+                        "y": {"unit": "m", "value": -52.35},
+                        "z": {"unit": "m", "value": 45.0},
+                    },
+                }
+            ),
+            "telescope.optics.primary.segmented.facets": _record({"table": FACETS_REF}),
+            "telescope.optics.primary.reflectivity": _record({"table": REFLECTIVITY_REF}),
+        }
+        site_records = {
+            "conditions.night_sky.scaling": _record({"value": 1.0}, owner="OBS-North"),
+        }
+        global_records = {
+            "software.corsika.iact_max_bunches": _record({"value": 1000000}, owner="global"),
+            "software.sim_telarray.minimum_photons": _record({"value": 120}, owner="global"),
+        }
+        self._bundles = {
+            "LSTN-01": _bundle("LSTN-01", lst_records, design="LSTN-design"),
+            "MSTx-FlashCam": _bundle("MSTx-FlashCam", {}),
+            "OBS-North": _bundle("OBS-North", site_records),
+            "OBS-South": _bundle(
+                "OBS-South",
+                {"conditions.night_sky.scaling": _record({"value": 1.0}, owner="OBS-South")},
+            ),
+            "global": _bundle("global", global_records),
+        }
+
+    def bundle(self, model_version, name):
+        return self._bundles[name]
+
+    def site_of(self, model_version, element):
+        if element == "LSTN-01":
+            return "OBS-North"
+        raise ModelRepositoryError(f"cannot determine the site of telescope {element}")
 
 
 @pytest.fixture
-def num_gains_dict():
-    """Fixture for num_gains parameter dictionary."""
-    return {
-        "num_gains": {
-            "value": 999,
-            "parameter_version": "2.0.0",
-            "type": "int64",
-            "file": False,
-        }
+def model_version():
+    return MODEL_VERSION
+
+
+@pytest.fixture
+def model_repository():
+    """In-memory repository replacing the unit-test mock."""
+    return _FakeRepository()
+
+
+@pytest.fixture
+def lst_model(model_version, run_context):
+    """Model of LSTN-01 (North) resolved from the in-memory repository."""
+    return ModelParameter(
+        model_version=model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        label="lst-model",
+    )
+
+
+@pytest.fixture
+def site_model(model_version, run_context):
+    """Site model of North."""
+    return ModelParameter(model_version=model_version, site="North", context=run_context)
+
+
+def test_site_is_derived_from_element_position(lst_model):
+    assert lst_model.name == "LSTN-01"
+    assert lst_model.site == "North"
+    assert lst_model.design_model == "LSTN-design"
+    assert lst_model.label == "lst-model"
+
+
+def test_site_model_has_no_instrument_bundle(site_model):
+    assert site_model.name is None
+    assert site_model.site == "North"
+    assert site_model.design_model is None
+    assert site_model.bundles["instrument"] is None
+
+
+def test_site_is_required_without_element(model_version, run_context):
+    with pytest.raises(ValueError, match="A site is required for a site model"):
+        ModelParameter(model_version=model_version, context=run_context)
+
+
+def test_element_without_site_position_requires_explicit_site(model_version, run_context):
+    with pytest.raises(ModelRepositoryError, match="cannot determine the site of telescope"):
+        ModelParameter(
+            model_version=model_version,
+            array_element_name="MSTx-FlashCam",
+            context=run_context,
+        )
+
+
+def test_explicit_site_is_used_for_element_without_site_position(model_version, run_context):
+    model = ModelParameter(
+        model_version=model_version,
+        site="South",
+        array_element_name="MSTx-FlashCam",
+        context=run_context,
+    )
+
+    assert model.site == "South"
+    assert model.design_model == "MSTx-FlashCam"
+
+
+def test_model_requires_a_repository(monkeypatch, model_version, run_context):
+    for name in (source.MODELS_PATH, source.MODELS_GIT_PATH, source.MODELS_GIT_REVISION):
+        monkeypatch.delenv(name, raising=False)
+    context = run_context.replace(model_reader=None)
+
+    with pytest.raises(RuntimeError, match="No simulation model repository is configured"):
+        ModelParameter(model_version=model_version, site="North", context=context)
+
+
+def test_value_of_element_record(lst_model):
+    assert lst_model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+
+
+def test_value_of_inherited_design_record(lst_model):
+    assert lst_model.value("telescope.camera.digitiser.sampling_rate") == {
+        "unit": "GHz",
+        "value": 1.024,
     }
 
 
-def test_get_parameter_value_with_unit(telescope_model_lst):
-    tel_model = telescope_model_lst
-
-    # check handling of list of values and units including null units
-    t_1 = tel_model.get_parameter_value_with_unit("focus_offset")
-    assert isinstance(t_1, list)
-    assert isinstance(t_1[0], u.Quantity)  # list of quantities returned
-    assert t_1[0].unit == u.cm
-    assert t_1[2].unit == u.dimensionless_unscaled
-
-    # check handling of list of values with a single unit
-    t_2 = tel_model.get_parameter_value_with_unit("array_element_position_utm")
-    assert isinstance(t_2, u.Quantity)  # returns Quantity [a,b,c] with a shared unit 'm'
-    assert t_2.unit == "m"
-
-    # check handling of units with spaces in them
-    t_3 = tel_model.get_parameter_value_with_unit("teltrig_min_sigsum")
-    assert t_3.unit == "mV ns"
-
-    assert isinstance(tel_model.get_parameter_value_with_unit("fadc_mhz"), u.Quantity)
-    assert not isinstance(tel_model.get_parameter_value_with_unit("num_gains"), u.Quantity)
+def test_value_of_site_record(lst_model):
+    assert lst_model.value("conditions.night_sky.scaling") == {"value": 1.0}
 
 
-def test_handling_parameters(telescope_model_lst):
-    tel_model = telescope_model_lst
+def test_value_of_global_record(lst_model):
+    assert lst_model.value("software.corsika.iact_max_bunches") == {"value": 1000000}
 
-    logger.info(
-        "Old mirror_reflection_random_angle: "
-        f"{tel_model.get_parameter_value('mirror_reflection_random_angle')}"
-    )
-    logger.info("Changing mirror_reflection_random_angle")
-    new_mrra = "0.0080 0 0"
-    tel_model.overwrite_model_parameter("mirror_reflection_random_angle", new_mrra)
-    assert tel_model.get_parameter_value("mirror_reflection_random_angle")[0] == pytest.approx(
-        0.0080
-    )
 
-    tel_model.overwrite_model_parameter(
-        "mirror_reflection_random_angle",
-        value_conversion.convert_string_to_list(new_mrra),
-    )
-    assert tel_model.get_parameter_value("mirror_reflection_random_angle")[0] == pytest.approx(
-        0.0080
-    )
+def test_element_record_takes_precedence_over_design(lst_model):
+    assert lst_model.parameter_version("telescope.camera.pixels.layout") == "1.0.0"
+    assert lst_model.value("telescope.camera.pixels.layout") == {
+        "table": "assets/LSTN-01/telescope.camera.pixels.layout/camera_pixel_layout-1.0.0.ecsv"
+    }
 
+
+def test_value_of_unresolved_path_raises(lst_model):
+    with pytest.raises(InvalidModelParameterError, match="is not resolved for LSTN-01"):
+        lst_model.value("telescope.optics.focal_surface.x")
+
+
+def test_has_reports_resolved_paths_of_every_scope(lst_model):
+    assert lst_model.has("telescope.camera.body.diameter")
+    assert lst_model.has("conditions.night_sky.scaling")
+    assert lst_model.has("software.corsika.iact_max_bunches")
+    assert not lst_model.has("telescope.no.such.path")
+
+
+def test_has_for_site_model(site_model):
+    assert site_model.has("conditions.night_sky.scaling")
+    assert not site_model.has("telescope.camera.body.diameter")
+
+
+def test_parameter_version(lst_model):
+    assert lst_model.parameter_version("telescope.camera.digitiser.sampling_rate") == "1.0.0"
+    assert lst_model.parameter_version("telescope.camera.signal_chain.pulse_shape") == "2.0.0"
+
+
+def test_parameter_version_of_unresolved_path_raises(lst_model):
     with pytest.raises(InvalidModelParameterError):
-        tel_model._get_parameter_dict("bla_bla")
+        lst_model.parameter_version("telescope.no.such.path")
 
 
-def test_set_config_file_directory_and_name(telescope_model_lst, caplog):
-    telescope_copy = copy.deepcopy(telescope_model_lst)
-    telescope_copy.name = None
-    telescope_copy.site = None
-    with caplog.at_level(logging.DEBUG):
-        telescope_copy._set_config_file_directory_and_name()
-    assert "Config file path" not in caplog.text
+def test_quantity_with_unit(lst_model):
+    quantity = lst_model.quantity("telescope.camera.body.diameter")
+
+    assert_quantity_allclose(quantity, 3.48 * u.m)
 
 
-def test_set_config_file_directory_and_name_initializes_directory(
-    telescope_model_lst, mocker, tmp_test_directory
-):
-    telescope_copy = copy.deepcopy(telescope_model_lst)
-    telescope_copy._config_file_directory = None
-    mocker.patch.object(
-        telescope_copy.io_handler,
-        "get_model_configuration_directory",
-        return_value=Path(tmp_test_directory),
-    )
-    mocker.patch(
-        "simtools.model.model_parameter.names.sim_telarray_config_file_name",
-        return_value="config.cfg",
-    )
+def test_quantity_of_sub_field(lst_model):
+    quantity = lst_model.quantity("telescope.position", "ground.x")
 
-    telescope_copy._set_config_file_directory_and_name()
-
-    assert telescope_copy.config_file_path == Path(tmp_test_directory) / "config.cfg"
+    assert_quantity_allclose(quantity, -70.91 * u.m)
 
 
-def test_overwrite_parameter_with_schema_metadata(telescope_model_lst, tmp_test_directory, mocker):
-    tel_model = copy.deepcopy(telescope_model_lst)
+def test_quantity_without_unit_is_dimensionless(lst_model):
+    quantity = lst_model.quantity("software.sim_telarray.minimum_photons")
 
-    # Create mock schema file
-    schema_dir = Path(tmp_test_directory) / "schemas"
-    schema_dir.mkdir(parents=True, exist_ok=True)
-    schema_file = schema_dir / "mirror_focal_length.schema.yml"
-    schema_content = """---
-schema_version: "0.1.0"
-name: mirror_focal_length
-data:
-  - type: float64
-    unit: m
-"""
-    schema_file.write_text(schema_content)
-
-    mocker.patch("simtools.data_model.schema.MODEL_PARAMETER_SCHEMA_PATH", schema_dir)
-
-    tel_model.overwrite_model_parameter(
-        "mirror_focal_length",
-        55.0,
-        metadata={
-            "unit": "m",
-            "model_parameter_schema_version": "0.1.0",
-        },
-    )
-
-    # Verify metadata was applied
-    param_dict = tel_model._get_parameter_dict("mirror_focal_length")
-    assert param_dict["value"] == pytest.approx(55.0)
-    assert param_dict["unit"] == "m"
-    assert param_dict["model_parameter_schema_version"] == "0.1.0"
-    # Type should remain scalar (not converted to list)
-    assert isinstance(param_dict["type"], str)
+    assert quantity.unit == u.dimensionless_unscaled
+    assert quantity.value == 120
 
 
-def test_get_parameter_value_with_none_type(telescope_model_lst, caplog):
-    tel_model = copy.deepcopy(telescope_model_lst)
-
-    # Create a parameter with a string value but no type
-    # This tests the AttributeError exception handling
-    tel_model.parameters["test_param"] = {"value": "1.5"}
-
-    with caplog.at_level(logging.DEBUG):
-        result = tel_model.get_parameter_value("test_param")
-    # Should handle None type gracefully and return the parsed value
-    assert abs(result - 1.5) < 0.001
+def test_quantity_rejects_value_without_quantity_node(lst_model):
+    with pytest.raises(InvalidModelParameterError, match="is not a quantity node"):
+        lst_model.quantity(SIGNAL_CHAIN_GAIN)
 
 
-def test_get_parameter_value_no_value(telescope_model_lst):
-    tel_model = copy.deepcopy(telescope_model_lst)
-
-    # Create a parameter without a value
-    tel_model.parameters["no_value_param"] = {"type": "int64"}
-
-    with pytest.raises(InvalidModelParameterError, match="does not have a value"):
-        tel_model.get_parameter_value("no_value_param")
+def test_quantity_rejects_unknown_field(lst_model):
+    with pytest.raises(KeyError, match="nope"):
+        lst_model.quantity("telescope.camera.body.diameter", "nope")
 
 
-def test_get_parameter_version(telescope_model_lst):
-    assert isinstance(telescope_model_lst.get_parameter_version("num_gains"), str)
-    # Check that version format is correct (e.g., "1.0.0")
-    version = telescope_model_lst.get_parameter_version("num_gains")
-    assert len(version.split(".")) == 3
+def test_table_returns_astropy_table(lst_model):
+    table = lst_model.table("telescope.optics.primary.segmented.facets")
+
+    assert isinstance(table, Table)
+    assert "mirror_diameter" in table.colnames
+    assert len(table) > 0
 
 
-def test_overwrite_model_parameter_with_parameter_version(
-    telescope_model_lst, mocker, num_gains_dict
-):
-    tel_model = copy.deepcopy(telescope_model_lst)
+def test_table_text_is_ecsv(lst_model):
+    text = lst_model.table_text("telescope.optics.primary.segmented.facets")
 
-    # Mock get_model_parameter to return parameter dict
-    mocker.patch.object(tel_model.model_reader, "get_model_parameter", return_value=num_gains_dict)
-
-    # Call with only parameter_version (no value)
-    tel_model.overwrite_model_parameter("num_gains", value=None, parameter_version="2.0.0")
-
-    # Verify the parameter was updated
-    assert tel_model.parameters["num_gains"]["value"] == 999
-    assert tel_model.parameters["num_gains"]["parameter_version"] == "2.0.0"
+    assert text.startswith("# %ECSV 1.0")
 
 
-def test_check_model_parameter_with_overwrite(model_version, run_context):
+def test_table_of_value_without_table_reference_raises(lst_model):
+    with pytest.raises(KeyError, match="does not reference a table in field 'table'"):
+        lst_model.table("telescope.camera.body.diameter")
 
-    # Create a temporary telescope model to get the current value of num_gains of the telescope,
-    # to make sure we change it to a different value in the test
-    site = "North"
-    telescope_name = "LSTN-01"
-    temp_tel_model = TelescopeModel(
-        site=site,
-        telescope_name=telescope_name,
-        model_version=model_version,
-        label="test-telescope-model",
+
+def test_paths_include_element_site_and_global_records(lst_model):
+    paths = lst_model.paths()
+
+    assert paths == sorted(paths)
+    assert "telescope.camera.body.diameter" in paths
+    assert "conditions.night_sky.scaling" in paths
+    assert "software.corsika.iact_max_bunches" in paths
+
+
+def test_override_replaces_value_in_memory(lst_model):
+    lst_model.override("telescope.camera.body.diameter", {"value": 3.0, "unit": "m"})
+
+    assert lst_model.value("telescope.camera.body.diameter") == {"value": 3.0, "unit": "m"}
+    assert_quantity_allclose(lst_model.quantity("telescope.camera.body.diameter"), 3.0 * u.m)
+
+
+def test_override_resets_exported_flag(lst_model):
+    lst_model.model_files_exported = True
+
+    lst_model.override("telescope.camera.body.diameter", {"value": 3.0, "unit": "m"})
+
+    assert lst_model.model_files_exported is False
+
+
+def test_override_keeps_parameter_version(lst_model):
+    lst_model.override("telescope.camera.digitiser.sampling_rate", {"value": 2.0, "unit": "GHz"})
+
+    assert lst_model.parameter_version("telescope.camera.digitiser.sampling_rate") == "1.0.0"
+
+
+@pytest.mark.parametrize(
+    ("value", "match"),
+    [
+        ({"value": "x", "unit": "m"}, "is not of type 'number'"),
+        ({"value": 1.0, "unit": "m", "bogus": 1}, "Additional properties are not allowed"),
+    ],
+)
+def test_override_rejects_invalid_values(lst_model, value, match):
+    with pytest.raises(ValueError, match=match):
+        lst_model.override("telescope.camera.body.diameter", value)
+
+    assert lst_model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+
+
+def test_override_rejects_unknown_path(lst_model):
+    with pytest.raises(KeyError, match="Unknown model parameter path"):
+        lst_model.override("telescope.no.such.path", 1)
+
+
+def test_override_of_path_not_resolved_for_element_raises(lst_model):
+    with pytest.raises(InvalidModelParameterError, match="is not resolved"):
+        lst_model.override(
+            "telescope.camera.trigger.digital_sum.threshold", {"value": 1, "unit": "count"}
+        )
+
+
+def test_overrides_are_isolated_between_models(model_version, run_context):
+    first = ModelParameter(model_version, array_element_name="LSTN-01", context=run_context)
+    second = ModelParameter(model_version, array_element_name="LSTN-01", context=run_context)
+
+    first.override("telescope.camera.body.diameter", {"value": 5.0, "unit": "m"})
+
+    assert first.value("telescope.camera.body.diameter") == {"value": 5.0, "unit": "m"}
+    assert second.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+
+
+def test_override_does_not_change_the_repository(lst_model, model_repository, model_version):
+    lst_model.override("telescope.camera.body.diameter", {"value": 5.0, "unit": "m"})
+
+    assert model_repository.bundle(model_version, "LSTN-01").value(
+        "telescope.camera.body.diameter"
+    ) == {"unit": "m", "value": 3.48}
+
+
+def test_overwrite_by_element_name(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
         context=run_context,
+        overwrite_model_parameter_dict={
+            "LSTN-01": {"telescope.camera.body.diameter": {"value": 4.0, "unit": "m"}}
+        },
     )
 
-    changes = {
-        telescope_name: {
-            "num_gains": {
-                "version": "1.0.0",
-                "value": 1 if temp_tel_model.parameters["num_gains"]["value"] != 1 else 2,
-            }
-        }
-    }
+    assert model.value("telescope.camera.body.diameter") == {"value": 4.0, "unit": "m"}
 
-    # Create telescope model with overwrite_model_parameters
-    tel_model = TelescopeModel(
-        site=site,
-        telescope_name=telescope_name,
-        model_version=model_version,
-        label="test-telescope-model",
-        overwrite_model_parameter_dict=changes,
+
+def test_overwrite_by_design_name(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
         context=run_context,
+        overwrite_model_parameter_dict={
+            "LSTN-design": {"telescope.camera.body.diameter": {"value": 4.5, "unit": "m"}}
+        },
     )
 
-    # The overwrite should have been applied during initialization
-    assert (
-        tel_model.parameters["num_gains"]["value"] == changes[telescope_name]["num_gains"]["value"]
-    )
+    assert model.value("telescope.camera.body.diameter") == {"value": 4.5, "unit": "m"}
 
 
-def test_check_simulation_software_parameter_with_overwrite(model_version, run_context):
-
-    site = "North"
-    telescope_name = "LSTN-01"
-    changes = {
-        telescope_name: {
-            "correct_nsb_spectrum_to_telescope_altitude": {"value": "nsb_spectrum_overwritten.dat"},
-            "min_photoelectrons": {"value": 0},
-            "min_photons": {"value": 0},
-        }
-    }
-
-    tel_model = TelescopeModel(
-        site=site,
-        telescope_name=telescope_name,
-        model_version=model_version,
-        label="test-telescope-model",
-        overwrite_model_parameter_dict=changes,
+def test_overwrite_by_site_name(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
         context=run_context,
-    )
-
-    assert (
-        tel_model.get_simulation_software_parameters("sim_telarray")[
-            "correct_nsb_spectrum_to_telescope_altitude"
-        ]["value"]
-        == "nsb_spectrum_overwritten.dat"
-    )
-    assert (
-        tel_model.get_simulation_software_parameters("sim_telarray")["min_photoelectrons"]["value"]
-        == 0
-    )
-    assert tel_model.get_simulation_software_parameters("sim_telarray")["min_photons"]["value"] == 0
-
-
-def test_check_model_parameter_versions(mocker):
-    parameters = {
-        "num_gains": {
-            "value": 1,
-            "model_parameter_schema_version": "1.0.0",
-        },
-        "unknown_param": {  # Not in schema - should be silently skipped
-            "value": 42,
-            "model_parameter_schema_version": "1.0.0",
-        },
-    }
-
-    mocker.patch(
-        "simtools.data_model.parameter_catalog.model_parameters",
-        return_value={"num_gains": {"schema_version": "1.0.0"}},
-    )
-    mock_validate = mocker.patch(
-        "simtools.model.model_parameter.schema.validate_deprecation_and_version"
-    )
-    _check_model_parameter_versions(parameters, ignore_software_version=False)
-
-    # validate called only for "num_gains" (known in schema); "unknown_param" is skipped
-    mock_validate.assert_called_once_with(
-        data={"schema_version": "1.0.0"},
-        software_name=None,
-        ignore_software_version=False,
-    )
-    assert parameters["unknown_param"]["value"] == 42
-
-
-def test_normalise_overrides_keys_by_collection_element_and_parameter():
-    overrides = {
-        "LSTN-01": {"num_gains": {"value": 2, "version": "2.0.0"}, "min_photons": 3},
-        "global": {"min_photoelectrons": 8},
-        "not_a_mapping": 1,
-    }
-
-    result = _normalise_overrides(overrides)
-
-    assert {(element, par) for (_, element, par) in result} == {
-        ("LSTN-01", "num_gains"),
-        ("LSTN-01", "min_photons"),
-        ("global", "min_photoelectrons"),
-    }
-    collection = catalog.get_collection_name_from_parameter_name("num_gains")
-    assert result[(collection, "LSTN-01", "num_gains")] == {
-        "value": 2,
-        "version": "2.0.0",
-        "metadata": None,
-    }
-
-
-def test_overwrite_model_parameter_with_parameter_version_only_raises_when_unknown(
-    telescope_model_lst,
-):
-    tel_model = copy.deepcopy(telescope_model_lst)
-
-    with pytest.raises(InvalidModelParameterError, match="Parameter unknown_parameter not in"):
-        tel_model.overwrite_model_parameter("unknown_parameter", 1)
-
-
-def test_overwrite_model_parameter_schema_file_error_names_parameter(telescope_model_lst):
-    tel_model = copy.deepcopy(telescope_model_lst)
-    tel_model.parameters["no_such_parameter"] = {"value": 1}
-
-    with pytest.raises(
-        FileNotFoundError, match="Schema file for parameter no_such_parameter not found"
-    ):
-        tel_model.overwrite_model_parameter("no_such_parameter", 1)
-
-
-def test_load_simulation_software_parameters_ignores_repository_value_error(
-    telescope_model_lst, mocker
-):
-    telescope_copy = copy.deepcopy(telescope_model_lst)
-    existing = {"min_photons": {"value": 3}}
-    telescope_copy._simulation_config_parameters["corsika"] = existing.copy()
-    mocker.patch.object(
-        telescope_copy.model_reader,
-        "get_simulation_configuration_parameters",
-        side_effect=ValueError("missing configuration"),
-    )
-
-    telescope_copy._load_simulation_software_parameters()
-
-    assert telescope_copy.get_simulation_software_parameters("corsika") == existing
-
-
-def test_load_simulation_software_parameters_keeps_routed_overrides(telescope_model_lst, mocker):
-    telescope_copy = copy.deepcopy(telescope_model_lst)
-    telescope_copy._simulation_config_parameters["sim_telarray"] = {
-        "min_photoelectrons": {"value": 7}
-    }
-    mocker.patch.object(
-        telescope_copy.model_reader,
-        "get_simulation_configuration_parameters",
-        side_effect=lambda **_kwargs: {"min_photons": {"value": 3}},
-    )
-
-    telescope_copy._load_simulation_software_parameters()
-
-    assert telescope_copy.get_simulation_software_parameters("sim_telarray") == {
-        "min_photoelectrons": {"value": 7},
-        "min_photons": {"value": 3},
-    }
-
-
-def test_route_to_sim_telarray_keeps_value_and_metadata(telescope_model_lst):
-    telescope_copy = copy.deepcopy(telescope_model_lst)
-
-    telescope_copy._route_to_sim_telarray(
-        "min_photoelectrons", {"value": 8, "version": None, "metadata": None}
-    )
-    telescope_copy._route_to_sim_telarray(
-        "min_photons",
-        {
-            "value": 4,
-            "version": None,
-            "metadata": {"unit": "dimensionless", "model_parameter_schema_version": "1.0.0"},
+        overwrite_model_parameter_dict={
+            "OBS-North": {"conditions.night_sky.scaling": {"value": 2.0}}
         },
     )
 
-    parameters = telescope_copy.get_simulation_software_parameters("sim_telarray")
-    assert parameters["min_photoelectrons"] == {"value": 8}
-    assert parameters["min_photons"] == {
-        "value": 4,
-        "unit": "dimensionless",
-        "model_parameter_schema_version": "1.0.0",
+    assert model.value("conditions.night_sky.scaling") == {"value": 2.0}
+
+
+def test_overwrite_by_global_name(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        site="North",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "global": {"software.corsika.iact_max_bunches": {"value": 2000}}
+        },
+    )
+
+    assert model.value("software.corsika.iact_max_bunches") == {"value": 2000}
+
+
+def test_overwrite_ignores_other_elements(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "MSTx-FlashCam": {"telescope.camera.body.diameter": {"value": 9.0, "unit": "m"}},
+            "OBS-South": {"conditions.night_sky.scaling": {"value": 9.0}},
+        },
+    )
+
+    assert model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+    assert model.value("conditions.night_sky.scaling") == {"value": 1.0}
+
+
+def test_overwrite_without_values_is_a_no_op(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={"LSTN-01": None},
+    )
+
+    assert model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+
+
+def test_overwrite_with_invalid_value_fails_at_construction(model_version, run_context):
+    with pytest.raises(ValueError, match=r"telescope\.camera\.body\.diameter"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={
+                "LSTN-01": {"telescope.camera.body.diameter": {"value": "x", "unit": "m"}}
+            },
+        )
+
+
+def test_config_file_path_uses_model_directory(lst_model, tmp_test_directory):
+    model = ModelParameter(
+        "8.0.0",
+        array_element_name="LSTN-01",
+        context=lst_model.context,
+        model_directory=tmp_test_directory,
+    )
+
+    assert model.config_file_directory == tmp_test_directory
+    assert model.config_file_path == tmp_test_directory / names.sim_telarray_config_file_name(
+        site="North", telescope_model_name="LSTN-01"
+    )
+
+
+def test_config_file_directory_is_set_from_io_handler(lst_model):
+    directory = lst_model.config_file_directory
+
+    assert directory == lst_model.io_handler.get_model_configuration_directory(
+        model_version=lst_model.model_version
+    )
+    assert lst_model.config_file_path.parent == directory
+
+
+def test_bundles_are_copies(lst_model):
+    bundles = lst_model.bundles
+    bundles.clear()
+
+    assert set(lst_model.bundles) == {"instrument", "site", "global"}
+
+
+def test_override_with_local_table_file(model_repository, run_context, tmp_test_directory):
+    model = ModelParameter("8.0.0", array_element_name="LSTN-01", context=run_context)
+    path = "telescope.optics.primary.reflectivity"
+    table_file = Path(tmp_test_directory) / "reflectivity.ecsv"
+    table_file.write_text(model.table_text(path), encoding="utf-8")
+
+    model.override(path, {"table": str(table_file)})
+
+    assert model.value(path)["table"] == str(table_file.resolve())
+    assert model.table_text(path) == table_file.read_text(encoding="utf-8")
+
+
+def test_override_with_missing_table_file_raises(model_repository, run_context):
+    model = ModelParameter("8.0.0", array_element_name="LSTN-01", context=run_context)
+    with pytest.raises(FileNotFoundError, match="Table file for override not found"):
+        model.override("telescope.optics.primary.reflectivity", {"table": "missing.ecsv"})
+
+
+def test_read_model_table_requires_model_version(model_repository, run_context):
+    table_config = {
+        "parameter": "telescope.camera.pixels.layout",
+        "site": "North",
+        "telescope": "LSTN-01",
     }
+
+    with pytest.raises(ValueError, match="A model version is required"):
+        model_parameter.read_model_table(table_config, model_repository, context=run_context)

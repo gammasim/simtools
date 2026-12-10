@@ -1,11 +1,13 @@
 #!/usr/bin/python3
 
+import io
 import logging
 import math
 from collections import namedtuple
 
 import astropy.units as u
 import pytest
+from astropy.table import Table
 
 from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.ray_tracing import RayTracing
@@ -14,6 +16,67 @@ from simtools.simtel.simulator_ray_tracing import SimulatorRayTracing, telescope
 logger = logging.getLogger()
 
 LABEL = "test_simulator_ray_tracing"
+FACETS_TABLE = "facets.ecsv"
+TEST_TELESCOPES = ("MSTx-FlashCam", "SSTS-design")
+
+
+def _facet_table_text():
+    """Return the ECSV text of a two-facet table (one facet per mirror panel)."""
+    table = Table(
+        {
+            "facet_id": [0, 1],
+            "mirror_x": [-620.8, -558.72] * u.cm,
+            "mirror_y": [0.0, 107.53] * u.cm,
+            "mirror_diameter": [120.0, 120.0] * u.cm,
+            "focal_length": [0.0, 0.0] * u.cm,
+            "shape": ["hexagon", "hexagon"],
+            "shape_rotation": [30.0, 30.0] * u.deg,
+            "mirror_z": [0.0, 0.0] * u.cm,
+            "mirror_panel_id": [0, 1],
+        }
+    )
+    buffer = io.StringIO()
+    table.write(buffer, format="ascii.ecsv")
+    return buffer.getvalue()
+
+
+def _optics_records():
+    """Return the optics records (path: value) of the test telescopes, as in a model."""
+    return {
+        parameter_changes.FACETS: {"table": FACETS_TABLE},
+        parameter_changes.FOCAL_SURFACE: {
+            "focal_length": {"value": 28.0, "unit": "m"},
+            "focus_offset": {
+                "axial_offset": {"value": 0.5, "unit": "m"},
+                "cosine_scale": {"value": 0.1, "unit": "m"},
+                "reference_zenith_angle": {"value": 20.0, "unit": "deg"},
+                "sine_scale": {"value": 0.2, "unit": "m"},
+            },
+            "frame": "telescope",
+        },
+        parameter_changes.DISH: {
+            "shape": "parabolic",
+            "shape_length": {"value": 1200.0, "unit": "cm"},
+            "vertex_offset": {"value": 0.0, "unit": "cm"},
+            "frame": "primary_mirror",
+        },
+        parameter_changes.FACET_ORIENTATION: parameter_changes.facet_orientation_record(
+            [0.0, 28.0, 0.0, 0.0], [0.0, 28.0, 0.0, 0.0]
+        ),
+        parameter_changes.FACET_FOCAL_LENGTH: {"value": 2800.0, "unit": "cm"},
+        parameter_changes.ALIGNMENT_DISTANCE: {"value": 1.0, "unit": "cm"},
+        parameter_changes.CAMERA_BODY_DIAMETER: {"value": 3.0, "unit": "m"},
+        parameter_changes.OBSCURATION_TYPE: {"selected": "structure"},
+    }
+
+
+@pytest.fixture(autouse=True)
+def telescope_optics_records(model_repository):
+    """Declare the optics records read by the ray-tracing setup of the test telescopes."""
+    assets = {FACETS_TABLE: _facet_table_text()}
+    for telescope in TEST_TELESCOPES:
+        for path, value in _optics_records().items():
+            model_repository.set_record(telescope, path, value, assets=assets)
 
 
 @pytest.fixture
@@ -128,7 +191,12 @@ def simulator_ray_tracing_single_mirror(ray_tracing_mst, telescope_model_mst, si
             "source_distance": 10.0 * u.km,
             "single_mirror_mode": True,
             "mirror_numbers": 0,
-            "parameter_changes": parameter_changes.single_mirror("mirror.dat", 1600.0, 3200.0),
+            "parameter_changes": parameter_changes.single_mirror(
+                telescope_model_mst,
+                parameter_changes.write_single_mirror_facets(telescope_model_mst, 0, False),
+                1600.0,
+                3200.0,
+            ),
         },
         label=LABEL,
         context=ray_tracing_mst.context,
@@ -213,6 +281,9 @@ def test_load_required_files_single_mirror(
     )
 
 
+@pytest.mark.skip(
+    reason="SSTS-design data of the unit-test model is not a complete sim_telarray grid"
+)
 def test_make_run_command(simulator_ray_tracing_sst, model_version):
     command, stdout_file, stderr_file = simulator_ray_tracing_sst.make_run_command()
 
@@ -235,7 +306,10 @@ def test_make_run_command_single_mirror(simulator_ray_tracing_single_mirror):
     assert any("bin/sim_telarray" in str(cmd) for cmd in command)
     # The parameter changes of the single-mirror mode, and the one-pixel camera.
     assert "focus_offset=0.0,0.0,0.0,0.0" in command
-    assert "mirror_list=mirror.dat" in command
+    mirror_list = [str(item) for item in command if str(item).startswith("mirror_list=")]
+    assert len(mirror_list) == 1
+    assert mirror_list[0].rsplit("/", 1)[-1].startswith("single_mirror_0_facets")
+    assert mirror_list[0].endswith(".ecsv")
     assert "camera_pixels=1" in command
 
 

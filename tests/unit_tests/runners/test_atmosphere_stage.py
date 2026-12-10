@@ -3,6 +3,7 @@
 import shlex
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import astropy.units as u
 import pytest
@@ -14,6 +15,7 @@ from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.simulation_software.atmosphere import AtmosphereRequest
 from simtools.simulation_software.programs import program_command
+from simtools.utils.run_seeds import RunSeeds
 
 PHOTONS_GROUND = "photons_ground"
 PHOTONS_SKY = "photons_sky"
@@ -62,6 +64,19 @@ def atmosphere_stage(request_for_stage, run_context):
         request_for_stage,
         run_files=_RunFiles(run_context.paths.get_output_directory("corsika")),
         context=run_context,
+    )
+
+
+@pytest.fixture
+def array_model_north(model_version, site_model_north):
+    """Array model of the North site with the in-memory site model (atmosphere export)."""
+    return MagicMock(
+        site="North",
+        layout_name="test_layout",
+        model_version=model_version,
+        site_model=site_model_north,
+        telescope_models={},
+        run_seeds=None,
     )
 
 
@@ -194,9 +209,7 @@ def test_run_seed_depends_on_base_seed_and_run_number():
 
 
 def test_instances_derive_the_seed_of_each_run(array_model_north, run_context, monkeypatch):
-    monkeypatch.setattr(
-        array_model_north, "sim_telarray_seed", SimpleNamespace(seed_string="11,22")
-    )
+    monkeypatch.setattr(array_model_north, "run_seeds", RunSeeds(instrument=11, simulation=22))
     stage = _instance(_inputs(run_context, array_model_north), run_context)
 
     assert stage.request.seed == 22
@@ -233,9 +246,9 @@ def test_chain_options_reject_invalid_mode():
 class _CalibrationModel:
     """Calibration device model with one monochromatic wavelength (flasher_wavelength)."""
 
-    def get_parameter_value_with_unit(self, name):
-        assert name == "flasher_wavelength"
-        return [300.0 * u.nm]
+    def quantity(self, path, field=None):
+        assert (path, field) == ("light_source.emission.spectrum", "wavelength")
+        return 300.0 * u.nm
 
 
 def _calibration_inputs(run_context, array_model, chain_items, args=None):
@@ -340,13 +353,16 @@ class _EnvelopeTelescope:
         self.parameters = {"quantum_efficiency": {"value": "qe.ecsv", "instrument": name}}
         self._table = Table({"wavelength": Column(wavelength, unit="nm"), "efficiency": efficiency})
 
-    def get_parameter_table(self, parameter_name):
-        assert parameter_name == "quantum_efficiency"
-        return self._table
+    def value(self, path):
+        assert path == "telescope.camera.photodetector.detection_efficiency"
+        return {
+            "table": "qe.ecsv",
+            "variations": [{"scope": "channel", "distribution": {"sigma": 0.063}}],
+        }
 
-    def get_parameter_value(self, parameter_name):
-        assert parameter_name == "qe_variation"
-        return 0.063
+    def table(self, path):
+        assert path == "telescope.camera.photodetector.detection_efficiency"
+        return self._table
 
 
 @pytest.fixture

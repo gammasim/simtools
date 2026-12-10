@@ -2,7 +2,11 @@
 
 import copy
 import json
+import os
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import jsonschema
 import pytest
@@ -812,14 +816,12 @@ def test_default_catalog_falls_back_to_working_directory(monkeypatch, tmp_test_d
 
 
 def test_historical_model_database_key_is_normalized_without_mutation():
-    from simtools.model_repository.compatibility import LEGACY_MODEL_KEY, MODEL_KEY
-
     catalog = _legacy_catalog()
-    catalog[LEGACY_MODEL_KEY] = catalog.pop(MODEL_KEY)
+    catalog[dependency_versions.LEGACY_MODEL_KEY] = catalog.pop(dependency_versions.MODEL_KEY)
     normalized = dependency_versions.validate_dependency_catalog(catalog)
-    assert MODEL_KEY in normalized
-    assert LEGACY_MODEL_KEY in catalog
-    assert LEGACY_MODEL_KEY not in normalized
+    assert dependency_versions.MODEL_KEY in normalized
+    assert dependency_versions.LEGACY_MODEL_KEY in catalog
+    assert dependency_versions.LEGACY_MODEL_KEY not in normalized
 
 
 @pytest.mark.parametrize(
@@ -1102,3 +1104,79 @@ def test_legacy_catalog_still_requires_production_combinations():
         ValueError, match="Missing dependency catalog keys: production-combinations"
     ):
         dependency_versions.validate_dependency_catalog(catalog)
+
+
+_LEGACY_DEFAULT = "v0.17.1"
+_CATALOG = {dependency_versions.LEGACY_MODEL_KEY: {"default-tag": _LEGACY_DEFAULT}}
+_INVALID_CONTRACT = "Invalid|nonempty|not a supported stable release"
+
+
+def test_release_in_repository_with_different_owner(monkeypatch, tmp_test_directory):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    source = str(Path(tmp_test_directory).resolve())
+    git = ["git", "-C", source]
+    subprocess.run([*git, "init"], check=True, capture_output=True)
+    subprocess.run(
+        [
+            *git,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "model fixture",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run([*git, "tag", _LEGACY_DEFAULT], check=True, capture_output=True)
+    monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+    untrusted = subprocess.run([*git, "tag", "--points-at", "HEAD"], capture_output=True)
+    assert untrusted.returncode != 0
+    assert b"dubious ownership" in untrusted.stderr
+
+    result = dependency_versions.validate_release(tmp_test_directory, _CATALOG)
+    assert result[dependency_versions.STATUS_KEY] == "compatible"
+    assert result[dependency_versions.VERSION_KEY] == "0.17.1"
+
+
+@pytest.mark.parametrize(("tag", "accepted"), [(_LEGACY_DEFAULT, True), ("v0.17.2", False)])
+def test_historical_release_constraint(monkeypatch, tmp_test_directory, tag, accepted):
+    monkeypatch.setattr(
+        dependency_versions.subprocess, "run", Mock(return_value=SimpleNamespace(stdout=tag))
+    )
+    if accepted:
+        result = dependency_versions.validate_release(tmp_test_directory, _CATALOG)
+        assert result[dependency_versions.VERSION_KEY] == "0.17.1"
+        assert result[dependency_versions.STATUS_KEY] == "compatible"
+    else:
+        with pytest.raises(ValueError, match=r"Allowed ==0\.17\.1"):
+            dependency_versions.validate_release(tmp_test_directory, _CATALOG)
+
+
+@pytest.mark.parametrize("default", ["main", "v0.18.0rc1", "v0.18.0.dev1"])
+def test_unreleased_default(default):
+    with pytest.raises(ValueError, match=_INVALID_CONTRACT):
+        dependency_versions.get_contract({dependency_versions.MODEL_KEY: {"default-ref": default}})
+
+
+@pytest.mark.parametrize("tags", ["main", "v0.17.1\nv0.17.2", ""])
+@pytest.mark.parametrize("development", [False, True])
+def test_unknown_version(monkeypatch, tmp_test_directory, tags, development):
+    monkeypatch.setattr(
+        dependency_versions.subprocess, "run", Mock(return_value=SimpleNamespace(stdout=tags))
+    )
+    if development:
+        result = dependency_versions.validate_release(
+            tmp_test_directory, _CATALOG, development=True
+        )
+        assert result[dependency_versions.STATUS_KEY] == dependency_versions.DEVELOPMENT_STATUS
+    else:
+        with pytest.raises(ValueError, match="Tags at selected revision") as error:
+            dependency_versions.validate_release(tmp_test_directory, _CATALOG)
+        found_tags = ", ".join(tags.splitlines()) if tags else "none"
+        assert f"Tags at selected revision: {found_tags}." in str(error.value)
+        assert "Required: exactly one stable release tag. Allowed ==0.17.1" in str(error.value)

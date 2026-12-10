@@ -203,7 +203,7 @@ class RunContext:
 
     Parameters
     ----------
-    model_reader : SimulationModelReader or None
+    model_reader : ModelRepository or None
         Reader of the simulation models.
     paths : OutputPaths
         Output and model-configuration directories.
@@ -231,7 +231,7 @@ class RunContext:
         ----------
         args : dict, optional
             Parsed arguments; wrapped read-only, not copied.
-        model_reader : SimulationModelReader, optional
+        model_reader : ModelRepository, optional
             Reader of the simulation models.
         paths : OutputPaths, optional
             Output paths; by default built from ``output_path`` in the arguments.

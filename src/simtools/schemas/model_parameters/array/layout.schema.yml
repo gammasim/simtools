@@ -1,0 +1,32 @@
+---
+schema_version: 1.0.0
+parameter: array.layout
+description: Named array layouts and their telescope elements.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          name:
+            type: string
+            minLength: 1
+          elements:
+            type: array
+            items:
+              type: string
+              minLength: 1
+            minItems: 1
+          comment:
+            type: string
+        required:
+        - name
+        - elements
+      minItems: 1
+  required:
+  - value
+optional: false

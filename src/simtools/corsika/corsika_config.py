@@ -18,6 +18,24 @@ from simtools.utils.geometry import geographic_to_corsika_azimuth
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
 
+#: Model paths of the CORSIKA software and physics parameters read from the model repository.
+CORSIKA_PARAMETER_PATHS = (
+    "physics.corsika.cherenkov_photon_wavelength_range",
+    "physics.corsika.first_interaction_height",
+    "physics.corsika.particle_kinetic_energy_cutoff",
+    "physics.corsika.starting_grammage",
+    "software.corsika.cherenkov_photon_bunch_size",
+    "software.corsika.iact_io_buffer",
+    "software.corsika.iact_max_bunches",
+    "software.corsika.iact_split_auto",
+    "software.corsika.longitudinal_shower_development",
+)
+#: CORSIKA parameters that may differ between model versions (e.g., i/o buffer size).
+CORSIKA_MODEL_VERSION_INDEPENDENT_PATHS = (
+    "software.corsika.iact_io_buffer",
+    "software.corsika.iact_split_auto",
+)
+
 
 def _format_repository_entry(parameters_from_repository, name):
     """Format a model repository CORSIKA parameter using its schema-declared format."""
@@ -168,9 +186,7 @@ class CorsikaConfig:
             f"Using model version {model_versions[0]} for CORSIKA parameters "
             "from the model repository"
         )
-        parameters_from_repository = self.array_model.site_model.get_simulation_software_parameters(
-            "corsika"
-        )
+        parameters_from_repository = corsika_software_parameters(self.array_model.site_model)
         return {
             "INTERACTION_FLAGS": self._corsika_configuration_interaction_flags(
                 parameters_from_repository
@@ -224,19 +240,17 @@ class CorsikaConfig:
         if len(model_versions) < 2:
             return
 
+        site = self.array_model.site_model.site
         parameters_list = [
-            ModelParameter(
-                model_version=version, context=self.context
-            ).get_simulation_software_parameters("corsika")
+            corsika_software_parameters(
+                ModelParameter(model_version=version, site=site, context=self.context)
+            )
             for version in model_versions
         ]
 
-        # Parameters that can differ between model versions (e.g., i/o buffer size)
-        skip_parameters = ["corsika_iact_io_buffer", "corsika_iact_split_auto"]
-
         for i in range(len(parameters_list) - 1):
             for key in parameters_list[i]:
-                if key in skip_parameters:
+                if key in CORSIKA_MODEL_VERSION_INDEPENDENT_PATHS:
                     continue
 
                 current_value = parameters_list[i][key]["value"]
@@ -333,7 +347,9 @@ class CorsikaConfig:
 
     def _check_altitude_and_site(self, observation_height):
         """Check that observation height from CORSIKA file matches site model."""
-        site_altitude = self.array_model.site_model.get_parameter_value("corsika_observation_level")
+        site_altitude = self.array_model.site_model.quantity(
+            "site.location", "observation_level"
+        ).to_value(u.m)
         if not np.isclose(observation_height / 1.0e2, site_altitude, atol=1.0):
             raise ValueError(
                 "Observatory altitude does not match CORSIKA file observation height: "
@@ -354,14 +370,14 @@ class CorsikaConfig:
     def _corsika_configuration_interaction_flags(self, parameters_from_repository):
         """Return CORSIKA interaction flags and parameters."""
         parameters = {}
-        if "corsika_first_interaction_height" in parameters_from_repository:
+        if "physics.corsika.first_interaction_height" in parameters_from_repository:
             parameters["FIXHEI"] = _format_repository_entry(
-                parameters_from_repository, "corsika_first_interaction_height"
+                parameters_from_repository, "physics.corsika.first_interaction_height"
             )
-        grammage = parameters_from_repository["corsika_starting_grammage"]
+        grammage = parameters_from_repository["physics.corsika.starting_grammage"]
         parameters["FIXCHI"] = [
             format_parameter(
-                "corsika_starting_grammage",
+                "physics.corsika.starting_grammage",
                 self._get_starting_grammage_value(grammage["value"]),
                 grammage["unit"],
             )
@@ -369,12 +385,12 @@ class CorsikaConfig:
         if not self.use_curved_atmosphere:
             parameters["TSTART"] = ["T"]
         parameters["ECUTS"] = _format_repository_entry(
-            parameters_from_repository, "corsika_particle_kinetic_energy_cutoff"
+            parameters_from_repository, "physics.corsika.particle_kinetic_energy_cutoff"
         )
         parameters["MUADDI"] = ["F"]
         parameters["MUMULT"] = ["T"]
         parameters["LONGI"] = _format_repository_entry(
-            parameters_from_repository, "corsika_longitudinal_shower_development"
+            parameters_from_repository, "software.corsika.longitudinal_shower_development"
         )
         parameters["MAXPRT"] = ["10"]
         parameters["ECTMAP"] = ["1.e6"]
@@ -428,10 +444,12 @@ class CorsikaConfig:
     def _corsika_configuration_cherenkov_parameters(self, parameters_from_repository):
         """Return CORSIKA Cherenkov emission parameters."""
         parameters = {
-            "CERSIZ": [parameters_from_repository["corsika_cherenkov_photon_bunch_size"]["value"]],
+            "CERSIZ": [
+                parameters_from_repository["software.corsika.cherenkov_photon_bunch_size"]["value"]
+            ],
             "CERFIL": "0",
             "CWAVLG": _format_repository_entry(
-                parameters_from_repository, "corsika_cherenkov_photon_wavelength_range"
+                parameters_from_repository, "physics.corsika.cherenkov_photon_wavelength_range"
             ),
         }
         self._logger.debug(f"Cherenkov parameters: {parameters}")
@@ -440,11 +458,15 @@ class CorsikaConfig:
     def _corsika_configuration_iact_parameters(self, parameters_from_repository):
         """Return CORSIKA IACT parameters."""
         parameters = {
-            "SPLIT_AUTO": [parameters_from_repository["corsika_iact_split_auto"]["value"]],
+            "SPLIT_AUTO": [parameters_from_repository["software.corsika.iact_split_auto"]["value"]],
             "IO_BUFFER": [
-                _format_repository_entry(parameters_from_repository, "corsika_iact_io_buffer")
+                _format_repository_entry(
+                    parameters_from_repository, "software.corsika.iact_io_buffer"
+                )
             ],
-            "MAX_BUNCHES": [parameters_from_repository["corsika_iact_max_bunches"]["value"]],
+            "MAX_BUNCHES": [
+                parameters_from_repository["software.corsika.iact_max_bunches"]["value"]
+            ],
         }
         self._logger.debug(f"IACT parameters: {parameters}")
         return parameters
@@ -462,7 +484,9 @@ class CorsikaConfig:
         """Convert geographic arrival azimuth to CORSIKA phi (shower frame, plus site rotation)."""
         b_field_declination = 0
         if correct_for_geomagnetic_field_alignment:
-            b_field_declination = self.array_model.site_model.get_parameter_value("geomag_rotation")
+            b_field_declination = self.array_model.site_model.quantity(
+                "site.geomagnetic_field", "direction"
+            ).to_value(u.deg)
         return (geographic_to_corsika_azimuth(az) + b_field_declination) % 360.0 % 360.0
 
     def get_config_parameter(self, par_name):
@@ -598,8 +622,8 @@ class CorsikaConfig:
         """
         corsika_input_list = ""
         for telescope_name, telescope in self.array_model.telescope_models.items():
-            positions = telescope.get_parameter_value_with_unit("array_element_position_ground")
-            sphere_radius = telescope.get_parameter_value_with_unit("telescope_sphere_radius")
+            positions = ground_position(telescope)
+            sphere_radius = telescope.quantity("telescope.optics.bounding_sphere")
             corsika_input_list += "TELESCOPE"
             for pos in positions:
                 corsika_input_list += f"\t {pos.to('cm').value:.3f}"
@@ -620,6 +644,16 @@ class CorsikaConfig:
         return self.run_mode in CALIBRATION_RUN_MODES
 
 
+def corsika_software_parameters(model):
+    """Return the CORSIKA software and physics records of a model, keyed by model path."""
+    return {path: model.value(path) for path in CORSIKA_PARAMETER_PATHS}
+
+
+def ground_position(model):
+    """Return the ground-frame position (x, y, z) of a telescope model as quantities."""
+    return [model.quantity("telescope.position", f"ground.{axis}") for axis in ("x", "y", "z")]
+
+
 def get_site_config_parameters(site_model, model_directory=None):
     """Translate site quantities into CORSIKA7 configuration parameters.
 
@@ -637,9 +671,7 @@ def get_site_config_parameters(site_model, model_directory=None):
     """
     model_directory = model_directory or Path()
     return {
-        "OBSLEV": [
-            site_model.get_parameter_value_with_unit("corsika_observation_level").to_value("cm")
-        ],
+        "OBSLEV": [site_model.quantity("site.location", "observation_level").to_value("cm")],
         # We always use a custom profile by filename, so this has to be set to 99
         "ATMOSPHERE": [99, "Y"],
         "IACT ATMOFILE": [
@@ -649,10 +681,10 @@ def get_site_config_parameters(site_model, model_directory=None):
             ).get_atmospheric_profile_file_name()
         ],
         "MAGNET": [
-            site_model.get_parameter_value("geomag_horizontal"),
-            site_model.get_parameter_value("geomag_vertical"),
+            site_model.quantity("site.geomagnetic_field", "horizontal").to_value("uT"),
+            site_model.quantity("site.geomagnetic_field", "vertical").to_value("uT"),
         ],
-        "ARRANG": [site_model.get_parameter_value("geomag_rotation")],
+        "ARRANG": [site_model.quantity("site.geomagnetic_field", "direction").to_value("deg")],
     }
 
 

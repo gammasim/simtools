@@ -1,0 +1,102 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.obscuration.structure.geometry
+description: Geometric description of telescope obscuration.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: id
+    unit: null
+    datatype: string
+  - name: group
+    unit: null
+    datatype: string
+  - name: shape
+    unit: null
+    datatype: string
+  - name: diameter
+    unit: m
+    datatype: float64
+  - name: x1
+    unit: m
+    datatype: float64
+  - name: y1
+    unit: m
+    datatype: float64
+  - name: z1
+    unit: m
+    datatype: float64
+  - name: x2
+    unit: m
+    datatype: float64
+  - name: y2
+    unit: m
+    datatype: float64
+  - name: z2
+    unit: m
+    datatype: float64
+  - name: x3
+    unit: m
+    datatype: float64
+  - name: y3
+    unit: m
+    datatype: float64
+  - name: z3
+    unit: m
+    datatype: float64
+  - name: x4
+    unit: m
+    datatype: float64
+  - name: y4
+    unit: m
+    datatype: float64
+  - name: z4
+    unit: m
+    datatype: float64
+  - name: x5
+    unit: m
+    datatype: float64
+  - name: y5
+    unit: m
+    datatype: float64
+  - name: z5
+    unit: m
+    datatype: float64
+  - name: x6
+    unit: m
+    datatype: float64
+  - name: y6
+    unit: m
+    datatype: float64
+  - name: z6
+    unit: m
+    datatype: float64
+  - name: x7
+    unit: m
+    datatype: float64
+  - name: y7
+    unit: m
+    datatype: float64
+  - name: z7
+    unit: m
+    datatype: float64
+  - name: x8
+    unit: m
+    datatype: float64
+  - name: y8
+    unit: m
+    datatype: float64
+  - name: z8
+    unit: m
+    datatype: float64
+optional: false
+applies_to:
+  telescope.optics.obscuration.type:
+  - structure

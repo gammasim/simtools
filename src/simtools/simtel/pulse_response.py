@@ -26,8 +26,15 @@ FLASHER = "flasher"
 EVENT_ID = "event_id"
 TELESCOPE_EVENTS = "telescope_events"
 
-FADC_PREFIX = "fadc_"
 GAINS = ("HG", "LG")
+GAIN_CHANNELS = ("high_gain", "low_gain")
+PULSE_SHAPE = "telescope.camera.signal_chain.pulse_shape"
+SIGNAL_AMPLITUDE = "telescope.camera.signal_chain.amplitude"
+SIGNAL_SENSITIVITY = "telescope.camera.signal_chain.sensitivity"
+SIGNAL_PEDESTAL = "telescope.camera.signal_chain.pedestal"
+SIGNAL_SATURATION = "telescope.camera.signal_chain.saturation"
+SAMPLING_RATE = "telescope.camera.digitiser.sampling_rate"
+TIMING = "telescope.camera.photodetector.timing"
 INTENSITY = "illumination"
 NONLINEAR = "nonlinear"
 LINEAR = "linear_clipped"
@@ -69,12 +76,7 @@ def template_responses(model, illuminations, width_fraction=0.95, threshold_adc=
         of the simulator's internal rpolator resampling or stochastic digitization.
     """
     levels = _positive_levels(illuminations)
-    value = model.get_parameter_value("fadc_pulse_shape")
-    if isinstance(value, dict):
-        unified = Table(rows=value["rows"], names=value["columns"])
-        unified[TIME].unit = u.Unit(value["column_units"][0])
-    else:
-        unified = model.get_parameter_table("fadc_pulse_shape")
+    unified = model.table(PULSE_SHAPE)
     rows, waves = [], []
     for gain_index, gain in enumerate(GAINS):
         time, single, nonlinear, scale, pedestal, ceiling = _gain_response(
@@ -103,12 +105,40 @@ def template_responses(model, illuminations, width_fraction=0.95, threshold_adc=
     return table, waves
 
 
-def _scalar(model, name):
-    """Read a finite scalar model parameter, rejecting pixel-dependent arrays."""
-    value = np.asarray(model.get_parameter_value(name), dtype=float).ravel()
-    if value.size != 1 or not np.isfinite(value[0]):
-        raise ValueError(f"Pulse response requires a finite scalar model parameter: {name}")
-    return float(value[0])
+def _finite(value, what):
+    """Return a finite float, or raise for a missing or non-finite value."""
+    number = float(value)
+    if not np.isfinite(number):
+        raise ValueError(f"Pulse response requires a finite value for {what}")
+    return number
+
+
+def _channel(model, path, gain_index, inherit_high_gain=True):
+    """
+    Return the record of one gain channel of a signal-chain parameter.
+
+    The low-gain channel inherits the high-gain record when it is not in the model
+    (``inherit_high_gain``); otherwise its absence is an error.
+    """
+    channels = model.value(path)["channels"]
+    name = GAIN_CHANNELS[gain_index]
+    if name in channels:
+        return channels[name]
+    if inherit_high_gain and gain_index:
+        return channels[GAIN_CHANNELS[0]]
+    raise ValueError(f"{path} has no {name} channel")
+
+
+def _transit_time_jitter(model):
+    """Return the photon-scope transit-time spread [ns] of the photodetector timing."""
+    sigmas = [
+        variation["distribution"]["sigma"]
+        for variation in model.value(TIMING).get("variations", [])
+        if variation["scope"] == "photon"
+    ]
+    if not sigmas:
+        raise ValueError(f"{TIMING} has no photon-scope variation (transit-time jitter)")
+    return _finite(sigmas[-1], TIMING)
 
 
 def _time_ns(table):
@@ -151,8 +181,8 @@ def _gain_templates(unified, gain_index):
 def _gain_response(model, unified, gain_index):
     """Build one gain's uniformly sampled linear reference and ADC conversion."""
     reference, nonlinear = _gain_templates(unified, gain_index)
-    frequency = _scalar(model, "fadc_mhz")
-    jitter = _scalar(model, "transit_time_jitter")
+    frequency = model.quantity(SAMPLING_RATE).to_value(u.MHz)
+    jitter = _transit_time_jitter(model)
     if frequency <= 0 or jitter < 0:
         raise ValueError("Sampling frequency must be positive and jitter non-negative")
     dt = 1000 / frequency
@@ -177,18 +207,19 @@ def _gain_response(model, unified, gain_index):
 
 
 def _gain_parameters(model, gain_index):
-    """Resolve sim_telarray's negative LG defaults from the HG settings."""
-    prefix = "fadc_lg_" if gain_index else FADC_PREFIX
-    sensitivity = _scalar(model, f"{prefix}sensitivity")
-    pedestal = _scalar(model, f"{prefix}{PEDESTAL}")
-    if gain_index and sensitivity < 0:
-        sensitivity = _scalar(model, "fadc_sensitivity")
-    if gain_index and pedestal < 0:
-        pedestal = _scalar(model, "fadc_pedestal")
-    scale = _scalar(model, f"{prefix}{AMPLITUDE}") * sensitivity
-    maximum = _scalar(model, f"{prefix}max_signal")
-    if gain_index and maximum < 0:
-        maximum = _scalar(model, "fadc_max_signal")
+    """Return the gain-channel sensitivity, pedestal, scale and ADC headroom of one gain."""
+    sensitivity = _finite(
+        _channel(model, SIGNAL_SENSITIVITY, gain_index)["value"], SIGNAL_SENSITIVITY
+    )
+    pedestal = _finite(
+        _channel(model, SIGNAL_PEDESTAL, gain_index)["nominal"]["value"], SIGNAL_PEDESTAL
+    )
+    amplitude = _finite(
+        _channel(model, SIGNAL_AMPLITUDE, gain_index, inherit_high_gain=False)["value"],
+        SIGNAL_AMPLITUDE,
+    )
+    scale = amplitude * sensitivity
+    maximum = _finite(_channel(model, SIGNAL_SATURATION, gain_index)["value"], SIGNAL_SATURATION)
     ceiling = maximum - pedestal
     if scale <= 0 or ceiling <= 0:
         raise ValueError("Gain and ADC headroom must be positive")

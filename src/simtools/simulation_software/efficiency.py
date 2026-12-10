@@ -19,16 +19,13 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 
-from simtools.model_repository.asset_names import get_simtel_table_file_name
-
 #: Name of the efficiency factor in obdeect commands (``--envelope``, ``--scaled-factor``).
 OBDEECT_QE_FACTOR = "qe"
 #: Stage option that switches the envelope on (``qe``) or off (``none``).
 ENVELOPE_OPTION = "efficiency_envelope"
 ENVELOPE_ON = "qe"
 ENVELOPE_OFF = "none"
-QE_PARAMETER = "quantum_efficiency"
-QE_VARIATION_PARAMETER = "qe_variation"
+QE_PATH = "telescope.camera.photodetector.detection_efficiency"
 #: Standard deviations of the pixel QE variation left as margin by the headroom, so that the
 #: largest pixel fluctuation of a camera does not saturate sim_telarray's first cut.
 QE_VARIATION_SIGMAS = 6.0
@@ -144,29 +141,32 @@ def telescope_efficiencies(array_model):
     -------
     tuple of TelescopeEfficiency
         One entry per telescope name, in the order of the array.
-
-    Raises
-    ------
-    ValueError
-        If the QE table of a telescope has no sim_telarray file name.
     """
     efficiencies = {}
     for telescope in array_model.telescope_models.values():
         if telescope.name in efficiencies:
             continue
-        table_name = get_simtel_table_file_name(telescope.parameters[QE_PARAMETER])
-        if table_name is None:
-            raise ValueError(
-                f"The {QE_PARAMETER} table of telescope {telescope.name} has no sim_telarray "
-                "file name; the efficiency envelope needs an ECSV table with a shared name."
-            )
         efficiencies[telescope.name] = TelescopeEfficiency(
             name=telescope.name,
-            table_name=table_name,
-            qe=sim_telarray_qe(telescope.get_parameter_table(QE_PARAMETER)),
-            headroom=headroom(telescope.get_parameter_value(QE_VARIATION_PARAMETER)),
+            table_name=_table_file_name(telescope),
+            qe=sim_telarray_qe(telescope.table(QE_PATH)),
+            headroom=headroom(_qe_variation(telescope)),
         )
     return tuple(efficiencies.values())
+
+
+def _table_file_name(telescope):
+    """Return the file name of the QE table of a telescope, as the model directory holds it."""
+    return Path(telescope.value(QE_PATH)["table"]).name
+
+
+def _qe_variation(telescope):
+    """Return the channel-scope QE variation (sigma); zero when the model has no variation."""
+    sigma = 0.0
+    for variation in telescope.value(QE_PATH).get("variations", []):
+        if variation["scope"] == "channel":
+            sigma = variation["distribution"]["sigma"]
+    return sigma
 
 
 def envelope_bound(telescopes):

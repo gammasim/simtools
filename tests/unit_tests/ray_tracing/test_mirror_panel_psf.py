@@ -8,6 +8,7 @@ import pytest
 from astropy.table import Table
 
 import simtools.ray_tracing.mirror_panel_psf as mpp
+from simtools.ray_tracing import parameter_changes
 from simtools.runtime.context import RunContext
 
 
@@ -21,10 +22,11 @@ def _make_dummy_tel(label="orig", config_dir=None):
         label=label,
         _config_file_path=config_file_path,
         _config_file_directory=config_file_directory,
-        overwrite_model_parameter=MagicMock(name="overwrite_model_parameter"),
+        override=MagicMock(name="override"),
         overwrite_model_file=MagicMock(name="overwrite_model_file"),
-        get_parameter_value=MagicMock(
-            name="get_parameter_value", return_value=[0.0075, 0.22, 0.022]
+        value=MagicMock(
+            name="value",
+            return_value=parameter_changes.surface_scattering_record([0.0075, 0.22, 0.022]),
         ),
     )
 
@@ -204,19 +206,18 @@ def test_write_optimization_data_also_exports_model_parameter_json(tmp_path, moc
         )
     ]
 
-    dump = mocker.patch(
-        "simtools.data_model.model_data_writer.ModelDataWriter.write_model_parameter"
-    )
+    dump = mocker.patch("simtools.data_model.model_data_writer.ModelDataWriter.write_model_record")
     inst.write_optimization_data()
 
     dump.assert_called_once()
     kwargs = dump.call_args.kwargs
-    assert kwargs["parameter_name"] == "mirror_reflection_random_angle"
-    assert kwargs["value"] == pytest.approx([0.002, 0.22, 0.022])
-    assert kwargs["unit"] == ["deg", "dimensionless", "deg"]
+    assert kwargs["parameter"] == "telescope.optics.primary.surface_scattering"
+    assert kwargs["value"]["sigma_1"] == {"value": pytest.approx(0.002), "unit": "deg"}
+    assert kwargs["value"]["fraction_2"] == {"value": pytest.approx(0.22)}
+    assert kwargs["value"]["sigma_2"] == {"value": pytest.approx(0.022), "unit": "deg"}
     assert kwargs["instrument"] == "LSTN-01"
     assert kwargs["parameter_version"] == "v1"
-    assert kwargs["output_file"] == "mirror_reflection_random_angle-v1.json"
+    assert kwargs["output_file"] == "surface_scattering-v1.json"
 
 
 def test_load_measured_data_fraction_warning(mocker, caplog):
@@ -237,22 +238,10 @@ def test_load_measured_data_fraction_warning(mocker, caplog):
     assert "Make sure the measured column matches the selected containment fraction" in caplog.text
 
 
-def test_rnda_bounds_clamps_sigma_min_to_positive(monkeypatch):
-    def _fake_model_parameters():
-        return {
-            "mirror_reflection_random_angle": {
-                "data": [
-                    {"allowed_range": {"min": 0.0, "max": 0.1}},
-                    {"allowed_range": {"min": 0.0, "max": 1.0}},
-                    {"allowed_range": {"min": 0.0, "max": 0.2}},
-                ]
-            }
-        }
-
-    monkeypatch.setattr(mpp.catalog, "model_parameters", _fake_model_parameters)
+def test_rnda_bounds_keep_sigma_positive_and_fraction_in_unit_interval():
     bounds = mpp.MirrorPanelPSF._rnda_bounds()
     assert bounds[0][0] == pytest.approx(1e-12)
-    assert bounds[1][0] == pytest.approx(0.0)
+    assert bounds[1] == (0.0, 1.0)
     assert bounds[2][0] == pytest.approx(1e-12)
 
 
@@ -339,7 +328,7 @@ def test_write_optimization_data_warns_when_parameter_export_fails(tmp_path, moc
     inst.per_mirror_results = []
 
     dump = mocker.patch(
-        "simtools.data_model.model_data_writer.ModelDataWriter.write_model_parameter",
+        "simtools.data_model.model_data_writer.ModelDataWriter.write_model_record",
         side_effect=OSError("boom"),
     )
 

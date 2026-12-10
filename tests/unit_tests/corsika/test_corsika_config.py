@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 from astropy import units as u
 
-from simtools.corsika.corsika_config import CorsikaConfig
+from simtools.corsika.corsika_config import CorsikaConfig, corsika_software_parameters
 from simtools.runtime.context import RunContext
 
 logger = logging.getLogger()
@@ -37,10 +37,11 @@ def create_mock_array_model(mocker, geomag_rotation=0):
     """Helper function to create a mock array model with site model."""
     mock_array_model = mocker.MagicMock()
     mock_site_model = mocker.MagicMock()
-    mock_site_model.get_parameter_value.side_effect = lambda x: {
-        "geomag_rotation": geomag_rotation,
-        "corsika_observation_level": 2200.0,
-    }.get(x, geomag_rotation)
+    site_quantities = {
+        ("site.geomagnetic_field", "direction"): geomag_rotation * u.deg,
+        ("site.location", "observation_level"): 2147.0 * u.m,
+    }
+    mock_site_model.quantity.side_effect = lambda path, field=None: site_quantities[(path, field)]
     mock_array_model.site_model = mock_site_model
     mock_array_model.context = RunContext.from_arguments({})
     return mock_array_model
@@ -50,18 +51,21 @@ def create_mock_array_model(mocker, geomag_rotation=0):
 def get_standard_corsika_parameters():
     """Helper function to return standard CORSIKA configuration parameters."""
     return {
-        "corsika_iact_max_bunches": {"value": 1000000, "unit": None},
-        "corsika_cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
-        "corsika_cherenkov_photon_wavelength_range": {"value": [240.0, 1000.0], "unit": "nm"},
-        "corsika_first_interaction_height": {"value": 0.0, "unit": "cm"},
-        "corsika_particle_kinetic_energy_cutoff": {
+        "software.corsika.iact_max_bunches": {"value": 1000000, "unit": None},
+        "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
+        "physics.corsika.cherenkov_photon_wavelength_range": {
+            "value": [240.0, 1000.0],
+            "unit": "nm",
+        },
+        "physics.corsika.first_interaction_height": {"value": 0.0, "unit": "cm"},
+        "physics.corsika.particle_kinetic_energy_cutoff": {
             "value": [0.3, 0.1, 0.020, 0.020],
             "unit": "GeV",
         },
-        "corsika_longitudinal_shower_development": {"value": 20.0, "unit": G_CM2},
-        "corsika_iact_split_auto": {"value": 15000000, "unit": None},
-        "corsika_starting_grammage": {"value": 0.0, "unit": G_CM2},
-        "corsika_iact_io_buffer": {"value": 800, "unit": "MB"},
+        "software.corsika.longitudinal_shower_development": {"value": 20.0, "unit": G_CM2},
+        "software.corsika.iact_split_auto": {"value": 15000000, "unit": None},
+        "physics.corsika.starting_grammage": {"value": 0.0, "unit": G_CM2},
+        "software.corsika.iact_io_buffer": {"value": 800, "unit": "MB"},
     }
 
 
@@ -85,7 +89,7 @@ def corsika_config_no_array_model(mocker, run_context):
 def get_standard_corsika_parameters_muon_grammage(get_standard_corsika_parameters):
     """Fixture for CORSIKA configuration parameters with muon grammage."""
     params = get_standard_corsika_parameters.copy()
-    params["corsika_starting_grammage"] = {
+    params["physics.corsika.starting_grammage"] = {
         "value": [
             {
                 "primary_particle": MUON_PLUS_PARTICLE,
@@ -105,7 +109,7 @@ def get_standard_corsika_parameters_muon_grammage(get_standard_corsika_parameter
 def get_standard_corsika_parameters_teltype_grammage(get_standard_corsika_parameters):
     """Fixture for CORSIKA configuration parameters with muon grammage."""
     params = get_standard_corsika_parameters.copy()
-    params["corsika_starting_grammage"] = {
+    params["physics.corsika.starting_grammage"] = {
         "value": [
             {
                 "instrument": "LSTS-design",
@@ -180,9 +184,8 @@ def test_fill_corsika_configuration_model_version(
     corsika_config_mock_array_model.context = corsika_config_mock_array_model.context.replace(
         model_reader=run_context.model_reader
     )
-    corsika_config_mock_array_model.array_model.site_model.get_simulation_software_parameters.return_value = get_standard_corsika_parameters
     args_dict = {
-        "model_version": ["5.0.0", "6.0.0"],
+        "model_version": ["8.0.0", "8.0.0"],
         "azimuth_angle": 0 * u.deg,
         "zenith_angle": 20 * u.deg,
         "event_number_first_shower": 1,
@@ -196,9 +199,6 @@ def test_fill_corsika_configuration_model_version(
 
     config = corsika_config_mock_array_model._fill_corsika_configuration(args_dict)
 
-    corsika_config_mock_array_model.array_model.site_model.get_simulation_software_parameters.assert_called_with(
-        "corsika"
-    )
     assert isinstance(config, dict)
     assert "USER_INPUT" in config
 
@@ -222,7 +222,7 @@ def test_corsika_configuration_without_first_interaction_height(
 ):
     """Test interaction flags with a model that deprecated FIXHEI."""
     parameters_from_repository = get_standard_corsika_parameters.copy()
-    del parameters_from_repository["corsika_first_interaction_height"]
+    del parameters_from_repository["physics.corsika.first_interaction_height"]
 
     interaction_flags = corsika_config_mock_array_model._corsika_configuration_interaction_flags(
         parameters_from_repository
@@ -358,19 +358,21 @@ def test_write_seeds_use_test_seeds(corsika_config_mock_array_model):
         assert _call == f"SEED {seed} 0 0\n"
 
 
+def _telescope_mock(position_cm):
+    """Telescope model stand-in with a ground position and a bounding sphere of 10 cm."""
+    x, y, z = position_cm
+    ground = {"ground.x": x * u.cm, "ground.y": y * u.cm, "ground.z": z * u.cm}
+    telescope = MagicMock()
+    telescope.quantity.side_effect = lambda path, field=None: (
+        ground[field] if path == "telescope.position" else 10 * u.cm
+    )
+    return telescope
+
+
 def test_get_corsika_telescope_list(corsika_config_mock_array_model):
     # Create mock telescopes
-    mock_telescope1 = MagicMock()
-    mock_telescope1.get_parameter_value_with_unit.side_effect = lambda x: {
-        "array_element_position_ground": [100 * u.cm, 200 * u.cm, 0 * u.cm],
-        "telescope_sphere_radius": 10 * u.cm,
-    }[x]
-
-    mock_telescope2 = MagicMock()
-    mock_telescope2.get_parameter_value_with_unit.side_effect = lambda x: {
-        "array_element_position_ground": [300 * u.cm, 400 * u.cm, 0 * u.cm],
-        "telescope_sphere_radius": 10 * u.cm,
-    }[x]
+    mock_telescope1 = _telescope_mock((100, 200, 0))
+    mock_telescope2 = _telescope_mock((300, 400, 0))
 
     # Mock array_model with telescope_models
     mock_array_model = MagicMock()
@@ -386,20 +388,19 @@ def test_get_corsika_telescope_list(corsika_config_mock_array_model):
 
 
 def test_assert_corsika_configurations_match_failure(corsika_config_mock_array_model):
-    with patch(CORSIKA_CONFIG_MODE_PARAMETER) as mock_model_parameter:
-        mock_params_1 = Mock()
-        mock_params_1.get_simulation_software_parameters.return_value = {
-            "param1": {"value": 10},
-            "param2": {"value": 20},
+    def model_with_bunches(bunches):
+        model = Mock()
+        model.value.side_effect = lambda path: {
+            "value": bunches if path == "software.corsika.iact_max_bunches" else 10
         }
-        mock_params_2 = Mock()
-        mock_params_2.get_simulation_software_parameters.return_value = {
-            "param1": {"value": 10},
-            "param2": {"value": 30},  # Mismatch here
-        }
-        mock_model_parameter.side_effect = [mock_params_1, mock_params_2]
+        return model
 
-        with pytest.raises(ValueError, match="CORSIKA parameter 'param2' differs"):
+    with patch(CORSIKA_CONFIG_MODE_PARAMETER) as mock_model_parameter:
+        mock_model_parameter.side_effect = [model_with_bunches(20), model_with_bunches(30)]
+
+        with pytest.raises(
+            ValueError, match=r"CORSIKA parameter 'software\.corsika\.iact_max_bunches' differs"
+        ):
             corsika_config_mock_array_model.assert_corsika_configurations_match(
                 model_versions=["5.0.0", "6.0.0"]
             )
@@ -498,7 +499,7 @@ def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model
         "reuse_x": 1400.0,
         "reuse_y": 0.0,
         "n_observation_levels": 1,
-        "observation_height": [220000.0],  # in cm (2200.0 m)
+        "observation_height": [220000.0],  # in cm (2200.0 m, OBS-South site model)
     }
     event_header_dict = {
         "event_number": None,
@@ -580,7 +581,6 @@ def test_fill_corsika_configuration_variations(
     assert config["USER_INPUT"]["NSHOW"] == [1]
     assert config["USER_INPUT"]["PRMPAR"] == [1]
 
-    corsika_config_mock_array_model.array_model.site_model.get_simulation_software_parameters.return_value = get_standard_corsika_parameters
     result = corsika_config_mock_array_model._fill_corsika_configuration_from_repository(["5.0.0"])
     assert all(
         key in result
@@ -624,7 +624,7 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
                 "energy_min": None,
                 "energy_max": None,
                 "n_observation_levels": 1,
-                "observation_height": [220000.0],  # in cm (2200.0 m)
+                "observation_height": [214700.0],  # in cm (2147.0 m)
             }
             event_header_dict = {
                 "event_number": None,
@@ -678,6 +678,7 @@ def test_zenith_azimuth_float_precision(mocker, run_context):
 
 
 def test_check_altitude_and_site(corsika_config_mock_array_model):
+    # OBS-South observation level is 2200.0 m (220000 cm)
     corsika_config_mock_array_model._check_altitude_and_site(220000.0)
 
     with pytest.raises(ValueError, match="Observatory altitude does not match"):
@@ -793,37 +794,37 @@ def test_corsika_card_matches_previous_parameter_formatting(
     config.generate_corsika_input_file(False, input_path, output_path)
 
     previous = copy.deepcopy(config.config)
-    repository = config.array_model.site_model.get_simulation_software_parameters("corsika")
+    repository = corsika_software_parameters(config.array_model.site_model)
     interaction = previous["INTERACTION_FLAGS"]
-    first_height = repository["corsika_first_interaction_height"]
+    first_height = repository["physics.corsika.first_interaction_height"]
     interaction["FIXHEI"] = [
         f"{first_height['value'] * u.Unit(first_height['unit']).to('cm'):.2f}",
         "0",
     ]
-    starting = repository["corsika_starting_grammage"]
+    starting = repository["physics.corsika.starting_grammage"]
     interaction["FIXCHI"] = [
         str(
             config._get_starting_grammage_value(starting["value"])
             * u.Unit(starting["unit"]).to("g/cm2")
         )
     ]
-    cutoffs = repository["corsika_particle_kinetic_energy_cutoff"]
+    cutoffs = repository["physics.corsika.particle_kinetic_energy_cutoff"]
     values = cutoffs["value"]
     interaction["ECUTS"] = [
         " ".join(str(value * u.Unit(cutoffs["unit"]).to("GeV")) for value in values)
     ]
-    longitudinal = repository["corsika_longitudinal_shower_development"]
+    longitudinal = repository["software.corsika.longitudinal_shower_development"]
     interaction["LONGI"] = [
         "T",
         f"{longitudinal['value'] * u.Unit(longitudinal['unit']).to('g/cm2')}",
         "F",
         "F",
     ]
-    wavelength = repository["corsika_cherenkov_photon_wavelength_range"]
+    wavelength = repository["physics.corsika.cherenkov_photon_wavelength_range"]
     previous["CHERENKOV_EMISSION_PARAMETERS"]["CWAVLG"] = [
         f"{value * u.Unit(wavelength['unit']).to('nm')}" for value in wavelength["value"]
     ]
-    buffer = repository["corsika_iact_io_buffer"]
+    buffer = repository["software.corsika.iact_io_buffer"]
     buffer_value = buffer["value"] * u.Unit(buffer["unit"]).to("Mbyte")
     previous["IACT_PARAMETERS"]["IO_BUFFER"] = [
         f"{int(buffer_value)}MB"

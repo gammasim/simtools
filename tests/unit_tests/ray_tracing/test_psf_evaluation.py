@@ -23,7 +23,7 @@ def test_dispatch_cleanup_removes_all_evaluation_files(
     output = Path(tmp_test_directory)
     final = output / "final.ecsv"
     final.write_text(FINAL_RESULT)
-    context = run_context.replace(args={})
+    context = run_context.replace(args={}, model_reader=SimpleNamespace(source_config=None))
     paths = []
     args = {"cleanup": cleanup}
 
@@ -99,5 +99,5 @@ def test_dispatch_carries_environment_configured_model_source(
     evaluation.dispatch_evaluations([{}], {}, {}, None, output, 1, str, context=context)
 
     job = execute.call_args.args[0][0]
-    assert job.context_spec["model_source"] == {"type": "filesystem", "path": str(model)}
+    assert job.context_spec["model_source"] == {"path": str(model)}
     assert job.mount_paths == (output, model)

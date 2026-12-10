@@ -1,7 +1,16 @@
-"""Construct the configured simulation-model reader."""
+"""Construct the simulation-model repository for applications.
 
-from simtools.model_repository import dependency_versions
-from simtools.model_repository import reader as model_repository_reader
+Source selection, in order:
+
+1. A filesystem path (``simulation_models_path``) or a local Git repository
+   (``simulation_models_git_path`` with an optional revision) given explicitly (CLI or
+   configuration file). Both cannot be given together.
+2. Otherwise the environment: ``SIMTOOLS_SIMULATION_MODELS_PATH`` or
+   ``SIMTOOLS_SIMULATION_MODELS_GIT_PATH`` (see ``simtools.model_repository.source``).
+"""
+
+from simtools.model_repository import dependency_versions, source
+from simtools.model_repository.repository import ModelRepository
 
 
 def create_model_reader(
@@ -9,14 +18,12 @@ def create_model_reader(
     simulation_models_git_path=None,
     simulation_models_git_revision=None,
 ):
-    """Create a reader for a filesystem or Git model source.
+    """Create the simulation-model repository from explicit or environment settings.
 
     Parameters
     ----------
     simulation_models_path : str or Path, optional
-        Root of a checked-out simulation-model repository. When supplied, this
-        source is selected. If omitted, ``SIMTOOLS_SIMULATION_MODELS_PATH`` is
-        used when set.
+        Root of a checked-out simulation-model repository.
     simulation_models_git_path : str or Path, optional
         Local normal, bare, or mirror Git repository.
     simulation_models_git_revision : str, optional
@@ -25,50 +32,47 @@ def create_model_reader(
 
     Returns
     -------
-    SimulationModelReader
-        Reader backed by the selected source.
-    """
-    if simulation_models_path is None and simulation_models_git_path is None:
-        reader = model_repository_reader.resolve_model_reader()
-        if reader is None:
-            raise ValueError("A filesystem path or Git simulation-model source is required.")
-        return reader
+    ModelRepository
+        Repository backed by the selected source.
 
+    Raises
+    ------
+    ValueError
+        If both a filesystem and a Git source are given, if no revision is available for
+        a Git source, or if no source is configured at all.
+    """
     if simulation_models_path and simulation_models_git_path:
         raise ValueError(
             "Filesystem and Git simulation-model sources cannot be configured together."
         )
 
     if simulation_models_path:
-        return model_repository_reader.SimulationModelReader.from_files(simulation_models_path)
+        return ModelRepository.from_files(simulation_models_path)
 
     if simulation_models_git_path:
-        revision = simulation_models_git_revision
-        if revision is None:
-            revision = dependency_versions.model_repository_revision(
-                dependency_versions.load_dependency_catalog()
-            )
+        revision = simulation_models_git_revision or dependency_versions.model_repository_revision(
+            dependency_versions.load_dependency_catalog()
+        )
         if not revision:
             raise ValueError("A Git simulation-model revision is required.")
-        return model_repository_reader.SimulationModelReader.from_git(
-            simulation_models_git_path, revision
-        )
+        return ModelRepository.from_git(simulation_models_git_path, revision)
 
-    raise ValueError("A filesystem path or Git simulation-model source is required.")
+    return source.repository_from_environment()
 
 
 def create_model_reader_from_configuration(configuration):
-    """Create a model reader from an application or test configuration.
+    """Create the simulation-model repository from an application or test configuration.
 
     Parameters
     ----------
     configuration : dict
-        Mapping that may contain filesystem or Git model-source options.
+        Mapping that may contain ``simulation_models_path``, ``simulation_models_git_path``
+        and ``simulation_models_git_revision``.
 
     Returns
     -------
-    SimulationModelReader
-        Reader selected by the supplied source options.
+    ModelRepository
+        Repository selected by the supplied source options or the environment.
     """
     return create_model_reader(
         simulation_models_path=configuration.get("simulation_models_path"),
@@ -78,21 +82,16 @@ def create_model_reader_from_configuration(configuration):
 
 
 def create_model_reader_from_source_config(source_config):
-    """Recreate a model reader from a worker-serializable source configuration.
+    """Recreate the simulation-model repository from a worker-serializable source configuration.
 
     Parameters
     ----------
     source_config : dict
-        Configuration returned by ``SimulationModelReader.source_config``.
+        Configuration returned by ``ModelRepository.source_config``.
 
     Returns
     -------
-    SimulationModelReader
-        Reader backed by the configured source.
-
-    Raises
-    ------
-    ValueError
-        If the source configuration is missing or unsupported.
+    ModelRepository
+        Repository backed by the configured source.
     """
-    return model_repository_reader.create_model_reader_from_source_config(source_config)
+    return source.repository_from_source_config(source_config)

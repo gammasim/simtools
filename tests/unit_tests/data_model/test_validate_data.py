@@ -10,7 +10,7 @@ from astropy import units as u
 from astropy.table import Column, Table
 from astropy.utils.diff import report_diff_values
 
-from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH, SCHEMA_PATH
+from simtools.constants import SCHEMA_PATH, SIM_TELARRAY_PARAMETER_SCHEMA_PATH
 from simtools.data_model import schema, validate_data
 from simtools.io import ascii_handler
 
@@ -227,7 +227,7 @@ def test_validate_and_transform(caplog, mocker, tmp_test_directory):
     assert "Validating tabled data from:" in caplog.text
 
     data_validator.data_file_name = _write_num_gains_file(tmp_test_directory)
-    data_validator.schema_file_name = MODEL_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
+    data_validator.schema_file_name = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
     mock_prepare_model_parameter = mocker.patch(
         "simtools.data_model.validate_data.DataValidator._prepare_model_parameter"
     )

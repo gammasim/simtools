@@ -1,0 +1,15 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.collection_efficiency
+description: Collection efficiency for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: number
+      minimum: 0
+      maximum: 1
+optional: false

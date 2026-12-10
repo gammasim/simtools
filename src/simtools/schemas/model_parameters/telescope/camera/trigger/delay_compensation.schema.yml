@@ -1,0 +1,49 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.delay_compensation
+description: Trigger delay compensation per trigger type (majority, analog sum, digital sum).
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - majority
+  - analog_sum
+  - digital_sum
+  properties:
+    majority:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          minimum: 0
+        unit:
+          const: ns
+    analog_sum:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          minimum: 0
+        unit:
+          const: ns
+    digital_sum:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          minimum: 0
+        unit:
+          const: ns
+optional: false

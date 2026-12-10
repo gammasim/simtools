@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simtools:model:production:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "production_table_name",
+    "model_version",
+    "parameters"
+  ],
+  "properties": {
+    "production_table_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "design": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parameters": {
+      "$ref": "#/$defs/namespace"
+    }
+  },
+  "$defs": {
+    "namespace": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/namespace"
+          },
+          {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  }
+}

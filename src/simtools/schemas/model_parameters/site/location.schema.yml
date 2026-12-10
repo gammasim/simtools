@@ -1,0 +1,110 @@
+---
+schema_version: 1.0.0
+parameter: site.location
+description: 'Site location: coordinate system, observation level and reference point in geographic and
+  UTM coordinates.'
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - coordinate_system
+  - frame
+  - observation_level
+  - reference_point
+  properties:
+    coordinate_system:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: string
+          pattern: ^EPSG:\d+$
+    frame:
+      const: site
+    observation_level:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+        unit:
+          const: m
+    reference_point:
+      type: object
+      additionalProperties: false
+      required:
+      - altitude
+      - frame
+      - latitude
+      - longitude
+      - utm_east
+      - utm_north
+      properties:
+        altitude:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        frame:
+          const: site
+        latitude:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              minimum: -90
+              maximum: 90
+            unit:
+              const: deg
+        longitude:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              minimum: -180
+              maximum: 180
+            unit:
+              const: deg
+        utm_east:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        utm_north:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+optional: false

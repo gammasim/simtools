@@ -1,0 +1,13 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.external_trigger
+description: Whether emission is synchronized to an external trigger.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: boolean
+  required:
+  - value
+optional: false

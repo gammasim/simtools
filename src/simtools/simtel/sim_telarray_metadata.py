@@ -12,15 +12,14 @@ from simtools.constants import (
     SIM_TELARRAY_META_PARAMETER_METASCHEMA,
     SIM_TELARRAY_META_PARAMETER_REGISTRY,
 )
-from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
 from simtools.data_model.metadata_model import CTAO_PRODUCT_MODEL_VERSION
-from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.runtime import dependencies
 from simtools.sim_events.simtel_io_metadata import normalize_sim_telarray_metadata
 from simtools.utils.primary_particle import PrimaryParticle
 
 PRODUCT_MODEL_VERSION = CTAO_PRODUCT_MODEL_VERSION
+NSB_SCALING_PATH = "conditions.night_sky.scaling"
 _EMAIL_MAX_LENGTH = 254
 _EMAIL_LABEL_MAX_LENGTH = 63
 META_PARAMETER_SOURCE_TYPES = ("all", "generated", "model_parameter", "ctao_datamodel")
@@ -265,11 +264,8 @@ def _get_angle_degrees(args, name, required=False):
 def _get_nsb_factor(args, site_model):
     """Return the dimensionless NSB scaling factor (sim_telarray default: 1.0)."""
     factor = args.get("nsb_scaling_factor")
-    if factor is None and site_model is not None:
-        try:
-            factor = site_model.get_parameter_value("nsb_scaling_factor")
-        except InvalidModelParameterError:
-            factor = None
+    if factor is None and site_model is not None and site_model.has(NSB_SCALING_PATH):
+        factor = site_model.value(NSB_SCALING_PATH)["value"]
     return 1.0 if factor is None else float(factor)
 
 
@@ -413,7 +409,7 @@ def _build_meta_parameter_registry(registry_source):
         name: {"name": name, "source_type": "generated", **definition}
         for name, definition in registry_source.get("generated_meta_parameters", {}).items()
     }
-    for source_name, model_schema in catalog.model_parameters().items():
+    for source_name, model_schema in _sim_telarray_schemas().items():
         try:
             emitted_name, _ = _get_emitted_name_and_mode(model_schema)
         except KeyError:
@@ -452,12 +448,69 @@ def _build_model_parameter_definition(source_name):
     return definition
 
 
-def _get_software_definition(model_schema):
-    """Return the sim_telarray simulation_software definition for a model schema."""
+@cache
+def _sim_telarray_schemas():
+    """Return the latest sim_telarray parameter schemas by parameter name."""
+    parameter_names, schema_files = schema.get_model_parameter_schema_files()
+    return {
+        name: schema.load_schema(schema_file, "latest")
+        for name, schema_file in zip(parameter_names, schema_files)
+    }
+
+
+def get_config_name(parameter_name):
+    """
+    Return the sim_telarray configuration name of a sim_telarray parameter.
+
+    Parameters
+    ----------
+    parameter_name: str
+        sim_telarray parameter name (as used in the sim_telarray parameter schemas).
+
+    Returns
+    -------
+    str or None
+        Name written to the sim_telarray configuration file, or None if the parameter has no
+        sim_telarray mapping.
+    """
+    software = _find_software_definition(_sim_telarray_schemas()[parameter_name])
+    if software is None:
+        return None
+    return software.get("internal_parameter_name", parameter_name)
+
+
+def get_meta_parameter_mode(parameter_name):
+    """
+    Return the sim_telarray metadata mode (add, set) of a sim_telarray parameter.
+
+    Parameters
+    ----------
+    parameter_name: str
+        sim_telarray parameter name (as used in the sim_telarray parameter schemas).
+
+    Returns
+    -------
+    str or None
+        Metadata mode, or None if the parameter has no sim_telarray mapping or mode.
+    """
+    software = _find_software_definition(_sim_telarray_schemas()[parameter_name])
+    return None if software is None else software.get("meta_parameter_mode")
+
+
+def _find_software_definition(model_schema):
+    """Return the sim_telarray simulation_software definition of a schema, or None."""
     for software in model_schema.get("simulation_software", []):
         if software.get("name") == "sim_telarray":
             return software
-    raise KeyError(f"Model parameter without sim_telarray mapping: {model_schema['name']}")
+    return None
+
+
+def _get_software_definition(model_schema):
+    """Return the sim_telarray simulation_software definition for a model schema."""
+    software = _find_software_definition(model_schema)
+    if software is None:
+        raise KeyError(f"Model parameter without sim_telarray mapping: {model_schema['name']}")
+    return software
 
 
 def _get_emitted_name_and_mode(model_schema):

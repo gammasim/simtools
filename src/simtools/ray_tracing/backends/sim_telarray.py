@@ -13,6 +13,8 @@ import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 
+import astropy.units as u
+
 from simtools.job_execution import execution
 from simtools.job_execution.execution import JobExecutionError
 from simtools.ray_tracing import parameter_changes
@@ -250,7 +252,9 @@ class SimtelBackend:
             "random_seed": f"{instrument_seed},{simulation_seed}",
             "IMAGING_LIST": photons_file,
             "stars": stars_file,
-            "altitude": self.site_model.get_parameter_value("corsika_observation_level"),
+            "altitude": self.site_model.quantity("site.location", "observation_level").to_value(
+                u.m
+            ),
             "telescope_theta": theta,
             "star_photons": request.photons_per_instance,
             "telescope_phi": phi,
@@ -263,7 +267,7 @@ class SimtelBackend:
             "maximum_telescopes": 1,
             "show": "all",
             "camera_filter": "none",
-        } | parameter_changes.sim_telarray_options(request.parameter_changes)
+        } | parameter_changes.sim_telarray_options(self.telescope_model, request.parameter_changes)
         command = " ".join(
             [
                 str(self.context.software.sim_telarray_exe_debug_trace),

@@ -3,14 +3,13 @@
 import importlib
 import json
 import shlex
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-import astropy.units as u
-
-from simtools.atmosphere.atmosphere import AtmosphereProfile
 from simtools.camera.backends.interface import CameraModelRequest, get_backend
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
-from simtools.model.model_utils import export_model_files
+from simtools.model_repository.obdeect_bundles import write_telescope_bundles
 from simtools.runners.atmosphere_stage import run_seed
 from simtools.runners.optics_stage import guarded_command
 from simtools.runners.stages import (
@@ -19,9 +18,6 @@ from simtools.runners.stages import (
     files_of_run,
     stage_file,
 )
-from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
-from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
-from simtools.simulation_software.atmosphere import export_atmosphere_files
 from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
 from simtools.simulation_software.programs import STDIO, program_command
 
@@ -93,22 +89,15 @@ class ObdeectCameraStage(CatalogStage):
         pointing = inputs.simulation_parameters[0]
         seeds = array_model.run_seeds
         tracing_seed = seeds.simulation
-        nsb = (
-            NsbSettings(
-                zenith_angle=float(pointing.zenith_angle),
-                manual_factor=inputs.args.get("nsb_scaling_factor"),
-                autoscale=not inputs.args.get("disable_nsb_autoscaling", False),
-            ),
-            site_nsb_factor(get_simtel_site_parameters(array_model.site_model)),
-        )
         light_source = inputs.calibration is not None
         exports = {
             stream_id: _export_camera(
-                array_model.telescope_models[name],
+                name,
                 array_model.model_version,
                 analog_step_ns=float(options["analog_step_ns"]),
                 trace_start_ns=float(options["trace_start_ns"]),
-                nsb=nsb,
+                nsb_factor=inputs.args.get("nsb_scaling_factor"),
+                nsb_autoscale=not inputs.args.get("disable_nsb_autoscaling", False),
             )
             for name, stream_id in _stream_telescope_ids(array_model, light_source).items()
         }
@@ -158,7 +147,9 @@ class ObdeectCameraStage(CatalogStage):
             self.camera_model_file(run_number, index) for index in range(len(self.cameras))
         ]
         for model, model_file in zip(self.cameras, model_files):
-            _camera_module().write_camera_model(model, model_file)
+            model_file.write_text(
+                json.dumps(model, sort_keys=True, indent=1) + "\n", encoding="utf-8"
+            )
         streamed = input_file == STDIN
         eventio_file = self.eventio_file(run_number)
         command = [
@@ -245,11 +236,6 @@ class ObdeectCameraStage(CatalogStage):
         )
 
 
-def _camera_module():
-    """Return the obdeect camera model module; it is imported only when a camera runs."""
-    return importlib.import_module("simtools.camera.backends.obdeect.model")
-
-
 def _stream_telescope_ids(array_model, light_source):
     """Telescope id of each telescope in the photon stream (by element name)."""
     if light_source:
@@ -258,25 +244,30 @@ def _stream_telescope_ids(array_model, light_source):
     return {name: ids[name] + STREAM_TELESCOPE_ID_OFFSET for name in array_model.telescope_models}
 
 
-def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns, nsb=None):
+def _export_camera(
+    telescope_name,
+    model_version,
+    analog_step_ns,
+    trace_start_ns,
+    nsb_factor=None,
+    nsb_autoscale=True,
+):
     """Return the camera model of one telescope (obdeect camera configuration).
 
-    ``nsb`` is (NsbSettings, site factor): the NSB rates are scaled by simtools as for
-    sim_telarray, so that the camera model carries the NSB rates to simulate.
+    The camera is built by obdeect from the canonical bundles of the telescope. ``nsb_factor``
+    replaces the site night-sky rate factor (None: site value); ``nsb_autoscale`` enables the
+    zenith airmass scaling of the night-sky rates.
     """
-    export_model_files(telescope_model, update_if_necessary=True)
-    parameters = telescope_model.parameters
-    if nsb is not None:
-        parameters = scale_nsb_parameters(parameters, *nsb)
     request = CameraModelRequest(
-        parameters=parameters,
-        read_table=telescope_model.model_reader.get_parameter_table,
-        telescope_name=telescope_model.name,
+        parameters={},
+        read_table=None,
+        telescope_name=telescope_name,
         model_version=model_version,
         settings={
             "analog_step_ns": analog_step_ns,
             "trace_start_ns": trace_start_ns,
-            "trace_length_ns": _trace_length_ns(telescope_model.parameters),
+            "nsb_factor": nsb_factor,
+            "nsb_autoscale": nsb_autoscale,
         },
     )
     return get_backend("obdeect")().export(request)
@@ -307,49 +298,13 @@ def _camera_fields(model):
     return {key: value for key, value in model.items() if key not in _TELESCOPE_FIELDS}
 
 
-def _trace_length_ns(parameters):
-    """Return the camera trace length (ns): the readout bins divided by the sampling rate."""
-    bins = parameters["fadc_bins"]["value"]
-    sampling_rate = u.Quantity(parameters["fadc_mhz"]["value"], parameters["fadc_mhz"]["unit"])
-    return float((bins / sampling_rate).to_value(u.ns))
-
-
 def _export_array_trigger(array_model):
-    """Export the layout trigger with positions and fixed telescope delays."""
-    exporter = importlib.import_module("simtools.camera.backends.obdeect.array_trigger")
-    site = array_model.site_model
-    profile_file, _ = export_atmosphere_files(site)
-    telescopes = []
-    for name, model in array_model.telescope_models.items():
-        position = model.get_parameter_value_with_unit("array_element_position_ground").to_value(
-            u.m
-        )
-        telescopes.append(
-            {
-                "name": name,
-                "x_m": position[0],
-                "y_m": position[1],
-                "z_m": position[2],
-                "focal_length_cm": model.get_parameter_value_with_unit("focal_length").to_value(
-                    u.cm
-                ),
-                "focus_offset_cm": _focus_offset_cm(model),
-                "mirror_offset_cm": model.get_parameter_value_with_unit("mirror_offset").to_value(
-                    u.cm
-                ),
-            }
-        )
-    return exporter.export_obdeect_array_trigger(
-        site.get_parameter_value("array_triggers"),
-        telescopes,
-        site.get_parameter_value_with_unit("corsika_observation_level").to_value(u.m),
-        AtmosphereProfile(profile_file),
-        name=array_model.layout_name,
-    )
-
-
-def _focus_offset_cm(model):
-    """Return the focus offset, converting its first (length) component to cm."""
-    values = model.get_parameter_value("focus_offset")
-    quantities = model.get_parameter_value_with_unit("focus_offset")
-    return [quantities[0].to_value(u.cm), *values[1:]]
+    """Export the layout trigger from the canonical bundles of the telescopes (layout order)."""
+    # Imported here: the obdeect Python packages are loaded only when a camera runs.
+    array_trigger = importlib.import_module("simtools.camera.backends.obdeect.array_trigger")
+    with TemporaryDirectory(prefix="simtools-obdeect-array-") as directory:
+        bundles = [
+            write_telescope_bundles(array_model.model_version, name, Path(directory) / name)
+            for name in array_model.telescope_models
+        ]
+        return array_trigger.array_config_from_bundles(bundles, name=array_model.layout_name)

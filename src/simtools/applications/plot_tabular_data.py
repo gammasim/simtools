@@ -15,6 +15,7 @@ from simtools.constants import PLOT_CONFIG_SCHEMA
 from simtools.data_model import schema
 from simtools.data_model.metadata_collector import MetadataCollector
 from simtools.io import ascii_handler
+from simtools.model import model_parameter
 from simtools.utils import value_conversion
 from simtools.visualization import plot_tables
 
@@ -28,7 +29,10 @@ _ARGUMENTS = (
     ),
     cli.ArgumentDefinition(
         "parameter",
-        help="Model parameter name to plot (model parameter mode, e.g., 'atmospheric_profile').",
+        help=(
+            "Model parameter name to plot "
+            "(model parameter mode, e.g., 'conditions.atmosphere.profile')."
+        ),
         type=str,
         exclusive_group="plot source",
         exclusive_group_required=True,
@@ -49,7 +53,7 @@ _ARGUMENTS = (
         type=str,
         default=None,
     ),
-    cli.PARAMETER_VERSION,
+    cli.MODEL_VERSION,
     cli.OVERWRITE_MODEL_PARAMETERS,
     cli.SITE,
     cli.TELESCOPE,
@@ -71,7 +75,7 @@ APPLICATION = ApplicationDefinition.for_module(
     arguments=(*_ARGUMENTS, *cli.OUTPUT_PATH_ARGUMENTS),
     usage=(
         "simtools-plot-tabular-data (--plot_config config_file_name --output_file output_file_name"
-        " | --parameter parameter_name --parameter_version version --site site --plot_type type)"
+        " | --parameter parameter_path --model_version version --site site --plot_type type)"
     ),
     needs=("model", "corsika"),
 )
@@ -113,7 +117,7 @@ def _plot_data_file(app_context):
         config=plot_config["plot"],
         output_file=output_path,
         data_path=app_context.args.get("data_search_path"),
-        model_reader=app_context.model_reader,
+        table_reader=model_parameter.table_reader(app_context.model_reader, context=app_context),
         context=app_context,
         metadata=metadata.get_top_level_metadata(),
     )
@@ -127,13 +131,12 @@ def _plot_model_parameter(app_context):
 
     plot_configs, output_files = plot_tables.generate_plot_configurations(
         parameter=app_context.args["parameter"],
-        parameter_version=app_context.args["parameter_version"],
         site=app_context.args["site"],
         telescope=app_context.args.get("telescope"),
         output_path=app_context.paths.get_output_directory(),
         plot_type=app_context.args["plot_type"],
-        model_reader=app_context.model_reader,
-        context=app_context,
+        table_reader=model_parameter.table_reader(app_context.model_reader, context=app_context),
+        model_version=app_context.args["model_version"],
     )
 
     for plot_config, output_file in zip(plot_configs, output_files):
@@ -143,7 +146,9 @@ def _plot_model_parameter(app_context):
         plot_tables.plot(
             config=plot_config,
             output_file=output_file,
-            model_reader=app_context.model_reader,
+            table_reader=model_parameter.table_reader(
+                app_context.model_reader, context=app_context
+            ),
             context=app_context,
             metadata=metadata.get_top_level_metadata(),
         )

@@ -1,0 +1,22 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.gain
+description: Mean photodetector gain with channel-level variation.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: number
+      minimum: 0
+    variations:
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+optional: false
+applies_to:
+  telescope.camera.photodetector.type:
+  - pmt
+  - sipm

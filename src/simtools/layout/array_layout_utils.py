@@ -1,6 +1,7 @@
 """Retrieve, merge, and write layout dictionaries."""
 
 import ast
+import copy
 import logging
 from pathlib import Path
 
@@ -17,11 +18,16 @@ from simtools.layout.array_layout_sources import (
     get_array_layouts_from_parameter_file,
     get_array_layouts_using_telescope_lists_from_model_repository,
 )
+from simtools.model.site_model import SiteModel
 from simtools.runtime.context import RunContext
 from simtools.utils import names
 
 _logger = logging.getLogger(__name__)
 SUBARRAY_IDS_FILE_NAME = "subarray-ids.json"
+_COORDINATE_COLUMNS = {
+    "ground": ("position_x", "position_y", "position_z"),
+    "utm": ("utm_east", "utm_north", "altitude"),
+}
 
 
 def retrieve_ctao_array_layouts(site, repository_url, branch_name="main"):
@@ -197,7 +203,7 @@ def write_array_layouts(array_layouts, args_dict, associated_data=None, *, conte
 
     context = context or RunContext.from_environment()
     output_file = context.paths.get_output_file(
-        f"array_layouts-{args_dict['updated_parameter_version']}.json",
+        f"array.layout-{args_dict['updated_parameter_version']}.json",
         sub_dir="array_layouts",
     )
 
@@ -205,9 +211,9 @@ def write_array_layouts(array_layouts, args_dict, associated_data=None, *, conte
     for entry in associated_data or []:
         metadata_input_dict.setdefault("associated_data", []).append(entry)
 
-    ModelDataWriter.write_model_parameter(
-        parameter_name="array_layouts",
-        value=array_layouts["value"],
+    ModelDataWriter.write_model_record(
+        parameter="array.layout",
+        value={"value": array_layouts["value"]},
         instrument=f"OBS-{site}",
         parameter_version=args_dict.get("updated_parameter_version"),
         output_file=output_file,
@@ -256,7 +262,7 @@ def get_array_layout_elements(array_layouts, layout_name):
     Parameters
     ----------
     array_layouts : dict
-        Canonical ``array_layouts`` model parameter.
+        ``array.layout`` model parameter value (``{"value": [{name, elements}]}``).
     layout_name : str
         Name of the reference layout.
 
@@ -334,7 +340,7 @@ def prepare_array_layouts_for_submission(model_reader, args_dict):
 
     Parameters
     ----------
-    model_reader : SimulationModelReader
+    model_reader : ModelRepository
         Configured source-neutral simulation-model reader.
     args_dict : dict
         Parsed application arguments.
@@ -377,18 +383,12 @@ def prepare_array_layouts_for_submission(model_reader, args_dict):
         raise ValueError("Direct layout input requires: " + ", ".join(missing))
 
     model_version = _get_single_model_version(args_dict["model_version"])
-    base_layouts = model_reader.get_model_parameter(
-        parameter="array_layouts",
-        site=args_dict["site"],
-        array_element_name=None,
+    base_layouts = read_array_layouts(
+        model_reader,
+        args_dict["site"],
+        model_version,
         parameter_version=args_dict["parameter_version"],
-    )["array_layouts"]
-    parameter_site = base_layouts.get("site")
-    if parameter_site and parameter_site != args_dict["site"]:
-        raise ValueError(
-            f"Array-layout parameter site '{parameter_site}' does not match requested site "
-            f"'{args_dict['site']}'."
-        )
+    )
 
     reference_name = args_dict.get("reference_array_layout", "hyper_array")
     new_layout = validate_array_layout_subset_of_reference(
@@ -410,6 +410,49 @@ def prepare_array_layouts_for_submission(model_reader, args_dict):
     return base_layouts, model_version
 
 
+def read_array_layouts(model_reader, site, model_version, parameter_version=None, context=None):
+    """
+    Read the ``array.layout`` value of an observatory from the simulation model.
+
+    Parameters
+    ----------
+    model_reader : ModelRepository
+        Simulation-model repository.
+    site : str
+        Site identifier (North or South).
+    model_version : str
+        Simulation model version.
+    parameter_version : str, optional
+        Required parameter version; a mismatch raises ``ValueError``.
+    context : RunContext, optional
+        Run context.
+
+    Returns
+    -------
+    dict
+        Copy of the layout value, ``{"value": [{"name": ..., "elements": [...]}]}``.
+
+    Raises
+    ------
+    ValueError
+        If the requested parameter version does not match the model.
+    """
+    site_model = SiteModel(
+        site=site,
+        model_version=model_version,
+        model_reader=model_reader,
+        context=context,
+    )
+    if parameter_version is not None and site_model.parameter_version("array.layout") != (
+        parameter_version
+    ):
+        raise ValueError(
+            f"Array layouts of {site} in model version {model_version} have parameter version "
+            f"{site_model.parameter_version('array.layout')}, not {parameter_version}."
+        )
+    return copy.deepcopy(site_model.value("array.layout"))
+
+
 def _get_single_model_version(model_version):
     """Return the single model version accepted by array-layout submission."""
     if isinstance(model_version, list):
@@ -427,7 +470,7 @@ def read_layouts(args_dict, model_reader=None, context=None):
     ----------
     args_dict : dict
         Dictionary with command line arguments.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.
@@ -450,14 +493,12 @@ def read_layouts(args_dict, model_reader=None, context=None):
         )
 
     background_layout = None
-    ignore_software_version = args_dict.get("ignore_software_version", False)
     if args_dict.get("array_layout_name_background"):
         background_layout = get_array_layouts_from_model_repository(
             args_dict["array_layout_name_background"],
             args_dict["site"],
             args_dict["model_version"],
             args_dict["coordinate_system"],
-            ignore_software_version,
             model_reader=model_reader,
             context=context,
         )["array_elements"]
@@ -479,7 +520,6 @@ def read_layouts(args_dict, model_reader=None, context=None):
             args_dict["site"],
             args_dict["model_version"],
             args_dict["coordinate_system"],
-            ignore_software_version,
             model_reader=model_reader,
             context=context,
         )
@@ -500,7 +540,6 @@ def read_layouts(args_dict, model_reader=None, context=None):
             args_dict["site"],
             args_dict["model_version"],
             args_dict["coordinate_system"],
-            ignore_software_version,
             model_reader=model_reader,
             context=context,
         ), background_layout
@@ -603,14 +642,17 @@ def write_array_elements_from_file_to_repository(
     coordinate_system, input_file, repository_path, parameter_version, context=None
 ):
     """
-    Read array elements from file and write their positions to the model repository.
+    Read array element positions from a file and write one ``telescope.position`` record each.
 
-    Writes one model parameter file per array element.
+    The input table must contain both coordinate systems (ground: ``position_x``,
+    ``position_y``, ``position_z``; UTM: ``utm_east``, ``utm_north``, ``altitude``) and the
+    telescope name in ``telescope_name`` (or ``asset_code`` and ``sequence_number``). The
+    coordinate system given as ``coordinate_system`` is the authoritative one.
 
     Parameters
     ----------
     coordinate_system : str
-        Coordinate system of array element positions (utm or ground).
+        Authoritative coordinate system of the positions (utm or ground).
     input_file : str or Path
         Path to input file with array element positions.
     repository_path : str or Path
@@ -620,24 +662,29 @@ def write_array_elements_from_file_to_repository(
     context : RunContext, optional
         Run context.
 
-    Notes
-    -----
-    Writes files directly and does not query the model repository for an existing version.
+    Raises
+    ------
+    ValueError
+        If the coordinate system is unsupported or the input lacks columns of a system.
     """
-    repository_path = Path(repository_path)
-    array_elements = Table.read(input_file)
-
-    if coordinate_system == "ground":
-        parameter_name = "array_element_position_ground"
-        columns = ("position_x", "position_y", "position_z")
-    elif coordinate_system == "utm":
-        parameter_name = "array_element_position_utm"
-        columns = ("utm_east", "utm_north", "altitude")
-    else:
+    if coordinate_system not in _COORDINATE_COLUMNS:
         raise ValueError(
             f"Unsupported coordinate system: {coordinate_system}. Allowed are 'utm' and 'ground'."
         )
-    x, y, alt = (array_elements[c].quantity.to(u.m).value for c in columns)
+    repository_path = Path(repository_path)
+    array_elements = Table.read(input_file)
+    missing = [
+        column
+        for columns in _COORDINATE_COLUMNS.values()
+        for column in columns
+        if column not in array_elements.colnames
+    ]
+    if missing:
+        raise ValueError(
+            f"Array element positions need ground and UTM columns; missing: {', '.join(missing)}."
+        )
+    ground = [array_elements[c].quantity.to_value(u.m) for c in _COORDINATE_COLUMNS["ground"]]
+    utm = [array_elements[c].quantity.to_value(u.m) for c in _COORDINATE_COLUMNS["utm"]]
 
     for i, row in enumerate(array_elements):
         instrument = (
@@ -645,21 +692,38 @@ def write_array_elements_from_file_to_repository(
             if "telescope_name" in array_elements.colnames
             else f"{row['asset_code']}-{row['sequence_number']}"
         )
+        site = names.get_site_from_array_element_name(instrument)
         output_path = repository_path / f"{instrument}"
         output_path.mkdir(parents=True, exist_ok=True)
         _logger.info(f"Writing array element positions ({coordinate_system}) to {output_path}")
-
-        ModelDataWriter.write_model_parameter(
-            parameter_name=parameter_name,
+        value = {
+            "authoritative": coordinate_system,
+            "ground": _position_node("ground", site, ground, i),
+            "utm": _position_node("utm", site, utm, i),
+        }
+        ModelDataWriter.write_model_record(
+            parameter="telescope.position",
+            value=value,
             instrument=instrument,
-            value=f"{x[i]} {y[i]} {alt[i]}",
-            unit="m",
             parameter_version=parameter_version,
+            output_file=f"telescope.position-{parameter_version}.json",
             output_path=output_path,
-            output_file=f"{parameter_name}.json",
-            check_for_existing_parameter=False,
             context=context,
         )
+
+
+def _position_node(frame, site, coordinates, index):
+    """Return one framed position node (ground or UTM) of a telescope.position record."""
+    node = {
+        "frame": frame,
+        "site": site,
+        "x": {"value": float(coordinates[0][index]), "unit": "m"},
+        "y": {"value": float(coordinates[1][index]), "unit": "m"},
+        "z": {"value": float(coordinates[2][index]), "unit": "m"},
+    }
+    if frame == "utm":
+        node["reference_point"] = "ground_level"
+    return node
 
 
 def write_array_elements_info_yaml(

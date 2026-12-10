@@ -230,11 +230,24 @@ def _args(**updates):
     return args
 
 
-def _simulator(*array_elements, run_number=12):
+def _simulator(site_model, *array_elements, run_number=12):
+    """Return a simulator with one array model at the given real site model."""
     return SimpleNamespace(
-        array_models=[SimpleNamespace(array_elements=dict.fromkeys(array_elements))],
+        array_models=[
+            SimpleNamespace(
+                array_elements=dict.fromkeys(array_elements),
+                model_version=site_model.model_version,
+                overwrite_model_parameter_dict={},
+                site_model=site_model,
+            )
+        ],
         run_number=run_number,
     )
+
+
+def _site_model_without_parameters():
+    """Return a site model stand-in without site parameters (manifest input only)."""
+    return SimpleNamespace(model_version="8.0.0", has=lambda _path: False)
 
 
 def test_required_simulation_job_metadata_arguments_cover_manifest_inputs():
@@ -253,10 +266,10 @@ def test_required_simulation_job_metadata_arguments_cover_manifest_inputs():
     )
 
 
-def test_build_simulation_job_metadata_uses_catalog_conventions():
+def test_build_simulation_job_metadata_uses_catalog_conventions(site_model_south):
     metadata = build_simulation_job_metadata(
         _args(dec=-45 * u.deg, ha=123 * u.deg),
-        _simulator("MSTS-01", "SCTS-01"),
+        _simulator(site_model_south, "MSTS-01", "SCTS-01"),
     )
 
     assert metadata == {
@@ -275,8 +288,8 @@ def test_build_simulation_job_metadata_uses_catalog_conventions():
     }
 
 
-def test_sim_telarray_only_metadata_uses_resolved_simulation_parameters():
-    simulator = _simulator("MSTS-01")
+def test_sim_telarray_only_metadata_uses_resolved_simulation_parameters(site_model_south):
+    simulator = _simulator(site_model_south, "MSTS-01")
     simulator.corsika_configurations = [None]
     simulator.simulation_parameters = [
         SimpleNamespace(primary_particle=SimpleNamespace(name="gamma"), shower_events=10)
@@ -286,10 +299,10 @@ def test_sim_telarray_only_metadata_uses_resolved_simulation_parameters():
     assert _showers_per_run({"showers_per_run": None}, simulator) == 10
 
 
-def test_build_simulation_job_metadata_rounds_angles_to_two_decimal_places():
+def test_build_simulation_job_metadata_rounds_angles_to_two_decimal_places(site_model_south):
     metadata = build_simulation_job_metadata(
         _args(zenith_angle=20.123 * u.deg, dec=-45.987 * u.deg, ha=10.0056 * u.deg),
-        _simulator("MSTS-01"),
+        _simulator(site_model_south, "MSTS-01"),
     )
 
     assert metadata["thetaP"] == pytest.approx(20.12)
@@ -297,10 +310,12 @@ def test_build_simulation_job_metadata_rounds_angles_to_two_decimal_places():
     assert metadata["ha"] == pytest.approx(10.01)
 
 
-def test_build_simulation_job_metadata_omits_missing_coordinates_and_sets_sct_false():
+def test_build_simulation_job_metadata_omits_missing_coordinates_and_sets_sct_false(
+    site_model_south,
+):
     metadata = build_simulation_job_metadata(
         _args(site="North", azimuth_angle=180 * u.deg),
-        _simulator("LSTN-01", run_number=5),
+        _simulator(site_model_south, "LSTN-01", run_number=5),
     )
 
     assert metadata["site"] == "LaPalma"
@@ -311,7 +326,9 @@ def test_build_simulation_job_metadata_omits_missing_coordinates_and_sets_sct_fa
     assert "ha" not in metadata
 
 
-def test_build_production_job_manifest_contains_selection_fields(tmp_test_directory):
+def test_build_production_job_manifest_contains_selection_fields(
+    site_model_south, tmp_test_directory
+):
     tmp_test_directory = Path(tmp_test_directory)
     output_directory = tmp_test_directory / "job-000001"
     output_directory.mkdir()
@@ -319,7 +336,7 @@ def test_build_production_job_manifest_contains_selection_fields(tmp_test_direct
     event_data_file = output_directory / "gamma_run000012.reduced_event_data.hdf5"
     simtel_file.touch()
     event_data_file.touch()
-    simulator = _simulator("MSTS-01", run_number=12)
+    simulator = _simulator(site_model_south, "MSTS-01", run_number=12)
     simulator.get_files = lambda file_type: {
         "sim_telarray_output": [tmp_test_directory / simtel_file.name],
         "sim_telarray_event_data": [tmp_test_directory / event_data_file.name],
@@ -362,7 +379,7 @@ def test_filter_ctao_metadata_keeps_registry_scalar_values():
 
 
 def test_manifest_records_ctao_metadata_and_skips_missing_global_metadata(
-    tmp_test_directory, caplog
+    site_model_south, tmp_test_directory, caplog
 ):
     output_directory = Path(tmp_test_directory)
     valid = output_directory / "valid.simtel"
@@ -378,7 +395,7 @@ def test_manifest_records_ctao_metadata_and_skips_missing_global_metadata(
             showers_per_run=100,
             simulation_software=["corsika", "sim_telarray"],
         ),
-        _simulator("MSTS-01", run_number=12),
+        _simulator(site_model_south, "MSTS-01", run_number=12),
         output_directory,
     )
 
@@ -387,10 +404,12 @@ def test_manifest_records_ctao_metadata_and_skips_missing_global_metadata(
     assert incomplete.name in caplog.text
 
 
-def test_build_production_job_manifest_uses_resolved_angles_from_input_file(tmp_test_directory):
+def test_build_production_job_manifest_uses_resolved_angles_from_input_file(
+    site_model_south, tmp_test_directory
+):
     output_directory = Path(tmp_test_directory) / "job-000001"
     output_directory.mkdir()
-    simulator = _simulator("MSTS-01", run_number=12)
+    simulator = _simulator(site_model_south, "MSTS-01", run_number=12)
     simulator.corsika_configurations = [None]
     simulator.simulation_parameters = [
         SimpleNamespace(
@@ -420,9 +439,10 @@ def test_build_production_job_manifest_uses_resolved_angles_from_input_file(tmp_
 
 
 def test_build_production_job_manifest_preserves_generated_shower_angle_precision(
+    site_model_south,
     tmp_test_directory,
 ):
-    simulator = _simulator("MSTS-01")
+    simulator = _simulator(site_model_south, "MSTS-01")
     simulator.simulation_parameters = [SimpleNamespace(azimuth_angle=190.12, zenith_angle=20.12)]
     manifest = build_production_job_manifest(
         _args(
@@ -457,7 +477,7 @@ def test_build_production_job_manifest_records_reduced_event_counts(tmp_test_dir
             showers_per_run=100,
             simulation_software=["corsika", "sim_telarray"],
         ),
-        _simulator("MSTS-01", run_number=12),
+        _simulator(_site_model_without_parameters(), "MSTS-01", run_number=12),
         output_directory,
     )
 
@@ -623,7 +643,9 @@ def test_get_sim_telarray_event_counts_rejects_paths_outside_job_directory(tmp_t
     assert get_sim_telarray_event_counts(job, log_only) is None
 
 
-def test_build_production_job_manifest_discovers_all_packaged_outputs(tmp_test_directory):
+def test_build_production_job_manifest_discovers_all_packaged_outputs(
+    site_model_south, tmp_test_directory
+):
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
     for name in (
@@ -640,7 +662,7 @@ def test_build_production_job_manifest_discovers_all_packaged_outputs(tmp_test_d
             showers_per_run=100,
             simulation_software=["corsika", "sim_telarray"],
         ),
-        _simulator("MSTS-01", run_number=12),
+        _simulator(site_model_south, "MSTS-01", run_number=12),
         output_directory,
     )
 
@@ -652,12 +674,13 @@ def test_build_production_job_manifest_discovers_all_packaged_outputs(tmp_test_d
 
 
 def test_build_production_job_manifest_reads_primary_from_corsika_input(
+    site_model_south,
     tmp_test_directory,
 ):
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
     (output_directory / "gamma_run000012.simtel.zst").touch()
-    simulator = _simulator("MSTS-01", run_number=12)
+    simulator = _simulator(site_model_south, "MSTS-01", run_number=12)
     simulator.corsika_configurations = SimpleNamespace(
         primary_particle=SimpleNamespace(name="gamma"),
         use_curved_atmosphere=False,
@@ -681,7 +704,9 @@ def test_build_production_job_manifest_reads_primary_from_corsika_input(
     assert manifest["configuration"]["showers_per_run"] == 10
 
 
-def test_build_production_job_manifest_preserves_multiple_model_versions(tmp_test_directory):
+def test_build_production_job_manifest_preserves_multiple_model_versions(
+    site_model_south, tmp_test_directory
+):
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
     (output_directory / "gamma_run000012.simtel.zst").touch()
@@ -693,7 +718,7 @@ def test_build_production_job_manifest_preserves_multiple_model_versions(tmp_tes
             model_version=["6.0.2", "7.0.0"],
             simulation_software=["sim_telarray"],
         ),
-        _simulator("MSTS-01", run_number=12),
+        _simulator(site_model_south, "MSTS-01", run_number=12),
         output_directory,
     )
 
@@ -701,10 +726,12 @@ def test_build_production_job_manifest_preserves_multiple_model_versions(tmp_tes
     assert manifest["catalog_metadata"]["model_version"] == ["6.0.2", "7.0.0"]
 
 
-def test_build_production_job_manifest_preserves_truthful_backfill_metadata(tmp_test_directory):
+def test_build_production_job_manifest_preserves_truthful_backfill_metadata(
+    site_model_south, tmp_test_directory
+):
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
-    simulator = _simulator("MSTS-01", run_number=12)
+    simulator = _simulator(site_model_south, "MSTS-01", run_number=12)
     catalog_metadata = {"runNumber": 12, "particle": "gamma"}
     atmosphere = {"curved_atmosphere_min_zenith_angle": 70 * u.deg}
 
@@ -726,7 +753,7 @@ def test_build_production_job_manifest_preserves_truthful_backfill_metadata(tmp_
     assert manifest["configuration"]["atmosphere"] == atmosphere
 
 
-def test_obdeect_eventio_manifest_identifies_producer(tmp_test_directory):
+def test_obdeect_eventio_manifest_identifies_producer(site_model_south, tmp_test_directory):
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
     path = "gamma_run000012.simtel.zst"
@@ -738,7 +765,7 @@ def test_obdeect_eventio_manifest_identifies_producer(tmp_test_directory):
             showers_per_run=100,
             simulation_software=["corsika_to_stream", "obdeect_optics", "obdeect_camera"],
         ),
-        _simulator("MSTS-01", run_number=12),
+        _simulator(site_model_south, "MSTS-01", run_number=12),
         output_directory,
         file_inventory={"eventio": [path]},
         catalog_metadata={"runNumber": 12},
@@ -751,23 +778,17 @@ def test_obdeect_eventio_manifest_identifies_producer(tmp_test_directory):
 
 
 def test_build_production_job_manifest_records_resolved_overrides_and_atmosphere(
-    tmp_test_directory,
+    site_model_south, tmp_test_directory
 ):
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
     simtel_file = output_directory / "gamma_run000012.simtel.zst"
     simtel_file.touch()
-    site_model = SimpleNamespace(
-        parameters={
-            "atmospheric_profile": {"value": "prod-atmosphere"},
-            "reference_point_altitude": {"value": 2150 * u.m},
-        }
-    )
     array_model = SimpleNamespace(
         array_elements={},
-        model_version="7.0.0",
+        model_version="8.0.0",
         overwrite_model_parameter_dict={"LSTN-design": {"mirror_area": {"value": 400}}},
-        site_model=site_model,
+        site_model=site_model_south,
     )
     simulator = SimpleNamespace(
         array_models=[array_model],
@@ -795,8 +816,8 @@ def test_build_production_job_manifest_records_resolved_overrides_and_atmosphere
     }
     assert "overwrite_model_parameters" not in configuration
     assert configuration["atmosphere"]["use_curved_atmosphere"] is True
-    assert configuration["atmosphere"]["site_parameters"]["atmospheric_profile"] == (
-        "prod-atmosphere"
+    assert configuration["atmosphere"]["site_parameters"]["conditions.atmosphere.profile"] == (
+        site_model_south.value("conditions.atmosphere.profile")
     )
 
 
@@ -841,13 +862,15 @@ def test_resolved_model_parameter_overrides_keeps_values_by_model_version():
     }
 
 
-def test_build_production_job_manifest_keeps_nested_output_paths(tmp_test_directory):
+def test_build_production_job_manifest_keeps_nested_output_paths(
+    site_model_south, tmp_test_directory
+):
     output_directory = Path(tmp_test_directory) / "job-000012"
     simtel_directory = output_directory / "sim_telarray" / "run000012"
     simtel_directory.mkdir(parents=True)
     simtel_file = simtel_directory / "gamma_run000012.simtel.zst"
     simtel_file.touch()
-    simulator = _simulator("MSTS-01", run_number=12)
+    simulator = _simulator(site_model_south, "MSTS-01", run_number=12)
     simulator.get_files = lambda file_type: (
         [simtel_file] if file_type == "sim_telarray_output" else []
     )
@@ -868,10 +891,10 @@ def test_build_production_job_manifest_keeps_nested_output_paths(tmp_test_direct
     }
 
 
-def test_build_simulation_job_metadata_rounds_view_cone_to_two_decimal_places():
+def test_build_simulation_job_metadata_rounds_view_cone_to_two_decimal_places(site_model_south):
     metadata = build_simulation_job_metadata(
         _args(view_cone=(0.12345 * u.deg, 5.6789 * u.deg)),
-        _simulator("MSTS-01"),
+        _simulator(site_model_south, "MSTS-01"),
     )
 
     assert metadata["view_cone_min"] == pytest.approx(0.12)
@@ -893,10 +916,10 @@ def test_build_simulation_job_metadata_rounds_view_cone_to_two_decimal_places():
         (315.8, 224.2),
     ],
 )
-def test_phip_is_corsika_azimuth_conversion(geographic_az, expected_phip):
+def test_phip_is_corsika_azimuth_conversion(site_model_south, geographic_az, expected_phip):
     """phiP is the CORSIKA-space azimuth derived from the geographic azimuth."""
     metadata = build_simulation_job_metadata(
         _args(azimuth_angle=geographic_az * u.deg),
-        _simulator("MSTS-01"),
+        _simulator(site_model_south, "MSTS-01"),
     )
     assert metadata["phiP"] == pytest.approx(expected_phip, abs=1e-3)

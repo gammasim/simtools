@@ -30,12 +30,21 @@ def request_one():
     )
 
 
+class _TelescopeOptics:
+    """Telescope model stand-in with the optics type of the telescope."""
+
+    def __init__(self, name, dual_mirror):
+        self.name = name
+        self._dual_mirror = dual_mirror
+
+    def value(self, path):
+        assert path == "telescope.optics.type"
+        return {"selected": "dual_mirror" if self._dual_mirror else "single_mirror"}
+
+
 def _array_model(types_by_name, seed_string="11,22"):
     models = {
-        name: SimpleNamespace(
-            name=type_name,
-            get_parameter_value=lambda _name, mirror_class=mirror_class: mirror_class,
-        )
+        name: _TelescopeOptics(type_name, dual_mirror=mirror_class == 2)
         for name, (type_name, mirror_class) in types_by_name.items()
     }
     return SimpleNamespace(

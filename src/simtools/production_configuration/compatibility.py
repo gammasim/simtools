@@ -10,7 +10,7 @@ from pathlib import Path
 
 from simtools import __version__, version
 from simtools.model_repository import dependency_versions
-from simtools.model_repository.compatibility import validate_release
+from simtools.model_repository.dependency_versions import validate_release
 
 IMAGE_KEY = "container_image"
 CATALOG_KEY = "catalog"

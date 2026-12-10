@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Prepare a simple parameter-setting workflow and optionally run it."""
 
+import json
 from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
@@ -23,9 +24,12 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.ArgumentDefinition("parameter_version", required=True, help="New parameter version."),
         cli.ArgumentDefinition(
             "value",
-            type=argument_helpers.string_or_list,
+            type=json.loads,
             required=True,
-            help="Value or list of values, optionally with units.",
+            help=(
+                "Record value as JSON, in the shape given by the parameter descriptor. "
+                'Examples: --value=\'{"value": 5.0, "unit": "km"}\', --value=5'
+            ),
         ),
         cli.ArgumentDefinition("description", required=True, help="Scientific reason or source."),
         cli.ArgumentDefinition(
@@ -56,7 +60,7 @@ APPLICATION = ApplicationDefinition.for_module(
 def main():
     """Prepare the workflow and report the files and production reference."""
     context = APPLICATION.start()
-    config_file = create_setting_workflow(context.args, context.model_reader, context=context)
+    config_file = create_setting_workflow(context.args, context=context)
     context.logger.info(f"Prepared workflow: {config_file}")
     reference = _production_info_reference(context.args, config_file)
     context.logger.info(

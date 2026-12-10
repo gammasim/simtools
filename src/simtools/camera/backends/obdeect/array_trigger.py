@@ -1,12 +1,32 @@
-"""Export telescope layouts to obdeect array trigger configurations."""
+"""Export telescope layouts to obdeect array trigger configurations.
 
+The layout is read from the model bundles of its telescopes and of their site (see
+``simtools.model_repository.obdeect_bundles``): telescope positions, focal length, focus and
+mirror offsets, and the array triggers, observation level and atmosphere of the site.
+"""
+
+import json
 import math
+from pathlib import Path
 
 import astropy.units as u
-from obdeect.camera import cli as camera_cli
+import numpy as np
+from astropy.constants import c as speed_of_light  # pylint: disable=no-name-in-module
+from astropy.table import Table
+from obdeect.camera import cli as camera_cli  # pylint: disable=no-name-in-module
 
-from simtools.atmosphere.atmosphere import air_light_speed
 from simtools.utils import names
+
+SITE_LOCATION = "site.location"
+SITE_PROFILE = "conditions.atmosphere.profile"
+SITE_ARRAY_TRIGGERS = "array.trigger.configuration"
+TELESCOPE_POSITION = "telescope.position"
+FOCAL_SURFACE = "telescope.optics.focal_surface"
+PRIMARY_TYPE = "telescope.optics.primary.type"
+DISH = "telescope.optics.primary.segmented.dish"
+ASPHERIC_VERTEX_OFFSET = "telescope.optics.primary.aspheric.vertex_offset"
+# Refractive index minus one, as a column of the atmospheric profile table.
+REFRACTIVE_INDEX_COLUMN = "refractive_index"
 
 
 def telescope_delay_ns(focal_length_cm, focus_offset_cm, mirror_offset_cm, light_speed_m_per_ns):
@@ -15,11 +35,11 @@ def telescope_delay_ns(focal_length_cm, focus_offset_cm, mirror_offset_cm, light
     Parameters
     ----------
     focal_length_cm: float
-        Nominal focal length (model parameter focal_length, cm).
+        Nominal focal length (cm).
     focus_offset_cm: float
-        Distance of the focus from the camera (model parameter focus_offset, first element, cm).
+        Axial focus offset (cm).
     mirror_offset_cm: float
-        Offset of the mirror backplane (model parameter mirror_offset, cm).
+        Offset of the mirror backplane (cm).
     light_speed_m_per_ns: float
         Speed of the light front at the observation level (m/ns).
 
@@ -32,6 +52,132 @@ def telescope_delay_ns(focal_length_cm, focus_offset_cm, mirror_offset_cm, light
         u.m
     )
     return -path_m / light_speed_m_per_ns
+
+
+def _read_bundle(bundle_dir):
+    """Return the ``model.json`` document of a resolved bundle."""
+    return json.loads((Path(bundle_dir) / "model.json").read_text(encoding="utf-8"))
+
+
+def _value(parameters, path):
+    """Return the stored value of a parameter of a bundle (``value`` of the record)."""
+    return parameters[path]["value"]
+
+
+def _length_in(quantity, unit):
+    """Return a quantity ``{"value", "unit"}`` converted to ``unit``."""
+    return float(u.Quantity(quantity["value"], quantity["unit"]).to_value(unit))
+
+
+def wavefront_speed_m_per_ns(site_bundle, observation_height_m):
+    """Return the speed of the light front at the observation level in m/ns.
+
+    The refractive index (n - 1) of the site atmospheric profile is interpolated linearly in
+    altitude, as ``simtools.atmosphere.atmosphere.AtmosphereProfile`` does.
+
+    Parameters
+    ----------
+    site_bundle : str or Path
+        Resolved site bundle (OBS-North or OBS-South).
+    observation_height_m : float
+        Observation level above sea level (m).
+
+    Raises
+    ------
+    ValueError
+        If the observation level is outside the atmospheric profile.
+    """
+    parameters = _read_bundle(site_bundle)["parameters"]
+    table = Table.read(
+        Path(site_bundle) / _value(parameters, SITE_PROFILE)["table"], format="ascii.ecsv"
+    )
+    altitude_km = u.Quantity(table["altitude"]).to_value(u.km)
+    height_km = float(u.Quantity(observation_height_m, u.m).to_value(u.km))
+    if height_km < altitude_km.min() or height_km > altitude_km.max():
+        raise ValueError("Altitude out of bounds")
+    n_minus_1 = np.interp(height_km, altitude_km, np.asarray(table[REFRACTIVE_INDEX_COLUMN]))
+    return float(speed_of_light.to_value(u.m / u.ns) / (1.0 + n_minus_1))
+
+
+def telescope_from_bundle(telescope_bundle):
+    """
+    Return the layout entry of a telescope read from its resolved telescope bundle.
+
+    Parameters
+    ----------
+    telescope_bundle : str or Path
+        Resolved telescope bundle.
+
+    Returns
+    -------
+    dict
+        name, x_m, y_m, z_m (ground frame, m), focal_length_cm, focus_offset_cm (axial offset,
+        cm) and mirror_offset_cm (dish vertex offset, or aspheric vertex offset of dual mirrors).
+
+    Raises
+    ------
+    ValueError
+        If the focus offset has zenith-dependent bending terms: the fixed telescope delay would
+        depend on the pointing, which the export does not support.
+    """
+    document = _read_bundle(telescope_bundle)
+    parameters = document["parameters"]
+    focus = _value(parameters, FOCAL_SURFACE)["focus_offset"]
+    if not (
+        math.isclose(_length_in(focus["cosine_scale"], "m"), 0.0, abs_tol=1e-12)
+        and math.isclose(_length_in(focus["sine_scale"], "m"), 0.0, abs_tol=1e-12)
+    ):
+        raise ValueError(
+            "focus_offset has zenith-dependent bending terms (cosine_scale, sine_scale); the fixed "
+            "telescope delay would depend on the pointing, which the export does not support"
+        )
+    ground = _value(parameters, TELESCOPE_POSITION)["ground"]
+    if _value(parameters, PRIMARY_TYPE)["selected"] == "segmented":
+        mirror_offset = _value(parameters, DISH)["vertex_offset"]
+    else:
+        mirror_offset = _value(parameters, ASPHERIC_VERTEX_OFFSET)
+    return {
+        "name": document["instrument"],
+        "x_m": _length_in(ground["x"], "m"),
+        "y_m": _length_in(ground["y"], "m"),
+        "z_m": _length_in(ground["z"], "m"),
+        "focal_length_cm": _length_in(_value(parameters, FOCAL_SURFACE)["focal_length"], "cm"),
+        "focus_offset_cm": _length_in(focus["axial_offset"], "cm"),
+        "mirror_offset_cm": _length_in(mirror_offset, "cm"),
+    }
+
+
+def array_config_from_bundles(telescope_bundles, name=None):
+    """
+    Return the obdeect array trigger configuration of a layout read from resolved bundles.
+
+    Parameters
+    ----------
+    telescope_bundles : list of tuple
+        ``(telescope bundle, site bundle)`` of each telescope, in layout order. All telescopes
+        must share one site.
+    name : str, optional
+        Name of the layout.
+
+    Returns
+    -------
+    dict
+        See ``export_obdeect_array_trigger``.
+    """
+    site_bundles = {Path(site).name: Path(site) for _, site in telescope_bundles}
+    if len(site_bundles) != 1:
+        raise ValueError(f"The telescopes of a layout must share one site: {sorted(site_bundles)}")
+    site_bundle = next(iter(site_bundles.values()))
+    site_parameters = _read_bundle(site_bundle)["parameters"]
+    observation_height_m = _length_in(
+        _value(site_parameters, SITE_LOCATION)["observation_level"], "m"
+    )
+    return export_obdeect_array_trigger(
+        _value(site_parameters, SITE_ARRAY_TRIGGERS)["value"],
+        [telescope_from_bundle(telescope) for telescope, _ in telescope_bundles],
+        wavefront_speed_m_per_ns(site_bundle, observation_height_m),
+        name=name,
+    )
 
 
 def _telescope_types(telescope_names):
@@ -89,7 +235,7 @@ def trigger_groups(array_triggers, telescope_names):
     Parameters
     ----------
     array_triggers: list of dict
-        Value of the array_triggers model parameter (entries with name, multiplicity, width,
+        Array trigger configuration of the site (entries with name, multiplicity, width,
         min_separation and hard_stereo).
     telescope_names: list of str
         Telescope names of the layout in layout order (ids 1, 2, ... in this order).
@@ -149,22 +295,10 @@ def trigger_groups(array_triggers, telescope_names):
     return groups
 
 
-def _check_focus_offset(focus_offset):
-    """Return the focus offset (first element) and reject zenith-dependent bending terms."""
-    values = list(focus_offset)
-    if len(values) > 2 and any(not math.isclose(float(v), 0.0, abs_tol=1e-12) for v in values[2:4]):
-        raise ValueError(
-            "focus_offset has zenith-dependent bending terms (elements 2 and 3); the fixed "
-            "telescope delay would depend on the pointing, which the export does not support"
-        )
-    return float(values[0])
-
-
 def export_obdeect_array_trigger(
     array_triggers,
     telescopes,
-    observation_height_m,
-    atmosphere_profile,
+    light_speed_m_per_ns,
     name=None,
     provenance=None,
 ):
@@ -173,16 +307,12 @@ def export_obdeect_array_trigger(
     Parameters
     ----------
     array_triggers: list of dict
-        Value of the array_triggers model parameter of the site.
+        Array trigger configuration of the site (``array.trigger.configuration``).
     telescopes: list of dict
-        Telescopes of the layout in layout order. Each entry has name, x_m, y_m, z_m (ground
-        frame, m), focal_length_cm (focal_length, cm), focus_offset_cm (focus_offset, first
-        element, cm) and mirror_offset_cm (mirror_offset, cm). A zero-bending focus offset is
-        required (see ``_check_focus_offset``).
-    observation_height_m: float
-        Observation level in m (corsika_observation_level).
-    atmosphere_profile : AtmosphereProfile
-        Atmospheric profile used to calculate the wavefront speed.
+        Telescopes of the layout in layout order (see ``telescope_from_bundle``): name, x_m,
+        y_m, z_m (ground frame, m), focal_length_cm, focus_offset_cm and mirror_offset_cm.
+    light_speed_m_per_ns: float
+        Speed of the light front at the observation level (m/ns).
     name: str, optional
         Name of the layout.
     provenance: dict, optional
@@ -197,20 +327,19 @@ def export_obdeect_array_trigger(
     Raises
     ------
     ValueError
-        If telescope names are duplicated, trigger definitions are missing, multiplicities
-        differ between telescope types, or focus offsets have zenith-dependent bending.
+        If telescope names are duplicated, trigger definitions are missing, or multiplicities
+        differ between telescope types.
     """
     telescope_names = [telescope["name"] for telescope in telescopes]
     if len(set(telescope_names)) != len(telescope_names):
         raise ValueError("telescope names of the layout must be unique")
-    light_speed = air_light_speed(observation_height_m, atmosphere_profile)
     entries = []
     for number, telescope in enumerate(telescopes, start=1):
         delay = telescope_delay_ns(
             telescope["focal_length_cm"],
-            _check_focus_offset(telescope["focus_offset_cm"]),
+            telescope["focus_offset_cm"],
             telescope["mirror_offset_cm"],
-            light_speed,
+            light_speed_m_per_ns,
         )
         entries.append(
             {
@@ -230,7 +359,7 @@ def export_obdeect_array_trigger(
     config = {
         "schema": camera_cli.ARRAY_SCHEMA,
         "schema_version": schema_version,
-        "wavefront_speed": light_speed,
+        "wavefront_speed": light_speed_m_per_ns,
         "telescopes": entries,
         "groups": trigger_groups(array_triggers, telescope_names),
     }

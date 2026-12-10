@@ -1,0 +1,60 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.pixels.layout
+description: Layout for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+table:
+  columns:
+  - name: pixel_id
+    unit: null
+    datatype: int64
+  - name: type_id
+    unit: null
+    datatype: int64
+  - name: x_cm
+    unit: cm
+    datatype: float64
+  - name: y_cm
+    unit: cm
+    datatype: float64
+  - name: module
+    unit: null
+    datatype: int64
+  - name: board
+    unit: null
+    datatype: int64
+  - name: channel
+    unit: null
+    datatype: int64
+  - name: module_id
+    unit: null
+    datatype: string
+  - name: enabled
+    unit: null
+    datatype: int64
+  - name: relative_qe
+    unit: null
+    datatype: float64
+  - name: relative_gain
+    unit: null
+    datatype: float64
+  - name: z_offset_cm
+    unit: cm
+    datatype: float64
+  - name: rotation_deg
+    unit: deg
+    datatype: float64
+  - name: normal_x
+    unit: null
+    datatype: float64
+  - name: normal_y
+    unit: null
+    datatype: float64
+optional: false

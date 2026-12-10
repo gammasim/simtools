@@ -10,9 +10,9 @@ from astropy.table import Table
 
 import simtools.utils.general as gen
 from simtools.data_model import model_data_writer
-from simtools.data_model import parameter_catalog as catalog
 from simtools.job_execution.execution import map_ordered
 from simtools.model.model_utils import initialize_simulation_models
+from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.ray_tracing import RayTracing
 from simtools.runtime.context import RunContext
 from simtools.visualization import plot_psf
@@ -99,8 +99,8 @@ class MirrorPanelPSF:
         )
 
         self.measured_data = self._load_measured_data()
-        self.rnda_start = list(
-            self.telescope_model.get_parameter_value("mirror_reflection_random_angle")
+        self.rnda_start = parameter_changes.surface_scattering_values(
+            self.telescope_model.value(parameter_changes.SURFACE_SCATTERING)
         )
 
         self.per_mirror_results = []
@@ -148,8 +148,9 @@ class MirrorPanelPSF:
             Simulated PSF diameter in mm.
         """
         fraction = self.fraction
-        self.telescope_model.overwrite_model_parameter(
-            "mirror_reflection_random_angle", rnda_values
+        self.telescope_model.override(
+            parameter_changes.SURFACE_SCATTERING,
+            parameter_changes.surface_scattering_record(rnda_values),
         )
 
         rt_label = f"{self.label}_m{mirror_idx}"
@@ -206,12 +207,7 @@ class MirrorPanelPSF:
         list of tuple of float
             [(min1, max1), (min2, max2), (min3, max3)]
         """
-        schema = catalog.model_parameters()["mirror_reflection_random_angle"]["data"]
-        return [
-            (max(schema[0]["allowed_range"]["min"], 1e-12), schema[0]["allowed_range"]["max"]),
-            (schema[1]["allowed_range"]["min"], schema[1]["allowed_range"]["max"]),
-            (max(schema[2]["allowed_range"]["min"], 1e-12), schema[2]["allowed_range"]["max"]),
-        ]
+        return [(1e-12, np.inf), (0.0, 1.0), (1e-12, np.inf)]
 
     def optimize_single_mirror(self, mirror_idx, measured_psf):
         """
@@ -433,7 +429,7 @@ class MirrorPanelPSF:
         output_dir = Path(self.args_dict.get("output_path", "."))
         telescope = self.args_dict.get("telescope")
         parameter_version = self.args_dict.get("parameter_version")
-        parameter_name = "mirror_reflection_random_angle"
+        parameter = parameter_changes.SURFACE_SCATTERING
         parameter_output_path = output_dir / str(telescope)
         parameter_output_path.mkdir(parents=True, exist_ok=True)
         output_file = parameter_output_path / "per_mirror_rnda.json"
@@ -464,24 +460,25 @@ class MirrorPanelPSF:
         # Export averaged RNDA
         if telescope and parameter_version and self.rnda_opt is not None:
             try:
-                model_data_writer.ModelDataWriter.write_model_parameter(
-                    parameter_name=parameter_name,
-                    value=[float(f"{v:.4f}") for v in self.rnda_opt],
+                model_data_writer.ModelDataWriter.write_model_record(
+                    parameter=parameter,
+                    value=parameter_changes.surface_scattering_record(
+                        [float(f"{v:.4f}") for v in self.rnda_opt]
+                    ),
                     instrument=str(telescope),
                     parameter_version=str(parameter_version),
-                    output_file=f"{parameter_name}-{parameter_version}.json",
+                    output_file=f"{parameter.rsplit('.', 1)[-1]}-{parameter_version}.json",
                     output_path=parameter_output_path,
-                    unit=["deg", "dimensionless", "deg"],
                     context=self.context,
                 )
                 self._logger.info(
                     "Exported model parameter %s (%s) to %s",
-                    parameter_name,
+                    parameter,
                     parameter_version,
                     parameter_output_path,
                 )
             except (OSError, ValueError, TypeError) as e:
-                self._logger.warning("Failed to export model parameter %s: %s", parameter_name, e)
+                self._logger.warning("Failed to export model parameter %s: %s", parameter, e)
 
     def write_psf_histogram(self):
         """Plot histogram of measured vs simulated psf values."""

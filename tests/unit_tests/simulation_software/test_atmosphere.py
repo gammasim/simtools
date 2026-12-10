@@ -5,13 +5,11 @@ from pathlib import Path
 
 import astropy.units as u
 import pytest
-from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.simulation_software.atmosphere import (
     TRANSMISSION_FILE_NAME,
     ZERO_TRANSMISSION_FILE_NAME,
     AtmosphereRequest,
-    build_atmosphere_request,
     in_telescope_pathlength_m,
     write_obdeect_transmission,
     write_zero_transmission,
@@ -19,18 +17,18 @@ from simtools.simulation_software.atmosphere import (
 
 
 class _TelescopeStandIn:
-    """Telescope model stand-in with the parameters used for the in-telescope path."""
+    """Telescope model stand-in with the records used for the in-telescope path."""
 
-    def __init__(self, mirror_class, focal_length_m=28.0):
-        self._mirror_class = mirror_class
+    def __init__(self, dual_mirror, focal_length_m=28.0):
+        self._dual_mirror = dual_mirror
         self._focal_length_m = focal_length_m
 
-    def get_parameter_value(self, name):
-        assert name == "mirror_class"
-        return self._mirror_class
+    def value(self, path):
+        assert path == "telescope.optics.type"
+        return {"selected": "dual_mirror" if self._dual_mirror else "single_mirror"}
 
-    def get_parameter_value_with_unit(self, name):
-        assert name == "focal_length"
+    def quantity(self, path, field=None):
+        assert (path, field) == ("telescope.optics.focal_surface", "focal_length")
         return self._focal_length_m * u.m
 
 
@@ -65,57 +63,15 @@ def test_request_rejects_unsupported_geometry():
 
 
 def test_in_telescope_pathlength_single_mirror_is_focal_length():
-    telescope = _TelescopeStandIn(mirror_class=1, focal_length_m=28.0)
+    telescope = _TelescopeStandIn(dual_mirror=False, focal_length_m=28.0)
 
     assert in_telescope_pathlength_m(telescope) == pytest.approx(28.0)
 
 
 def test_in_telescope_pathlength_dual_mirror_is_zero():
-    telescope = _TelescopeStandIn(mirror_class=2, focal_length_m=5.6)
+    telescope = _TelescopeStandIn(dual_mirror=True, focal_length_m=5.6)
 
     assert math.isclose(in_telescope_pathlength_m(telescope), 0.0, abs_tol=1e-12)
-
-
-def test_build_request_from_site_and_telescope_models(
-    site_model_north, telescope_model_lst, telescope_model_mst, tmp_test_directory
-):
-    request = build_atmosphere_request(
-        site_model_north,
-        {"LSTN-01": telescope_model_lst, "MSTS-05": telescope_model_mst},
-        seed=5,
-        mode="weighted",
-        wavelength_range_nm=[250.0, 700.0],
-        directory=tmp_test_directory,
-    )
-
-    assert request.site == "North"
-    assert request.seed == 5
-    assert request.mode == "weighted"
-    assert request.wavelength_range_nm == (250.0, 700.0)
-    assert_quantity_allclose(request.observation_level_m * u.m, 2158.0 * u.m)
-    assert request.profile_file == site_model_north.config_file_directory / (
-        "atmospheric_profile_north_dummy.dat"
-    )
-    assert request.transmission_file == site_model_north.config_file_directory / (
-        "atmospheric_transmission_north_dummy.dat"
-    )
-    assert set(request.telescope_pathlen_m) == {1, 2}
-    assert request.telescope_pathlen_m[1] == pytest.approx(
-        in_telescope_pathlength_m(telescope_model_lst)
-    )
-    assert request.telescope_pathlen_m[2] == pytest.approx(
-        in_telescope_pathlength_m(telescope_model_mst)
-    )
-
-
-def test_build_request_defaults(site_model_north, telescope_model_lst, tmp_test_directory):
-    request = build_atmosphere_request(
-        site_model_north, {"LSTN-01": telescope_model_lst}, directory=tmp_test_directory
-    )
-
-    assert request.seed == 1
-    assert request.mode == "thinned"
-    assert request.wavelength_range_nm is None
 
 
 def test_write_zero_transmission_zeroes_values_and_keeps_wavelengths(tmp_path):

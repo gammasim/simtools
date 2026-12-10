@@ -1,39 +1,18 @@
-"""Tests for deriving telescope geometry from model parameters."""
+#!/usr/bin/python3
 
-from types import SimpleNamespace
+import pytest
 
-import astropy.units as u
-from astropy.table import Table
-
-from simtools.model import telescope_geometry
+from simtools.model.telescope_geometry import asphere_coefficients
 
 
-def test_telescope_geometry_builds_segmented_mirrors():
-    parameters = {
-        "focal_length": {"value": 1600.0, "unit": "cm"},
-        "dish_shape_length": {"value": 1920.0, "unit": "cm"},
-        "camera_body_diameter": {"value": 289.0, "unit": "cm"},
-        "camera_body_shape": {"value": 2, "unit": None},
-        "camera_depth": {"value": 0.0, "unit": "cm"},
+def test_asphere_coefficients_scale_by_reference_radius():
+    surface = {
+        "reference_radius": {"value": 0.5, "unit": "m"},
+        "coefficients": {f"p{i}": {"value": 0.0} for i in range(20)},
     }
-    mirror_table = Table(
-        {
-            "mirror_x": u.Quantity([0.0], u.cm),
-            "mirror_y": u.Quantity([0.0], u.cm),
-            "mirror_z": u.Quantity([0.0], u.cm),
-            "mirror_diameter": u.Quantity([120.0], u.cm),
-            "shape_type": [1.0],
-        }
-    )
-    model = SimpleNamespace(
-        name="TEST",
-        parameters=parameters,
-        config_file_directory=None,
-        mirrors=SimpleNamespace(mirror_table=mirror_table),
-    )
-
-    geometry = telescope_geometry.telescope_geometry(model)
-
-    assert geometry.name == "TEST"
-    assert len(geometry.mirrors) == 1
-    assert geometry.camera[0].name == "camera-housing"
+    surface["coefficients"]["p1"]["value"] = 2.0
+    coefficients, scale = asphere_coefficients(surface)
+    assert scale == pytest.approx(0.5)
+    assert len(coefficients) == 20
+    assert coefficients[1] == pytest.approx(1.0)
+    assert coefficients[0] == pytest.approx(0.0)

@@ -132,25 +132,31 @@ def test_execute_job_spec_initializes_serialized_runtime(mocker):
     function.assert_called_once_with(2)
 
 
-def test_execute_job_spec_restores_serialized_model_source(mocker):
-    """Workers reopen the immutable model source recorded at submission time."""
-    source_config = {"type": "git", "repository": "/models.git", "commit": "a" * 40}
-    reader = mocker.Mock()
-    restore_reader = mocker.patch(
-        "simtools.job_execution.worker.create_model_reader_from_source_config",
-        return_value=reader,
-    )
+def test_execute_job_spec_restores_serialized_model_source(tmp_test_directory):
+    """Workers reopen the model source recorded at submission time."""
+    model_root = Path(tmp_test_directory) / "models"
+    (model_root / "simulation-models" / "model_parameters").mkdir(parents=True)
+    productions = model_root / "simulation-models" / "productions" / "8.0.0"
+    productions.mkdir(parents=True)
+    table = {"production_table_name": "LSTN-01", "model_version": "8.0.0", "parameters": {}}
+    (productions / "LSTN-01.json").write_text(json.dumps(table), encoding="utf-8")
+
+    def read_model_versions(value, context):
+        return context.model_reader.model_versions()
+
     job = JobSpec(
         "job-000000",
         0,
-        function=lambda value: value,
+        function=read_model_versions,
         item=2,
-        context_spec={"args": {}, "model_source": source_config, "model_path": None},
+        context_spec={
+            "args": {},
+            "model_source": {"path": str(model_root)},
+            "model_path": None,
+        },
     )
 
-    assert execute_job_spec(job) == 2
-
-    restore_reader.assert_called_once_with(source_config)
+    assert execute_job_spec(job) == ["8.0.0"]
 
 
 def test_worker_writes_failure_result_for_invalid_payload(tmp_test_directory):

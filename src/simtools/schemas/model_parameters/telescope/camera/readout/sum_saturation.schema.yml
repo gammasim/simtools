@@ -1,0 +1,41 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.readout.sum_saturation
+description: Maximum digitiser sum per named gain channel. A channel value of null applies no additional
+  sum limit.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      type: object
+      minProperties: 1
+      propertyNames:
+        enum:
+        - high_gain
+        - low_gain
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type:
+            - number
+            - 'null'
+            exclusiveMinimum: 0
+          unit:
+            const: count
+        if:
+          required:
+          - value
+          properties:
+            value:
+              type: number
+        then:
+          required:
+          - unit
+optional: true

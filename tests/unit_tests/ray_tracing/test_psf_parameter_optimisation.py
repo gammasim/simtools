@@ -8,6 +8,7 @@ import pytest
 from astropy import units as u
 
 import simtools.ray_tracing.psf_parameter_optimisation as psf_opt
+from simtools.ray_tracing import parameter_changes
 
 HORIZONTAL = "horizontal"
 VERTICAL = "vertical"
@@ -18,8 +19,8 @@ MIRROR_ALIGN_RANDOM = [0.004, 28.0, 0.0, 0.0]
 
 def make_mirror_align_random_parameters():
     return {
-        "mirror_align_random_horizontal": list(MIRROR_ALIGN_RANDOM),
-        "mirror_align_random_vertical": list(MIRROR_ALIGN_RANDOM),
+        "horizontal": list(MIRROR_ALIGN_RANDOM),
+        "vertical": list(MIRROR_ALIGN_RANDOM),
     }
 
 
@@ -39,10 +40,9 @@ def make_step_result(metric, psf_diameter=3.4, step_accepted=True, learning_rate
 def mock_telescope_model():
     mock_tel = MagicMock()
     mock_tel.name = "LSTN-01"
-    mock_tel.get_parameter_value.side_effect = lambda param: {
-        **make_mirror_align_random_parameters(),
-        "focal_length": 28.0,
-    }.get(param)
+    mock_tel.value.side_effect = lambda path: parameter_changes.facet_orientation_record(
+        list(MIRROR_ALIGN_RANDOM), list(MIRROR_ALIGN_RANDOM)
+    )
     return mock_tel
 
 
@@ -205,9 +205,9 @@ def test_calculate_gradient(optimizer, mocker, failed):
 
 
 def test_perform_gradient_step_comprehensive(optimizer, sample_data):
-    current_params = {"dummy_list_param": [0.005, 0.15, 0.03]}
-    gradient = {"dummy_list_param": [-0.001, 0.01, -0.002]}
-    stepped = {"dummy_list_param": [0.006, 0.15, 0.031]}
+    current_params = {"horizontal": [0.005, 28.0, 0.0, 0.0], "vertical": [0.005, 28.0, 0.0, 0.0]}
+    gradient = {"horizontal": [-0.001, 0.01, -0.002, 0.0], "vertical": [-0.001, 0.01, -0.002, 0.0]}
+    stepped = {"horizontal": [0.006, 28.0, 0.0, 0.0], "vertical": [0.006, 28.0, 0.0, 0.0]}
 
     # Gradient is None: step is not accepted
     with patch.object(optimizer, "calculate_gradient", return_value=None):
@@ -221,7 +221,10 @@ def test_perform_gradient_step_comprehensive(optimizer, sample_data):
         patch.object(
             optimizer,
             "apply_gradient_step",
-            return_value={"dummy_list_param": [0.006, 0.15, 0.031]},
+            return_value={
+                "horizontal": [0.006, 28.0, 0.0, 0.0],
+                "vertical": [0.006, 28.0, 0.0, 0.0],
+            },
         ),
         patch.object(
             optimizer,
@@ -242,10 +245,15 @@ def test_perform_gradient_step_comprehensive(optimizer, sample_data):
     with (
         patch.object(optimizer, "calculate_gradient", return_value=gradient),
         patch.object(
-            optimizer, "apply_gradient_step", return_value={"dummy_list_param": [999, 999, 999]}
+            optimizer,
+            "apply_gradient_step",
+            return_value={
+                "horizontal": [999.0, 28.0, 0.0, 0.0],
+                "vertical": [999.0, 28.0, 0.0, 0.0],
+            },
         ),
         patch(
-            "simtools.ray_tracing.psf_parameter_optimisation._are_all_parameters_within_allowed_range",
+            "simtools.ray_tracing.psf_parameter_optimisation._is_valid_parameter_set",
             return_value=False,
         ),
     ):
@@ -260,7 +268,7 @@ def test_perform_gradient_step_comprehensive(optimizer, sample_data):
         patch.object(optimizer, "apply_gradient_step", return_value=stepped),
         patch.object(optimizer, "run_simulation"),
         patch(
-            "simtools.ray_tracing.psf_parameter_optimisation._are_all_parameters_within_allowed_range",
+            "simtools.ray_tracing.psf_parameter_optimisation._is_valid_parameter_set",
             side_effect=[False, False, True],
         ),
     ):
@@ -283,7 +291,7 @@ def test_perform_gradient_step_comprehensive(optimizer, sample_data):
             ],
         ),
         patch(
-            "simtools.ray_tracing.psf_parameter_optimisation._are_all_parameters_within_allowed_range",
+            "simtools.ray_tracing.psf_parameter_optimisation._is_valid_parameter_set",
             return_value=True,
         ),
     ):
@@ -519,31 +527,25 @@ def test_calculate_rmsd_and_ks_statistic():
 
 def test_export_psf_parameters(mock_telescope_model, tmp_test_directory):
     parameters = make_mirror_align_random_parameters()
-    with (
-        patch(
-            "simtools.ray_tracing.psf_parameter_optimisation._add_units_to_psf_parameters",
-            return_value=parameters,
-        ) as mock_units,
-        patch("simtools.ray_tracing.psf_parameter_optimisation.writer") as mock_writer,
-    ):
+    with patch("simtools.ray_tracing.psf_parameter_optimisation.writer") as mock_writer:
         psf_opt.export_psf_parameters(
             parameters, mock_telescope_model.name, "1.0.0", Path(tmp_test_directory)
         )
-        mock_units.assert_called_once_with(parameters)
-        assert mock_writer.ModelDataWriter.write_model_parameter.call_count == len(parameters)
-        for _, kwargs in mock_writer.ModelDataWriter.write_model_parameter.call_args_list:
-            assert kwargs["instrument"] == mock_telescope_model.name
-            assert kwargs["parameter_version"] == "1.0.0"
+        mock_writer.ModelDataWriter.write_model_record.assert_called_once()
+        kwargs = mock_writer.ModelDataWriter.write_model_record.call_args.kwargs
+        assert kwargs["parameter"] == parameter_changes.FACET_ORIENTATION
+        assert kwargs["value"]["horizontal"]["sigma"] == {
+            "value": pytest.approx(0.004),
+            "unit": "deg",
+        }
+        assert kwargs["instrument"] == mock_telescope_model.name
+        assert kwargs["parameter_version"] == "1.0.0"
 
     with (
-        patch(
-            "simtools.ray_tracing.psf_parameter_optimisation._add_units_to_psf_parameters",
-            return_value=parameters,
-        ),
         patch("simtools.ray_tracing.psf_parameter_optimisation.writer") as mock_writer,
         patch("simtools.ray_tracing.psf_parameter_optimisation.logger") as mock_logger,
     ):
-        mock_writer.ModelDataWriter.write_model_parameter.side_effect = ValueError("Test error")
+        mock_writer.ModelDataWriter.write_model_record.side_effect = ValueError("Test error")
         psf_opt.export_psf_parameters(
             parameters, mock_telescope_model.name, "1.0.0", Path(tmp_test_directory)
         )
@@ -566,7 +568,7 @@ def test_apply_gradient_step(optimizer):
     assert new_params["camera_filter_relative_efficiency"] == pytest.approx(0.999)
 
     # zenith angle (second element) of mirror_align parameters is preserved
-    for name in ("mirror_align_random_horizontal", "mirror_align_random_vertical"):
+    for name in ("horizontal", "vertical"):
         new_params = optimizer.apply_gradient_step(
             {name: list(MIRROR_ALIGN_RANDOM)},
             {name: [-0.001, -0.02, -0.003, 0.001]},
@@ -656,48 +658,22 @@ def test_run_gradient_descent_with_no_data(optimizer):
     assert gd_results == []
 
 
-def test_are_all_parameters_within_allowed_range():
-    assert (
-        psf_opt._are_all_parameters_within_allowed_range(
-            {"mirror_align_random_horizontal": list(MIRROR_ALIGN_RANDOM)}
-        )
-        is True
+def test_is_valid_parameter_set():
+    assert psf_opt._is_valid_parameter_set(
+        {"horizontal": list(MIRROR_ALIGN_RANDOM), "vertical": list(MIRROR_ALIGN_RANDOM)}
     )
-    assert (
-        isinstance(
-            psf_opt._are_all_parameters_within_allowed_range(
-                {"camera_filter_relative_efficiency": 100.0}
-            ),
-            bool,
-        )
-        is True
-    )
-    with patch(
-        "simtools.ray_tracing.psf_parameter_optimisation._is_parameter_within_allowed_range",
-        return_value=False,
-    ):
-        assert (
-            psf_opt._are_all_parameters_within_allowed_range({"dummy_list_param": [0.005, 999.0]})
-            is False
-        )
-        assert (
-            psf_opt._are_all_parameters_within_allowed_range(
-                {"camera_filter_relative_efficiency": 999.0}
-            )
-            is False
-        )
 
 
 def test_create_perturbed_params():
     current_params = {
-        "mirror_align_random_horizontal": list(MIRROR_ALIGN_RANDOM),
+        "horizontal": list(MIRROR_ALIGN_RANDOM),
         "camera_filter_relative_efficiency": 1.0,
     }
     perturbed = psf_opt._create_perturbed_params(
-        current_params, "mirror_align_random_horizontal", list(MIRROR_ALIGN_RANDOM), 0, 0.004, 0.001
+        current_params, "horizontal", list(MIRROR_ALIGN_RANDOM), 0, 0.004, 0.001
     )
-    assert perturbed["mirror_align_random_horizontal"][0] == pytest.approx(0.005)
-    assert perturbed["mirror_align_random_horizontal"][1] == pytest.approx(28.0)
+    assert perturbed["horizontal"][0] == pytest.approx(0.005)
+    assert perturbed["horizontal"][1] == pytest.approx(28.0)
 
     perturbed = psf_opt._create_perturbed_params(
         current_params, "camera_filter_relative_efficiency", 1.0, 0, 1.0, 0.01

@@ -7,6 +7,7 @@ from simtools.configuration import arguments as cli
 from simtools.constants import DEFAULT_COMPUTING_REPO
 from simtools.layout.array_layout_utils import (
     merge_array_layouts,
+    read_array_layouts,
     retrieve_ctao_array_layouts,
     write_array_layouts,
 )
@@ -54,17 +55,17 @@ def main():
         branch_name=app_context.args["repository_branch"],
     )
 
-    model_layouts = app_context.model_reader.get_model_parameter(
-        parameter="array_layouts",
-        site=app_context.args["site"],
-        array_element_name=None,
+    model_layouts = read_array_layouts(
+        app_context.model_reader,
+        app_context.args["site"],
+        app_context.args["model_version"],
         parameter_version=app_context.args.get("parameter_version"),
-        model_version=app_context.args.get("model_version"),
+        context=app_context,
     )
     app_context.logger.info(f"Layouts from model parameter repository: {model_layouts}")
 
     write_array_layouts(
-        array_layouts=merge_array_layouts(model_layouts["array_layouts"], ctao_array_layouts),
+        array_layouts=merge_array_layouts(model_layouts, ctao_array_layouts),
         args_dict=app_context.args,
         associated_data=associated_data,
         context=app_context,

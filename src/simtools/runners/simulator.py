@@ -18,7 +18,7 @@ from simtools.job_execution import execution, runner_services
 from simtools.job_execution.execution import execute_jobs, options_from_args, submit_jobs
 from simtools.job_execution.job import JobSpec
 from simtools.model.array_model import ArrayModel
-from simtools.model_repository.reader import with_resolved_model_reader
+from simtools.model_repository.reader import resolve_model_reader
 from simtools.runners import chain_spec
 from simtools.runners.camera_stage import ObdeectCameraStage
 from simtools.runners.chain_runner import ChainRunner
@@ -38,6 +38,7 @@ from simtools.utils import general, value_conversion
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
+PHOTONS_AT_PIXEL_PATH = "light_source.emission.photons_per_pulse_at_pixel"
 
 
 def _write_reduced_event_list_batch(job_spec, context=None):
@@ -168,7 +169,7 @@ class Simulator:
         self.context = context or RunContext.from_environment()
         if model_reader is not None and model_reader is not self.context.model_reader:
             self.context = self.context.replace(model_reader=model_reader)
-        self.context = with_resolved_model_reader(self.context)
+        self.context = self.context.replace(model_reader=resolve_model_reader(context=self.context))
         self.model_reader = self.context.model_reader
 
         self.site = self.context.args.get("site", None)
@@ -730,8 +731,9 @@ class Simulator:
         for array_model in value_conversion.ensure_list(self.array_models):
             for calibration_models in array_model.calibration_models.values():
                 for calibration_model in calibration_models.values():
-                    calibration_model.overwrite_model_parameter(
-                        "flasher_photons_at_pixel", flasher_photons
+                    path = PHOTONS_AT_PIXEL_PATH
+                    calibration_model.override(
+                        path, {**calibration_model.value(path), "value": flasher_photons}
                     )
 
     def _allowed_metadata_changes(self):

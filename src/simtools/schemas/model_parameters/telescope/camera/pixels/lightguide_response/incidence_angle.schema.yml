@@ -1,0 +1,31 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.pixels.lightguide_response.incidence_angle
+description: Incidence angle for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+table:
+  columns:
+  - name: incidence_angle
+    unit: deg
+    datatype: float64
+  - name: efficiency
+    unit: null
+    datatype: float64
+optional: false
+plot_configuration:
+- type: lightguide_efficiency_vs_incidence_angle
+  title: Light guide efficiency
+  xtitle: Incident angle [deg]
+  ytitle: Efficiency
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.pixels.lightguide_response.incidence_angle
+    column_x: incidence_angle
+    column_y: efficiency

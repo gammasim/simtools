@@ -43,7 +43,6 @@ class CalibrationModel(ModelParameter):
         super().__init__(
             site=site,
             array_element_name=calibration_device_model_name,
-            collection="calibration_devices",
             model_version=model_version,
             label=label,
             overwrite_model_parameter_dict=overwrite_model_parameter_dict,

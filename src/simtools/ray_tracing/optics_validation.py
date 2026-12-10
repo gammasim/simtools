@@ -394,13 +394,13 @@ def _effective_focal_length_value_from_results(results):
     mean_effective_focal_length_xz = _masked_nanmean(xz_plane_mask)
     mean_effective_focal_length_yz = _masked_nanmean(yz_plane_mask)
 
-    return [
-        mean_effective_focal_length,
-        mean_effective_focal_length_xz,
-        mean_effective_focal_length_yz,
-        0.0,
-        0.0,
-    ]
+    return {
+        "mean": {"value": mean_effective_focal_length, "unit": "cm"},
+        "x_z_plane": {"value": mean_effective_focal_length_xz, "unit": "cm"},
+        "y_z_plane": {"value": mean_effective_focal_length_yz, "unit": "cm"},
+        "x_offset": {"value": 0.0, "unit": "cm"},
+        "y_offset": {"value": 0.0, "unit": "cm"},
+    }
 
 
 def _export_effective_focal_length_model_parameter(
@@ -423,16 +423,14 @@ def _export_effective_focal_length_model_parameter(
     output_path = Path(output_directory).joinpath(telescope_name)
     output_file = f"effective_focal_length-{export_version}.json"
 
-    model_data_writer.ModelDataWriter.write_model_parameter(
-        parameter_name="effective_focal_length",
+    model_data_writer.ModelDataWriter.write_model_record(
+        parameter="telescope.optics.effective_focal_length",
         value=effective_focal_length_value,
         instrument=telescope_name,
         parameter_version=export_version,
         output_file=output_file,
         output_path=output_path,
         metadata_input_dict=metadata_input_dict,
-        unit=["cm", "cm", "cm", "cm", "cm"],
-        check_for_existing_parameter=False,
         context=context,
     )
     logger.info(

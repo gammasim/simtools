@@ -910,7 +910,7 @@ def test_run_applications_without_host_simulation_executables(mocker, tmp_test_d
 @pytest.mark.parametrize(
     ("application", "accepted"),
     [
-        ("simtools-submit-model-parameter-from-external", True),
+        ("simtools-submit-model-parameter-from-external", False),
         ("simtools-plot-camera", False),
         ("external-tool", True),
         ("simtools-not-an-application", True),

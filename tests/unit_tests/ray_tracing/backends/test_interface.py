@@ -23,6 +23,7 @@ def test_get_backend(run_context):
     assert interface.get_backend(context=run_context) is SimtelBackend
 
 
+@pytest.mark.requires_obdeect_bundle
 def test_get_backend_obdeect():
     from simtools.ray_tracing.backends.obdeect import ObdeectBackend
 
@@ -62,7 +63,7 @@ def test_get_backend_obdeect():
                 ),
             },
         ),
-        (
+        pytest.param(
             "obdeect",
             "ObdeectBackend",
             {
@@ -91,6 +92,7 @@ def test_get_backend_obdeect():
                     "keep_files",
                 ),
             },
+            marks=pytest.mark.requires_obdeect_bundle,
         ),
     ],
 )

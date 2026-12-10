@@ -2,7 +2,10 @@
 
 from functools import cache
 
-from simtools.constants import MODEL_PARAMETER_DESCRIPTION_METASCHEMA, MODEL_PARAMETER_SCHEMA_PATH
+from simtools.constants import (
+    MODEL_PARAMETER_DESCRIPTION_METASCHEMA,
+    SIM_TELARRAY_PARAMETER_SCHEMA_PATH,
+)
 from simtools.data_model import schema_loader
 from simtools.utils import names
 
@@ -62,7 +65,7 @@ def simulation_software():
 def _load_model_parameters():
     """Load the latest definition of each model parameter schema."""
     parameters, schema_files = schema_loader.get_model_parameter_schema_files(
-        MODEL_PARAMETER_SCHEMA_PATH
+        SIM_TELARRAY_PARAMETER_SCHEMA_PATH
     )
     return {
         parameter: schema_loader.load_schema(schema_file, "latest")
@@ -97,7 +100,7 @@ def instrument_class_key_to_collection(class_name):
 @cache
 def _model_parameter_for_collection(parameter_name):
     """Return one parameter schema without loading unrelated parameter schemas."""
-    schema_file = MODEL_PARAMETER_SCHEMA_PATH / f"{parameter_name}.schema.yml"
+    schema_file = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / f"{parameter_name}.schema.yml"
     try:
         parameter = schema_loader.load_schema(schema_file, "latest")
     except FileNotFoundError:

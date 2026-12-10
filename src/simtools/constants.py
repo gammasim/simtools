@@ -36,10 +36,16 @@ MODEL_PARAMETER_DESCRIPTION_METASCHEMA = (
 SIM_TELARRAY_META_PARAMETER_METASCHEMA = SCHEMA_PATH / "sim_telarray_meta_parameter.metaschema.yml"
 # Path to sim_telarray meta-parameter registry
 SIM_TELARRAY_META_PARAMETER_REGISTRY = SCHEMA_PATH / "sim_telarray_meta_parameters.schema.yml"
-# Path to model parameter schema files
+# Path to the shared model schema documents (definitions, record, production, bundle)
+MODEL_SCHEMA_PATH = SCHEMA_PATH / "model"
+# Path to the parameter descriptors (one per parameter path)
 MODEL_PARAMETER_SCHEMA_PATH = SCHEMA_PATH / "model_parameters"
-# URL to model parameter schema files
+# URL to the parameter descriptors
 MODEL_PARAMETER_SCHEMA_URL = SCHEMA_URL + "/model_parameters"
+# Path to sim_telarray parameter schema files (sim_telarray target format)
+SIM_TELARRAY_PARAMETER_SCHEMA_PATH = SCHEMA_PATH / "sim_telarray_parameters"
+# URL to sim_telarray parameter schema files
+SIM_TELARRAY_PARAMETER_SCHEMA_URL = SCHEMA_URL + "/sim_telarray_parameters"
 # Path to resource files
 RESOURCE_PATH = files("simtools") / "resources"
 # Paths to test resources

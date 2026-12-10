@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.type
+description: Primary mirror construction type.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    selected:
+      type: string
+      enum:
+      - segmented
+      - aspheric
+  required:
+  - selected
+selector:
+  values:
+  - segmented
+  - aspheric
+optional: false

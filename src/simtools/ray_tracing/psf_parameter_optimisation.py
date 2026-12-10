@@ -16,11 +16,12 @@ from astropy.table import Table
 from scipy import stats
 
 from simtools.data_model import model_data_writer as writer
-from simtools.data_model import parameter_catalog as catalog
+from simtools.data_model import model_schema
 from simtools.io.output_paths import OutputPaths
 from simtools.job_execution.backends.base import BackendError
 from simtools.job_execution.backends.local import determine_max_workers
 from simtools.model.model_utils import initialize_simulation_models
+from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.psf_evaluation import dispatch_evaluations
 from simtools.ray_tracing.psf_parameter_reports import (
     create_optimization_plots,
@@ -42,7 +43,7 @@ CUMULATIVE_PSF = "Cumulative PSF"
 LABEL = "label"
 TELESCOPE = "telescope"
 KS_STATISTIC = "ks_statistic"
-MIRROR_ALIGNMENT = ("mirror_align_random_horizontal", "mirror_align_random_vertical")
+FACET_AXES = parameter_changes.FACET_AXES
 
 
 @dataclass
@@ -217,9 +218,7 @@ class PSFParameterOptimizer:
         for name, values in current_params.items():
             if isinstance(values, list):
                 new_params[name] = [
-                    value
-                    if name in MIRROR_ALIGNMENT and index == 1
-                    else value - learning_rate * gradient
+                    value if name in FACET_AXES and index == 1 else value - learning_rate * gradient
                     for index, (value, gradient) in enumerate(zip(values, gradients[name]))
                 ]
             else:
@@ -248,7 +247,7 @@ class PSFParameterOptimizer:
                     return _failed_step(current_lr)
 
                 new_params = self.apply_gradient_step(current_params, gradients, current_lr)
-                if not _are_all_parameters_within_allowed_range(new_params):
+                if not _is_valid_parameter_set(new_params):
                     logger.info(
                         f"Step rejected: parameters would go out of bounds with learning rate "
                         f"{current_lr:.6f}, reducing to {current_lr * self.LR_REDUCTION_FACTOR:.6f}"
@@ -473,33 +472,18 @@ class PSFParameterOptimizer:
         )
 
 
-def _is_parameter_within_allowed_range(param_name, param_index, value):
-    """Check a value against the schema range; True when no range is defined."""
+def _is_valid_parameter_set(params):
+    """Check that the facet orientation built from a parameter set matches its descriptor."""
     try:
-        param_schema = catalog.model_parameters().get(param_name)
-        data = param_schema.get("data") if param_schema is not None else None
-        if not isinstance(data, list) or len(data) <= param_index:
-            return True
-        allowed_range = data[param_index].get("allowed_range")
-        if not allowed_range:
-            return True
-        min_val, max_val = allowed_range.get("min"), allowed_range.get("max")
-        if min_val is not None and value < min_val:
-            return False
-        return not (max_val is not None and value > max_val)
-
-    except (KeyError, IndexError) as e:
-        logger.warning(f"Error reading schema for {param_name}[{param_index}]: {e}")
-        return True
-
-
-def _are_all_parameters_within_allowed_range(params):
-    """Check that every parameter component is within its allowed range."""
-    for name, values in params.items():
-        for i, v in enumerate(values if isinstance(values, list) else [values]):
-            if not _is_parameter_within_allowed_range(name, i, v):
-                logger.debug(f"{name}[{i}]={v:.6f} out of range")
-                return False
+        model_schema.validate_value(
+            parameter_changes.FACET_ORIENTATION,
+            parameter_changes.facet_orientation_record(
+                params[FACET_AXES[0]], params[FACET_AXES[1]]
+            ),
+        )
+    except ValueError as e:
+        logger.debug(f"Parameter set not valid: {e}")
+        return False
     return True
 
 
@@ -526,8 +510,9 @@ def calculate_ks_statistic(data, sim):
 
 
 def get_previous_values(tel_model):
-    """Return the current horizontal and vertical mirror alignment parameter values."""
-    return {name: tel_model.get_parameter_value(name) for name in MIRROR_ALIGNMENT}
+    """Return the current horizontal and vertical facet orientation [deg] of the model."""
+    node = tel_model.value(parameter_changes.FACET_ORIENTATION)
+    return {axis: parameter_changes.facet_orientation_values(node, axis) for axis in FACET_AXES}
 
 
 def run_psf_simulation(
@@ -574,8 +559,9 @@ def run_psf_simulation(
     if pars is None:
         raise ValueError("No best parameters found")
 
-    for par_name, par_value in pars.items():
-        tel_model.overwrite_model_parameter(par_name, par_value)
+    parameter_changes.override_facet_orientation(
+        tel_model, pars[FACET_AXES[0]], pars[FACET_AXES[1]]
+    )
     fraction = args_dict.get("fraction", DEFAULT_FRACTION)
     ray = RayTracing(
         telescope_model=tel_model,
@@ -646,34 +632,26 @@ def load_and_process_data(args_dict):
     return OrderedDict([("measured", data)]), data[RADIUS]
 
 
-def _add_units_to_psf_parameters(best_pars):
-    """Add astropy units to the PSF parameters."""
-    units = (u.deg, u.deg, u.dimensionless_unscaled, u.dimensionless_unscaled)
-    return {
-        name: [values[i] * units[i] for i in range(4)] if name in MIRROR_ALIGNMENT else values
-        for name, values in best_pars.items()
-    }
-
-
 def export_psf_parameters(best_pars, telescope, parameter_version, output_dir, context=None):
     """
-    Export the optimised PSF parameters as simulation model parameter files.
+    Export the optimised facet orientation as simulation model parameter file.
 
-    One JSON file per parameter: {output_dir}/{telescope}/{name}-{version}.json.
+    One JSON file: {output_dir}/{telescope}/facet_orientation-{version}.json.
     Errors are logged, not raised.
     """
     try:
         parameter_output_path = output_dir.joinpath(telescope)
-        for parameter_name, parameter_value in _add_units_to_psf_parameters(best_pars).items():
-            writer.ModelDataWriter.write_model_parameter(
-                parameter_name=parameter_name,
-                value=parameter_value,
-                instrument=telescope,
-                parameter_version=parameter_version,
-                output_file=f"{parameter_name}-{parameter_version}.json",
-                output_path=parameter_output_path,
-                context=context,
-            )
+        writer.ModelDataWriter.write_model_record(
+            parameter=parameter_changes.FACET_ORIENTATION,
+            value=parameter_changes.facet_orientation_record(
+                best_pars[FACET_AXES[0]], best_pars[FACET_AXES[1]]
+            ),
+            instrument=telescope,
+            parameter_version=parameter_version,
+            output_file=f"facet_orientation-{parameter_version}.json",
+            output_path=parameter_output_path,
+            context=context,
+        )
         logger.info(f"simulation model parameter files exported to {output_dir}")
 
     except (ValueError, KeyError, OSError) as e:

@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.equalisation
+description: |-
+  Gain equalisation of the camera: the flatfielding switch and, when the source provides it,
+  the common multiplicative gain adjustment (adjust_gain, dimensionless). If flatfielding is
+  enabled, gains are adjusted so that the same illumination gives the same signal (gain times
+  quantum efficiency).
+  If disabled, only the gains are adjusted to equal single-p.e. amplitudes.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - flatfielding
+  properties:
+    adjust_gain:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+    flatfielding:
+      type: boolean
+optional: false

@@ -10,6 +10,7 @@ from astropy import units as u
 
 import simtools.ray_tracing.psf_parameter_optimisation as psf_opt
 import simtools.ray_tracing.psf_parameter_reports as reports
+from simtools.ray_tracing import parameter_changes
 
 _MIRROR_ALIGN_RANDOM = (0.004, 28.0, 0.0, 0.0)
 
@@ -20,8 +21,8 @@ def mirror_align_random_values():
 
 def make_mirror_align_random_parameters():
     return {
-        "mirror_align_random_horizontal": mirror_align_random_values(),
-        "mirror_align_random_vertical": mirror_align_random_values(),
+        "horizontal": mirror_align_random_values(),
+        "vertical": mirror_align_random_values(),
     }
 
 
@@ -34,10 +35,9 @@ def mock_telescope_model():
     mock_tel = MagicMock()
     mock_tel.name = "LSTN-01"
 
-    def _get_parameter_value(param):
-        return {**make_mirror_align_random_parameters(), "focal_length": 28.0}.get(param, None)
-
-    mock_tel.get_parameter_value.side_effect = _get_parameter_value
+    mock_tel.value.side_effect = lambda path: parameter_changes.facet_orientation_record(
+        mirror_align_random_values(), mirror_align_random_values()
+    )
     return mock_tel
 
 
@@ -155,8 +155,8 @@ def test_write_monte_carlo_analysis(
 
 
 _OFFAXIS_PARS = {
-    "mirror_align_random_horizontal": [0.1, 0.2, 0.3, 0.4],
-    "mirror_align_random_vertical": [0.1, 0.2, 0.3, 0.4],
+    "horizontal": [0.1, 0.2, 0.3, 0.4],
+    "vertical": [0.1, 0.2, 0.3, 0.4],
 }
 
 
@@ -177,9 +177,11 @@ def test_create_psf_vs_offaxis_plot(tmp_path):
     mock_ray = mock_ray_class.return_value
     mock_ray.analyze.assert_called_once()
     assert mock_ray.analyze.call_args.kwargs["keep_images"] is False
-    assert [c.args for c in mock_telescope_model.overwrite_model_parameter.call_args_list] == list(
-        _OFFAXIS_PARS.items()
-    )
+    assert mock_telescope_model.override.call_args.args[0] == parameter_changes.FACET_ORIENTATION
+    assert mock_telescope_model.override.call_args.args[1]["horizontal"]["sigma"] == {
+        "value": pytest.approx(_OFFAXIS_PARS["horizontal"][0]),
+        "unit": "deg",
+    }
     assert mock_save.call_count == 2
 
 

@@ -1,0 +1,711 @@
+"""Tests for simulation-model descriptor validation."""
+
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+from astropy import units as u
+from astropy.table import Table
+
+from simtools.constants import MODEL_SCHEMA_PATH
+from simtools.data_model.model_schema import (
+    _load_descriptors,
+    _validate_parameter_value,
+    _validate_resolved_model,
+    _validate_table_columns,
+)
+
+
+def _load(root):
+    """Load descriptors written below ``root`` (``model_parameters`` plus shared documents)."""
+    return _load_descriptors(Path(root) / "model_parameters", Path(root))
+
+
+def _write_descriptor(root, path, descriptor):
+    root = Path(root)
+    _write_common_schemas(root)
+    schema_file = root / "model_parameters" / f"{path.replace('.', '/')}.schema.yml"
+    schema_file.parent.mkdir(parents=True, exist_ok=True)
+    schema_file.write_text(json.dumps(descriptor), encoding="utf-8")
+    return schema_file
+
+
+def _write_common_schemas(root):
+    root = Path(root)
+    schema_dir = root
+    definitions = schema_dir / "definitions.schema.json"
+    if not definitions.exists():
+        definitions.write_text(
+            json.dumps(
+                {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "$id": "urn:simtools:model:definitions:1.0.0",
+                    "$defs": {
+                        "unit": {"enum": ["ns", "m"]},
+                        "quantity": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["value", "unit"],
+                            "properties": {
+                                "value": {"type": "number"},
+                                "unit": {
+                                    "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/unit"
+                                },
+                            },
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+    metaschema = schema_dir / "parameter.metaschema.json"
+    if not metaschema.exists():
+        metaschema.write_text(
+            json.dumps(
+                {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "$id": "urn:simtools:model:parameter:1.0.0",
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["schema_version", "parameter", "description", "value_schema"],
+                    "properties": {
+                        "schema_version": {"type": "string"},
+                        "parameter": {"type": "string"},
+                        "description": {"type": "string"},
+                        "value_schema": {"$ref": "https://json-schema.org/draft/2020-12/schema"},
+                        "optional": {"type": "boolean"},
+                        "selector": {
+                            "type": "object",
+                            "required": ["values"],
+                            "properties": {
+                                "values": {"type": "array", "items": {"type": "string"}}
+                            },
+                        },
+                        "applies_to": {
+                            "type": "object",
+                            "additionalProperties": {"type": "array", "items": {"type": "string"}},
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+
+def _descriptor(path, value_schema, **metadata):
+    return {
+        "schema_version": "1.0.0",
+        "parameter": path,
+        "description": f"{path} descriptor",
+        "value_schema": value_schema,
+        **metadata,
+    }
+
+
+def _basic_descriptors(root):
+    descriptors = {
+        "telescope.camera.photodetector.type": _descriptor(
+            "telescope.camera.photodetector.type",
+            {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["selected"],
+                        "properties": {"selected": {"enum": ["pmt", "sipm"]}},
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["available", "selection_required"],
+                        "properties": {
+                            "available": {
+                                "type": "array",
+                                "items": {"enum": ["pmt", "sipm"]},
+                                "minItems": 1,
+                                "uniqueItems": True,
+                            },
+                            "selection_required": {"const": True},
+                        },
+                    },
+                ]
+            },
+            selector={"values": ["pmt", "sipm"]},
+        ),
+        "telescope.camera.photodetector.pmt.transit_time": _descriptor(
+            "telescope.camera.photodetector.pmt.transit_time",
+            {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["at_nominal_voltage", "variations"],
+                "properties": {
+                    "at_nominal_voltage": {
+                        "allOf": [
+                            {"$ref": "urn:simtools:model:definitions:1.0.0#/$defs/quantity"},
+                            {"properties": {"unit": {"const": "ns"}}},
+                        ]
+                    },
+                    "variations": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["distribution"],
+                            "properties": {
+                                "distribution": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["sigma"],
+                                    "properties": {"sigma": {"type": "number", "minimum": 0}},
+                                }
+                            },
+                        },
+                    },
+                },
+            },
+            applies_to={"telescope.camera.photodetector.type": ["pmt"]},
+        ),
+        "telescope.camera.signal_chain.gain_channels": _descriptor(
+            "telescope.camera.signal_chain.gain_channels",
+            {
+                "type": "array",
+                "items": {"enum": ["high_gain", "low_gain"]},
+                "minItems": 1,
+                "uniqueItems": True,
+            },
+        ),
+        "telescope.camera.signal_chain.sensitivity": _descriptor(
+            "telescope.camera.signal_chain.sensitivity",
+            {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["channels"],
+                "properties": {
+                    "channels": {"type": "object", "additionalProperties": {"type": "number"}}
+                },
+            },
+        ),
+        "telescope.camera.readout.sum_saturation": _descriptor(
+            "telescope.camera.readout.sum_saturation",
+            {
+                "type": "object",
+                "required": ["channels"],
+                "properties": {"channels": {"type": "object"}},
+            },
+        ),
+    }
+    for path, descriptor in descriptors.items():
+        _write_descriptor(root, path, descriptor)
+    return _load(root)
+
+
+def test_load_descriptors_rejects_parameter_path_mismatch(tmp_test_directory):
+    path = "telescope.camera.photodetector.type"
+    descriptor = _descriptor("telescope.camera.photodetector.wrong_type", {"type": "object"})
+    _write_descriptor(tmp_test_directory, path, descriptor)
+
+    with pytest.raises(ValueError, match="parameter path"):
+        _load(tmp_test_directory)
+
+
+def test_load_descriptors_rejects_unknown_descriptor_fields(tmp_test_directory):
+    path = "telescope.camera.photodetector.type"
+    _write_descriptor(
+        tmp_test_directory, path, _descriptor(path, {"type": "object"}, layer="camera")
+    )
+
+    with pytest.raises(ValueError, match="properties"):
+        _load(tmp_test_directory)
+
+
+def test_load_descriptors_rejects_non_object_common_schema(tmp_test_directory):
+    _write_common_schemas(tmp_test_directory)
+    (Path(tmp_test_directory) / "definitions.schema.json").write_text("[]", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must be an object"):
+        _load(tmp_test_directory)
+
+
+def test_load_descriptors_requires_definitions_identifier(tmp_test_directory):
+    _write_common_schemas(tmp_test_directory)
+    definitions = Path(tmp_test_directory) / "definitions.schema.json"
+    definitions.write_text(json.dumps({"$defs": {}}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"must declare a non-empty \$id"):
+        _load(tmp_test_directory)
+
+
+def test_load_descriptors_requires_parameter_schemas(tmp_test_directory):
+    _write_common_schemas(tmp_test_directory)
+
+    with pytest.raises(FileNotFoundError, match="No parameter descriptors found"):
+        _load(tmp_test_directory)
+
+
+@pytest.mark.parametrize("applicable_values", [["unknown"]])
+def test_load_descriptors_rejects_unknown_applicability_values(
+    tmp_test_directory, applicable_values
+):
+    selector_path = "telescope.camera.trigger.algorithm"
+    dependent_path = "telescope.camera.trigger.threshold"
+    _write_descriptor(
+        tmp_test_directory,
+        selector_path,
+        _descriptor(selector_path, {"type": "object"}, selector={"values": ["analog_sum"]}),
+    )
+    _write_descriptor(
+        tmp_test_directory,
+        dependent_path,
+        _descriptor(
+            dependent_path, {"type": "object"}, applies_to={selector_path: applicable_values}
+        ),
+    )
+
+    with pytest.raises(ValueError, match="unknown values"):
+        _load(tmp_test_directory)
+
+
+def test_load_descriptors_rejects_missing_applicability_selector(tmp_test_directory):
+    parameter_path = "telescope.camera.photodetector.pmt.transit_time"
+    selector_path = "telescope.camera.photodetector.type"
+    _write_descriptor(
+        tmp_test_directory,
+        parameter_path,
+        _descriptor(parameter_path, {"type": "object"}, applies_to={selector_path: ["pmt"]}),
+    )
+
+    with pytest.raises(ValueError, match="unknown selector"):
+        _load(tmp_test_directory)
+
+
+@pytest.mark.parametrize(
+    ("value", "match"),
+    [
+        (
+            {
+                "at_nominal_voltage": {"value": 4, "unit": "ns"},
+                "variations": [],
+                "unrecognized": True,
+            },
+            "properties",
+        ),
+        ({"at_nominal_voltage": {"value": 4, "unit": "us"}, "variations": []}, "unit"),
+        (
+            {
+                "at_nominal_voltage": {"value": 4, "unit": "ns"},
+                "variations": [{"distribution": {"sigma": -0.1}}],
+            },
+            "minimum",
+        ),
+    ],
+)
+def test_parameter_value_rejects_unknown_fields_units_and_negative_sigma(
+    tmp_test_directory, value, match
+):
+    descriptors = _basic_descriptors(tmp_test_directory)
+
+    with pytest.raises(ValueError, match=match):
+        _validate_parameter_value(
+            "telescope.camera.photodetector.pmt.transit_time",
+            value,
+            descriptors["telescope.camera.photodetector.pmt.transit_time"],
+        )
+
+
+def test_optional_parameter_value_allows_explicit_null(tmp_test_directory):
+    path = "telescope.camera.entrance.window.filter.transmission"
+    descriptor = _descriptor(path, {"type": ["object", "null"]}, optional=True)
+    _write_descriptor(tmp_test_directory, path, descriptor)
+    descriptors = _load(tmp_test_directory)
+
+    _validate_parameter_value(path, None, descriptors[path])
+
+
+def test_required_parameter_value_rejects_null(tmp_test_directory):
+    path = "telescope.camera.signal_chain.gain"
+    descriptor = _descriptor(path, {"type": "object", "required": ["value"]})
+    _write_descriptor(tmp_test_directory, path, descriptor)
+    descriptors = _load(tmp_test_directory)
+
+    with pytest.raises(ValueError, match="null is not permitted"):
+        _validate_parameter_value(path, None, descriptors[path])
+
+
+def test_parameter_value_without_loaded_registry_uses_standard_json_schema(tmp_test_directory):
+    del tmp_test_directory
+    _validate_parameter_value("quantity", 2.0, {"value_schema": {"type": "number"}})
+
+
+def test_selector_selections_must_target_declared_selector(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+
+    with pytest.raises(ValueError, match="non-selector parameter"):
+        _validate_resolved_model(
+            {}, descriptors, selections={"telescope.camera.signal_chain.sensitivity": "high_gain"}
+        )
+
+
+def test_explicit_selector_must_agree_with_record_value(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    selector = "telescope.camera.photodetector.type"
+
+    with pytest.raises(ValueError, match="selection disagrees"):
+        _validate_resolved_model(
+            {selector: {"selected": "pmt"}}, descriptors, selections={selector: "sipm"}
+        )
+
+
+def test_pmt_fields_apply_for_pmt(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    model = {
+        "telescope.camera.photodetector.type": {"selected": "pmt"},
+        "telescope.camera.photodetector.pmt.transit_time": {
+            "at_nominal_voltage": {"value": 4.0, "unit": "ns"},
+            "variations": [],
+        },
+    }
+
+    _validate_resolved_model(model, descriptors)
+
+
+def test_sipm_descriptor_does_not_hide_known_pmt_only_field(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    model = {
+        "telescope.camera.photodetector.type": {"selected": "sipm"},
+        "telescope.camera.photodetector.pmt.transit_time": {
+            "at_nominal_voltage": {"value": 4.0, "unit": "ns"},
+            "variations": [],
+        },
+    }
+
+    with pytest.raises(ValueError, match="does not apply"):
+        _validate_resolved_model(model, descriptors, require_selection=True)
+
+
+def test_representation_selection_is_deferred_or_required_by_validation_mode(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    selector = "telescope.camera.photodetector.type"
+    model = {selector: {"available": ["pmt", "sipm"], "selection_required": True}}
+
+    _validate_resolved_model(model, descriptors, require_selection=False)
+    with pytest.raises(ValueError, match="selection is required"):
+        _validate_resolved_model(model, descriptors, require_selection=True)
+    _validate_resolved_model(
+        model, descriptors, selections={selector: "pmt"}, require_selection=True
+    )
+    with pytest.raises(ValueError, match="not available"):
+        _validate_resolved_model(model, descriptors, selections={selector: "cmos"})
+
+
+def test_gain_values_must_cover_every_declared_gain_channel(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    model = {
+        "telescope.camera.signal_chain.gain_channels": ["high_gain", "low_gain"],
+        "telescope.camera.signal_chain.sensitivity": {"channels": {"high_gain": 5.0}},
+    }
+
+    with pytest.raises(ValueError, match=r"gain channels.*low_gain"):
+        _validate_resolved_model(model, descriptors)
+
+
+def test_gain_values_must_not_include_undeclared_channels(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    model = {
+        "telescope.camera.signal_chain.gain_channels": ["high_gain"],
+        "telescope.camera.signal_chain.sensitivity": {
+            "channels": {"high_gain": 5.0, "low_gain": 2.0}
+        },
+    }
+
+    with pytest.raises(ValueError, match=r"extra \['low_gain'\]"):
+        _validate_resolved_model(model, descriptors)
+
+
+def test_gain_sensitivity_requires_a_gain_declaration(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    model = {
+        "telescope.camera.signal_chain.sensitivity": {"channels": {"high_gain": 5.0}},
+    }
+
+    with pytest.raises(ValueError, match="gain_channels declaration is required"):
+        _validate_resolved_model(model, descriptors)
+
+
+def test_inapplicable_parameter_requires_selector_when_requested(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    path = "telescope.camera.photodetector.pmt.transit_time"
+    model = {path: {"at_nominal_voltage": {"value": 4.0, "unit": "ns"}, "variations": []}}
+
+    with pytest.raises(ValueError, match="selector value is required"):
+        _validate_resolved_model(model, descriptors, require_selection=True)
+
+
+def test_inapplicable_parameter_rejects_missing_ordinary_selector_by_default(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    path = "telescope.camera.photodetector.pmt.transit_time"
+    model = {path: {"at_nominal_voltage": {"value": 4.0, "unit": "ns"}, "variations": []}}
+
+    with pytest.raises(ValueError, match="selector value is required"):
+        _validate_resolved_model(model, descriptors)
+
+
+def test_deferred_representation_allows_unresolved_applicability_by_default(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    selector = "telescope.camera.photodetector.type"
+    path = "telescope.camera.photodetector.pmt.transit_time"
+    model = {
+        selector: {"available": ["pmt", "sipm"], "selection_required": True},
+        path: {"at_nominal_voltage": {"value": 4.0, "unit": "ns"}, "variations": []},
+    }
+
+    _validate_resolved_model(model, descriptors)
+
+
+def test_readout_channel_maps_match_declared_gain_channels(tmp_test_directory):
+    descriptors = _basic_descriptors(tmp_test_directory)
+    model = {
+        "telescope.camera.signal_chain.gain_channels": ["high_gain", "low_gain"],
+        "telescope.camera.readout.sum_saturation": {"channels": {"high_gain": 3.0}},
+    }
+
+    with pytest.raises(ValueError, match=r"readout.sum_saturation.*low_gain"):
+        _validate_resolved_model(model, descriptors)
+
+
+@pytest.fixture(scope="module")
+def packaged_descriptors():
+    return _load_descriptors()
+
+
+def _model_schema(name):
+    return json.loads((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
+
+
+def test_packaged_descriptors_use_model_paths(packaged_descriptors):
+    roots = {path.split(".")[0] for path in packaged_descriptors}
+    assert roots == {
+        "site",
+        "array",
+        "telescope",
+        "light_source",
+        "software",
+        "physics",
+        "conditions",
+    }
+    assert "telescope.camera.signal_chain.coupling" in packaged_descriptors
+    assert "physics.corsika.starting_grammage" in packaged_descriptors
+    assert "telescope.camera.coupling" not in packaged_descriptors
+    assert not [
+        path for path in packaged_descriptors if path.startswith(("observatory", "configuration"))
+    ]
+    with pytest.raises(ValueError, match="Unknown model parameter path"):
+        _validate_resolved_model(
+            {"telescope.camera.coupling": {"value": True}}, packaged_descriptors
+        )
+
+
+def test_packaged_parameter_units_and_optionality(packaged_descriptors):
+    path = "telescope.camera.trigger.analog_sum.threshold"
+    _validate_parameter_value(path, {"value": 200.0, "unit": "mV"}, packaged_descriptors[path])
+    with pytest.raises(ValueError, match="invalid value"):
+        _validate_parameter_value(path, {"value": 200.0, "unit": "ns"}, packaged_descriptors[path])
+    path = "array.trigger.configuration"
+    _validate_parameter_value(path, None, packaged_descriptors[path])
+    _validate_resolved_model({path: None}, packaged_descriptors)
+    with pytest.raises(ValueError, match="null is not permitted"):
+        _validate_parameter_value(
+            "telescope.camera.entrance.window.filter.transmission",
+            None,
+            packaged_descriptors["telescope.camera.entrance.window.filter.transmission"],
+        )
+
+
+def test_packaged_common_schemas_are_draft_2020_12():
+    for name in (
+        "definitions.schema.json",
+        "record.schema.json",
+        "production.schema.json",
+        "parameter.metaschema.json",
+        "resolved_bundle.schema.json",
+    ):
+        schema = _model_schema(name)
+        assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+        jsonschema.Draft202012Validator.check_schema(schema)
+
+
+def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
+    record = {
+        "parameter": "telescope.camera.trigger.analog_sum.threshold",
+        "instrument": "TEST-design",
+        "parameter_version": "1.0.0",
+        "schema_version": "1.0.0",
+        "value": {"value": 200.0, "unit": "mV"},
+    }
+    record_schema = _model_schema("record.schema.json")
+    jsonschema.validate(record, record_schema)
+    record["unexpected"] = True
+    with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
+        jsonschema.validate(record, record_schema)
+    record_path = {**record, "parameter": "observatory.site.location"}
+    del record_path["unexpected"]
+    with pytest.raises(jsonschema.ValidationError, match="does not match"):
+        jsonschema.validate(record_path, record_schema)
+    production_schema = _model_schema("production.schema.json")
+    production = {
+        "production_table_name": "TEST-design",
+        "model_version": "8.0.0",
+        "parameters": {"telescope": {"camera": {"entrance": {"filter": None}}}},
+    }
+    jsonschema.validate(production, production_schema)
+    production["model_version"] = "v8.0.0"
+    with pytest.raises(jsonschema.ValidationError, match="does not match"):
+        jsonschema.validate(production, production_schema)
+
+
+@pytest.mark.parametrize(
+    "asset",
+    [
+        "/tmp/response.ecsv",
+        "../response.ecsv",
+        "data/../response.ecsv",
+        "https://example.org/response.ecsv",
+    ],
+)
+def test_packaged_assets_require_local_relative_references(asset):
+    definitions = _model_schema("definitions.schema.json")
+    with pytest.raises(jsonschema.ValidationError, match="does not match"):
+        jsonschema.validate(asset, definitions["$defs"]["asset"])
+
+
+def test_packaged_variations_reject_negative_widths_and_unknown_fields():
+    definitions = _model_schema("definitions.schema.json")
+    schema = {"$ref": "#/$defs/variation", "$defs": definitions["$defs"]}
+    variation = {
+        "scope": "channel",
+        "relative": False,
+        "distribution": {"type": "gaussian", "sigma": 0.4, "unit": "count"},
+    }
+    jsonschema.validate(variation, schema)
+    variation["distribution"]["sigma"] = -0.4
+    with pytest.raises(jsonschema.ValidationError, match="less than the minimum"):
+        jsonschema.validate(variation, schema)
+    variation["distribution"]["sigma"] = 0.4
+    variation["silent_default"] = True
+    with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
+        jsonschema.validate(variation, schema)
+
+
+def test_resolved_bundle_schema_requires_sorted_fields_and_known_format():
+    schema = _model_schema("resolved_bundle.schema.json")
+    bundle = {
+        "format": "ctao.simulation-model.resolved",
+        "format_version": "1.0.0",
+        "model_version": "8.0.0",
+        "instrument": "LSTN-01",
+        "design": "LSTN-design",
+        "parameters": {
+            "telescope.camera.digitiser.sampling_rate": {
+                "value": {"value": 1.024, "unit": "GHz"},
+                "parameter_version": "1.0.0",
+                "owner": "LSTN-design",
+                "schema_version": "1.0.0",
+            }
+        },
+        "absent": ["telescope.camera.entrance.window.filter.transmission"],
+    }
+    jsonschema.validate(bundle, schema)
+    global_bundle = {**bundle, "design": None}
+    jsonschema.validate(global_bundle, schema)
+    bundle["format"] = "other"
+    with pytest.raises(jsonschema.ValidationError, match="was expected"):
+        jsonschema.validate(bundle, schema)
+    bundle["format"] = "ctao.simulation-model.resolved"
+    bundle["parameters"]["telescope.camera.digitiser.sampling_rate"]["unit"] = "GHz"
+    with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
+        jsonschema.validate(bundle, schema)
+
+
+def _write_table(path, columns):
+    Table(columns).write(path, format="ascii.ecsv", overwrite=True)
+    return path
+
+
+def test_table_columns_are_checked_against_descriptor(tmp_test_directory):
+    table_file = _write_table(
+        Path(tmp_test_directory) / "response.ecsv",
+        {"wavelength": [300.0, 400.0] * u.nm, "efficiency": [0.1, 0.2]},
+    )
+    descriptor = {
+        "table": {
+            "columns": [
+                {"name": "wavelength", "unit": "nm", "datatype": "float64"},
+                {"name": "efficiency", "unit": None, "datatype": "float64"},
+            ]
+        }
+    }
+    _validate_table_columns("test.path", table_file, descriptor)
+
+    descriptor["table"]["columns"][0]["unit"] = "m"
+    with pytest.raises(ValueError, match="unit"):
+        _validate_table_columns("test.path", table_file, descriptor)
+
+    descriptor["table"]["columns"][0]["unit"] = "nm"
+    descriptor["table"]["columns"][1]["datatype"] = "int64"
+    with pytest.raises(ValueError, match="datatype"):
+        _validate_table_columns("test.path", table_file, descriptor)
+
+    descriptor["table"]["columns"][1] = {
+        "name": "transmission",
+        "unit": None,
+        "datatype": "float64",
+    }
+    with pytest.raises(ValueError, match="missing column 'transmission'"):
+        _validate_table_columns("test.path", table_file, descriptor)
+
+
+def test_table_columns_without_declaration_are_not_checked(tmp_test_directory):
+    table_file = _write_table(Path(tmp_test_directory) / "any.ecsv", {"x": [1.0]})
+    _validate_table_columns("test.path", table_file, {"value_schema": {}})
+
+
+def test_packaged_camera_window_selector_and_branches(packaged_descriptors):
+    window_type = "telescope.camera.entrance.window.type"
+    assert packaged_descriptors[window_type]["selector"]["values"] == ["filter", "traced"]
+    _validate_parameter_value(
+        window_type, {"selected": "traced"}, packaged_descriptors[window_type]
+    )
+    with pytest.raises(ValueError, match="invalid value"):
+        _validate_parameter_value(
+            window_type, {"selected": "both"}, packaged_descriptors[window_type]
+        )
+    filter_path = "telescope.camera.entrance.window.filter.transmission"
+    traced_path = "telescope.camera.entrance.window.traced.geometry"
+    assert packaged_descriptors[filter_path]["applies_to"] == {window_type: ["filter"]}
+    assert packaged_descriptors[traced_path]["applies_to"] == {window_type: ["traced"]}
+
+
+def test_packaged_camera_window_geometry_shape_rules(packaged_descriptors):
+    path = "telescope.camera.entrance.window.traced.geometry"
+    geometry = {
+        "shape": "sphere",
+        "radius_of_curvature": {"value": 3.5, "unit": "m"},
+        "thickness": {"value": 0.005, "unit": "m"},
+        "aperture_diameter": {"value": 2.3515, "unit": "m"},
+        "outer_diameter": {"value": 2.5034, "unit": "m"},
+        "flange_offset": {"value": 0.02, "unit": "m"},
+    }
+    _validate_parameter_value(path, geometry, packaged_descriptors[path])
+    flat = {key: value for key, value in geometry.items() if key != "radius_of_curvature"}
+    flat["shape"] = "flat"
+    _validate_parameter_value(path, flat, packaged_descriptors[path])
+    with pytest.raises(ValueError, match="invalid value"):
+        _validate_parameter_value(path, geometry | {"shape": "flat"}, packaged_descriptors[path])
+    with pytest.raises(ValueError, match="invalid value"):
+        _validate_parameter_value(path, flat | {"shape": "sphere"}, packaged_descriptors[path])
+    with pytest.raises(ValueError, match="invalid value"):
+        _validate_parameter_value(
+            path,
+            geometry | {"thickness": {"value": 0.5, "unit": "cm"}},
+            packaged_descriptors[path],
+        )

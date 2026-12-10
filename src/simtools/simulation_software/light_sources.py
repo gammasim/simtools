@@ -13,6 +13,24 @@ from simtools.utils import value_conversion
 from simtools.utils.geometry import fiducial_radius_from_shape
 
 WAVELENGTH_TOLERANCE_NM = 0.5
+SPECTRUM_PATH = "light_source.emission.spectrum"
+ANGULAR_DISTRIBUTION_PATH = "light_source.emission.angular_distribution"
+PULSE_SHAPE_PATH = "light_source.emission.pulse_shape"
+PHOTONS_PATH = "light_source.emission.photons_per_pulse_emitted"
+LIGHT_SOURCE_POSITION_PATH = "light_source.position"
+EMISSION_POINT_PATH = "light_source.positioner.emission_point"
+PHOTON_BUNCH_SIZE_PATH = "software.simtools.photon_bunch_size"
+SITE_LOCATION_PATH = "site.location"
+TELESCOPE_POSITION_PATH = "telescope.position"
+TELESCOPE_SPHERE_PATH = "telescope.optics.bounding_sphere"
+PRIMARY_TYPE_PATH = "telescope.optics.primary.type"
+ASPHERIC_VERTEX_OFFSET_PATH = "telescope.optics.primary.aspheric.vertex_offset"
+SEGMENTED_VERTEX_OFFSET_PATH = "telescope.optics.primary.segmented.dish"
+CAMERA_BODY_DIAMETER_PATH = "telescope.camera.body.diameter"
+CAMERA_BODY_SHAPE_PATH = "telescope.camera.body.shape"
+AXES_OFFSETS_PATH = "telescope.positioner.axes_offsets"
+#: Codes of the camera body shapes as used by ``fiducial_radius_from_shape``.
+CAMERA_SHAPE_CODES = {"circle": 0, "hexagon": 1, "square": 2}
 #: Illuminator pointing of the artificial setup with the telescope at the origin.
 POINTING_DOWN = (0.0, 0.0, -1.0)
 _CM = u.cm
@@ -244,18 +262,8 @@ def select_wavelength(calibration_model, requested=None):
     float
         Wavelength of the model closest to the requested wavelength [nm].
     """
-    allowed = [
-        float(w.to_value(u.nm))
-        for w in value_conversion.ensure_list(
-            calibration_model.get_parameter_value_with_unit("flasher_wavelength")
-        )
-    ]
+    allowed = [float(calibration_model.quantity(SPECTRUM_PATH, "wavelength").to_value(u.nm))]
     if requested is None:
-        if len(allowed) != 1:
-            raise ValueError(
-                f"The light source has several wavelengths {allowed} nm; select one with "
-                "the wavelength option."
-            )
         return allowed[0]
     requested_nm = float(requested.to_value(u.nm))
     if not any(abs(requested_nm - wavelength) < WAVELENGTH_TOLERANCE_NM for wavelength in allowed):
@@ -268,24 +276,30 @@ def select_wavelength(calibration_model, requested=None):
 
 def angular_distribution(calibration_model):
     """Return the angular emission profile of the calibration device model."""
-    width = calibration_model.get_parameter_value_with_unit("flasher_angular_distribution_width")
-    return AngularDistribution(
-        shape=str(calibration_model.get_parameter_value("flasher_angular_distribution")),
-        width_deg=0.0 if width is None else float(width.to_value(u.deg)),
-    )
+    node = calibration_model.value(ANGULAR_DISTRIBUTION_PATH)
+    width_deg = 0.0
+    if node.get("width") is not None:
+        width_deg = float(
+            calibration_model.quantity(ANGULAR_DISTRIBUTION_PATH, "width").to_value(u.deg)
+        )
+    return AngularDistribution(shape=str(node["type"]), width_deg=width_deg)
 
 
 def pulse_shape(calibration_model):
     """Return the pulse shape of the calibration device model."""
-    shape, width_ns, decay_ns = calibration_model.get_parameter_value("flasher_pulse_shape")
-    return PulseShape(shape=str(shape), width_ns=float(width_ns), decay_ns=float(decay_ns))
+    node = calibration_model.value(PULSE_SHAPE_PATH)
+    width_ns = calibration_model.quantity(PULSE_SHAPE_PATH, "width").to_value(u.ns)
+    decay_ns = 0.0
+    if node.get("exponential_decay") is not None:
+        decay_ns = calibration_model.quantity(PULSE_SHAPE_PATH, "exponential_decay").to_value(u.ns)
+    return PulseShape(shape=str(node["type"]), width_ns=float(width_ns), decay_ns=float(decay_ns))
 
 
 def _photon_settings(calibration_model, config):
     """Return (events, photons) per photon level, the configuration overriding the model."""
     photons = config.get("flasher_photons")
     if photons is None:
-        photons = calibration_model.get_parameter_value("flasher_photons")
+        photons = calibration_model.value(PHOTONS_PATH)["value"]
     return event_photon_sequences(config.get("number_of_events", 1), photons)
 
 
@@ -296,7 +310,7 @@ def _common_settings(calibration_model, site_model, config):
         "angular": angular_distribution(calibration_model),
         "pulse": pulse_shape(calibration_model),
         "observation_level_m": _meters(
-            site_model.get_parameter_value_with_unit("corsika_observation_level")
+            site_model.quantity(SITE_LOCATION_PATH, "observation_level")
         ),
         "run_number": int(config.get("run_number") or 1),
     }
@@ -322,6 +336,23 @@ def _flasher_emission_altitude_m(calibration_model, telescope_model, observation
             "height (focal length or focal-surface vertex, plus focus offset) of the telescope."
         )
     return altitude_m
+
+
+def _mirror_offset(telescope_model):
+    """Return the overall optics offset of the primary mirror (aspheric or segmented dish)."""
+    if telescope_model.value(PRIMARY_TYPE_PATH)["selected"] == "aspheric":
+        return telescope_model.quantity(ASPHERIC_VERTEX_OFFSET_PATH)
+    return telescope_model.quantity(SEGMENTED_VERTEX_OFFSET_PATH, "vertex_offset")
+
+
+def _camera_shape_code(telescope_model):
+    """Return the camera body shape code of the telescope model."""
+    return CAMERA_SHAPE_CODES[telescope_model.value(CAMERA_BODY_SHAPE_PATH)["type"]]
+
+
+def _ground_position(model, path):
+    """Return the ground-frame position (x, y, z) of a model element as quantities."""
+    return [model.quantity(path, f"ground.{axis}") for axis in ("x", "y", "z")]
 
 
 def flasher_request(calibration_model, telescope_model, site_model, config, seed=1):
@@ -351,12 +382,13 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
         Flasher request.
     """
     x_m, y_m, z_m = (
-        _meters(c) for c in calibration_model.get_parameter_value_with_unit("flasher_position")[:3]
+        _meters(calibration_model.quantity(LIGHT_SOURCE_POSITION_PATH, axis))
+        for axis in ("x", "y", "z")
     )
-    mirror_offset_m = _meters(telescope_model.get_parameter_value_with_unit("mirror_offset"))
+    mirror_offset_m = _meters(_mirror_offset(telescope_model))
     camera_radius_m = fiducial_radius_from_shape(
-        _meters(telescope_model.get_parameter_value_with_unit("camera_body_diameter")),
-        telescope_model.get_parameter_value("camera_body_shape"),
+        _meters(telescope_model.quantity(CAMERA_BODY_DIAMETER_PATH)),
+        _camera_shape_code(telescope_model),
     )
     events, photons = _photon_settings(calibration_model, config)
     common = _common_settings(calibration_model, site_model, config)
@@ -399,10 +431,9 @@ def illuminator_position_m(calibration_model, config):
     if explicit is not None:
         return np.array([_meters(c) for c in explicit], dtype=float)
     x_m, y_m, z_m = (
-        _meters(c)
-        for c in calibration_model.get_parameter_value_with_unit("array_element_position_ground")
+        _meters(c) for c in _ground_position(calibration_model, LIGHT_SOURCE_POSITION_PATH)
     )
-    tower_m = _meters(calibration_model.get_parameter_value_with_unit("illuminator_tower_height"))
+    tower_m = _meters(calibration_model.quantity(EMISSION_POINT_PATH, "z"))
     return np.array([x_m, y_m, z_m + tower_m], dtype=float)
 
 
@@ -437,15 +468,13 @@ def telescope_position_m(telescope_model, illuminator_m, config):
     ):
         return np.zeros(3)
     telescope = np.array(
-        [
-            _meters(c)
-            for c in telescope_model.get_parameter_value_with_unit("array_element_position_ground")
-        ],
+        [_meters(c) for c in _ground_position(telescope_model, TELESCOPE_POSITION_PATH)],
         dtype=float,
     )
-    offsets = telescope_model.get_parameter_value_with_unit("axes_offsets")
-    offsets_m = [_meters(offset) for offset in offsets[:2]]
-    offsets_m = [*offsets_m, 0.0, 0.0][:2]
+    offsets_m = [
+        _meters(telescope_model.quantity(AXES_OFFSETS_PATH, "azimuth_to_elevation")),
+        _meters(telescope_model.quantity(AXES_OFFSETS_PATH, "elevation_to_optical")),
+    ]
     if np.allclose(offsets_m, 0.0):
         return telescope
     return _axes_offset_position(telescope, offsets_m, illuminator_m)
@@ -516,14 +545,12 @@ def illuminator_request(calibration_model, telescope_model, site_model, config, 
         position_m=tuple(float(c) for c in position),
         pointing=tuple(float(c) for c in pointing),
         telescope_position_m=tuple(float(c) for c in telescope),
-        telescope_radius_m=_meters(
-            telescope_model.get_parameter_value_with_unit("telescope_sphere_radius")
-        ),
+        telescope_radius_m=_meters(telescope_model.quantity(TELESCOPE_SPHERE_PATH)),
         telescope_pointing_deg=angles,
         events=events[0],
         photons=photons,
         seed=int(seed),
-        bunch_size=float(calibration_model.get_parameter_value("flasher_bunch_size") or 1),
+        bunch_size=float(calibration_model.value(PHOTON_BUNCH_SIZE_PATH)["value"] or 1),
         **_common_settings(calibration_model, site_model, config),
     )
 

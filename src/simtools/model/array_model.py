@@ -8,7 +8,7 @@ from pathlib import Path
 import astropy.units as u
 from astropy.table import QTable
 
-from simtools.data_model import data_reader, schema
+from simtools.data_model import data_reader
 from simtools.io.ascii_handler import to_builtin
 from simtools.model.calibration_model import CalibrationModel
 from simtools.model.model_parameter import InvalidModelParameterError
@@ -53,7 +53,6 @@ class ArrayModel:
         array_elements=None,
         calibration_device_types=None,
         overwrite_model_parameters=None,
-        ignore_software_version=False,
         model_directory_subdir=None,
         model_reader=None,
         context=None,
@@ -61,7 +60,6 @@ class ArrayModel:
         """Initialize ArrayModel."""
         self._logger = logging.getLogger(__name__)
         self.model_version = model_version
-        self.ignore_software_version = ignore_software_version
         self.context = context or RunContext.from_environment()
         self.model_reader = resolve_model_reader(model_reader, self.context)
         if self.model_reader is None:
@@ -126,7 +124,6 @@ class ArrayModel:
             model_version=self.model_version,
             label=self.label,
             overwrite_model_parameter_dict=self.overwrite_model_parameter_dict,
-            ignore_software_version=self.ignore_software_version,
             model_reader=self.model_reader,
             context=self.context,
         )
@@ -215,13 +212,13 @@ class ArrayModel:
                     "model_name": device_model.name,
                     "model_version": device_model.model_version,
                     "site_name": device_model.site,
-                    "parameters": device_model.parameters,
+                    "parameters": _model_records(device_model),
                 }
             telescopes[telescope_name] = {
                 "design_model": telescope_model.design_model,
                 "model_version": telescope_model.model_version,
                 "site_name": telescope_model.site,
-                "parameters": telescope_model.parameters,
+                "parameters": _model_records(telescope_model),
                 "calibration_devices": devices,
             }
 
@@ -234,7 +231,7 @@ class ArrayModel:
                 "site_model": {
                     "site_name": self.site_model.site,
                     "model_version": self.site_model.model_version,
-                    "parameters": self.site_model.parameters,
+                    "parameters": _model_records(self.site_model),
                 },
                 "telescopes": telescopes,
             }
@@ -278,7 +275,6 @@ class ArrayModel:
                 model_version=self.model_version,
                 label=self.label,
                 overwrite_model_parameter_dict=self.overwrite_model_parameter_dict,
-                ignore_software_version=self.ignore_software_version,
                 model_reader=self.model_reader,
                 context=self.context,
             )
@@ -373,14 +369,14 @@ class ArrayModel:
         """
         Load array element (e.g. telescope) positions from a file into a dict.
 
-        Dictionary format: {telescope_name: {position_x: x, position_y: y, position_z: z}}
+        Dictionary format: {telescope_name: position record in the ground frame}
 
         Parameters
         ----------
         array_elements_file: Union[str, Path]
             Path to the file with the array element positions.
         site: str
-            Site name used when building the returned parameter dictionaries.
+            Site name used when building the position records.
 
         Returns
         -------
@@ -392,48 +388,10 @@ class ArrayModel:
         )
 
         return {
-            row["telescope_name"]: self._get_telescope_position_parameter(
-                row["telescope_name"], site, row["position_x"], row["position_y"], row["position_z"]
+            row["telescope_name"]: _ground_position_record(
+                site, row["position_x"], row["position_y"], row["position_z"]
             )
             for row in table
-        }
-
-    def _get_telescope_position_parameter(
-        self, telescope_name, site, x, y, z, parameter_version=None
-    ):
-        """
-        Return telescope position parameters in model-repository format.
-
-        Parameters
-        ----------
-        telescope_name: str
-            Name of the telescope.
-        site: str
-            Site name.
-        x: astropy.Quantity
-            X ground position.
-        y: astropy.Quantity
-            Y ground position.
-        z: astropy.Quantity
-            Z ground position.
-
-        Returns
-        -------
-        dict
-            Dict with telescope position parameters.
-        """
-        return {
-            "schema_version": schema.get_model_parameter_schema_version(),
-            "parameter": "array_element_position_ground",
-            "instrument": telescope_name,
-            "site": site,
-            "parameter_version": parameter_version,
-            "unique_id": None,
-            "value": [x.to("m").value, y.to("m").value, z.to("m").value],
-            "unit": "m",
-            "type": "float64",
-            "file": False,
-            "model_parameter_schema_version": "0.1.0",
         }
 
     def _get_array_elements_from_layouts(self, site_model):
@@ -448,7 +406,7 @@ class ArrayModel:
                     array_elements[name] = element_data
         return array_elements
 
-    def _get_array_elements_from_list(self, array_elements_list, site_model=None):
+    def _get_array_elements_from_list(self, array_elements_list, site_model):
         """
         Return dictionary with array elements from a list of telescope names.
 
@@ -493,7 +451,7 @@ class ArrayModel:
             Dict with array elements.
         """
         return self._get_array_elements_from_list(
-            site_model.get_array_elements_of_type(array_element_type)
+            site_model.get_array_elements_of_type(array_element_type), site_model
         )
 
     def export_array_elements_as_table(
@@ -525,15 +483,11 @@ class ArrayModel:
             pos_z.append(xyz[2])
             try:
                 # Add tests of KeyError after calibration elements gain positions.
-                tel_r.append(data.get_parameter_value_with_unit("telescope_sphere_radius"))
-            except (
-                KeyError,
-                InvalidModelParameterError,
-            ):  # not all array elements have a sphere radius
+                tel_r.append(data.quantity("telescope.optics.bounding_sphere"))
+            except InvalidModelParameterError:  # not all array elements have a sphere radius
                 tel_r.append(float("nan") * u.m)
 
         if include_calibration_array_elements:
-            calibration_position_parameter = f"array_element_position_{coordinate_system}"
             for array_element_name in self.array_elements:
                 if (
                     names.get_collection_name_from_array_element_name(array_element_name)
@@ -551,21 +505,17 @@ class ArrayModel:
                     context=self.context,
                 )
 
-                xyz = calibration_model.get_parameter_value_with_unit(
-                    calibration_position_parameter
-                )
+                xyz = [
+                    calibration_model.quantity(
+                        "light_source.position", f"{coordinate_system}.{axis}"
+                    )
+                    for axis in ("x", "y", "z")
+                ]
                 name.append(array_element_name)
                 pos_x.append(xyz[0])
                 pos_y.append(xyz[1])
                 pos_z.append(xyz[2])
-                try:
-                    tel_r.append(
-                        calibration_model.get_parameter_value_with_unit(
-                            "array_element_sphere_radius"
-                        )
-                    )
-                except KeyError, InvalidModelParameterError:
-                    tel_r.append(float("nan") * u.m)
+                tel_r.append(float("nan") * u.m)  # calibration devices have no sphere radius
 
         table["telescope_name"] = name
         if coordinate_system == "ground":
@@ -580,3 +530,22 @@ class ArrayModel:
 
         table.sort("telescope_name")
         return table
+
+
+def _model_records(model):
+    """Return the resolved records of a model (value and parameter version by path)."""
+    return {
+        path: {"value": model.value(path), "parameter_version": model.parameter_version(path)}
+        for path in model.paths()
+    }
+
+
+def _ground_position_record(site, x, y, z):
+    """Return the ground-frame position of an array element as a position record."""
+    return {
+        "frame": "ground",
+        "site": site,
+        "x": {"value": x.to("m").value, "unit": "m"},
+        "y": {"value": y.to("m").value, "unit": "m"},
+        "z": {"value": z.to("m").value, "unit": "m"},
+    }

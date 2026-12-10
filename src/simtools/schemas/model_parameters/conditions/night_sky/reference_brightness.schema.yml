@@ -1,0 +1,7 @@
+---
+schema_version: 1.0.0
+parameter: conditions.night_sky.reference_brightness
+description: Reference night-sky brightness.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+optional: false

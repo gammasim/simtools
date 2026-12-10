@@ -1,0 +1,100 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.entrance.window.traced.geometry
+description: >-
+  Geometry of the camera window traced in front of the focal plane: shape (flat plate or
+  spherical shell, convex towards the mirror), radius of curvature of the outer surface
+  (sphere only), uniform thickness, diameter of the clear aperture, outer diameter
+  (photons between aperture and outer diameter are absorbed) and distance of the flange
+  plane in front of the focal plane. Lengths are in m.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - shape
+  - thickness
+  - aperture_diameter
+  - outer_diameter
+  - flange_offset
+  properties:
+    shape:
+      type: string
+      enum:
+      - flat
+      - sphere
+    radius_of_curvature:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+        unit:
+          const: m
+    thickness:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+        unit:
+          const: m
+    aperture_diameter:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+        unit:
+          const: m
+    outer_diameter:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+        unit:
+          const: m
+    flange_offset:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          minimum: 0
+        unit:
+          const: m
+  oneOf:
+  - properties:
+      shape:
+        const: flat
+    not:
+      required:
+      - radius_of_curvature
+  - properties:
+      shape:
+        const: sphere
+    required:
+    - radius_of_curvature
+optional: false
+applies_to:
+  telescope.camera.entrance.window.type:
+  - traced

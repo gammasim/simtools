@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.algorithm
+description: Trigger algorithm selected for this camera.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - selected
+  properties:
+    selected:
+      enum:
+      - analog_sum
+      - majority
+      - digital_sum
+optional: false
+selector:
+  values:
+  - analog_sum
+  - majority
+  - digital_sum

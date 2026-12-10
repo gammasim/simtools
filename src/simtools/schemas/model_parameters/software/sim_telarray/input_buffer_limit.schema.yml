@@ -1,0 +1,7 @@
+---
+schema_version: 1.0.0
+parameter: software.sim_telarray.input_buffer_limit
+description: sim_telarray input buffer limit.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+optional: false

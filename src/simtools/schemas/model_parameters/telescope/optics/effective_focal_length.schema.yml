@@ -1,0 +1,63 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.effective_focal_length
+description: Effective focal length and transverse image offsets by incidence plane.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    mean:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum:
+            - m
+            - cm
+            - mm
+        required:
+        - unit
+    x_z_plane:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum:
+            - m
+            - cm
+            - mm
+        required:
+        - unit
+    y_z_plane:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum:
+            - m
+            - cm
+            - mm
+        required:
+        - unit
+    x_offset:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum: &id001
+            - m
+            - cm
+            - mm
+    y_offset:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum: *id001
+  required:
+  - mean
+  - x_z_plane
+  - y_z_plane
+  - x_offset
+  - y_offset
+optional: false

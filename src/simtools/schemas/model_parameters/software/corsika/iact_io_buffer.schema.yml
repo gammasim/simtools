@@ -1,0 +1,7 @@
+---
+schema_version: 1.0.0
+parameter: software.corsika.iact_io_buffer
+description: CORSIKA IACT I/O buffer size.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+optional: false

@@ -1,0 +1,87 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.pmt.transit_time
+description: 'PMT transit-time response: nominal transit time with cathode-to-first-dynode time and voltage
+  dependence, and the relative voltage variation.'
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - nominal
+  properties:
+    nominal:
+      type: object
+      additionalProperties: false
+      required:
+      - total
+      properties:
+        total:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              exclusiveMinimum: 0
+            unit:
+              const: ns
+        cathode_to_first_dynode:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              minimum: 0
+            unit:
+              const: ns
+        first_dynode_voltage:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              minimum: 0
+            unit:
+              const: V
+        first_dynode_voltage_fraction:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          properties:
+            value:
+              type: number
+              minimum: 0
+        total_voltage:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              minimum: 0
+            unit:
+              const: V
+    voltage_variation:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: number
+          minimum: 0
+optional: false
+applies_to:
+  telescope.camera.photodetector.type:
+  - pmt

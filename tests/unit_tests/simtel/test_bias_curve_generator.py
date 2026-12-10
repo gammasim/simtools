@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import h5py
 import numpy as np
@@ -15,7 +15,30 @@ from simtools.configuration.commandline_parser import CommandLineParser
 from simtools.simtel import bias_curve_generator
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
-PARAMETER_NAME = "parameter_name"
+PARAMETER_NAME = "parameter"
+
+
+class _InMemoryTelescopeModel:
+    """Dict-backed stand-in for a telescope model with the values set by ``override``."""
+
+    def __init__(self):
+        self._values = {}
+
+    def override(self, path, value):
+        self._values[path] = value
+
+    def value(self, path):
+        return self._values[path]
+
+    def quantity(self, path):
+        node = self.value(path)
+        return u.Quantity(node["value"], node["unit"])
+
+
+@pytest.fixture
+def telescope_model_mst():
+    """In-memory telescope model; the tests set the values they read."""
+    return _InMemoryTelescopeModel()
 
 
 def _base_args(tmp_path):
@@ -72,23 +95,24 @@ def test_calculate_time_window_requires_telescope(tmp_path, run_context):
     ("disc_bins", "fadc_bins", "effective_bins"), [(68, 75, 75), (100, 75, 100)]
 )
 def test_calculate_time_window_reads_telescope_model(
-    tmp_test_directory, run_context, disc_bins, fadc_bins, effective_bins
+    tmp_test_directory, run_context, telescope_model_mst, disc_bins, fadc_bins, effective_bins
 ):
     args = _base_args(tmp_test_directory)
+    telescope_model_mst.override(
+        "software.sim_telarray.trigger_simulation_window",
+        {"samples": {"value": disc_bins}, "start": {"value": 0}},
+    )
+    telescope_model_mst.override("software.sim_telarray.simulated_samples", {"value": fadc_bins})
+    telescope_model_mst.override(
+        "telescope.camera.digitiser.sampling_rate", {"value": 1.024, "unit": "GHz"}
+    )
 
-    telescope_model = MagicMock()
-    telescope_model.get_parameter_value.side_effect = {
-        "disc_bins": disc_bins,
-        "fadc_bins": fadc_bins,
-        "fadc_mhz": 1024,
-    }.__getitem__
-
-    with (
-        patch("simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model),
+    with patch(
+        "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
     ):
         time_window = bias_curve_generator._calculate_time_window(args, run_context)
 
-    assert time_window == pytest.approx(effective_bins / (1024 * 1e6))
+    assert time_window == pytest.approx(effective_bins / 1.024e9)
 
 
 def test_extract_nsb_rates_uses_gamma_hdf5(tmp_path):
@@ -443,59 +467,60 @@ def test_calculate_trigger_threshold_with_nan_values():
     assert 250 <= threshold <= 280
 
 
-def test_export_trigger_threshold_as_model_parameter(run_context):
+def test_export_trigger_threshold_as_model_parameter(run_context, telescope_model_mst):
     """Test successful export of trigger threshold as model parameter."""
+    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": "digital_sum"})
     args = {
-        "telescope": "LSTN-01",
-        "site": "North",
-        "model_version": "7.0.0",
+        "telescope": "MSTx-FlashCam",
+        "site": "South",
+        "model_version": "8.0.0",
         "parameter_version": "1.0.0",
     }
 
     with patch(
-        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_parameter"
+        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
     ) as mock_write:
-        with patch("simtools.simtel.bias_curve_generator.TelescopeModel") as mock_tel:
-            mock_model = MagicMock()
-            mock_model.get_parameter_value.return_value = "DigitalSum"
-            mock_tel.return_value = mock_model
-
+        with patch(
+            "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
+        ):
             bias_curve_generator._export_trigger_threshold_as_model_parameter(
                 args, 250.0, context=run_context
             )
 
-        # Verify the model parameter was written with correct values
+        # Verify the model parameter was written with correct values (MST: digital sum trigger)
         mock_write.assert_called_once()
         call_kwargs = mock_write.call_args.kwargs
-        assert call_kwargs[PARAMETER_NAME] == "dsum_threshold"
-        assert call_kwargs["value"] == 250  # int for DigitalSum
-        assert call_kwargs["instrument"] == "LSTN-01"
+        assert call_kwargs[PARAMETER_NAME] == "telescope.camera.trigger.digital_sum.threshold"
+        assert call_kwargs["value"] == {"value": 250, "unit": "count"}  # int for digital sum
+        assert call_kwargs["instrument"] == "MSTx-FlashCam"
         assert call_kwargs["parameter_version"] == "1.0.0"
-        assert call_kwargs["unit"] == "count"
-        assert call_kwargs["check_for_existing_parameter"] is False
 
 
 @pytest.mark.parametrize(
-    ("default_trigger", PARAMETER_NAME),
-    [("AnalogSum", "asum_threshold"), ("majority", "discriminator_threshold")],
+    ("algorithm", "parameter_name"),
+    [
+        ("analog_sum", "telescope.camera.trigger.analog_sum.threshold"),
+        ("majority", "telescope.camera.trigger.majority.threshold"),
+    ],
 )
-def test_export_trigger_threshold_in_millivolts(default_trigger, parameter_name, run_context):
-    """Export rounded floating-point thresholds for AnalogSum and Majority."""
+def test_export_trigger_threshold_in_millivolts(
+    algorithm, parameter_name, run_context, telescope_model_mst
+):
+    """Export rounded floating-point thresholds for analog-sum and majority triggers."""
     args = {
-        "telescope": "LSTN-01",
-        "site": "North",
-        "model_version": "7.0.0",
+        "telescope": "MSTx-FlashCam",
+        "site": "South",
+        "model_version": "8.0.0",
         "parameter_version": "1.0.0",
     }
+    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": algorithm})
 
     with patch(
-        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_parameter"
+        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
     ) as mock_write:
-        with patch("simtools.simtel.bias_curve_generator.TelescopeModel") as mock_tel:
-            mock_model = MagicMock()
-            mock_model.get_parameter_value.return_value = default_trigger
-            mock_tel.return_value = mock_model
-
+        with patch(
+            "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
+        ):
             bias_curve_generator._export_trigger_threshold_as_model_parameter(
                 args, 250.567, context=run_context
             )
@@ -504,12 +529,11 @@ def test_export_trigger_threshold_in_millivolts(default_trigger, parameter_name,
         mock_write.assert_called_once()
         call_kwargs = mock_write.call_args.kwargs
         assert call_kwargs[PARAMETER_NAME] == parameter_name
-        assert isinstance(call_kwargs["value"], float)
-        assert call_kwargs["value"] == pytest.approx(250.57, abs=1e-9)
-        assert call_kwargs["instrument"] == "LSTN-01"
+        assert isinstance(call_kwargs["value"]["value"], float)
+        assert call_kwargs["value"]["value"] == pytest.approx(250.57, abs=1e-9)
+        assert call_kwargs["value"]["unit"] == "mV"
+        assert call_kwargs["instrument"] == "MSTx-FlashCam"
         assert call_kwargs["parameter_version"] == "1.0.0"
-        assert call_kwargs["unit"] == "mV"
-        assert call_kwargs["check_for_existing_parameter"] is False
 
 
 def test_export_trigger_threshold_handles_missing_telescope(run_context):
@@ -517,7 +541,7 @@ def test_export_trigger_threshold_handles_missing_telescope(run_context):
     args = {"parameter_version": "1.0.0"}  # No telescope, no site, no model_version
 
     with patch(
-        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_parameter"
+        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
     ) as mock_write:
         with patch("simtools.simtel.bias_curve_generator._logger") as mock_logger:
             bias_curve_generator._export_trigger_threshold_as_model_parameter(
@@ -530,25 +554,24 @@ def test_export_trigger_threshold_handles_missing_telescope(run_context):
         mock_write.assert_not_called()
 
 
-def test_export_trigger_threshold_handles_exception(run_context):
+def test_export_trigger_threshold_handles_exception(run_context, telescope_model_mst):
     """Test that exceptions during export are caught and logged."""
+    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": "digital_sum"})
     args = {
-        "telescope": "LSTN-01",
+        "telescope": "MSTx-FlashCam",
         "parameter_version": "1.0.0",
-        "site": "North",
-        "model_version": "7.0.0",
+        "site": "South",
+        "model_version": "8.0.0",
     }
 
     with patch(
-        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_parameter"
+        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
     ) as mock_write:
         mock_write.side_effect = OSError("Disk full")
 
-        with patch("simtools.simtel.bias_curve_generator.TelescopeModel") as mock_tel:
-            mock_model = MagicMock()
-            mock_model.get_parameter_value.return_value = "DigitalSum"
-            mock_tel.return_value = mock_model
-
+        with patch(
+            "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
+        ):
             with patch("simtools.simtel.bias_curve_generator._logger") as mock_logger:
                 bias_curve_generator._export_trigger_threshold_as_model_parameter(
                     args, 250.0, context=run_context
@@ -803,13 +826,15 @@ def test_bias_curve_plot_threshold_unit(unit, expected):
 
 
 @pytest.mark.parametrize(
-    ("trigger", "expected"),
-    [("Majority", "mV"), ("AnalogSum", "mV"), ("DigitalSum", "count"), ("unknown", None)],
+    ("algorithm", "expected"),
+    [("majority", "mV"), ("analog_sum", "mV"), ("digital_sum", "count")],
 )
-def test_threshold_unit_from_telescope_model(trigger, expected, run_context):
-    args = {"site": "North", "telescope": "MSTN-01", "model_version": "8.0.0"}
-    with patch("simtools.simtel.bias_curve_generator.TelescopeModel") as model:
-        model.return_value.get_parameter_value.return_value = trigger
+def test_threshold_unit_from_telescope_model(algorithm, expected, run_context, telescope_model_mst):
+    args = {"site": "South", "telescope": "MSTx-FlashCam", "model_version": "8.0.0"}
+    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": algorithm})
+    with patch(
+        "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
+    ):
         assert bias_curve_generator._threshold_unit(args, run_context) == expected
 
 

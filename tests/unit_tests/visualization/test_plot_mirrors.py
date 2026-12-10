@@ -19,7 +19,7 @@ PYPLOT_SUBPLOTS_TARGET = "simtools.visualization.plot_mirrors.plt.subplots"
 @mock.patch("simtools.visualization.plot_mirrors.visualize.save_figure")
 def test_plot(mock_save, mock_plot_layout, tmp_test_directory):
     config = {
-        "parameter": "mirror_list",
+        "parameter": "telescope.optics.primary.segmented.facets",
         "site": "North",
         "telescope": "LSTN-01",
         "parameter_version": "1.0.0",
@@ -72,7 +72,7 @@ def test_plot_segmentation_types(
     run_context,
 ):
     config = {
-        "parameter": "primary_mirror_segmentation",
+        "parameter": "telescope.optics.primary.segmentation",
         "site": "South",
         "telescope": telescope,
         "parameter_version": "1.0.0",
@@ -91,7 +91,7 @@ def test_plot_segmentation_types(
         mock_plot_func.assert_called_once_with(
             data_file_path=seg_file,
             telescope_model_name=telescope,
-            parameter_type="primary_mirror_segmentation",
+            parameter_type="telescope.optics.primary.segmentation",
         )
         mock_save.assert_called_once_with(mock_fig, "test.png")
 
@@ -184,7 +184,7 @@ def test_plot_mirror_ring_segmentation_empty_data(tmp_path, caplog):
     result = plot_mirrors.plot_mirror_ring_segmentation(
         data_file_path=data_file,
         telescope_model_name="SCTS-01",
-        parameter_type="primary_mirror_segmentation",
+        parameter_type="telescope.optics.primary.segmentation",
     )
 
     assert result is None
@@ -208,7 +208,7 @@ def test_plot_mirror_shape_segmentation_stats_variations(tmp_path):
     fig1 = plot_mirrors.plot_mirror_shape_segmentation(
         data_file_path=data_file,
         telescope_model_name="SCTS-01",
-        parameter_type="primary_mirror_segmentation",
+        parameter_type="telescope.optics.primary.segmentation",
     )
     assert fig1 is not None
     plt.close(fig1)
@@ -217,7 +217,7 @@ def test_plot_mirror_shape_segmentation_stats_variations(tmp_path):
     fig2 = plot_mirrors.plot_mirror_shape_segmentation(
         data_file_path=data_file,
         telescope_model_name="SCTS-01",
-        parameter_type="primary_mirror_segmentation",
+        parameter_type="telescope.optics.primary.segmentation",
     )
     assert fig2 is not None
     plt.close(fig2)
@@ -239,7 +239,7 @@ def test_plot_mirror_ring_segmentation_various_ring_counts(tmp_path, ring_count,
         fig = plot_mirrors.plot_mirror_ring_segmentation(
             data_file_path=ring_file,
             telescope_model_name="SCTS-01",
-            parameter_type="primary_mirror_segmentation",
+            parameter_type="telescope.optics.primary.segmentation",
         )
 
         assert fig is not None
@@ -419,7 +419,7 @@ def test_telescope_rotation(mock_subplots, tmp_path, telescope, plot_function, f
         fig = func(
             data_file_path=seg_file,
             telescope_model_name=telescope,
-            parameter_type="primary_mirror_segmentation",
+            parameter_type="telescope.optics.primary.segmentation",
         )
 
         assert fig is not None

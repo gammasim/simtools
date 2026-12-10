@@ -1,0 +1,34 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.reflectivity
+description: Secondary-mirror reflectivity table.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: wavelength
+    unit: nm
+    datatype: float64
+  - name: reflectivity
+    unit: null
+    datatype: float64
+optional: false
+applies_to:
+  telescope.optics.type:
+  - dual_mirror
+plot_configuration:
+- type: secondary_mirror_reflectivity
+  title: Secondary mirror reflectivity
+  xtitle: Wavelength [nm]
+  ytitle: Reflectivity
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.secondary.reflectivity
+    column_x: wavelength
+    column_y: reflectivity

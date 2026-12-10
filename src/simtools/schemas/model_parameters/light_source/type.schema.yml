@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: light_source.type
+description: Physical type of the standalone light-source device.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    selected:
+      type: string
+      enum:
+      - flat_fielding
+      - illuminator
+  required:
+  - selected
+selector:
+  values:
+  - flat_fielding
+  - illuminator
+optional: false

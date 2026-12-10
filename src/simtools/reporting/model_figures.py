@@ -14,7 +14,8 @@ from astropy.table import Table
 from simtools.model import camera as camera_model
 from simtools.model import mirrors as mirror_model
 from simtools.model import telescope_geometry
-from simtools.model_repository.asset_names import get_export_file_name
+from simtools.model.model_parameter import ModelParameter
+from simtools.reporting import model_listing as ml
 from simtools.runtime.context import RunContext
 from simtools.simtel import simtel_file_writer
 from simtools.simulation.light_source_profiles import pulse_profile
@@ -39,7 +40,6 @@ _NSB_Y_LABEL = "Emission altitude [km]"
 
 def write_telescope_structure_figure(file, telescope_model, logger, context=None):
     """Generate and link the nominal telescope structure for this model version."""
-    _use_exported_model_filenames(telescope_model)
     context = context or RunContext.from_environment()
     image_dir = context.paths.get_output_directory("_images")
     try:
@@ -78,21 +78,8 @@ def write_telescope_structure_figure(file, telescope_model, logger, context=None
         )
 
 
-def _use_exported_model_filenames(telescope_model):
-    """Use qualified names of model files exported to the report's model directory."""
-    parameters = getattr(telescope_model, "parameters", None)
-    if not isinstance(parameters, dict):
-        return
-    for parameter in parameters.values():
-        if not parameter.get("file") or not parameter.get("value"):
-            continue
-        file_name = get_export_file_name(parameter)
-        if (telescope_model.config_file_directory / file_name).is_file():
-            parameter["value"] = file_name
-
-
 def write_flasher_pulse_shape_plots(
-    file, comparison_items, collection, model_reader, site, calibration_device, context=None
+    file, comparison_items, model_reader, site, calibration_device, context=None
 ):
     """Render supported flasher pulse profiles for selected parameter versions."""
     context = context or RunContext.from_environment()
@@ -101,7 +88,6 @@ def write_flasher_pulse_shape_plots(
         _write_flasher_pulse_version(
             file,
             item,
-            collection,
             model_reader,
             site,
             calibration_device,
@@ -111,30 +97,21 @@ def write_flasher_pulse_shape_plots(
 
 
 def _write_flasher_pulse_version(
-    file, item, collection, model_reader, site, calibration_device, image_dir, context
+    file, item, model_reader, site, calibration_device, image_dir, context
 ):
     """Write pulse plots for associated telescope designs at one selected model version."""
     model_version = _latest_model_version(item["model_version"])
-    parameter_data = model_reader.get_model_parameters(
-        site=site,
-        array_element_name=calibration_device,
-        collection=collection,
-        model_version=model_version,
-    )
-    shape_data = parameter_data.get("flasher_pulse_shape")
-    if not shape_data or shape_data.get("parameter_version") != item["parameter_version"]:
+    records = ml.resolved_parameters(model_reader, model_version, calibration_device, site=site)
+    pulse_record = records.get(ml.FLASHER_PULSE_SHAPE)
+    if not pulse_record or pulse_record["parameter_version"] != item["parameter_version"]:
         return
 
-    pulse_value = shape_data.get("value")
-    if isinstance(pulse_value, str):
-        width_data = parameter_data.get("flasher_pulse_width", {})
-        decay_data = parameter_data.get("flasher_pulse_exp_decay", {})
-        pulse_value = [
-            pulse_value,
-            width_data.get("value", 0),
-            decay_data.get("value", 0),
-        ]
-    pulse = _supported_flasher_shape(pulse_value)
+    node = pulse_record["value"]
+    pulse = _supported_flasher_shape(
+        node.get("type"),
+        _node_number(node.get("width")),
+        _node_number(node.get("exponential_decay")),
+    )
     if pulse is None:
         return
     shape, width, exp_decay = pulse
@@ -154,17 +131,21 @@ def _write_flasher_pulse_version(
         )
 
 
-def _supported_flasher_shape(value):
+def _node_number(node):
+    """Return the numeric value of a ``{value, unit}`` node (0 when absent)."""
+    return float(node["value"]) if isinstance(node, dict) and "value" in node else 0.0
+
+
+def _supported_flasher_shape(shape, width, exp_decay):
     """Return supported pulse shape values with the widths required by that shape."""
-    if not isinstance(value, (list, tuple)) or len(value) != 3:
-        return None
-    shape, width, exp_decay = value
     shape = {
         "gauss": "Gauss",
+        "gaussian": "Gauss",
         "tophat": "TopHat",
         "exponential": "Exponential",
-        "gauss-exponential": "Gauss-Exponential",
-    }.get(value_conversion.normalize_model_enum(shape))
+        "gauss_exponential": "Gauss-Exponential",
+        "gaussian_exponential": "Gauss-Exponential",
+    }.get(value_conversion.normalize_model_enum(str(shape)))
     if shape is None:
         return None
     if shape == "Exponential":
@@ -241,23 +222,23 @@ def _latest_model_version(model_versions):
 
 def _get_flasher_readout_models(model_reader, site, model_version, calibration_device):
     """Find telescope designs that assign this calibration device and readout window."""
-    production = model_reader.read_production_table("telescopes", model_version)
-    telescope_models = production["parameters"]
     readout_models = []
-    for telescope_model, model_parameters in telescope_models.items():
+    for telescope_model in ml.element_names(model_reader, model_version, "telescopes"):
         if not _is_design_for_site(telescope_model, site):
             continue
-        if "calibration_devices" not in model_parameters:
-            continue
-        readout_parameters = _get_flasher_readout_parameters(
-            model_reader, telescope_model, site, model_version
-        )
-        if readout_parameters is None:
-            continue
-        devices, fadc_bins = readout_parameters
+        records = ml.resolved_parameters(model_reader, model_version, telescope_model, site=site)
+        devices = ml.node_value(records.get(ml.CALIBRATION_DEVICES, {}).get("value")) or {}
+        fadc_bins = _readout_bins(records.get(ml.CAMERA_READOUT_WINDOW))
         if calibration_device in devices.values() and fadc_bins is not None:
             readout_models.append((telescope_model, fadc_bins))
     return readout_models
+
+
+def _readout_bins(record):
+    """Return the number of FADC sum bins of a readout window record (None if absent)."""
+    if record is None:
+        return None
+    return ml.node_value(record["value"]["bins"])
 
 
 def _is_design_for_site(telescope_model, site):
@@ -266,25 +247,6 @@ def _is_design_for_site(telescope_model, site):
         return False
     sites = names.get_site_from_array_element_name(telescope_model)
     return site in (sites if isinstance(sites, list) else [sites])
-
-
-def _get_flasher_readout_parameters(model_reader, telescope_model, site, model_version):
-    """Read calibration assignments and the FADC window for a telescope design."""
-    try:
-        parameters = model_reader.get_model_parameters(
-            site=site,
-            array_element_name=telescope_model,
-            collection="telescopes",
-            model_version=model_version,
-            parameter_names=("calibration_devices", "fadc_sum_bins"),
-        )
-    except ValueError as exc:
-        if str(exc).startswith("No parameters found for telescopes"):
-            return None
-        raise
-    devices = parameters.get("calibration_devices", {}).get("value") or {}
-    fadc_bins = parameters.get("fadc_sum_bins", {}).get("value")
-    return devices, fadc_bins
 
 
 def _generate_pulse_samples(shape, width, exp_decay, fadc_bins):
@@ -375,39 +337,21 @@ def plot_camera_config(
     model_reader,
     context=None,
 ):
-    """Plot the camera layout file using the selected model version."""
+    """Plot the camera layout using the selected model version."""
     if not parameter_version:
         return []
-    parameters = model_reader.get_model_parameters(
+    model = ModelParameter(
+        model_version=model_version,
         site=site,
         array_element_name=telescope,
-        collection="telescopes",
-        model_version=model_version,
+        model_reader=model_reader,
+        context=context,
     )
-    layout_parameter = model_reader.get_model_parameter(
-        parameter="camera_pixel_layout",
-        site=site,
-        array_element_name=telescope,
-        parameter_version=parameter_version,
-        model_version=model_version,
-    )
-    parameters["camera_pixel_layout"] = layout_parameter["camera_pixel_layout"]
-    camera_components = resolve_camera_components(model_reader, parameters)
-    pixel_type = camera_components["pixel_types"][0]
+    camera_components = resolve_camera_components(model)
     rendered_camera = {
         "rotate": camera_components["rotate"],
-        "pixel_type": {
-            "shape": pixel_type.get("funnel_shape", pixel_type.get("shape", 1)),
-            "diameter_cm": pixel_type.get("funnel_diameter_cm", pixel_type.get("diameter_cm", 1.0)),
-        },
-        "pixels": [
-            {
-                key: pixel.get(key, True) if key == "enabled" else pixel[key]
-                for key in ("pixel_id", "x_cm", "y_cm", "enabled")
-                if key in pixel or key == "enabled"
-            }
-            for pixel in camera_components["pixels"]
-        ],
+        "pixel_types": camera_components["pixel_types"],
+        "pixels": camera_components["pixels"],
     }
     cache_key = visualize.figure_cache_key(
         renderer="plot_pixels.camera_layout_from_configuration",
@@ -462,7 +406,8 @@ def plot_mirror_config(
         },
         plot_config={
             "parameter": parameter,
-            "is_mst": parameter == "mirror_list" and bool(telescope and "MST" in telescope.upper()),
+            "is_mst": parameter == ml.MIRROR_LIST
+            and bool(telescope and "MST" in telescope.upper()),
         },
         rendered_data=_mirror_plot_render_data(input_file, parameter, telescope),
         context=context,
@@ -480,7 +425,7 @@ def plot_mirror_config(
             },
             output_file=Path(output_path) / plot_name,
             data_file_path=input_file,
-            mirrors=(mirror_model.Mirrors(input_file) if parameter == "mirror_list" else None),
+            mirrors=(mirror_model.Mirrors(input_file) if parameter == ml.MIRROR_LIST else None),
         )
     return [plot_name]
 
@@ -492,7 +437,7 @@ def _file_digest(input_file):
 
 def _mirror_plot_render_data(input_file, parameter, telescope):
     """Return the values that determine a mirror configuration plot."""
-    if parameter != "mirror_list":
+    if parameter != ml.MIRROR_LIST:
         return _file_digest(input_file)
     mirrors = mirror_model.Mirrors(input_file)
     table = mirrors.mirror_table
@@ -516,7 +461,7 @@ def _mirror_plot_render_data(input_file, parameter, telescope):
         "y_cm": y,
         "diameter_cm": diameter,
         "focal_lengths_cm": np.asarray(table["focal_length"].to("cm").value),
-        "shape_type": int(mirrors.shape_type.value),
+        "shape_type": mirrors.shape_type,
         "panel_ids": panel_ids,
         "is_mst": bool(telescope and "MST" in telescope.upper()),
         "statistics": (

@@ -96,7 +96,7 @@ def _base_simulation_jobs_args():
         "primary": ["gamma"],
         "azimuth_angle": [180 * u.deg],
         ZENITH_ANGLE_KEY: [20 * u.deg],
-        "model_version": ["6.3.0"],
+        "model_version": ["8.0.0"],
         "corsika_le_interaction": "urqmd",
         "corsika_he_interaction": "epos",
         "energy_range": [(30 * u.GeV, 100 * u.GeV)],
@@ -110,12 +110,12 @@ def _base_simulation_jobs_args():
 
 
 def _observation_grid_return(point):
-    return ({"6.3.0": [point]}, {"6.3.0": "alpha"})
+    return ({"8.0.0": [point]}, {"8.0.0": "alpha"})
 
 
 def _two_model_versions_grid_axes():
     return {
-        "model_version": ["6.3.0", "7.0.0"],
+        "model_version": ["8.0.0", "7.0.0"],
         "azimuth_angle": [0 * u.deg],
         ZENITH_ANGLE_KEY: [20 * u.deg],
     }
@@ -342,17 +342,21 @@ def test_generate_job_grid_adds_default_metadata_to_ecsv_header(
     }
 
 
-@patch("simtools.production_configuration.grid.SiteModel")
-def test_build_observing_location_uses_site_model(mock_site_model):
-    model = mock_site_model.return_value
-    model.get_parameter_value_with_unit.side_effect = [1 * u.deg, 2 * u.deg, 3 * u.m]
+def test_build_observing_location_uses_site_model(mocker, run_context):
+    site_values = {
+        "reference_point.latitude": 28.76 * u.deg,
+        "reference_point.longitude": -17.89 * u.deg,
+        "reference_point.altitude": 2200 * u.m,
+    }
+    site_model = mocker.patch("simtools.production_configuration.grid.SiteModel").return_value
+    site_model.quantity.side_effect = lambda _name, key: site_values[key]
 
-    location = build_observing_location("North", ["7.0.0"])
+    location = build_observing_location("North", "8.0.0", context=run_context)
 
-    assert_quantity_allclose(location.lat, 1 * u.deg)
-    assert_quantity_allclose(location.lon, 2 * u.deg)
-    assert_quantity_allclose(location.height, 3 * u.m, atol=1e-6 * u.m)
-    mock_site_model.assert_called_once_with(model_version="7.0.0", site="North", context=None)
+    assert_quantity_allclose(location.lat, 28.76 * u.deg)
+    assert_quantity_allclose(location.lon, -17.89 * u.deg)
+    assert_quantity_allclose(location.height, 2200 * u.m, atol=1e-6 * u.m)
+    site_model.quantity.assert_any_call("site.location", "reference_point.latitude")
 
 
 @patch("simtools.production_configuration.grid.SiteModel")
@@ -363,7 +367,7 @@ def test_build_production_grid_engine_resolves_layout_name(
     mock_build_observing_location,
     mock_site_model,
 ):
-    location = EarthLocation(lat=1 * u.deg, lon=2 * u.deg, height=3 * u.m)
+    location = EarthLocation.from_geodetic(lon=2 * u.deg, lat=1 * u.deg, height=3 * u.m)
     mock_build_observing_location.return_value = location
     mock_site_model.return_value.get_nsb_integrated_flux.return_value = 0.42
     args_dict = {
@@ -718,10 +722,10 @@ def test_generate_observation_grids_per_layout_uses_shared_axes_and_skips_duplic
     )
 
     assert observation_grids == {
-        "6.3.0": [{"azimuth": 0 * u.deg}],
+        "8.0.0": [{"azimuth": 0 * u.deg}],
         "7.0.0": [{"azimuth": 0 * u.deg}],
     }
-    assert resolved_layout_names == {"6.3.0": "alpha", "7.0.0": "alpha"}
+    assert resolved_layout_names == {"8.0.0": "alpha", "7.0.0": "alpha"}
     mock_build_production_grid_engine.assert_called_once()
     assert mock_site_model.call_count == 2
 
@@ -803,7 +807,7 @@ def test_build_simulation_jobs_propagates_explicit_hadronic_transition_energy(
 def test_build_simulation_jobs_raises_for_total_showers_and_number_of_runs(
     mock_generate_observation_grids_per_layout,
 ):
-    mock_generate_observation_grids_per_layout.return_value = ({"alpha": []}, {"6.3.0": "alpha"})
+    mock_generate_observation_grids_per_layout.return_value = ({"alpha": []}, {"8.0.0": "alpha"})
     args_dict = _base_simulation_jobs_args()
     args_dict[NUMBER_OF_RUNS_ARGUMENT] = 2
     args_dict[TOTAL_SHOWERS_ARGUMENT] = 100

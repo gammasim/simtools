@@ -5,18 +5,21 @@ from copy import deepcopy
 from pathlib import Path
 
 import astropy.units as u
+from astropy.table import Table
 
-from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
 from simtools.data_model.table_asset import get_simtel_serialization
-from simtools.model.model_utils import export_model_files
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runtime.context import RunContext
 from simtools.sim_events.formats.readers import get_reader
 from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES
 from simtools.simtel import simtel_seeds, table_serializers
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
-from simtools.simtel.simtel_config_writer import SimtelConfigWriter, get_simtel_site_parameters
+from simtools.simtel.simtel_config_writer import (
+    SimtelConfigWriter,
+    get_simtel_site_parameters,
+    instrument_and_global_parameters,
+)
 from simtools.simulation.nsb import (
     NSB_PARAMETERS,
     nsb_rate_factor,
@@ -33,7 +36,7 @@ SIMTEL_SOFTWARE = "sim_telarray"
 
 
 def get_model_writer(model, simulation_software="sim_telarray", context=None):
-    """Return the selected model configuration writer, retaining its table cache.
+    """Return a new model configuration writer for the selected software.
 
     Parameters
     ----------
@@ -58,9 +61,7 @@ def get_model_writer(model, simulation_software="sim_telarray", context=None):
         factory = _WRITERS[simulation_software]
     except KeyError as exc:
         raise ValueError(f"Unknown model configuration writer '{simulation_software}'.") from exc
-    if simulation_software not in model.configuration_writers:
-        model.configuration_writers[simulation_software] = factory(model, context=context)
-    return model.configuration_writers[simulation_software]
+    return factory(model, context=context)
 
 
 class SimtelModelWriter:
@@ -101,15 +102,9 @@ class SimtelModelWriter:
         global_metadata: dict or None
             Global sim_telarray metadata (``metaparam global set``) written to the file.
         """
-        parameters = self.model.parameters.copy()
-        software_parameters = self.model.get_simulation_software_parameters(SIMTEL_SOFTWARE) or {}
-        parameters.update(software_parameters)
-        export_model_files(self.model, update_if_necessary=True)
-        self.model.model_reader.export_model_files(
-            parameters=software_parameters,
-            dest=self.model.config_file_directory,
-        )
-        if "correct_nsb_spectrum_to_telescope_altitude" in software_parameters:
+        parameters, tables = instrument_and_global_parameters(self.model)
+        write_table_files(tables, self.model.config_file_directory)
+        if "correct_nsb_spectrum_to_telescope_altitude" in parameters:
             self.export_nsb_spectrum_to_telescope_altitude_correction_file(
                 model_directory=self.model.config_file_directory
             )
@@ -148,23 +143,11 @@ class SimtelModelWriter:
                 self._add_additional_models(additional_model, parameters)
             return
 
-        parameters.update(additional_models.parameters)
-        software_parameters = (
-            additional_models.get_simulation_software_parameters(SIMTEL_SOFTWARE) or {}
+        additional_parameters, additional_tables = instrument_and_global_parameters(
+            additional_models
         )
-        global_parameters = {
-            name: parameter
-            for name, parameter in software_parameters.items()
-            if catalog.is_global_sim_telarray_parameter(name)
-        }
-        parameters.update(global_parameters)
-        export_model_files(
-            additional_models, self.model.config_file_directory, update_if_necessary=True
-        )
-        additional_models.model_reader.export_model_files(
-            parameters=global_parameters,
-            dest=self.model.config_file_directory,
-        )
+        parameters.update(additional_parameters)
+        write_table_files(additional_tables, self.model.config_file_directory)
 
     def _load_simtel_config_writer(self, label=None):
         """Load the SimtelConfigWriter object."""
@@ -176,7 +159,6 @@ class SimtelModelWriter:
                 telescope_design_model=self.model.design_model,
                 model_version=self.model.model_version,
                 label=desired_label,
-                model_reader=self.model.model_reader,
                 context=self.context,
             )
 
@@ -195,20 +177,10 @@ class SimtelModelWriter:
             Model directory to export the file to.
         """
         parameter_name = "correct_nsb_spectrum_to_telescope_altitude"
-        correction_parameters = self.model.get_simulation_software_parameters(SIMTEL_SOFTWARE)
-        if parameter_name not in correction_parameters:
+        parameters, _ = instrument_and_global_parameters(self.model)
+        if parameter_name not in parameters:
             return
-        parameter = deepcopy(correction_parameters[parameter_name])
-        parameter["parameter"] = parameter_name
-        parameter.setdefault("parameter_version", Path(parameter["value"]).stem.rsplit("-", 1)[-1])
-        parameter.setdefault("instrument", self.model.design_model or self.model.name)
-        parameter.setdefault("site", self.model.site)
-        parameter["file"] = True
-        self.model.model_reader.export_model_files(
-            parameters={parameter_name: parameter},
-            dest=model_directory,
-        )
-
+        parameter = deepcopy(parameters[parameter_name])
         self._export_ecsv_as_simtel_table(
             parameter_name,
             parameter,
@@ -217,7 +189,12 @@ class SimtelModelWriter:
         )
 
     def _export_ecsv_as_simtel_table(
-        self, parameter_name, parameter, model_directory, table_format, output_name=None
+        self,
+        parameter_name,
+        parameter,
+        model_directory,
+        table_format,
+        output_name=None,
     ):
         """Export an ECSV model asset in the native sim_telarray table format."""
         if Path(parameter["value"]).suffix.lower() != ".ecsv":
@@ -240,7 +217,7 @@ class SimtelModelWriter:
             shared_output or self._serialized_tables.get(output_path) == cache_key
         ):
             return output_path.name
-        table = self.model.model_reader.get_parameter_table(parameter)
+        table = Table.read(Path(model_directory) / parameter["value"], format="ascii.ecsv")
         result = table_serializers.write_simtel_table(
             table,
             model_directory,
@@ -254,7 +231,11 @@ class SimtelModelWriter:
         self, parameter_name, model_directory, table_format, output_name
     ):
         """Export an ECSV model parameter in the native sim_telarray format."""
-        parameter = self.model.parameters[parameter_name].copy()
+        parameters, tables = self.model.sim_telarray_parameters()
+        parameter = parameters[parameter_name].copy()
+        source_name = parameter["value"]
+        if source_name in tables:
+            write_table_files({source_name: tables[source_name]}, model_directory)
         return self._export_ecsv_as_simtel_table(
             parameter_name,
             parameter,
@@ -289,7 +270,8 @@ class SimtelModelWriter:
 
     def export_sim_telarray_config_file(self):
         """Export sim_telarray configuration file for the array into the model directory."""
-        export_model_files(self.model.site_model)
+        _, site_tables = self.model.site_model.sim_telarray_parameters()
+        write_table_files(site_tables, self.model.config_file_directory)
 
         self._logger.info(f"Writing array configuration file into {self.model.config_file_path}")
         simtel_writer = SimtelConfigWriter(
@@ -297,7 +279,6 @@ class SimtelModelWriter:
             layout_name=self.model.layout_name,
             model_version=self.model.model_version,
             label=self.model.label,
-            model_reader=self.model.model_reader,
             context=self.context,
         )
         simtel_writer.neutral_nsb_scaling = self.nsb_settings is not None
@@ -395,12 +376,10 @@ class SimtelModelWriter:
         model_directory: Path
             Model directory to export the file to.
         """
-        atmospheric_profile = self.model.parameters["atmospheric_profile"].copy()
+        parameters, tables = self.model.sim_telarray_parameters()
+        write_table_files(tables, model_directory)
+        atmospheric_profile = parameters["atmospheric_profile"].copy()
         atmospheric_profile["qualify_filename"] = False
-        self.model.model_reader.export_model_files(
-            parameters={"atmospheric_profile": atmospheric_profile},
-            dest=model_directory,
-        )
         self._export_ecsv_as_simtel_table(
             parameter_name="atmospheric_profile",
             parameter=atmospheric_profile,
@@ -411,7 +390,10 @@ class SimtelModelWriter:
 
     def get_atmospheric_profile_file_name(self, parameter=None):
         """Return the native filename used for the CORSIKA atmospheric profile."""
-        parameter = (parameter or self.model.parameters["atmospheric_profile"]).copy()
+        if parameter is None:
+            parameter, _ = self.model.sim_telarray_parameters()
+            parameter = parameter["atmospheric_profile"]
+        parameter = parameter.copy()
         parameter["qualify_filename"] = False
         file_name = get_simtel_table_file_name(parameter)
         if file_name is not None:
@@ -484,6 +466,22 @@ class SimtelModelWriter:
         """
         self.export_single_mirror_list_file(mirror_number, set_focal_length_to_zero)
         return self.single_mirror_list_file_paths[mirror_number]
+
+
+def write_table_files(tables, destination):
+    """Write ECSV table texts of a model's sim_telarray parameters into a directory.
+
+    Parameters
+    ----------
+    tables: dict
+        ECSV text by table file name.
+    destination: Path
+        Directory to write into.
+    """
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    for file_name, text in tables.items():
+        (destination / file_name).write_text(text, encoding="utf-8")
 
 
 _WRITERS = {"sim_telarray": SimtelModelWriter}

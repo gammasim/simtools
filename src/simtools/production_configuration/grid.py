@@ -608,10 +608,10 @@ def build_observing_location(site, model_version, context=None):
     site_model = SiteModel(
         model_version=resolve_single_model_version(model_version), site=site, context=context
     )
-    return EarthLocation(
-        lat=site_model.get_parameter_value_with_unit("reference_point_latitude"),
-        lon=site_model.get_parameter_value_with_unit("reference_point_longitude"),
-        height=site_model.get_parameter_value_with_unit("reference_point_altitude"),
+    return EarthLocation.from_geodetic(
+        lon=site_model.quantity("site.location", "reference_point.longitude"),
+        lat=site_model.quantity("site.location", "reference_point.latitude"),
+        height=site_model.quantity("site.location", "reference_point.altitude"),
     )
 
 

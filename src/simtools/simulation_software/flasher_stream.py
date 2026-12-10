@@ -9,17 +9,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-import astropy.units as u
 import numpy as np
 
 from simtools.io.output_paths import OutputPaths
 from simtools.model.model_utils import read_overwrite_model_parameter_dict
 from simtools.model.telescope_model import TelescopeModel
-from simtools.model_repository.reader import (
-    SimulationModelReader,
-    create_model_reader_from_source_config,
-    resolve_model_reader,
-)
+from simtools.model_repository import source
+from simtools.model_repository.reader import resolve_model_reader
 from simtools.ray_tracing.backends.interface import LightSourceRequest
 from simtools.runtime.context import RunContext
 from simtools.simulation.light_source_profiles import angular_profile, pulse_profile
@@ -156,20 +152,19 @@ def _write_pulse(writer, event_number, blocks, emission_altitude_m, rng, radius_
     return first_index
 
 
-def telescope_run_fields(telescope_model):
+def telescope_run_fields(tracer):
     """
     Return the telescope arrays of the run record (one telescope at the origin).
 
     The flasher photons are in the camera frame, so the telescope is at the origin (as in the
     default light-emission chain, ff-1m writes its telescope at the origin). Its radius is the
-    telescope sphere radius of the model, as written to the CORSIKA telescope list.
+    bounding-sphere radius of the telescope optics, as written to the CORSIKA telescope list.
     """
-    radius = telescope_model.get_parameter_value_with_unit("telescope_sphere_radius")
     return {
         "telescope_x_m": [0.0],
         "telescope_y_m": [0.0],
         "telescope_z_m": [0.0],
-        "telescope_r_m": [float(radius.to_value(u.m))],
+        "telescope_r_m": [float(tracer.sphere_radius_m)],
     }
 
 
@@ -203,11 +198,7 @@ def write_flasher_stream(tracer, request, output):
     sink = "/dev/stdout" if str(output) == STDIO else str(output)
     total = 0
     zenith_rad = math.radians(light_source_request(request).telescope_zenith)
-    radius_m = float(
-        tracer.telescope_model.get_parameter_value_with_unit("telescope_sphere_radius").to_value(
-            u.m
-        )
-    )
+    radius_m = float(tracer.sphere_radius_m)
     with obdeect.stream.Writer(sink, PRODUCER) as writer:
         writer.write(
             "run",
@@ -218,7 +209,7 @@ def write_flasher_stream(tracer, request, output):
                 "wavelength_max_nm": request.wavelength_nm,
                 "n_telescopes": 1,
                 "refraction_applied": 0,
-                **telescope_run_fields(tracer.telescope_model),
+                **telescope_run_fields(tracer),
             },
         )
         for event_number, blocks in enumerate(pulses, start=1):
@@ -233,7 +224,7 @@ def write_flasher_stream(tracer, request, output):
 def create_telescope_model(request, simulation_models_path=None, context=None):
     """Return the telescope model of a flasher request."""
     if simulation_models_path:
-        reader = SimulationModelReader.from_files(simulation_models_path)
+        reader = source.repository_from_source_config({"path": str(simulation_models_path)})
     else:
         reader = resolve_model_reader(None, context)
     overrides = (
@@ -301,8 +292,8 @@ def main(argv=None, *, telescope_model_factory=create_telescope_model):
     context_file = os.environ.get("SIMTOOLS_FLASHER_CONTEXT")
     if context_file:
         payload = json.loads(Path(context_file).read_text(encoding="utf-8"))
-        source = payload.get("model_source")
-        reader = create_model_reader_from_source_config(source) if source else None
+        model_source = payload.get("model_source")
+        reader = source.repository_from_source_config(model_source) if model_source else None
         if reader is not None:
             args.simulation_models_path = None
         context = context.replace(

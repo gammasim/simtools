@@ -1,0 +1,26 @@
+---
+schema_version: 1.0.0
+parameter: physics.corsika.particle_kinetic_energy_cutoff
+description: CORSIKA particle kinetic-energy cutoffs by particle class.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: array
+      items:
+        type: number
+      minItems: 4
+      maxItems: 4
+    unit:
+      oneOf:
+      - &id001
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/unit
+      - type: array
+        items: *id001
+        minItems: 4
+        maxItems: 4
+  required:
+  - value
+  - unit
+optional: false

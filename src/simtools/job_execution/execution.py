@@ -22,7 +22,7 @@ from simtools.job_execution.job import (
     SubmissionHandle,
 )
 from simtools.job_execution.worker import execute_command, load_job_payload
-from simtools.model_repository.reader import with_resolved_model_reader
+from simtools.model_repository.reader import resolve_model_reader
 from simtools.runtime.context import RunContext
 
 logger = logging.getLogger(__name__)
@@ -438,7 +438,8 @@ def map_ordered(
     context=None,
 ):
     """Apply ``function`` to items and return values in input order."""
-    context = with_resolved_model_reader(context or RunContext.from_environment())
+    context = context or RunContext.from_environment()
+    context = context.replace(model_reader=resolve_model_reader(context=context))
     job_specs = [
         JobSpec(
             job_id=f"job-{index:06d}",

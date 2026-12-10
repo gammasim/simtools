@@ -2,7 +2,6 @@
 
 import logging
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 from eventio.simtel.simtelfile import SimTelFile
@@ -17,7 +16,10 @@ from simtools.sim_events.simtel_io_metadata import (
     read_sim_telarray_metadata,
 )
 from simtools.simtel import sim_telarray_metadata
-from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
+from simtools.simtel.simtel_config_writer import (
+    get_simtel_site_parameters,
+    instrument_and_global_parameters,
+)
 from simtools.simulation.nsb import scale_nsb_parameters, site_nsb_factor
 from simtools.utils import random, value_conversion
 
@@ -223,9 +225,10 @@ def _extract_parameter_value(metadata, sim_telarray_name, parameter_type):
 
 def _site_parameters_as_written(site_model, nsb):
     """Return site parameters with the NSB scaling applied as in the exported configuration."""
+    parameters, _ = site_model.sim_telarray_parameters()
     if nsb is None:
-        return site_model.parameters
-    return scale_nsb_parameters(site_model.parameters, *nsb)
+        return parameters
+    return scale_nsb_parameters(parameters, *nsb)
 
 
 def _telescope_parameters_as_written(model, nsb):
@@ -244,20 +247,10 @@ def _telescope_parameters_as_written(model, nsb):
     ValueError
         If NSB scaling was recorded but the telescope configuration has no recorded values.
     """
+    parameters, _ = instrument_and_global_parameters(model)
     if nsb is None:
-        return model.parameters
-    writer = model.configuration_writers.get("sim_telarray")
-    written = None if writer is None else writer.written_nsb_parameters
-    if written is None:
-        raise ValueError(
-            f"NSB values written for telescope {model.name} are unknown; validate in the "
-            "process that exported the telescope configuration."
-        )
-    parameters = dict(model.parameters)
-    for name, written_entry in written.items():
-        if name in parameters:
-            parameters[name] = {**parameters[name], "value": written_entry["value"]}
-    return parameters
+        return parameters
+    return scale_nsb_parameters(parameters, *nsb)
 
 
 def _assert_model_parameters(metadata, model, parameters, allow_for_changes=None):
@@ -287,10 +280,10 @@ def _assert_model_parameters(metadata, model, parameters, allow_for_changes=None
 
         parameter_type = parameters[param]["type"]
         model_value = parameters[param]["value"]
-        if param == "mirror_list" and uses_segmented_dual_mirror_geometry(parameters):
+        if param == "mirror_list" and uses_segmented_dual_mirror_geometry(model):
             model_value = "none"
         elif parameter_type == "file":
-            model_value = _resolve_file_parameter_value(model_value, param, model)
+            model_value = _resolve_file_parameter_value(model_value, parameters[param])
         value = _extract_parameter_value(metadata, sim_telarray_name, parameter_type)
 
         if is_equal(value, model_value, parameter_type):
@@ -308,22 +301,12 @@ def _assert_model_parameters(metadata, model, parameters, allow_for_changes=None
     return invalid_parameter_list
 
 
-def _resolve_file_parameter_value(model_value, parameter_name, model):
+def _resolve_file_parameter_value(model_value, parameter_entry):
     """Resolve the generated sim_telarray filename for an ECSV file parameter."""
     if not isinstance(model_value, str) or not model_value.lower().endswith(".ecsv"):
         return model_value
-
-    shared_name = get_simtel_table_file_name(
-        getattr(model, "parameters", {}).get(parameter_name, {})
-    )
-    if shared_name is not None:
-        return shared_name
-
-    model_name = getattr(model, "name", None)
-    config_file_path = getattr(model, "config_file_path", None)
-    if isinstance(model_name, str) and isinstance(config_file_path, (str, Path)):
-        return f"{parameter_name}-{Path(config_file_path).stem}.dat"
-    return model_value
+    shared_name = get_simtel_table_file_name(parameter_entry)
+    return model_value if shared_name is None else shared_name
 
 
 def _assert_sim_telarray_seed(metadata, sim_telarray_seed, file=None):

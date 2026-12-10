@@ -53,11 +53,11 @@ class _Telescope:
         self._mirror_class = mirror_class
         self._camera_transmission = camera_transmission
 
-    def get_parameter_value(self, name):
-        if name == "camera_transmission":
-            return self._camera_transmission
-        assert name == "mirror_class"
-        return self._mirror_class
+    def value(self, path):
+        if path == "telescope.camera.entrance.transmission":
+            return {"value": self._camera_transmission}
+        assert path == "telescope.optics.type"
+        return {"selected": "dual_mirror" if self._mirror_class == 2 else "single_mirror"}
 
 
 class _EnvelopeTelescope:
@@ -73,13 +73,16 @@ class _EnvelopeTelescope:
             }
         )
 
-    def get_parameter_table(self, parameter_name):
-        assert parameter_name == "quantum_efficiency"
-        return self._table
+    def value(self, path):
+        assert path == "telescope.camera.photodetector.detection_efficiency"
+        return {
+            "table": "qe.ecsv",
+            "variations": [{"scope": "channel", "distribution": {"sigma": 0.063}}],
+        }
 
-    def get_parameter_value(self, parameter_name):
-        assert parameter_name == "qe_variation"
-        return 0.063
+    def table(self, path):
+        assert path == "telescope.camera.photodetector.detection_efficiency"
+        return self._table
 
 
 @pytest.fixture
@@ -115,6 +118,18 @@ def _light_inputs(light_simulation, items):
         chain=parse_chain(items),
         calibration=light_simulation,
     )
+
+
+def _telescope_values(mirror_class, camera_transmission=0):
+    """Return the ``value`` function of a telescope model with mirror class and transmission."""
+
+    def value(path):
+        if path == "telescope.optics.type":
+            return {"selected": "dual_mirror" if mirror_class == 2 else "single_mirror"}
+        assert path == "telescope.camera.entrance.transmission"
+        return {"value": camera_transmission}
+
+    return value
 
 
 def _set_mirror_classes(array_model, mirror_classes):
@@ -494,7 +509,8 @@ def test_prepare_with_envelope_points_sim_telarray_to_scaled_tables(
     assert directory.name == "qe-table"
     assert directory.parent.name == "6.0.0"
     assert directory.parent.parent.name == "run000002"
-    (table,) = list(directory.glob("*.dat"))
+    (table,) = list(directory.iterdir())
+    assert table.name == "qe.ecsv"
     assert table.read_text(encoding="utf-8").splitlines()[0].startswith("100 ")
 
 
@@ -567,7 +583,7 @@ def test_light_instances_replace_array_stages(light_simulation):
     ],
 )
 def test_light_instances_bypass_level_from_chain(light_simulation, mirror_class, items, level):
-    light_simulation.telescope_model.get_parameter_value.return_value = mirror_class
+    light_simulation.telescope_model.value.side_effect = _telescope_values(mirror_class)
 
     (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
 
@@ -575,7 +591,7 @@ def test_light_instances_bypass_level_from_chain(light_simulation, mirror_class,
 
 
 def test_light_instances_zero_transmission_with_upstream_extinction(light_simulation):
-    light_simulation.telescope_model.get_parameter_value.return_value = 0
+    light_simulation.telescope_model.value.side_effect = _telescope_values(0)
     inputs = _light_inputs(
         light_simulation,
         (
@@ -595,7 +611,7 @@ def test_light_instances_zero_transmission_with_upstream_extinction(light_simula
 
 
 def test_light_instances_keep_site_table_without_upstream_extinction(light_simulation):
-    light_simulation.telescope_model.get_parameter_value.return_value = 0
+    light_simulation.telescope_model.value.side_effect = _telescope_values(0)
     (stage,) = SimTelArrayStage.instances(
         _light_inputs(
             light_simulation, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance")

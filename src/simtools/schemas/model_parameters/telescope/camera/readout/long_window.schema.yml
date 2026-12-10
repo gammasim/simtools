@@ -1,0 +1,42 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.readout.long_window
+description: 'Long-window readout: number of summed bins and their offset; enabled false disables the
+  long-window readout.'
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    properties:
+      enabled:
+        const: false
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    - bins
+    - offset
+    properties:
+      enabled:
+        const: true
+      bins:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 1
+      offset:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 0
+optional: false

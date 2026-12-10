@@ -1,0 +1,17 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.hole_diameter
+description: Central hole diameter of the secondary mirror.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+  allOf:
+  - properties:
+      unit:
+        enum:
+        - m
+        - cm
+        - mm
+optional: false
+applies_to:
+  telescope.optics.type:
+  - dual_mirror

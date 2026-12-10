@@ -1,0 +1,71 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.properties
+description: Optical properties table asset.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: off_axis_angle
+    unit: deg
+    datatype: float64
+  - name: d80_cm
+    unit: cm
+    datatype: float64
+  - name: d80_deg
+    unit: deg
+    datatype: float64
+  - name: eff_area
+    unit: m2
+    datatype: float64
+  - name: eff_flen
+    unit: cm
+    datatype: float64
+optional: false
+plot_configuration:
+- type: optics_d80_cm_vs_off_axis_angle
+  title: D80 versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: D80 [cm]
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.properties
+    label: D80 [cm]
+    column_x: off_axis_angle
+    column_y: d80_cm
+- type: optics_d80_deg_vs_off_axis_angle
+  title: Angular D80 versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: D80 [deg]
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.properties
+    label: D80 [deg]
+    column_x: off_axis_angle
+    column_y: d80_deg
+- type: optics_effective_area_vs_off_axis_angle
+  title: Effective area versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: Effective area [m2]
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.properties
+    label: Effective area [m2]
+    column_x: off_axis_angle
+    column_y: eff_area
+- type: optics_effective_focal_length_vs_off_axis_angle
+  title: Effective focal length versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: Effective focal length [cm]
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.properties
+    label: Effective focal length [cm]
+    column_x: off_axis_angle
+    column_y: eff_flen

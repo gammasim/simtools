@@ -1,0 +1,23 @@
+---
+schema_version: 1.0.0
+parameter: light_source.positioner.emission_point
+description: Emission point relative to the device base.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    frame:
+      const: device
+    x: &id001
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+    y: *id001
+    z: *id001
+  required:
+  - frame
+  - x
+  - y
+  - z
+applies_to:
+  light_source.type:
+  - illuminator
+optional: false

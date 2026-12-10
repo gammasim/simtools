@@ -1,0 +1,23 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.entrance.window.type
+description: >-
+  Representation of the camera entrance window. Either its wavelength-dependent transmission
+  is given as a filter table (filter), or the window is traced with its geometry and material
+  (traced). A traced window replaces the filter table; both are never described together.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - selected
+  properties:
+    selected:
+      type: string
+      enum:
+      - filter
+      - traced
+selector:
+  values:
+  - filter
+  - traced
+optional: false

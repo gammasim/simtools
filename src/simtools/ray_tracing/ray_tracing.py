@@ -22,7 +22,6 @@ from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.backends import interface
 from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.runtime.context import RunContext
-from simtools.simulation.configuration import get_model_writer
 from simtools.utils import names, random
 from simtools.visualization import visualize
 
@@ -178,7 +177,9 @@ class RayTracing:
         return {
             0: {
                 "source_distance": source_distance.to("km").value,
-                "focal_length": self.telescope_model.get_parameter_value("focal_length"),
+                "focal_length": self.telescope_model.quantity(
+                    parameter_changes.FOCAL_SURFACE, "focal_length"
+                ).to_value(u.cm),
             }
         }
 
@@ -208,16 +209,21 @@ class RayTracing:
 
     def _get_mirror_panel_focal_length(self):
         """Return the mirror panel focal length, with random variation if requested."""
-        _focal_length = self.telescope_model.get_parameter_value("mirror_focal_length")
+        _focal_length = self.telescope_model.quantity(
+            parameter_changes.FACET_FOCAL_LENGTH
+        ).to_value(u.cm)
         if self.use_random_focal_length:
             rng = np.random.default_rng(self.random_focal_length_seed)
-            _random_focal_length = self.telescope_model.get_parameter_value("random_focal_length")
-            if _random_focal_length[0] > 0.0:
-                _focal_length += rng.normal(loc=0, scale=_random_focal_length[0])
+            gaussian_sigma, top_hat_width = (
+                self.telescope_model.quantity(
+                    parameter_changes.FOCAL_LENGTH_VARIATION, field
+                ).to_value(u.cm)
+                for field in ("gaussian_sigma", "top_hat_width")
+            )
+            if gaussian_sigma > 0.0:
+                _focal_length += rng.normal(loc=0, scale=gaussian_sigma)
             else:
-                _focal_length += rng.uniform(
-                    low=-1.0 * _random_focal_length[1], high=1.0 * _random_focal_length[1]
-                )
+                _focal_length += rng.uniform(low=-1.0 * top_hat_width, high=1.0 * top_hat_width)
         return _focal_length
 
     def simulate(
@@ -292,10 +298,11 @@ class RayTracing:
         changes = {}
         if self.single_mirror_mode and for_simulation:
             changes = parameter_changes.single_mirror(
-                get_model_writer(self.telescope_model).get_single_mirror_list_file(
-                    mirror_number, self.use_random_focal_length
+                self.telescope_model,
+                parameter_changes.write_single_mirror_facets(
+                    self.telescope_model, mirror_number, self.use_random_focal_length
                 ),
-                self.telescope_model.get_parameter_value("mirror_focal_length"),
+                self.telescope_model.quantity(parameter_changes.FACET_FOCAL_LENGTH).to_value(u.cm),
                 source_distance * u.km.to(u.cm),
             )
         return StarImageRequest(
@@ -403,7 +410,7 @@ class RayTracing:
             )
 
         tel_transmission_pars = (
-            self.telescope_model.get_parameter_value("telescope_transmission")
+            self.telescope_model.sim_telarray_parameters()[0]["telescope_transmission"]["value"]
             if not no_tel_transmission
             else [1, 0, 0, 0]
         )

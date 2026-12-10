@@ -70,20 +70,32 @@ def raw_pixels_from_configuration(configuration):
     }
 
 
-def resolve_camera_components(model_reader, parameters):
-    """Resolve camera component model parameters for plotting."""
+def resolve_camera_components(model):
+    """Resolve the camera components of a telescope model for plotting.
+
+    Parameters
+    ----------
+    model : ModelParameter
+        Telescope model (array element) whose camera parameters are read by path.
+
+    Returns
+    -------
+    dict
+        Keys ``rotate`` (deg), ``pixel_types`` (pixel-type records), ``pixels``,
+        ``triggers`` and ``trigger_members`` (table rows as dictionaries).
+    """
     return {
-        "rotate": parameters["camera_rotate"]["value"],
-        "pixel_types": deepcopy(parameters["camera_pixel_types"]["value"]),
-        "pixels": _table_records(model_reader, parameters["camera_pixel_layout"]),
-        "triggers": _table_records(model_reader, parameters["camera_trigger_groups"]),
-        "trigger_members": _table_records(model_reader, parameters["camera_trigger_members"]),
+        "rotate": model.value("telescope.camera.pixels.rotation")["value"],
+        "pixel_types": deepcopy(model.value("telescope.camera.pixels.types")["value"]),
+        "pixels": _table_records(model, "telescope.camera.pixels.layout"),
+        "triggers": _table_records(model, "telescope.camera.trigger.groups"),
+        "trigger_members": _table_records(model, "telescope.camera.trigger.members"),
     }
 
 
-def _table_records(model_reader, parameter):
-    """Convert a model parameter table into scalar records."""
-    table = model_reader.get_parameter_table(parameter)
+def _table_records(model, path):
+    """Convert the table of a model parameter path into scalar records."""
+    table = model.table(path)
     return [
         {column: getattr(row[column], "value", row[column]) for column in table.colnames}
         for row in table

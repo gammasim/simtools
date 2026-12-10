@@ -1,10 +1,10 @@
 """Tests for reduced-event metadata helpers."""
 
-import astropy.units as u
 import pytest
 
 from simtools.constants import METADATA_JSON_SCHEMA
 from simtools.data_model import schema
+from simtools.io.ascii_handler import to_builtin
 from simtools.model.array_model import ArrayModel
 from simtools.sim_events.metadata import (
     build_simulation_metadata,
@@ -78,48 +78,43 @@ def test_build_simulation_metadata_marks_supplied_models_complete():
     assert metadata["provenance"]["simulation_software"] == {"name": "corsika"}
 
 
-def test_array_model_export_keeps_telescope_context_and_parameter_records():
-    array_model = ArrayModel.__new__(ArrayModel)
-    array_model.model_version = "7.0.0"
-    array_model.layout_name = "layout"
-    array_model.array_elements = {
-        "LSTN-01": {"value": [1, 2, 3] * u.m},
-    }
-    array_model.site_model = type(
-        "Site",
-        (),
+@pytest.fixture
+def north_array_model(model_version, run_context, model_repository):
+    """Real North array model built from the in-memory test model repository."""
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.position",
         {
-            "site": "North",
-            "model_version": "7.0.0",
-            "parameters": {"altitude": {"value": 2, "unit": "km"}},
+            "frame": "ground",
+            "x": {"value": -70.91, "unit": "m"},
+            "y": {"value": -52.35, "unit": "m"},
+            "z": {"value": 45.0, "unit": "m"},
         },
-    )()
-    telescope = type(
-        "Telescope",
-        (),
-        {
-            "design_model": "LST",
-            "model_version": "7.0.0",
-            "site": "North",
-            "parameters": {"camera_name": {"value": "cam"}},
-            "name": "LSTN-01",
-        },
-    )()
-    array_model.telescope_models = {"LSTN-01": telescope}
-    array_model.calibration_models = {"LSTN-01": {}}
+    )
+    return ArrayModel(
+        model_version=model_version,
+        site="North",
+        array_elements=["LSTN-01"],
+        model_reader=model_repository,
+        context=run_context,
+    )
 
-    exported = array_model.to_simulation_metadata_dict()
+
+def test_array_model_export_keeps_telescope_context_and_parameter_records(north_array_model):
+    exported = north_array_model.to_simulation_metadata_dict()
+    telescope_model = north_array_model.telescope_models["LSTN-01"]
     record = exported["telescopes"]["LSTN-01"]
 
-    assert record["design_model"] == "LST"
+    assert record["model_version"] == "8.0.0"
+    assert record["design_model"] == telescope_model.design_model
     assert record["site_name"] == "North"
-    assert record["parameters"]["camera_name"]["value"] == "cam"
+    assert record["parameters"]["telescope.position"]["value"] == to_builtin(
+        telescope_model.value("telescope.position")
+    )
     assert exported["site_model"]["site_name"] == "North"
-    assert exported["site_model"]["model_version"] == "7.0.0"
-    assert exported["site_model"]["parameters"]["altitude"] == {
-        "value": 2.0,
-        "unit": "km",
-    }
+    assert exported["site_model"]["model_version"] == "8.0.0"
+    assert "conditions.atmosphere.profile" in exported["site_model"]["parameters"]
+    assert exported["array_elements"]["LSTN-01"] == north_array_model.array_elements["LSTN-01"]
 
 
 def test_validate_simulation_metadata_rejects_model_arrays_when_unavailable():

@@ -1,0 +1,12 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.gain_channels
+description: Stable identifiers of the gain channels used by gain-valued camera records.
+value_schema:
+  type: array
+  minItems: 1
+  uniqueItems: true
+  items:
+    type: string
+    pattern: ^[a-z][a-z0-9_]*$
+optional: false

@@ -1,0 +1,13 @@
+---
+schema_version: 1.0.0
+parameter: software.sim_telarray.save_pe_amplitudes
+description: Whether sim_telarray saves photoelectron amplitudes.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: boolean
+  required:
+  - value
+optional: false

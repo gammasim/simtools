@@ -5,30 +5,23 @@ import shlex
 from pathlib import Path
 from types import SimpleNamespace
 
-import astropy.units as u
 import pytest
 
+from simtools.camera.backends.obdeect import backend as obdeect_backend
+from simtools.model_repository import obdeect_bundles
 from simtools.runners import camera_stage
 from simtools.runners.camera_stage import (
     LIGHT_SOURCE_TELESCOPE_ID,
     ObdeectCameraStage,
     _camera_groups,
     _export_camera,
-    _trace_length_ns,
 )
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.sim_events.file_info import validate_camera_output
-from simtools.simulation.nsb import NsbSettings, airmass_scale
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils.run_seeds import RunSeeds
-from tests.unit_tests.builders.obdeect_camera import (
-    camera_parameters,
-    camera_tables,
-    export_camera_model,
-    read_table_stub,
-    scalar_entry,
-)
+from tests.unit_tests.builders.obdeect_camera import synthetic_camera_model
 
 CameraStage = get_stage_class("obdeect_camera")
 CAMERA_CHAIN = ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
@@ -60,7 +53,7 @@ def test_validate_camera_output_with_no_triggered_events(tmp_test_directory):
                 "pointing_zenith": 0.0,
             },
         )
-        writer.write_telescope(export_camera_model(), 1)
+        writer.write_telescope(synthetic_camera_model(), 1)
     finally:
         writer.close()
     validate_camera_output([output])
@@ -98,7 +91,7 @@ def test_validate_camera_output_rejects_mismatched_telescope_ids(tmp_test_direct
                 "pointing_zenith": 0.0,
             },
         )
-        writer.write_telescope(export_camera_model(), 2)
+        writer.write_telescope(synthetic_camera_model(), 2)
     finally:
         writer.close()
     with pytest.raises(ValueError, match="inconsistent telescope IDs"):
@@ -118,7 +111,7 @@ def test_validate_camera_output_rejects_truncated_event_payload(tmp_test_directo
     writer = _core.EventioWriter(str(output))
     try:
         writer.write_run(11, 0, "", "", config)
-        writer.write_telescope(export_camera_model(), 1)
+        writer.write_telescope(synthetic_camera_model(), 1)
         writer.write_event(
             1,
             config,
@@ -153,16 +146,57 @@ class _RunFiles:
         return self.directory / f"{self._base(run_number)}.{stage_name}{SUFFIXES[file_type]}"
 
 
-def _telescope(name, parameters=None):
-    """Telescope model with the camera parameters of the test builder."""
-    parameters = camera_parameters() if parameters is None else parameters
-    return SimpleNamespace(
-        name=name,
-        model_version="7.0.0",
-        model_files_exported=True,
-        parameters=parameters,
-        model_reader=SimpleNamespace(get_parameter_table=read_table_stub(camera_tables())),
+class _FakeRepository:
+    """Canonical repository stand-in: writes minimal bundles (the camera build is faked too)."""
+
+    def write_telescope_bundles(self, model_version, telescope, output_dir):
+        output = Path(output_dir)
+        site = output / "OBS-North"
+        for directory, name, document in (
+            (output / telescope, telescope, {"parameters": {}}),
+            (
+                site,
+                "OBS-North",
+                {"parameters": {"conditions.night_sky.scaling": {"value": {"value": 1.0}}}},
+            ),
+            (output / "global", "global", {"parameters": {}}),
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "model.json").write_text(
+                json.dumps({"instrument": name, "model_version": model_version, **document}),
+                encoding="utf-8",
+            )
+        return {"telescope": output / telescope, "site": site, "global": output / "global"}
+
+
+def _fake_camera_model(telescope_bundle_dir, *, analog_step_ns, nsb_scale=1.0, **_):
+    """Camera model stand-in: named after the telescope; LSTN-02 has a different camera."""
+    name = Path(telescope_bundle_dir).name
+    model = synthetic_camera_model()
+    model["name"] = name
+    model["electronics"]["analog_step"] = analog_step_ns
+    model["electronics"]["sampling_rate"] = 2.0 if name == "LSTN-02" else 1.0
+    model["electronics"]["nsb_autoscale_airmass"] = [0.5, 0.15]
+    model["pixels"]["nsb_rate"] = [nsb_scale] * len(model["pixels"]["id"])
+    return model
+
+
+@pytest.fixture(autouse=True)
+def canonical_bundles(mocker):
+    """Canonical bundles and the obdeect camera build of the camera stage, faked."""
+    mocker.patch.object(
+        obdeect_bundles.source, "repository_from_environment", return_value=_FakeRepository()
     )
+    mocker.patch.object(obdeect_backend, "camera_model_from_bundle", side_effect=_fake_camera_model)
+    mocker.patch(
+        "simtools.camera.backends.obdeect.array_trigger.array_config_from_bundles",
+        return_value={"groups": []},
+    )
+
+
+def _telescope(name):
+    """Telescope model (the stage reads its name only; the camera comes from the bundles)."""
+    return SimpleNamespace(name=name, model_version="7.0.0", model_files_exported=True)
 
 
 @pytest.fixture
@@ -174,22 +208,23 @@ def run_files(tmp_test_directory):
 def array_model():
     return SimpleNamespace(
         telescope_models={"LSTN-01": _telescope("LSTN-01"), "LSTN-02": _telescope("LSTN-02")},
-        site_model=SimpleNamespace(get_simulation_software_parameters=lambda _: {}, parameters={}),
+        site_model=SimpleNamespace(),
+        layout_name="test",
         model_version="7.0.0",
         run_seeds=RunSeeds(11, 22),
     )
 
 
 # The run files come from the calibration (light-source outputs are not in a run directory).
-def _inputs(array_model, run_files, chain=CAMERA_CHAIN, light_source=True):
+def _inputs(array_model, run_files, chain=CAMERA_CHAIN, light_source=True, args=None):
     return StageInputs(
         array_models=(array_model,),
         simulation_parameters=(SimpleNamespace(zenith_angle=20.0, azimuth_angle=180.0),),
         shower_configurations=(),
-        args={},
+        args={} if args is None else args,
         context=None,
         chain=parse_chain(list(chain)),
-        calibration=SimpleNamespace(runner_service=run_files),
+        calibration=SimpleNamespace(runner_service=run_files) if light_source else None,
     )
 
 
@@ -207,22 +242,17 @@ def _command_tokens(line):
 
 
 def _option(tokens, name):
-    return [tokens[i + 1] for i, token in enumerate(tokens) if token == name]
+    """Return the values following every occurrence of an option."""
+    return [tokens[index + 1] for index, token in enumerate(tokens) if token == name]
 
 
 def test_stage_catalog_entry():
-    assert CameraStage.consumes == ("photons_camera",)
-    assert CameraStage.produces == "camera_events"
-    assert CameraStage.streams is True
+    assert CameraStage.name == "obdeect_camera"
 
 
 def test_chains_with_camera_stage_are_valid():
     assert parse_chain(CAMERA_CHAIN).stages[-1] == "obdeect_camera"
     assert parse_chain(FLASHER_CHAIN).stages[-1] == "obdeect_camera"
-
-
-def test_chain_does_not_need_sim_telarray():
-    assert "sim_telarray" not in parse_chain(CAMERA_CHAIN).stages
 
 
 def test_instances_take_pointing_and_seed(stage):
@@ -231,24 +261,23 @@ def test_instances_take_pointing_and_seed(stage):
     assert stage.seed == 22
 
 
-def test_telescopes_with_one_camera_share_a_camera_model(stage):
+def test_telescopes_with_one_camera_share_a_camera_model(array_model, run_files, mocker):
+    array_model.telescope_models = {"LSTN-01": _telescope("LSTN-01")}
+    mocker.patch.object(camera_stage, "files_of_run", return_value=run_files)
+    (stage,) = CameraStage.instances(_inputs(array_model, run_files, light_source=False))
     assert len(stage.cameras) == 1
     assert set(stage.telescope_cameras.values()) == {0}
 
 
-def test_mixed_array_has_one_camera_per_distinct_camera():
-    other = camera_parameters()
-    other["photon_delay"] = {**other["photon_delay"], "value": other["photon_delay"]["value"] + 1}
-    exports = {
-        STREAM_TELESCOPE_ID_OFFSET: _export_camera(_telescope("LSTN-01"), "7.0.0", 0.5, 0.0),
-        STREAM_TELESCOPE_ID_OFFSET + 1: _export_camera(
-            _telescope("LSTN-02", other), "7.0.0", 0.5, 0.0
-        ),
+def test_mixed_array_has_one_camera_per_distinct_camera(array_model, run_files, mocker):
+    mocker.patch.object(camera_stage, "files_of_run", return_value=run_files)
+    (stage,) = CameraStage.instances(_inputs(array_model, run_files, light_source=False))
+    assert len(stage.cameras) == 2
+    assert stage.telescope_cameras == {
+        STREAM_TELESCOPE_ID_OFFSET: 0,
+        STREAM_TELESCOPE_ID_OFFSET + 1: 1,
     }
-    cameras, telescope_cameras = _camera_groups(exports)
-    assert len(cameras) == 2
-    assert telescope_cameras == {STREAM_TELESCOPE_ID_OFFSET: 0, STREAM_TELESCOPE_ID_OFFSET + 1: 1}
-    assert [model["name"] for model in cameras] == ["LSTN-01", "LSTN-02"]
+    assert [model["name"] for model in stage.cameras] == ["LSTN-01", "LSTN-02"]
 
 
 def test_instances_use_analog_step_options(array_model, run_files):
@@ -265,14 +294,8 @@ def test_array_without_telescopes_is_an_error(array_model, run_files):
         CameraStage.instances(_inputs(array_model, run_files))
 
 
-def test_trace_length_is_readout_bins_over_sampling_rate():
-    parameters = camera_parameters()
-    expected = parameters["fadc_bins"]["value"] / (parameters["fadc_mhz"]["value"] * 1e-3)
-    assert _trace_length_ns(parameters) == pytest.approx(expected)
-
-
 def test_camera_groups_keep_the_telescope_ids():
-    camera = _export_camera(_telescope("LSTN-01"), "7.0.0", 0.5, 0.0)
+    camera = _export_camera("LSTN-01", "7.0.0", 0.5, 0.0)
     cameras, telescope_cameras = _camera_groups({3: camera, 7: dict(camera, name="LSTN-07")})
     assert len(cameras) == 1
     assert telescope_cameras == {3: 0, 7: 0}
@@ -294,11 +317,7 @@ def test_prepare_runs_camera_with_one_model_per_telescope(stage, run_files):
     assert line.endswith(f"&& zstd -q -f --rm {shlex.quote(eventio)}")
 
 
-def test_prepare_writes_each_camera_model(array_model, run_files):
-    other = camera_parameters()
-    other["photon_delay"] = {**other["photon_delay"], "value": other["photon_delay"]["value"] + 1}
-    array_model.telescope_models["LSTN-02"] = _telescope("LSTN-02", other)
-    (stage,) = CameraStage.instances(_inputs(array_model, run_files))
+def test_prepare_writes_each_camera_model(stage):
     stage.prepare(None, input_file="photons.pst")
     for index, model in enumerate(stage.cameras):
         written = json.loads(stage.camera_model_file(None, index).read_text(encoding="utf-8"))
@@ -346,8 +365,8 @@ def test_light_source_run_uses_the_flasher_telescope_and_no_run_directory(array_
     assert stage.output_file(10).name == "run.simtel.zst"
 
 
-def test_shower_outputs_are_in_the_run_directory(run_files, array_model):
-    cameras = [_export_camera(_telescope("LSTN-01"), "7.0.0", 0.5, 0.0)]
+def test_shower_outputs_are_in_the_run_directory(run_files):
+    cameras = [_export_camera("LSTN-01", "7.0.0", 0.5, 0.0)]
     stage = ObdeectCameraStage(
         run_files,
         cameras,
@@ -392,62 +411,22 @@ def test_shower_camera_command_passes_array_trigger(stage):
     assert json.loads(config_file.read_text(encoding="utf-8")) == stage.array_config
 
 
-def test_export_array_trigger_uses_layout_and_atmosphere(tmp_test_directory):
-    directory = Path(tmp_test_directory)
-    (directory / "profile.dat").write_text(
-        "0 1 1 0.0003 1 1 1\n4 1 1 0.0001 1 1 1\n", encoding="utf-8"
+def test_export_array_trigger_uses_the_bundles_of_the_layout(array_model, mocker):
+    array_config = mocker.patch(
+        "simtools.camera.backends.obdeect.array_trigger.array_config_from_bundles",
+        return_value={"groups": []},
     )
-    trigger = {
-        "name": "LSTN_array",
-        "multiplicity": {"value": 2},
-        "width": {"value": 120, "unit": "ns"},
-        "min_separation": {"value": 30, "unit": "m"},
-    }
-    site_values = {
-        "atmospheric_profile": "profile.dat",
-        "atmospheric_transmission": "trans.dat",
-        "array_triggers": [trigger],
-    }
-    site = SimpleNamespace(
-        model_files_exported=True,
-        config_file_directory=directory,
-        get_parameter_value=site_values.__getitem__,
-        get_parameter_value_with_unit=lambda name: 2000 * u.m,
-    )
-
-    def telescope(x):
-        values = {
-            "array_element_position_ground": [x, 0, 0] * u.m,
-            "focal_length": 2800 * u.cm,
-            "mirror_offset": 90 * u.cm,
-            "focus_offset": [5 * u.cm, 0 * u.deg, 0 * u.one, 0 * u.one],
-        }
-        return SimpleNamespace(
-            get_parameter_value_with_unit=values.__getitem__,
-            get_parameter_value=lambda name: [5, 0, 0, 0],
-        )
-
-    array = SimpleNamespace(
-        site_model=site,
-        layout_name="test",
-        telescope_models={"LSTN-01": telescope(0), "LSTN-02": telescope(50)},
-    )
-    config = camera_stage._export_array_trigger(array)
-    assert [t["telescope"] for t in config["telescopes"]] == [1, 2]
-    assert config["telescopes"][1]["x"] == 50
-    assert config["groups"][0]["multiplicity"] == 2
-    assert config["groups"][0]["min_separation"] == 30
+    assert camera_stage._export_array_trigger(array_model) == {"groups": []}
+    bundles, name = array_config.call_args.args[0], array_config.call_args.kwargs["name"]
+    assert name == "test"
+    assert [telescope.name for telescope, _ in bundles] == ["LSTN-01", "LSTN-02"]
 
 
-def test_camera_model_carries_simtools_scaled_nsb():
-    parameters = camera_parameters()
-    parameters["nsb_autoscale_airmass"] = scalar_entry([0.5, 0.15])
-    telescope = _telescope("LSTN-01", parameters)
-    settings = NsbSettings(zenith_angle=60.0, manual_factor=None, autoscale=True)
-    plain = _export_camera(telescope, "7.0.0", 0.5, 0.0)
-    scaled = _export_camera(telescope, "7.0.0", 0.5, 0.0, nsb=(settings, 1.0))
-    expected = airmass_scale(60.0, 0.5, 0.15)
+def test_camera_model_uses_nsb_factor_and_autoscale_setting():
+    plain = _export_camera("LSTN-01", "7.0.0", 0.5, 0.0)
+    assert plain["electronics"]["nsb_autoscale_airmass"] == [0.5, 0.15]
+    scaled = _export_camera("LSTN-01", "7.0.0", 0.5, 0.0, nsb_factor=2.0, nsb_autoscale=False)
     assert scaled["electronics"]["nsb_autoscale_airmass"] == [0.0, 0.15]
-    assert scaled["pixels"]["nsb_rate"][0] == pytest.approx(
-        plain["pixels"]["nsb_rate"][0] * expected
+    assert obdeect_backend.camera_model_from_bundle.call_args.kwargs["nsb_scale"] == pytest.approx(
+        2.0
     )

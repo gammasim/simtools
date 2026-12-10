@@ -6,11 +6,11 @@ from simtools.corsika.input_writer import format_parameter, format_value
 
 
 def test_schema_declared_converter_preserves_corsika_format():
-    assert format_parameter("corsika_first_interaction_height", 1.2345, "km") == [
+    assert format_parameter("physics.corsika.first_interaction_height", 1.2345, "km") == [
         "123450.00",
         "0",
     ]
-    assert format_parameter("corsika_iact_io_buffer", 800, "MB") == "800MB"
+    assert format_parameter("software.corsika.iact_io_buffer", 800, "MB") == "800MB"
 
 
 def test_standard_formats():
@@ -27,6 +27,6 @@ def test_unknown_format_and_converter_fail():
         format_value(1, "converter:unknown")
 
 
-def test_format_requires_schema_declaration():
+def test_format_requires_declared_input_format():
     with pytest.raises(ValueError, match="No CORSIKA input format is declared"):
-        format_parameter("unknown_parameter", 1)
+        format_parameter("site.location", 1)

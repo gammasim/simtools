@@ -1,5 +1,6 @@
-"""Tests for the model-reader factory."""
+"""Tests for the application model-repository factory."""
 
+import json
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -10,162 +11,147 @@ from simtools.application.model_reader import (
     create_model_reader_from_configuration,
     create_model_reader_from_source_config,
 )
-from simtools.model_repository.reader import SimulationModelReader
+from simtools.model_repository import source
+from simtools.model_repository.repository import ModelRepository
 
 
-def _model_repository_root(tmp_test_directory):
-    """Create the directories required for a filesystem model source."""
+@pytest.fixture
+def model_path(tmp_test_directory):
+    """Return a minimal simulation-model checkout generated in the test directory."""
     root = Path(tmp_test_directory) / "models"
-    simulation_models = root / "simulation-models"
-    (simulation_models / "productions").mkdir(parents=True)
-    (simulation_models / "model_parameters").mkdir()
+    (root / "simulation-models" / "model_parameters").mkdir(parents=True)
+    productions = root / "simulation-models" / "productions" / "8.0.0"
+    productions.mkdir(parents=True)
+    table = {"production_table_name": "LSTN-01", "model_version": "8.0.0", "parameters": {}}
+    (productions / "LSTN-01.json").write_text(json.dumps(table), encoding="utf-8")
     return root
 
 
-def test_create_model_reader_uses_filesystem_path(tmp_test_directory):
+def test_create_model_reader_uses_filesystem_path(model_path):
     """A repository path selects the filesystem source."""
-    root = _model_repository_root(tmp_test_directory)
+    reader = create_model_reader(simulation_models_path=model_path)
 
-    reader = create_model_reader(simulation_models_path=root)
+    assert isinstance(reader, ModelRepository)
+    assert reader.source_config == {"path": str(model_path.resolve())}
 
-    assert reader.source_name == str(root.resolve())
 
-
-def test_create_model_reader_uses_environment_path(monkeypatch, tmp_test_directory):
-    """The environment selects a filesystem source when no path is passed explicitly."""
-    root = _model_repository_root(tmp_test_directory)
-    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_PATH", str(root))
+def test_create_model_reader_uses_environment_path(monkeypatch, model_path):
+    """Without explicit arguments the environment path is used."""
+    monkeypatch.setenv(source.MODELS_PATH, str(model_path))
+    monkeypatch.delenv(source.MODELS_GIT_PATH, raising=False)
 
     reader = create_model_reader()
 
-    assert reader.source_name == str(root.resolve())
+    assert reader.source_config == {"path": str(model_path.resolve())}
 
 
-def test_create_model_reader_rejects_conflicting_environment_sources(monkeypatch):
-    """Filesystem and Git environment sources cannot be selected together."""
-    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_PATH", "/models")
-    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_GIT_PATH", "/models.git")
+def test_create_model_reader_without_any_source_raises(monkeypatch):
+    """Without arguments or environment settings no repository can be created."""
+    monkeypatch.delenv(source.MODELS_PATH, raising=False)
+    monkeypatch.delenv(source.MODELS_GIT_PATH, raising=False)
 
-    with pytest.raises(ValueError, match="cannot be configured together"):
+    with pytest.raises(ValueError, match="No simulation model configured"):
         create_model_reader()
 
 
-def test_create_model_reader_selects_git_source(monkeypatch, mocker, tmp_test_directory):
-    """A Git path and revision select the Git source without an external model source."""
+def test_create_model_reader_rejects_conflicting_environment_sources(monkeypatch):
+    """Filesystem and Git environment sources cannot be set together."""
+    monkeypatch.setenv(source.MODELS_PATH, "/models")
+    monkeypatch.setenv(source.MODELS_GIT_PATH, "/models.git")
+
+    with pytest.raises(ValueError, match="cannot be set together"):
+        create_model_reader()
+
+
+def test_create_model_reader_selects_git_source(mocker, tmp_test_directory):
+    """A Git path with an explicit revision selects the Git source."""
     git_path = Path(tmp_test_directory) / "models.git"
-    git_reader = Mock()
-    from_git = mocker.patch.object(SimulationModelReader, "from_git", return_value=git_reader)
-    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_GIT_PATH", str(git_path))
-    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_GIT_REVISION", "v1")
+    from_git = mocker.patch.object(ModelRepository, "from_git", return_value="repository")
 
-    assert create_model_reader() is git_reader
-    from_git.assert_called_once_with(str(git_path), "v1")
+    reader = create_model_reader(
+        simulation_models_git_path=git_path, simulation_models_git_revision="v1"
+    )
+
+    assert reader == "repository"
+    from_git.assert_called_once_with(git_path, "v1")
 
 
-@pytest.mark.parametrize(
-    "catalog_model",
-    [
-        {"git-revision": "a" * 40},
-        {"default-ref": "v1.2.3"},
-        {"default-tag": "v1.2.3"},
-        {"default-version": "1.2.3"},
-    ],
-)
-def test_create_model_reader_uses_catalog_git_revision(catalog_model, mocker):
-    """A missing Git revision falls back through the dependency catalog."""
+def test_create_model_reader_uses_catalog_git_revision(mocker, tmp_test_directory):
+    """Without a revision the model-repository catalog revision is used."""
+    git_path = Path(tmp_test_directory) / "models.git"
     mocker.patch(
         "simtools.application.model_reader.dependency_versions.load_dependency_catalog",
-        return_value={"model-repository": catalog_model},
+        return_value={},
     )
-    from_git = mocker.patch.object(SimulationModelReader, "from_git", return_value=Mock())
-
-    create_model_reader(simulation_models_git_path="models.git")
-
-    from_git.assert_called_once_with("models.git", next(iter(catalog_model.values())))
-
-
-def test_create_model_reader_from_configuration_forwards_all_source_options(mocker):
-    """Configuration-based callers share the same source-selection path."""
-    reader = Mock()
-    create_reader = mocker.patch(
-        "simtools.application.model_reader.create_model_reader", return_value=reader
+    mocker.patch(
+        "simtools.application.model_reader.dependency_versions.model_repository_revision",
+        return_value="8.0.0",
     )
-    configuration = {
-        "simulation_models_path": "/models",
-        "simulation_models_git_path": "/models.git",
-        "simulation_models_git_revision": "commit",
-    }
+    from_git = mocker.patch.object(ModelRepository, "from_git", return_value="repository")
 
-    assert create_model_reader_from_configuration(configuration) is reader
+    create_model_reader(simulation_models_git_path=git_path)
 
-    create_reader.assert_called_once_with(**configuration)
+    from_git.assert_called_once_with(git_path, "8.0.0")
 
 
-def test_create_model_reader_rejects_catalog_without_git_revision(mocker):
-    """A Git source cannot start when the catalog has no usable revision."""
+def test_create_model_reader_rejects_catalog_without_git_revision(mocker, tmp_test_directory):
+    """A Git source needs a revision from the argument or the catalog."""
     mocker.patch(
         "simtools.application.model_reader.dependency_versions.load_dependency_catalog",
-        return_value={"model-repository": {}},
+        return_value={},
+    )
+    mocker.patch(
+        "simtools.application.model_reader.dependency_versions.model_repository_revision",
+        return_value=None,
     )
 
-    with pytest.raises(ValueError, match="Git simulation-model revision is required"):
-        create_model_reader(simulation_models_git_path="models.git")
+    with pytest.raises(ValueError, match="revision is required"):
+        create_model_reader(simulation_models_git_path=Path(tmp_test_directory))
 
 
-def test_create_model_reader_rejects_two_repository_sources(tmp_test_directory):
-    """Filesystem and Git sources cannot be selected simultaneously."""
+def test_create_model_reader_rejects_two_repository_sources(tmp_test_directory, model_path):
+    """Filesystem and Git sources cannot be given together."""
     with pytest.raises(ValueError, match="cannot be configured together"):
         create_model_reader(
-            simulation_models_path=tmp_test_directory,
-            simulation_models_git_path=tmp_test_directory,
-            simulation_models_git_revision="v1",
+            simulation_models_path=model_path,
+            simulation_models_git_path=Path(tmp_test_directory),
         )
 
 
+def test_create_model_reader_from_configuration_forwards_source_options(mocker):
+    """Configuration keys are forwarded to the factory."""
+    create = mocker.patch(
+        "simtools.application.model_reader.create_model_reader", return_value="repository"
+    )
+
+    reader = create_model_reader_from_configuration(
+        {
+            "simulation_models_path": "/models",
+            "simulation_models_git_path": None,
+            "simulation_models_git_revision": None,
+        }
+    )
+
+    assert reader == "repository"
+    create.assert_called_once_with(
+        simulation_models_path="/models",
+        simulation_models_git_path=None,
+        simulation_models_git_revision=None,
+    )
+
+
+def test_create_model_reader_from_source_config_uses_filesystem_path(model_path):
+    """A serialized filesystem source is reopened."""
+    reader = create_model_reader_from_source_config({"path": str(model_path)})
+
+    assert isinstance(reader, ModelRepository)
+    assert reader.source_config == {"path": str(model_path.resolve())}
+
+
 def test_create_model_reader_from_source_config_reopens_git_revision(mocker):
-    """Workers reconstruct Git readers from the serialized commit."""
-    reader = Mock()
-    from_git = mocker.patch.object(SimulationModelReader, "from_git", return_value=reader)
+    """A serialized Git source is reopened at its revision."""
+    from_git = mocker.patch.object(ModelRepository, "from_git", return_value=Mock())
 
-    result = create_model_reader_from_source_config(
-        {"type": "git", "repository": "/models.git", "commit": "a" * 40}
-    )
+    create_model_reader_from_source_config({"repository": "/models.git", "revision": "v1"})
 
-    assert result is reader
-    from_git.assert_called_once_with("/models.git", "a" * 40)
-
-
-@pytest.mark.parametrize("source_config", [{"type": "git"}, {"type": "git", "repository": "repo"}])
-def test_create_model_reader_from_source_config_rejects_incomplete_git_config(source_config):
-    """Worker Git configurations must include both repository and commit."""
-    with pytest.raises(ValueError, match="requires repository and commit"):
-        create_model_reader_from_source_config(source_config)
-
-
-@pytest.mark.parametrize(
-    ("source_config", "message"),
-    [
-        (None, "must be a dictionary"),
-        ({"type": "filesystem"}, "requires a path"),
-        ({"type": "unsupported"}, "Unsupported model source type"),
-    ],
-)
-def test_create_model_reader_from_source_config_rejects_invalid_config(source_config, message):
-    """Invalid worker source configurations fail with actionable errors."""
-    with pytest.raises(ValueError, match=message):
-        create_model_reader_from_source_config(source_config)
-
-
-def test_create_model_reader_from_source_config_uses_filesystem_path(mocker):
-    """A filesystem source configuration rebuilds its reader."""
-    reader = Mock()
-    create_reader = mocker.patch(
-        "simtools.model_repository.reader.SimulationModelReader.from_files",
-        return_value=reader,
-    )
-
-    assert (
-        create_model_reader_from_source_config({"type": "filesystem", "path": "models"}) is reader
-    )
-
-    create_reader.assert_called_once_with("models")
+    from_git.assert_called_once_with("/models.git", "v1")

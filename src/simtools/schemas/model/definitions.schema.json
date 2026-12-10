@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simtools:model:definitions:1.0.0",
+  "title": "Canonical physical value definitions",
+  "$defs": {
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        null,
+        "1",
+        "dimensionless",
+        "m",
+        "cm",
+        "mm",
+        "ns",
+        "nm",
+        "deg",
+        "rad",
+        "uT",
+        "\u00b5T",
+        "GHz",
+        "MHz",
+        "Hz",
+        "mV",
+        "V",
+        "count",
+        "ct / mV",
+        "mV ns",
+        "uA",
+        "byte",
+        "MB",
+        "g/cm2",
+        "GeV",
+        "1/(sr*ns*cm**2)"
+      ]
+    },
+    "quantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/unit"
+        },
+        "variations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variation"
+          }
+        },
+        "calibration_errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variation"
+          }
+        },
+        "systematic_uncertainty": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "relative",
+            "lower",
+            "upper"
+          ],
+          "properties": {
+            "relative": {
+              "type": "boolean"
+            },
+            "lower": {
+              "type": "number",
+              "minimum": 0
+            },
+            "upper": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "distribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "sigma"
+      ],
+      "properties": {
+        "type": {
+          "const": "gaussian"
+        },
+        "sigma": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean": {
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/unit"
+        },
+        "lower_bound": {
+          "type": "number"
+        },
+        "upper_bound": {
+          "type": "number"
+        },
+        "lower_bound_inclusive": {
+          "type": "boolean"
+        },
+        "upper_bound_inclusive": {
+          "type": "boolean"
+        },
+        "bounds_policy": {
+          "const": "resample"
+        }
+      },
+      "dependentSchemas": {
+        "bounds_policy": {
+          "anyOf": [
+            {
+              "required": [
+                "lower_bound"
+              ]
+            },
+            {
+              "required": [
+                "upper_bound"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "variation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "relative",
+        "distribution"
+      ],
+      "properties": {
+        "scope": {
+          "enum": [
+            "photon",
+            "channel",
+            "event",
+            "adc",
+            "pulse",
+            "run",
+            "telescope"
+          ]
+        },
+        "relative": {
+          "type": "boolean"
+        },
+        "distribution": {
+          "$ref": "#/$defs/distribution"
+        },
+        "lifetime": {
+          "enum": [
+            "setup",
+            "event",
+            "pulse",
+            "run",
+            "photon"
+          ]
+        },
+        "shared_across": {
+          "enum": [
+            "telescope_channels",
+            "pixel",
+            "gain_channels"
+          ]
+        },
+        "reported": {
+          "type": "boolean"
+        }
+      }
+    },
+    "asset": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
+    },
+    "frame": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -1,7 +1,5 @@
 from types import SimpleNamespace
 
-import pytest
-
 from simtools.applications import submit_array_layouts
 
 
@@ -94,15 +92,3 @@ def test_main_retains_legacy_file_input(mocker):
     assert writer.call_args.kwargs["array_layouts"]["value"] == [
         {"name": "existing", "elements": ["MSTS-01"]}
     ]
-
-
-def test_direct_layout_rejects_base_parameter_from_other_site(mocker):
-    from simtools.layout import array_layout_utils
-
-    model_reader = mocker.Mock()
-    model_reader.get_model_parameter.return_value = {
-        "array_layouts": {"site": "North", "value": []}
-    }
-
-    with pytest.raises(ValueError, match="does not match requested site 'South'"):
-        array_layout_utils.prepare_array_layouts_for_submission(model_reader, _direct_args())

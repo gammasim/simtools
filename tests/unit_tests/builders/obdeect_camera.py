@@ -1,18 +1,15 @@
-"""Synthetic camera parameters, tables and export helpers for the obdeect camera configuration tests."""
+"""Synthetic camera parameters, tables and camera models for the camera-backend tests."""
+
+import math
 
 import astropy.units as u
 import numpy as np
 from astropy.table import Table
-
-from simtools.camera.backends.obdeect import model as obdeect_model
+from obdeect.camera import model as camera_schema
 
 HEX_PITCH_CM = 5.0
 HEX_DIAMETER_CM = 5.0
-ANALOG_STEP_NS = 0.5
-TRACE_START_NS = 0.0
-TRACE_LENGTH_NS = 75.0 / 1.024
 PIXEL_IDS = [7, 0, 1, 2, 3, 4, 5]
-BASE_IGNORED = ()
 
 
 def file_entry(name):
@@ -317,50 +314,70 @@ def read_table_stub(tables):
     return read
 
 
-def trace_length_for(params):
-    """Return fadc_bins / sampling rate in ns; the default when they cannot be read in MHz/GHz."""
-    mhz = params.get("fadc_mhz", {})
-    bins = params.get("fadc_bins", {})
-    scale_to_ghz = {"MHz": 1e-3, "GHz": 1.0}.get(mhz.get("unit"))
-    if scale_to_ghz is None or "value" not in mhz or "value" not in bins:
-        return TRACE_LENGTH_NS
-    return float(bins["value"]) / (float(mhz["value"]) * scale_to_ghz)
+def _pulse():
+    x = [0.5 * i for i in range(17)]
+    return {"x": x, "y": [math.exp(-0.5 * (t - 2.0) ** 2) for t in x]}
 
 
-def export_camera_model(parameters=None, tables=None, ignore=BASE_IGNORED, **overrides):
-    """Export the synthetic camera with the default simulation steps.
+def synthetic_camera_model():
+    """Return a valid obdeect camera configuration with seven hexagonal pixels (EventIO tests).
 
-    The trace length is fadc_bins / sampling rate of the parameters unless overridden.
+    The model follows the fixture of the obdeect camera tests; it is not a telescope model.
     """
-    params = camera_parameters() if parameters is None else parameters
-    steps = {
-        "analog_step_ns": ANALOG_STEP_NS,
-        "trace_start_ns": TRACE_START_NS,
-        "trace_length_ns": trace_length_for(params),
+    xs = [0.0] + [0.05 * math.cos(math.radians(30 + 60 * k)) for k in range(6)]
+    ys = [0.0] + [0.05 * math.sin(math.radians(30 + 60 * k)) for k in range(6)]
+    n = len(xs)
+    gain = {"pulse_shape": _pulse(), "pedestal": 400.0, "noise": 0.0, "max_signal": 4095.0}
+    return {
+        "schema": camera_schema.SCHEMA,
+        "schema_version": camera_schema.SCHEMA_VERSION,
+        "name": "test-hex7",
+        "pixel_shape": "hexagon",
+        "pixel_size": 0.05,
+        "pixel_rotation": 0.0,
+        "pixels": {
+            "x": xs,
+            "y": ys,
+            "z": [0.0] * n,
+            "nx": [0.0] * n,
+            "ny": [0.0] * n,
+            "nz": [1.0] * n,
+            "id": list(range(n)),
+            "module": [0] * n,
+            "enabled": [1] * n,
+            "qe_scale": [1.0] * n,
+            "gain_scale": [1.0] * n,
+            "nsb_rate": [0.0] * n,
+            "time_offset": [0.0] * n,
+        },
+        "detection": {
+            "quantum_efficiency": {"x": [300.0, 400.0, 600.0], "y": [0.2, 0.3, 0.1]},
+            "filter": None,
+            "light_guide": None,
+            "collection_efficiency": 1.0,
+        },
+        "spe": {"amplitude_pdf": {"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 0.0]}, "time_jitter": 0.0},
+        "electronics": {
+            "sampling_rate": 1.0,
+            "n_samples": 40,
+            "readout_offset": -10.0,
+            "analog_step": 0.25,
+            "trace_start": -20.0,
+            "trace_length": 120.0,
+            "gains": [{**gain, "amplitude": 10.0}, {**gain, "amplitude": 0.5}],
+        },
+        "trigger": {
+            "kind": "analog_sum",
+            "groups": [{"pixels": list(range(n)), "required": [0] * n, "multiplicity": 2}],
+            "pulse_shape": _pulse(),
+            "amplitude": 2.0,
+            "threshold": 20.0,
+            "clipping": 0.0,
+            "gate_length": 4.0,
+            "hysteresis": 0.0,
+            "time_step": 0.25,
+            "delay": 0.0,
+        },
+        "optics": {"focal_length": 28.0, "effective_focal_length": 29.0},
+        "provenance": {"model_version": "test", "telescope": "TEST-01", "parameters": {}},
     }
-    steps.update(overrides)
-    return obdeect_model.export_camera_model(
-        params,
-        read_table_stub(camera_tables() if tables is None else tables),
-        "LSTN-01",
-        "7.0.0",
-        ignore_unsupported=ignore,
-        **steps,
-    )
-
-
-def digital_with_members(members, kind="digitalsum", **parameter_updates):
-    """Return (parameters, tables) of a digital-sum camera with replaced trigger members."""
-    parameters = digital_parameters()
-    parameters.update(parameter_updates)
-    tables = camera_tables(kind)
-    tables["camera_trigger_members.ecsv"] = Table(
-        {
-            "group_id": [row[0] for row in members],
-            "member_order": [row[1] for row in members],
-            "pixel_order": [row[2] for row in members],
-            "pixel_id": [row[3] for row in members],
-            "required": [row[4] for row in members],
-        }
-    )
-    return parameters, tables

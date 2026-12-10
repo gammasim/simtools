@@ -1,0 +1,67 @@
+---
+schema_version: 1.0.0
+parameter: conditions.atmosphere.transmission
+description: Atmospheric transmission asset.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: wavelength
+    unit: nm
+    datatype: float64
+  - name: altitude
+    unit: km
+    datatype: float64
+  - name: extinction
+    unit: null
+    datatype: float64
+optional: false
+plot_configuration:
+- type: atmospheric_transmission
+  title: Atmospheric transmission profile
+  xtitle: Wavelength [nm]
+  ytitle: Extinction
+  yscale: log
+  no_markers: true
+  tables:
+  - parameter: conditions.atmosphere.transmission
+    label: 30 km
+    column_x: wavelength
+    column_y: extinction
+    select_values:
+      column_name: altitude
+      value: 30.0
+  - parameter: conditions.atmosphere.transmission
+    label: 15 km
+    column_x: wavelength
+    column_y: extinction
+    select_values:
+      column_name: altitude
+      value: 15.0
+  - parameter: conditions.atmosphere.transmission
+    label: 10 km
+    column_x: wavelength
+    column_y: extinction
+    select_values:
+      column_name: altitude
+      value: 10.0
+  - parameter: conditions.atmosphere.transmission
+    label: 5 km
+    column_x: wavelength
+    column_y: extinction
+    select_values:
+      column_name: altitude
+      value: 5.0
+  - parameter: conditions.atmosphere.transmission
+    label: 2.4 km
+    column_x: wavelength
+    column_y: extinction
+    select_values:
+      column_name: altitude
+      value: 2.358

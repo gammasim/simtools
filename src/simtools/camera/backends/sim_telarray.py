@@ -5,17 +5,6 @@ from pathlib import Path
 from simtools.simtel.simtel_config_writer import SimtelConfigWriter
 
 
-class _TableReader:
-    """Give the sim_telarray config writer the table access of a model reader."""
-
-    def __init__(self, read_table):
-        self._read_table = read_table
-
-    def get_parameter_table(self, parameter_data):
-        """Return the astropy table of a parameter entry."""
-        return self._read_table(parameter_data)
-
-
 class SimtelCameraBackend:
     """
     Write the sim_telarray camera file (``camera-<telescope>.dat``) of one telescope.
@@ -29,7 +18,7 @@ class SimtelCameraBackend:
             site=None,
             model_version=request.model_version,
             telescope_model_name=request.telescope_name,
-            model_reader=_TableReader(request.read_table),
+            table_reader=request.read_table,
         )
         file_name = writer.write_camera_file(
             request.parameters, output_path, request.telescope_name

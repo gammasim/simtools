@@ -7,8 +7,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from simtools.data_model import parameter_catalog as catalog
-from simtools.model_repository.asset_names import SOURCE_VALUE_KEY
+from simtools.reporting import model_listing as ml
 
 
 class ParameterDelta(NamedTuple):
@@ -42,36 +41,28 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
         return value1 == value2
 
     def _parameter_changed(self, base, current):
-        """Return True if a parameter's metadata or value differs between two versions."""
+        """Return True if a parameter's version or value differs between two records."""
         if base is None or current is None:
             return True
         if base.get("parameter_version") != current.get("parameter_version"):
             return True
-        if (base.get("unit") or "") != (current.get("unit") or ""):
-            return True
-        if bool(base.get("file", False)) != bool(current.get("file", False)):
-            return True
         return not self._values_equal(base.get("value"), current.get("value"))
 
-    def _format_value_for_delta(self, parameter, param_data):
+    def _format_value_for_delta(self, parameter, record):
         """Format a parameter value for delta reports without generating plots/files."""
-        if not param_data:
+        if not record:
             return "-"
-        value_data = param_data.get("value")
-        file_flag = param_data.get("file", False)
-        column_rows = self._column_table_rows(value_data)
-        if column_rows is not None:
-            return f"{len(column_rows)} rows"
-        if self._is_list_of_dicts(value_data):
-            return f"{len(value_data)} rows"
+        value = record["value"]
+        if ml.table_reference(value) is None and isinstance(value, dict):
+            value = ml.node_value(value)
+        if isinstance(value, (list, tuple)) and value and isinstance(value[0], dict):
+            return f"{len(value)} rows"
         # For delta reports, never convert referenced files to local markdown.
         return self._format_parameter_value(
             parameter,
-            value_data,
-            param_data.get("unit") or "",
-            file_flag,
-            parameter_version=None if file_flag else "delta",
-            source_value=param_data.get(SOURCE_VALUE_KEY),
+            record["value"],
+            parameter_version=None,
+            owner=record.get("owner"),
         )
 
     def _write_delta_report_table(self, file, changes):
@@ -104,7 +95,7 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
                     ParameterDelta(
                         self._parameter_reference_link(
                             parameter,
-                            (current or {}).get("instrument") or (base or {}).get("instrument"),
+                            (current or {}).get("owner") or (base or {}).get("owner"),
                         ),
                         (base or {}).get("parameter_version", "-"),
                         (current or {}).get("parameter_version", "-"),
@@ -114,24 +105,14 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
                 )
         return changes
 
-    def _produce_delta_report(
-        self, base_model_version, element, collection, title, parameters=None
-    ):
+    def _produce_delta_report(self, base_model_version, element, title, parameters=None):
         """Write a delta report of one array element or observatory against a base version."""
-        base = self.model_reader.get_model_parameters(
-            site=self.site,
-            array_element_name=element,
-            collection=collection,
-            model_version=base_model_version,
-        )
+        if element not in self.model_reader.production_table_names(base_model_version):
+            return False
+        base = ml.resolved_parameters(self.model_reader, base_model_version, element)
         if not base:
             return False
-        current = self.model_reader.get_model_parameters(
-            site=self.site,
-            array_element_name=element,
-            collection=collection,
-            model_version=self.model_version,
-        )
+        current = ml.resolved_parameters(self.model_reader, self.model_version, element)
         if not current:
             return False
 
@@ -146,10 +127,8 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
                 f"Full base report: [{base_model_version}](../{base_model_version}/{element}.md)"
                 "\n\n"
             )
-            if collection in ("telescopes", "calibration_devices"):
-                design_model = self.model_reader.get_design_model(
-                    self.model_version, element, collection=collection
-                )
+            if ml.collection_of(element) in ("telescopes", "calibration_devices"):
+                design_model = ml.design_model(self.model_reader, self.model_version, element)
                 if design_model != element:
                     file.write(
                         "This array element is based on the design model "
@@ -159,27 +138,25 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
                 file.write("No parameter changes detected.\n")
             else:
                 self._write_delta_report_table(file, changes)
-                if collection == "sites":
+                if ml.collection_of(element) == "sites":
                     self._write_changed_column_tables(file, base, current)
         return True
 
     def _write_changed_column_tables(self, file, base, current):
-        """Write current column tables whose values or metadata changed."""
-        for parameter, data in sorted(current.items()):
-            if not self._parameter_changed(base.get(parameter), data):
+        """Write current list-of-dictionary tables whose values changed (observatory reports)."""
+        for parameter, record in sorted(current.items()):
+            if not self._parameter_changed(base.get(parameter), record):
                 continue
-            rows = self._column_table_rows(data.get("value"))
-            if rows:
-                self._write_dict_table(parameter, file, rows, data.get("unit") or " ")
+            value = ml.node_value(record["value"])
+            if isinstance(value, (list, tuple)) and value and isinstance(value[0], dict):
+                self._write_dict_table(parameter, file, value, " ")
 
     def _produce_array_element_delta_report(self, base_model_version):
         """Produce a compact delta report for patch model versions."""
         return self._produce_delta_report(
             base_model_version,
             self.array_element,
-            "telescopes",
             self.array_element,
-            parameters=catalog.model_parameters(None).keys(),
         )
 
     def _produce_observatory_delta_report(self, base_model_version):
@@ -187,6 +164,5 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
         return self._produce_delta_report(
             base_model_version,
             f"OBS-{self.site}",
-            "sites",
             f"Observatory Parameters - {self.site} Site (delta report)",
         )

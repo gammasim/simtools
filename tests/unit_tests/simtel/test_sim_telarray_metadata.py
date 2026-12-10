@@ -122,7 +122,7 @@ def test_get_ctao_simtel_metadata_air_shower_activity_from_application():
     assert "SIMTELVER" not in metadata
 
 
-def test_get_software_versions_from_build_options(mocker):
+def test_get_software_versions_from_build_options(mocker, site_model_south):
     mocker.patch(
         "simtools.simtel.sim_telarray_metadata.dependencies.get_build_options",
         return_value={"simtel_tag": "v2025-11-30-rc", "corsika_build_id": 78010, "other": "x"},
@@ -133,9 +133,8 @@ def test_get_software_versions_from_build_options(mocker):
         "corsika_version": "78010",
     }
     # calibration run without telescope: array association; site and versions from the run
-    site_model = Mock(site="South", **{"get_parameter_value.return_value": None})
     metadata = sim_telarray_metadata.get_ctao_simtel_metadata(
-        {"label": "flasher"}, site_model, calibration=True, context=Mock()
+        {"label": "flasher"}, site_model_south, calibration=True, context=Mock()
     )
     assert metadata["DATAASSO"] == "Array"
     assert metadata["INSTRUME"] == "CTAO-South"
@@ -188,23 +187,17 @@ def test_get_ctao_simtel_metadata_creates_activity_id_when_missing():
     assert metadata["ACTID"] != _BASE_ARGS["activity_id"]
 
 
-def test_get_ctao_simtel_metadata_reads_nsb_factor_from_site_model(mocker):
-    site_model = mocker.Mock()
-    site_model.get_parameter_value.return_value = "0.5"
-
-    metadata = sim_telarray_metadata.get_ctao_simtel_metadata(_BASE_ARGS, site_model=site_model)
-
-    site_model.get_parameter_value.assert_called_once_with("nsb_scaling_factor")
-    assert math.isclose(metadata["SIMNSB"], 0.5)
-
-
-def test_get_ctao_simtel_metadata_uses_default_nsb_factor_missing_from_site_model(mocker):
-    site_model = mocker.Mock()
-    site_model.get_parameter_value.side_effect = sim_telarray_metadata.InvalidModelParameterError(
-        "missing"
+def test_get_ctao_simtel_metadata_reads_nsb_factor_from_site_model(site_model_north):
+    metadata = sim_telarray_metadata.get_ctao_simtel_metadata(
+        _BASE_ARGS, site_model=site_model_north
     )
 
-    metadata = sim_telarray_metadata.get_ctao_simtel_metadata(_BASE_ARGS, site_model=site_model)
+    expected = site_model_north.value("conditions.night_sky.scaling")["value"]
+    assert math.isclose(metadata["SIMNSB"], float(expected))
+
+
+def test_get_ctao_simtel_metadata_uses_default_nsb_factor_without_site_model():
+    metadata = sim_telarray_metadata.get_ctao_simtel_metadata(_BASE_ARGS, site_model=None)
 
     assert math.isclose(metadata["SIMNSB"], 1.0)
 

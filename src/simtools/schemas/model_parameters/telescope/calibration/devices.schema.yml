@@ -1,0 +1,24 @@
+---
+schema_version: 1.0.0
+parameter: telescope.calibration.devices
+description: References to calibration devices associated with the telescope.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: object
+      additionalProperties: false
+      properties:
+        flat_fielding:
+          type: string
+          minLength: 1
+        laser:
+          type: string
+          minLength: 1
+        led:
+          type: string
+          minLength: 1
+  required:
+  - value
+optional: false

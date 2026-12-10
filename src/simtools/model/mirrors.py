@@ -7,132 +7,119 @@ import astropy.units as u
 import numpy as np
 from astropy.table import Table
 
-#: Value of the model parameter mirror_class for dual-mirror telescopes.
-DUAL_MIRROR_CLASS = 2
+#: Optical train selection of a dual-mirror telescope.
+DUAL_MIRROR_SELECTION = "dual_mirror"
 
+#: Path of the optical train type of a telescope.
+OPTICS_TYPE_PATH = "telescope.optics.type"
 
-def is_dual_mirror(telescope_model):
-    """Return whether a telescope model describes a dual-mirror telescope."""
-    return telescope_model.get_parameter_value("mirror_class") == DUAL_MIRROR_CLASS
+#: Path of the segmentation of the primary mirror.
+PRIMARY_SEGMENTATION_PATH = "telescope.optics.primary.segmentation"
 
-
-def uses_segmented_dual_mirror_geometry(parameters):
-    """Return whether sim_telarray derives primary-mirror geometry from segmentation."""
-    return bool(
-        parameters.get("mirror_class", {}).get("value") == DUAL_MIRROR_CLASS
-        and parameters.get("primary_mirror_segmentation", {}).get("value")
-    )
+#: Columns required in a facet (mirror) table.
+REQUIRED_MIRROR_COLUMNS = (
+    "mirror_panel_id",
+    "mirror_x",
+    "mirror_y",
+    "mirror_diameter",
+    "focal_length",
+    "shape",
+    "shape_rotation",
+)
 
 
 class InvalidMirrorListFileError(Exception):
     """Exception for invalid mirror list file."""
 
 
-class Mirrors:
+def is_dual_mirror(telescope_model):
+    """Return whether a telescope model describes a dual-mirror telescope."""
+    return telescope_model.value(OPTICS_TYPE_PATH)["selected"] == DUAL_MIRROR_SELECTION
+
+
+def uses_segmented_dual_mirror_geometry(telescope_model):
+    """Return whether the primary-mirror geometry of a dual-mirror telescope is segmented."""
+    return bool(
+        is_dual_mirror(telescope_model)
+        and telescope_model.has(PRIMARY_SEGMENTATION_PATH)
+        and telescope_model.value(PRIMARY_SEGMENTATION_PATH)["value"]
+    )
+
+
+def shape_code(shape, rotation=0.0):
     """
-    Mirrors class, created from a mirror list file.
+    Return the geometry code of a facet or camera shape.
+
+    Codes: 0 circle, 1 hexagon with rotation 30 deg, 2 square, 3 hexagon with rotation 0 deg.
 
     Parameters
     ----------
-    mirror_list_file: Union[str, Path]
-        Mirror list in ECSV format (with panel focal length only).
-    parameters: dict, optional
-        Dictionary of parameters from the model repository.
+    shape: str
+        Shape type (circle, hexagon or square).
+    rotation: float
+        Shape rotation in deg (used for hexagons only).
+
+    Raises
+    ------
+    ValueError
+        If the shape type or the hexagon rotation has no geometry code.
+    """
+    if shape == "circle":
+        return 0
+    if shape == "square":
+        return 2
+    if shape == "hexagon":
+        angle = float(rotation or 0.0) % 60.0
+        if np.isclose(angle, 0.0):
+            return 3
+        if np.isclose(angle, 30.0):
+            return 1
+        raise ValueError(f"Hexagon rotation {rotation} deg has no geometry code (0 or 30 deg).")
+    raise ValueError(f"Unknown shape type {shape}; expected circle, hexagon or square.")
+
+
+class Mirrors:
+    """
+    Mirrors class, created from the facet (mirror panel) table of a telescope.
+
+    Parameters
+    ----------
+    mirror_list: astropy.table.Table or str or Path
+        Facet table (see ``telescope.optics.primary.segmented.facets``), or the path of an
+        ECSV file with this table.
     """
 
-    def __init__(self, mirror_list_file: str | Path, parameters: dict | None = None):
+    def __init__(self, mirror_list):
         """Initialize Mirrors."""
         self._logger = logging.getLogger(__name__)
         self._logger.debug("Mirrors Init")
 
-        self.mirror_table = Table()
-        self.mirror_diameter = None
-        self.shape_type = None
-        self.number_of_mirrors = 0
-        self.parameters = parameters
+        self.mirror_table = self._read_mirror_list(mirror_list)
+        self.number_of_mirrors = len(self.mirror_table)
+        self.mirror_diameter = u.Quantity(self.mirror_table["mirror_diameter"])[0]
+        self.shape_type = int(self.mirror_table["shape_code"][0])
 
-        self._mirror_list_file = mirror_list_file
-        self._read_mirror_list()
-
-    def _read_mirror_list(self):
-        """
-        Read the mirror lists from disk and store the data.
-
-        Read the canonical ECSV mirror-list asset.
-        """
-        if Path(self._mirror_list_file).suffix.lower() != ".ecsv":
-            raise InvalidMirrorListFileError(
-                "Mirror list model assets must use the canonical ECSV format"
-            )
-        self._read_mirror_list_from_ecsv()
-
-    def _read_mirror_list_from_ecsv(self):
-        """
-        Read the mirror list in ecsv format and store the data.
-
-        Raises
-        ------
-        InvalidMirrorListFileError
-            If number of mirrors is 0.
-        """
-        self._logger.debug(f"Reading mirror properties from {self._mirror_list_file}")
-        self.mirror_table = Table.read(self._mirror_list_file, format="ascii.ecsv")
-
-        self.number_of_mirrors = np.shape(self.mirror_table)[0]
-        self._logger.debug(f"Number of Mirrors = {self.number_of_mirrors}")
-
-        if self.number_of_mirrors == 0:
-            msg = "Problem reading mirror list file"
-            self._logger.error(msg)
-            raise InvalidMirrorListFileError
-
-        try:
-            self.mirror_diameter = u.Quantity(self.mirror_table["mirror_diameter"])[0]
-            self._logger.debug(f"Mirror diameter = {self.mirror_diameter}")
-        except KeyError:
-            self._logger.debug("Mirror mirror_panel_diameter not in mirror file")
-            try:
-                self.mirror_diameter = u.Quantity(
-                    self.parameters["mirror_panel_diameter"]["value"],
-                    self.parameters["mirror_panel_diameter"]["unit"],
+    @staticmethod
+    def _read_mirror_list(mirror_list):
+        """Return the facet table with the geometry code of each facet (column shape_code)."""
+        if isinstance(mirror_list, Table):
+            table = mirror_list.copy()
+        else:
+            if Path(mirror_list).suffix.lower() != ".ecsv":
+                raise InvalidMirrorListFileError(
+                    f"Mirror list {mirror_list} must be an ECSV table of the facet layout."
                 )
-                self._logger.debug("Take mirror_panel_diameter from parameters")
-            except TypeError as error:
-                msg = "Mirror mirror_panel_diameter not contained in the model repository"
-                self._logger.error(msg)
-                raise TypeError(msg) from error
-        if "focal_length" not in self.mirror_table.colnames:
-            try:
-                self.mirror_table["focal_length"] = (
-                    self.mirror_table["mirror_curvature_radius"].to("cm") / 2
-                )
-            except KeyError:
-                self._logger.debug("mirror_curvature_radius not contained in mirror list")
-                try:
-                    self.mirror_table["focal_length"] = self.number_of_mirrors * [
-                        u.Quantity(
-                            self.parameters["mirror_focal_length"]["value"],
-                            self.parameters["mirror_focal_length"]["unit"],
-                        )
-                    ]
-                    self._logger.debug("Take mirror_focal_length from parameters")
-                except TypeError as error:
-                    msg = "mirror_focal_length not contained in the model repository"
-                    self._logger.error(msg)
-                    raise TypeError(msg) from error
-
-        try:
-            self.shape_type = u.Quantity(self.mirror_table["shape_type"])[0]
-            self._logger.debug(f"Mirror shape_type = {self.shape_type}")
-        except KeyError:
-            self._logger.debug("Mirror shape_type not in mirror file")
-            try:
-                self.shape_type = self.parameters["mirror_panel_shape"]["value"]
-                self._logger.debug("Take shape_type from parameters")
-            except TypeError as error:
-                msg = "Mirror shape_type not contained in the model repository"
-                self._logger.error(msg)
-                raise TypeError(msg) from error
+            table = Table.read(mirror_list, format="ascii.ecsv")
+        missing = [column for column in REQUIRED_MIRROR_COLUMNS if column not in table.colnames]
+        if missing:
+            raise InvalidMirrorListFileError(f"Mirror list misses required columns {missing}.")
+        if len(table) == 0:
+            raise InvalidMirrorListFileError("Mirror list contains no mirrors.")
+        table["shape_code"] = [
+            shape_code(shape, rotation)
+            for shape, rotation in zip(table["shape"], table["shape_rotation"], strict=True)
+        ]
+        return table
 
     def get_single_mirror_parameters(self, number: int) -> tuple:
         """
@@ -141,54 +128,27 @@ class Mirrors:
         Parameters
         ----------
         number: int
-            Mirror number of desired parameters.
+            Mirror number (mirror_panel_id) of desired parameters. The first mirror is used
+            if the number is not in the table.
 
         Returns
         -------
         tuple
-            (pos_x, pos_y, mirror_diameter, focal_length, shape_type): tuple of float
-            X, Y positions, mirror_diameter, focal length and shape_type.
+            (pos_x, pos_y, mirror_diameter, focal_length, shape_code): X, Y positions, mirror
+            diameter, focal length and geometry code of the mirror.
         """
-        mask = self.mirror_table["mirror_panel_id"] == number
+        mask = np.asarray(self.mirror_table["mirror_panel_id"] == number)
         if not np.any(mask):
             self._logger.debug(f"Mirror id{number} not in table, using first mirror instead")
             mask[0] = True
-        try:
-            return_values = (
-                u.Quantity(
-                    self.mirror_table[mask]["mirror_x"].value[0],
-                    self.mirror_table[mask]["mirror_x"].unit,
-                ),
-                u.Quantity(
-                    self.mirror_table[mask]["mirror_y"].value[0],
-                    self.mirror_table[mask]["mirror_y"].unit,
-                ),
-                u.Quantity(
-                    self.mirror_table[mask]["mirror_diameter"].value[0],
-                    self.mirror_table[mask]["mirror_diameter"].unit,
-                ),
-                u.Quantity(
-                    self.mirror_table[mask]["focal_length"].value[0],
-                    self.mirror_table[mask]["focal_length"].unit,
-                ),
-                u.Quantity(
-                    self.mirror_table[mask]["shape_type"].value[0],
-                    self.mirror_table[mask]["shape_type"].unit,
-                ),
-            )
-        except KeyError:
-            self._logger.debug("Mirror list missing required column")
-            return_values = (
-                0,
-                0,
-                self.mirror_diameter,
-                u.Quantity(
-                    self.mirror_table[mask]["focal_length"].value[0],
-                    self.mirror_table[mask]["focal_length"].unit,
-                ),
-                self.shape_type,
-            )
-        return return_values
+        row = self.mirror_table[mask][0]
+        return (
+            u.Quantity(row["mirror_x"], self.mirror_table["mirror_x"].unit),
+            u.Quantity(row["mirror_y"], self.mirror_table["mirror_y"].unit),
+            u.Quantity(row["mirror_diameter"], self.mirror_table["mirror_diameter"].unit),
+            u.Quantity(row["focal_length"], self.mirror_table["focal_length"].unit),
+            u.Quantity(row["shape_code"]),
+        )
 
     def plot_mirror_layout(self):
         """Plot the mirror layout (not implemented yet)."""

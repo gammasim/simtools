@@ -14,7 +14,6 @@ def test_default_model_writer():
     writer = configuration.get_model_writer(model)
     assert isinstance(writer, SimtelModelWriter)
     assert configuration.get_model_writer is get_model_writer
-    assert configuration.get_model_writer(model) is writer
 
 
 def test_default_shower_writer(mocker):

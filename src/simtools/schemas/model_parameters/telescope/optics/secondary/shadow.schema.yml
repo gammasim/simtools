@@ -1,0 +1,30 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.shadow
+description: Secondary-mirror shadow diameter and offset.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    diameter:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum: &id001
+            - m
+            - cm
+            - mm
+    offset:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      allOf:
+      - properties:
+          unit:
+            enum: *id001
+  required:
+  - diameter
+  - offset
+optional: false
+applies_to:
+  telescope.optics.type:
+  - dual_mirror

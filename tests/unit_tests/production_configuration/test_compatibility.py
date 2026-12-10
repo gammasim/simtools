@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from simtools.job_execution.job import ExecutionOptions, JobSpec
-from simtools.model_repository import compatibility as models
+from simtools.model_repository import dependency_versions as models
 from simtools.production_configuration import compatibility as production
 
 TARGET_VERSION = "0.37.0"

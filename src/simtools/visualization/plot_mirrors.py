@@ -28,7 +28,8 @@ def plot(config, output_file, data_file_path, mirrors=None):
     Parameters
     ----------
     config : dict
-        Keys ``parameter`` (e.g., "mirror_list", "primary_mirror_segmentation") and
+        Keys ``parameter`` (parameter path, e.g., "telescope.optics.primary.segmented.facets")
+        and
         ``telescope`` (e.g., "LSTN-01").
     output_file : str or Path
         Path where to save the plot (without extension).
@@ -41,7 +42,10 @@ def plot(config, output_file, data_file_path, mirrors=None):
     parameter_type = config["parameter"]
     telescope = config["telescope"]
 
-    if parameter_type in ("primary_mirror_segmentation", "secondary_mirror_segmentation"):
+    if parameter_type in (
+        "telescope.optics.primary.segmentation",
+        "telescope.optics.secondary.segmentation",
+    ):
         plotters = {
             "ring": plot_mirror_ring_segmentation,
             "shape": plot_mirror_shape_segmentation,
@@ -151,7 +155,7 @@ def plot_mirror_segmentation(data_file_path, telescope_model_name, parameter_typ
     telescope_model_name : str
         Telescope model name (e.g., "LSTN-01").
     parameter_type : str
-        Segmentation parameter (e.g., "primary_mirror_segmentation").
+        Segmentation parameter path (e.g., "telescope.optics.primary.segmentation").
 
     Returns
     -------
@@ -451,7 +455,7 @@ def plot_mirror_ring_segmentation(data_file_path, telescope_model_name, paramete
     telescope_model_name : str
         Telescope model name (e.g., "LSTN-01").
     parameter_type : str
-        Segmentation parameter (e.g., "primary_mirror_segmentation").
+        Segmentation parameter path (e.g., "telescope.optics.primary.segmentation").
 
     Returns
     -------
@@ -577,7 +581,7 @@ def plot_mirror_shape_segmentation(data_file_path, telescope_model_name, paramet
     telescope_model_name : str
         Telescope model name (e.g., "LSTN-01", "MSTN-design").
     parameter_type : str
-        Segmentation parameter (e.g., "primary_mirror_segmentation").
+        Segmentation parameter path (e.g., "telescope.optics.primary.segmentation").
 
     Returns
     -------

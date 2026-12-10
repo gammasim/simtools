@@ -9,6 +9,7 @@ from astropy import units as u
 from astropy.table import Table
 
 from simtools.constants import TEST_RESOURCES_GENERATED
+from simtools.model import model_parameter
 from simtools.reporting import docs_parameter_plots
 from simtools.visualization import plot_tables
 
@@ -35,9 +36,7 @@ def test_plot(mock_read_table_data, mock_visualize, run_context):
 
     plot_tables.plot(config, output_file, context=run_context)
 
-    mock_read_table_data.assert_called_once_with(
-        config, None, model_reader=None, context=run_context
-    )
+    mock_read_table_data.assert_called_once_with(config, None, table_reader=None)
     mock_visualize.plot_1d.assert_called_once_with(mock_data, **config)
     mock_visualize.save_figure.assert_called_once_with(
         mock_fig, output_file, close=True, context=run_context, metadata=None
@@ -129,66 +128,11 @@ def test_read_table_data_from_file(mock_read_legacy_data_as_table):
     assert result["test_table"][0].tolist() == (1.0, 2.0)
 
 
-def test_read_table_data_from_model_repository(run_context):
-    config = {
-        "tables": [
-            {
-                "label": "test_table",
-                "parameter": "test_parameter",
-                "site": "test_site",
-                "telescope": "test_telescope",
-                "model_version": "test_version",
-                "column_x": "x",
-                "column_y": "y",
-            }
-        ]
-    }
-    model_reader = mock.MagicMock()
-    model_reader.export_model_file.return_value = Table({"x": [1.0], "y": [2.0]})
-
-    result = plot_tables.read_table_data(config, model_reader=model_reader, context=run_context)
-
-    model_reader.export_model_file.assert_called_once_with(
-        parameter="test_parameter",
-        site="test_site",
-        array_element_name="test_telescope",
-        parameter_version=None,
-        model_version="test_version",
-        export_file_as_table=True,
-        dest=mock.ANY,
-    )
-    assert result["test_table"].dtype.names == ("x", "y")
-    assert result["test_table"][0].tolist() == (1.0, 2.0)
-
-
 def test_read_table_data_no_table_data_defined():
     config = {"tables": [{"label": "test_table", "column_x": "x", "column_y": "y"}]}
 
     with pytest.raises(ValueError, match=r"No table data defined in configuration."):
         plot_tables.read_table_data(config)
-
-
-def test_export_model_file_with_model_export_path(tmp_test_directory):
-    table_config = {
-        "site": "test_site",
-        "telescope": "test_telescope",
-        "model_version": "test_version",
-        "parameter": "test_parameter",
-        "model_export_path": str(tmp_test_directory / "test_plot_tables"),
-    }
-    model_reader = mock.MagicMock()
-    model_reader.export_model_file.return_value = mock.MagicMock()
-
-    config = {"tables": [table_config]}
-    table_config["label"] = "test_label"
-    table_config["column_x"] = "x"
-    table_config["column_y"] = "y"
-
-    plot_tables.read_table_data(config, model_reader=model_reader)
-
-    assert model_reader.export_model_file.call_args.kwargs["dest"] == str(
-        tmp_test_directory / "test_plot_tables"
-    )
 
 
 def test_read_table_and_normalize(tmp_test_directory):
@@ -209,229 +153,6 @@ def test_read_table_and_normalize(tmp_test_directory):
     data = plot_tables.read_table_data(config, tmp_test_directory)
     assert isinstance(data, dict)
     assert data["test_table"]["response"].tolist() == pytest.approx([0.5, 1.0])
-
-
-@pytest.mark.parametrize(
-    (
-        "parameter",
-        "parameter_version",
-        "site",
-        "telescope",
-        "plot_type",
-        "output_path",
-        "file_extension",
-        "expected",
-    ),
-    [
-        (
-            "par",
-            "1.0.0",
-            "North",
-            "LSTN-01",
-            "typeA",
-            None,
-            ".pdf",
-            Path("par_1.0.0_North_LSTN-01_typeA.pdf"),
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            None,
-            "typeA",
-            None,
-            ".pdf",
-            Path("par_1.0.0_North_typeA.pdf"),
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            "LSTN-01",
-            "par",
-            None,
-            ".pdf",
-            Path("par_1.0.0_North_LSTN-01.pdf"),
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            None,
-            "par",
-            None,
-            ".pdf",
-            Path("par_1.0.0_North.pdf"),
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            "LSTN-01",
-            "typeA",
-            "plots",
-            ".png",
-            Path("plots") / "par_1.0.0_North_LSTN-01_typeA.png",
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            None,
-            "typeA",
-            "plots",
-            ".png",
-            Path("plots") / "par_1.0.0_North_typeA.png",
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            "LSTN-01",
-            "par",
-            "plots",
-            ".png",
-            Path("plots") / "par_1.0.0_North_LSTN-01.png",
-        ),
-        (
-            "par",
-            "1.0.0",
-            "North",
-            None,
-            "par",
-            "plots",
-            ".png",
-            Path("plots") / "par_1.0.0_North.png",
-        ),
-    ],
-)
-def test_generate_output_file_name(
-    parameter, parameter_version, site, telescope, plot_type, output_path, file_extension, expected
-):
-    result = plot_tables._generate_output_file_name(
-        parameter=parameter,
-        parameter_version=parameter_version,
-        site=site,
-        telescope=telescope,
-        plot_type=plot_type,
-        output_path=output_path,
-        file_extension=file_extension,
-    )
-    assert result == expected
-
-
-@mock.patch("simtools.visualization.plot_tables._read_table_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables._read_parameter_dict_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables.ascii_handler.collect_data_from_file")
-def test_generate_plot_configurations(
-    mock_collect_data, mock_read_parameter_dict, mock_read_table, tmp_test_directory
-):
-    # Mock the table data
-    mock_table = Table()
-    mock_table["time"] = [1.0, 2.0, 3.0]
-    mock_table["kind"] = ["a", "b", "c"]
-    mock_table["amplitude"] = [0.1, 0.2, 0.3]
-    mock_read_table.return_value = mock_table
-    mock_read_parameter_dict.return_value = {"model_parameter_schema_version": "0.2.0"}
-
-    # Test with parameter that has no plot configuration
-    mock_collect_data.return_value = {}
-    assert (
-        plot_tables.generate_plot_configurations(
-            parameter="num_gains",
-            parameter_version="1.0.0",
-            site="South",
-            telescope="SSTS-design",
-            output_path=tmp_test_directory,
-            plot_type="all",
-        )
-        is None
-    )
-
-    # Mock schema for atmospheric_profile
-    mock_collect_data.return_value = {
-        "plot_configuration": [
-            {"type": "profile_plot", "tables": [{"column_x": "time", "column_y": "amplitude"}]},
-            {"type": "kind_plot", "tables": [{"column_x": "kind", "column_y": "amplitude"}]},
-        ]
-    }
-
-    # Test with parameter that has plot configuration and no telescope
-    configs, output_files = plot_tables.generate_plot_configurations(
-        parameter="atmospheric_profile",
-        parameter_version="1.0.0",
-        site="South",
-        telescope=None,
-        output_path=tmp_test_directory,
-        plot_type="all",
-    )
-    assert {config["type"] for config in configs} == {"profile_plot", "kind_plot"}
-    for _file in output_files:
-        assert "atmospheric_profile" in str(_file)
-
-    # Mock schema for fadc_pulse_shape
-    mock_collect_data.return_value = {
-        "plot_configuration": [
-            {"type": "fadc_pulse_shape", "tables": [{"column_x": "time", "column_y": "amplitude"}]}
-        ]
-    }
-
-    # Test with specific plot type
-    configs, output_files = plot_tables.generate_plot_configurations(
-        parameter="fadc_pulse_shape",
-        parameter_version="1.0.0",
-        site="South",
-        telescope="SSTS-design",
-        output_path=tmp_test_directory,
-        plot_type="fadc_pulse_shape",
-    )
-    assert len(configs) == 1
-    assert "tables" in configs[0]
-    assert configs[0]["tables"][0]["column_x"] == "time"
-
-    # Test with non-existent plot type should return None
-    result = plot_tables.generate_plot_configurations(
-        parameter="fadc_pulse_shape",
-        parameter_version="1.0.0",
-        site="South",
-        telescope="SSTS-design",
-        output_path=tmp_test_directory,
-        plot_type="non_existent_type",
-    )
-    assert result is None
-
-
-@mock.patch("simtools.visualization.plot_tables._read_table_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables._read_parameter_dict_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables.ascii_handler.collect_data_from_file")
-def test_generate_plot_configurations_uses_and_names_selected_model_version(
-    mock_collect_data, mock_read_parameter_dict, mock_read_table, tmp_test_directory
-):
-    mock_read_parameter_dict.return_value = {"model_parameter_schema_version": "0.3.0"}
-    mock_read_table.return_value = Table({"wavelength": [300.0], "reflectivity": [0.9]})
-    mock_collect_data.return_value = {
-        "plot_configuration": [
-            {
-                "type": "mirror_reflectivity",
-                "tables": [{"column_x": "wavelength", "column_y": "reflectivity"}],
-            }
-        ]
-    }
-
-    configs, output_files = plot_tables.generate_plot_configurations(
-        parameter="mirror_reflectivity",
-        parameter_version="2.0.0",
-        site="North",
-        telescope="LSTN-design",
-        output_path=tmp_test_directory,
-        plot_type="all",
-        model_version="8.0.0",
-    )
-
-    assert mock_read_parameter_dict.call_args.args[0]["model_version"] == "8.0.0"
-    assert mock_read_table.call_args.args[0]["model_version"] == "8.0.0"
-    assert configs[0]["tables"][0]["model_version"] == "8.0.0"
-    assert output_files[0].name == "mirror_reflectivity_2.0.0_North_LSTN-design.pdf"
 
 
 def test_figure_cache_key_tracks_rendered_data_config_and_output_settings(run_context):
@@ -486,145 +207,6 @@ def test_get_plotting_label_duplicates(existing, expected):
     assert plot_tables._get_plotting_label(config, data) == expected
 
 
-@mock.patch("simtools.visualization.plot_tables.ascii_handler.collect_data_from_file")
-@mock.patch("simtools.visualization.plot_tables._read_table_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables._read_parameter_dict_from_model_repository")
-def test_generate_plot_configurations_with_nan_and_missing_columns(
-    mock_read_parameter_dict, mock_read_table, mock_collect_data, tmp_test_directory
-):
-    # Create mock table with valid and NaN columns
-    mock_table = Table()
-    mock_table["time"] = [1.0, 2.0, 3.0]
-    mock_table["amplitude"] = [0.1, 0.2, 0.3]
-    mock_table["amplitude_low_gain"] = [np.nan, np.nan, np.nan]
-
-    mock_read_table.return_value = mock_table
-    mock_read_parameter_dict.return_value = {"model_parameter_schema_version": "0.2.0"}
-
-    # Mock schema with multiple table configs including one with missing column
-    mock_schema = {
-        "plot_configuration": [
-            {"type": "valid_plot", "tables": [{"column_x": "time", "column_y": "amplitude"}]},
-            {
-                "type": "invalid_plot_all_nan",
-                "tables": [{"column_x": "time", "column_y": "amplitude_low_gain"}],
-            },
-            {
-                "type": "multiple_tables_plot",
-                "tables": [
-                    {"column_x": "time", "column_y": "amplitude"},
-                    {
-                        "column_x": "wavelength",
-                        "column_y": "amplitude",
-                    },
-                ],
-            },
-        ]
-    }
-    mock_collect_data.return_value = mock_schema
-
-    # Test with valid configuration
-    configs, _ = plot_tables.generate_plot_configurations(
-        parameter="test_parameter",
-        parameter_version="1.0.0",
-        site="South",
-        telescope="LSTS-01",
-        output_path=tmp_test_directory,
-        plot_type="all",
-    )
-
-    # Should only have the valid configuration
-    assert len(configs) == 1
-    assert configs[0]["type"] == "valid_plot"
-
-    # Test with specific plot type
-    mock_read_table.reset_mock()
-    configs, _ = plot_tables.generate_plot_configurations(
-        parameter="test_parameter",
-        parameter_version="1.0.0",
-        site="South",
-        telescope="LSTS-01",
-        output_path=tmp_test_directory,
-        plot_type="valid_plot",
-    )
-
-    assert len(configs) == 1
-    assert configs[0]["type"] == "valid_plot"
-
-    # Test with invalid plot type (NaN column)
-    mock_read_table.reset_mock()
-    result = plot_tables.generate_plot_configurations(
-        parameter="test_parameter",
-        parameter_version="1.0.0",
-        site="South",
-        telescope="LSTS-01",
-        output_path=tmp_test_directory,
-        plot_type="invalid_plot_all_nan",
-    )
-
-    # Should return None since no valid configs were found for this plot type
-    assert result is None
-
-
-@mock.patch("simtools.visualization.plot_tables._read_table_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables._read_parameter_dict_from_model_repository")
-@mock.patch("simtools.visualization.plot_tables.ascii_handler.collect_data_from_file")
-def test_generate_plot_configurations_selects_schema_matching_parameter_version(
-    mock_collect_data, mock_read_parameter_dict, mock_read_table, tmp_test_directory
-):
-    mock_table = Table()
-    mock_table["time"] = [1.0, 2.0, 3.0]
-    mock_table["amplitude"] = [0.1, 0.2, 0.3]
-    mock_read_table.return_value = mock_table
-    mock_read_parameter_dict.return_value = {"model_parameter_schema_version": "0.1.0"}
-
-    mock_collect_data.return_value = [
-        {
-            "schema_version": "0.1.0",
-            "plot_configuration": [
-                {"type": "legacy_plot", "tables": [{"column_x": "time", "column_y": "amplitude"}]}
-            ],
-        },
-        {
-            "schema_version": "0.2.0",
-            "plot_configuration": [
-                {
-                    "type": "fadc_pulse_shape",
-                    "tables": [{"column_x": "time", "column_y": "amplitude"}],
-                }
-            ],
-        },
-    ]
-
-    configs, output_files = plot_tables.generate_plot_configurations(
-        parameter="fadc_pulse_shape",
-        parameter_version="1.0.0",
-        site="South",
-        telescope="SSTS-design",
-        output_path=tmp_test_directory,
-        plot_type="legacy_plot",
-    )
-
-    assert len(configs) == 1
-    assert configs[0]["type"] == "legacy_plot"
-    assert len(output_files) == 1
-
-
-def test_select_schema_entry_returns_latest_when_version_not_found():
-    schema_data = [
-        {"schema_version": "0.1.0", "plot_configuration": [{"type": "old"}]},
-        {"schema_version": "0.3.0", "plot_configuration": [{"type": "new"}]},
-    ]
-
-    result = plot_tables._select_schema_entry(schema_data, schema_version="0.2.0")
-
-    assert result["schema_version"] == "0.3.0"
-
-
-def test_select_schema_entry_returns_empty_dict_for_empty_input():
-    assert plot_tables._select_schema_entry([], schema_version="0.2.0") == {}
-
-
 def test_documented_library_plot_example(tmp_test_directory):
     data_path = Path(tmp_test_directory)
     Table({"wavelength": [300.0, 400.0], "efficiency": [0.2, 0.8]}).write(
@@ -650,3 +232,67 @@ def test_documented_library_plot_example(tmp_test_directory):
 
     assert result == output_file
     assert output_file.exists()
+
+
+@pytest.mark.parametrize(
+    ("parameter", "site", "telescope", "plot_type", "output_path", "expected"),
+    [
+        (
+            "telescope.camera.pixels.layout",
+            "North",
+            "LSTN-01",
+            "typeA",
+            None,
+            Path("telescope_camera_pixels_layout_North_LSTN-01_typeA.pdf"),
+        ),
+        (
+            "telescope.camera.pixels.layout",
+            "North",
+            None,
+            "telescope.camera.pixels.layout",
+            "plots",
+            Path("plots") / "telescope_camera_pixels_layout_North.pdf",
+        ),
+    ],
+)
+def test_generate_output_file_name(parameter, site, telescope, plot_type, output_path, expected):
+    result = plot_tables._generate_output_file_name(
+        parameter=parameter,
+        site=site,
+        telescope=telescope,
+        plot_type=plot_type,
+        output_path=output_path,
+    )
+    assert result == expected
+
+
+def test_generate_plot_configurations_none_without_plot_configuration(
+    model_repository, run_context
+):
+    result = plot_tables.generate_plot_configurations(
+        parameter="telescope.position",
+        site="North",
+        telescope="LSTN-01",
+        output_path=None,
+        plot_type="all",
+        table_reader=model_parameter.table_reader(model_repository, context=run_context),
+        model_version="8.0.0",
+    )
+
+    assert result is None
+
+
+def test_generate_plot_configurations_unknown_plot_type_returns_none(
+    model_repository, run_context, tmp_test_directory
+):
+    result = plot_tables.generate_plot_configurations(
+        parameter="conditions.atmosphere.profile",
+        site="North",
+        telescope=None,
+        output_path=tmp_test_directory,
+        plot_type="no_such_plot",
+        table_reader=model_parameter.table_reader(model_repository, context=run_context),
+        model_version="8.0.0",
+    )
+
+    assert result is None

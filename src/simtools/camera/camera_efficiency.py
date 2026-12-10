@@ -9,7 +9,6 @@ import numpy as np
 from astropy.table import Table
 
 import simtools.data_model.model_data_writer as writer
-from simtools.atmosphere.atmosphere import AtmosphereProfile
 from simtools.camera.camera_efficiency_calculator import (
     RESULT_COLUMN_DESCRIPTIONS,
     CameraEfficiencyCalculator,
@@ -17,13 +16,29 @@ from simtools.camera.camera_efficiency_calculator import (
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.io import ascii_handler
 from simtools.model.model_utils import export_model_files, initialize_simulation_models
-from simtools.model_repository.asset_names import ECSV_SUFFIX, get_simtel_table_file_name
+from simtools.model_repository.asset_names import ECSV_SUFFIX
 from simtools.runtime.context import RunContext
 from simtools.simulation.configuration import get_model_writer
 from simtools.utils import names
 from simtools.visualization import visualize
 
 _PREPARED_RESOURCE_PLACEHOLDER = "${prepared:"
+
+_PIXEL_COUNT = "telescope.camera.pixels.count"
+_TELESCOPE_TRANSMISSION = "telescope.optics.obscuration.parametrised.transmission"
+_NSB_REFERENCE_BRIGHTNESS = "conditions.night_sky.reference_brightness"
+_NSB_REFERENCE_UNIT = u.Unit("1 / (sr ns cm2)")
+_SITE_LOCATION = "site.location"
+_ATMOSPHERIC_PROFILE = "conditions.atmosphere.profile"
+_NSB_PIXEL_RATE = "telescope.camera.night_sky.pixel_rate"
+
+
+def _thickness_at_altitude(profile, altitude_km):
+    """Return the atmospheric thickness [g/cm2] of a profile table at an altitude [km]."""
+    heights = np.asarray(profile["altitude"], dtype=float)
+    if not heights.min() <= altitude_km <= heights.max():
+        raise ValueError(f"Altitude {altitude_km:.2f} km is outside the atmospheric profile.")
+    return float(np.interp(altitude_km, heights, np.asarray(profile["thickness"], dtype=float)))
 
 
 _SPECTRAL_STAGE_DESCRIPTIONS = {
@@ -209,7 +224,7 @@ class CameraEfficiency:
         else:
             base_rate_ghz = float(base_rate)
 
-        n_pixels = int(self.telescope_model.get_parameter_value("camera_pixels"))
+        n_pixels = int(self.telescope_model.value(_PIXEL_COUNT)["value"])
         return u.Quantity(np.full(n_pixels, base_rate_ghz), u.GHz)
 
     def analyze(self, export=True, force=False):
@@ -555,7 +570,7 @@ class CameraEfficiency:
             np.sum(self._results["nsb_detected"])
             * self.telescope_model.camera.get_pixel_active_solid_angle()
             * self.telescope_model.get_on_axis_eff_optical_area().to("m2").value
-            / self.telescope_model.get_parameter_value("telescope_transmission")[0]
+            / self.telescope_model.quantity(_TELESCOPE_TRANSMISSION, "on_axis").value
         )
 
         wavelength_range = (
@@ -573,11 +588,10 @@ class CameraEfficiency:
         ]
         nsb_before_correction_edges_sum = np.sum(nsb_before_correction_edges)
         nsb_integral = 0.0001 * (nsb_before_correction_sum - 0.5 * nsb_before_correction_edges_sum)
-        self.nsb_rate_ref_conditions = (
-            self.nsb_pixel_pe_per_ns
-            * self.site_model.get_parameter_value("nsb_reference_value")
-            / nsb_integral
+        nsb_reference_value = self.site_model.quantity(_NSB_REFERENCE_BRIGHTNESS).to_value(
+            _NSB_REFERENCE_UNIT
         )
+        self.nsb_rate_ref_conditions = self.nsb_pixel_pe_per_ns * nsb_reference_value / nsb_integral
         return self.nsb_pixel_pe_per_ns * u.GHz, self.nsb_rate_ref_conditions * u.GHz
 
     def plot_efficiency(self, save_fig=False):
@@ -659,13 +673,14 @@ class CameraEfficiency:
         """Write NSB pixel rate parameter file."""
         cfg = self.context.args
 
-        writer.ModelDataWriter.write_model_parameter(
-            parameter_name="nsb_pixel_rate",
-            value=self.get_nsb_pixel_rate(
-                reference_conditions=self.context.args.get(
-                    "write_reference_nsb_rate_as_parameter", False
-                )
-            ),
+        rate_ghz = self.get_nsb_pixel_rate(
+            reference_conditions=self.context.args.get(
+                "write_reference_nsb_rate_as_parameter", False
+            )
+        )[0].to_value(u.GHz)
+        writer.ModelDataWriter.write_model_record(
+            parameter=_NSB_PIXEL_RATE,
+            value={"value": float(rate_ghz), "unit": "GHz", "applies_to": "all_pixels"},
             instrument=cfg.get("telescope"),
             parameter_version=cfg.get("parameter_version") or "0.0.0",
             output_file=Path(f"nsb_pixel_rate-{cfg.get('parameter_version', '0.0.0')}.json"),
@@ -684,23 +699,10 @@ class CameraEfficiency:
         """
         # typical value for shower X-max around 10 km (not relevant for NSB type)
         x_max = 300.0
-        obs_level = self.site_model.get_parameter_value_with_unit("corsika_observation_level")
+        obs_level = self.site_model.quantity(_SITE_LOCATION, "observation_level")
         if self.efficiency_type == "muon":
-            atmospheric_profile = self.site_model.get_parameter_value("atmospheric_profile")
-            if str(atmospheric_profile).lower().endswith(ECSV_SUFFIX):
-                parameter_data = self.site_model.parameters.get("atmospheric_profile", {})
-                atmospheric_profile = get_simtel_table_file_name(parameter_data) or (
-                    f"atmospheric_profile-{Path(self.telescope_model.config_file_path).stem}.dat"
-                )
-                get_model_writer(self.site_model).export_model_parameter_as_simtel_file(
-                    "atmospheric_profile",
-                    self.telescope_model.config_file_directory,
-                    table_format="plain",
-                    output_name=atmospheric_profile,
-                )
-            atmo = AtmosphereProfile(self.site_model.config_file_directory / atmospheric_profile)
-            alt = obs_level.to(u.km) + 0.1 * u.km
-            x_max = atmo.interpolate(altitude=alt, column="thick")
+            altitude_km = (obs_level + 0.1 * u.km).to_value(u.km)
+            x_max = _thickness_at_altitude(self.site_model.table(_ATMOSPHERIC_PROFILE), altitude_km)
 
         self._logger.info(
             f"Using X-max for {self.efficiency_type} efficiency: {x_max:.2f} g/cm2"

@@ -287,7 +287,7 @@ _UPPERCASE_CTA_BLOCK = {
                 "NAME": "array_coordinates_utm",
                 "URL": (
                     "https://raw.githubusercontent.com/gammasim/simtools/main/"
-                    "src/simtools/schemas/model_parameters/array_coordinates_UTM.schema.yml"
+                    "src/simtools/schemas/sim_telarray_parameters/array_coordinates_UTM.schema.yml"
                 ),
                 "VERSION": "0.1.0",
             },
@@ -626,7 +626,7 @@ def test_fill_product_meta_from_model_parameter_schema():
     assert product["data"]["model"]["name"] == "altitude"
     assert product["data"]["model"]["version"] == "0.1.0"
     assert product["data"]["model"]["url"].startswith("https://")
-    assert product["data"]["model"]["url"].endswith("/model_parameters/altitude.schema.yml")
+    assert product["data"]["model"]["url"].endswith("/sim_telarray_parameters/altitude.schema.yml")
     assert product["filename"] == "altitude-1.0.0.json"
     assert product["format"] == "json"
 
@@ -698,8 +698,8 @@ def test_data_model_url_for_remote_and_packaged_schema():
     )
     assert metadata_collector._data_model_url(None) is None
     assert metadata_collector._data_model_url(
-        metadata_collector.SCHEMA_PATH / "model_parameters" / "altitude.schema.yml"
-    ).endswith("/model_parameters/altitude.schema.yml")
+        metadata_collector.SCHEMA_PATH / "sim_telarray_parameters" / "altitude.schema.yml"
+    ).endswith("/sim_telarray_parameters/altitude.schema.yml")
 
 
 def test_written_metadata_without_site_is_valid_input(tmp_test_directory):

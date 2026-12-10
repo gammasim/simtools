@@ -10,8 +10,8 @@ from astropy.table import Table
 from packaging.specifiers import InvalidSpecifier
 
 from simtools.constants import (
-    MODEL_PARAMETER_SCHEMA_PATH,
     SCHEMA_PATH,
+    SIM_TELARRAY_PARAMETER_SCHEMA_PATH,
 )
 from simtools.data_model import schema
 from simtools.io import ascii_handler
@@ -320,7 +320,7 @@ def test_validate_schema_from_files(tmp_test_directory, caplog):
 def test_get_model_parameter_schema_file():
     schema_file = str(schema.get_model_parameter_schema_file("num_gains"))
 
-    assert str(MODEL_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml") in schema_file
+    assert str(SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml") in schema_file
 
     with pytest.raises(FileNotFoundError, match=r"^Schema file not found:"):
         schema.get_model_parameter_schema_file("not_a_parameter")

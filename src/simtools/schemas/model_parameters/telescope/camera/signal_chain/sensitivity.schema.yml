@@ -1,0 +1,32 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.sensitivity
+description: Digitiser counts per millivolt for each gain channel, with optional channel
+  variation.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      type: object
+      minProperties: 1
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_]*$
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+          unit:
+            const: ct / mV
+          variations:
+            type: array
+            items:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+optional: false

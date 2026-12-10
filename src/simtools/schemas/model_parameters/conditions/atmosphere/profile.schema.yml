@@ -1,0 +1,77 @@
+---
+schema_version: 1.0.0
+parameter: conditions.atmosphere.profile
+description: Atmospheric density profile asset.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: altitude
+    unit: km
+    datatype: float64
+  - name: density
+    unit: g / cm3
+    datatype: float64
+  - name: thickness
+    unit: g / cm2
+    datatype: float64
+  - name: refractive_index
+    unit: null
+    datatype: float64
+  - name: temperature
+    unit: K
+    datatype: float64
+  - name: pressure
+    unit: mbar
+    datatype: float64
+  - name: water_vapor_partial_pressure
+    unit: null
+    datatype: float64
+optional: false
+plot_configuration:
+- type: density_vs_altitude
+  title: Atmospheric density profile
+  xtitle: Height [km]
+  ytitle: Density [g/cm^3]
+  yscale: log
+  no_markers: true
+  tables:
+  - parameter: conditions.atmosphere.profile
+    column_x: altitude
+    column_y: density
+- type: refractive_index_vs_altitude
+  title: Atmospheric refractive index profile
+  xtitle: Height [km]
+  ytitle: refractive index (n-1)
+  yscale: log
+  no_markers: true
+  tables:
+  - parameter: conditions.atmosphere.profile
+    column_x: altitude
+    column_y: refractive_index
+- type: pressure_vs_altitude
+  title: Atmospheric pressure profile
+  xtitle: Height [km]
+  ytitle: Pressure [mbar]
+  yscale: log
+  no_markers: true
+  tables:
+  - parameter: conditions.atmosphere.profile
+    column_x: altitude
+    column_y: pressure
+- type: thickness_vs_altitude
+  title: Atmospheric thickness profile
+  xtitle: Height [km]
+  ytitle: Thickness [g/cm^2]
+  yscale: log
+  no_markers: true
+  tables:
+  - parameter: conditions.atmosphere.profile
+    column_x: altitude
+    column_y: thickness

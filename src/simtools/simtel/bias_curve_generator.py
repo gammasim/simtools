@@ -9,7 +9,7 @@ from astropy.table import Table
 
 from simtools.data_model import model_data_writer
 from simtools.io.file_type import product_value
-from simtools.model.telescope_model import TelescopeModel, trigger_threshold_parameter
+from simtools.model.telescope_model import TelescopeModel
 from simtools.runtime.context import RunContext
 from simtools.simtel.nsb_trigger_calculator import (
     derive_nsb_triggers,
@@ -22,6 +22,24 @@ from simtools.visualization import visualize
 _logger = logging.getLogger(__name__)
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
+
+_TRIGGER_WINDOW = "software.sim_telarray.trigger_simulation_window"
+_SIMULATED_SAMPLES = "software.sim_telarray.simulated_samples"
+_SAMPLING_RATE = "telescope.camera.digitiser.sampling_rate"
+_TRIGGER_ALGORITHM = "telescope.camera.trigger.algorithm"
+_TRIGGER_THRESHOLD_PATHS = {
+    "analog_sum": "telescope.camera.trigger.analog_sum.threshold",
+    "digital_sum": "telescope.camera.trigger.digital_sum.threshold",
+    "majority": "telescope.camera.trigger.majority.threshold",
+}
+
+
+_TRIGGER_THRESHOLD_UNITS = {"analog_sum": "mV", "digital_sum": "count", "majority": "mV"}
+
+
+def _trigger_threshold_path(telescope_model):
+    """Return the path of the threshold of the trigger algorithm selected for the telescope."""
+    return _TRIGGER_THRESHOLD_PATHS[telescope_model.value(_TRIGGER_ALGORITHM)["selected"]]
 
 
 def generate_bias_curves(args, context=None):
@@ -117,14 +135,15 @@ def _calculate_time_window(args, context):
         context=context,
     )
 
-    disc_bins = telescope_model.get_parameter_value("disc_bins")
-    fadc_bins = telescope_model.get_parameter_value("fadc_bins")
-    fadc_mhz = telescope_model.get_parameter_value("fadc_mhz")
-    time_window = max(disc_bins, fadc_bins) / (fadc_mhz * u.MHz)
+    disc_bins = telescope_model.value(_TRIGGER_WINDOW)["samples"]["value"]
+    fadc_bins = telescope_model.value(_SIMULATED_SAMPLES)["value"]
+    sampling_rate = telescope_model.quantity(_SAMPLING_RATE)
+    time_window = max(disc_bins, fadc_bins) / sampling_rate
 
     _logger.info(
         f"Telescope {telescope_name}: disc_bins={disc_bins}, fadc_bins={fadc_bins}, "
-        f"fadc_mhz={fadc_mhz} MHz, time_window={time_window.to_value(u.ns):.2f} ns"
+        f"sampling_rate={sampling_rate.to_value(u.MHz):.2f} MHz, "
+        f"time_window={time_window.to_value(u.ns):.2f} ns"
     )
 
     return time_window.to_value(u.s)
@@ -460,8 +479,7 @@ def _export_trigger_threshold_as_model_parameter(args, trigger_threshold, contex
     """
     Export trigger threshold as a model parameter.
 
-    Determines whether to use asum_threshold, dsum_threshold, or discriminator_threshold
-    based on the telescope's default_trigger parameter.
+    The threshold path is selected by the trigger algorithm of the telescope.
 
     Parameters
     ----------
@@ -478,46 +496,36 @@ def _export_trigger_threshold_as_model_parameter(args, trigger_threshold, contex
             telescope_name = "unknown"
         parameter_version = args["parameter_version"]
 
-        # Determine which threshold parameter to use based on default_trigger
         telescope_model = TelescopeModel(
             site=args["site"],
             telescope_name=telescope_name,
             model_version=args["model_version"],
             context=context,
         )
-        default_trigger = telescope_model.get_parameter_value("default_trigger")
+        threshold_path = _trigger_threshold_path(telescope_model)
 
-        parameter_name = trigger_threshold_parameter(default_trigger)
-        if parameter_name is None:
-            _logger.warning(
-                f"Unknown default_trigger '{default_trigger}' for telescope {telescope_name}. "
-                "Cannot export trigger threshold."
-            )
-            return
-
-        if parameter_name == "dsum_threshold":
+        if threshold_path == _TRIGGER_THRESHOLD_PATHS["digital_sum"]:
             value, unit = round(trigger_threshold), "count"
         else:
             value, unit = round(trigger_threshold, 2), "mV"
 
         context = context or RunContext.from_environment()
         output_path = context.paths.get_output_directory()
-        output_file = f"{parameter_name}-{parameter_version}.json"
-        model_data_writer.ModelDataWriter.write_model_parameter(
-            parameter_name=parameter_name,
-            value=value,
+        parameter_stem = threshold_path.replace(".", "_")
+        output_file = f"{parameter_stem}-{parameter_version}.json"
+        model_data_writer.ModelDataWriter.write_model_record(
+            parameter=threshold_path,
+            value={"value": value, "unit": unit},
             instrument=telescope_name,
             parameter_version=parameter_version,
             output_file=output_file,
-            output_path=output_path / telescope_name / parameter_name,
+            output_path=output_path / telescope_name / parameter_stem,
             metadata_input_dict={**args, "source": "bias_curve_analysis"},
-            unit=unit,
-            check_for_existing_parameter=False,
             context=context,
         )
 
         _logger.info(
-            f"Exported trigger threshold as {parameter_name} for {telescope_name}: {value}"
+            f"Exported trigger threshold as {threshold_path} for {telescope_name}: {value}"
         )
 
     except (OSError, ValueError, KeyError) as exc:
@@ -538,10 +546,7 @@ def _threshold_unit(args, context):
         model_version=args["model_version"],
         context=context,
     )
-    parameter = trigger_threshold_parameter(model.get_parameter_value("default_trigger"))
-    return {"asum_threshold": "mV", "discriminator_threshold": "mV", "dsum_threshold": "count"}.get(
-        parameter
-    )
+    return _TRIGGER_THRESHOLD_UNITS[model.value(_TRIGGER_ALGORITHM)["selected"]]
 
 
 def _plot_bias_curves(

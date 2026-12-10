@@ -3,6 +3,7 @@
 
 import json
 import math
+from pathlib import Path
 
 from simtools.io import ascii_handler
 from simtools.model.calibration_model import CalibrationModel
@@ -13,12 +14,12 @@ from simtools.runtime.context import RunContext
 
 
 def export_model_files(model, destination=None, update_if_necessary=False):
-    """Export the parameter files of a model into its model directory.
+    """Export the sim_telarray table files of a model into its model directory.
 
     Parameters
     ----------
     model : ModelParameter
-        Model whose parameter files are exported.
+        Model whose table files are exported.
     destination : pathlib.Path, optional
         Target directory. Defaults to the model configuration directory.
     update_if_necessary : bool
@@ -26,10 +27,11 @@ def export_model_files(model, destination=None, update_if_necessary=False):
     """
     if update_if_necessary and model.model_files_exported:
         return
-    model.model_reader.export_model_files(
-        parameters=model.parameters,
-        dest=destination or model.config_file_directory,
-    )
+    _, tables = model.sim_telarray_parameters()
+    directory = Path(destination or model.config_file_directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for file_name, table_text in tables.items():
+        (directory / file_name).write_text(table_text, encoding="utf-8")
     model.model_files_exported = True
 
 
@@ -103,10 +105,13 @@ def read_overwrite_model_parameter_dict(overwrite_model_parameters=None, context
     """
     Read overwrite model parameters dictionary.
 
+    The dictionary has the form ``{element: {path: value}}``, where element is a model
+    element, its design, its site (``OBS-<site>``) or ``global``.
+
     Parameters
     ----------
     overwrite_model_parameters: dict or str, optional
-        Either a dictionary with model parameters to overwrite, or a file path.
+        Either a dictionary with model parameters to overwrite, or a JSON string or file path.
 
     Returns
     -------
@@ -120,39 +125,21 @@ def read_overwrite_model_parameter_dict(overwrite_model_parameters=None, context
         return {}
 
     if isinstance(overwrite_model_parameters, dict):
-        return _extract_changes_from_dict(overwrite_model_parameters)
+        return overwrite_model_parameters
 
     if isinstance(overwrite_model_parameters, str):
-        return _extract_changes_from_string(overwrite_model_parameters)
+        return _read_overwrite_string(overwrite_model_parameters)
 
     return {}
 
 
-def _extract_changes_from_dict(overwrite_dict):
-    """Extract changes from a dictionary."""
-    if "changes" in overwrite_dict:
-        return overwrite_dict["changes"]
-    if {"instrument", "parameter", "value"}.issubset(overwrite_dict):
-        entry = {"value": overwrite_dict["value"]}
-        if "unit" in overwrite_dict:
-            entry["unit"] = overwrite_dict["unit"]
-        return {overwrite_dict["instrument"]: {overwrite_dict["parameter"]: entry}}
-    return overwrite_dict
-
-
-def _extract_changes_from_string(overwrite_str):
-    """Extract changes from a string (JSON or file path)."""
+def _read_overwrite_string(overwrite_str):
+    """Read overwrite parameters from a JSON string or a file path."""
     try:
         parsed_data = json.loads(overwrite_str)
-        if isinstance(parsed_data, dict):
-            return _extract_changes_from_dict(parsed_data)
     except json.JSONDecodeError:
-        pass
-
-    data = ascii_handler.collect_data_from_file(file_name=overwrite_str)
-    if isinstance(data, dict):
-        return _extract_changes_from_dict(data)
-    return {}
+        parsed_data = ascii_handler.collect_data_from_file(file_name=overwrite_str)
+    return parsed_data if isinstance(parsed_data, dict) else {}
 
 
 def compute_telescope_transmission(pars: list[float], off_axis: float) -> float:

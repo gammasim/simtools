@@ -8,7 +8,7 @@ import astropy.units as u
 import numpy as np
 from astropy.table import QTable
 
-from simtools.data_model import data_reader, schema
+from simtools.data_model import data_reader, model_schema
 from simtools.layout.geo_coordinates import GeoCoordinates
 from simtools.layout.telescope_position import TelescopePosition
 from simtools.model.site_model import SiteModel
@@ -16,6 +16,8 @@ from simtools.model.telescope_model import TelescopeModel
 from simtools.model_repository.reader import resolve_model_reader
 from simtools.runtime.context import RunContext
 from simtools.utils import names, value_conversion
+
+TELESCOPE_POSITION = "telescope.position"
 
 
 class InvalidTelescopeListFileError(Exception):
@@ -100,13 +102,11 @@ class ArrayLayout:
                 model_version=self.model_version,
                 model_reader=self.model_reader,
                 context=self.context,
-                parameter_names=self.geo_coordinates.coordinate_parameter_names(),
-                load_simulation_software_parameters=False,
             )
         except RuntimeError as e:
             raise ValueError("No simulation model source configured") from e
-        self._corsika_observation_level = self.site_model.get_parameter_value_with_unit(
-            "corsika_observation_level"
+        self._corsika_observation_level = self.site_model.quantity(
+            "site.location", "observation_level"
         )
         self._reference_position_dict = self.site_model.get_reference_point()
         self._logger.debug(f"Reference point: {self._reference_position_dict}")
@@ -377,7 +377,9 @@ class ArrayLayout:
 
     def _read_table_from_json_file(self, file_name):
         """
-        Read a telescope position from a json file and return as astropy table.
+        Read a telescope position record (``telescope.position``) and return it as a table.
+
+        The coordinates of the authoritative coordinate system of the record are used.
 
         Parameters
         ----------
@@ -392,21 +394,19 @@ class ArrayLayout:
         with Path(file_name).open("r", encoding="utf-8") as file:
             data = json.load(file)
 
-        position = data["value"]
-        if isinstance(position, str):
-            position = value_conversion.convert_string_to_list(position)
-        self.site = data.get("site", None)
+        value = data["value"]
+        self.site = value["ground"]["site"]
 
         table = QTable()
         table["telescope_name"] = [data["instrument"]]
-        if "utm" in data["parameter"]:
-            table["utm_east"] = [position[0]] * u.Unit(data["unit"])
-            table["utm_north"] = [position[1]] * u.Unit(data["unit"])
-            table["altitude"] = [position[2]] * u.Unit(data["unit"])
+        if value["authoritative"] == "utm":
+            table["utm_east"] = [value["utm"]["x"]["value"]] * u.m
+            table["utm_north"] = [value["utm"]["y"]["value"]] * u.m
+            table["altitude"] = [value["utm"]["z"]["value"]] * u.m
         else:
-            table["position_x"] = [position[0]] * u.Unit(data["unit"])
-            table["position_y"] = [position[1]] * u.Unit(data["unit"])
-            table["position_z"] = [position[2]] * u.Unit(data["unit"])
+            table["position_x"] = [value["ground"]["x"]["value"]] * u.m
+            table["position_y"] = [value["ground"]["y"]["value"]] * u.m
+            table["position_z"] = [value["ground"]["z"]["value"]] * u.m
         return table
 
     def _get_telescope_model(self, telescope_name):
@@ -458,10 +458,11 @@ class ArrayLayout:
                     )[0]
                 )
 
-            for para in ("telescope_axis_height", "telescope_sphere_radius"):
-                telescope.set_auxiliary_parameter(
-                    para, tel_model.get_parameter_value_with_unit(para)
-                )
+            for para, path in (
+                ("telescope_axis_height", "telescope.positioner.elevation_axis_height"),
+                ("telescope_sphere_radius", "telescope.optics.bounding_sphere"),
+            ):
+                telescope.set_auxiliary_parameter(para, tel_model.quantity(path))
 
     def _get_export_metadata(self):
         """
@@ -551,65 +552,60 @@ class ArrayLayout:
 
         return table
 
-    def export_one_telescope_as_json(
-        self,
-        crs_name,
-        parameter_version=None,
-        schema_version=None,
-    ):
+    def export_one_telescope_as_json(self, crs_name, parameter_version=None):
         """
-        Return a list containing a single telescope in simtools model JSON.
+        Return the position of one telescope as a ``telescope.position`` model record.
+
+        The record holds the ground and UTM positions; ``crs_name`` is its authoritative
+        coordinate system.
 
         Parameters
         ----------
         crs_name: str
-            Name of coordinate system to be used for export.
-        schema_version: str
-            Version of the schema.
+            Authoritative coordinate system (ground or utm).
+        parameter_version: str, optional
+            Parameter version of the record.
 
         Returns
         -------
         dict
-            Dictionary with array element information.
+            Model record with keys ``parameter``, ``instrument``, ``parameter_version``,
+            ``schema_version`` and ``value``.
+
+        Raises
+        ------
+        ValueError
+            If the coordinate system is not ground or utm, or if the layout does not contain
+            exactly one telescope.
         """
+        if crs_name not in ("ground", "utm"):
+            raise ValueError(f"Unsupported coordinate system: {crs_name}. Allowed are ground, utm.")
         table = self.export_telescope_list_table(crs_name)
         if len(table) != 1:
             raise ValueError("Only one telescope can be exported to json")
-        parameter_name = value = None
-        if crs_name == "ground":
-            parameter_name = "array_element_position_ground"
-            value = [
-                table["position_x"][0].value,
-                table["position_y"][0].value,
-                table["position_z"][0].value,
-            ]
-        elif crs_name == "utm":
-            parameter_name = "array_element_position_utm"
-            value = [
-                table["utm_east"][0].value,
-                table["utm_north"][0].value,
-                table["altitude"][0].value,
-            ]
-        elif crs_name == "mercator":
-            parameter_name = "array_element_position_mercator"
-            value = [
-                table["latitude"][0].value,
-                table["longitude"][0].value,
-                table["altitude"][0].value,
-            ]
-
+        ground = self.export_telescope_list_table("ground")
+        utm = self.export_telescope_list_table("utm")
+        instrument = str(table["telescope_name"][0])
+        site = names.get_site_from_array_element_name(instrument)
+        value = {
+            "authoritative": crs_name,
+            "ground": _framed_position(
+                "ground",
+                site,
+                ground["position_x"][0],
+                ground["position_y"][0],
+                ground["position_z"][0],
+            ),
+            "utm": _framed_position(
+                "utm", site, utm["utm_east"][0], utm["utm_north"][0], utm["altitude"][0]
+            ),
+        }
         return {
-            "schema_version": schema.get_model_parameter_schema_version(schema_version),
-            "parameter": parameter_name,
-            "instrument": table["telescope_name"][0],
-            "site": self.site,
+            "parameter": TELESCOPE_POSITION,
+            "instrument": instrument,
             "parameter_version": parameter_version,
-            "unique_id": None,
+            "schema_version": model_schema.get_descriptor(TELESCOPE_POSITION)["schema_version"],
             "value": value,
-            "unit": "m",
-            "type": "float64",
-            "file": False,
-            "model_parameter_schema_version": "0.1.0",
         }
 
     def print_telescope_list(self, crs_name):
@@ -680,3 +676,17 @@ class ArrayLayout:
             )
         except TypeError:
             self._logger.info("No asset list provided, keeping all telescopes")
+
+
+def _framed_position(frame, site, x, y, z):
+    """Return one framed position node (ground or UTM) of a telescope.position record."""
+    node = {
+        "frame": frame,
+        "site": site,
+        "x": {"value": float(x.to_value(u.m)), "unit": "m"},
+        "y": {"value": float(y.to_value(u.m)), "unit": "m"},
+        "z": {"value": float(z.to_value(u.m)), "unit": "m"},
+    }
+    if frame == "utm":
+        node["reference_point"] = "ground_level"
+    return node

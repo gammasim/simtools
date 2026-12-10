@@ -1,0 +1,14 @@
+---
+schema_version: 1.0.0
+parameter: software.corsika.iact_split_auto
+description: Automatic CORSIKA IACT event-splitting setting.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: integer
+      minimum: 0
+  required:
+  - value
+optional: false

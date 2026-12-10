@@ -15,67 +15,168 @@ from simtools.simulation_software.light_sources import (
 )
 from simtools.simulation_software.obdeect import sources
 
+POLYNOMIAL_COEFFICIENTS = 20
+
+
+def _node(value, unit):
+    """Return a ``{value, unit}`` node as stored in the model records."""
+    return {"value": value, "unit": unit}
+
 
 class _Model:
-    """Model with the parameter access of the simtools models (values of the tests)."""
+    """Model with the path access of the simtools models (records of the tests)."""
 
-    def __init__(self, **parameters):
-        self.parameters = parameters
+    def __init__(self, records):
+        self.records = records
 
-    def get_parameter_value(self, name):
-        value = self.parameters.get(name)
-        return value.value if hasattr(value, "unit") else value
+    def value(self, path):
+        return self.records[path]
 
-    def get_parameter_value_with_unit(self, name):
-        return self.parameters.get(name)
+    def has(self, path):
+        return path in self.records
+
+    def quantity(self, path, field=None):
+        node = self.records[path]
+        for key in field.split(".") if field else ():
+            node = node[key]
+        return u.Quantity(node["value"], node["unit"])
+
+
+def _focus_offset(axial_cm=0.0):
+    return {
+        "axial_offset": _node(axial_cm, "cm"),
+        "cosine_scale": _node(0.0, "m"),
+        "reference_zenith_angle": _node(0.0, "deg"),
+        "sine_scale": _node(0.0, "m"),
+    }
+
+
+def _surface(vertex_m):
+    """Polynomial focal surface with the given vertex height (reference radius 1 m)."""
+    coefficients = {f"p{index}": {"value": 0.0} for index in range(POLYNOMIAL_COEFFICIENTS)}
+    coefficients["p0"] = {"value": vertex_m}
+    return {"reference_radius": _node(1.0, "m"), "coefficients": coefficients}
+
+
+def _telescope_records(
+    *,
+    dual=False,
+    focal_length_m=16.0,
+    focus_offset_cm=0.0,
+    vertex_m=2.5888,
+    mirror_offset_cm=50.0,
+    camera_diameter_cm=240.0,
+    camera_shape="circle",
+    ground_m=(10.0, 0.0, 5.0),
+    axes_offsets_cm=(0.0, 0.0),
+    sphere_m=12.0,
+):
+    """Records of a telescope model (dual-mirror or single-mirror, segmented dish)."""
+    focal_surface = {"focus_offset": _focus_offset(focus_offset_cm)}
+    if dual:
+        focal_surface["shape"] = _surface(vertex_m)
+    else:
+        focal_surface["focal_length"] = _node(focal_length_m, "m")
+    return {
+        "telescope.optics.type": {"selected": "dual_mirror" if dual else "single_mirror"},
+        "telescope.optics.focal_surface": focal_surface,
+        "telescope.optics.primary.type": {"selected": "segmented"},
+        "telescope.optics.primary.segmented.dish": {"vertex_offset": _node(mirror_offset_cm, "cm")},
+        "telescope.camera.body.diameter": _node(camera_diameter_cm, "cm"),
+        "telescope.camera.body.shape": {"type": camera_shape},
+        "telescope.position": {
+            "ground": {
+                "x": _node(ground_m[0], "m"),
+                "y": _node(ground_m[1], "m"),
+                "z": _node(ground_m[2], "m"),
+            }
+        },
+        "telescope.positioner.axes_offsets": {
+            "azimuth_to_elevation": _node(axes_offsets_cm[0], "cm"),
+            "elevation_to_optical": _node(axes_offsets_cm[1], "cm"),
+        },
+        "telescope.optics.bounding_sphere": _node(sphere_m, "m"),
+    }
+
+
+def _flasher_records(position_cm=(2.0, 0.0, 0.0), photons=1_000_000, bunch=1):
+    """Records of a flat-fielding flasher in the primary-mirror frame."""
+    x_cm, y_cm, z_cm = position_cm
+    return {
+        "light_source.position": {
+            "frame": "primary_mirror_frame",
+            "x": _node(x_cm, "cm"),
+            "y": _node(y_cm, "cm"),
+            "z": _node(z_cm, "cm"),
+        },
+        "light_source.emission.spectrum": {
+            "type": "monochromatic",
+            "wavelength": _node(355.0, "nm"),
+        },
+        "light_source.emission.photons_per_pulse_emitted": {"value": photons},
+        "light_source.emission.angular_distribution": {
+            "type": "FilledCone",
+            "width": _node(2.5, "deg"),
+        },
+        "light_source.emission.pulse_shape": {
+            "type": "gaussian_exponential",
+            "width": _node(0.4, "ns"),
+            "exponential_decay": _node(1.59, "ns"),
+        },
+        "light_source.type": {"selected": "flat_fielding"},
+        "software.simtools.photon_bunch_size": {"value": bunch},
+    }
+
+
+def _site_records(observation_level_m=2158.0):
+    return {"site.location": {"observation_level": _node(observation_level_m, "m")}}
 
 
 @pytest.fixture
 def flasher_model():
-    return _Model(
-        flasher_position=[2.0 * u.cm, 0.0 * u.cm, 0.0 * u.cm, None],
-        flasher_wavelength=355.0 * u.nm,
-        flasher_photons=1_000_000,
-        flasher_bunch_size=1,
-        flasher_type="flat_fielding",
-        flasher_angular_distribution="FilledCone",
-        flasher_angular_distribution_width=2.5 * u.deg,
-        flasher_pulse_shape=["Gauss-Exponential", 0.4, 1.59],
-    )
+    return _Model(_flasher_records())
 
 
 @pytest.fixture
 def telescope_model():
-    return _Model(
-        focal_length=16.0 * u.m,
-        focus_offset=[0.0 * u.cm, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one],
-        mirror_offset=50.0 * u.cm,
-        camera_body_diameter=240.0 * u.cm,
-        camera_body_shape=0,
-        array_element_position_ground=[10.0 * u.m, 0.0 * u.m, 5.0 * u.m],
-        axes_offsets=[0.0 * u.cm, 0.0 * u.cm],
-        telescope_sphere_radius=12.0 * u.m,
-    )
+    return _Model(_telescope_records())
 
 
 @pytest.fixture
 def site_model():
-    return _Model(corsika_observation_level=2158.0 * u.m)
+    return _Model(_site_records())
 
 
 @pytest.fixture
 def illuminator_model():
-    return _Model(
-        flasher_wavelength=[300.0 * u.nm, 355.0 * u.nm],
-        flasher_photons=10_000_000_000,
-        flasher_bunch_size=1,
-        flasher_type="illuminator",
-        flasher_angular_distribution="Lambertian",
-        flasher_angular_distribution_width=20.0 * u.deg,
-        flasher_pulse_shape=["Gauss", 2.0, 0.0],
-        array_element_position_ground=[110.0 * u.m, 0.0 * u.m, 0.0 * u.m],
-        illuminator_tower_height=5.0 * u.m,
+    records = _flasher_records()
+    records.update(
+        {
+            "light_source.position": {
+                "authoritative": "utm",
+                "ground": {
+                    "frame": "ground",
+                    "site": "North",
+                    "x": _node(110.0, "m"),
+                    "y": _node(0.0, "m"),
+                    "z": _node(0.0, "m"),
+                },
+            },
+            "light_source.positioner.emission_point": {
+                "frame": "device",
+                "x": _node(0.0, "m"),
+                "y": _node(0.0, "m"),
+                "z": _node(5.0, "m"),
+            },
+            "light_source.type": {"selected": "illuminator"},
+            "light_source.emission.photons_per_pulse_emitted": {"value": 10_000_000_000},
+            "light_source.emission.angular_distribution": {
+                "type": "Lambertian",
+                "width": _node(20.0, "deg"),
+            },
+        }
     )
+    return _Model(records)
 
 
 def test_flasher_request(flasher_model, telescope_model, site_model):
@@ -99,84 +200,63 @@ def test_flasher_request(flasher_model, telescope_model, site_model):
     assert request.photons == (1_000_000,)
     assert request.wavelength_nm == pytest.approx(355.0)
     assert request.angular == AngularDistribution("FilledCone", 2.5)
-    assert request.pulse == PulseShape("Gauss-Exponential", 0.4, 1.59)
+    assert request.pulse == PulseShape("gaussian_exponential", 0.4, 1.59)
     assert request.observation_level_m == pytest.approx(2158.0)
     assert (request.run_number, request.seed, request.instrument_seed) == (7, 11, 5)
     assert (request.telescope, request.site, request.model_version) == ("LSTN-01", "North", "6.0.2")
     assert request.photons_per_pulse == (1_000_000,) * 3
 
 
-def test_telescope_position_axes_offsets_as_array(telescope_model):
+def test_telescope_position_axes_offsets_as_array():
     # the axes offsets of a model are one array (as the light-emission run reads them)
     position = np.array([300.0, 200.0, 50.0])
-    telescope_model.parameters["array_element_position_ground"] = [0.0 * u.m, 0.0 * u.m, 0.0 * u.m]
-    telescope_model.parameters["axes_offsets"] = [0.0 * u.cm, 0.0 * u.cm]
-    origin = light_sources.telescope_position_m(telescope_model, position, {})
+    origin_model = _Model(_telescope_records(ground_m=(0.0, 0.0, 0.0), axes_offsets_cm=(0, 0)))
+    origin = light_sources.telescope_position_m(origin_model, position, {})
     assert np.allclose(origin, 0.0)
-    telescope_model.parameters["axes_offsets"] = u.Quantity([30.0, 20.0], u.cm)
-    shifted_array = light_sources.telescope_position_m(telescope_model, position, {})
-    telescope_model.parameters["axes_offsets"] = [30.0 * u.cm, 20.0 * u.cm]
-    shifted_list = light_sources.telescope_position_m(telescope_model, position, {})
-    assert np.allclose(shifted_array, shifted_list)
-    assert not np.allclose(shifted_array, 0.0)
+    shifted_model = _Model(_telescope_records(ground_m=(0.0, 0.0, 0.0), axes_offsets_cm=(30, 20)))
+    shifted = light_sources.telescope_position_m(shifted_model, position, {})
+    assert not np.allclose(shifted, 0.0)
 
 
 def test_flasher_request_emission_altitude(flasher_model, telescope_model, site_model):
     # observation level + focal length + focus offset - flasher z (as the light-emission run)
     request = light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
     assert request.emission_altitude_m == pytest.approx(2158.0 + 16.0)
-    flasher_model.parameters["flasher_position"] = [2.0 * u.cm, 0.0 * u.cm, 100.0 * u.cm, None]
+    flasher_model.records.update(_flasher_records(position_cm=(2.0, 0.0, 100.0)))
     request = light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
     assert request.emission_altitude_m == pytest.approx(2158.0 + 15.0)
 
 
-def _dual_mirror_telescope(focal_length, focal_surface, focus_offset=None):
-    """Telescope model of a dual-mirror telescope (mirror_class 2)."""
+def _dual_mirror_telescope(vertex_m, focus_offset_cm=0.0):
+    """Telescope model of a dual-mirror telescope with the focal-surface vertex [m]."""
+    return _Model(_telescope_records(dual=True, vertex_m=vertex_m, focus_offset_cm=focus_offset_cm))
+
+
+def _single_mirror_telescope(focal_length_m, focus_offset_cm=0.0):
+    """Telescope model of a single-mirror telescope."""
     return _Model(
-        mirror_class=2,
-        focal_length=focal_length,
-        focal_surface_parameters=focal_surface,
-        focus_offset=focus_offset,
+        _telescope_records(focal_length_m=focal_length_m, focus_offset_cm=focus_offset_cm)
     )
-
-
-def _single_mirror_telescope(focal_length, focus_offset=None):
-    """Telescope model of a single-mirror telescope (mirror_class 1)."""
-    return _Model(mirror_class=1, focal_length=focal_length, focus_offset=focus_offset)
 
 
 def _flasher_at_z(z_cm):
     """Flasher model at the given vertical position [cm] in the primary-mirror frame."""
-    return _Model(flasher_position=[0.0 * u.cm, 0.0 * u.cm, z_cm * u.cm, None])
+    return _Model(_flasher_records(position_cm=(0.0, 0.0, z_cm)))
 
 
 @pytest.mark.parametrize(
-    ("focal_length", "focal_surface", "focus_offset", "flasher_z_cm", "expected_altitude_m"),
+    ("focus_offset_cm", "flasher_z_cm", "expected_altitude_m"),
     [
-        # SST (dual mirror): focal-surface vertex 258.88 cm; the focal length is not used.
-        (
-            2.15 * u.m,
-            [258.88, -0.00471698] * u.cm,
-            None,
-            310.84,
-            2147.5196,
-        ),
-        # SST flasher below the focal-surface vertex: the separation is the same magnitude.
-        (2.15 * u.m, [258.88, -0.00471698] * u.cm, None, 200.0, 2147.5888),
+        # Dual mirror: focal-surface vertex 258.88 cm; the flasher above it.
+        (0.0, 310.84, 2147.5196),
+        # Flasher below the focal-surface vertex: the separation is the same magnitude.
+        (0.0, 200.0, 2147.5888),
         # Dual mirror with a focus offset: the offset moves the focal-plane height.
-        (
-            2.15 * u.m,
-            [258.88, -0.00471698] * u.cm,
-            [2.0 * u.cm, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one],
-            310.84,
-            2147.4996,
-        ),
+        (2.0, 310.84, 2147.4996),
     ],
 )
-def test_flasher_emission_altitude_dual_mirror(
-    focal_length, focal_surface, focus_offset, flasher_z_cm, expected_altitude_m
-):
-    telescope = _dual_mirror_telescope(focal_length, focal_surface, focus_offset)
+def test_flasher_emission_altitude_dual_mirror(focus_offset_cm, flasher_z_cm, expected_altitude_m):
+    telescope = _dual_mirror_telescope(2.5888, focus_offset_cm)
     altitude_m = light_sources._flasher_emission_altitude_m(
         _flasher_at_z(flasher_z_cm), telescope, 2147.0
     )
@@ -184,19 +264,15 @@ def test_flasher_emission_altitude_dual_mirror(
 
 
 def test_flasher_emission_altitude_lst_like_single_mirror():
-    # LST-like: LSFS-design flasher at the primary-mirror frame origin (z = 0, as in the model),
-    # focal length 28 m. The telescope-frame z of this flasher is -mirror_offset (-0.9325 m) and
-    # does not enter the emission altitude.
-    telescope = _single_mirror_telescope(28.0 * u.m)
+    # LST-like: flasher at the primary-mirror frame origin (z = 0), focal length 28 m.
+    telescope = _single_mirror_telescope(28.0)
     altitude_m = light_sources._flasher_emission_altitude_m(_flasher_at_z(0.0), telescope, 2147.0)
     assert altitude_m == pytest.approx(2147.0 + 28.0, abs=1e-9)
 
 
 def test_flasher_emission_altitude_mst_like_single_mirror():
     # MST-like: focal length 16 m with a 10 cm vertical focus offset, flasher at z = 0.5 m.
-    telescope = _single_mirror_telescope(
-        16.0 * u.m, [0.1 * u.m, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one]
-    )
+    telescope = _single_mirror_telescope(16.0, focus_offset_cm=10.0)
     altitude_m = light_sources._flasher_emission_altitude_m(_flasher_at_z(50.0), telescope, 2147.0)
     assert altitude_m == pytest.approx(2147.0 + 16.0 + 0.1 - 0.5, abs=1e-9)
 
@@ -205,9 +281,9 @@ def test_flasher_emission_altitude_mst_like_single_mirror():
     ("telescope", "flasher_z_cm"),
     [
         # Single mirror: flasher above the focal plane (focal length 2.15 m, flasher 3.1084 m).
-        (_single_mirror_telescope(2.15 * u.m), 310.84),
+        (_single_mirror_telescope(2.15), 310.84),
         # Dual mirror: flasher exactly at the focal-surface vertex (zero distance).
-        (_dual_mirror_telescope(2.15 * u.m, [258.88, -0.00471698] * u.cm), 258.88),
+        (_dual_mirror_telescope(2.5888), 258.88),
     ],
 )
 def test_flasher_emission_altitude_not_above_observation_level_raises(telescope, flasher_z_cm):
@@ -222,13 +298,18 @@ def test_flasher_request_photon_override_and_levels(flasher_model, telescope_mod
     assert request.events == (4, 5)
 
 
-def test_flasher_request_camera_shapes(flasher_model, telescope_model, site_model):
-    telescope_model.parameters["camera_body_shape"] = 2
-    request = light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
-    assert request.camera_radius_m == pytest.approx(2.4 / math.sqrt(2.0))
-    telescope_model.parameters["camera_body_shape"] = 9
-    with pytest.raises(ValueError, match="Unknown shape value"):
-        light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
+@pytest.mark.parametrize(
+    ("camera_shape", "expected_radius_m"),
+    [
+        ("circle", 1.2),
+        ("hexagon", 2.4 / math.sqrt(3.0)),
+        ("square", 2.4 / math.sqrt(2.0)),
+    ],
+)
+def test_flasher_request_camera_shapes(flasher_model, site_model, camera_shape, expected_radius_m):
+    telescope = _Model(_telescope_records(camera_shape=camera_shape))
+    request = light_sources.flasher_request(flasher_model, telescope, site_model, {})
+    assert request.camera_radius_m == pytest.approx(expected_radius_m)
 
 
 @pytest.mark.parametrize(
@@ -254,8 +335,7 @@ def test_select_wavelength(illuminator_model):
     assert light_sources.select_wavelength(illuminator_model, 355.3 * u.nm) == pytest.approx(355.0)
     with pytest.raises(ValueError, match="not supported by the light source"):
         light_sources.select_wavelength(illuminator_model, 400.0 * u.nm)
-    with pytest.raises(ValueError, match="several wavelengths"):
-        light_sources.select_wavelength(illuminator_model)
+    assert light_sources.select_wavelength(illuminator_model) == pytest.approx(355.0)
 
 
 def test_requested_wavelength():
@@ -284,7 +364,7 @@ def test_illuminator_request_from_model(illuminator_model, telescope_model, site
 
 def test_illuminator_request_configured_geometry(illuminator_model, telescope_model, site_model):
     config = {
-        "wavelength": 300.0 * u.nm,
+        "wavelength": 355.0 * u.nm,
         "light_source_position": [0.0, 0.0, 100.0],
         "light_source_pointing": [0.0, 0.0, -1.0],
     }
@@ -302,7 +382,7 @@ def test_illuminator_request_configured_position_with_model_telescope(
     illuminator_model, telescope_model, site_model
 ):
     config = {
-        "wavelength": 300.0 * u.nm,
+        "wavelength": 355.0 * u.nm,
         "light_source_position": [110.0 * u.m, 0.0 * u.m, 5.0 * u.m],
         "light_source_pointing": [-1.0, 0.0, 0.0],
     }
@@ -314,14 +394,13 @@ def test_illuminator_request_configured_position_with_model_telescope(
     assert request.telescope_pointing_deg == (0.0, 0.0)
 
 
-def test_telescope_position_axes_offsets(telescope_model):
-    telescope_model.parameters["array_element_position_ground"] = [0.0 * u.m] * 3
-    telescope_model.parameters["axes_offsets"] = [50.0 * u.cm, 25.0 * u.cm]
-    position = light_sources.telescope_position_m(telescope_model, [0.0, 100.0, 0.0], {})
+def test_telescope_position_axes_offsets():
+    telescope = _Model(_telescope_records(ground_m=(0.0, 0.0, 0.0), axes_offsets_cm=(50.0, 25.0)))
+    position = light_sources.telescope_position_m(telescope, [0.0, 100.0, 0.0], {})
     # Illuminator to the north: azimuth offset along the azimuth, altitude offset upwards.
     assert position == pytest.approx((0.0, 0.5, 0.25))
-    telescope_model.parameters["axes_offsets"] = [50.0 * u.cm]
-    position = light_sources.telescope_position_m(telescope_model, [0.0, 100.0, 0.0], {})
+    telescope = _Model(_telescope_records(ground_m=(0.0, 0.0, 0.0), axes_offsets_cm=(50.0, 0.0)))
+    position = light_sources.telescope_position_m(telescope, [0.0, 100.0, 0.0], {})
     assert position == pytest.approx((0.0, 0.5, 0.0))
 
 

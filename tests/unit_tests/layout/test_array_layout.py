@@ -12,7 +12,6 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.data_model import data_reader
 from simtools.layout.array_layout import ArrayLayout, InvalidTelescopeListFileError
-from simtools.layout.geo_coordinates import GeoCoordinates
 
 logger = logging.getLogger()
 
@@ -44,21 +43,98 @@ def _write_utm_position_table(tmp_test_directory, file_name, telescope_names):
     return file_path
 
 
-def _write_position_json(tmp_test_directory, file_name, parameter, instrument):
+def _write_position_json(tmp_test_directory, file_name, authoritative, instrument):
+    """Write a telescope.position record with ground and UTM positions (1, 2, 3 m)."""
+    node = {"site": "South", "x": {"value": 1.0, "unit": "m"}, "y": {"value": 2.0, "unit": "m"}}
+    node["z"] = {"value": 3.0, "unit": "m"}
+    value = {
+        "authoritative": authoritative,
+        "ground": {"frame": "ground", **node},
+        "utm": {"frame": "utm", "reference_point": "ground_level", **node},
+    }
     file_path = tmp_test_directory / file_name
     Path(file_path).write_text(
         json.dumps(
             {
-                "parameter": parameter,
+                "parameter": "telescope.position",
                 "instrument": instrument,
-                "site": "North",
-                "value": [1.0, 2.0, 3.0],
-                "unit": "m",
+                "parameter_version": "1.0.0",
+                "schema_version": "1.0.0",
+                "value": value,
             }
         ),
         encoding="utf-8",
     )
     return file_path
+
+
+_SITE_REFERENCE = {
+    "North": {"easting": 217611.227, "northing": 3185066.278, "epsg": 32628, "altitude": 2177.0},
+    "South": {"easting": 366822.017, "northing": 7269466.999, "epsg": 32719, "altitude": 2162.35},
+}
+
+
+def _quantity_node(value, unit="m"):
+    return {"value": value, "unit": unit}
+
+
+class _InlineBundle:
+    """Minimal model bundle with inline parameter values."""
+
+    def __init__(self, parameters):
+        self.design = None
+        self.parameters = parameters
+
+    def has(self, path):
+        return path in self.parameters
+
+    def value(self, path):
+        return self.parameters[path]["value"]
+
+    def parameter_version(self, path):
+        return self.parameters[path]["parameter_version"]
+
+
+class _InlineModelReader:
+    """Model reader with inline site and telescope parameters (no model data files)."""
+
+    def bundle(self, model_version, element):
+        if element == "global":
+            return _InlineBundle({})
+        if element.startswith("OBS-"):
+            return self._site_bundle(element.removeprefix("OBS-"))
+        return _InlineBundle(
+            {
+                "telescope.positioner.elevation_axis_height": {
+                    "value": _quantity_node(12.0),
+                    "parameter_version": "1.0.0",
+                },
+                "telescope.optics.bounding_sphere": {
+                    "value": _quantity_node(5.0),
+                    "parameter_version": "1.0.0",
+                },
+            }
+        )
+
+    @staticmethod
+    def _site_bundle(site):
+        reference = _SITE_REFERENCE[site]
+        location = {
+            "observation_level": _quantity_node(reference["altitude"]),
+            "reference_point": {
+                "altitude": _quantity_node(reference["altitude"]),
+                "utm_east": _quantity_node(reference["easting"]),
+                "utm_north": _quantity_node(reference["northing"]),
+            },
+            "coordinate_system": {"value": reference["epsg"]},
+        }
+        return _InlineBundle({"site.location": {"value": location, "parameter_version": "1.0.0"}})
+
+
+@pytest.fixture
+def model_repository():
+    """Inline model reader that overrides the shared mock for this module."""
+    return _InlineModelReader()
 
 
 @pytest.fixture
@@ -165,55 +241,47 @@ def test_initialize_coordinate_systems(
     )
 
 
-def test_initialize_site_parameters_loads_only_coordinate_parameters(
+def test_initialize_site_parameters_reads_site_location(
     model_version,
-    mock_model_reader,
+    model_repository,
     run_context,
 ):
-    """Array layouts avoid loading unrelated simulation-configuration parameters."""
-    ArrayLayout(
-        context=run_context,
-        site="North",
-        model_version=model_version,
-        model_reader=mock_model_reader,
-    )
-
-    model_reader_call = mock_model_reader.get_model_parameters.call_args
-    assert model_reader_call.kwargs["parameter_names"] == frozenset(
-        GeoCoordinates.coordinate_parameter_names()
-    )
-    mock_model_reader.get_simulation_configuration_parameters.assert_not_called()
-
-
-def test_select_assets(model_version, tmp_test_directory, run_context):
-    telescope_names = (
-        [f"LSTN-{index:02d}" for index in range(1, 17)]
-        + [f"MSTN-{index:02d}" for index in range(1, 6)]
-        + [f"SSTS-{index:02d}" for index in range(1, 5)]
-    )
-    telescope_list_file = _write_ground_position_table(
-        tmp_test_directory,
-        "north-calibration.ecsv",
-        telescope_names,
-        np.arange(25),
-        np.arange(25),
-    )
+    """Array layouts take the observation level and reference point from the site location."""
     layout = ArrayLayout(
         context=run_context,
         site="North",
+        model_version=model_version,
+        model_reader=model_repository,
+    )
+
+    assert layout._corsika_observation_level.unit == u.m
+    assert layout._reference_position_dict["center_altitude"].unit == u.m
+
+
+def test_select_assets(model_version, tmp_test_directory, run_context):
+    telescope_list_file = _write_ground_position_table(
+        tmp_test_directory,
+        "south-calibration.ecsv",
+        ["MSTS-01", "SSTS-01"],
+        np.arange(2),
+        np.arange(2),
+    )
+    layout = ArrayLayout(
+        context=run_context,
+        site="South",
         name="test_layout",
         telescope_list_file=telescope_list_file,
         model_version=model_version,
     )
 
     layout.select_assets(None)
-    assert len(layout._telescope_list) == 25
+    assert len(layout._telescope_list) == 2
 
     layout.select_assets([])
-    assert len(layout._telescope_list) == 25
+    assert len(layout._telescope_list) == 2
 
-    layout.select_assets(["MSTN", "SSTS"])
-    assert len(layout._telescope_list) == 9
+    layout.select_assets(["MSTS"])
+    assert len(layout._telescope_list) == 1
 
     layout.select_assets(["NOT_AN_ASSET", "ALSO_NOT_AN_ASSET"])
     assert len(layout._telescope_list) == 0
@@ -323,19 +391,19 @@ def test_export_telescope_list_table(
 ):
     ground_file = _write_ground_position_table(
         tmp_test_directory,
-        "north-ground.ecsv",
-        [f"LSTN-{index:02d}" for index in range(1, 3)],
+        "south-ground.ecsv",
+        ["MSTS-01", "SSTS-01"],
         np.array([0.0, 1.0]),
         np.array([0.0, 1.0]),
     )
     utm_file = _write_utm_position_table(
         tmp_test_directory,
-        "north-utm.ecsv",
-        ["LSTN-01"],
+        "south-utm.ecsv",
+        ["MSTS-01"],
     )
     layout = ArrayLayout(
         context=run_context,
-        site="North",
+        site="South",
         model_version=model_version,
         telescope_list_file=ground_file,
     )
@@ -349,7 +417,7 @@ def test_export_telescope_list_table(
 
     layout_utm = ArrayLayout(
         context=run_context,
-        site="North",
+        site="South",
         model_version=model_version,
         telescope_list_file=utm_file,
     )
@@ -367,68 +435,64 @@ def test_export_telescope_list_table(
 
 
 def test_export_one_telescope_as_json(model_version, tmp_test_directory, run_context):
-    ground_file = _write_position_json(
-        tmp_test_directory,
-        "ground.json",
-        "array_element_position_ground",
-        "MSTN-09",
-    )
-    utm_file = _write_utm_position_table(
-        tmp_test_directory,
-        "north-utm.ecsv",
-        ["LSTN-01", "LSTN-02"],
+    ground_file = _write_ground_position_table(
+        tmp_test_directory, "south-one.ecsv", ["MSTS-01"], np.array([5.0]), np.array([6.0])
     )
     layout = ArrayLayout(
         context=run_context,
-        site="North",
+        site="South",
         model_version=model_version,
         telescope_list_file=ground_file,
     )
 
-    ground_dict = layout.export_one_telescope_as_json(crs_name="ground")
-    assert isinstance(ground_dict, dict)
-    assert ground_dict["instrument"] == "MSTN-09"
-    assert ground_dict["parameter"] == "array_element_position_ground"
+    ground_record = layout.export_one_telescope_as_json(
+        crs_name="ground", parameter_version="2.0.0"
+    )
+    assert ground_record["parameter"] == "telescope.position"
+    assert ground_record["instrument"] == "MSTS-01"
+    assert ground_record["parameter_version"] == "2.0.0"
+    assert ground_record["value"]["authoritative"] == "ground"
+    assert ground_record["value"]["ground"]["x"] == {"value": pytest.approx(5.0), "unit": "m"}
+    assert ground_record["value"]["utm"]["reference_point"] == "ground_level"
 
-    utm_dict = layout.export_one_telescope_as_json(crs_name="utm")
-    assert utm_dict["parameter"] == "array_element_position_utm"
+    utm_record = layout.export_one_telescope_as_json(crs_name="utm")
+    assert utm_record["value"]["authoritative"] == "utm"
 
-    mercator_dict = layout.export_one_telescope_as_json(crs_name="mercator")
-    assert mercator_dict["parameter"] == "array_element_position_mercator"
+    with pytest.raises(ValueError, match=r"Unsupported coordinate system: mercator"):
+        layout.export_one_telescope_as_json(crs_name="mercator")
 
-    layout_utm = ArrayLayout(
+    two_telescopes = _write_ground_position_table(
+        tmp_test_directory,
+        "south-two.ecsv",
+        ["MSTS-01", "SSTS-01"],
+        np.array([0.0, 1.0]),
+        np.array([0.0, 1.0]),
+    )
+    layout_two = ArrayLayout(
         context=run_context,
-        site="North",
+        site="South",
         model_version=model_version,
-        telescope_list_file=utm_file,
+        telescope_list_file=two_telescopes,
     )
     with pytest.raises(ValueError, match=r"Only one telescope can be exported to json"):
-        layout_utm.export_one_telescope_as_json(crs_name="ground")
+        layout_two.export_one_telescope_as_json(crs_name="ground")
 
 
 def test_read_table_from_json_file(model_version, tmp_test_directory, run_context):
-    ground_table_file = _write_position_json(
-        tmp_test_directory,
-        "ground.json",
-        "array_element_position_ground",
-        "MSTN-09",
-    )
+    ground_table_file = _write_position_json(tmp_test_directory, "ground.json", "ground", "MSTS-01")
     layout = ArrayLayout(
         context=run_context,
-        site="North",
+        site="South",
         model_version=model_version,
         telescope_list_file=ground_table_file,
     )
     ground_table = layout._read_table_from_json_file(ground_table_file)
     assert isinstance(ground_table, QTable)
     assert "position_x" in ground_table.colnames
+    assert ground_table["position_y"][0].value == pytest.approx(2.0)
 
-    utm_table_file = _write_position_json(
-        tmp_test_directory,
-        "utm.json",
-        "array_element_position_utm",
-        "MSTN-09",
-    )
+    utm_table_file = _write_position_json(tmp_test_directory, "utm.json", "utm", "MSTS-01")
     utm_table = layout._read_table_from_json_file(utm_table_file)
     assert isinstance(utm_table, QTable)
     assert "utm_north" in utm_table.colnames
+    assert utm_table["altitude"][0].value == pytest.approx(3.0)

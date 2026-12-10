@@ -16,8 +16,6 @@ from simtools.application.control import (
 )
 from simtools.runtime.context import RunContext
 
-_DEVELOPMENT = "development"
-
 
 def _reset_stream(handler):
     """Helper to reset stream for reading output."""
@@ -283,7 +281,7 @@ def test_resolve_model_version_to_latest_patch_resolves_to_latest():
     logger = logging.getLogger("test")
 
     mock_reader = MagicMock()
-    mock_reader.get_model_versions.return_value = ["6.0.0", "6.0.1", "6.0.2"]
+    mock_reader.model_versions.return_value = ["6.0.0", "6.0.1", "6.0.2"]
 
     with patch("simtools.application.control.version.version_kind", return_value="MAJOR_MINOR"):
         with patch(
@@ -302,7 +300,7 @@ def test_resolve_model_version_to_latest_patch_list_of_versions():
     logger = logging.getLogger("test")
 
     mock_reader = MagicMock()
-    mock_reader.get_model_versions.return_value = ["6.0.0", "6.0.1", "6.0.2", "6.1.0", "6.1.1"]
+    mock_reader.model_versions.return_value = ["6.0.0", "6.0.1", "6.0.2", "6.1.0", "6.1.1"]
 
     with patch("simtools.application.control.version.version_kind", return_value="MAJOR_MINOR"):
         with patch(
@@ -321,7 +319,7 @@ def test_resolve_model_version_to_latest_patch_list_with_full_versions():
     logger = logging.getLogger("test")
 
     mock_reader = MagicMock()
-    mock_reader.get_model_versions.return_value = ["6.0.2", "6.1.0", "6.1.1"]
+    mock_reader.model_versions.return_value = ["6.0.2", "6.1.0", "6.1.1"]
 
     with patch(
         "simtools.application.control.version.version_kind",
@@ -344,7 +342,7 @@ def test_resolve_model_version_to_latest_patch_exception():
     logger = logging.getLogger("test")
 
     model_reader = MagicMock()
-    model_reader.get_model_versions.side_effect = OSError("Model repository unavailable")
+    model_reader.model_versions.side_effect = OSError("Model repository unavailable")
     with patch("simtools.application.control.version.version_kind", return_value="MAJOR_MINOR"):
         _resolve_model_version_to_latest_patch(args_dict, logger, model_reader)
 
@@ -357,7 +355,7 @@ def test_resolve_model_version_to_latest_patch_list_mixed_with_exception():
     logger = logging.getLogger("test")
 
     mock_reader = MagicMock()
-    mock_reader.get_model_versions.return_value = ["6.0.0", "6.0.1"]
+    mock_reader.model_versions.return_value = ["6.0.0", "6.0.1"]
 
     with patch("simtools.application.control.version.version_kind", return_value="MAJOR_MINOR"):
         with patch(
@@ -476,51 +474,3 @@ def test_setup_logging_with_file_handler(tmp_test_directory):
         for handler in logger.handlers[:]:
             handler.close()
             logger.removeHandler(handler)
-
-
-@pytest.mark.parametrize(_DEVELOPMENT, [False, True])
-def test_direct_simulations_check_selected_model_contract(
-    tmp_test_directory, monkeypatch, development
-):
-    from simtools.application import control
-
-    captured = []
-    proof = {"status": "compatible"}
-    monkeypatch.setattr(control.version, "is_development_build", False)
-    monkeypatch.setattr(control.dependency_versions, "load_dependency_catalog", lambda: {})
-    monkeypatch.setattr(
-        control, "validate_release", lambda *args, **kwargs: captured.append(kwargs) or proof
-    )
-    args = {"simulation_models_path": str(tmp_test_directory), "test": development}
-    control._validate_model_compatibility(args)
-    assert captured == [{"revision": None, _DEVELOPMENT: development}]
-    assert args["_dependency_compatibility"] == proof
-
-
-def test_development_build_accepts_unreleased_model_without_test_flag(
-    tmp_test_directory, monkeypatch
-):
-    from simtools.application import control
-
-    captured = []
-    monkeypatch.setattr(control.version, "is_development_build", True)
-    monkeypatch.setattr(control.dependency_versions, "load_dependency_catalog", lambda: {})
-    monkeypatch.setattr(
-        control, "validate_release", lambda *args, **kwargs: captured.append(kwargs)
-    )
-    control._validate_model_compatibility({"simulation_models_path": str(tmp_test_directory)})
-    assert captured == [{"revision": None, _DEVELOPMENT: True}]
-
-
-def test_direct_git_simulation_checks_catalog_revision(tmp_test_directory, monkeypatch):
-    from simtools.application import control
-
-    catalog = {"model-repository": {"git-revision": "v0.18.0", "default-ref": "main"}}
-    captured = []
-    monkeypatch.setattr(control.version, "is_development_build", False)
-    monkeypatch.setattr(control.dependency_versions, "load_dependency_catalog", lambda: catalog)
-    monkeypatch.setattr(
-        control, "validate_release", lambda *args, **kwargs: captured.append(kwargs)
-    )
-    control._validate_model_compatibility({"simulation_models_git_path": str(tmp_test_directory)})
-    assert captured == [{"revision": "v0.18.0", _DEVELOPMENT: False}]

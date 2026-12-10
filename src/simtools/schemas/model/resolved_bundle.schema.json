@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simtools:model:resolved-bundle:1.0.0",
+  "title": "Resolved simulation-model bundle (model.json)",
+  "description": "Self-contained resolved model of one production table (instrument, site, design or global). Parameter values are validated against their descriptors; table references are bundle-relative paths under assets/.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "model_version",
+    "instrument",
+    "design",
+    "parameters",
+    "absent"
+  ],
+  "properties": {
+    "format": {
+      "const": "ctao.simulation-model.resolved"
+    },
+    "format_version": {
+      "const": "1.0.0"
+    },
+    "model_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "instrument": {
+      "type": "string",
+      "minLength": 1
+    },
+    "design": {
+      "description": "Design production table of the instrument; null for global tables.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/resolved_parameter"
+      }
+    },
+    "absent": {
+      "description": "Parameter paths explicitly cleared (null) after inheritance, sorted.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+      }
+    }
+  },
+  "$defs": {
+    "resolved_parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "parameter_version",
+        "owner",
+        "schema_version"
+      ],
+      "properties": {
+        "value": {
+          "description": "Parameter value as stored in the record, with table references rewritten to bundle-relative assets/<owner>/<dotted.path>/<file> paths."
+        },
+        "parameter_version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema_version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.detection_efficiency
+description: Wavelength-dependent photon-detection efficiency and channel response variation.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+    variations:
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+table:
+  columns:
+  - name: wavelength
+    unit: nm
+    datatype: float64
+  - name: efficiency
+    unit: null
+    datatype: float64
+  - name: efficiency_rms
+    unit: null
+    datatype: float64
+optional: false
+plot_configuration:
+- type: quantum_efficiency
+  title: Quantum/detection efficiency
+  xtitle: Wavelength [nm]
+  ytitle: Quantum/detection efficiency
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.photodetector.detection_efficiency
+    column_x: wavelength
+    column_y: efficiency

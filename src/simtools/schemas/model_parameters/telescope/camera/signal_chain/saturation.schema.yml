@@ -1,0 +1,28 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.saturation
+description: Saturation for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      type: object
+      minProperties: 1
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_]*$
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: integer
+            minimum: 0
+          unit:
+            const: count
+optional: false

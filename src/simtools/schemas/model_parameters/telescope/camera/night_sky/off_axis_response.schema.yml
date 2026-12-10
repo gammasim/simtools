@@ -1,0 +1,65 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.night_sky.off_axis_response
+description: 'Off-axis night-sky background response: none, or a radial falloff with amplitude, reference
+  radius and power exponents (dimensionless).'
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - function
+    properties:
+      function:
+        const: none
+  - type: object
+    additionalProperties: false
+    required:
+    - function
+    - amplitude
+    - reference_radius
+    - power
+    - outer_power
+    properties:
+      function:
+        const: radial_falloff
+      amplitude:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+      reference_radius:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+            exclusiveMinimum: 0
+          unit:
+            const: m
+      power:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+      outer_power:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+optional: false

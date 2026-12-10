@@ -13,8 +13,8 @@ from referencing import Registry, Resource
 from simtools.constants import (
     METADATA_JSON_SCHEMA,
     MODEL_PARAMETER_METASCHEMA,
-    MODEL_PARAMETER_SCHEMA_PATH,
     SCHEMA_PATH,
+    SIM_TELARRAY_PARAMETER_SCHEMA_PATH,
 )
 from simtools.data_model import format_checkers, schema_loader
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, get_observatory_metadata
@@ -26,7 +26,7 @@ from simtools.version import check_version_constraint
 _logger = logging.getLogger(__name__)
 
 
-def get_model_parameter_schema_files(schema_directory=MODEL_PARAMETER_SCHEMA_PATH):
+def get_model_parameter_schema_files(schema_directory=SIM_TELARRAY_PARAMETER_SCHEMA_PATH):
     """
     Return list of parameters and schema files located in schema file directory.
 
@@ -56,7 +56,7 @@ def get_model_parameter_schema_file(parameter):
         Schema file path.
 
     """
-    schema_file = MODEL_PARAMETER_SCHEMA_PATH / f"{parameter}.schema.yml"
+    schema_file = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / f"{parameter}.schema.yml"
     if not schema_file.exists():
         raise FileNotFoundError(f"Schema file not found: {schema_file}")
     return schema_file

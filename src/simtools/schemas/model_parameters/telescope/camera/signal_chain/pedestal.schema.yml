@@ -1,0 +1,81 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.pedestal
+description: Per-sample pedestal mean, ADC and channel variation, calibration uncertainty,
+  and compensation for each gain.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  - per
+  properties:
+    channels:
+      type: object
+      minProperties: 1
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_]*$
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - nominal
+        properties:
+          calibration_errors:
+            type: array
+            items:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+          compensation:
+            oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+              - mode
+              properties:
+                mode:
+                  const: disabled
+            - type: object
+              additionalProperties: false
+              required:
+              - mode
+              - target
+              properties:
+                mode:
+                  const: compensate_to
+                target:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                      minimum: 0
+                    unit:
+                      const: count
+                uncertainty:
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+                  properties:
+                    scope:
+                      const: channel
+                    relative:
+                      const: false
+          nominal:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+              unit:
+                const: count
+          variations:
+            type: array
+            items:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+    per:
+      const: sample
+optional: false

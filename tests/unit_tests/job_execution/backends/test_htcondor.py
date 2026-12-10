@@ -1,6 +1,7 @@
 """Tests for HTCondor backend validation and event handling."""
 
 import json
+import os
 import stat
 import sys
 import types
@@ -428,7 +429,9 @@ def test_htcondor_creates_work_directory_and_serializes_jobs(tmp_test_directory)
     )
     assert stat.S_IMODE(work_dir.stat().st_mode) & 0o070 == 0o050
     assert stat.S_IMODE((work_dir / "inputs").stat().st_mode) & 0o070 == 0o050
-    assert stat.S_IMODE(work_dir.stat().st_mode) & stat.S_ISGID
+    # The kernel clears S_ISGID when the process is not a member of the directory's group.
+    if work_dir.stat().st_gid in os.getgroups():
+        assert stat.S_IMODE(work_dir.stat().st_mode) & stat.S_ISGID
     for name in ("results", "logs"):
         assert stat.S_IMODE((work_dir / name).stat().st_mode) & 0o070 == 0o070
     assert (work_dir / "inputs" / "job-000000.json").is_file()

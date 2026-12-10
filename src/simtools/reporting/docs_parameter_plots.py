@@ -11,14 +11,16 @@ from simtools.constants import DEFAULT_SIMULATIONS_REPO
 from simtools.io import ascii_handler
 from simtools.layout.array_layout_utils import read_layouts
 from simtools.model import camera as camera_model
-from simtools.model_repository.asset_names import get_export_file_name
+from simtools.model import model_parameter
+from simtools.model.model_parameter import ModelParameter
+from simtools.reporting import model_listing as ml
 from simtools.reporting.model_figures import (
     plot_camera_config,
     plot_mirror_config,
     plot_nsb_altitude_correction,
 )
 from simtools.utils import names
-from simtools.visualization import plot_tables, plot_trigger_patches, visualize
+from simtools.visualization import plot_pixels, plot_tables, plot_trigger_patches, visualize
 from simtools.visualization.array_layout_cache import array_layout_figure_name
 from simtools.visualization.matplotlib_backend import pyplot as plt
 from simtools.visualization.visualize import save_figure
@@ -135,14 +137,8 @@ def _overlay_plot_data(plot_data, parameter_version):
 def _table_axis_units(table_config, model_reader, context):
     """Return the rendered table's x/y units, or None when they cannot be resolved."""
     try:
-        table = model_reader.export_model_file(
-            parameter=table_config["parameter"],
-            site=table_config["site"],
-            array_element_name=table_config.get("telescope"),
-            parameter_version=table_config.get("parameter_version"),
-            model_version=table_config.get("model_version"),
-            export_file_as_table=True,
-            dest=table_config.get("model_export_path") or context.paths.get_output_directory(),
+        table = model_parameter.read_model_table(
+            table_config, model_reader=model_reader, context=context
         )
         return tuple(
             str(getattr(table[column], "unit", None) or "")
@@ -155,6 +151,14 @@ def _table_axis_units(table_config, model_reader, context):
         return None
 
 
+def _records_by_version(model_reader, element):
+    """Return the resolved parameter records of an element for every model version."""
+    return {
+        version: ml.resolved_parameters(model_reader, version, element)
+        for version in ml.versions_with_element(model_reader, element)
+    }
+
+
 def _parameter_plot_candidates(all_versions, parameter, parameter_version, model_version):
     """Return the three latest parameter versions available through model_version."""
     candidates = {}
@@ -163,9 +167,7 @@ def _parameter_plot_candidates(all_versions, parameter, parameter_version, model
         if version_key(selected_model_version) > target_key:
             continue
         record = parameters.get(parameter)
-        selected_parameter_version = (
-            record.get("parameter_version") if isinstance(record, dict) else None
-        )
+        selected_parameter_version = record.get("parameter_version") if record else None
         if selected_parameter_version:
             candidates[selected_parameter_version] = selected_model_version
     candidates[parameter_version] = model_version
@@ -208,14 +210,12 @@ def _read_parameter_plot_version(
         return current_data
     result = plot_tables.generate_plot_configurations(
         parameter=parameter,
-        parameter_version=selected_parameter_version,
         site=site,
         telescope=telescope,
         output_path=outpath,
         plot_type="all",
-        model_reader=model_reader,
+        table_reader=model_parameter.table_reader(model_reader, context=context),
         model_version=selected_model_version,
-        context=context,
     )
     if not result:
         return None
@@ -229,7 +229,9 @@ def _read_parameter_plot_version(
     )
     if matching is None:
         return None
-    data = plot_tables.read_table_data(matching, model_reader=model_reader, context=context)
+    data = plot_tables.read_table_data(
+        matching, table_reader=model_parameter.table_reader(model_reader, context=context)
+    )
     return data if len(data) == 1 else None
 
 
@@ -239,50 +241,26 @@ def _plot_camera_trigger_membership(
     """Plot the number of trigger groups containing each camera pixel."""
     if not telescope or not site or not model_version:
         return []
-    parameters = model_reader.get_model_parameters(
+    model = ModelParameter(
+        model_version=model_version,
         site=site,
         array_element_name=telescope,
-        collection="telescopes",
-        model_version=model_version,
-        parameter_names=(
-            "camera_pixel_layout",
-            "camera_pixel_types",
-            "camera_rotate",
-            "camera_trigger_groups",
-            "camera_trigger_members",
-        ),
+        model_reader=model_reader,
+        context=context,
     )
     required = (
-        "camera_pixel_layout",
-        "camera_pixel_types",
-        "camera_trigger_groups",
-        "camera_trigger_members",
+        ml.CAMERA_PIXEL_LAYOUT,
+        ml.CAMERA_PIXEL_TYPES,
+        ml.CAMERA_ROTATION,
+        ml.CAMERA_TRIGGER_GROUPS,
+        ml.CAMERA_TRIGGER_MEMBERS,
     )
-    if any(name not in parameters for name in required):
+    if not all(model.has(path) for path in required):
         return []
-    layout_table = model_reader.get_parameter_table(parameters["camera_pixel_layout"])
-    pixels = [
-        {
-            "pixel_id": int(pixel_id),
-            "x_cm": float(getattr(x_coordinate, "value", x_coordinate)),
-            "y_cm": float(getattr(y_coordinate, "value", y_coordinate)),
-            "enabled": bool(enabled),
-        }
-        for pixel_id, x_coordinate, y_coordinate, enabled in zip(
-            layout_table["pixel_id"],
-            layout_table["x_cm"],
-            layout_table["y_cm"],
-            layout_table["enabled"],
-        )
-    ]
-    components = {
-        "pixels": pixels,
-        "pixel_types": parameters["camera_pixel_types"]["value"],
-        "rotate": parameters.get("camera_rotate", {}).get("value", 0.0),
-    }
+    components = plot_pixels.resolve_camera_components(model)
     camera = camera_model.Camera.from_configuration(telescope, components, 1.0)
-    group_table = model_reader.get_parameter_table(parameters["camera_trigger_groups"])
-    member_table = model_reader.get_parameter_table(parameters["camera_trigger_members"])
+    group_table = model.table(ml.CAMERA_TRIGGER_GROUPS)
+    member_table = model.table(ml.CAMERA_TRIGGER_MEMBERS)
     pixel_ids = np.asarray(camera.pixels["pix_id"], dtype=int)
     group_counts = _count_trigger_groups_per_pixel(pixel_ids, group_table, member_table)
     rendered = {
@@ -337,13 +315,13 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
         site=None,
         model_version=None,
     ):
-        """Generate plots based on the parameter type."""
+        """Generate plots based on the parameter path."""
         telescope_name = telescope or self.array_element
         site_name = site or self.site
         version = model_version or self.model_version
-        if parameter == "correct_nsb_spectrum_to_telescope_altitude":
+        if parameter == ml.NSB_ALTITUDE_CORRECTION:
             return plot_nsb_altitude_correction(input_file, outpath, context=self.context)
-        if parameter == "camera_pixel_layout":
+        if parameter == ml.CAMERA_PIXEL_LAYOUT:
             return plot_camera_config(
                 parameter_version,
                 outpath,
@@ -353,7 +331,7 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
                 self.model_reader,
                 context=self.context,
             )
-        if parameter in ("camera_trigger_groups", "camera_trigger_members"):
+        if parameter in (ml.CAMERA_TRIGGER_GROUPS, ml.CAMERA_TRIGGER_MEMBERS):
             return _plot_camera_trigger_membership(
                 outpath,
                 telescope_name,
@@ -362,11 +340,7 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
                 self.model_reader,
                 context=self.context,
             )
-        if parameter in (
-            "mirror_list",
-            "primary_mirror_segmentation",
-            "secondary_mirror_segmentation",
-        ):
+        if parameter in (ml.MIRROR_LIST, ml.PRIMARY_SEGMENTATION, ml.SECONDARY_SEGMENTATION):
             return plot_mirror_config(
                 parameter,
                 parameter_version,
@@ -387,20 +361,29 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
             )
         return []
 
+    def _plot_element(self, model_version, telescope=None):
+        """Return the element whose tables are plotted: the design model of a telescope."""
+        telescope = telescope or self.array_element
+        if not telescope:
+            return None
+        if names.is_design_type(telescope):
+            return telescope
+        return ml.design_model(self.model_reader, model_version, telescope)
+
     def _plot_parameter_tables(
         self, parameter, parameter_version, outpath, telescope=None, site=None, model_version=None
     ):
         """Generate plots for parameter tables."""
+        model_version = model_version or self.model_version
+        plot_element = self._plot_element(model_version, telescope)
         config_data = plot_tables.generate_plot_configurations(
             parameter=parameter,
-            parameter_version=parameter_version,
             site=site or self.site,
-            telescope=self._get_telescope_identifier(model_version, telescope),
+            telescope=plot_element,
             output_path=outpath,
             plot_type="all",
-            model_reader=self.model_reader,
-            model_version=model_version or self.model_version,
-            context=self.context,
+            table_reader=model_parameter.table_reader(self.model_reader, context=self.context),
+            model_version=model_version,
         )
         if not config_data:
             return []
@@ -409,7 +392,8 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
         plot_names = []
         for plot_config in plot_configs:
             plot_data = plot_tables.read_table_data(
-                plot_config, model_reader=self.model_reader, context=self.context
+                plot_config,
+                table_reader=model_parameter.table_reader(self.model_reader, context=self.context),
             )
             versions = self._get_compatible_parameter_plot_versions(
                 parameter,
@@ -417,8 +401,8 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
                 plot_config,
                 plot_data,
                 site or self.site,
-                self._get_telescope_identifier(model_version, telescope),
-                model_version or self.model_version,
+                plot_element,
+                model_version,
                 outpath,
             )
             if versions:
@@ -453,9 +437,7 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
             or len(current_data) != 1
         ):
             return []
-        all_versions = self.model_reader.get_model_parameters_for_all_model_versions(
-            site, telescope, collection="telescopes"
-        )
+        all_versions = _records_by_version(self.model_reader, telescope)
         candidates = _parameter_plot_candidates(
             all_versions, parameter, parameter_version, model_version
         )
@@ -480,40 +462,13 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
                 compatible_data.append((selected_parameter_version, version_data))
         return compatible_data
 
-    def _get_telescope_identifier(self, model_version=None, telescope=None):
-        """Get the appropriate telescope design type for file naming (e.g., LSTN-design)."""
-        model_version = model_version or self.model_version
-        telescope = telescope or self.array_element
-        cache_key = (model_version, telescope)
-        if cache_key not in self._telescope_identifiers:
-            self._telescope_identifiers[cache_key] = self.model_reader.get_design_model(
-                model_version, telescope, collection="telescopes"
-            )
-        if not telescope:
-            return None
-        if not names.is_design_type(telescope):
-            return self._telescope_identifiers[cache_key]
-        return telescope
-
-    def _get_parameter_repository_url(
-        self, parameter, file_name, telescope=None, site=None, source_value=None
-    ):
-        """Return the source URL for a model parameter asset."""
-        telescope = telescope or self.array_element
-        if telescope:
-            scope = (
-                self._get_telescope_identifier(telescope=telescope)
-                if self.model_version
-                else telescope
-            )
-        elif site or self.site:
-            scope = f"OBS-{site or self.site}"
-        else:
-            scope = "global"
-        source_name = Path(source_value or file_name).name
+    def _get_parameter_repository_url(self, parameter, file_name, owner=None):
+        """Return the source URL of a table file in the simulation-model repository."""
+        source_name = Path(file_name).name
         return (
             f"{DEFAULT_SIMULATIONS_REPO}/simulation-model/simulation-models/-/blob/main/"
-            f"simulation-models/model_parameters/{scope}/{parameter}/{source_name}"
+            f"simulation-models/model_parameters/{owner or 'global'}/"
+            f"{parameter.replace('.', '/')}/{source_name}"
         )
 
     def _convert_to_md(
@@ -524,9 +479,9 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
         telescope=None,
         site=None,
         model_version=None,
-        source_value=None,
+        owner=None,
     ):
-        """Convert a file to a Markdown file, preserving formatting."""
+        """Convert a table file to a Markdown file, preserving formatting."""
         input_file = Path(input_file)
         if not input_file.exists():
             raise FileNotFoundError(f"Data file not found: {input_file}")
@@ -548,9 +503,7 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
                 model_version=model_version or self.model_version,
             )
             file_contents = ascii_handler.read_file_encoded_in_utf_or_latin(input_file)
-            repository_url = self._get_parameter_repository_url(
-                parameter, input_file, telescope, site, source_value
-            )
+            repository_url = self._get_parameter_repository_url(parameter, input_file, owner)
             markdown_output_file.write_text(
                 f"# {input_file.stem}\n"
                 + "".join(f"![Parameter plot.]({outpath}/{name}.png)\n\n" for name in plot_names)
@@ -564,37 +517,29 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
 
         return f"_data_files/{output_file_name}"
 
-    def _write_file_flag_section(self, file, parameter, comparison_data, collection):
-        """Write image/plot references when parameter entries include files."""
+    def _write_file_flag_section(self, file, parameter, comparison_data):
+        """Write image/plot references when parameter entries include table files."""
         outpath = self.context.paths.get_output_directory("_images")
         latest_item = max(
             comparison_data.get(parameter), key=lambda x: version_key(x["parameter_version"])
         )
         latest_parameter_version = latest_item["parameter_version"]
         latest_model_version = max(latest_item["model_version"].split(", "), key=version_key)
-        parameter_data = self.model_reader.get_model_parameters(
-            site=self.site,
-            array_element_name=self.array_element,
-            collection=collection,
-            model_version=latest_model_version,
-        )
-        selected_parameter = parameter_data.get(parameter)
+        record = ml.owned_parameters(
+            self.model_reader, latest_model_version, self.array_element
+        ).get(parameter)
         if (
-            not selected_parameter
-            or selected_parameter.get("parameter_version") != latest_parameter_version
-            or not selected_parameter.get("file")
+            not record
+            or record["parameter_version"] != latest_parameter_version
+            or ml.table_reference(record["value"]) is None
         ):
             return
 
-        model_path = Path(self.output_path) / "model"
-        model_path.mkdir(parents=True, exist_ok=True)
-        self.model_reader.export_model_files(
-            parameters={parameter: selected_parameter}, dest=model_path
-        )
+        exported = self._export_model_files({parameter: record}, latest_model_version)
         plot_names = self._generate_plots(
             parameter,
             latest_parameter_version,
-            model_path / get_export_file_name(selected_parameter),
+            exported[parameter],
             outpath,
             telescope=self.array_element,
             site=self.site,
@@ -627,7 +572,6 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
                 "model_version": self.model_version,
                 "array_layout_name": None,
                 "plot_all_layouts": True,
-                "ignore_software_version": True,
                 "array_layout_name_background": None,
                 "array_layout_parameter_file": None,
                 "array_layout_name_from_parameter_file": None,

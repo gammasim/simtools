@@ -1,0 +1,388 @@
+"""Parameter descriptors of the simulation model and validation of values against them.
+
+One descriptor per parameter path (``schemas/model_parameters/<dotted/path>.schema.yml``)
+defines the value schema, applicability (``applies_to``) and selectors. Shared documents
+(definitions, record, production table, bundle) are in ``schemas/model/``.
+"""
+
+from __future__ import annotations
+
+import functools
+from pathlib import Path
+from typing import Any
+
+from astropy import units as u
+from astropy.table import Table
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH, MODEL_SCHEMA_PATH
+from simtools.io import ascii_handler
+
+_STANDARD_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema"
+_DEFINITIONS_FILE = "definitions.schema.json"
+_PARAMETER_METASCHEMA_FILE = "parameter.metaschema.json"
+_TABLE_DATATYPES = {"i": "int64", "u": "int64", "f": "float64", "b": "bool", "U": "string"}
+
+
+class _LoadedDescriptor(dict):
+    """A descriptor paired with its local JSON Schema reference registry."""
+
+    def __init__(self, descriptor: dict[str, Any], registry: Registry):
+        super().__init__(descriptor)
+        self.registry = registry
+
+
+def _read_schema_document(path: Path) -> dict[str, Any]:
+    try:
+        document = ascii_handler.collect_data_from_file(file_name=path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot load model schema document {path}: {exc}") from exc
+    if not isinstance(document, dict):
+        raise ValueError(f"Model schema document must be an object: {path}")
+    return document
+
+
+def _registry_for(schema_root: Path) -> Registry:
+    registry = Registry().with_resource(
+        _STANDARD_SCHEMA_ID,
+        Resource.from_contents(Draft202012Validator.META_SCHEMA),
+    )
+    definitions = _read_schema_document(schema_root / _DEFINITIONS_FILE)
+    identifier = definitions.get("$id")
+    if not isinstance(identifier, str) or not identifier:
+        raise ValueError(f"{_DEFINITIONS_FILE} must declare a non-empty $id")
+    return registry.with_resource(identifier, Resource.from_contents(definitions))
+
+
+def _schema_errors(instance: Any, schema_document: dict[str, Any], registry: Registry) -> list[str]:
+    validator = Draft202012Validator(schema_document, registry=registry)
+    errors = sorted(
+        validator.iter_errors(instance), key=lambda error: tuple(map(str, error.absolute_path))
+    )
+    messages = []
+    for error in errors:
+        location = ".".join(map(str, error.absolute_path)) or "$"
+        messages.append(f"{location}: {error.message}")
+    return messages
+
+
+def _load_descriptors(
+    descriptor_root: str | Path = MODEL_PARAMETER_SCHEMA_PATH,
+    schema_root: str | Path = MODEL_SCHEMA_PATH,
+) -> dict[str, dict[str, Any]]:
+    """Load and validate parameter descriptors.
+
+    Descriptors are read from ``descriptor_root`` (one file per parameter path); shared
+    documents (metaschema, definitions) are read from ``schema_root``.
+    """
+    descriptors_dir = Path(descriptor_root)
+    root = Path(schema_root)
+    registry = _registry_for(root)
+    metaschema = _read_schema_document(root / _PARAMETER_METASCHEMA_FILE)
+    descriptor_files = sorted(descriptors_dir.rglob("*.schema.yml"))
+    if not descriptor_files:
+        raise FileNotFoundError(f"No parameter descriptors found under {descriptors_dir}")
+
+    descriptors: dict[str, dict[str, Any]] = {}
+    for path in descriptor_files:
+        descriptor = _read_schema_document(path)
+        relative = path.relative_to(descriptors_dir).as_posix()
+        expected_parameter = relative.removesuffix(".schema.yml").replace("/", ".")
+        parameter = descriptor.get("parameter")
+        if parameter != expected_parameter:
+            raise ValueError(
+                f"Descriptor parameter path {parameter!r} does not match file path "
+                f"{expected_parameter!r} in {path}"
+            )
+        errors = _schema_errors(descriptor, metaschema, registry)
+        if errors:
+            raise ValueError(f"Invalid parameter descriptor {parameter}: {'; '.join(errors)}")
+        descriptors[parameter] = _LoadedDescriptor(descriptor, registry)
+
+    _validate_descriptor_references(descriptors)
+    return descriptors
+
+
+def _validate_descriptor_references(descriptors: dict[str, dict[str, Any]]) -> None:
+    """Ensure applicability metadata refers to declared selectors and values."""
+    for path, descriptor in descriptors.items():
+        for selector_path, applicable_values in descriptor.get("applies_to", {}).items():
+            selector = descriptors.get(selector_path)
+            if selector is None or "selector" not in selector:
+                raise ValueError(f"{path}: applies_to references unknown selector {selector_path}")
+            declared = set(selector["selector"]["values"])
+            unknown_values = set(applicable_values) - declared
+            if unknown_values:
+                raise ValueError(
+                    f"{path}: applies_to has unknown values for {selector_path}: "
+                    f"{sorted(unknown_values)}"
+                )
+
+
+def _validate_parameter_value(
+    path: str,
+    value: Any,
+    descriptor: dict[str, Any],
+    registry: Registry | None = None,
+) -> None:
+    """Validate one parameter value against its descriptor."""
+    if value is None:
+        if descriptor.get("optional") is True:
+            return
+        raise ValueError(f"{path}: null is not permitted for a required parameter")
+
+    value_schema = descriptor["value_schema"]
+    schema_registry = registry
+    if schema_registry is None:
+        schema_registry = getattr(descriptor, "registry", None)
+    if schema_registry is None:
+        schema_registry = Registry().with_resource(
+            _STANDARD_SCHEMA_ID,
+            Resource.from_contents(Draft202012Validator.META_SCHEMA),
+        )
+    errors = _schema_errors(value, value_schema, schema_registry)
+    if errors:
+        raise ValueError(f"{path}: invalid value: {'; '.join(errors)}")
+
+
+def _selected_value(value: Any) -> Any:
+    return value.get("selected") if isinstance(value, dict) else None
+
+
+def _explicit_selector_values(
+    parameters: dict[str, Any],
+    descriptors: dict[str, dict[str, Any]],
+    selections: dict[str, Any] | None,
+) -> dict[str, str]:
+    selector_values = {}
+    for selector_path, selector_value in (selections or {}).items():
+        descriptor = descriptors.get(selector_path)
+        if descriptor is None or "selector" not in descriptor:
+            raise ValueError(f"{selector_path}: selection supplied for a non-selector parameter")
+        selected = _selection_value(selector_value)
+        _validate_selection_available(
+            selector_path, selected, descriptor, parameters.get(selector_path)
+        )
+        selector_values[selector_path] = selected
+    return selector_values
+
+
+def _selection_value(value: Any) -> Any:
+    return _selected_value(value) if isinstance(value, dict) else value
+
+
+def _validate_selection_available(
+    path: str, selected: Any, descriptor: dict[str, Any], selector_parameter: Any
+) -> None:
+    if selected in descriptor["selector"]["values"]:
+        return
+    available = (
+        selector_parameter.get("available") if isinstance(selector_parameter, dict) else None
+    )
+    if not isinstance(available, list) or selected not in available:
+        raise ValueError(f"{path}: selected value {selected!r} is not available")
+
+
+def _parameter_selector_value(
+    path: str,
+    value: Any,
+    descriptor: dict[str, Any],
+    selector_values: dict[str, str],
+    require_selection: bool,
+) -> str | None:
+    selected = _selected_value(value)
+    if selected is None and isinstance(value, dict) and value.get("selection_required") is True:
+        available = value["available"]
+        selected = selector_values.get(path)
+        if selected is None:
+            if require_selection:
+                raise ValueError(f"{path}: selector selection is required")
+            return None
+        if selected not in available:
+            raise ValueError(f"{path}: selected value {selected!r} is not available")
+    if selected not in descriptor["selector"]["values"]:
+        raise ValueError(f"{path}: unsupported selector value {selected!r}")
+    prior = selector_values.get(path)
+    if prior is not None and prior != selected:
+        raise ValueError(f"{path}: selection disagrees with selector parameter value")
+    return selected
+
+
+def _validate_parameter_applicability(
+    parameters: dict[str, Any],
+    descriptors: dict[str, dict[str, Any]],
+    selector_values: dict[str, str],
+    require_selection: bool,
+) -> None:
+    for path, value in parameters.items():
+        if value is None:
+            continue
+        for selector_path, allowed_values in descriptors[path].get("applies_to", {}).items():
+            _validate_one_applicability(
+                path, selector_path, allowed_values, parameters, selector_values, require_selection
+            )
+
+
+def _validate_one_applicability(
+    path: str,
+    selector_path: str,
+    allowed_values: list[str],
+    parameters: dict[str, Any],
+    selector_values: dict[str, str],
+    require_selection: bool,
+) -> None:
+    selected = selector_values.get(selector_path)
+    if selected is None:
+        selector_record = parameters.get(selector_path)
+        is_deferred = (
+            isinstance(selector_record, dict) and selector_record.get("selection_required") is True
+        )
+        if is_deferred and not require_selection:
+            return
+        raise ValueError(f"{path}: selector value is required for {selector_path}")
+    if selected not in allowed_values:
+        raise ValueError(f"{path}: parameter does not apply when {selector_path}={selected!r}")
+
+
+def _gain_channels(
+    parameters: dict[str, Any],
+    descriptors: dict[str, dict[str, Any]],
+) -> set[str] | None:
+    gain_path = "telescope.camera.signal_chain.gain_channels"
+    if gain_path not in parameters:
+        return None
+    value = parameters[gain_path]
+    if value is None:
+        return None
+    if gain_path not in descriptors:
+        return None
+    if isinstance(value, list):
+        return set(value)
+    return None
+
+
+def _validate_gain_coverage(parameters: dict[str, Any], declared: set[str] | None) -> None:
+    for path, value in parameters.items():
+        if not path.startswith("telescope.camera.") or value is None:
+            continue
+        channels = value.get("channels") if isinstance(value, dict) else None
+        if not isinstance(channels, dict):
+            continue
+        if declared is None:
+            raise ValueError(f"{path}: gain_channels declaration is required")
+        actual = set(channels)
+        if actual != declared:
+            missing = sorted(declared - actual)
+            extra = sorted(actual - declared)
+            raise ValueError(
+                f"{path}: gain channels do not match declaration; missing {missing}, extra {extra}"
+            )
+
+
+def _validate_resolved_model(
+    parameters: dict[str, Any],
+    descriptors: dict[str, dict[str, Any]],
+    *,
+    selections: dict[str, Any] | None = None,
+    require_selection: bool = False,
+) -> None:
+    """Validate parameter values, selectors, applicability, and gain coverage."""
+    selector_values = _explicit_selector_values(parameters, descriptors, selections)
+
+    for path, value in parameters.items():
+        descriptor = descriptors.get(path)
+        if descriptor is None:
+            raise ValueError(f"Unknown model parameter path: {path}")
+        _validate_parameter_value(path, value, descriptor)
+        if "selector" in descriptor and value is not None:
+            selected = _parameter_selector_value(
+                path, value, descriptor, selector_values, require_selection
+            )
+            if selected is not None:
+                selector_values[path] = selected
+
+    _validate_parameter_applicability(parameters, descriptors, selector_values, require_selection)
+
+    declared_channels = _gain_channels(parameters, descriptors)
+    _validate_gain_coverage(parameters, declared_channels)
+
+
+def _table_column_datatype(column) -> str:
+    return _TABLE_DATATYPES.get(column.dtype.kind, column.dtype.kind)
+
+
+def _table_column_unit(column) -> u.UnitBase:
+    return u.dimensionless_unscaled if column.unit is None else column.unit
+
+
+def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -> list[str]:
+    errors = []
+    for required in required_columns:
+        name = required["name"]
+        if name not in table.colnames:
+            errors.append(f"missing column {name!r}")
+            continue
+        column = table[name]
+        datatype = _table_column_datatype(column)
+        if datatype != required["datatype"]:
+            errors.append(
+                f"column {name!r} has datatype {datatype}, expected {required['datatype']}"
+            )
+        expected_unit = (
+            u.dimensionless_unscaled if required["unit"] is None else u.Unit(required["unit"])
+        )
+        if _table_column_unit(column) != expected_unit:
+            errors.append(
+                f"column {name!r} has unit {column.unit or 'dimensionless'}, "
+                f"expected {required['unit'] or 'dimensionless'}"
+            )
+    return errors
+
+
+def _validate_table_columns(path: str, table_file: str | Path, descriptor: dict[str, Any]) -> None:
+    """Validate that an ECSV table provides the columns declared by its descriptor.
+
+    Columns required by the descriptor must be present with matching datatype and unit.
+    Additional columns are permitted.
+    """
+    required_columns = descriptor.get("table", {}).get("columns")
+    if not required_columns:
+        return
+    try:
+        table = Table.read(table_file, format="ascii.ecsv")
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path}: cannot read table {table_file}: {exc}") from exc
+    errors = _table_column_errors(table, required_columns)
+    if errors:
+        raise ValueError(f"{path}: table {table_file} invalid: {'; '.join(errors)}")
+
+
+@functools.cache
+def all_descriptors() -> dict[str, dict[str, Any]]:
+    """Return the packaged parameter descriptors, keyed by dotted parameter path."""
+    return _load_descriptors()
+
+
+def get_descriptor(path: str) -> dict[str, Any]:
+    """Return the descriptor of a parameter path.
+
+    Raises
+    ------
+    KeyError
+        If no descriptor exists for the path.
+    """
+    try:
+        return all_descriptors()[path]
+    except KeyError as exc:
+        raise KeyError(f"Unknown model parameter path: {path}") from exc
+
+
+def validate_value(path: str, value: Any) -> None:
+    """Validate a parameter value against the descriptor of its path."""
+    _validate_parameter_value(path, value, get_descriptor(path))
+
+
+def validate_resolved_model(parameters: dict[str, Any]) -> None:
+    """Validate the resolved values ``{path: value}`` of one element (incl. applicability)."""
+    _validate_resolved_model(parameters, all_descriptors())

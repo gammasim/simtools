@@ -1,0 +1,15 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.gain_correlation
+description: Gain correlation for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: number
+      minimum: -1
+      maximum: 1
+optional: false

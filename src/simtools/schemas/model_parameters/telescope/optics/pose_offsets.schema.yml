@@ -1,0 +1,295 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.pose_offsets
+description: Rigid-body pose offsets of the optical elements (translation in m, active xyz rotation in
+  deg, about each element vertex, telescope frame).
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - frame
+  - pivot
+  - rotation_convention
+  - elements
+  properties:
+    frame:
+      const: telescope
+    pivot:
+      const: element_vertex
+    rotation_convention:
+      const: active_xyz
+    elements:
+      type: object
+      additionalProperties: false
+      required:
+      - primary
+      - focal_surface
+      properties:
+        primary:
+          type: object
+          additionalProperties: false
+          required:
+          - translation
+          - rotation
+          properties:
+            translation:
+              type: object
+              additionalProperties: false
+              required:
+              - x
+              - y
+              - z
+              properties:
+                x:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+                y:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+                z:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+            rotation:
+              type: object
+              additionalProperties: false
+              required:
+              - x
+              - y
+              - z
+              properties:
+                x:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+                y:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+                z:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+        secondary:
+          type: object
+          additionalProperties: false
+          required:
+          - translation
+          - rotation
+          properties:
+            translation:
+              type: object
+              additionalProperties: false
+              required:
+              - x
+              - y
+              - z
+              properties:
+                x:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+                y:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+                z:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+            rotation:
+              type: object
+              additionalProperties: false
+              required:
+              - x
+              - y
+              - z
+              properties:
+                x:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+                y:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+                z:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+        focal_surface:
+          type: object
+          additionalProperties: false
+          required:
+          - translation
+          - rotation
+          properties:
+            translation:
+              type: object
+              additionalProperties: false
+              required:
+              - x
+              - y
+              - z
+              properties:
+                x:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+                y:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+                z:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: m
+            rotation:
+              type: object
+              additionalProperties: false
+              required:
+              - x
+              - y
+              - z
+              properties:
+                x:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+                y:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+                z:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - unit
+                  properties:
+                    value:
+                      type: number
+                    unit:
+                      const: deg
+optional: false

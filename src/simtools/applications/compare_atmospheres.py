@@ -9,12 +9,12 @@ from simtools.application.definition import ApplicationDefinition
 from simtools.atmosphere.atmosphere_characterization import characterize_atmospheres
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import site as validate_site
-from simtools.data_model import schema
 from simtools.data_model.table_asset import read_ecsv_asset
+from simtools.model.site_model import SiteModel
 
 _ATMOSPHERE = "atmosphere"
-_PROFILE = "atmospheric_profile"
-_TRANSMISSION = "atmospheric_transmission"
+_PROFILE = "conditions.atmosphere.profile"
+_TRANSMISSION = "conditions.atmosphere.transmission"
 _RELATIVE_DIFFERENCE_LIMIT = "relative_difference_limit"
 _DEFAULT_RELATIVE_DIFFERENCE_LIMIT = 35.0
 _FALLBACK_TO_CANDIDATE = "fallback_to_candidate"
@@ -32,6 +32,7 @@ APPLICATION = ApplicationDefinition.for_module(
     __name__,
     model_repository=True,
     arguments=(
+        cli.MODEL_VERSION,
         cli.ArgumentDefinition(
             _ATMOSPHERE,
             action="append",
@@ -40,8 +41,8 @@ APPLICATION = ApplicationDefinition.for_module(
             required=True,
             help=(
                 "Atmosphere input; repeat to compare. The first input is the reference. "
-                "PROFILE and TRANSMISSION are each a parameter version or a path to an "
-                "ECSV file."
+                "PROFILE and TRANSMISSION are each a parameter version (of the site "
+                "observatory in the model version) or a path to an ECSV file."
             ),
         ),
         cli.ArgumentDefinition(
@@ -70,31 +71,40 @@ def _is_ecsv_file(value):
     return str(value).lower().endswith(_ECSV_SUFFIX)
 
 
-def _read_ecsv_file(parameter, file_name):
-    """Read and validate an atmospheric ECSV table against its parameter schema."""
+def _read_ecsv_file(file_name):
+    """Read an atmospheric ECSV table."""
     path = Path(file_name)
     if not path.is_file():
-        raise FileNotFoundError(f"Atmosphere table for {parameter} not found: {path}")
-    entries = [
-        entry
-        for entry in schema.get_model_parameter_schema(parameter).get("data", [])
-        if entry.get("type") == "file"
-    ]
-    return read_ecsv_asset(path, schema_entry=entries[0] if entries else None)
+        raise FileNotFoundError(f"Atmosphere table not found: {path}")
+    return read_ecsv_asset(path)
+
+
+def _single_model_version(args):
+    """Return the one model version the atmosphere comparison reads from."""
+    model_version = args.get("model_version")
+    if isinstance(model_version, list):
+        if len(model_version) != 1:
+            raise ValueError("Atmosphere comparison accepts exactly one model version.")
+        return model_version[0]
+    if model_version is None:
+        raise ValueError("Atmosphere comparison requires a model version for parameter versions.")
+    return model_version
 
 
 def _read_table(context, parameter, site, value):
-    """Read an atmospheric table from an ECSV file or the model repository."""
+    """Read an atmospheric table from an ECSV file or the site observatory in the model."""
     if _is_ecsv_file(value):
-        return _read_ecsv_file(parameter, value)
-    return context.model_reader.export_model_file(
-        parameter=parameter,
+        return _read_ecsv_file(value)
+    site_model = SiteModel(
         site=site,
-        array_element_name=None,
-        parameter_version=value,
-        export_file_as_table=True,
-        dest=context.paths.get_output_directory(),
+        model_version=_single_model_version(context.args),
+        model_reader=context.model_reader,
+        context=context,
     )
+    available = site_model.parameter_version(parameter)
+    if available != value:
+        raise ValueError(f"{parameter} of {site} has parameter version {available}, not {value}.")
+    return site_model.table(parameter)
 
 
 def _version(value, table):

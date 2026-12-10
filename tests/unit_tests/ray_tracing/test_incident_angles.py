@@ -36,6 +36,11 @@ def config_data():
     }
 
 
+def _optics_type(mirror_class):
+    """Return the optical-train record of a telescope with the given mirror class (2: dual)."""
+    return {"selected": "dual_mirror" if mirror_class == 2 else "single_mirror"}
+
+
 @pytest.fixture
 def mock_models(monkeypatch):
     tel = MagicMock()
@@ -43,16 +48,10 @@ def mock_models(monkeypatch):
     tel.config_file_path = Path("cfg.cfg")
     tel.config_file_directory = Path()
     tel.configuration_writers = {"sim_telarray": MagicMock()}
-    tel.get_parameter_value.side_effect = lambda key: {
-        "focal_length": 280.0,
-        "mirror_class": 2,
-    }.get(key, 0.0)
+    tel.value.side_effect = lambda path: _optics_type(2)
 
     site = MagicMock()
     site.site = "North"
-    site.get_parameter_value.side_effect = lambda key: (
-        2150.0 if key == "corsika_observation_level" else 0.0
-    )
 
     dummy = object()
     monkeypatch.setattr(ia, "initialize_simulation_models", lambda *a, **k: (tel, site, dummy))
@@ -120,8 +119,8 @@ def test_application_cleans_working_directory_and_controls_plots(
 
 @pytest.mark.parametrize("mirror_class", [0, 1, 2])
 def test_mirror_angles_follow_model(mock_models, config_data, tmp_test_directory, mirror_class):
-    mock_models.tel.get_parameter_value.side_effect = None
-    mock_models.tel.get_parameter_value.return_value = mirror_class
+    mock_models.tel.value.side_effect = None
+    mock_models.tel.value.return_value = _optics_type(mirror_class)
     calculator = IncidentAnglesCalculator(config_data, tmp_test_directory)
     assert calculator.calculate_primary_secondary_angles is (mirror_class == 2)
 
@@ -161,9 +160,9 @@ def test_save_model_parameters(calculator, tmp_test_directory, monkeypatch):
 
     calculator.save_model_parameters(results_by_offset)
 
-    # write_product_data and write_model_parameter are static methods called directly
+    # write_product_data and write_model_record are static methods called directly
     assert mock_writer.write_product_data.call_count > 0
-    assert mock_writer.write_model_parameter.call_count > 0
+    assert mock_writer.write_model_record.call_count > 0
 
 
 @pytest.mark.parametrize("bins", [100, 1000])
@@ -195,8 +194,8 @@ def test_build_incidence_distribution_table():
 
 def test_filter_distribution_includes_rays_without_pixel_hits(calculator, monkeypatch):
     """Rays that miss the pixels (focal angles 30 and 60 deg) count in the distribution."""
-    calculator.telescope_model.get_parameter_value.side_effect = None
-    calculator.telescope_model.get_parameter_value.return_value = 1
+    calculator.telescope_model.value.side_effect = None
+    calculator.telescope_model.value.return_value = _optics_type(1)
     writer = MagicMock()
     monkeypatch.setattr(ia, "ModelDataWriter", writer)
     monkeypatch.setattr(ia, "MetadataCollector", MagicMock())
@@ -370,7 +369,7 @@ def test_save_model_parameters_mirror_class_2(tmp_test_directory, monkeypatch, m
     )
 
     calculator.telescope_model = MagicMock()
-    calculator.telescope_model.get_parameter_value.return_value = 2
+    calculator.telescope_model.value.return_value = _optics_type(2)
 
     t1 = QTable()
     t1["angle_incidence_focal"] = [1.0, 2.0, 3.0] * u.deg
@@ -382,7 +381,7 @@ def test_save_model_parameters_mirror_class_2(tmp_test_directory, monkeypatch, m
     calculator.save_model_parameters(results_by_offset)
 
     assert mock_writer.write_product_data.call_count >= 3
-    assert mock_writer.write_model_parameter.call_count >= 3
+    assert mock_writer.write_model_record.call_count >= 3
 
 
 def test_save_model_parameters_no_results(tmp_test_directory, monkeypatch, caplog, mock_models):
@@ -403,7 +402,7 @@ def test_save_model_parameters_no_results(tmp_test_directory, monkeypatch, caplo
         label="test",
     )
     calculator.telescope_model = MagicMock()
-    calculator.telescope_model.get_parameter_value.return_value = 1
+    calculator.telescope_model.value.return_value = _optics_type(1)
 
     caplog.set_level(logging.WARNING, logger=ia.__name__)
     calculator.save_model_parameters({})
@@ -415,8 +414,8 @@ def test_save_model_parameters_no_results(tmp_test_directory, monkeypatch, caplo
 @pytest.mark.parametrize("mirror_class", [0, 1, 2])
 def test_exports_only_incidence_parameters(calculator, monkeypatch, mirror_class):
     """Keep the laboratory lightguide file intact while exporting ray-traced angles."""
-    calculator.telescope_model.get_parameter_value.side_effect = None
-    calculator.telescope_model.get_parameter_value.return_value = mirror_class
+    calculator.telescope_model.value.side_effect = None
+    calculator.telescope_model.value.return_value = _optics_type(mirror_class)
     writer = MagicMock()
     monkeypatch.setattr(ia, "ModelDataWriter", writer)
     monkeypatch.setattr(ia, "MetadataCollector", MagicMock())
@@ -431,15 +430,20 @@ def test_exports_only_incidence_parameters(calculator, monkeypatch, mirror_class
 
     calculator.save_model_parameters({0.0: table})
 
-    expected = ["camera_filter_photon_incident_angle"]
+    expected = [(ia.CAMERA_FILTER_INCIDENCE, "camera_filter")]
     if mirror_class == 2:
-        expected.extend(["primary_mirror_incidence_angle", "secondary_mirror_incidence_angle"])
-    assert [
-        call.kwargs["parameter_name"] for call in writer.write_model_parameter.call_args_list
-    ] == expected
+        expected.extend(
+            [
+                (ia.PRIMARY_INCIDENCE, "primary_mirror"),
+                (ia.SECONDARY_INCIDENCE, "secondary_mirror"),
+            ]
+        )
+    assert [call.kwargs["parameter"] for call in writer.write_model_record.call_args_list] == [
+        path for path, _ in expected
+    ]
     assert [
         call.kwargs["output_file"].name for call in writer.write_product_data.call_args_list
-    ] == [f"{name}.ecsv" for name in expected]
+    ] == [f"{label}_incidence_angle.ecsv" for _, label in expected]
     for call in writer.write_product_data.call_args_list:
         table = call.kwargs["product_data"]
         assert table.colnames == ["incidence_angle", "fraction"]

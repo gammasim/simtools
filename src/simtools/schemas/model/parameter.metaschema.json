@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:simtools:model:parameter:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "parameter",
+    "description",
+    "value_schema"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "parameter": {
+      "type": "string",
+      "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "value_schema": {
+      "$ref": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "optional": {
+      "type": "boolean"
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "values"
+      ],
+      "properties": {
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "applies_to": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "description": "Columns that the ECSV table referenced by the record must provide.",
+      "additionalProperties": false,
+      "required": [
+        "columns"
+      ],
+      "properties": {
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "unit",
+              "datatype"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+              },
+              "unit": {
+                "description": "Astropy-parsable unit string, or null for a dimensionless column.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              },
+              "datatype": {
+                "enum": [
+                  "int64",
+                  "float64",
+                  "bool",
+                  "string"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "plot_configuration": {
+      "description": "Plots of the parameter's table (see plot_configuration.metaschema.yml); table entries name model parameter paths.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

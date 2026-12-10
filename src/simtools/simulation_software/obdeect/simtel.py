@@ -12,6 +12,9 @@ from simtools.simulation_software.obdeect.streams import (
 )
 from simtools.simulation_software.programs import program_command
 
+CAMERA_TRANSMISSION_PATH = "telescope.camera.entrance.transmission"
+CAMERA_ROTATION_PATH = "telescope.camera.pixels.rotation"
+
 
 def unity_factors(telescope_models, traced):
     """
@@ -42,7 +45,7 @@ def unity_factors(telescope_models, traced):
     if not traced:
         return ()
     values = {
-        float(telescope.get_parameter_value(CAMERA_TRANSMISSION))
+        float(telescope.value(CAMERA_TRANSMISSION_PATH)["value"])
         for telescope in telescope_models.values()
     }
     if len(values) > 1:
@@ -131,7 +134,7 @@ def write_camera_map(telescope_models, path):
     for name, telescope in telescope_models.items():
         # stream-to-simtel takes 1 (single mirror) or 2 (dual mirror)
         mirror_class = 2 if mirrors.is_dual_mirror(telescope) else 1
-        rotation_deg = telescope.get_parameter_value_with_unit("camera_rotate").to_value(u.deg)
+        rotation_deg = telescope.quantity(CAMERA_ROTATION_PATH).to_value(u.deg)
         lines.append(f"{ids[name] + STREAM_TELESCOPE_ID_OFFSET} {mirror_class} {rotation_deg}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

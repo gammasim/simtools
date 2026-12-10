@@ -9,7 +9,7 @@ from astropy.table import Table
 from scipy.optimize import curve_fit
 
 import simtools.data_model.model_data_writer as writer
-from simtools.constants import MODEL_PARAMETER_SCHEMA_URL, SCHEMA_PATH
+from simtools.constants import SCHEMA_PATH, SIM_TELARRAY_PARAMETER_SCHEMA_URL
 from simtools.data_model import schema, validate_data
 from simtools.data_model.metadata_collector import MetadataCollector
 from simtools.data_model.table_asset import get_simtel_serialization
@@ -60,7 +60,7 @@ class SinglePhotonElectronSpectrum:
         self.data = ""  # Single photon electron spectrum data (as string)
         self.args_dict["metadata_product_data_name"] = self.output_parameter
         self.args_dict["metadata_product_data_url"] = (
-            MODEL_PARAMETER_SCHEMA_URL + "/pm_photoelectron_spectrum.schema.yml"
+            SIM_TELARRAY_PARAMETER_SCHEMA_URL + "/pm_photoelectron_spectrum.schema.yml"
         )
         metadata_args = dict(self.args_dict)
         metadata_args["output_file"] = Path(self.args_dict["output_file"]).name

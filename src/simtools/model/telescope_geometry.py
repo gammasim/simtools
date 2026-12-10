@@ -5,13 +5,36 @@ from dataclasses import dataclass, field
 
 import astropy.units as u
 import numpy as np
-from astropy.table import Table
+
+from simtools.model.mirrors import is_dual_mirror, shape_code
 
 SHAPES = {0: "circle", 1: "hexagon_flat_x", 2: "square", 3: "hexagon_flat_y"}
 
 STRUCTURE_FRAME = "primary_mirror_frame"
 
 CIRCLE_CORNERS = 48
+
+#: Number of polynomial coefficients of an aspheric or focal surface.
+POLYNOMIAL_COEFFICIENTS = 20
+
+DISH_PATH = "telescope.optics.primary.segmented.dish"
+PRIMARY_VERTEX_OFFSET_PATH = "telescope.optics.primary.aspheric.vertex_offset"
+PRIMARY_SURFACE_PATH = "telescope.optics.primary.aspheric.surface"
+PRIMARY_DIAMETER_PATH = "telescope.optics.primary.aspheric.diameter"
+PRIMARY_HOLE_DIAMETER_PATH = "telescope.optics.primary.aspheric.hole_diameter"
+SECONDARY_SURFACE_PATH = "telescope.optics.secondary.surface"
+SECONDARY_DIAMETER_PATH = "telescope.optics.secondary.diameter"
+SECONDARY_HOLE_DIAMETER_PATH = "telescope.optics.secondary.hole_diameter"
+SECONDARY_BAFFLE_PATH = "telescope.optics.secondary.baffle"
+SECONDARY_SHADOW_PATH = "telescope.optics.secondary.shadow"
+FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
+CAMERA_BODY_DIAMETER_PATH = "telescope.camera.body.diameter"
+CAMERA_BODY_DEPTH_PATH = "telescope.camera.body.depth"
+CAMERA_BODY_SHAPE_PATH = "telescope.camera.body.shape"
+STRUCTURE_PATH = "telescope.optics.obscuration.structure.geometry"
+
+#: Placement corrections of the segmented dish (none in the model: zero).
+NO_PLACEMENT_CORRECTION = (0.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -61,15 +84,18 @@ def _metres(column):
     return u.Quantity(column).to_value(u.m)
 
 
-def _parameter(parameters, name, default=None):
-    """Value of a model parameter in metres, or the plain value if it has no length unit."""
-    record = parameters.get(name)
-    if record is None or record.get("value") is None:
+def length(model, path, field_name=None, default=None):
+    """Return a length of a model parameter in metres, or ``default`` if the path is absent."""
+    if not model.has(path):
         return default
-    unit = record.get("unit")
-    if unit in (None, "", "None", "dimensionless"):
-        return record["value"]
-    return _in_metres(record["value"], unit)
+    return model.quantity(path, field_name).to_value(u.m)
+
+
+def overall_offset(model):
+    """Return the overall optics offset of a telescope in metres (zero if not defined)."""
+    if model.has(DISH_PATH):
+        return model.quantity(DISH_PATH, "vertex_offset").to_value(u.m)
+    return length(model, PRIMARY_VERTEX_OFFSET_PATH, default=0.0)
 
 
 def _aperture_corners(shape, half_width):
@@ -117,12 +143,11 @@ def _nominal_placement(x, y, z_file, focal, dish, parabolic, opt):
     return z, inclination
 
 
-def _mirror_facets(parameters, mirror_table, focal, overall):
+def _mirror_facets(model, mirror_table, focal, overall):
     """Facets of a segmented dish: the mirror list at its nominal positions."""
-    dish = _parameter(parameters, "dish_shape_length", 0.0) or focal
-    parabolic = bool(parameters.get("parabolic_dish", {}).get("value", False))
-    opt = [float(v) for v in parameters.get("mirror_opt", {}).get("value", [0.0, 0.0, 0.0])]
-    flip = bool(parameters.get("flip_mirrors", {}).get("value", False))
+    dish = length(model, DISH_PATH, "shape_length", 0.0) or focal
+    parabolic = model.value(DISH_PATH)["shape"] == "parabolic"
+    opt = NO_PLACEMENT_CORRECTION
     x_all = _metres(mirror_table["mirror_x"])
     y_all = _metres(mirror_table["mirror_y"])
     z_all = _metres(mirror_table["mirror_z"]) if "mirror_z" in mirror_table.colnames else 0.0
@@ -130,14 +155,9 @@ def _mirror_facets(parameters, mirror_table, focal, overall):
     diameter_all = _metres(mirror_table["mirror_diameter"])
     facets = []
     for i, (x, y, z_file, diameter, code) in enumerate(
-        zip(x_all, y_all, z_all, diameter_all, mirror_table["shape_type"], strict=True)
+        zip(x_all, y_all, z_all, diameter_all, mirror_table["shape_code"], strict=True)
     ):
         shape = SHAPES[int(code)]
-        if flip:
-            x, y = y, x
-            shape = {"hexagon_flat_x": "hexagon_flat_y", "hexagon_flat_y": "hexagon_flat_x"}.get(
-                shape, shape
-            )
         z, inclination = _nominal_placement(x, y, z_file, focal, dish, parabolic, opt)
         phi = math.atan2(y, x)
         c, s = math.cos(phi), math.sin(phi)
@@ -154,28 +174,38 @@ def _mirror_facets(parameters, mirror_table, focal, overall):
     return facets
 
 
-def _asphere_coefficients(parameters, prefix):
-    """Coefficients (m) and radial scale (m) of an asphere, as in obdeect and sim_config.c.
+def asphere_coefficients(surface):
+    """Coefficients (m) and radial scale (m) of a normalised even polynomial surface.
 
-    The sag is z(r) = sum_i c_i (r / scale)^(2 i). Without a reference radius, the
-    coefficients are powers of centimetres.
+    The sag is z(r) = sum_i c_i (r / scale)^(2 i), with c_i = p_i * reference radius, as in
+    obdeect and sim_config.c.
+
+    Parameters
+    ----------
+    surface : dict
+        Surface node with the keys ``coefficients`` (p0 to p19) and ``reference_radius``.
+
+    Returns
+    -------
+    tuple[list[float], float]
+        Coefficients in metres and the reference radius in metres.
     """
-    record = parameters[f"{prefix}_parameters"]
-    values = record["value"]
-    if f"{prefix}_ref_radius" in parameters:
-        scale = _parameter(parameters, f"{prefix}_ref_radius")
-        return [float(v) * scale for v in values], scale
-    return [float(v) * 0.01 ** (1 - 2 * i) for i, v in enumerate(values)], 1.0
+    scale = _in_metres(surface["reference_radius"]["value"], surface["reference_radius"]["unit"])
+    coefficients = surface["coefficients"]
+    return [
+        float(coefficients[f"p{index}"]["value"]) * scale
+        for index in range(POLYNOMIAL_COEFFICIENTS)
+    ], scale
 
 
-def _secondary_coefficients(parameters):
+def _secondary_coefficients(primary_surface, secondary_surface):
     """Secondary coefficients in the telescope frame, as in obdeect and sim_telarray.
 
     sim_telarray rotates the secondary frame by pi about y: the vertex changes sign if it
     lies below the primary's, and the polynomial terms always change sign.
     """
-    primary, _ = _asphere_coefficients(parameters, "primary_mirror")
-    coefficients, scale = _asphere_coefficients(parameters, "secondary_mirror")
+    primary, _ = asphere_coefficients(primary_surface)
+    coefficients, scale = asphere_coefficients(secondary_surface)
     if coefficients[0] < primary[0]:
         coefficients[0] = -coefficients[0]
     coefficients[1:] = [-c for c in coefficients[1:]]
@@ -188,21 +218,31 @@ def _sag(coefficients, scale, radius):
     return sum(c * q**i for i, c in enumerate(coefficients))
 
 
-def _dual_mirror_apertures(parameters, overall):
+def _dual_mirror_apertures(model, overall):
     """Dual-mirror surfaces: rim discs, sag profiles and holes, in the telescope frame.
 
     The rim of each mirror is a disc at the sag height of its rim; its profile is drawn in
     the side view, where the curvature shows.
     """
     apertures = []
-    for prefix in ("primary_mirror", "secondary_mirror"):
-        name = prefix.split("_", maxsplit=1)[0]
-        if prefix == "secondary_mirror":
-            coefficients, scale = _secondary_coefficients(parameters)
+    surfaces = (
+        ("primary", PRIMARY_SURFACE_PATH, PRIMARY_DIAMETER_PATH, PRIMARY_HOLE_DIAMETER_PATH),
+        (
+            "secondary",
+            SECONDARY_SURFACE_PATH,
+            SECONDARY_DIAMETER_PATH,
+            SECONDARY_HOLE_DIAMETER_PATH,
+        ),
+    )
+    for name, surface_path, diameter_path, hole_path in surfaces:
+        if name == "secondary":
+            coefficients, scale = _secondary_coefficients(
+                model.value(PRIMARY_SURFACE_PATH), model.value(SECONDARY_SURFACE_PATH)
+            )
         else:
-            coefficients, scale = _asphere_coefficients(parameters, prefix)
-        outer = 0.5 * _parameter(parameters, f"{prefix}_diameter")
-        hole = 0.5 * (_parameter(parameters, f"{prefix}_hole_diameter", 0.0) or 0.0)
+            coefficients, scale = asphere_coefficients(model.value(surface_path))
+        outer = 0.5 * length(model, diameter_path)
+        hole = 0.5 * (length(model, hole_path, default=0.0) or 0.0)
         radii = np.linspace(hole, outer, 40)
         profile = []
         for theta in (0.0, np.pi):
@@ -260,22 +300,23 @@ def _circle(z, radius):
     return _plane_corners([0.0, 0.0, z], [0, 0, 1], [1, 0, 0], "circle", radius)
 
 
-def _secondary_baffle(parameters, overall):
+def _secondary_baffle(model, overall):
     """Secondary baffle (open cone wall) as a wire: its rings and generators.
 
-    The values are z1, z2, R1, the wall thickness and R2 (zero: R2 = R1), as in obdeect.
+    The baffle is given by its start and end positions (z1, z2), radii (R1, R2) and wall
+    thickness; a zero end radius means R2 = R1.
     """
-    record = parameters.get("secondary_mirror_baffle")
-    if not record or not record.get("value"):
+    if not model.has(SECONDARY_BAFFLE_PATH):
         return []
-    values = list(record["value"]) + [0.0] * (5 - len(record["value"]))
-    unit = record["unit"][0] if isinstance(record["unit"], list) else record["unit"]
-    z1, z2, r1, thickness, r2 = _in_metres(values, unit)
+    if not model.value(SECONDARY_BAFFLE_PATH)["enabled"]:
+        return []
+    z1, z2, r1, thickness, r2 = (
+        length(model, SECONDARY_BAFFLE_PATH, name)
+        for name in ("start", "end", "start_radius", "wall_thickness", "end_radius")
+    )
     if r1 <= 0.0:
         return []
     r2 = r2 or r1
-    if thickness >= r1 > 0.0:
-        thickness -= r1
     if z2 < z1:
         z1, z2 = z2, z1
         r1, r2 = r2, r1
@@ -314,18 +355,23 @@ def _secondary_baffle(parameters, overall):
     ]
 
 
-def _secondary_shadow(parameters, overall):
-    """Secondary shadow plate (as in obdeect): a disc that stops the light before the mirror."""
-    keys = ("secondary_mirror_shadow_diameter", "secondary_mirror_shadow_offset")
-    if not all(key in parameters for key in keys):
+def _secondary_shadow(model, overall):
+    """Secondary shadow plate (as in obdeect): a disc that stops the light before the mirror.
+
+    A negative shadow diameter means that the shadow has the diameter of the secondary mirror.
+    A non-positive offset places the plate at the sag of the secondary mirror.
+    """
+    if not model.has(SECONDARY_SHADOW_PATH):
         return []
-    diameter = _parameter(parameters, keys[0])
-    coefficients, scale = _secondary_coefficients(parameters)
+    coefficients, scale = _secondary_coefficients(
+        model.value(PRIMARY_SURFACE_PATH), model.value(SECONDARY_SURFACE_PATH)
+    )
+    diameter = length(model, SECONDARY_SHADOW_PATH, "diameter")
     if diameter < 0:
-        diameter = 2 * 0.5 * _parameter(parameters, "secondary_mirror_diameter")
+        diameter = length(model, SECONDARY_DIAMETER_PATH)
     if diameter <= 0:
         return []
-    offset = _parameter(parameters, keys[1])
+    offset = length(model, SECONDARY_SHADOW_PATH, "offset")
     if offset <= 0:  # Concave secondary: the plate at its rim, otherwise at its vertex.
         offset = _sag(coefficients, scale, 0.5 * diameter)
         if coefficients[1] >= 0:
@@ -337,16 +383,15 @@ def _secondary_shadow(parameters, overall):
     ]
 
 
-def _camera_housing(parameters, front, dual):
-    """Camera body: the front plate, and the back plate of its depth (camera_depth)."""
-    diameter = _parameter(parameters, "camera_body_diameter", 0.0)
+def _camera_housing(model, front, dual):
+    """Camera body: the front plate, and the back plate of its depth."""
+    diameter = length(model, CAMERA_BODY_DIAMETER_PATH, default=0.0)
     if not diameter:
         return []
-    shape_code = parameters.get("camera_body_shape", {}).get("value", 0)
-    shape = SHAPES.get(int(shape_code))
-    if shape is None:
-        raise ValueError(f"unsupported camera_body_shape {shape_code}")
-    depth = _parameter(parameters, "camera_depth", 0.0) or 0.0
+    body_shape = model.value(CAMERA_BODY_SHAPE_PATH)
+    rotation = body_shape["rotation"]["value"] if "rotation" in body_shape else 0.0
+    shape = SHAPES[shape_code(body_shape["type"], rotation)]
+    depth = length(model, CAMERA_BODY_DEPTH_PATH, default=0.0) or 0.0
     # The body extends from the front plate towards the mirrors for dual-mirror
     # telescopes (sim_telarray's camera body), and away from them otherwise.
     heights = [front - depth, front] if dual and depth > 0 else [front, front + depth]
@@ -357,9 +402,8 @@ def _camera_housing(parameters, front, dual):
     return [Element(name="camera-housing", group="camera", points=np.vstack(corners))]
 
 
-def _structure_elements(structure_file, overall):
-    """Telescope structure (ECSV table, primary mirror frame, metres) as elements."""
-    table = Table.read(structure_file, format="ascii.ecsv")
+def _structure_elements(table, overall):
+    """Telescope structure (table in the primary mirror frame, metres) as elements."""
     frame = table.meta.get("coordinate_frame")
     if frame != STRUCTURE_FRAME:
         raise ValueError(f"telescope_structure has coordinate_frame {frame}, not {STRUCTURE_FRAME}")
@@ -396,7 +440,7 @@ def telescope_geometry(tel_model):
     Parameters
     ----------
     tel_model: TelescopeModel
-        Telescope model with exported model files (``model_reader.export_model_files``).
+        Telescope model.
 
     Returns
     -------
@@ -404,26 +448,25 @@ def telescope_geometry(tel_model):
         Mirrors (facets, or the apertures of a dual-mirror telescope), camera housing,
         and telescope structure (empty if the model has none).
     """
-    parameters = tel_model.parameters
-    overall = _parameter(parameters, "mirror_offset", 0.0)
-    dual = "primary_mirror_parameters" in parameters
+    overall = overall_offset(tel_model)
+    dual = is_dual_mirror(tel_model)
     if dual:
-        mirrors = _dual_mirror_apertures(parameters, overall)
-        front = _asphere_coefficients(parameters, "focal_surface")[0][0] - overall
+        mirrors = _dual_mirror_apertures(tel_model, overall)
+        primary_surface = tel_model.value(FOCAL_SURFACE_PATH)["shape"]
+        front = asphere_coefficients(primary_surface)[0][0] - overall
     else:
-        focal = _parameter(parameters, "focal_length")
-        mirrors = _mirror_facets(parameters, tel_model.mirrors.mirror_table, focal, overall)
+        focal = tel_model.quantity(FOCAL_SURFACE_PATH, "focal_length").to_value(u.m)
+        mirrors = _mirror_facets(tel_model, tel_model.mirrors.mirror_table, focal, overall)
         front = focal - overall
     structure = []
     if dual:
-        structure += _secondary_baffle(parameters, overall)
-        structure += _secondary_shadow(parameters, overall)
-    record = parameters.get("telescope_structure")
-    if record and record.get("value"):
-        structure += _structure_elements(tel_model.config_file_directory / record["value"], overall)
+        structure += _secondary_baffle(tel_model, overall)
+        structure += _secondary_shadow(tel_model, overall)
+    if tel_model.has(STRUCTURE_PATH):
+        structure += _structure_elements(tel_model.table(STRUCTURE_PATH), overall)
     return TelescopeGeometry(
         name=tel_model.name,
         mirrors=mirrors,
-        camera=_camera_housing(parameters, front, dual),
+        camera=_camera_housing(tel_model, front, dual),
         structure=structure,
     )

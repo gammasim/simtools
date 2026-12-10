@@ -10,6 +10,8 @@ from simtools.configuration import arguments as cli
 from simtools.model.model_utils import initialize_simulation_models
 from simtools.simtel.pulse_shapes import solve_sigma_tau_from_rise_fall
 
+_PULSE_SHAPE = "light_source.emission.pulse_shape"
+
 _ARGUMENTS = (
     cli.ArgumentDefinition(
         "rise_width_ns",
@@ -65,7 +67,6 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.OVERWRITE_MODEL_PARAMETERS,
         cli.SITE,
         cli.TELESCOPE,
-        cli.IGNORE_EXISTING_PARAMETER_VERSION,
         *cli.OUTPUT_PATH_ARGUMENTS,
     ),
     needs=("model", "corsika"),
@@ -92,8 +93,8 @@ def main():
         telescope_name=app_context.args["telescope"],
         context=app_context,
     )
-    fadc_sum_bins = telescope_model.get_parameter_value("fadc_sum_bins")
-    fadc_mhz = telescope_model.get_parameter_value_with_unit("fadc_mhz").to_value("MHz")
+    fadc_sum_bins = telescope_model.value("telescope.camera.readout.window")["bins"]["value"]
+    fadc_mhz = telescope_model.quantity("telescope.camera.digitiser.sampling_rate").to_value("MHz")
     if not math.isfinite(fadc_mhz) or fadc_mhz <= 0:
         raise ValueError("fadc_mhz must be finite and positive to derive pulse-shape parameters.")
 
@@ -126,30 +127,20 @@ def main():
     instrument = app_context.args.get("telescope")
     parameter_version = app_context.args.get("parameter_version")
 
-    writer.ModelDataWriter.write_model_parameter(
-        parameter_name="flasher_pulse_width",
-        value=sigma_ns,
+    writer.ModelDataWriter.write_model_record(
+        parameter=_PULSE_SHAPE,
+        value={
+            "type": "gaussian_exponential",
+            "width": {"value": sigma_ns, "unit": "ns"},
+            "exponential_decay": {"value": tau_ns, "unit": "ns"},
+        },
         instrument=instrument,
         parameter_version=parameter_version,
-        output_file="flasher_pulse_width.json",
+        output_file=f"{_PULSE_SHAPE}-{parameter_version}.json",
         output_path=output_path,
-        unit="ns",
         context=app_context,
     )
-    writer.ModelDataWriter.write_model_parameter(
-        parameter_name="flasher_pulse_exp_decay",
-        value=tau_ns,
-        instrument=instrument,
-        parameter_version=parameter_version,
-        output_file="flasher_pulse_exp_decay.json",
-        output_path=output_path,
-        unit="ns",
-        context=app_context,
-    )
-    log.info(
-        f"Wrote model parameter files flasher_pulse_width.json and "
-        f"flasher_pulse_exp_decay.json (sigma={sigma_ns:.6g} ns, tau={tau_ns:.6g} ns)"
-    )
+    log.info(f"Wrote model record {_PULSE_SHAPE} (sigma={sigma_ns:.6g} ns, tau={tau_ns:.6g} ns)")
 
 
 if __name__ == "__main__":

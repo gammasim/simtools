@@ -1,0 +1,16 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.entrance.degradation
+description: Degradation for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - factor
+  properties:
+    factor:
+      type: number
+      minimum: 0
+    map:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+optional: false

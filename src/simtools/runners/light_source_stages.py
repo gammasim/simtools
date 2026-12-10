@@ -123,7 +123,7 @@ class LightSourceStage(CatalogStage):
             model_directory=config.get("model_directory"),
             context=context,
         )
-        model_type = str(calibration_model.get_parameter_value("flasher_type")).lower()
+        model_type = str(calibration_model.value("light_source.type")["selected"]).lower()
         if light_sources.source_name_for_model(model_type) != cls.spec.light_source:
             raise ValueError(
                 f"Light source {config.get('light_source')!r} is of type {model_type!r}; "

@@ -18,6 +18,8 @@ from simtools.model.telescope_model import TelescopeModel
 from simtools.ray_tracing.telescope_shadowing import shadowing_shares
 from simtools.visualization import plot_telescope_structure as structure
 
+_TELESCOPE_STRUCTURE = "telescope.optics.obscuration.structure.geometry"
+
 _ARGUMENTS = (
     cli.ArgumentDefinition(
         "shadowing",
@@ -82,32 +84,13 @@ def main():
             model_directory=model_directory,
             context=app_context,
         )
-        parameters = tel_model.parameters
-        if args["shadowing"]:
-            original_structure = None
-            if args["telescope_structure_file"] is not None:
-                original_structure = parameters.pop("telescope_structure", None)
-            export_model_files(tel_model)
-            if original_structure is not None:
-                parameters["telescope_structure"] = original_structure
-        model_files = {}
-        for parameter in ("mirror_list", "telescope_structure"):
-            record = parameters.get(parameter)
-            if record and record.get("value"):
-                model_files[parameter] = record
         if args["telescope_structure_file"] is not None:
-            structure_parameter = parameters.get("telescope_structure", {"unit": None})
-            parameters["telescope_structure"] = {
-                **structure_parameter,
-                "value": str(args["telescope_structure_file"].resolve()),
-                "file": True,
-            }
-            model_files.pop("telescope_structure", None)
-        if model_files:
-            tel_model.model_reader.export_model_files(
-                parameters=model_files,
-                dest=tel_model.config_file_directory,
+            tel_model.override(
+                _TELESCOPE_STRUCTURE,
+                {"table": str(args["telescope_structure_file"].resolve())},
             )
+        if args["shadowing"]:
+            export_model_files(tel_model)
         geometry = telescope_geometry.telescope_geometry(tel_model)
         shares = None
         if args["shadowing"]:

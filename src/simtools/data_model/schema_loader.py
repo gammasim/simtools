@@ -6,7 +6,7 @@ from functools import cache
 from pathlib import Path
 
 import simtools.utils.general as gen
-from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH, SCHEMA_PATH
+from simtools.constants import SCHEMA_PATH, SIM_TELARRAY_PARAMETER_SCHEMA_PATH
 from simtools.io import ascii_handler
 
 _logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ def load_schema(schema_file, schema_version="latest"):
     ----------
     schema_file : str or Path
         Local path, URL, or name relative to the packaged schemas directory
-        (for example, ``model_parameters/num_gains.schema.yml``). Local files
+        (for example, ``sim_telarray_parameters/num_gains.schema.yml``). Local files
         take precedence over packaged schemas. Absolute paths are used directly.
     schema_version : str
         Schema version to return, or ``latest`` for the first document.
@@ -106,7 +106,7 @@ def _get_local_schema_candidates(schema_file):
             candidates.extend(
                 [
                     SCHEMA_PATH / schema_name,
-                    MODEL_PARAMETER_SCHEMA_PATH / schema_name,
+                    SIM_TELARRAY_PARAMETER_SCHEMA_PATH / schema_name,
                     Path(schema_name),
                 ]
             )

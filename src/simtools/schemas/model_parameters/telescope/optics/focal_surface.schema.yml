@@ -1,0 +1,294 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.focal_surface
+description: 'Focal surface: focal length, focus offset, frame, optional pixel orientation and normalised
+  even polynomial shape.'
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - focal_length
+  - focus_offset
+  - frame
+  properties:
+    focal_length:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+        unit:
+          const: m
+    focus_offset:
+      type: object
+      additionalProperties: false
+      required:
+      - axial_offset
+      - cosine_scale
+      - reference_zenith_angle
+      - sine_scale
+      properties:
+        axial_offset:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        cosine_scale:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        reference_zenith_angle:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: deg
+        sine_scale:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+    frame:
+      const: telescope
+    pixel_orientation:
+      enum:
+      - focal_surface_normal
+      - optical_axis
+      - module_focal_surface_normal
+      - module_optical_axis
+    shape:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - coefficients
+      - reference_radius
+      properties:
+        type:
+          const: normalised_even_polynomial
+        coefficients:
+          type: object
+          additionalProperties: false
+          required:
+          - p0
+          - p1
+          - p2
+          - p3
+          - p4
+          - p5
+          - p6
+          - p7
+          - p8
+          - p9
+          - p10
+          - p11
+          - p12
+          - p13
+          - p14
+          - p15
+          - p16
+          - p17
+          - p18
+          - p19
+          properties:
+            p0:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p1:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p2:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p3:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p4:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p5:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p6:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p7:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p8:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p9:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p10:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p11:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p12:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p13:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p14:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p15:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p16:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p17:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p18:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+            p19:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: number
+        reference_radius:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+              exclusiveMinimum: 0
+            unit:
+              const: m
+optional: false

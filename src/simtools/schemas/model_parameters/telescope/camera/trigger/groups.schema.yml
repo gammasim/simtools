@@ -1,0 +1,24 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.groups
+description: Groups for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+table:
+  columns:
+  - name: group_id
+    unit: null
+    datatype: int64
+  - name: kind
+    unit: null
+    datatype: string
+  - name: multiplicity
+    unit: null
+    datatype: int64
+optional: false

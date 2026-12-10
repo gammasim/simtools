@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.night_sky.pixel_rate
+description: Night-sky background rate per pixel, stored once for all pixels.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  - unit
+  - applies_to
+  properties:
+    value:
+      type: number
+      minimum: 0
+    unit:
+      const: GHz
+    applies_to:
+      const: all_pixels
+optional: false

@@ -1,0 +1,26 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.entrance.window.traced.refractive_index
+description: >-
+  Refractive index of the camera window material as a function of wavelength, used for
+  refraction (Snell's law), Fresnel reflection losses and the photon delay inside the window.
+table:
+  columns:
+  - name: wavelength
+    unit: nm
+    datatype: float64
+  - name: refractive_index
+    unit: null
+    datatype: float64
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+optional: false
+applies_to:
+  telescope.camera.entrance.window.type:
+  - traced

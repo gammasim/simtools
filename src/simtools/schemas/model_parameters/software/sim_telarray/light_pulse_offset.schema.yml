@@ -1,0 +1,7 @@
+---
+schema_version: 1.0.0
+parameter: software.sim_telarray.light_pulse_offset
+description: sim_telarray light-pulse time offset.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+optional: false

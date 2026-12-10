@@ -1,0 +1,26 @@
+---
+schema_version: 1.0.0
+parameter: physics.corsika.cherenkov_photon_wavelength_range
+description: CORSIKA Cherenkov photon wavelength range.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: array
+      items:
+        type: number
+      minItems: 2
+      maxItems: 2
+    unit:
+      oneOf:
+      - &id001
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/unit
+      - type: array
+        items: *id001
+        minItems: 2
+        maxItems: 2
+  required:
+  - value
+  - unit
+optional: false

@@ -1,0 +1,51 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.single_pe_response
+description: Single-photoelectron charge response shared by PMT and SiPM detector descriptions.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+table:
+  columns:
+  - name: amplitude
+    unit: null
+    datatype: float64
+  - name: response
+    unit: null
+    datatype: float64
+  - name: response_with_ap
+    unit: null
+    datatype: float64
+optional: false
+applies_to:
+  telescope.camera.photodetector.type:
+  - pmt
+  - sipm
+plot_configuration:
+- type: pm_photoelectron_spectrum
+  title: Single p.e. response
+  xtitle: Amplitude
+  ytitle: Response
+  xscale: linear
+  yscale: log
+  xlim:
+  - 0.0
+  - 40.0
+  ylim:
+  - 1.0e-11
+  - null
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.photodetector.single_pe_response
+    label: prompt
+    column_x: amplitude
+    column_y: response
+  - parameter: telescope.camera.photodetector.single_pe_response
+    label: prompt + afterpulsing
+    column_x: amplitude
+    column_y: response_with_ap

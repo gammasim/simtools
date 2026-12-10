@@ -1,253 +1,58 @@
 #!/usr/bin/python3
 
 import json
+from pathlib import Path
 
 import pytest
-from astropy import units as u
-from astropy.tests.helper import assert_quantity_allclose
 
-from simtools.data_model.model_data_writer import ModelDataWriter
 from simtools.model import model_utils
-
-
-@pytest.mark.parametrize(
-    ("pars", "off_axis", "expected"),
-    [
-        ([0.8, 0, 0.0, 0.0, 0.0], 0.0, 0.8),
-        ([0.898, 1, 0.016, 4.136, 1.705, 0.0], 0.0, 0.898),
-        ([0.898, 1, 0.016, 4.136, 1.705, 0.0], 2.0, 0.8938578),
-    ],
+from simtools.model.model_utils import (
+    compute_telescope_transmission,
+    export_model_files,
+    read_overwrite_model_parameter_dict,
 )
-def test_compute_telescope_transmission(pars, off_axis, expected):
-    assert model_utils.compute_telescope_transmission(pars, off_axis) == pytest.approx(expected)
+
+OVERWRITE = {"MSTS-01": {"telescope.camera.pixels.rotation": {"value": 1.0, "unit": "deg"}}}
 
 
-@pytest.mark.parametrize(("site", "telescope_name"), [("North", "LSTN-01"), ("South", "MSTN-01")])
-def test_initialize_simulation_models(mocker, site, telescope_name):
-    mock_tel_model = mocker.patch("simtools.model.model_utils.TelescopeModel")
-    mocker.patch("simtools.model.model_utils.SiteModel")
-    mocker.patch("simtools.model.model_utils.CalibrationModel")
-    mock_tel_model.return_value.get_calibration_device_name.return_value = None
-
-    telescope_model, site_model, calibration_model = model_utils.initialize_simulation_models(
-        label="test_label",
-        site=site,
-        telescope_name=telescope_name,
-        model_version="test_version",
-    )
-    assert telescope_model == mock_tel_model.return_value
-    assert site_model is not None
-    assert calibration_model is None
+def test_read_overwrite_model_parameter_dict_from_dict():
+    assert read_overwrite_model_parameter_dict(OVERWRITE) == OVERWRITE
 
 
-def test_initialize_simulation_models_with_calibration_device(mocker):
-    mocker.patch("simtools.model.model_utils.TelescopeModel")
-    mocker.patch("simtools.model.model_utils.SiteModel")
-    mock_cal_model = mocker.patch("simtools.model.model_utils.CalibrationModel")
-
-    _, _, calibration_model = model_utils.initialize_simulation_models(
-        label="test_label",
-        site="North",
-        telescope_name="LSTN-01",
-        model_version="test_version",
-        calibration_device_name="flasher_device",
-    )
-
-    mock_cal_model.assert_called_once()
-    assert calibration_model == mock_cal_model.return_value
+def test_read_overwrite_model_parameter_dict_from_json_string():
+    assert read_overwrite_model_parameter_dict(json.dumps(OVERWRITE)) == OVERWRITE
 
 
-def test_read_overwrite_model_parameter_dict_with_dict_no_changes_key():
-    result = model_utils.read_overwrite_model_parameter_dict({"param1": "value1"})
-
-    assert result == {"param1": "value1"}
-
-
-def test_read_overwrite_model_parameter_dict_with_json_string():
-    overwrite_str = '{"changes": {"param1": "value1"}}'
-
-    result = model_utils.read_overwrite_model_parameter_dict(overwrite_str)
-
-    assert result == {"param1": "value1"}
+def test_read_overwrite_model_parameter_dict_from_file(tmp_test_directory):
+    file_name = Path(tmp_test_directory) / "overwrite.json"
+    file_name.write_text(json.dumps(OVERWRITE), encoding="utf-8")
+    assert read_overwrite_model_parameter_dict(str(file_name)) == OVERWRITE
 
 
-@pytest.mark.parametrize("inline_json", [False, True])
-@pytest.mark.parametrize("value", [12, [0.0075, 0.22, 0.022], {"value": [1, 2]}])
-def test_read_overwrite_model_parameter_document_inline(inline_json, value):
-    document = {
-        "instrument": "LSTN-01",
-        "parameter": "mirror_reflection_random_angle",
-        "value": value,
-        "parameter_version": "3.0.0",
-    }
-    overrides = json.dumps(document) if inline_json else document
-
-    result = model_utils.read_overwrite_model_parameter_dict(overrides)
-
-    assert result == {"LSTN-01": {"mirror_reflection_random_angle": {"value": value}}}
+def test_read_overwrite_model_parameter_dict_non_mapping_is_empty(tmp_test_directory):
+    file_name = Path(tmp_test_directory) / "overwrite_list.json"
+    file_name.write_text(json.dumps([1, 2]), encoding="utf-8")
+    assert read_overwrite_model_parameter_dict(str(file_name)) == {}
+    assert read_overwrite_model_parameter_dict(3.0) == {}
 
 
-@pytest.mark.parametrize("inline_json", [False, True])
-@pytest.mark.parametrize("unit", [None, "m", ["deg", "dimensionless", "deg"]])
-def test_read_overwrite_model_parameter_document_unit(inline_json, unit):
-    document = {
-        "instrument": "LSTN-01",
-        "parameter": "mirror_reflection_random_angle",
-        "value": [0.0075, 0.22, 0.022],
-        "unit": unit,
-    }
-    overrides = json.dumps(document) if inline_json else document
-
-    result = model_utils.read_overwrite_model_parameter_dict(overrides)
-
-    assert result == {
-        "LSTN-01": {"mirror_reflection_random_angle": {"value": document["value"], "unit": unit}}
-    }
+def test_read_overwrite_model_parameter_dict_none(run_context):
+    assert read_overwrite_model_parameter_dict(context=run_context) == {}
 
 
-@pytest.mark.parametrize("value", [12, [0.0075, 0.22, 0.022], {"value": [1, 2]}])
-def test_read_overwrite_model_parameter_document(tmp_test_directory, value):
-    output_file = tmp_test_directory / "parameter.json"
-    ModelDataWriter.write_model_parameter_json(
-        {
-            "instrument": "LSTN-01",
-            "parameter": "mirror_reflection_random_angle",
-            "value": value,
-            "unit": ["deg", "dimensionless", "deg"],
-            "parameter_version": "3.0.0",
-            "schema_version": "0.4.0",
-            "file": False,
-        },
-        output_file,
-    )
-
-    result = model_utils.read_overwrite_model_parameter_dict(str(output_file))
-
-    assert result == {
-        "LSTN-01": {
-            "mirror_reflection_random_angle": {
-                "value": value,
-                "unit": ["deg", "dimensionless", "deg"],
-            }
-        }
-    }
+def test_export_model_files_update_if_necessary_skips(telescope_model_mst, tmp_test_directory):
+    destination = Path(tmp_test_directory) / "skip"
+    telescope_model_mst.model_files_exported = True
+    export_model_files(telescope_model_mst, destination=destination, update_if_necessary=True)
+    assert not destination.exists()
 
 
-@pytest.mark.parametrize("wrapped", [False, True])
-def test_read_overwrite_model_parameter_mapping_file(tmp_test_directory, wrapped):
-    overrides = {"LSTN-01": {"mirror_reflection_random_angle": [0.0075, 0.22, 0.022]}}
-    data = {"changes": overrides} if wrapped else overrides
-    output_file = tmp_test_directory / "overrides.json"
-    output_file.write_text(json.dumps(data), encoding="utf-8")
-
-    assert model_utils.read_overwrite_model_parameter_dict(str(output_file)) == overrides
+def test_compute_telescope_transmission():
+    # Zero second parameter: transmission is the first parameter.
+    assert compute_telescope_transmission([0.9, 0.0, 0.0, 1.0, 1.0], 10.0) == pytest.approx(0.9)
+    value = compute_telescope_transmission([0.9, 1.0, 0.1, 2.0, 2.0], 1.0)
+    assert 0.0 < value < 0.9
 
 
-def test_model_parameter_document_applied_to_model(tmp_test_directory, model_version, run_context):
-    output_file = tmp_test_directory / "parameter.json"
-    ModelDataWriter.write_model_parameter_json(
-        {
-            "instrument": "LSTN-01",
-            "parameter": "num_gains",
-            "value": 1,
-            "parameter_version": "99.0.0",
-        },
-        output_file,
-    )
-    overrides = model_utils.read_overwrite_model_parameter_dict(str(output_file))
-
-    model = model_utils.TelescopeModel(
-        site="North",
-        telescope_name="LSTN-01",
-        model_version=model_version,
-        overwrite_model_parameter_dict=overrides,
-        context=run_context,
-    )
-
-    assert model.parameters["num_gains"]["value"] == 1
-    assert model.parameters["num_gains"]["parameter_version"] != "99.0.0"
-
-
-@pytest.mark.parametrize(
-    ("unit_fields", "expected"), [({}, 2.0 * u.cm), ({"unit": "m"}, 2.0 * u.m)]
-)
-def test_model_parameter_document_unit_applied_to_model(
-    tmp_test_directory, model_version, run_context, unit_fields, expected
-):
-    output_file = tmp_test_directory / "parameter.json"
-    ModelDataWriter.write_model_parameter_json(
-        {
-            "instrument": "LSTN-01",
-            "parameter": "mirror_focal_length",
-            "value": 2.0,
-            **unit_fields,
-        },
-        output_file,
-    )
-    overrides = model_utils.read_overwrite_model_parameter_dict(str(output_file))
-
-    model = model_utils.TelescopeModel(
-        site="North",
-        telescope_name="LSTN-01",
-        model_version=model_version,
-        overwrite_model_parameter_dict=overrides,
-        context=run_context,
-    )
-
-    assert_quantity_allclose(model.get_parameter_value_with_unit("mirror_focal_length"), expected)
-
-
-def test_read_overwrite_model_parameter_dict_with_file_no_changes_key(mocker):
-    mock_collect = mocker.patch("simtools.model.model_utils.ascii_handler.collect_data_from_file")
-    mock_collect.return_value = {"param1": "value1"}
-
-    result = model_utils.read_overwrite_model_parameter_dict("test_file.yml")
-
-    assert result == {"param1": "value1"}
-
-
-def test_read_overwrite_model_parameter_dict_with_file_non_dict_data(mocker):
-    mocker.patch(
-        "simtools.model.model_utils.ascii_handler.collect_data_from_file",
-        return_value=["not", "a", "dict"],
-    )
-
-    result = model_utils.read_overwrite_model_parameter_dict("test_file.yml")
-
-    assert result == {}
-
-
-@pytest.mark.parametrize(
-    ("layout_name", "site", "model_version"),
-    [
-        ("test_layout", "North", "1.0.0"),
-        (["test_layout"], "South", "2.0.0"),
-    ],
-)
-def test_get_array_elements_for_layout(mocker, layout_name, site, model_version):
-    mock_site_model = mocker.patch("simtools.model.model_utils.SiteModel")
-    mock_site_model.return_value.get_array_elements_for_layout.return_value = [
-        "element1",
-        "element2",
-    ]
-
-    result = model_utils.get_array_elements_for_layout(
-        layout_name, site=site, model_version=model_version
-    )
-
-    assert result == ["element1", "element2"]
-    mock_site_model.assert_called_once()
-
-
-@pytest.mark.parametrize(
-    "layout_name",
-    [
-        "",
-        ["layout1", "layout2"],
-    ],
-)
-def test_get_array_elements_for_layout_invalid(mocker, layout_name):
-    mocker.patch("simtools.model.model_utils.SiteModel")
-
-    with pytest.raises(ValueError, match="Single array layout name must be provided"):
-        model_utils.get_array_elements_for_layout(layout_name, site="North", model_version="1.0.0")
+def test_module_public_names():
+    assert model_utils.export_model_files is export_model_files

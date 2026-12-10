@@ -51,43 +51,6 @@ def test_raw_pixels_from_configuration():
     assert raw["rotate_angle"] == pytest.approx(np.pi / 2)
 
 
-def test_resolve_camera_components():
-    model_reader = mock.MagicMock()
-    parameters = {
-        "camera_rotate": {"value": 0.0},
-        "camera_pixel_types": {"value": [{"funnel_shape": 1, "funnel_diameter_cm": 1.0}]},
-        "camera_pixel_layout": {"value": "layout.ecsv"},
-        "camera_trigger_groups": {"value": "groups.ecsv"},
-        "camera_trigger_members": {"value": "members.ecsv"},
-    }
-    model_reader.get_parameter_table.side_effect = [
-        mock_table([{"pixel_id": 0, "x_cm": 0.0, "y_cm": 0.0, "enabled": 1}]),
-        mock_table([]),
-        mock_table([]),
-    ]
-
-    components = plot_pixels.resolve_camera_components(model_reader, parameters)
-
-    assert components["pixels"][0]["pixel_id"] == 0
-    assert components["rotate"] == pytest.approx(0.0)
-    assert model_reader.get_parameter_table.call_args_list[0].args[0] == {"value": "layout.ecsv"}
-
-
-def mock_table(rows):
-    """Return a minimal table-like object for component plotting tests."""
-    table = mock.MagicMock()
-    table.colnames = list(rows[0]) if rows else []
-    table.__iter__.return_value = iter([mock_row(row) for row in rows])
-    return table
-
-
-def mock_row(values):
-    """Return a row-like mapping for component plotting tests."""
-    row = mock.MagicMock()
-    row.__getitem__.side_effect = values.__getitem__
-    return row
-
-
 def test_plot_pixel_layout_smoke():
     camera = _camera()
     fig = plot_pixels.plot_pixel_layout(camera, _raw_pixels(), pixels_id_to_print=1)

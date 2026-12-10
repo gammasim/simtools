@@ -1,11 +1,6 @@
 """Serialize model parameter values for CORSIKA input cards."""
 
-from functools import cache
-
-import yaml
 from astropy import units as u
-
-from simtools.constants import SCHEMA_PATH
 
 
 def _first_interaction_height(value, unit):
@@ -42,6 +37,16 @@ def _io_buffer(value, unit):
     return str(int(value * u.Unit(unit).to("byte")))
 
 
+#: CORSIKA input format of each model parameter path.
+CORSIKA_INPUT_FORMATS = {
+    "physics.corsika.cherenkov_photon_wavelength_range": "converter:wavelength_range",
+    "physics.corsika.first_interaction_height": "converter:first_interaction_height",
+    "physics.corsika.particle_kinetic_energy_cutoff": "converter:energy_cutoffs",
+    "physics.corsika.starting_grammage": "converter:starting_grammage",
+    "software.corsika.iact_io_buffer": "converter:io_buffer",
+    "software.corsika.longitudinal_shower_development": "converter:longitudinal_step",
+}
+
 CONVERTERS = {
     "first_interaction_height": _first_interaction_height,
     "starting_grammage": _starting_grammage,
@@ -52,27 +57,12 @@ CONVERTERS = {
 }
 
 
-@cache
-def _schema_formats(parameter_name):
-    """Return declared CORSIKA formats from a model-parameter schema."""
-    schema_path = SCHEMA_PATH / "model_parameters" / f"{parameter_name}.schema.yml"
-    with schema_path.open(encoding="utf-8") as schema_file:
-        documents = yaml.safe_load_all(schema_file)
-        schemas = [document for document in documents if document]
-    formats = {}
-    for schema in schemas:
-        for software in schema.get("simulation_software", []):
-            if software.get("name") == "corsika" and software.get("format"):
-                formats[schema["name"]] = software["format"]
-    return formats
-
-
-def format_parameter(parameter_name, value, unit=None):
-    """Format a value using the CORSIKA format declared in its parameter schema."""
+def format_parameter(parameter_path, value, unit=None):
+    """Format a model parameter value using the CORSIKA input format of its path."""
     try:
-        format_name = _schema_formats(parameter_name)[parameter_name]
-    except (KeyError, FileNotFoundError) as exc:
-        raise ValueError(f"No CORSIKA input format is declared for {parameter_name!r}.") from exc
+        format_name = CORSIKA_INPUT_FORMATS[parameter_path]
+    except KeyError as exc:
+        raise ValueError(f"No CORSIKA input format is declared for {parameter_path!r}.") from exc
     return format_value(value, format_name, unit)
 
 

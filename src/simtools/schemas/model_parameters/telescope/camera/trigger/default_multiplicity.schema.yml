@@ -1,0 +1,14 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.default_multiplicity
+description: Default multiplicity of camera trigger groups (count of pixels per group).
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: integer
+      minimum: 1
+optional: false

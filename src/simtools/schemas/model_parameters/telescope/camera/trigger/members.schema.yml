@@ -1,0 +1,30 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.members
+description: Members for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+table:
+  columns:
+  - name: group_id
+    unit: null
+    datatype: int64
+  - name: member_id
+    unit: null
+    datatype: int64
+  - name: role
+    unit: null
+    datatype: string
+  - name: pixel_id
+    unit: null
+    datatype: int64
+  - name: required
+    unit: null
+    datatype: bool
+optional: false

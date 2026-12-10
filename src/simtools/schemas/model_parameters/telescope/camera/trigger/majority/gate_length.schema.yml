@@ -1,0 +1,27 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.majority.gate_length
+description: Gate length for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  - unit
+  - strict
+  properties:
+    value:
+      type: number
+      minimum: 0
+    unit:
+      const: ns
+    strict:
+      type: boolean
+    variations:
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+optional: false
+applies_to:
+  telescope.camera.trigger.algorithm:
+  - majority

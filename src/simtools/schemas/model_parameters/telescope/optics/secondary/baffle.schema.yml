@@ -1,0 +1,91 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.baffle
+description: Secondary-mirror baffle as a cylinder or cone between two axial positions; enabled false
+  when no baffle is present.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    properties:
+      enabled:
+        const: false
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    - frame
+    - start
+    - end
+    - start_radius
+    - end_radius
+    - wall_thickness
+    properties:
+      enabled:
+        const: true
+      frame:
+        const: primary_centre_optical_axis
+      start:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+          unit:
+            const: m
+      end:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+          unit:
+            const: m
+      start_radius:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+            exclusiveMinimum: 0
+          unit:
+            const: m
+      end_radius:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+            minimum: 0
+          unit:
+            const: m
+      wall_thickness:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+            exclusiveMinimum: 0
+          unit:
+            const: m
+optional: false
+applies_to:
+  telescope.optics.type:
+  - dual_mirror

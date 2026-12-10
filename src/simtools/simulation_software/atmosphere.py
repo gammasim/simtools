@@ -28,6 +28,12 @@ TRANSMISSION_FILE_NAME = "atmosphere-transmission.dat"
 ZERO_TRANSMISSION_FILE_NAME = "atmosphere-zero-transmission.dat"
 #: Name of the atmospheric profile exported from an ECSV model parameter (atmprof format).
 PROFILE_FILE_NAME = "atmosphere-profile.dat"
+#: sim_telarray names of the atmospheric profile and transmission (keys of the sim_telarray
+#: entries).
+PROFILE_PARAMETER = "atmospheric_profile"
+TRANSMISSION_PARAMETER = "atmospheric_transmission"
+FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
+SITE_LOCATION_PATH = "site.location"
 #: obdeect reads transmission wavelengths that are integers below this value [nm].
 OBDEECT_MAX_WAVELENGTH_NM = 1000
 
@@ -96,7 +102,7 @@ def in_telescope_pathlength_m(telescope_model):
     """
     if mirrors.is_dual_mirror(telescope_model):
         return 0.0
-    return telescope_model.get_parameter_value_with_unit("focal_length").to_value(u.m)
+    return telescope_model.quantity(FOCAL_SURFACE_PATH, "focal_length").to_value(u.m)
 
 
 def export_atmosphere_files(site_model, directory=None):
@@ -119,23 +125,17 @@ def export_atmosphere_files(site_model, directory=None):
     export_model_files(site_model, update_if_necessary=True)
     config_directory = Path(site_model.config_file_directory)
     export_directory = Path(directory or config_directory)
-    profile_name = str(site_model.get_parameter_value("atmospheric_profile"))
-    profile_file = config_directory / profile_name
-    if profile_name.lower().endswith(".ecsv"):
-        # obdeect reads the atmprof text format, not the ECSV model parameter
-        profile_file = export_directory / get_model_writer(
-            site_model
-        ).export_model_parameter_as_simtel_file(
-            "atmospheric_profile",
-            export_directory,
-            table_format="plain",
-            output_name=PROFILE_FILE_NAME,
-        )
-    table_name = str(site_model.get_parameter_value("atmospheric_transmission"))
-    if not table_name.lower().endswith(".ecsv"):
-        return profile_file, config_directory / table_name
+    # obdeect reads the atmprof text format, not the ECSV model parameter
+    profile_file = export_directory / get_model_writer(
+        site_model
+    ).export_model_parameter_as_simtel_file(
+        PROFILE_PARAMETER,
+        export_directory,
+        table_format="plain",
+        output_name=PROFILE_FILE_NAME,
+    )
     table_name = get_model_writer(site_model).export_model_parameter_as_simtel_file(
-        "atmospheric_transmission",
+        TRANSMISSION_PARAMETER,
         export_directory,
         "atmospheric_transmission",
         TRANSMISSION_FILE_NAME,
@@ -184,9 +184,9 @@ def build_atmosphere_request(
     }
     return AtmosphereRequest(
         site=site_model.site,
-        observation_level_m=site_model.get_parameter_value_with_unit(
-            "corsika_observation_level"
-        ).to_value(u.m),
+        observation_level_m=site_model.quantity(SITE_LOCATION_PATH, "observation_level").to_value(
+            u.m
+        ),
         profile_file=profile_file,
         transmission_file=transmission_file,
         seed=seed,

@@ -9,13 +9,14 @@ via ``model_parameter_set`` and carries the combination name in ``scan_label``.
 Bias curves use two scans (NSB and proton), each with a production grid, a scan
 configuration, and the expanded scan grid. NSB and proton scans set
 ``min_photons`` to 0 and 50 and ``min_photoelectrons`` to 0 and 10,
-respectively. Both set ``nsb_scaling_factor``.
+respectively. Both set ``conditions.night_sky.scaling``.
 """
 
 import itertools
 import logging
 from copy import deepcopy
 from pathlib import Path
+from typing import NamedTuple
 
 from astropy.table import Table
 
@@ -24,7 +25,7 @@ from simtools.data_model.metadata_collector import MetadataCollector, write_side
 from simtools.data_model.metadata_keys import LEGACY_OBSERVATORY_KEY, OBSERVATORY_KEY
 from simtools.io import ascii_handler
 from simtools.layout.array_layout_utils import resolve_array_layout_name
-from simtools.model.telescope_model import TelescopeModel, trigger_threshold_parameter
+from simtools.model.telescope_model import TelescopeModel
 from simtools.production_configuration.grid import generate_job_grid
 from simtools.production_configuration.jobs_io import read_job_grid, serialize_job_grid
 from simtools.utils.value_conversion import ensure_list
@@ -78,6 +79,29 @@ _CURVES = {
 _logger = logging.getLogger(__name__)
 
 
+class TriggerThreshold(NamedTuple):
+    """Model parameter path, scan label, and unit of the threshold of one trigger algorithm."""
+
+    path: str
+    label: str
+    unit: str
+
+
+#: Trigger threshold of each camera trigger algorithm (units as in the model descriptors).
+TRIGGER_THRESHOLDS = {
+    "analog_sum": TriggerThreshold("telescope.camera.trigger.analog_sum.threshold", "asum", "mV"),
+    "digital_sum": TriggerThreshold(
+        "telescope.camera.trigger.digital_sum.threshold", "dsum", "count"
+    ),
+    "majority": TriggerThreshold(
+        "telescope.camera.trigger.majority.threshold", "discriminator", "mV"
+    ),
+}
+MINIMUM_PHOTONS_PATH = "software.sim_telarray.minimum_photons"
+MINIMUM_PHOTOELECTRONS_PATH = "software.sim_telarray.minimum_photoelectrons"
+NSB_SCALING_PATH = "conditions.night_sky.scaling"
+
+
 def _format_scan_value(value):
     """Return integral floats as ints for stable YAML and file names."""
     if isinstance(value, float) and value.is_integer():
@@ -90,11 +114,22 @@ def _format_value_for_name(value):
     return str(_format_scan_value(value)).replace(" ", "").replace("/", "-")
 
 
+def _parameter_record(value):
+    """Return the stored record of a scan value.
+
+    A value is either a plain number or a descriptor-shaped ``{"value", "unit"}`` node.
+    """
+    if isinstance(value, dict):
+        return {**value, "value": _format_scan_value(value["value"])}
+    return {"value": _format_scan_value(value)}
+
+
 def _set_nested_parameter(data, path_parts, value, version=None):
-    """Set a model-parameter value at a dotted path, keeping existing metadata.
+    """Set a model-parameter value at a path, keeping existing metadata.
 
     Missing intermediate nodes are created as dictionaries. The parameter node is
-    created as ``{version, value}`` (``version`` only if given) or updated in place.
+    created as ``{version, value[, unit]}`` (``version`` only if given) or updated in place.
+    The last path part is a single key (a model parameter path may contain dots).
     """
     current = data
     for key in path_parts[:-1]:
@@ -110,7 +145,7 @@ def _set_nested_parameter(data, path_parts, value, version=None):
         entry = current[path_parts[-1]] = {}
     if version is not None:
         entry["version"] = version
-    entry["value"] = _format_scan_value(value)
+    entry.update(_parameter_record(value))
 
 
 def _parameter_sets(params, overwrite_base):
@@ -120,12 +155,13 @@ def _parameter_sets(params, overwrite_base):
         overwrite = deepcopy(overwrite_base)
         name_parts = []
         for param, value in zip(params, values):
-            value = _format_scan_value(value)
             _set_nested_parameter(
-                overwrite, param["path"].split("."), value, version=param["version"]
+                overwrite, param["path"].split(".", 2), value, version=param["version"]
             )
             label = _format_value_for_name(param["label"])
-            name_parts.append(f"{label}{param['label_separator']}{_format_value_for_name(value)}")
+            scan_value = value["value"] if isinstance(value, dict) else value
+            name_value = _format_value_for_name(scan_value)
+            name_parts.append(f"{label}{param['label_separator']}{name_value}")
         parameter_sets.append(("_".join(name_parts), overwrite.get("changes", {})))
     return parameter_sets
 
@@ -216,21 +252,33 @@ def _threshold_values(trigger_thresholds=None):
 
 
 def _threshold_param_name(args, telescope, context):
-    """Return the threshold parameter selected by the telescope's default trigger."""
+    """Return the threshold parameter path selected by the telescope's trigger algorithm."""
     telescope_model = TelescopeModel(
         site=args["site"],
         telescope_name=telescope,
         model_version=args["model_version"],
         context=context,
     )
-    default_trigger = telescope_model.get_parameter_value("default_trigger")
-    return trigger_threshold_parameter(default_trigger) or "dsum_threshold"
+    algorithm = telescope_model.value("telescope.camera.trigger.algorithm")["selected"]
+    return TRIGGER_THRESHOLDS[algorithm].path
+
+
+def _trigger_threshold(path):
+    """Return the trigger threshold definition of a threshold parameter path."""
+    for threshold in TRIGGER_THRESHOLDS.values():
+        if threshold.path == path:
+            return threshold
+    raise ValueError(f"Unknown trigger threshold parameter '{path}'.")
 
 
 def _scan_config(curve_name, telescope, args):
     """Build the parameter-scan configuration for one curve."""
     nsb = curve_name == "nsb"
-    threshold_param = args["threshold_parameter"]
+    threshold = _trigger_threshold(args["threshold_parameter"])
+    threshold_values = [
+        {"value": value, "unit": threshold.unit}
+        for value in _threshold_values(args.get("trigger_thresholds"))
+    ]
     overwrite = {
         "model_version": args["model_version"],
         "model_update": "patch_update",
@@ -238,10 +286,10 @@ def _scan_config(curve_name, telescope, args):
         "description": f"Tune for {'NSB' if nsb else 'proton'} telescope trigger scan",
         "changes": {
             telescope: {
-                "min_photons": {"value": 0 if nsb else 50},
-                "min_photoelectrons": {"value": 0 if nsb else 10},
+                MINIMUM_PHOTONS_PATH: {"value": 0 if nsb else 50},
+                MINIMUM_PHOTOELECTRONS_PATH: {"value": 0 if nsb else 10},
             },
-            f"OBS-{args['site']}": {"nsb_scaling_factor": {"value": args["nsb_scaling_factor"]}},
+            f"OBS-{args['site']}": {NSB_SCALING_PATH: {"value": args["nsb_scaling_factor"]}},
         },
     }
     return {
@@ -250,10 +298,10 @@ def _scan_config(curve_name, telescope, args):
             "overwrite": overwrite,
             "parameters": [
                 {
-                    "name": threshold_param,
-                    "path": f"changes.{telescope}.{threshold_param}",
-                    "values": _threshold_values(args.get("trigger_thresholds")),
-                    "label": threshold_param.removesuffix("_threshold"),
+                    "name": threshold.path,
+                    "path": f"changes.{telescope}.{threshold.path}",
+                    "values": threshold_values,
+                    "label": threshold.label,
                     "label_separator": "",
                 }
             ],

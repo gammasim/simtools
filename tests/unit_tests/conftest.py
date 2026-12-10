@@ -1,7 +1,7 @@
 """Common fixtures for unit tests."""
 
-import functools
-import json
+import importlib
+import io
 import logging
 import mmap
 import os
@@ -13,7 +13,6 @@ import tarfile
 import urllib.error
 import zlib
 from contextlib import contextmanager
-from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -22,6 +21,7 @@ from unittest.mock import MagicMock
 import matplotlib.pyplot as plt
 import pytest
 from astropy import units as u
+from astropy.table import QTable
 
 from simtools.configuration.arguments import (
     OUTPUT_PATH_ARGUMENTS,
@@ -33,9 +33,9 @@ from simtools.configuration.arguments import (
 from simtools.configuration.commandline_parser import CommandLineParser
 from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.io.output_paths import OutputPaths
-from simtools.model.array_model import ArrayModel
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
+from simtools.model_repository.bundle import Bundle
 from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runtime.context import RunContext, SimulationSoftware
 
@@ -74,23 +74,49 @@ def _local_urlretrieve(url, dest):
     raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
 
 
-@functools.lru_cache
-def _load_model_source_json(file_name):
-    model_source_dir = Path(__file__).parent / "resources" / "model_source"
-    file_path = model_source_dir / file_name
-    with file_path.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+def _obdeect_has_bundle_api():
+    """Return whether the installed obdeect provides the model-bundle API simtools uses."""
+    try:
+        importlib.import_module("obdeect.camera.bundle")
+        ray_tracing = importlib.import_module("obdeect.ray_tracing")
+    except ImportError:
+        return False
+    return hasattr(ray_tracing, "optical_model_from_bundle")
 
 
-def _apply_mock_param_defaults(parameters):
-    return {
-        name: {
-            **param,
-            "parameter_version": param.get("parameter_version", "1.0.0"),
-            "model_parameter_schema_version": param.get("model_parameter_schema_version", "1.0.0"),
-        }
-        for name, param in parameters.items()
-    }
+OBDEECT_BUNDLE_API = _obdeect_has_bundle_api()
+OBDEECT_BUNDLE_MODULES = (
+    "camera/backends/obdeect/test_backend.py",
+    "camera/backends/test_interface.py",
+    "ray_tracing/backends/test_obdeect.py",
+    "runners/test_camera_stage.py",
+    "simulation_software/test_flasher_stream.py",
+)
+OBDEECT_SKIP_REASON = "installed obdeect lacks the model-bundle API (obdeect.camera.bundle)"
+
+
+def pytest_ignore_collect(collection_path, config):  # pylint: disable=unused-argument
+    """Do not collect modules that import the obdeect model-bundle API when it is missing."""
+    if OBDEECT_BUNDLE_API:
+        return None
+    return str(collection_path).endswith(OBDEECT_BUNDLE_MODULES) or None
+
+
+def pytest_report_header(config):  # pylint: disable=unused-argument
+    """State in the report header when obdeect-dependent tests are not run."""
+    if OBDEECT_BUNDLE_API:
+        return None
+    return f"obdeect tests not run: {OBDEECT_SKIP_REASON}"
+
+
+def pytest_collection_modifyitems(config, items):  # pylint: disable=unused-argument
+    """Skip tests marked requires_obdeect_bundle when the obdeect bundle API is missing."""
+    if OBDEECT_BUNDLE_API:
+        return
+    skip = pytest.mark.skip(reason=OBDEECT_SKIP_REASON)
+    for item in items:
+        if "requires_obdeect_bundle" in item.keywords:
+            item.add_marker(skip)
 
 
 @pytest.fixture
@@ -185,7 +211,6 @@ def _fast_figure_saves():
     Non-file outputs (e.g. BytesIO) still render at reduced DPI so live previews work.
     Unit tests only check file existence and non-zero size; no test reads pixel content.
     """
-    from unittest.mock import MagicMock
 
     import matplotlib.figure
 
@@ -264,9 +289,8 @@ def data_path():
 
 
 @pytest.fixture
-def run_context(tmp_test_directory, mock_model_reader):
-    """Return an explicit run context backed by generated model data."""
-    mock_model_reader.source_config = None
+def run_context(tmp_test_directory, model_repository):
+    """Return an explicit run context backed by the unit-test simulation model."""
     for name in ("output", "model", "corsika", "corsika-tables", "sim_telarray"):
         (Path(tmp_test_directory) / name).mkdir(exist_ok=True)
     sim_telarray_bin = Path(tmp_test_directory) / "sim_telarray" / "bin"
@@ -276,7 +300,7 @@ def run_context(tmp_test_directory, mock_model_reader):
     sim_telarray_executable.chmod(0o755)
     context = RunContext.from_arguments(
         {},
-        model_reader=mock_model_reader,
+        model_reader=model_repository,
         paths=OutputPaths(
             output_path=Path(tmp_test_directory) / "output",
             model_path=Path(tmp_test_directory) / "model",
@@ -355,239 +379,251 @@ def args_dict_site(tmp_test_directory):
     )
 
 
-# Array element configuration for mock model repository
-_ARRAY_ELEMENT_COUNTS = {"LSTN": 4, "LSTS": 4, "MSTN": 5, "MSTS": 11, "SSTS": 5}
-_ARRAY_ELEMENT_TYPES = list(_ARRAY_ELEMENT_COUNTS.keys())
-_TELESCOPE_TYPE_TO_DESIGN_MODEL = {"LST": "LSTN-design", "MST": "MSTN-design", "SST": "SSTS-design"}
+_TEST_MODEL_VERSION = "8.0.0"
 
 
-def _format_elements(prefix, count=None):
-    """Format array element names (e.g., 'LSTN-01', 'LSTN-02')."""
-    if count is None:
-        count = _ARRAY_ELEMENT_COUNTS[prefix]
-    return [f"{prefix}-{idx:02d}" for idx in range(1, count + 1)]
+def _quantity(value, unit):
+    """Return a model quantity record value."""
+    return {"value": value, "unit": unit}
 
 
-def _format_all_array_elements():
-    """Format all available array elements."""
-    return list(
-        chain.from_iterable(_format_elements(elem_type) for elem_type in _ARRAY_ELEMENT_TYPES)
+def _test_record(owner, value):
+    """Return a model record of a value."""
+    return {
+        "value": value,
+        "parameter_version": "1.0.0",
+        "owner": owner,
+        "schema_version": "1.0.0",
+    }
+
+
+def _test_bundle(name, parameters, design=None, assets=None):
+    """Return an in-memory bundle of the given records and text assets."""
+    assets = {} if assets is None else assets
+    return Bundle(
+        model_version=_TEST_MODEL_VERSION,
+        instrument=name,
+        parameters={path: _test_record(name, value) for path, value in parameters.items()},
+        read_asset=lambda relative: assets[relative].encode("utf-8"),
+        design=design,
     )
 
 
-def _get_design_model_for_element(array_element_name):
-    """Get design model for given array element."""
-    if not array_element_name or array_element_name.endswith("-design"):
-        return array_element_name
-    for prefix, design_model in _TELESCOPE_TYPE_TO_DESIGN_MODEL.items():
-        if prefix in array_element_name:
-            return design_model
-    return None
+_TEST_SITE_PARAMETERS = {
+    "OBS-North": {
+        "site.location": {
+            "coordinate_system": {"value": "EPSG:32628"},
+            "frame": "site",
+            "observation_level": _quantity(2156.0, "m"),
+            "reference_point": {
+                "altitude": _quantity(2177.0, "m"),
+                "frame": "site",
+                "latitude": _quantity(28.7621661, "deg"),
+                "longitude": _quantity(-17.8920302, "deg"),
+                "utm_east": _quantity(217608.975, "m"),
+                "utm_north": _quantity(3185067.275, "m"),
+            },
+        },
+    },
+    "OBS-South": {
+        "site.location": {
+            "coordinate_system": {"value": "EPSG:32719"},
+            "frame": "site",
+            "observation_level": _quantity(2200.0, "m"),
+            "reference_point": {
+                "altitude": _quantity(2177.0, "m"),
+                "frame": "site",
+                "latitude": _quantity(-25.8948, "deg"),
+                "longitude": _quantity(-70.3131, "deg"),
+                "utm_east": _quantity(400000.0, "m"),
+                "utm_north": _quantity(7135000.0, "m"),
+            },
+        },
+        "site.geomagnetic_field": {
+            "frame": "site",
+            "horizontal": _quantity(20.0, "uT"),
+            "vertical": _quantity(-23.0, "uT"),
+            "direction": _quantity(-4.533, "deg"),
+        },
+    },
+}
+
+_TEST_GLOBAL_PARAMETERS = {
+    "physics.corsika.cherenkov_photon_wavelength_range": _quantity([240.0, 1000.0], "nm"),
+    "physics.corsika.first_interaction_height": _quantity(0.0, "cm"),
+    "physics.corsika.particle_kinetic_energy_cutoff": _quantity([0.3, 0.1, 0.020, 0.020], "GeV"),
+    "physics.corsika.starting_grammage": _quantity(0.0, "g/cm2"),
+    "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
+    "software.corsika.iact_io_buffer": _quantity(800, "MB"),
+    "software.corsika.iact_max_bunches": {"value": 1000000, "unit": None},
+    "software.corsika.iact_split_auto": {"value": 15000000, "unit": None},
+    "software.corsika.longitudinal_shower_development": _quantity(20.0, "g/cm2"),
+}
+
+_TEST_ELEMENT_SITES = {
+    "LSTN-01": "OBS-North",
+    "MSTx-FlashCam": "OBS-South",
+    "SSTS-design": "OBS-South",
+}
 
 
-def _get_site_params(site, site_specific_params_north, site_specific_params_south):
-    """Get site-specific parameters based on site name."""
-    return site_specific_params_north if site == "North" else site_specific_params_south
+def ecsv_text(columns):
+    """
+    Return the ECSV text of a small table.
+
+    Parameters
+    ----------
+    columns : dict
+        ``{name: (unit or None, values)}``.
+    """
+    table = QTable()
+    for name, (unit, values) in columns.items():
+        table[name] = u.Quantity(values, unit) if unit else list(values)
+    buffer = io.StringIO()
+    table.write(buffer, format="ascii.ecsv")
+    return buffer.getvalue()
 
 
-def _mock_get_model_parameters_impl(
-    site,
-    array_element_name,
-    collection,
-    model_version,
-    mock_parameters,
-    site_specific_params_north,
-    site_specific_params_south,
-):
-    """Implementation of mock_get_model_parameters."""
-    params = dict(mock_parameters)
+_TEST_SITE_ASSETS = {
+    "atmosphere_profile.ecsv": ecsv_text(
+        {
+            "altitude": ("km", [0.0, 5.0, 10.0]),
+            "density": ("g / cm3", [1.2e-3, 7.4e-4, 4.1e-4]),
+            "thickness": ("g / cm2", [1030.0, 560.0, 260.0]),
+            "refractive_index": (None, [2.8e-4, 1.7e-4, 9.0e-5]),
+            "temperature": ("K", [290.0, 255.0, 223.0]),
+            "pressure": ("mbar", [1013.0, 540.0, 265.0]),
+            "water_vapor_partial_pressure": (None, [0.0, 0.0, 0.0]),
+        }
+    ),
+    "atmosphere_transmission.ecsv": ecsv_text(
+        {
+            "wavelength": ("nm", [300.0, 400.0, 600.0]),
+            "altitude": ("km", [2.2, 2.2, 2.2]),
+            "extinction": (None, [0.2, 0.1, 0.05]),
+        }
+    ),
+    "night_sky_spectrum.ecsv": ecsv_text(
+        {
+            "wavelength": ("nm", [300.0, 450.0, 650.0]),
+            "differential_photon_rate": ("1 / (nm cm2 ns sr)", [0.0002, 0.0003, 0.0004]),
+        }
+    ),
+}
 
-    # Add SSTS-specific parameters if needed
-    if array_element_name and "SSTS" in array_element_name:
-        params.update(
-            {
-                "effective_focal_length": {
-                    "value": 2.15191,
-                    "parameter_version": "1.0.0",
-                    "type": "float64",
-                    "unit": "m",
-                    "file": False,
-                    "model_parameter_schema_version": "1.0.0",
-                },
-                "mirror_focal_length": {
-                    "value": 2.15,
-                    "parameter_version": "1.0.0",
-                    "type": "float64",
-                    "unit": "m",
-                    "file": False,
-                    "model_parameter_schema_version": "1.0.0",
-                },
-            }
+_TEST_SITE_DEFAULT_RECORDS = {
+    "conditions.atmosphere.profile": {"table": "atmosphere_profile.ecsv"},
+    "conditions.atmosphere.transmission": {"table": "atmosphere_transmission.ecsv"},
+    "conditions.night_sky.reference_brightness": _quantity(2.0e-4, "1 / (ns sr cm2)"),
+    "conditions.night_sky.scaling": {"value": 1.0, "unit": None},
+    "conditions.night_sky.spectrum": {"table": "night_sky_spectrum.ecsv"},
+}
+
+
+class _TestModelRepository:
+    """In-memory model repository for unit tests: a few inline records, no model files."""
+
+    def __init__(self):
+        self._assets = {}
+        self._bundles = {
+            name: _test_bundle(name, parameters)
+            for name, parameters in _TEST_SITE_PARAMETERS.items()
+        }
+        self._bundles["global"] = _test_bundle("global", _TEST_GLOBAL_PARAMETERS)
+        self._assets = {}
+        for site in _TEST_SITE_PARAMETERS:
+            for path, value in _TEST_SITE_DEFAULT_RECORDS.items():
+                self.set_record(site, path, value, assets=_TEST_SITE_ASSETS)
+        self._bundles["LSTN-design"] = _test_bundle("LSTN-design", {})
+        self._bundles["LSTN-01"] = _test_bundle("LSTN-01", {}, design="LSTN-design")
+        self._bundles["MSTx-FlashCam"] = _test_bundle("MSTx-FlashCam", {})
+        self._bundles["SSTS-design"] = _test_bundle("SSTS-design", {})
+
+    source_config = None
+
+    def model_versions(self):
+        """Return the model versions of the test repository."""
+        return [_TEST_MODEL_VERSION]
+
+    def site_of(self, model_version, element):
+        """Return the site table of a telescope."""
+        return _TEST_ELEMENT_SITES[element]
+
+    def bundle(self, model_version, name):
+        """Return the in-memory bundle of an element, site or global table."""
+        return self._bundles.get(name, _test_bundle(name, {}))
+
+    def set_record(self, name, path, value, assets=None):
+        """
+        Add or replace one record of an element, site or global table.
+
+        Parameters
+        ----------
+        name : str
+            Production table name (e.g. ``OBS-North``, ``LSTN-01``, ``global``).
+        path : str
+            Parameter path.
+        value : object
+            Record value. A table reference is a string key of ``assets``.
+        assets : dict, optional
+            ``{key: ECSV text}`` of the tables the value refers to.
+        """
+        bundle = self._bundles.get(name) or _test_bundle(name, {})
+        records = {**bundle.parameters, path: _test_record(name, value)}
+        self._assets.setdefault(name, {}).update(assets or {})
+        self._bundles[name] = Bundle(
+            model_version=_TEST_MODEL_VERSION,
+            instrument=name,
+            parameters=records,
+            read_asset=lambda relative, _name=name: self._assets[_name][relative].encode("utf-8"),
+            design=bundle.design,
         )
 
-    # Apply site-specific overrides
-    site_params = _get_site_params(site, site_specific_params_north, site_specific_params_south)
-    params.update(site_params)
-    return params
+    def production_table(self, model_version, name):
+        """Return the production table (design and records) of a table name."""
+        bundle = self.bundle(model_version, name)
+        return {"design": bundle.design, "parameters": dict(bundle.parameters)}
 
-
-def _mock_get_model_parameter_impl(
-    parameter,
-    site,
-    array_element_name,
-    parameter_version,
-    model_version,
-    mock_parameters,
-    site_specific_params_north,
-    site_specific_params_south,
-):
-    """Implementation of mock_get_model_parameter."""
-    if model_version is not None and isinstance(model_version, list):
-        raise ValueError("Only one model version can be passed to get_model_parameter, not a list.")
-
-    params = dict(mock_parameters)
-    site_params = _get_site_params(site, site_specific_params_north, site_specific_params_south)
-    params.update(site_params)
-
-    if parameter in params:
-        param_data = params[parameter]
-        if parameter_version is None or param_data.get("parameter_version") == parameter_version:
-            return param_data
-
-    raise ValueError(f"Parameter {parameter} with version {parameter_version} not found")
-
-
-def _mock_export_model_files(*args, **kwargs):
-    """Mock export_model_files (no file I/O)."""
-    return {}
-
-
-def _mock_get_array_elements_of_type(array_element_type, all_elements):
-    """Filter array elements by type prefix."""
-    return [elem for elem in all_elements if elem.startswith(array_element_type)]
+    def production_table_names(self, model_version):
+        """Return the production table names of the test repository."""
+        return sorted(self._bundles) if model_version == _TEST_MODEL_VERSION else []
 
 
 @pytest.fixture
-def mock_model_reader():
-    """
-    Mock source-neutral model reader for unit tests.
+def make_ecsv():
+    """Return the helper that builds the ECSV text of a small table."""
+    return ecsv_text
 
-    Provides common mock behaviors without external model sources.
-    Returns a MagicMock configured with typical model-reader methods.
-    """
-    # Load mock data from JSON files
-    mock_parameters = _apply_mock_param_defaults(_load_model_source_json("mock_parameters.json"))
-    mock_sim_config_params = _apply_mock_param_defaults(
-        _load_model_source_json("mock_sim_config_params.json")
-    )
-    site_specific_params_north = _apply_mock_param_defaults(
-        _load_model_source_json("site_params_north.json")
-    )
-    site_specific_params_south = _apply_mock_param_defaults(
-        _load_model_source_json("site_params_south.json")
-    )
 
-    # Create closures for mock functions with captured data
-    def mock_get_model_parameters(site, array_element_name, collection, model_version, **kwargs):
-        return _mock_get_model_parameters_impl(
-            site,
-            array_element_name,
-            collection,
-            model_version,
-            mock_parameters,
-            site_specific_params_north,
-            site_specific_params_south,
-        )
-
-    def mock_get_model_parameter(
-        parameter, site, array_element_name, parameter_version=None, model_version=None, **kwargs
-    ):
-        return _mock_get_model_parameter_impl(
-            parameter,
-            site,
-            array_element_name,
-            parameter_version,
-            model_version,
-            mock_parameters,
-            site_specific_params_north,
-            site_specific_params_south,
-        )
-
-    def mock_get_design_model(
-        model_version, array_element_name=None, collection="telescopes", **kwargs
-    ):
-        return _get_design_model_for_element(array_element_name)
-
-    # Pre-format all array elements
-    all_array_elements = _format_all_array_elements()
-
-    def mock_get_array_elements_of_type(
-        array_element_type, model_version=None, collection=None, **kwargs
-    ):
-        return _mock_get_array_elements_of_type(array_element_type, all_array_elements)
-
-    # Configure the source-neutral reader
-    model_source = MagicMock()
-    model_source.is_configured.return_value = True
-    model_source.get_design_model.side_effect = mock_get_design_model
-    model_source.get_model_parameters.side_effect = mock_get_model_parameters
-    model_source.get_model_parameter.side_effect = mock_get_model_parameter
-    model_source.get_model_parameters_for_all_model_versions.return_value = {}
-    model_source.get_model_versions.return_value = ["6.0.2", "5.0.0"]
-    model_source.get_array_elements.return_value = _format_elements("LSTN", 1) + list(
-        chain.from_iterable(_format_elements(t) for t in ["LSTS", "MSTN", "MSTS", "SSTS"])
-    )
-    model_source.get_simulation_configuration_parameters.return_value = mock_sim_config_params
-    model_source.get_array_elements_of_type.side_effect = mock_get_array_elements_of_type
-    model_source.export_model_files.side_effect = _mock_export_model_files
-    model_source.export_model_file.return_value = None
-    return model_source
+@pytest.fixture
+def model_repository():
+    """Return the in-memory test model repository (no simulation-model files)."""
+    return _TestModelRepository()
 
 
 @pytest.fixture
 def model_version():
     """Simulation model version used in tests."""
-    return "6.0.2"
+    return _TEST_MODEL_VERSION
 
 
 @pytest.fixture
-def model_version_prod5():
-    """Simulation model version used in tests."""
-    return "5.0.0"
+def array_model_north(model_version):
+    """Array model for North site (mocked)."""
+    return MagicMock(site="North", layout_name="test_layout", model_version=model_version)
 
 
 @pytest.fixture
-def array_model_north(run_context, model_version):
-    """Array model for North site."""
-    return ArrayModel(
-        label="test-lst-array",
-        site="North",
-        layout_name="test_layout",
-        model_version=model_version,
-        context=run_context,
-    )
-
-
-@pytest.fixture
-def array_model_south(run_context, model_version):
-    """Array model for South site."""
-    return ArrayModel(
-        label="test-lst-array",
-        site="South",
-        layout_name="test_layout",
-        model_version=model_version,
-        context=run_context,
-    )
+def array_model_south(model_version):
+    """Array model for South site (mocked)."""
+    return MagicMock(site="South", layout_name="test_layout", model_version=model_version)
 
 
 @pytest.fixture
 def site_model_south(model_version, run_context):
     """Site model for South site."""
     return SiteModel(
-        site="South",
-        label="site-south",
-        model_version=model_version,
-        context=run_context,
+        site="South", label="site-south", model_version=model_version, context=run_context
     )
 
 
@@ -595,10 +631,7 @@ def site_model_south(model_version, run_context):
 def site_model_north(model_version, run_context):
     """Site model for North site."""
     return SiteModel(
-        site="North",
-        label="site-north",
-        model_version=model_version,
-        context=run_context,
+        site="North", label="site-north", model_version=model_version, context=run_context
     )
 
 
@@ -660,42 +693,15 @@ def corsika_config_data(model_version):
 
 
 @pytest.fixture
-def corsika_config_mock_array_model(corsika_config_data, model_version, run_context):
-    """Corsika configuration object (using array model South)."""
+def corsika_config_mock_array_model(
+    corsika_config_data, model_version, run_context, site_model_south, monkeypatch
+):
+    """Corsika configuration object with the real South site model of the test repository."""
     array_model = mock.MagicMock()
     array_model.layout_name = "test_layout"
     array_model.corsika_config.primary = "proton"
-    array_model.site_model = mock.MagicMock()
-    array_model.site_model._parameters = {
-        "geomag_rotation": -4.533,
-        "geomag_horizontal": 20.0,
-        "geomag_vertical": -23.0,
-        "corsika_observation_level": 2200.0,
-    }
+    array_model.site_model = site_model_south
     array_model.model_version = model_version
-
-    # Define get_parameter_value() to behave as expected
-    def mock_get_parameter_value(par_name):
-        return array_model.site_model._parameters[par_name]
-
-    # Set the mock behavior
-    array_model.site_model.get_parameter_value.side_effect = mock_get_parameter_value
-
-    def mock_get_parameter_value_with_unit(par_name):
-        if par_name == "corsika_observation_level":
-            return 2200.0 * u.m
-        # Other parameters use the mock's return_value, as set by individual tests
-        return mock.DEFAULT
-
-    array_model.site_model.get_parameter_value_with_unit.side_effect = (
-        mock_get_parameter_value_with_unit
-    )
-    # Site model writer: supplies the atmospheric profile file name for the SITE PARAMETERS block
-    # and absorbs the atmospheric transmission export (no file I/O in these unit tests)
-    site_model_writer = mock.MagicMock()
-    site_model_writer.get_atmospheric_profile_file_name.return_value = "atmprof_south.dat"
-    array_model.site_model.configuration_writers = {"sim_telarray": site_model_writer}
-    # Array model writer: nothing exported yet (NSB settings may be set on first export)
     array_model.configuration_writers = {
         "sim_telarray": mock.MagicMock(
             telescope_model_files_exported=False,
@@ -704,34 +710,17 @@ def corsika_config_mock_array_model(corsika_config_data, model_version, run_cont
         )
     }
 
-    corsika_params_from_repository = {
-        "corsika_iact_max_bunches": {"value": 1000000, "unit": None},
-        "corsika_cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
-        "corsika_cherenkov_photon_wavelength_range": {
-            "value": [240.0, 1000.0],
-            "unit": "nm",
-        },
-        "corsika_first_interaction_height": {"value": 0.0, "unit": "cm"},
-        "corsika_particle_kinetic_energy_cutoff": {
-            "value": [0.3, 0.1, 0.020, 0.020],
-            "unit": "GeV",
-        },
-        "corsika_longitudinal_shower_development": {"value": 20.0, "unit": "g/cm2"},
-        "corsika_iact_split_auto": {"value": 15000000, "unit": None},
-        "corsika_starting_grammage": {"value": 0.0, "unit": "g/cm2"},
-        "corsika_iact_io_buffer": {"value": 800, "unit": "MB"},
-    }
-
     run_context = run_context.replace(args=corsika_config_data)
     array_model.context = run_context
-    array_model.site_model.get_simulation_software_parameters.return_value = (
-        corsika_params_from_repository
-    )
     corsika_config = CorsikaConfig(
         array_model=array_model, run_number=1, label="test-corsika-config", context=run_context
     )
 
     corsika_config.array_model.site = "South"
+    monkeypatch.setattr(
+        "simtools.simtel.simulator_array.get_model_writer",
+        lambda model, *args, **kwargs: model.configuration_writers["sim_telarray"],
+    )
     return corsika_config
 
 

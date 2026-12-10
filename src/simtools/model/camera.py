@@ -6,6 +6,7 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 
+from simtools.model.mirrors import shape_code
 from simtools.utils.geometry import rotate
 
 
@@ -63,39 +64,37 @@ class Camera:
 
     @classmethod
     def from_configuration(cls, telescope_name, configuration, focal_length):
-        """Build a camera from resolved, validated component model parameters.
+        """Build a camera from the camera model parameters of a telescope.
 
         Parameters
         ----------
         telescope_name : str
             Telescope name.
         configuration : dict
-            Resolved camera components. The mapping contains ``rotate``,
-            ``pixel_types``, ``pixels``, ``triggers`` and ``trigger_members``.
+            Camera parameters with the keys ``rotate`` (deg), ``pixel_types`` (list of pixel
+            types as in ``telescope.camera.pixels.types``) and ``pixels`` (table or list of rows
+            with ``pixel_id``, ``x_cm``, ``y_cm`` and ``enabled``). The first pixel type defines
+            the shape and diameter of all pixels.
         focal_length : float
             Camera focal length in the same unit as the layout positions.
         """
         pixels = cls.initialize_pixel_dict()
-        layout = configuration.get("pixels", configuration.get("pixel_layout", []))
-        if not layout:
+        layout = configuration["pixels"]
+        if len(layout) == 0:
             raise ValueError("Camera configuration contains no pixel layout")
-        first_type = configuration.get("pixel_types", [{}])[0]
-        pixels["pixel_shape"] = first_type.get("funnel_shape", first_type.get("shape", 1))
-        pixels["pixel_diameter"] = first_type.get(
-            "funnel_diameter_cm", first_type.get("diameter_cm", 1.0)
-        )
-        pixels["rotate_angle"] = np.deg2rad(float(configuration.get("rotate", 0.0)))
+        first_type = configuration["pixel_types"][0]
+        funnel = first_type["funnel_shape"]
+        rotation = funnel["rotation"]["value"] if "rotation" in funnel else 0.0
+        pixels["pixel_shape"] = shape_code(funnel["type"], rotation)
+        pixels["pixel_diameter"] = u.Quantity(
+            first_type["funnel_diameter"]["value"], first_type["funnel_diameter"]["unit"]
+        ).to_value(u.cm)
+        pixels["rotate_angle"] = np.deg2rad(float(configuration["rotate"]))
         for item in layout:
             pixels["x"].append(float(item["x_cm"]))
             pixels["y"].append(float(item["y_cm"]))
             pixels["pix_id"].append(int(item["pixel_id"]))
-            pixels["pix_on"].append(bool(item.get("enabled", True)))
-        if first_type.get("lightguide_angle_file"):
-            pixels["lightguide_efficiency_angle_file"] = first_type["lightguide_angle_file"]
-        if first_type.get("lightguide_wavelength_file"):
-            pixels["lightguide_efficiency_wavelength_file"] = first_type[
-                "lightguide_wavelength_file"
-            ]
+            pixels["pix_on"].append(bool(item["enabled"]))
         cls.validate_pixels(pixels, "camera configuration")
         instance = cls.__new__(cls)
         instance._logger = logging.getLogger(__name__)

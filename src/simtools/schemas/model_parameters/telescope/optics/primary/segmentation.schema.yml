@@ -1,0 +1,106 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.segmentation
+description: Primary-mirror segment layout description.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: array
+      items:
+        oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            kind:
+              type: string
+            count:
+              type: integer
+              minimum: 1
+            x:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: &id001
+                    - m
+                    - cm
+                    - mm
+            y:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+            diameter:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+            rotation:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: &id002
+                    - deg
+                    - rad
+          required:
+          - kind
+          - count
+          - x
+          - y
+          - diameter
+          - rotation
+        - type: object
+          additionalProperties: false
+          properties:
+            kind:
+              type: string
+            count:
+              type: integer
+              minimum: 1
+            r_min:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+            r_max:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+            phi0:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id002
+            dphi:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id002
+            gap:
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+              allOf:
+              - properties:
+                  unit:
+                    enum: *id001
+          required:
+          - kind
+          - count
+          - r_min
+          - r_max
+          - phi0
+          - dphi
+          - gap
+      minItems: 1
+  required:
+  - value
+optional: false

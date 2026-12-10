@@ -1,0 +1,119 @@
+---
+schema_version: 1.0.0
+parameter: telescope.position
+description: Framed reference position of a telescope element, in ground (CORSIKA) and UTM coordinates;
+  authoritative names the set that defines the position.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - authoritative
+  - ground
+  - utm
+  properties:
+    authoritative:
+      enum:
+      - utm
+      - ground
+    ground:
+      type: object
+      additionalProperties: false
+      required:
+      - frame
+      - site
+      - x
+      - y
+      - z
+      properties:
+        frame:
+          const: ground
+        site:
+          enum:
+          - North
+          - South
+        x:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        y:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        z:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+    utm:
+      type: object
+      additionalProperties: false
+      required:
+      - frame
+      - reference_point
+      - site
+      - x
+      - y
+      - z
+      properties:
+        frame:
+          const: utm
+        reference_point:
+          const: ground_level
+        site:
+          enum:
+          - North
+          - South
+        x:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        y:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+        z:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          - unit
+          properties:
+            value:
+              type: number
+            unit:
+              const: m
+optional: false

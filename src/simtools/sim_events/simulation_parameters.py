@@ -92,7 +92,7 @@ class SimulationParameters:
             reader = get_reader(args["corsika_file"], args.get("simulation_file_format", "eventio"))
             values = reader.read_simulation_parameters()
             heights = values.pop("observation_levels", [])
-            site_height = site_model.get_parameter_value_with_unit("corsika_observation_level")
+            site_height = site_model.quantity("site.location", "observation_level")
             if heights and not np.isclose(heights[0], site_height.to_value(u.m), atol=1.0):
                 raise ValueError(
                     "Observatory altitude does not match simulation file observation height: "

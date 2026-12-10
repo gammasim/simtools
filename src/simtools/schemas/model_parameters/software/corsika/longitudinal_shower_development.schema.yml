@@ -1,0 +1,7 @@
+---
+schema_version: 1.0.0
+parameter: software.corsika.longitudinal_shower_development
+description: CORSIKA longitudinal shower-development setting.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+optional: false

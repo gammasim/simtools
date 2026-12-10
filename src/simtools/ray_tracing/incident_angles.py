@@ -22,6 +22,11 @@ from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.runtime.context import RunContext
 from simtools.simtel import simtel_seeds
 
+CAMERA_FILTER_INCIDENCE = "telescope.camera.entrance.window.filter.incidence_angle"
+PRIMARY_INCIDENCE = "telescope.optics.primary.incidence_angle"
+SECONDARY_INCIDENCE = "telescope.optics.secondary.incidence_angle"
+OPTICS_TYPE = "telescope.optics.type"
+
 
 class IncidentAnglesCalculator:
     """Trace a star and compute incident angles at mirrors or focal surfaces.
@@ -99,9 +104,7 @@ class IncidentAnglesCalculator:
             model_directory=self.model_dir,
             context=self.context,
         )
-        self.calculate_primary_secondary_angles = (
-            self.telescope_model.get_parameter_value("mirror_class") == 2
-        )
+        self.calculate_primary_secondary_angles = self._is_dual_mirror()
 
     def _label_suffix(self):
         """Build a filename suffix including telescope and off-axis angle.
@@ -254,45 +257,48 @@ class IncidentAnglesCalculator:
         param_dir = self.output_dir / telescope
         param_dir.mkdir(parents=True, exist_ok=True)
 
-        parameters = {"camera_filter_photon_incident_angle": "angle_incidence_focal"}
-        mirror_class = self.telescope_model.get_parameter_value("mirror_class")
-        if mirror_class == 2:
-            parameters["primary_mirror_incidence_angle"] = "angle_incidence_primary"
-            parameters["secondary_mirror_incidence_angle"] = "angle_incidence_secondary"
+        parameters = {CAMERA_FILTER_INCIDENCE: ("angle_incidence_focal", "camera_filter")}
+        if self._is_dual_mirror():
+            parameters[PRIMARY_INCIDENCE] = ("angle_incidence_primary", "primary_mirror")
+            parameters[SECONDARY_INCIDENCE] = ("angle_incidence_secondary", "secondary_mirror")
 
-        for param_name, col_name in parameters.items():
+        for parameter, (col_name, label) in parameters.items():
             if col_name not in combined_table.colnames:
-                raise ValueError(f"Missing incidence-angle column for {param_name}: {col_name}")
+                raise ValueError(f"Missing incidence-angle column for {parameter}: {col_name}")
 
             data = combined_table[col_name].to(u.deg).value
             data = data[np.isfinite(data)]
             if len(data) == 0:
-                raise ValueError(f"No finite incidence angles for {param_name}")
+                raise ValueError(f"No finite incidence angles for {parameter}")
 
             table = self._build_incidence_distribution_table(data)
             table.meta["off_axis_angles_deg"] = [float(offset) for offset in results_by_offset]
             table.meta["zenith_angle_deg"] = float(self.zenith_angle_deg)
-            if param_name == "camera_filter_photon_incident_angle":
+            if parameter == CAMERA_FILTER_INCIDENCE:
                 table.meta["angle_reference"] = "optical axis at focal surface"
             else:
                 table.meta["angle_reference"] = "local mirror surface normal"
-            ecsv_file = f"{param_name}.ecsv"
+            ecsv_file = f"{label}_incidence_angle.ecsv"
             ModelDataWriter.write_product_data(
                 output_file=param_dir / ecsv_file,
                 product_data=table,
                 metadata=MetadataCollector(args_dict=self.config_data, context=self.context),
                 context=self.context,
             )
-            ModelDataWriter.write_model_parameter(
-                parameter_name=param_name,
-                value=ecsv_file,
+            ModelDataWriter.write_model_record(
+                parameter=parameter,
+                value={"table": ecsv_file},
                 instrument=telescope,
                 parameter_version=param_version,
-                output_file=f"{param_name}.json",
+                output_file=f"{parameter.rsplit('.', 1)[-1]}-{param_version}.json",
                 output_path=param_dir,
                 metadata_input_dict=self.config_data,
                 context=self.context,
             )
+
+    def _is_dual_mirror(self):
+        """Return True if the telescope has a dual-mirror optical train."""
+        return self.telescope_model.value(OPTICS_TYPE)["selected"] == "dual_mirror"
 
     @staticmethod
     def _build_incidence_distribution_table(data):

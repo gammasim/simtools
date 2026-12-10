@@ -1,0 +1,97 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.pixels.types
+description: 'Camera pixel-type definitions: cathode and funnel shapes and dimensions, and the lightguide-response
+  reference of each pixel type.'
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required:
+        - type_id
+        - cathode_shape
+        - cathode_diameter
+        - funnel_shape
+        - funnel_diameter
+        - funnel_depth
+        - lightguide_response
+        properties:
+          type_id:
+            type: integer
+            minimum: 0
+          cathode_shape: &id001
+            type: object
+            additionalProperties: false
+            required:
+            - type
+            properties:
+              type:
+                enum:
+                - circle
+                - square
+                - hexagon
+              rotation:
+                type: object
+                additionalProperties: false
+                required:
+                - value
+                - unit
+                properties:
+                  value:
+                    type: number
+                  unit:
+                    const: deg
+          cathode_diameter:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+                exclusiveMinimum: 0
+              unit:
+                const: m
+          funnel_shape: *id001
+          funnel_diameter:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+                exclusiveMinimum: 0
+              unit:
+                const: m
+          funnel_depth:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+                minimum: 0
+              unit:
+                const: m
+          lightguide_response:
+            type: object
+            additionalProperties: false
+            required:
+            - incidence_angle
+            properties:
+              incidence_angle:
+                const: telescope.camera.pixels.lightguide_response.incidence_angle
+optional: false

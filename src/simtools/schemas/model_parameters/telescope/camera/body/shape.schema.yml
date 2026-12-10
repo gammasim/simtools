@@ -1,0 +1,35 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.body.shape
+description: 'Camera body outline: circle, or square or hexagon with rotation.'
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - type
+    properties:
+      type:
+        const: circle
+  - type: object
+    additionalProperties: false
+    required:
+    - type
+    - rotation
+    properties:
+      type:
+        enum:
+        - square
+        - hexagon
+      rotation:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+          unit:
+            const: deg
+optional: false

@@ -7,18 +7,12 @@ from collections.abc import Generator
 from pathlib import Path
 
 from simtools.model_repository.reader import resolve_model_reader
+from simtools.reporting import model_listing as ml
 from simtools.reporting.docs_read_parameters import ReadParameters
 from simtools.runtime.context import RunContext
 from simtools.utils import names
 
 logger = logging.getLogger()
-
-
-def _is_missing_calibration_devices_error(message):
-    """Return whether an error indicates that calibration devices are unavailable."""
-    return "calibration_devices" in message and any(
-        reason in message for reason in ("zero results", "No production table")
-    )
 
 
 class ReportGenerator:
@@ -32,15 +26,6 @@ class ReportGenerator:
         self.args = dict(args)
         self.output_path = output_path
 
-    @property
-    def model_source(self):
-        """Return the selected reader under the historical attribute name."""
-        return self.model_reader
-
-    @model_source.setter
-    def model_source(self, reader):
-        self.model_reader = reader
-
     def _read_parameters(self, args, output_path):
         """Construct a report reader with the selected source."""
         return ReadParameters(args, output_path, self.model_reader, context=self.context)
@@ -49,7 +34,7 @@ class ReportGenerator:
         """Add design models to the list of telescopes for a given model version."""
         updated_telescopes = telescopes.copy()  # Copy original list to avoid modifying it directly
         for telescope in telescopes:
-            design_model = self.model_reader.get_design_model(model_version, telescope)
+            design_model = ml.design_model(self.model_reader, model_version, telescope)
             if isinstance(design_model, str) and design_model not in updated_telescopes:
                 updated_telescopes.append(design_model)  # Add design model if not already present
         return updated_telescopes
@@ -81,7 +66,7 @@ class ReportGenerator:
         all_sites = names.site_names()
 
         model_versions = (
-            self.model_reader.get_model_versions()
+            self.model_reader.model_versions()
             if self.args.get("all_model_versions")
             else [self.args["model_version"]]
         )
@@ -91,7 +76,7 @@ class ReportGenerator:
             """Get list of telescopes depending on input arguments."""
             if not self.args.get("all_telescopes"):
                 return [self.args["telescope"]]
-            telescopes = self.model_reader.get_array_elements(model_version)
+            telescopes = ml.element_names(self.model_reader, model_version, "telescopes")
             all_telescopes = self._add_design_models_to_telescopes(model_version, telescopes)
             return self._filter_telescopes_by_site(all_telescopes, selected_sites)
 
@@ -140,20 +125,15 @@ class ReportGenerator:
         if not self.args.get("all_telescopes"):
             return {self.args["telescope"]}
 
-        # Get layouts for all versions for this site
-        layouts = self.model_reader.get_model_parameters_for_all_model_versions(
-            site=site, array_element_name=f"OBS-{site}", collection="sites"
-        )
-
-        # Collect all telescopes from hyper array layouts
         all_telescopes = set()
-        for key, version_data in layouts.items():
-            layout = version_data.get("array_layouts", {}).get("value", [])
-            hyper_array = next(
-                (layout["elements"] for layout in layout if layout["name"] == "hyper_array"), []
+        for version in ml.versions_with_element(self.model_reader, f"OBS-{site}"):
+            layout = self.model_reader.bundle(version, f"OBS-{site}").value(ml.ARRAY_LAYOUT)
+            for entry in ml.node_value(layout) or []:
+                if entry["name"] == "hyper_array":
+                    all_telescopes.update(entry["elements"])
+            all_telescopes.update(
+                self._add_design_models_to_telescopes(version, list(all_telescopes))
             )
-            all_telescopes.update(hyper_array)
-            all_telescopes.update(self._add_design_models_to_telescopes(key, list(all_telescopes)))
 
         return all_telescopes
 
@@ -210,7 +190,7 @@ class ReportGenerator:
         selected_sites = all_sites if self.args.get("all_sites") else {self.args["site"]}
 
         model_versions = (
-            self.model_reader.get_model_versions()
+            self.model_reader.model_versions()
             if self.args.get("all_model_versions")
             else [self.args["model_version"]]
         )
@@ -246,7 +226,7 @@ class ReportGenerator:
         the model repository; otherwise produce reports only for the configured model_version.
         """
         model_versions = (
-            self.model_reader.get_model_versions()
+            self.model_reader.model_versions()
             if self.args.get("all_model_versions")
             else [self.args["model_version"]]
         )
@@ -268,7 +248,7 @@ class ReportGenerator:
         the model repository; otherwise produce reports only for the configured model_version.
         """
         model_versions = (
-            self.model_reader.get_model_versions()
+            self.model_reader.model_versions()
             if self.args.get("all_model_versions")
             else [self.args["model_version"]]
         )
@@ -278,66 +258,32 @@ class ReportGenerator:
             self.args.update({"model_version": version})
             output_path = Path(self.output_path) / str(version)
 
-            try:
-                self._read_parameters(self.args, output_path).produce_calibration_reports()
-                logger.info(f"Calibration reports for (v{version}) produced: {output_path}")
-            except ValueError as err:
-                # Some model versions do not have calibration_devices in the model repository;
-                msg = str(err)
-                if _is_missing_calibration_devices_error(msg):
-                    logger.info(
-                        f"Skipping model version {version}: no calibration devices defined ({msg})"
-                    )
-                    continue
-                # re-raise unexpected ValueErrors
-                raise
+            self._read_parameters(self.args, output_path).produce_calibration_reports()
+            logger.info(f"Calibration reports for (v{version}) produced: {output_path}")
 
     def _generate_calibration_device_parameter_reports(self):
         """Generate parameter comparison reports for calibration devices for all model versions."""
         # Get all model versions since no specific version is provided when using --all_telescopes
-        model_versions = self.model_reader.get_model_versions()
+        model_versions = self.model_reader.model_versions()
 
         for version in model_versions:
             self._process_calibration_devices_for_version(version)
 
     def _process_calibration_devices_for_version(self, version):
         """Process calibration devices for a specific model version."""
-        try:
-            devices = self.model_reader.get_array_elements(
-                version, collection="calibration_devices"
-            )
-            array_elements = devices.copy()
-            production = self.model_reader.read_production_table("calibration_devices", version)
-            for element in production.get("parameters", {}):
-                if names.is_design_type(element) and element not in array_elements:
-                    array_elements.append(element)
-            for element in devices:
-                design = self.model_reader.get_design_model(version, element, "calibration_devices")
-                if design and design not in array_elements:
-                    array_elements.append(design)
+        array_elements = ml.element_names(self.model_reader, version, "calibration_devices")
+        for element in list(array_elements):
+            design = ml.design_model(self.model_reader, version, element)
+            if design and design not in array_elements:
+                array_elements.append(design)
+        if not array_elements:
+            return
 
-            if array_elements:
-                # Create a copy of args with the current version for this iteration
-                version_args = self.args.copy()
-                version_args["model_version"] = version
-
-                # Generate parameter comparison reports for calibration devices
-                self._read_parameters(
-                    version_args, self.output_path
-                ).generate_model_parameter_reports_for_devices(array_elements)
-
-                logger.info(
-                    "Calibration device parameter reports generated for"
-                    f" v{version}: {self.output_path}"
-                )
-
-        except ValueError as err:
-            # Some model versions may not have calibration_devices
-            msg = str(err)
-            if _is_missing_calibration_devices_error(msg):
-                logger.info(
-                    f"Skipping model version {version}: no calibration devices defined ({msg})"
-                )
-                return
-            # re-raise unexpected ValueErrors
-            raise
+        version_args = self.args.copy()
+        version_args["model_version"] = version
+        self._read_parameters(
+            version_args, self.output_path
+        ).generate_model_parameter_reports_for_devices(array_elements)
+        logger.info(
+            f"Calibration device parameter reports generated for v{version}: {self.output_path}"
+        )

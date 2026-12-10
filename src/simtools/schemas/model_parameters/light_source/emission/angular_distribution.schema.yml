@@ -1,0 +1,16 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.angular_distribution
+description: Angular distribution of emitted photons.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    type:
+      type: string
+      minLength: 1
+    width:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+  required:
+  - type
+optional: false

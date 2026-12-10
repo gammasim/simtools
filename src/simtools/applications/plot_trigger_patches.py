@@ -60,8 +60,8 @@ def run(app_context):
     )
     pixel_table, group_table = analyze_trigger_patch_configuration(
         telescope.camera,
-        telescope.get_parameter_table("camera_trigger_groups"),
-        telescope.get_parameter_table("camera_trigger_members"),
+        telescope.table("telescope.camera.trigger.groups"),
+        telescope.table("telescope.camera.trigger.members"),
     )
 
     output_name = args.get(OUTPUT_FILE) or f"trigger-patches-{telescope.name}"

@@ -9,6 +9,11 @@ from astropy import units as u
 from simtools.model.model_parameter import ModelParameter
 from simtools.utils import names
 
+SITE_LOCATION_PATH = "site.location"
+GEOMAGNETIC_FIELD_PATH = "site.geomagnetic_field"
+ARRAY_LAYOUT_PATH = "array.layout"
+NSB_SPECTRUM_PATH = "conditions.night_sky.spectrum"
+
 
 class SiteModel(ModelParameter):
     """
@@ -17,29 +22,26 @@ class SiteModel(ModelParameter):
     The site model includes (among others):
 
     - Reference point coordinates
-    - Array elements
+    - Array layouts
     - Geomagnetic field parameters
-    - Atmospheric parameters
     - NSB parameters
 
     Parameters
     ----------
     site: str
         Site name (e.g., South or North).
-    model_version: str or list
-        Model version or list of model versions (in which case only the first one is used).
+    model_version: str
+        Model version.
     label: str, optional
         Instance label.
     overwrite_model_parameter_dict: dict, optional
-        Dictionary to overwrite model parameters from the model repository with provided values.
-    ignore_software_version: bool, optional
-        If True, ignore software version checks for deprecated parameters.
+        Dictionary ``{element: {path: value}}`` to overwrite model parameters in memory.
+    model_reader: ModelRepository, optional
+        Model repository. Defaults to the run context or the environment.
+    context: RunContext, optional
+        Run context.
     model_directory: pathlib.Path or str, optional
         Directory for generated model assets and sim_telarray configuration files.
-    parameter_names: iterable of str, optional
-        If supplied, load only these site parameters.
-    load_simulation_software_parameters: bool
-        If False, do not load CORSIKA and sim_telarray configuration parameters.
     """
 
     def __init__(
@@ -48,12 +50,9 @@ class SiteModel(ModelParameter):
         model_version,
         label=None,
         overwrite_model_parameter_dict=None,
-        ignore_software_version=False,
         model_reader=None,
         context=None,
         model_directory=None,
-        parameter_names=None,
-        load_simulation_software_parameters=True,
     ):
         """Initialize SiteModel."""
         self._logger = logging.getLogger(__name__)
@@ -62,14 +61,10 @@ class SiteModel(ModelParameter):
             site=site,
             model_version=model_version,
             label=label,
-            collection="sites",
             overwrite_model_parameter_dict=overwrite_model_parameter_dict,
-            ignore_software_version=ignore_software_version,
             model_reader=model_reader,
             context=context,
             model_directory=model_directory,
-            parameter_names=parameter_names,
-            load_simulation_software_parameters=load_simulation_software_parameters,
         )
 
     def get_reference_point(self):
@@ -84,10 +79,10 @@ class SiteModel(ModelParameter):
             Reference point coordinates.
         """
         return {
-            "center_altitude": self.get_parameter_value_with_unit("reference_point_altitude"),
-            "center_northing": self.get_parameter_value_with_unit("reference_point_utm_north"),
-            "center_easting": self.get_parameter_value_with_unit("reference_point_utm_east"),
-            "epsg_code": self.get_parameter_value("epsg_code"),
+            "center_altitude": self.quantity(SITE_LOCATION_PATH, "reference_point.altitude"),
+            "center_northing": self.quantity(SITE_LOCATION_PATH, "reference_point.utm_north"),
+            "center_easting": self.quantity(SITE_LOCATION_PATH, "reference_point.utm_east"),
+            "epsg_code": self.value(SITE_LOCATION_PATH)["coordinate_system"]["value"],
         }
 
     def get_corsika_site_parameters(self):
@@ -97,15 +92,13 @@ class SiteModel(ModelParameter):
         Returns
         -------
         dict
-            Site-related CORSIKA parameters.
+            Observation level and geomagnetic field components of the site.
         """
         return {
-            "corsika_observation_level": self.get_parameter_value_with_unit(
-                "corsika_observation_level"
-            ),
-            "geomag_horizontal": self.get_parameter_value_with_unit("geomag_horizontal"),
-            "geomag_vertical": self.get_parameter_value_with_unit("geomag_vertical"),
-            "geomag_rotation": self.get_parameter_value_with_unit("geomag_rotation"),
+            "observation_level": self.quantity(SITE_LOCATION_PATH, "observation_level"),
+            "geomagnetic_horizontal": self.quantity(GEOMAGNETIC_FIELD_PATH, "horizontal"),
+            "geomagnetic_vertical": self.quantity(GEOMAGNETIC_FIELD_PATH, "vertical"),
+            "geomagnetic_direction": self.quantity(GEOMAGNETIC_FIELD_PATH, "direction"),
         }
 
     def get_array_elements_for_layout(self, layout_name):
@@ -127,8 +120,7 @@ class SiteModel(ModelParameter):
         list
             List of array elements.
         """
-        layouts = self.get_parameter_value("array_layouts")
-        for layout in layouts:
+        for layout in self.value(ARRAY_LAYOUT_PATH)["value"]:
             if layout["name"].lower() == layout_name.lower():
                 return layout["elements"]
         validated_name = self._validate_as_single_telescope(layout_name)
@@ -172,7 +164,10 @@ class SiteModel(ModelParameter):
 
     def get_array_elements_of_type(self, array_element_type):
         """
-        Get all array elements of a given type.
+        Get all array elements of a given type at this site.
+
+        Elements are the production tables of the model version whose names start with the
+        type (e.g. MSTN-). Design and non-element tables are excluded.
 
         Parameters
         ----------
@@ -182,17 +177,19 @@ class SiteModel(ModelParameter):
         Returns
         -------
         list
-            List with array elements.
+            Sorted list with array element names.
         """
         try:
-            collection = names.get_collection_name_from_array_element_name(array_element_type)
+            names.get_collection_name_from_array_element_name(array_element_type)
         except ValueError:
             return []
-
-        return self.model_reader.get_array_elements_of_type(
-            array_element_type=array_element_type,
-            model_version=self.model_version,
-            collection=collection,
+        prefix = f"{array_element_type}-"
+        return sorted(
+            element
+            for element in self.model_reader.production_table_names(self.model_version)
+            if element.startswith(prefix)
+            and not names.is_design_type(element)
+            and names.get_site_from_array_element_name(element) == self.site
         )
 
     def get_list_of_array_layouts(self):
@@ -204,7 +201,7 @@ class SiteModel(ModelParameter):
         list
             List of available array layouts
         """
-        return [layout["name"] for layout in self.get_parameter_value("array_layouts")]
+        return [layout["name"] for layout in self.value(ARRAY_LAYOUT_PATH)["value"]]
 
     def get_nsb_integrated_flux(self, wavelength_min=300 * u.nm, wavelength_max=650 * u.nm):
         """
@@ -215,7 +212,7 @@ class SiteModel(ModelParameter):
         float
             Integrated flux value.
         """
-        table = self.get_parameter_table("nsb_spectrum")
+        table = self.table(NSB_SPECTRUM_PATH)
         table.sort("wavelength")
         wavelength_column = table["wavelength"]
         rate_column = table["differential_photon_rate"]

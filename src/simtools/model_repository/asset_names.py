@@ -51,6 +51,19 @@ def qualify_parameter_file_name(parameter_data, fallback_instrument=None):
     return qualified_value
 
 
+def qualify_exported_tables(parameters, tables):
+    """Qualify ECSV file parameters with their owner and rename their tables accordingly."""
+    renamed = dict(tables)
+    for entry in parameters.values():
+        value = entry.get("value")
+        if not entry.get("file") or not isinstance(value, str) or value not in tables:
+            continue
+        qualified = qualify_parameter_file_name(entry)
+        renamed.pop(value, None)
+        renamed[qualified] = tables[value]
+    return renamed
+
+
 def get_simtel_table_file_name(parameter_data):
     """Return the shared native sim_telarray filename for an ECSV parameter.
 

@@ -1,0 +1,32 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.readout.long_event_threshold
+description: Threshold in triggered groups for the long-event readout; enabled false disables the long-event
+  readout.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    properties:
+      enabled:
+        const: false
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    - minimum_triggered_groups
+    properties:
+      enabled:
+        const: true
+      minimum_triggered_groups:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 1
+optional: false

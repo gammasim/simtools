@@ -1,16 +1,25 @@
 """MC model of a telescope."""
 
 import logging
-from copy import deepcopy
 
+import astropy.units as u
 import numpy as np
 
-import simtools.utils.general as gen
 from simtools.model.camera import Camera
 from simtools.model.mirrors import Mirrors
 from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
-from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.utils.value_conversion import normalize_model_enum
+
+CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixels.layout"
+CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixels.types"
+CAMERA_ROTATION_PATH = "telescope.camera.pixels.rotation"
+CALIBRATION_DEVICES_PATH = "telescope.calibration.devices"
+EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.optics.effective_focal_length"
+FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
+FACETS_PATH = "telescope.optics.primary.segmented.facets"
+OPTICS_PROPERTIES_PATH = "telescope.optics.properties"
+TELESCOPE_POSITION_PATH = "telescope.position"
+COORDINATE_SYSTEMS = ("ground", "utm")
 
 
 def trigger_threshold_parameter(trigger):
@@ -26,7 +35,8 @@ class TelescopeModel(ModelParameter):
     """
     TelescopeModel represents the MC model of an individual telescope.
 
-    TelescopeModel contains parameter names and values for a specific telescope model.
+    TelescopeModel contains parameter values for a specific telescope model, identified by
+    dotted parameter paths.
 
     Parameters
     ----------
@@ -39,11 +49,13 @@ class TelescopeModel(ModelParameter):
     label: str, optional
         Instance label.
     overwrite_model_parameter_dict: dict, optional
-        Dictionary to overwrite model parameters from the model repository with provided values.
-    ignore_software_version: bool, optional
-        If True, ignore software version checks for deprecated parameters.
+        Dictionary ``{element: {path: value}}`` to overwrite model parameters in memory.
+    model_reader: ModelRepository, optional
+        Model repository. Defaults to the run context or the environment.
     model_directory: pathlib.Path or str, optional
         Directory for generated model assets and sim_telarray configuration files.
+    context: RunContext, optional
+        Run context.
     """
 
     def __init__(
@@ -53,7 +65,6 @@ class TelescopeModel(ModelParameter):
         model_version,
         label=None,
         overwrite_model_parameter_dict=None,
-        ignore_software_version=False,
         model_reader=None,
         model_directory=None,
         context=None,
@@ -65,7 +76,6 @@ class TelescopeModel(ModelParameter):
             model_version=model_version,
             label=label,
             overwrite_model_parameter_dict=overwrite_model_parameter_dict,
-            ignore_software_version=ignore_software_version,
             model_reader=model_reader,
             model_directory=model_directory,
             context=context,
@@ -91,29 +101,14 @@ class TelescopeModel(ModelParameter):
         return self._camera
 
     def _load_mirrors(self):
-        """Load the attribute mirrors by creating a Mirrors object with the mirror list file."""
-        mirror_list_file_name = self.get_parameter_value("mirror_list")
-        self._logger.debug(f"Reading mirror list from {mirror_list_file_name}")
-        try:
-            mirror_list_file = gen.find_file(mirror_list_file_name, self.config_file_directory)
-        except FileNotFoundError:
-            mirror_list_file = gen.find_file(mirror_list_file_name, self.io_handler.model_path)
-            self._logger.warning(
-                "Mirror_list_file was not found in the config directory - "
-                "Using the one found in the model_path"
-            )
-        except TypeError as exc:
-            raise TypeError("Undefined mirror list") from exc
-
-        self._mirrors = Mirrors(mirror_list_file, parameters=self.parameters)
+        """Load the attribute mirrors from the facet table of the primary mirror."""
+        self._mirrors = Mirrors(self.table(FACETS_PATH))
 
     def get_telescope_effective_focal_length(
         self, unit: str = "m", return_focal_length_if_zero: bool = False
     ) -> float:
         """
         Return effective focal length.
-
-        The function ensures backwards compatibility with older sim-telarray versions.
 
         Parameters
         ----------
@@ -127,63 +122,25 @@ class TelescopeModel(ModelParameter):
         float:
             Effective focal length.
         """
-        try:
-            eff_focal_length = self.get_parameter_value_with_unit("effective_focal_length")[0]
-        except TypeError:
-            eff_focal_length = self.get_parameter_value_with_unit("effective_focal_length")
-        try:
-            eff_focal_length = eff_focal_length.to(unit).value
-        except AttributeError:
-            eff_focal_length = 0.0
-        if return_focal_length_if_zero and (
-            eff_focal_length is None or np.isclose(eff_focal_length, 0.0)
-        ):
+        eff_focal_length = self.quantity(EFFECTIVE_FOCAL_LENGTH_PATH, "mean").to_value(unit)
+        if return_focal_length_if_zero and np.isclose(eff_focal_length, 0.0):
             self._logger.warning("Using focal_length because effective_focal_length is 0")
-            return self.get_parameter_value_with_unit("focal_length").to(unit).value
+            return self.quantity(FOCAL_SURFACE_PATH, "focal_length").to_value(unit)
         return eff_focal_length
 
     def _load_camera(self):
-        """Load the camera from its validated component parameters."""
-        configuration = self._resolve_camera_components()
+        """Load the camera from its model parameters."""
+        configuration = {
+            "rotate": self.quantity(CAMERA_ROTATION_PATH).to_value(u.deg),
+            "pixel_types": self.value(CAMERA_PIXEL_TYPES_PATH)["value"],
+            "pixels": self.table(CAMERA_PIXELS_LAYOUT_PATH),
+        }
         focal_length = self.get_telescope_effective_focal_length("cm", True)
         self._camera = Camera.from_configuration(self.name, configuration, focal_length)
 
-    def _resolve_camera_components(self):
-        """Resolve the independent camera component parameters."""
-        pixel_types = deepcopy(self.get_parameter_value("camera_pixel_types"))
-        for pixel_type in pixel_types:
-            angle_parameter = pixel_type.get("lightguide_angle_parameter")
-            if angle_parameter:
-                parameter_data = self.parameters.get(angle_parameter, {})
-                pixel_type["lightguide_angle_file"] = (
-                    get_simtel_table_file_name(parameter_data)
-                    or f"{angle_parameter}-{self.name}.dat"
-                )
-            wavelength_parameter = pixel_type.get("lightguide_wavelength_parameter")
-            if wavelength_parameter:
-                parameter_data = self.parameters.get(wavelength_parameter, {})
-                pixel_type["lightguide_wavelength_file"] = (
-                    get_simtel_table_file_name(parameter_data)
-                    or f"{wavelength_parameter}-{self.name}.dat"
-                )
-
-        return {
-            "rotate": self.get_parameter_value("camera_rotate"),
-            "pixel_types": pixel_types,
-            "pixels": self.model_reader.get_parameter_table_records(
-                self._get_parameter_dict("camera_pixel_layout")
-            ),
-            "triggers": self.model_reader.get_parameter_table_records(
-                self._get_parameter_dict("camera_trigger_groups")
-            ),
-            "trigger_members": self.model_reader.get_parameter_table_records(
-                self._get_parameter_dict("camera_trigger_members")
-            ),
-        }
-
     def get_on_axis_eff_optical_area(self) -> float:
-        """Return the on-axis effective optical area (derived previously for this telescope)."""
-        ray_tracing_data = self.get_parameter_table("optics_properties")
+        """Return the on-axis effective optical area of this telescope."""
+        ray_tracing_data = self.table(OPTICS_PROPERTIES_PATH)
         if not np.isclose(ray_tracing_data["off_axis_angle"][0], 0):
             msg = (
                 f"No value for the on-axis effective optical area exists."
@@ -199,24 +156,24 @@ class TelescopeModel(ModelParameter):
         Parameters
         ----------
         coordinate_system: str
-            Coordinates system. Default is 'ground'.
+            Coordinates system ('ground' or 'utm'). Default is 'ground'.
 
         Returns
         -------
         list :
-            List of telescope position in the requested coordinate system.
+            List of telescope position (x, y, z) in the requested coordinate system.
 
         Raises
         ------
-        KeyError
+        InvalidModelParameterError
             If the coordinate system is not found.
         """
-        try:
-            return self.get_parameter_value_with_unit(f"array_element_position_{coordinate_system}")
-        except InvalidModelParameterError as exc:
-            raise InvalidModelParameterError(
-                f"Coordinate system {coordinate_system} not found."
-            ) from exc
+        if coordinate_system not in COORDINATE_SYSTEMS:
+            raise InvalidModelParameterError(f"Coordinate system {coordinate_system} not found.")
+        return [
+            self.quantity(TELESCOPE_POSITION_PATH, f"{coordinate_system}.{axis}")
+            for axis in ("x", "y", "z")
+        ]
 
     def get_calibration_device_name(self, device_type):
         """
@@ -232,8 +189,6 @@ class TelescopeModel(ModelParameter):
         str or None
             Calibration device name or None if not defined.
         """
-        try:
-            devices = self.get_parameter_value("calibration_devices") or {}
-        except InvalidModelParameterError:
+        if not self.has(CALIBRATION_DEVICES_PATH):
             return None
-        return devices.get(device_type)
+        return self.value(CALIBRATION_DEVICES_PATH)["value"].get(device_type)

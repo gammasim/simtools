@@ -18,8 +18,8 @@ from simtools.visualization.plot_camera import (
 from simtools.visualization.visualize import save_figure
 
 _TRIGGER_SELECTION = "trigger selection"
-_TRIGGER_GROUPS = "camera_trigger_groups"
-_TRIGGER_MEMBERS = "camera_trigger_members"
+_TRIGGER_GROUPS = "telescope.camera.trigger.groups"
+_TRIGGER_MEMBERS = "telescope.camera.trigger.members"
 _MAX_PIXEL_ID = (1 << 63) - 1
 
 _ARGUMENTS = (
@@ -106,7 +106,7 @@ def main():
         if patch_ids is not None:
             raise ValueError("Use either --trigger_pixel or --trigger_patches, not both")
         patch_ids = trigger_patches_for_pixel(
-            tel_model.get_parameter_table(_TRIGGER_MEMBERS), trigger_pixel, camera_pixels
+            tel_model.table(_TRIGGER_MEMBERS), trigger_pixel, camera_pixels
         )
     if patch_ids is None:
         fig = plot_pixel_layout(
@@ -116,8 +116,8 @@ def main():
         )
     else:
         groups = read_selected_trigger_patches(
-            tel_model.get_parameter_table(_TRIGGER_GROUPS),
-            tel_model.get_parameter_table(_TRIGGER_MEMBERS),
+            tel_model.table(_TRIGGER_GROUPS),
+            tel_model.table(_TRIGGER_MEMBERS),
             patch_ids,
             camera_pixels,
         )

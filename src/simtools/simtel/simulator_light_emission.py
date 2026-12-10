@@ -19,7 +19,6 @@ from simtools.model.flasher_geometry import (
 )
 from simtools.model.mirrors import is_dual_mirror
 from simtools.model.model_utils import (
-    export_model_files,
     initialize_simulation_models,
     read_overwrite_model_parameter_dict,
 )
@@ -29,31 +28,34 @@ from simtools.runtime import software_catalog
 from simtools.runtime.context import RunContext
 from simtools.sim_events.file_info import validate_camera_output
 from simtools.simtel import output_validation as simtel_output_validation
+from simtools.simtel.model_writer import get_model_writer, write_table_files
 from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simtel.simtel_runner import sim_telarray_env_as_string
 from simtools.simtel.simtel_seeds import instance_seed_pairs
-from simtools.simulation.configuration import (
-    get_light_source_writer,
-    get_model_writer,
-)
+from simtools.simulation.configuration import get_light_source_writer
 from simtools.simulation.nsb import NsbSettings, site_nsb_factor
 from simtools.utils import value_conversion
 
-AXES_OFFSETS = "axes_offsets"
-CORSIKA_OBSERVATION_LEVEL = "corsika_observation_level"
+AXES_OFFSETS = "telescope.positioner.axes_offsets"
+ELEVATION_TO_OPTICAL = "elevation_to_optical"
 LIGHT_SOURCE_OUTPUT_TELESCOPE_ID = 1
 FLASHER_PHOTONS = "flasher_photons"
-FLASHER_POSITION = "flasher_position"
-FLASHER_WAVELENGTH = "flasher_wavelength"
+FLASHER_PHOTONS_PATH = "light_source.emission.photons_per_pulse_emitted"
+FLASHER_WAVELENGTH_PATH = "light_source.emission.spectrum"
 FLAT_FIELDING = "flat_fielding"
 LIGHT_SOURCE_TYPE = "light_source_type"
 LIGHT_SOURCE_POSITION = "light_source_position"
 LIGHT_SOURCE_POINTING = "light_source_pointing"
 NUMBER_OF_EVENTS = "number_of_events"
 RUN_NUMBER = "run_number"
-TELESCOPE_SPHERE_RADIUS = "telescope_sphere_radius"
+TELESCOPE_SPHERE_RADIUS = "telescope.optics.bounding_sphere"
+
+
+def _ground_position(model, path):
+    """Return the ground position (x, y, z) of a model element as quantities."""
+    return tuple(model.quantity(path, f"ground.{axis}") for axis in "xyz")
 
 
 def _validate_light_source_camera_output(output):
@@ -133,7 +135,7 @@ class SimulatorLightEmission(RunnerBase):
             context=context,
         )
 
-        wavelengths = calibration_model.get_parameter_value_with_unit(FLASHER_WAVELENGTH)
+        wavelengths = calibration_model.quantity(FLASHER_WAVELENGTH_PATH, "wavelength")
         return value_conversion.ensure_list(wavelengths)
 
     def __init__(
@@ -180,8 +182,9 @@ class SimulatorLightEmission(RunnerBase):
         self.telescope_model, self.site_model, self.calibration_model = (
             initialize_simulation_models(**model_kwargs)
         )
-        export_model_files(self.telescope_model)
-        export_model_files(self.site_model)
+        for model in (self.telescope_model, self.site_model):
+            _, tables = model.sim_telarray_parameters()
+            write_table_files(tables, model.config_file_directory)
         chain = light_emission_config.get("simulation_software")
         chain = [chain] if isinstance(chain, str) else chain
         if not chain or any(
@@ -205,6 +208,18 @@ class SimulatorLightEmission(RunnerBase):
             light_emission_config
         )
 
+    def _override_flasher_photons(self, photons):
+        """Set the number of photons per pulse of the calibration device (in memory)."""
+        record = dict(self.calibration_model.value(FLASHER_PHOTONS_PATH))
+        record["value"] = int(photons)
+        self.calibration_model.override(FLASHER_PHOTONS_PATH, record)
+
+    def _override_flasher_wavelength(self, wavelength):
+        """Set the wavelength of the calibration device spectrum (in memory)."""
+        record = dict(self.calibration_model.value(FLASHER_WAVELENGTH_PATH))
+        record["wavelength"] = {"value": wavelength.to_value(u.nm), "unit": "nm"}
+        self.calibration_model.override(FLASHER_WAVELENGTH_PATH, record)
+
     def _initialize_light_emission_configuration(self, config):
         """Initialize light emission configuration from the calibration model."""
         if self.calibration_model is None:
@@ -214,18 +229,18 @@ class SimulatorLightEmission(RunnerBase):
                 f"{config.get('model_version')!r}. Check calibration_devices in the selected "
                 "simulation model source or select a light source explicitly."
             )
-        flasher_type = self.calibration_model.get_parameter_value("flasher_type")
+        flasher_type = self.calibration_model.value("light_source.type")["selected"]
         if flasher_type:
             config[LIGHT_SOURCE_TYPE] = flasher_type.lower()
             if config.get("run_mode") is None:
                 config["run_mode"] = config[LIGHT_SOURCE_TYPE]
 
         if config.get(FLASHER_PHOTONS) is None:
-            config[FLASHER_PHOTONS] = self.calibration_model.get_parameter_value(FLASHER_PHOTONS)
+            config[FLASHER_PHOTONS] = self.calibration_model.value(FLASHER_PHOTONS_PATH)["value"]
         else:
             photons = value_conversion.parse_typed_sequence(config[FLASHER_PHOTONS], int)
             if len(photons) == 1:
-                self.calibration_model.overwrite_model_parameter(FLASHER_PHOTONS, photons[0])
+                self._override_flasher_photons(photons[0])
                 photons = photons[0]
             config[FLASHER_PHOTONS] = photons
 
@@ -234,7 +249,7 @@ class SimulatorLightEmission(RunnerBase):
             allowed = [
                 wl.to(u.nm)
                 for wl in value_conversion.ensure_list(
-                    self.calibration_model.get_parameter_value_with_unit(FLASHER_WAVELENGTH)
+                    self.calibration_model.quantity(FLASHER_WAVELENGTH_PATH, "wavelength")
                 )
             ]
             # Small tolerance for floating point comparison
@@ -244,7 +259,7 @@ class SimulatorLightEmission(RunnerBase):
                     f"illuminator. Allowed wavelengths are: {[wl.value for wl in allowed]} nm"
                 )
             closest_wavelength = min(allowed, key=lambda wl: abs(wl - requested))
-            self.calibration_model.overwrite_model_parameter(FLASHER_WAVELENGTH, closest_wavelength)
+            self._override_flasher_wavelength(closest_wavelength)
             config["wavelength"] = closest_wavelength
             self._logger.info(f"Using wavelength: {closest_wavelength.value} nm")
 
@@ -402,9 +417,7 @@ class SimulatorLightEmission(RunnerBase):
     def _calibration_pointing_direction(self, x_cal=None, y_cal=None, z_cal=None):
         """Return [pointing vector, telescope and beam angles] for an off-telescope device."""
         if x_cal is None or y_cal is None or z_cal is None:
-            x_cal, y_cal, z_cal = self.calibration_model.get_parameter_value_with_unit(
-                "array_element_position_ground"
-            )
+            x_cal, y_cal, z_cal = _ground_position(self.calibration_model, "light_source.position")
         x_cal, y_cal, z_cal = [coord.to(u.m).value for coord in (x_cal, y_cal, z_cal)]
         cal_vect = np.array([x_cal, y_cal, z_cal])
         x_tel, y_tel, z_tel = self._get_telescope_position_ground_with_axis_offset(
@@ -443,11 +456,12 @@ class SimulatorLightEmission(RunnerBase):
             self.uses_telescope_position_file(self.light_emission_config.get(LIGHT_SOURCE_POINTING))
         ):
             return (0.0 * u.m,) * 3
-        x_tel, y_tel, z_tel = self.telescope_model.get_parameter_value_with_unit(
-            "array_element_position_ground"
-        )
+        x_tel, y_tel, z_tel = _ground_position(self.telescope_model, "telescope.position")
 
-        axes_offsets = self.telescope_model.get_parameter_value_with_unit(AXES_OFFSETS)
+        axes_offsets = [
+            self.telescope_model.quantity(AXES_OFFSETS, "azimuth_to_elevation"),
+            self.telescope_model.quantity(AXES_OFFSETS, ELEVATION_TO_OPTICAL),
+        ]
 
         offset_1 = axes_offsets[0].to(u.m).value
         offset_2 = axes_offsets[1].to(u.m).value if len(axes_offsets) > 1 else 0.0
@@ -455,9 +469,7 @@ class SimulatorLightEmission(RunnerBase):
             return x_tel, y_tel, z_tel
 
         if x_cal is None or y_cal is None or z_cal is None:
-            x_cal, y_cal, z_cal = self.calibration_model.get_parameter_value_with_unit(
-                "array_element_position_ground"
-            )
+            x_cal, y_cal, z_cal = _ground_position(self.calibration_model, "light_source.position")
 
         x_tel_m = x_tel.to(u.m).value
         y_tel_m = y_tel.to(u.m).value
@@ -518,7 +530,7 @@ class SimulatorLightEmission(RunnerBase):
         )
         x_tel, y_tel, z_tel = [coord.to(u.cm).value for coord in (x_tel, y_tel, z_tel)]
 
-        radius = self.telescope_model.get_parameter_value_with_unit(TELESCOPE_SPHERE_RADIUS)
+        radius = self.telescope_model.quantity(TELESCOPE_SPHERE_RADIUS)
         radius = radius.to(u.cm).value  # Convert radius to cm
 
         tel = self.get_file_name_token(self.light_emission_config.get("telescope") or "telescope")
@@ -538,11 +550,9 @@ class SimulatorLightEmission(RunnerBase):
         if pos is not None:
             return pos
 
-        x_pos, y_pos, z_pos = self.calibration_model.get_parameter_value_with_unit(
-            "array_element_position_ground"
-        )
-        tower_height = self.calibration_model.get_parameter_value_with_unit(
-            "illuminator_tower_height"
+        x_pos, y_pos, z_pos = _ground_position(self.calibration_model, "light_source.position")
+        tower_height = self.calibration_model.quantity(
+            "light_source.positioner.emission_point", "z"
         )
         return x_pos, y_pos, z_pos + tower_height
 
@@ -618,12 +628,11 @@ class SimulatorLightEmission(RunnerBase):
             "-DNUM_TELESCOPES=1",
         ]
 
-        altitude = (
-            self.site_model.get_parameter_value_with_unit(CORSIKA_OBSERVATION_LEVEL).to(u.m).value
-        )
-        atmosphere = self.site_model.get_parameter_value("atmospheric_transmission")
+        altitude = self.site_model.quantity("site.location", "observation_level").to(u.m).value
+        site_parameters, _ = self.site_model.sim_telarray_parameters()
+        parameter_data = site_parameters.get("atmospheric_transmission", {})
+        atmosphere = parameter_data.get("value")
         if str(atmosphere).lower().endswith(".ecsv"):  # generated sim_telarray table
-            parameter_data = self.site_model.parameters.get("atmospheric_transmission", {})
             atmosphere = get_simtel_table_file_name(parameter_data) or (
                 f"atmospheric_transmission-{Path(self.telescope_model.config_file_path).stem}.dat"
             )

@@ -1,0 +1,28 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.entrance.window.traced.internal_transmittance
+description: >-
+  Internal transmittance of the camera window at normal incidence for the thickness given in
+  the traced geometry, excluding the reflection losses at its two surfaces (these follow from
+  the Fresnel equations and the refractive index). For a path length L the transmittance is
+  scaled as transmittance^(L / thickness).
+table:
+  columns:
+  - name: wavelength
+    unit: nm
+    datatype: float64
+  - name: transmittance
+    unit: null
+    datatype: float64
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+optional: false
+applies_to:
+  telescope.camera.entrance.window.type:
+  - traced

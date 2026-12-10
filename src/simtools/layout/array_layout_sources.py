@@ -64,7 +64,6 @@ def get_array_layouts_from_model_repository(
     site,
     model_version,
     coordinate_system="ground",
-    ignore_software_version=False,
     model_reader=None,
     context=None,
 ):
@@ -81,9 +80,7 @@ def get_array_layouts_from_model_repository(
         Model version to retrieve.
     coordinate_system : str
         Coordinate system for the array elements (default: "ground").
-    ignore_software_version : bool
-        If True, skip the software version compatibility check.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.
@@ -99,7 +96,6 @@ def get_array_layouts_from_model_repository(
         site_model = SiteModel(
             site=site,
             model_version=model_version,
-            ignore_software_version=ignore_software_version,
             model_reader=model_reader,
             context=context,
         )
@@ -112,7 +108,6 @@ def get_array_layouts_from_model_repository(
             None,
             _layout_name,
             coordinate_system,
-            ignore_software_version,
             model_reader=model_reader,
             context=context,
         )
@@ -128,7 +123,6 @@ def get_array_layouts_using_telescope_lists_from_model_repository(
     site,
     model_version,
     coordinate_system="ground",
-    ignore_software_version=False,
     model_reader=None,
     context=None,
 ):
@@ -145,9 +139,7 @@ def get_array_layouts_using_telescope_lists_from_model_repository(
         Model version to retrieve.
     coordinate_system : str
         Coordinate system for the array elements (default: "ground").
-    ignore_software_version : bool
-        If True, skip the software version compatibility check.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.
@@ -181,7 +173,6 @@ def get_array_layouts_using_telescope_lists_from_model_repository(
                 telescope_list,
                 None,
                 coordinate_system,
-                ignore_software_version,
                 model_reader,
                 context=context,
             )
@@ -223,7 +214,6 @@ def _get_array_layout_dict(
     telescope_list,
     layout_name,
     coordinate_system,
-    ignore_software_version=False,
     model_reader=None,
     *,
     context,
@@ -234,7 +224,6 @@ def _get_array_layout_dict(
         site=site,
         array_elements=telescope_list,
         layout_name=layout_name,
-        ignore_software_version=ignore_software_version,
         model_reader=model_reader,
         context=context,
     )
@@ -265,7 +254,7 @@ def get_array_elements_from_model_repository(
         Site name for the array layouts.
     model_version : str
         Model version for the array layouts.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.

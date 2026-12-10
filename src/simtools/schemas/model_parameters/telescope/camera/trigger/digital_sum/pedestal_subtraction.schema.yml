@@ -1,0 +1,16 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.digital_sum.pedestal_subtraction
+description: Pedestal subtraction for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: boolean
+optional: false
+applies_to:
+  telescope.camera.trigger.algorithm:
+  - digital_sum

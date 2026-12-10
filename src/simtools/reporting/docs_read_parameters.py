@@ -11,10 +11,9 @@ from pathlib import Path
 
 import numpy as np
 
-from simtools.data_model import parameter_catalog as catalog
 from simtools.model.telescope_model import TelescopeModel
-from simtools.model_repository.asset_names import SOURCE_VALUE_KEY
 from simtools.model_repository.reader import resolve_model_reader
+from simtools.reporting import model_listing as ml
 from simtools.reporting.docs_parameter_delta import ParameterDeltaMixin
 from simtools.reporting.docs_parameter_plots import ParameterPlotMixin, scope_kwargs, version_key
 from simtools.reporting.model_figures import (
@@ -26,6 +25,20 @@ from simtools.utils import names
 from simtools.version import base_version_for_patch_delta, sort_versions
 
 logger = logging.getLogger()
+
+
+def _split_unit(value):
+    """Return the payload and unit of a value (``{"value": ..., "unit": ...}`` nodes unwrapped)."""
+    if isinstance(value, dict) and "value" in value and set(value) <= {"value", "unit"}:
+        return value["value"], value.get("unit") or " "
+    return value, " "
+
+
+def _is_list_of_dicts(value):
+    """Return True if value is a non-empty list/tuple of dictionaries."""
+    return bool(
+        isinstance(value, (list, tuple)) and value and all(isinstance(v, dict) for v in value)
+    )
 
 
 class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
@@ -58,69 +71,59 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             )
         self._model_version = model_version
 
+    def _model_directory(self):
+        """Return the directory of exported table files of the report."""
+        return Path(self.output_path) / "model"
+
     def _format_file_parameter_value(
-        self,
-        parameter,
-        value_data,
-        parameter_version,
-        telescope,
-        site,
-        model_version,
-        source_value=None,
+        self, parameter, file_name, parameter_version, telescope, site, model_version, owner
     ):
-        """Return a Markdown link to a parameter file (converted to Markdown if versioned)."""
+        """Return a Markdown link to a table file (converted to Markdown if versioned)."""
         if parameter_version is None:
-            repository_url = self._get_parameter_repository_url(
-                parameter, value_data, telescope, site, source_value
-            )
-            return f"[{Path(value_data).name}]({repository_url})".strip()
+            repository_url = self._get_parameter_repository_url(parameter, file_name, owner)
+            return f"[{Path(file_name).name}]({repository_url})"
         output_file_name = self._convert_to_md(
             parameter,
             parameter_version,
-            f"{self.output_path}/model/{value_data}",
+            self._model_directory() / Path(file_name).name,
             **scope_kwargs(telescope, site),
             model_version=model_version,
-            source_value=source_value,
+            owner=owner,
         )
-        return f"[{Path(value_data).name}]({output_file_name})".strip()
+        return f"[{Path(file_name).name}]({output_file_name})"
 
     def _format_parameter_value(
         self,
         parameter,
-        value_data,
-        unit,
-        file_flag,
+        value,
         parameter_version=None,
         telescope=None,
         site=None,
         model_version=None,
-        source_value=None,
+        owner=None,
     ):
-        """Format parameter value based on type."""
-        if file_flag:
+        """Format a parameter value for a report table cell."""
+        file_name = ml.table_reference(value)
+        if file_name is not None:
             return self._format_file_parameter_value(
-                parameter,
-                value_data,
-                parameter_version,
-                telescope,
-                site,
-                model_version,
-                source_value,
+                parameter, file_name, parameter_version, telescope, site, model_version, owner
             )
 
-        if isinstance(value_data, (str, int, float, dict)):
-            return f"{value_data} {unit}".strip()
+        raw, unit = _split_unit(value)
+        if not isinstance(raw, (list, tuple)):
+            return f"{raw} {unit}".strip()
+        if _is_list_of_dicts(raw):
+            heading = ml.table_heading(parameter)
+            return f"[View {heading}](#{ml.anchor(heading)})"
+        if len(raw) > 5 and np.allclose(raw, raw[0]):
+            return f"all: {raw[0]} {unit}".strip()
+        return ", ".join(f"{v} {unit}" for v in raw).strip()
 
-        if isinstance(value_data, (list, tuple)) and all(isinstance(v, dict) for v in value_data):
-            title = parameter.replace("_", " ").title()
-            return f"[View {title}](#{parameter.replace('_', '-')})"
-
-        if len(value_data) > 5 and np.allclose(value_data, value_data[0]):
-            return f"all: {value_data[0]} {unit}".strip()
-
-        if isinstance(unit, list):
-            return ", ".join(f"{v} {u}" for v, u in zip(value_data, unit)).strip()
-        return ", ".join(f"{v} {unit}" for v in value_data).strip()
+    def _export_model_files(self, records, model_version):
+        """Write the table files of the given records to the report model directory."""
+        return ml.export_table_files(
+            self.model_reader, model_version, records, self._model_directory()
+        )
 
     def _group_model_versions_by_parameter_version(self, grouped_data):
         """Group model versions by parameter version and track the parameter values."""
@@ -147,305 +150,186 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             ]
         return result
 
-    def _is_list_of_dicts(self, value_data):
-        """Return True if value_data is a non-empty list/tuple of dictionaries."""
-        return bool(
-            isinstance(value_data, (list, tuple))
-            and value_data
-            and all(isinstance(entry, dict) for entry in value_data)
-        )
-
-    @staticmethod
-    def _column_table_rows(value_data):
-        """Convert a column-oriented table value to rows of dictionaries."""
-        if not isinstance(value_data, dict):
-            return None
-        columns = value_data.get("columns")
-        rows = value_data.get("rows")
-        if columns is None or rows is None:
-            return None
-        return [dict(zip(columns, row)) for row in rows]
-
-    def _export_model_files(self, parameters):
-        """Export the model files of the given parameters to the output model directory."""
-        Path(f"{self.output_path}/model").mkdir(parents=True, exist_ok=True)
-        self.model_reader.export_model_files(
-            parameters=parameters, dest=f"{self.output_path}/model"
-        )
-
-    def _build_version_parameter_item(self, version, parameter_name, parameter_data):
-        """Build a grouped-data item for a given model version and parameter."""
-        value_data = parameter_data.get("value")
-        if parameter_data.get("instrument") != self.array_element or value_data is None:
-            return None
-
-        unit = parameter_data.get("unit") or " "
-        file_flag = parameter_data.get("file", False)
-        is_table = self._is_list_of_dicts(value_data)
+    def _build_version_parameter_item(self, version, parameter, record):
+        """Build a grouped-data item for one parameter record of a model version."""
+        raw, unit = _split_unit(record["value"])
+        is_table = _is_list_of_dicts(raw)
         return {
             "value": self._format_parameter_value(
-                parameter_name,
-                value_data,
-                unit,
-                file_flag,
-                source_value=parameter_data.get(SOURCE_VALUE_KEY),
+                parameter,
+                record["value"],
+                parameter_version=record["parameter_version"],
+                model_version=version,
+                owner=record["owner"],
             ),
-            "parameter_version": parameter_data.get("parameter_version"),
+            "parameter_version": record["parameter_version"],
             "model_version": version,
-            "file_flag": file_flag,
-            "dict_table": value_data if is_table else None,
+            "file_flag": ml.table_reference(record["value"]) is not None,
+            "dict_table": raw if is_table else None,
             "dict_unit": unit if is_table else None,
         }
 
-    def _compare_parameter_across_versions(self, all_param_data, all_parameter_names):
-        """
-        Compare a parameter's value across different model versions.
-
-        Parameters
-        ----------
-        all_param_data : dict
-            The dictionary containing parameter data for all versions.
-
-        all_parameter_names : list
-            The list of parameter names to compare across versions.
-
-        Returns
-        -------
-        list
-            A list of dictionaries containing model version, parameter value, description.
-        """
-        all_versions = self.model_reader.get_model_versions()
-        all_versions.reverse()  # latest first
-        grouped_data = defaultdict(list)
-
-        for version in all_versions:
-            parameter_dict = all_param_data.get(version, {})
-            if not parameter_dict:
-                continue
-            selected = [
-                name
-                for name in all_parameter_names
-                if name in parameter_dict
-                and parameter_dict[name].get("instrument") == self.array_element
-                and parameter_dict[name].get("value") is not None
-            ]
-            self._export_model_files({name: parameter_dict[name] for name in selected})
-            for parameter_name in selected:
-                item = self._build_version_parameter_item(
-                    version, parameter_name, parameter_dict.get(parameter_name)
-                )
-                if item is not None:
-                    grouped_data[parameter_name].append(item)
-
-        return self._group_model_versions_by_parameter_version(grouped_data)
-
-    def get_all_parameter_descriptions(self, collection="telescopes"):
-        """Get descriptions for all model parameters.
+    def _compare_parameter_across_versions(self):
+        """Compare the element's own parameters across all model versions (latest first).
 
         Returns
         -------
         dict
-            Nested dictionaries with first key as the parameter name and
-            the following dictionary as the value:
-            - key: description, value: description of the parameter.
-            - key: short_description, value: short description of the parameter.
-            - key: inst_class, value: class, for eg. Structure, Camera, etc.
+            ``{parameter: [item, ...]}`` with one item per parameter version, see
+            :meth:`_group_model_versions_by_parameter_version`.
         """
-        return {
-            parameter: {
-                "description": details.get("description"),
-                "short_description": details.get("short_description"),
-                "inst_class": instrument_class,
-                "simulation_software": details.get("simulation_software", []),
-                "data": details.get("data", []),
+        grouped_data = defaultdict(list)
+        for version in reversed(ml.versions_with_element(self.model_reader, self.array_element)):
+            records = {
+                path: record
+                for path, record in ml.owned_parameters(
+                    self.model_reader, version, self.array_element
+                ).items()
+                if record["value"] is not None
             }
-            for instrument_class in catalog.collection_to_instrument_class_key(collection)
-            for parameter, details in catalog.model_parameters(instrument_class).items()
-        }
+            self._export_model_files(records, version)
+            for parameter, record in records.items():
+                grouped_data[parameter].append(
+                    self._build_version_parameter_item(version, parameter, record)
+                )
+        return self._group_model_versions_by_parameter_version(grouped_data)
 
     def _emphasize_specific(
-        self,
-        parameter,
-        parameter_version,
-        value,
-        description,
-        short_description,
-        instrument,
-        element,
+        self, parameter, parameter_version, value, description, instrument, element
     ):
         """Return the row fields in bold and italics if the parameter is specific to the element."""
         if names.is_design_type(element) or instrument != element:
-            return parameter, parameter_version, value, description, short_description
+            return parameter, parameter_version, value, description
         return (
             f"***{parameter}***",
             f"***{parameter_version}***",
             value if self.is_markdown_link(value) else f"***{value}***",
             f"***{description}***",
-            f"***{short_description}***",
         )
 
-    def get_array_element_parameter_data(self, telescope_model, collection="telescopes"):
+    def get_array_element_parameter_data(self, element, records):
         """
-        Get model parameter data and descriptions for a given array element.
+        Get model parameter rows and dictionary tables for an array element.
 
         Parameters
         ----------
-        telescope_model : TelescopeModel
-            The telescope model instance.
+        element : str
+            Array element name.
+        records : dict
+            Resolved parameter records of the element (see ``model_listing.resolved_parameters``).
 
         Returns
         -------
-        tuple: rows of [class, parameter, version, value, description, short description]
-            and the dict tables (parameter, value, unit).
+        tuple: rows of [class, parameter, version, value, description, owner] and the
+            dictionary tables (parameter, value, unit).
         """
-        all_parameter_data = self.model_reader.get_model_parameters(
-            site=telescope_model.site,
-            array_element_name=telescope_model.name,
-            collection=collection,
-            model_version=telescope_model.model_version,
-        )
-        self._export_model_files(all_parameter_data)
-        descriptions = self.get_all_parameter_descriptions()
+        self._export_model_files(records, self.model_version)
         data = []
         dict_tables = []
-
-        for parameter in filter(all_parameter_data.__contains__, catalog.model_parameters().keys()):
-            parameter_data = all_parameter_data.get(parameter)
-            parameter_version = telescope_model.get_parameter_version(parameter)
-            unit = parameter_data.get("unit") or " "
-            value_data = parameter_data.get("value")
-            if value_data is None:
+        for parameter in sorted(records):
+            record = records[parameter]
+            if record["value"] is None:
                 continue
-            if self._is_list_of_dicts(value_data):
-                dict_tables.append((parameter, value_data, unit))
+            raw, unit = _split_unit(record["value"])
+            if _is_list_of_dicts(raw):
+                dict_tables.append((parameter, raw, unit))
             value = self._format_parameter_value(
                 parameter,
-                value_data,
-                unit,
-                parameter_data.get("file", False),
-                parameter_version,
-                model_version=telescope_model.model_version,
-                source_value=parameter_data.get(SOURCE_VALUE_KEY),
+                record["value"],
+                parameter_version=record["parameter_version"],
+                model_version=self.model_version,
+                owner=record["owner"],
             )
-            info = descriptions.get(parameter)
-            description = info.get("description")
+            description = ml.parameter_description(parameter)
             data.append(
                 [
-                    info.get("inst_class"),
+                    ml.parameter_section(parameter),
                     *self._emphasize_specific(
                         parameter,
-                        parameter_version,
+                        record["parameter_version"],
                         value,
                         description,
-                        info.get("short_description") or description,
-                        parameter_data.get("instrument"),
-                        telescope_model.name,
+                        record["owner"],
+                        element,
                     ),
-                    parameter_data.get("instrument"),
+                    record["owner"],
                 ]
             )
+        return data, dict_tables
 
+    def get_simulation_configuration_data(self):
+        """Get rows and dictionary tables of the simulation software configuration.
+
+        Parameters of ``software.<simulation_software>`` are collected per production table
+        (array element, site or global).
+        """
+        prefix = f"software.{self.software}."
+        results = []
+        dict_tables = []
+        for scope in self.model_reader.production_table_names(self.model_version):
+            records = {
+                path: record
+                for path, record in self.model_reader.bundle(
+                    self.model_version, scope
+                ).parameters.items()
+                if path.startswith(prefix)
+            }
+            data, tables = self._get_simulation_configuration_rows(scope, records)
+            results.extend(data)
+            dict_tables.extend(tables)
+        return results, dict_tables
+
+    def _get_simulation_configuration_rows(self, scope, records):
+        """Format the simulation software parameters of one scope."""
+        if not records:
+            return [], []
+        self._export_model_files(records, self.model_version)
+        site = None if scope == ml.GLOBAL_TABLE else names.get_site_from_array_element_name(scope)
+        site = site[0] if isinstance(site, list) else site
+        data = []
+        dict_tables = []
+        for parameter, record in sorted(records.items()):
+            if record["value"] is None:
+                continue
+            raw, unit = _split_unit(record["value"])
+            value = self._format_parameter_value(
+                parameter,
+                record["value"],
+                parameter_version=record["parameter_version"],
+                telescope=scope if scope != ml.GLOBAL_TABLE else None,
+                site=site,
+                model_version=self.model_version,
+                owner=record["owner"],
+            )
+            if _is_list_of_dicts(raw):
+                dict_tables.append((scope, parameter, raw, unit))
+            description = ml.parameter_description(parameter)
+            data.append(
+                [
+                    scope,
+                    parameter,
+                    record["parameter_version"],
+                    value,
+                    description,
+                ]
+            )
         return data, dict_tables
 
     def _write_to_file(self, data, file):
         """Write the parameter table (header, separator and rows)."""
         file.write(
             "| Parameter Name      |  Parameter Version     "
-            "| Values      | Short Description           |\n"
+            "| Values      | Description                 |\n"
             "|---------------------|------------------------"
             "|-------------|-----------------------------|\n"
         )
-        for _, parameter_name, parameter_version, value, description, short_description in data:
-            text = short_description if short_description else description
-            wrapped_text = textwrap.fill(str(text), 60).replace("\n", " ")
+        for _, parameter_name, parameter_version, value, description in data:
+            wrapped_text = textwrap.fill(str(description), 60).replace("\n", " ")
             file.write(
                 f"| {parameter_name:10} | {parameter_version:10} |"
                 f" {value:20} | {wrapped_text:60} |\n"
             )
         file.write("\n\n")
-
-    def get_simulation_configuration_data(self):
-        """Get data and descriptions for simulation configuration parameters."""
-        if self.software == "corsika":
-            return self._get_simulation_configuration_data_for_telescope_site(
-                self.array_element, self.site
-            )
-
-        results = []
-        dict_tables = []
-        production = self.model_reader.read_production_table(
-            "configuration_sim_telarray", self.model_version
-        )
-        for scope, parameter_versions in production["parameters"].items():
-            site = names.get_site_from_array_element_name(scope) if scope != "global" else None
-            if isinstance(site, list):
-                site = site[0]
-            data, tables = self._get_simulation_configuration_data_for_telescope_site(
-                scope, site, parameter_versions.keys()
-            )
-            results.extend(data)
-            dict_tables.extend(tables)
-        return results, dict_tables
-
-    def _get_simulation_configuration_data_for_telescope_site(
-        self, telescope, site, parameter_names=None
-    ):
-        """Retrieve and format sim_telarray parameters declared for a configuration scope."""
-        if telescope == "global":
-            param_dict = self.model_reader.get_model_parameters(
-                site,
-                telescope,
-                "configuration_sim_telarray",
-                self.model_version,
-                parameter_names=parameter_names,
-            )
-        else:
-            param_dict = self.model_reader.get_simulation_configuration_parameters(
-                simulation_software=self.software,
-                site=site,
-                array_element_name=telescope,
-                model_version=self.model_version,
-            )
-            if parameter_names is not None:
-                param_dict = {
-                    parameter: value
-                    for parameter, value in param_dict.items()
-                    if parameter in parameter_names
-                }
-        parameter_descriptions = self.get_all_parameter_descriptions(
-            collection=f"configuration_{self.software}"
-        )
-        model_output_path = Path(f"{self.output_path}/model")
-        model_output_path.mkdir(parents=True, exist_ok=True)
-        self.model_reader.export_model_files(parameters=param_dict, dest=str(model_output_path))
-
-        data = []
-        dict_tables = []
-        for parameter, parameter_data in param_dict.items():
-            value_data = parameter_data.get("value")
-            if value_data is None:
-                continue
-            unit = parameter_data.get("unit") or " "
-            info = parameter_descriptions.get(parameter)
-            description = info.get("description")
-            parameter_version = parameter_data.get("parameter_version")
-            value = self._format_parameter_value(
-                parameter,
-                value_data,
-                unit,
-                parameter_data.get("file", False),
-                parameter_version,
-                telescope=telescope,
-                site=site,
-                source_value=parameter_data.get(SOURCE_VALUE_KEY),
-            )
-            if self._is_list_of_dicts(value_data):
-                dict_tables.append((telescope, parameter, value_data, unit))
-            short_description = info.get("short_description", description)
-            data.append(
-                [telescope, parameter, parameter_version, value, description, short_description]
-            )
-        return data, dict_tables
 
     def produce_simulation_configuration_report(self):
         """Write simulation configuration report."""
@@ -461,20 +345,20 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
                 self._write_configuration_data(data, dict_tables, file)
 
     def _write_scoped_configuration_data(self, data, dict_tables, file):
-        """Write sim_telarray configuration values grouped by declared scope."""
+        """Write sim_telarray configuration values grouped by production table."""
         data.sort(key=lambda x: (x[0], x[1]))
         tables_by_scope = {}
-        for telescope, parameter, value_data, unit in dict_tables:
-            tables_by_scope.setdefault(telescope, []).append((parameter, value_data, unit))
-        for telescope, group in groupby(data, key=lambda x: x[0]):
+        for scope, parameter, value_data, unit in dict_tables:
+            tables_by_scope.setdefault(scope, []).append((parameter, value_data, unit))
+        for scope, group in groupby(data, key=lambda x: x[0]):
             heading = (
                 "## global\n\n\n"
-                if telescope == "global"
-                else (f"## [{telescope}]({telescope}.md)\n\n\n")
+                if scope == ml.GLOBAL_TABLE
+                else (f"## [{scope}]({scope}.md)\n\n\n")
             )
             file.write(heading)
             self._write_to_file(group, file)
-            for parameter, value_data, unit in tables_by_scope.get(telescope, []):
+            for parameter, value_data, unit in tables_by_scope.get(scope, []):
                 self._write_dict_table(parameter, file, value_data, unit)
 
     def _write_configuration_data(self, data, dict_tables, file):
@@ -499,7 +383,7 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             self.produce_observatory_report()
             return
 
-        update_info = self.model_reader.get_model_update_info(self.model_version)
+        update_info = ml.model_update_info(self.model_reader, self.model_version)
         update_type = update_info.get("model_update")
         base_version = self._report_base_version(update_info)
         if base_version and self._produce_array_element_delta_report(base_version):
@@ -510,15 +394,17 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             telescope_name=self.array_element,
             model_version=self.model_version,
             label="reports",
-            ignore_software_version=True,
             model_reader=self.model_reader,
-            model_directory=Path(self.output_path) / "model",
+            model_directory=self._model_directory(),
             context=self.context,
         )
 
         output_filename = Path(self.output_path / (telescope_model.name + ".md"))
         output_filename.parent.mkdir(parents=True, exist_ok=True)
-        data, dict_tables = self.get_array_element_parameter_data(telescope_model)
+        records = ml.resolved_parameters(
+            self.model_reader, self.model_version, telescope_model.name
+        )
+        data, dict_tables = self.get_array_element_parameter_data(telescope_model.name, records)
         is_design_model = telescope_model.name == telescope_model.design_model
         is_specific_selection = not is_design_model and update_type != "full_update"
         if is_specific_selection:
@@ -528,8 +414,8 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             for row in data
             if row[1].strip("*")
             in {
-                "array_element_position_ground",
-                "array_element_position_utm",
+                "telescope.position",
+                "light_source.position",
             }
         ]
         data = [row for row in data if row not in positions]
@@ -581,8 +467,8 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             "|----------------|------------------|--------|\n"
         )
         for row in data:
-            _, parameter, parameter_version, value, _, _ = row[:6]
-            instrument = row[6] if len(row) > 6 else None
+            _, parameter, parameter_version, value, _ = row[:5]
+            instrument = row[5] if len(row) > 5 else None
             parameter_name = self._parameter_reference_link(parameter, instrument)
             clean_version = parameter_version.strip("*") if parameter_version else ""
             clean_value = value.replace("***", "") if isinstance(value, str) else value
@@ -600,7 +486,7 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
         instrument = instrument or self.array_element or (f"OBS-{self.site}" if self.site else None)
         if not instrument:
             return parameter
-        anchor = re.sub(r"[^a-z0-9-]", "", parameter.lower().replace("_", "-"))
+        anchor = re.sub(r"[^a-z0-9-]", "", parameter.lower().replace(".", "-").replace("_", "-"))
         return f'<a href="../../parameters/{instrument}.html#{anchor}">{parameter}</a>'
 
     @staticmethod
@@ -610,7 +496,7 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
         specific_names = {row[1].strip("*") for row in specific_data}
         return specific_data, [e for e in dict_tables if e[0] in specific_names]
 
-    def produce_model_parameter_reports(self, collection="telescopes"):
+    def produce_model_parameter_reports(self):
         """
         Produce a markdown report of all model parameters for a given array element.
 
@@ -621,14 +507,8 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             f"Comparing parameters across model versions for Telescope: {self.array_element}"
             f" and Site: {self.site}."
         )
-        all_parameter_names = catalog.model_parameters(None).keys()
-        all_parameter_data = self.model_reader.get_model_parameters_for_all_model_versions(
-            site=self.site, array_element_name=self.array_element, collection=collection
-        )
-        comparison_data = self._compare_parameter_across_versions(
-            all_parameter_data, all_parameter_names
-        )
-        parameters = [p for p in all_parameter_names if comparison_data.get(p)]
+        comparison_data = self._compare_parameter_across_versions()
+        parameters = sorted(p for p, values in comparison_data.items() if values)
         if not parameters:
             return
 
@@ -639,36 +519,25 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
                 f"# {self.array_element}\n\n"
                 "Model parameters and their values for all model versions.\n\n"
             )
-            design_model = self._design_model_for_element(collection)
+            design_model = self._design_model_for_element()
             if design_model:
                 file.write(f"Design model: {design_model}.\n\n")
             for parameter in parameters:
-                self._write_parameter_section(file, parameter, comparison_data, collection)
+                self._write_parameter_section(file, parameter, comparison_data)
 
-    def _design_model_for_element(self, collection):
+    def _design_model_for_element(self):
         """Return the newest declared design model for this element across versions."""
         for version in sort_versions(
-            self.model_reader.get_model_versions(collection), reverse=True
+            ml.versions_with_element(self.model_reader, self.array_element), reverse=True
         ):
-            design_model = self.model_reader.get_design_model(
-                version, self.array_element, collection=collection
-            )
+            design_model = ml.design_model(self.model_reader, version, self.array_element)
             if design_model != self.array_element:
                 return design_model
         return None
 
-    def _write_parameter_section(self, file, parameter, comparison_data, collection):
+    def _write_parameter_section(self, file, parameter, comparison_data):
         """Write the section of a single parameter comparing values across model versions."""
-        info = self.get_all_parameter_descriptions(collection=collection).get(
-            parameter
-        ) or self.get_all_parameter_descriptions(collection="telescopes").get(parameter)
-        file.write(f"## {parameter}\n\n**Description**: {info.get('description')}\n\n")
-        software = [item.get("name") for item in info.get("simulation_software", [])]
-        software = [name for name in software if name]
-        if software:
-            file.write(f"**Simulation software**: {', '.join(software)}\n\n")
-        self._write_schema_column_descriptions(file, info.get("data", []))
-
+        file.write(f"## {parameter}\n\n**Description**: {ml.parameter_description(parameter)}\n\n")
         file.write(
             "| Parameter Version      | Model Version(s)      "
             "| Value                |\n"
@@ -693,12 +562,11 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             )
 
         if comparison_data.get(parameter)[0]["file_flag"]:
-            self._write_file_flag_section(file, parameter, comparison_data, collection)
-        elif parameter == "flasher_pulse_shape":
+            self._write_file_flag_section(file, parameter, comparison_data)
+        elif parameter == ml.FLASHER_PULSE_SHAPE:
             write_flasher_pulse_shape_plots(
                 file,
                 comparison_data[parameter],
-                collection,
                 self.model_reader,
                 self.site,
                 self.array_element,
@@ -706,33 +574,12 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             )
         file.write("\n\n")
 
-    @staticmethod
-    def _write_schema_column_descriptions(file, columns):
-        """Write per-value descriptions for schemas with structured data."""
-        if not columns or not all(isinstance(column, dict) for column in columns):
-            return
-        described_columns = [
-            (index, column)
-            for index, column in enumerate(columns, start=1)
-            if column.get("description")
-        ]
-        if not described_columns:
-            return
-        file.write(
-            "**Value descriptions**\n\n| Value | Description | Unit |\n| --- | --- | --- |\n"
-        )
-        for index, column in described_columns:
-            description = " ".join(str(column["description"]).split()).replace("|", r"\|")
-            unit = " ".join(str(column.get("unit", "")).split()).replace("|", r"\|")
-            file.write(f"| {index} | {description} | {unit} |\n")
-        file.write("\n")
-
     def _write_dict_table(self, parameter, file, value_data, unit, heading_level=2):
         """Write a markdown table for parameters that are lists of dictionaries."""
         if not value_data:
             return
 
-        file.write(f"\n{'#' * heading_level} {parameter.replace('_', ' ').title()}\n\n")
+        file.write(f"\n{'#' * heading_level} {ml.table_heading(parameter)}\n\n")
         headers = value_data[0].keys()
         file.write("| " + " | ".join(headers) + " |\n")
         file.write("|" + " --- |" * len(headers) + "\n")
@@ -752,11 +599,11 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             "|--------------|--------------|--------|-------------|----------------|\n"
         )
         for config in trigger_configs:
-            mult = f"{config['multiplicity']['value']} {config['multiplicity']['unit'] or ''}"
-            width = f"{config['width']['value']} {config['width']['unit'] or ''}"
+            mult = f"{config['multiplicity']['value']} {config['multiplicity'].get('unit') or ''}"
+            width = f"{config['width']['value']} {config['width'].get('unit') or ''}"
             stereo = "Yes" if config["hard_stereo"]["value"] else "No"
             min_sep = (
-                f"{config['min_separation']['value']} {config['min_separation']['unit'] or '-'}"
+                f"{config['min_separation']['value']} {config['min_separation'].get('unit') or '-'}"
             )
             file.write(
                 f"| {config['name']} | {mult.strip()} | {width.strip()} | {stereo} "
@@ -764,116 +611,75 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             )
         file.write("\n")
 
-    def _collect_parameter_tables(self, all_parameter_data):
-        """Collect dictionary and column-oriented tables from parameter data."""
-        dict_tables = []
-        column_tables = []
-        column_table_parameters = set()
-        for name, data in sorted(all_parameter_data.items()):
-            value = data.get("value")
-            unit = data.get("unit") or " "
-            table_rows = self._column_table_rows(value)
-            if table_rows:
-                column_tables.append((name, table_rows, unit))
-                column_table_parameters.add(name)
-            elif name not in ("array_layouts", "array_triggers") and self._is_list_of_dicts(value):
-                dict_tables.append((name, value, unit))
-        return dict_tables, column_tables, column_table_parameters
-
-    def _write_parameter_table_row(self, file, param_name, param_data, column_table_parameters):
-        """Write one parameter row, linking values that have separate table sections."""
-        value = param_data.get("value")
-        if value is None:
-            return
-        parameter_version = param_data.get("parameter_version")
-        if param_name == "array_layouts":
-            formatted_value = "[View Array Layouts](#array-layouts)"
-        elif param_name == "array_triggers":
-            formatted_value = "[View Trigger Configurations](#array-trigger-configurations)"
-        elif param_name in column_table_parameters:
-            title = param_name.replace("_", " ").title()
-            anchor = param_name.replace("_", "-")
-            formatted_value = f"[View {title}](#{anchor})"
-        else:
-            formatted_value = self._format_parameter_value(
-                param_name,
-                value,
-                param_data.get("unit") or " ",
-                param_data.get("file", False),
-                parameter_version,
-                model_version=self.model_version,
-                source_value=param_data.get(SOURCE_VALUE_KEY),
-            )
-        file.write(f"| {param_name} | {formatted_value} | {parameter_version} |\n")
-
-    def _write_parameters_table(self, file, all_parameter_data):
-        """Write the main parameters table of the report."""
+    def _write_parameters_table(self, file, records):
+        """Write the main parameters table of the observatory report."""
         file.write(
             "| Parameter | Value | Parameter Version |\n"
             "|-----------|--------|-------------------|\n"
         )
-        dict_tables, column_tables, column_table_parameters = self._collect_parameter_tables(
-            all_parameter_data
-        )
-        for param_name, param_data in sorted(all_parameter_data.items()):
-            self._write_parameter_table_row(file, param_name, param_data, column_table_parameters)
+        dict_tables = []
+        for parameter, record in sorted(records.items()):
+            if record["value"] is None:
+                continue
+            raw, unit = _split_unit(record["value"])
+            if _is_list_of_dicts(raw) and parameter not in (ml.ARRAY_LAYOUT, ml.ARRAY_TRIGGERS):
+                dict_tables.append((parameter, raw, unit))
+            if parameter in (ml.ARRAY_LAYOUT, ml.ARRAY_TRIGGERS):
+                heading = ml.table_heading(parameter)
+                formatted_value = f"[View {heading}](#{ml.anchor(heading)})"
+            else:
+                formatted_value = self._format_parameter_value(
+                    parameter,
+                    record["value"],
+                    parameter_version=record["parameter_version"],
+                    model_version=self.model_version,
+                    owner=record["owner"],
+                )
+            file.write(f"| {parameter} | {formatted_value} | {record['parameter_version']} |\n")
 
         file.write("\n")
-        for param_name, value, unit in dict_tables:
-            self._write_dict_table(param_name, file, value, unit)
-        return column_tables
+        for parameter, value, unit in dict_tables:
+            self._write_dict_table(parameter, file, value, unit)
 
     def produce_observatory_report(self):
         """Produce a markdown report of all observatory parameters for a given site."""
-        update_info = self.model_reader.get_model_update_info(self.model_version)
+        update_info = ml.model_update_info(self.model_reader, self.model_version)
         base_version = self._report_base_version(update_info)
         if base_version and self._produce_observatory_delta_report(base_version):
             return
 
         output_filename = Path(self.output_path / f"OBS-{self.site}.md")
         output_filename.parent.mkdir(parents=True, exist_ok=True)
-        all_parameter_data = self.model_reader.get_model_parameters(
-            site=self.site,
-            array_element_name="OBS-" + self.site,
-            collection="sites",
-            model_version=self.model_version,
-        )
-        if not all_parameter_data:
+        element = f"OBS-{self.site}"
+        if element not in self.model_reader.production_table_names(self.model_version):
+            logger.warning(f"No observatory parameters found for site {self.site}")
+            return
+        records = ml.resolved_parameters(self.model_reader, self.model_version, element)
+        if not records:
             logger.warning(f"No observatory parameters found for site {self.site}")
             return
 
-        self._export_model_files(all_parameter_data)
+        self._export_model_files(records, self.model_version)
         with output_filename.open("w", encoding="utf-8") as file:
             file.write(f"# Observatory Parameters - {self.site} Site\n\n")
-            column_tables = self._write_parameters_table(file, all_parameter_data)
-            if "array_layouts" in all_parameter_data:
+            self._write_parameters_table(file, records)
+            if ml.ARRAY_LAYOUT in records:
                 self._write_array_layouts_section(
-                    file, all_parameter_data["array_layouts"]["value"]
+                    file, ml.node_value(records[ml.ARRAY_LAYOUT]["value"])
                 )
-            if "array_triggers" in all_parameter_data:
+            if ml.ARRAY_TRIGGERS in records:
                 self._write_array_triggers_section(
-                    file, all_parameter_data["array_triggers"]["value"]
+                    file, ml.node_value(records[ml.ARRAY_TRIGGERS]["value"])
                 )
-            for parameter, value, unit in column_tables:
-                self._write_dict_table(parameter, file, value, unit)
 
-    def get_calibration_data(self, all_parameter_data, array_element):
-        """Get calibration data and descriptions for a given array element."""
-        calibration_descriptions = self.get_all_parameter_descriptions(
-            collection="calibration_devices"
-        )
-        # get descriptions of array element positions from the telescope collection
-        telescope_descriptions = self.get_all_parameter_descriptions(collection="telescopes")
+    def get_calibration_data(self, records, array_element):
+        """Get calibration rows and dictionary tables for a given calibration device."""
+        self._export_model_files(records, self.model_version)
         class_grouped_data = {}
         dict_tables = []
 
-        for parameter, parameter_data in all_parameter_data.items():
-            row, dict_table = self._build_calibration_row(
-                parameter,
-                parameter_data,
-                calibration_descriptions.get(parameter) or telescope_descriptions.get(parameter),
-                array_element,
-            )
+        for parameter, record in records.items():
+            row, dict_table = self._build_calibration_row(parameter, record, array_element)
             if row is None:
                 continue
             if dict_table is not None:
@@ -885,38 +691,31 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             data.extend(sorted(class_grouped_data[class_name], key=lambda x: x[1]))
         return data, dict_tables
 
-    def _build_calibration_row(
-        self, parameter, parameter_data, parameter_descriptions, array_element
-    ):
+    def _build_calibration_row(self, parameter, record, array_element):
         """Build one calibration table row and optional dict-table payload."""
-        value_data = parameter_data.get("value")
-        if value_data is None:
+        if record["value"] is None:
             return None, None
 
-        parameter_version = parameter_data.get("parameter_version")
-        unit = parameter_data.get("unit") or " "
-        dict_table = (parameter, value_data, unit) if self._is_list_of_dicts(value_data) else None
+        raw, unit = _split_unit(record["value"])
+        dict_table = (parameter, raw, unit) if _is_list_of_dicts(raw) else None
         value = self._format_parameter_value(
             parameter,
-            value_data,
-            unit,
-            parameter_data.get("file", False),
-            parameter_version,
-            source_value=parameter_data.get(SOURCE_VALUE_KEY),
+            record["value"],
+            parameter_version=record["parameter_version"],
+            owner=record["owner"],
         )
-        description = parameter_descriptions.get("description")
+        description = ml.parameter_description(parameter)
         return [
-            parameter_descriptions.get("inst_class"),
+            ml.parameter_section(parameter),
             *self._emphasize_specific(
                 parameter,
-                parameter_version,
+                record["parameter_version"],
                 value,
                 description,
-                parameter_descriptions.get("short_description") or description,
-                parameter_data.get("instrument"),
+                record["owner"],
                 array_element,
             ),
-            parameter_data.get("instrument"),
+            record["owner"],
         ], dict_table
 
     def is_markdown_link(self, value):
@@ -939,40 +738,25 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
         """Write calibration reports."""
         for calibration_device in self._collect_calibration_array_elements():
             device_sites = names.get_site_from_array_element_name(calibration_device)
-            site = device_sites[0] if isinstance(device_sites, list) else device_sites
-            all_parameter_data = self.model_reader.get_model_parameters(
-                site=site,
-                array_element_name=calibration_device,
-                collection="calibration_devices",
-                model_version=self.model_version,
+            self.site = device_sites[0] if isinstance(device_sites, list) else device_sites
+            records = ml.resolved_parameters(
+                self.model_reader, self.model_version, calibration_device
             )
-
             output_filename = Path(self.output_path / (f"{calibration_device}.md"))
             output_filename.parent.mkdir(parents=True, exist_ok=True)
-            data, dict_tables = self.get_calibration_data(all_parameter_data, calibration_device)
-            design_model = self.model_reader.get_design_model(
-                self.model_version, calibration_device, "calibration_devices"
+            data, dict_tables = self.get_calibration_data(records, calibration_device)
+            design_model = ml.design_model(
+                self.model_reader, self.model_version, calibration_device
             )
             self._write_single_calibration_report(
                 output_filename, calibration_device, data, design_model, dict_tables=dict_tables
             )
 
     def _collect_calibration_array_elements(self):
-        """Return a list of calibration devices including their design models."""
-        devices = self.model_reader.get_array_elements(
-            self.model_version, collection="calibration_devices"
-        )
-        elements = devices.copy()
-        production = self.model_reader.read_production_table(
-            "calibration_devices", self.model_version
-        )
-        for element in production.get("parameters", {}):
-            if names.is_design_type(element) and element not in elements:
-                elements.append(element)
-        for element in devices:
-            design = self.model_reader.get_design_model(
-                self.model_version, element, "calibration_devices"
-            )
+        """Return the calibration devices of the model version, including design models."""
+        elements = ml.element_names(self.model_reader, self.model_version, "calibration_devices")
+        for element in list(elements):
+            design = ml.design_model(self.model_reader, self.model_version, element)
             if design and design not in elements:
                 elements.append(design)
         return elements
@@ -1002,4 +786,4 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             # Parameters are site independent, so read the first site's value.
             self.site = device_sites[0] if isinstance(device_sites, list) else device_sites
             self.array_element = calibration_device
-            self.produce_model_parameter_reports(collection="calibration_devices")
+            self.produce_model_parameter_reports()

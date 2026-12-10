@@ -1,0 +1,14 @@
+---
+schema_version: 1.0.0
+parameter: software.corsika.cherenkov_photon_bunch_size
+description: CORSIKA Cherenkov photon bunch size.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: number
+      minimum: 0
+  required:
+  - value
+optional: false

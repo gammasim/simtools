@@ -72,7 +72,3 @@ def test_valid_reference_point():
     assert geo._valid_reference_point(reference)
     reference.set_coordinates("mercator", np.nan, -17.8920302, 2177.0)
     assert not geo._valid_reference_point(reference)
-
-
-def test_coordinate_parameter_names():
-    assert "epsg_code" in GeoCoordinates.coordinate_parameter_names()

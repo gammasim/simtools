@@ -153,7 +153,6 @@ def main():
                 {
                     "model_version": model_version,
                     "site": site,
-                    "ignore_software_version": True,
                 }
             )
             layouts, background_layout = layout_utils.read_layouts(

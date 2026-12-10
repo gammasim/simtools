@@ -1,0 +1,36 @@
+---
+schema_version: 1.0.0
+parameter: conditions.night_sky.reference_spectrum
+description: Reference night-sky spectrum asset.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
+table:
+  columns:
+  - name: wavelength
+    unit: nm
+    datatype: float64
+  - name: differential_photon_rate
+    unit: 1e+09 / (nm s sr m2)
+    datatype: float64
+  - name: spectral_flux_density
+    unit: uJy / arcsec2
+    datatype: float64
+optional: false
+plot_configuration:
+- type: nsb_spectrum
+  title: NSB spectrum
+  xtitle: Wavelength [nm]
+  ytitle: Differential photon rate [10^9 / (nm s m^2 sr)]
+  xscale: linear
+  yscale: log
+  no_markers: true
+  tables:
+  - parameter: conditions.night_sky.reference_spectrum
+    column_x: wavelength
+    column_y: differential_photon_rate

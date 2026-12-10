@@ -1,0 +1,28 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.noise
+description: Noise for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      type: object
+      minProperties: 1
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_]*$
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+            minimum: 0
+          unit:
+            const: count
+optional: false

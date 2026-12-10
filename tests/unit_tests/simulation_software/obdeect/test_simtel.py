@@ -1,7 +1,6 @@
 """Tests for the commands of the obdeect stream adapters."""
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import astropy.units as u
 import pytest
@@ -48,14 +47,22 @@ def test_to_simtel_command_with_factors():
 
 
 class _Telescope:
-    """Telescope model with a camera transmission (the parameter the trace reads)."""
+    """Telescope model stand-in with the records the camera map and trace read."""
 
-    def __init__(self, camera_transmission):
+    def __init__(self, camera_transmission=1.0, dual_mirror=False, rotation_deg=0.0):
         self._camera_transmission = camera_transmission
+        self._dual_mirror = dual_mirror
+        self._rotation_deg = rotation_deg
 
-    def get_parameter_value(self, name):
-        assert name == "camera_transmission"
-        return self._camera_transmission
+    def value(self, path):
+        if path == "telescope.camera.entrance.transmission":
+            return {"value": self._camera_transmission}
+        assert path == "telescope.optics.type"
+        return {"selected": "dual_mirror" if self._dual_mirror else "single_mirror"}
+
+    def quantity(self, path, field=None):
+        assert path == "telescope.camera.pixels.rotation"
+        return self._rotation_deg * u.deg
 
 
 def test_unity_factors_only_for_traced_camera_transmission():
@@ -93,10 +100,7 @@ def test_to_simtel_command_with_unity_factor(monkeypatch):
 
 def test_write_camera_map(tmp_test_directory, monkeypatch):
     models = {
-        name: SimpleNamespace(
-            get_parameter_value=lambda _name, value=mirror_class: value,
-            get_parameter_value_with_unit=lambda _name, value=rotation: value * u.deg,
-        )
+        name: _Telescope(dual_mirror=mirror_class == 2, rotation_deg=rotation)
         for name, mirror_class, rotation in (("LSTN-01", 1, 0.0), ("MSTN-01", 2, 30.0))
     }
     monkeypatch.setattr(
@@ -110,11 +114,7 @@ def test_write_camera_map(tmp_test_directory, monkeypatch):
 
 def test_camera_map_ids_are_stream_ids_from_one(tmp_test_directory):
     """Stream ids start at 1 (IACT id 0 is stream 1); stream-to-simtel rejects 0."""
-    models = {
-        "LSTN-01": SimpleNamespace(
-            get_parameter_value=lambda _n: 1, get_parameter_value_with_unit=lambda _n: 0 * u.deg
-        )
-    }
+    models = {"LSTN-01": _Telescope()}
     path = Path(tmp_test_directory) / "map_ids.txt"
 
     streams.write_camera_map(models, path)
@@ -124,12 +124,7 @@ def test_camera_map_ids_are_stream_ids_from_one(tmp_test_directory):
 
 def test_camera_map_mirror_class_single_is_one(tmp_test_directory):
     """The model mirror class 0 (single mirror) is written as 1; dual mirror 2 stays 2."""
-    models = {
-        "LSTN-01": SimpleNamespace(
-            get_parameter_value=lambda _n: 0,
-            get_parameter_value_with_unit=lambda _n: 0 * u.deg,
-        )
-    }
+    models = {"LSTN-01": _Telescope(dual_mirror=False)}
     path = Path(tmp_test_directory) / "map_class.txt"
 
     streams.write_camera_map(models, path)

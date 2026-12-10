@@ -1,0 +1,33 @@
+---
+schema_version: 1.0.0
+parameter: physics.corsika.starting_grammage
+description: CORSIKA starting grammage, with particle-specific overrides where supplied.
+value_schema:
+  oneOf:
+  - $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+  - type: object
+    additionalProperties: false
+    properties:
+      value:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            instrument:
+              type: string
+            primary_particle:
+              type: string
+            value:
+              type: number
+          required:
+          - instrument
+          - primary_particle
+          - value
+        minItems: 1
+      unit:
+        const: g/cm2
+    required:
+    - value
+    - unit
+optional: false

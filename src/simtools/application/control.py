@@ -11,8 +11,6 @@ from simtools import version
 from simtools.application.model_reader import create_model_reader_from_configuration
 from simtools.corsika.build_options import with_installed_build_variants
 from simtools.io.output_paths import OutputPaths
-from simtools.model_repository import dependency_versions
-from simtools.model_repository.compatibility import validate_release
 from simtools.runners import chain_spec
 from simtools.runners.simtools_runner import prepare_runtime_environment
 from simtools.runtime import dependencies
@@ -214,9 +212,6 @@ def initialize_runtime(
         f" started with activity ID {context.activity.activity_id}"
     )
 
-    if validate_simulation_dependencies and not args_dict.get(_DEFER_SIMULATION_VALIDATION, False):
-        _validate_model_compatibility(args_dict)
-
     model_reader = None
     if "model" in needs:
         model_reader = create_model_reader_from_configuration(args_dict)
@@ -265,7 +260,7 @@ def _resolve_model_version_to_latest_patch(args_dict, logger, model_reader):
         return
 
     try:
-        model_versions = model_reader.get_model_versions()
+        model_versions = model_reader.model_versions()
     except (ValueError, KeyError, OSError) as exc:
         logger.warning(f"Could not resolve model versions, using version(s) as-is. Error: {exc}")
         return
@@ -307,20 +302,3 @@ def _version_info(args_dict, paths, logger, context):
             else args_dict["export_build_info"]
         )
         dependencies.export_build_info(output_path, args_dict.get("run_time"), context)
-
-
-def _validate_model_compatibility(args):
-    """Validate direct simulations before reading configuration parameters."""
-    filesystem_path = args.get("simulation_models_path")
-    path = filesystem_path or args.get("simulation_models_git_path")
-    if path:
-        catalog = dependency_versions.load_dependency_catalog()
-        revision = None if filesystem_path else args.get("simulation_models_git_revision")
-        if not filesystem_path and revision is None:
-            revision = dependency_versions.model_repository_revision(catalog)
-        args["_dependency_compatibility"] = validate_release(
-            path,
-            catalog,
-            revision=revision,
-            development=version.is_development_build or bool(args.get("test")),
-        )

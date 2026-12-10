@@ -1,0 +1,7 @@
+---
+schema_version: 1.0.0
+parameter: array.trigger.coincidence_window
+description: Array trigger coincidence window.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+optional: false

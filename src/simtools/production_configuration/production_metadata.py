@@ -34,6 +34,11 @@ from simtools.utils.geometry import geographic_to_corsika_azimuth
 
 CATALOG_SITE_NAMES = {"North": "LaPalma", "South": "Paranal"}
 USE_CURVED_ATMOSPHERE = "use_curved_atmosphere"
+SITE_METADATA_PATHS = (
+    "conditions.atmosphere.profile",
+    "conditions.atmosphere.transmission",
+    "site.location",
+)
 _AZIMUTH_ANGLE = "azimuth_angle"
 _ZENITH_ANGLE = "zenith_angle"
 REQUIRED_SIMULATION_JOB_METADATA_ARGUMENTS = tuple(
@@ -516,10 +521,9 @@ def _resolved_atmosphere_configuration(args_dict, simulator):
 
     site_parameters = {}
     for model in simulator.array_models:
-        parameters = getattr(getattr(model, "site_model", None), "parameters", {})
-        for name in ("atmospheric_profile", "atmospheric_transmission", "reference_point_altitude"):
-            if name in parameters:
-                site_parameters[name] = deepcopy(parameters[name].get("value"))
+        for path in SITE_METADATA_PATHS:
+            if model.site_model.has(path):
+                site_parameters[path] = deepcopy(model.site_model.value(path))
     if site_parameters:
         atmosphere["site_parameters"] = site_parameters
     return atmosphere

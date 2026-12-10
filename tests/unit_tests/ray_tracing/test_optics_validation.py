@@ -417,19 +417,24 @@ def test_validate_optics_exports_effective_focal_length_model_parameter(tmp_test
         patch("simtools.ray_tracing.optics_validation.visualize.save_figure"),
         patch(
             "simtools.ray_tracing.optics_validation."
-            "model_data_writer.ModelDataWriter.write_model_parameter"
-        ) as mock_write_model_parameter,
+            "model_data_writer.ModelDataWriter.write_model_record"
+        ) as mock_write_model_record,
     ):
         optics_validation.validate_optics(app_context)
 
-    mock_write_model_parameter.assert_called_once()
-    call_kwargs = mock_write_model_parameter.call_args.kwargs
-    assert call_kwargs["parameter_name"] == "effective_focal_length"
+    mock_write_model_record.assert_called_once()
+    call_kwargs = mock_write_model_record.call_args.kwargs
+    assert call_kwargs["parameter"] == "telescope.optics.effective_focal_length"
     assert call_kwargs["instrument"] == "LSTN-01"
     assert call_kwargs["parameter_version"] == "5.0.1"
     assert call_kwargs["metadata_input_dict"] == args_dict
-    assert call_kwargs["unit"] == ["cm", "cm", "cm", "cm", "cm"]
-    np.testing.assert_allclose(call_kwargs["value"], [2925.0, 2920.0, 2930.0, 0.0, 0.0])
+    assert call_kwargs["value"] == {
+        "mean": {"value": pytest.approx(2925.0), "unit": "cm"},
+        "x_z_plane": {"value": pytest.approx(2920.0), "unit": "cm"},
+        "y_z_plane": {"value": pytest.approx(2930.0), "unit": "cm"},
+        "x_offset": {"value": 0.0, "unit": "cm"},
+        "y_offset": {"value": 0.0, "unit": "cm"},
+    }
 
 
 def test_export_effective_focal_length_model_parameter_without_results(caplog, run_context):

@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 
-import logging
+from pathlib import Path
 
+import astropy.units as u
 import pytest
 from astropy.table import Table
 
@@ -9,162 +10,116 @@ from simtools.model.mirrors import (
     InvalidMirrorListFileError,
     Mirrors,
     is_dual_mirror,
+    shape_code,
     uses_segmented_dual_mirror_geometry,
 )
 
-logger = logging.getLogger()
 
-MIRROR_COUNT = 6
-MIRROR_PANEL_ID = MIRROR_COUNT - 1
-
-
-@pytest.mark.parametrize(
-    ("parameters", "expected"),
-    [
-        ({}, False),
-        ({"mirror_class": {"value": 2}}, False),
-        ({"primary_mirror_segmentation": {"value": None}}, False),
-        (
-            {
-                "mirror_class": {"value": 2},
-                "primary_mirror_segmentation": {"value": {"segments": [1]}},
-            },
-            True,
-        ),
-    ],
-)
-def test_uses_segmented_dual_mirror_geometry(parameters, expected):
-    """Only populated dual-mirror segmentation replaces a sim_telarray mirror list."""
-    assert uses_segmented_dual_mirror_geometry(parameters) is expected
-
-
-def _write_mirror_table(tmp_test_directory):
-    mirror_table = Table(
+def _facet_table(shapes=("hexagon", "hexagon"), rotations=(30.0, 30.0)):
+    """Return a facet table with the columns of telescope.optics.primary.segmented.facets."""
+    return Table(
         {
-            "mirror_x": [1022.49] * MIRROR_COUNT,
-            "mirror_y": [-462.0] * MIRROR_COUNT,
-            "mirror_diameter": [151.0] * MIRROR_COUNT,
-            "focal_length": [2920.0] * MIRROR_COUNT,
-            "shape_type": [3] * MIRROR_COUNT,
-            "mirror_panel_id": list(range(MIRROR_COUNT)),
+            "facet_id": [0, 1],
+            "mirror_x": [-620.8, -558.72] * u.cm,
+            "mirror_y": [0.0, 107.53] * u.cm,
+            "mirror_diameter": [120.0, 120.0] * u.cm,
+            "focal_length": [0.0, 0.0] * u.cm,
+            "shape": list(shapes),
+            "shape_rotation": list(rotations) * u.deg,
+            "mirror_z": [0.0, 0.0] * u.cm,
+            "mirror_panel_id": [0, 1],
         }
     )
-    for column_name in ("mirror_x", "mirror_y", "mirror_diameter", "focal_length"):
-        mirror_table[column_name].unit = "cm"
-    mirror_file = tmp_test_directory / "mirrors.ecsv"
-    mirror_table.write(mirror_file, format="ascii.ecsv")
-    return mirror_file
 
 
-@pytest.fixture
-def mirror_template_ecsv(tmp_test_directory):
-    mirror_list_file = _write_mirror_table(tmp_test_directory)
-    logger.info(f"Using mirror list {mirror_list_file}")
-    return Mirrors(mirror_list_file)
+def test_shape_code():
+    assert shape_code("circle") == 0
+    assert shape_code("square") == 2
+    assert shape_code("hexagon", 30.0) == 1
+    assert shape_code("hexagon", 0.0) == 3
+    assert shape_code("hexagon", 60.0) == 3
+    with pytest.raises(ValueError, match=r"Hexagon rotation 15.0 deg has no geometry code"):
+        shape_code("hexagon", 15.0)
+    with pytest.raises(ValueError, match=r"Unknown shape type triangle"):
+        shape_code("triangle")
 
 
-@pytest.fixture
-def mirror_table_template(tmp_test_directory):
-    mirror_list_file = _write_mirror_table(tmp_test_directory)
-    logger.info(f"Using mirror list {mirror_list_file}")
-    mirrors = Mirrors(mirror_list_file)
-    return mirrors.mirror_table.copy()
+def test_mirrors_from_table(tmp_test_directory):
+    mirrors = Mirrors(_facet_table(shapes=("hexagon", "circle"), rotations=(30.0, 0.0)))
+    assert mirrors.number_of_mirrors == 2
+    assert mirrors.mirror_diameter.to_value(u.cm) == pytest.approx(120.0)
+    assert mirrors.shape_type == 1
+    assert list(mirrors.mirror_table["shape_code"]) == [1, 0]
 
 
-def write_tmp_mirror_list(tmp_test_directory, incomplete_mirror_table):
-    mirror_list_file = tmp_test_directory / "incomplete_mirror_table.ecsv"
-    incomplete_mirror_table.write(mirror_list_file, format="ascii.ecsv", overwrite=True)
-    return mirror_list_file
+def test_mirrors_from_ecsv_file(tmp_test_directory):
+    file_name = Path(tmp_test_directory) / "mirror_list.ecsv"
+    _facet_table().write(file_name, format="ascii.ecsv", overwrite=True)
+    mirrors = Mirrors(file_name)
+    assert mirrors.number_of_mirrors == 2
 
 
-def test_read_mirror_list_from_ecsv_missing_mirror_diameter(
-    tmp_test_directory, mirror_table_template, caplog
-):
-    incomplete_mirror_table = mirror_table_template
-    incomplete_mirror_table.remove_column("mirror_diameter")
-    mirror_list_file = write_tmp_mirror_list(tmp_test_directory, incomplete_mirror_table)
-    with pytest.raises(TypeError):
-        Mirrors(mirror_list_file)
-    with caplog.at_level(logging.DEBUG):
-        Mirrors(
-            mirror_list_file, parameters={"mirror_panel_diameter": {"value": 150, "unit": "cm"}}
-        )
-    assert "Take mirror_panel_diameter from parameters" in caplog.text
+def test_mirrors_rejects_non_ecsv_file(tmp_test_directory):
+    file_name = Path(tmp_test_directory) / "mirror_list.dat"
+    file_name.write_text("1 2 3\n")
+    with pytest.raises(InvalidMirrorListFileError, match=r"must be an ECSV table"):
+        Mirrors(file_name)
 
 
-def test_read_mirror_list_from_ecsv_missing_focal_length(
-    tmp_test_directory, mirror_table_template, caplog
-):
-    incomplete_mirror_table = mirror_table_template
-    incomplete_mirror_table.remove_column("focal_length")
-    mirror_list_file = write_tmp_mirror_list(tmp_test_directory, incomplete_mirror_table)
-    with pytest.raises(TypeError):
-        Mirrors(mirror_list_file)
-    with caplog.at_level(logging.DEBUG):
-        Mirrors(mirror_list_file, parameters={"mirror_focal_length": {"value": 2000, "unit": "cm"}})
-    assert "Take mirror_focal_length from parameters" in caplog.text
+def test_mirrors_missing_columns(tmp_test_directory):
+    table = _facet_table()
+    table.remove_column("shape")
+    with pytest.raises(InvalidMirrorListFileError, match=r"misses required columns \['shape'\]"):
+        Mirrors(table)
 
 
-def test_read_mirror_list_from_ecsv_missing_shape_type(
-    tmp_test_directory, mirror_table_template, caplog
-):
-    incomplete_mirror_table = mirror_table_template
-    incomplete_mirror_table.remove_column("shape_type")
-    mirror_list_file = write_tmp_mirror_list(tmp_test_directory, incomplete_mirror_table)
-    with pytest.raises(TypeError):
-        Mirrors(mirror_list_file)
-    with caplog.at_level(logging.DEBUG):
-        Mirrors(mirror_list_file, parameters={"mirror_panel_shape": {"value": 3}})
-    assert "Take shape_type from parameters" in caplog.text
+def test_mirrors_empty_table():
+    with pytest.raises(InvalidMirrorListFileError, match=r"contains no mirrors"):
+        Mirrors(_facet_table()[:0])
 
 
-def test_read_mirror_list_from_ecsv_empty(tmp_test_directory, mirror_table_template):
-    incomplete_mirror_table = mirror_table_template
-    incomplete_mirror_table.remove_rows(slice(0, len(incomplete_mirror_table)))
-    logger.info("Using empty mirror table")
-    mirror_list_file = write_tmp_mirror_list(tmp_test_directory, incomplete_mirror_table)
-    with pytest.raises(InvalidMirrorListFileError):
-        Mirrors(mirror_list_file)
+def test_get_single_mirror_parameters():
+    mirrors = Mirrors(_facet_table(shapes=("hexagon", "circle"), rotations=(30.0, 0.0)))
+    x, y, diameter, focal_length, code = mirrors.get_single_mirror_parameters(1)
+    assert x.to_value(u.cm) == pytest.approx(-558.72)
+    assert y.to_value(u.cm) == pytest.approx(107.53)
+    assert diameter.to_value(u.cm) == pytest.approx(120.0)
+    assert focal_length.to_value(u.cm) == pytest.approx(0.0)
+    assert code.value == 0
 
 
-def assert_mirror_parameters(mirror_x, mirror_y, mirror_diameter, focal_length, shape_type):
-    assert mirror_x.value == pytest.approx(1022.49)
-    assert mirror_y.value == pytest.approx(-462.0)
-    assert mirror_diameter.value == pytest.approx(151.0)
-    assert focal_length.value == pytest.approx(2920.0)
-    assert shape_type.value == 3
+def test_get_single_mirror_parameters_unknown_number_uses_first_mirror():
+    mirrors = Mirrors(_facet_table())
+    x, _, _, _, _ = mirrors.get_single_mirror_parameters(99)
+    assert x.to_value(u.cm) == pytest.approx(-620.8)
 
 
-def test_get_single_mirror_parameters_wrong_id(mirror_template_ecsv):
-    logger.info("Wrong mirror id returns the first mirror table row")
-    mirrors = mirror_template_ecsv
-    assert_mirror_parameters(*mirrors.get_single_mirror_parameters(9999))
+class _OpticsStub:
+    """Minimal model exposing the value and has accessors used by the mirror helpers."""
+
+    def __init__(self, values):
+        self._values = values
+
+    def value(self, path):
+        return self._values[path]
+
+    def has(self, path):
+        return path in self._values
 
 
-def test_get_single_mirror_parameters_missing_column(mirror_template_ecsv):
-    logger.info("Removing column mirror_x")
-    mirrors = mirror_template_ecsv
-    mirrors.mirror_table.rename_column("mirror_x", "mirror_xa")
-    (
-        mirror_x,
-        _mirror_y,
-        _mirror_diameter,
-        focal_length,
-        _shape_type,
-    ) = mirrors.get_single_mirror_parameters(MIRROR_PANEL_ID)
-    assert 0 == mirror_x
-    assert focal_length.value == pytest.approx(2920.0)
+SINGLE_MIRROR = {"telescope.optics.type": {"selected": "single_mirror"}}
+DUAL_MIRROR = {"telescope.optics.type": {"selected": "dual_mirror"}}
 
 
-class _Telescope:
-    def __init__(self, mirror_class):
-        self.mirror_class = mirror_class
-
-    def get_parameter_value(self, name):
-        assert name == "mirror_class"
-        return self.mirror_class
+def test_is_dual_mirror():
+    assert not is_dual_mirror(_OpticsStub(SINGLE_MIRROR))
+    assert is_dual_mirror(_OpticsStub(DUAL_MIRROR))
 
 
-@pytest.mark.parametrize(("mirror_class", "expected"), [(1, False), (2, True)])
-def test_is_dual_mirror(mirror_class, expected):
-    assert is_dual_mirror(_Telescope(mirror_class)) is expected
+def test_uses_segmented_dual_mirror_geometry():
+    # Single-mirror telescopes never use the dual-mirror segmented geometry.
+    assert not uses_segmented_dual_mirror_geometry(_OpticsStub(SINGLE_MIRROR))
+    segmented = {**DUAL_MIRROR, "telescope.optics.primary.segmentation": {"value": True}}
+    assert uses_segmented_dual_mirror_geometry(_OpticsStub(segmented))
+    unsegmented = {**DUAL_MIRROR, "telescope.optics.primary.segmentation": {"value": False}}
+    assert not uses_segmented_dual_mirror_geometry(_OpticsStub(unsegmented))

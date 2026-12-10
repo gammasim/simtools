@@ -1,0 +1,16 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.current_limit
+description: Current limit for the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  - unit
+  properties:
+    value:
+      type: number
+    unit:
+      const: uA
+optional: false

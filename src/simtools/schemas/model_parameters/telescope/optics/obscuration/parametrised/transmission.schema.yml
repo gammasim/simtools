@@ -1,0 +1,90 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.obscuration.parametrised.transmission
+description: 'Parametrised obscuration transmission: constant on-axis transmission, or an angular falloff
+  with amplitude, angular scale and exponents.'
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - function
+    - on_axis
+    properties:
+      function:
+        const: constant
+      on_axis:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+            maximum: 1
+  - type: object
+    additionalProperties: false
+    required:
+    - function
+    - on_axis
+    - amplitude
+    - angular_scale
+    - power
+    - outer_power
+    properties:
+      function:
+        const: angular
+      on_axis:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+            maximum: 1
+      amplitude:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+      angular_scale:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            type: number
+            exclusiveMinimum: 0
+          unit:
+            const: deg
+      power:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+      outer_power:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+optional: false
+applies_to:
+  telescope.optics.obscuration.type:
+  - parametrised

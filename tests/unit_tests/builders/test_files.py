@@ -11,12 +11,11 @@ from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.data_model.table_asset import read_ecsv_asset
 from simtools.model.camera import Camera
-from simtools.model.mirrors import Mirrors
 from tests.unit_tests.builders.files import camera_configuration_file, table_file
 
 _TABLE_PARAMETERS = [
     path.name.removesuffix(".schema.yml")
-    for path in sorted((SCHEMA_PATH / "model_parameters").glob("*.schema.yml"))
+    for path in sorted((SCHEMA_PATH / "sim_telarray_parameters").glob("*.schema.yml"))
     if (
         entry := schema.get_model_parameter_schema(path.name.removesuffix(".schema.yml"))["data"][0]
     )["type"]
@@ -75,26 +74,6 @@ def test_table_file_preserves_explicit_rows(rows, tmp_test_directory):
     assert_quantity_allclose(table["wavelength"], [300.0, 600.0] * u.nm)
     assert_quantity_allclose(table["incidence_angle"], [0.0, 20.0] * u.deg)
     assert_quantity_allclose(table["transmission"], [0.25, 0.75] * u.dimensionless_unscaled)
-
-
-def test_mirror_table_file_round_trips_through_mirrors(tmp_test_directory):
-    """A mirror asset can be used directly by the mirror geometry parser."""
-    path = table_file(
-        "mirror_list",
-        Path(tmp_test_directory) / "mirrors.ecsv",
-        rows=[(10.0, -20.0, 120.0, 1600.0, 1.0, 0.0, 7)],
-    )
-
-    mirrors = Mirrors(path)
-
-    assert mirrors.number_of_mirrors == 1
-    for actual, expected in zip(
-        mirrors.get_single_mirror_parameters(7),
-        (10 * u.cm, -20 * u.cm, 120 * u.cm, 1600 * u.cm, 1 * u.dimensionless_unscaled),
-        strict=True,
-    ):
-        assert_quantity_allclose(actual, expected)
-    assert mirrors.mirror_table["mirror_panel_id"].tolist() == [7]
 
 
 @pytest.mark.parametrize("name", ["asum_shaping", "mirror_class", "array_coordinates_UTM"])

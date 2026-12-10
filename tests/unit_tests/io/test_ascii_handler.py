@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 import simtools.io.ascii_handler as ascii_handler
-from simtools.constants import MODEL_PARAMETER_METASCHEMA, MODEL_PARAMETER_SCHEMA_PATH
+from simtools.constants import MODEL_PARAMETER_METASCHEMA, SIM_TELARRAY_PARAMETER_SCHEMA_PATH
 
 FAILED_TO_READ_FILE_ERROR = r"^Failed to read file"
 url_simtools = "https://raw.githubusercontent.com/gammasim/simtools/main/"
@@ -106,10 +106,10 @@ def test_collect_data_from_bytes_wraps_parser_errors():
 
 
 def test_collect_dict_from_url():
-    _file = MODEL_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
+    _file = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
     _reference_dict = ascii_handler.collect_data_from_file(_file)
 
-    _file = "src/simtools/schemas/model_parameters/num_gains.schema.yml"
+    _file = "src/simtools/schemas/sim_telarray_parameters/num_gains.schema.yml"
 
     _url = url_simtools
     _url_dict = ascii_handler.collect_data_from_http(_url + _file)

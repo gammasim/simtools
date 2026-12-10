@@ -1,0 +1,13 @@
+---
+schema_version: 1.0.0
+parameter: software.sim_telarray.sampled_output
+description: Whether sim_telarray writes sampled output.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: boolean
+  required:
+  - value
+optional: false

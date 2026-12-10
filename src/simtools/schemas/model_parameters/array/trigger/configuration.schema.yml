@@ -1,0 +1,71 @@
+---
+schema_version: 1.0.0
+parameter: array.trigger.configuration
+description: 'Array trigger configurations: named trigger with width, minimum separation, multiplicity
+  and hard stereo option.'
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required:
+        - name
+        - width
+        - min_separation
+        - multiplicity
+        - hard_stereo
+        properties:
+          name:
+            type: string
+            minLength: 1
+          width:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+                exclusiveMinimum: 0
+              unit:
+                const: ns
+          min_separation:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type:
+                - number
+                - 'null'
+                minimum: 0
+              unit:
+                const: m
+          multiplicity:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: integer
+                minimum: 1
+          hard_stereo:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: boolean
+optional: true

@@ -58,7 +58,6 @@ def test_get_array_layouts_from_parameter_file_valid(mocker, mock_array_model):
             site="north",
             array_elements=None,
             layout_name="array1",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -67,7 +66,6 @@ def test_get_array_layouts_from_parameter_file_valid(mocker, mock_array_model):
             site="north",
             array_elements=None,
             layout_name="array2",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -144,7 +142,6 @@ def test_get_array_layouts_from_model_repository_with_layout_name(mock_array_mod
         site=site,
         array_elements=None,
         layout_name=layout_name,
-        ignore_software_version=False,
         model_reader=None,
         context=None,
     )
@@ -196,7 +193,6 @@ def test_get_array_layouts_from_model_repository_without_layout_name(mocker, moc
     mock_site_model.assert_called_once_with(
         site=site,
         model_version=model_version,
-        ignore_software_version=False,
         model_reader=None,
         context=None,
     )
@@ -209,7 +205,6 @@ def test_get_array_layouts_from_model_repository_without_layout_name(mocker, moc
             site=site,
             array_elements=None,
             layout_name="layout1",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -218,7 +213,6 @@ def test_get_array_layouts_from_model_repository_without_layout_name(mocker, moc
             site=site,
             array_elements=None,
             layout_name="layout2",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),

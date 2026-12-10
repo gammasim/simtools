@@ -1,5 +1,6 @@
 """Tests for the optical model file and the command line of the obdeect ray tracing."""
 
+import os
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -12,53 +13,20 @@ from simtools.simulation_software.obdeect import optics
 from simtools.simulation_software.optics import OpticsRequest
 from simtools.simulation_software.programs import program_command
 
-_MIRROR_LIST = """0 0 100.0 0.0 0 0
-125 0 100.0 0.0 0 0
--125 0 100.0 0.0 0 0
-62.5 108.3 100.0 0.0 0 0
--62.5 108.3 100.0 0.0 0 0
-62.5 -108.3 100.0 0.0 0 0
--62.5 -108.3 100.0 0.0 0 0
-"""
-
-
-def _record(value, unit=None, file=False):
-    return {"value": value, "unit": unit, "file": file, "parameter_version": "1.0.0"}
+CANONICAL_ENV = "SIMTOOLS_CANONICAL_MODEL_PATH"
 
 
 @pytest.fixture
-def toy_telescope(tmp_test_directory):
-    """Telescope model of a single-mirror dish with seven 1 m mirrors (f = 8 m)."""
-    Path(tmp_test_directory / "model" / "mirrors.dat").write_text(_MIRROR_LIST, encoding="utf-8")
-    parameters = {
-        "mirror_class": _record(0),
-        "focal_length": _record(800.0, "cm"),
-        "mirror_offset": _record(-50.0, "cm"),
-        "dish_shape_length": _record(800.0, "cm"),
-        "parabolic_dish": _record(False),
-        "mirror_focal_length": _record(0.0, "cm"),
-        "mirror_list": _record("mirrors.dat", file=True),
-        "focus_offset": _record([0.0, 20.0, 0.0, 0.0], ["cm", "deg", None, None]),
-        "camera_body_diameter": _record(60.0, "cm"),
-        "camera_body_shape": _record(2),
-        "camera_depth": _record(0.0, "cm"),
-        "random_focal_length": _record([20.0, 0.0], ["cm", "cm"]),
-        "mirror_reflection_random_angle": _record([0.0, 0.0, 0.0], ["deg", "deg", None]),
-        "mirror_align_random_distance": _record(0.0, "cm"),
-        "mirror_align_random_horizontal": _record(
-            [0.02, 20.0, 0.0, 0.0], ["deg", "deg", None, None]
-        ),
-        "mirror_align_random_vertical": _record([0.0, 20.0, 0.0, 0.0], ["deg", "deg", None, None]),
-        "telescope_transmission": _record([0.9, 0, 0, 0, 0, 0]),
-        "pixel_shape": _record(1),
-    }
+def canonical_telescope(tmp_test_directory):
+    """LSTN-01 of model version 7.0.0 from the canonical model (optical models are compiled)."""
+    if not (os.environ.get(CANONICAL_ENV) or os.environ.get("SIMTOOLS_CANONICAL_MODEL_GIT_PATH")):
+        pytest.skip(f"requires {CANONICAL_ENV} (canonical simulation model)")
+    directory = Path(tmp_test_directory) / "model"
     return SimpleNamespace(
-        name="TOY-01",
-        model_version="9.9.9",
-        model_files_exported=True,
-        parameters=parameters,
-        config_file_directory=Path(tmp_test_directory) / "model",
-        get_parameter_value=lambda name: parameters[name]["value"],
+        name="LSTN-01",
+        model_version="7.0.0",
+        site="North",
+        config_file_directory=directory,
     )
 
 
@@ -137,32 +105,57 @@ def test_trace_stream_command_rejects_inconsistent_requests(request_one, request
         optics.trace_stream_command([variants[name] for name in requests], files)
 
 
-def test_write_optical_model(request_one, toy_telescope):
+def _canonical_request(request_one):
+    return replace(
+        request_one, telescope_type="LST", telescope_name="LSTN-01", model_version="7.0.0"
+    )
+
+
+def test_write_optical_model_writes_the_compiled_model(request_one, mocker, tmp_test_directory):
+    """The file is the optical model of the tracer for the request's zenith and seed."""
+    model = mocker.Mock()
+    tracer = mocker.Mock(optical_model=mocker.Mock(return_value=model))
+    mocker.patch.object(optics, "create_shower_tracer", return_value=tracer)
+    telescope = SimpleNamespace(name="TOYN-02", config_file_directory=Path(tmp_test_directory))
+
+    path = optics.write_optical_model(request_one, telescope)
+
+    tracer.optical_model.assert_called_once_with(
+        request_one.zenith_deg, request_one.instrument_seed
+    )
+    assert path == Path(tmp_test_directory) / request_one.model_file_name
+    model.save.assert_called_once_with(path)
+
+
+def test_write_optical_model(request_one, canonical_telescope):
     obdeect = pytest.importorskip("obdeect.ray_tracing")
 
-    path = optics.write_optical_model(request_one, toy_telescope)
+    path = optics.write_optical_model(_canonical_request(request_one), canonical_telescope)
 
-    assert path.parent == toy_telescope.config_file_directory
-    assert path.name == request_one.model_file_name
+    assert path.parent == canonical_telescope.config_file_directory
+    assert path.name == _canonical_request(request_one).model_file_name
     model = obdeect.OpticalModel.load(path)
-    assert model.document["provenance"]["telescope"] == "TOY-01"
+    assert model.document["provenance"]["instrument"] == "LSTN-01"
+    assert model.document["provenance"]["model_version"] == "7.0.0"
 
 
-def test_optical_model_depends_on_instrument_seed(request_one, toy_telescope):
+def test_optical_model_depends_on_instrument_seed(request_one, canonical_telescope):
     pytest.importorskip("obdeect.ray_tracing")
+    request = _canonical_request(request_one)
 
-    first = optics.write_optical_model(request_one, toy_telescope)
-    other = optics.write_optical_model(replace(request_one, instrument_seed=5), toy_telescope)
+    first = optics.write_optical_model(request, canonical_telescope)
+    other = optics.write_optical_model(replace(request, instrument_seed=5), canonical_telescope)
 
     assert first != other
     assert first.read_text(encoding="utf-8") != other.read_text(encoding="utf-8")
 
 
-def test_trace_stream_of_ground_photons(request_one, toy_telescope, tmp_test_directory):
+def test_trace_stream_of_ground_photons(request_one, canonical_telescope, tmp_test_directory):
     """Run obdeect on a small ground-frame stream: two telescopes in one process, one dropped."""
     stream = pytest.importorskip("obdeect.stream")
     pytest.importorskip("obdeect.stream.cli")
-    model_file = optics.write_optical_model(request_one, toy_telescope)
+    request_one = _canonical_request(request_one)
+    model_file = optics.write_optical_model(request_one, canonical_telescope)
     count = 200
     rng = np.random.default_rng(1)
     zenith = np.radians(request_one.zenith_deg)
@@ -201,7 +194,7 @@ def test_trace_stream_of_ground_photons(request_one, toy_telescope, tmp_test_dir
         writer.write("event_end", {"event_number": 1})
         writer.write("run_end", {})
 
-    other_request = replace(request_one, telescope_name="TOYN-01", telescope_id=1)
+    other_request = replace(request_one, telescope_name="LSTN-02", telescope_id=1)
     command = optics.trace_stream_command(
         [request_one, other_request], [model_file, model_file], input_file, output_file
     )
