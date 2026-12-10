@@ -5,6 +5,7 @@ from contextlib import closing
 from itertools import pairwise
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 from astropy.table import Table, vstack
 from eventio import SimTelFile
@@ -12,7 +13,7 @@ from eventio import SimTelFile
 from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
 )
-from simtools.visualization.plot_flasher_dc import plot_response
+from simtools.visualization.plot_flasher_dc import plot_camera_response
 
 
 def compare_rates(off_rate, on_rate, photon_map, qe_relative, nominal_rate):
@@ -53,6 +54,7 @@ def _read_sample(path, telescope):
         camera = source.telescope_descriptions[tel_id]["camera_settings"]
         pixel_x = np.asarray(camera["pixel_x"], dtype=float)
         pixel_y = np.asarray(camera["pixel_y"], dtype=float)
+        camera_rotation = float(camera["cam_rot"])
         for event in source:
             if (
                 event.get("type") != "calibration"
@@ -75,6 +77,7 @@ def _read_sample(path, telescope):
         "count": count,
         "pixel_x": pixel_x,
         "pixel_y": pixel_y,
+        "camera_rotation": camera_rotation,
         "mean": sums / count,
         "variance": squares / count,
         "rate": np.asarray(monitor["nsb_rate"], dtype=float),
@@ -180,7 +183,7 @@ def analyze(files, rates, telescope, photon_map_file, output_path):
         rows.append(table)
         summary.append(level)
         if relative is not None:
-            responses.append((rate, relative))
+            responses.append((rate, relative, sample["disabled"]))
     output = Path(output_path)
     output.mkdir(parents=True, exist_ok=True)
     vstack(rows).write(output / "flasher_dc_pixels.ecsv", format="ascii.ecsv", overwrite=True)
@@ -192,6 +195,12 @@ def analyze(files, rates, telescope, photon_map_file, output_path):
     (output / "flasher_dc_summary.json").write_text(
         json.dumps({"photon_map": photon_map_summary, "levels": summary}, indent=2) + "\n"
     )
-    plot_response(
-        responses, off["pixel_x"], off["pixel_y"], active, telescope, output / "flasher_dc.pdf"
+    plot_camera_response(
+        responses,
+        off["pixel_x"],
+        off["pixel_y"],
+        active,
+        telescope,
+        output / "flasher_dc.pdf",
+        rotate_angle=off["camera_rotation"] * u.rad,
     )

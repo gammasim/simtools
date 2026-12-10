@@ -214,6 +214,41 @@ def _add_coordinate_axes(ax, rotation=0 * u.deg):
     add_arrow_label(x_origin, y_origin_pix, y_dx, y_dy, "$\\mathrm{y}_\\mathrm{pix}$", 0.45)
 
 
+def display_pixel_positions(pixel_x, pixel_y, telescope_name, rotate_angle=0 * u.deg):
+    """
+    Return pixel positions in the display orientation used for camera layout plots.
+
+    The transform is the one applied by ``plot_pixel_layout``: y is flipped for single-mirror
+    telescopes, and the layout is rotated by -90 deg (single-mirror) or 90 deg (two-mirror),
+    minus ``rotate_angle``.
+
+    Parameters
+    ----------
+    pixel_x, pixel_y : array-like
+        Raw pixel positions.
+    telescope_name : str
+        Telescope name (used to select single- or two-mirror convention).
+    rotate_angle : astropy.units.Quantity, optional
+        Additional camera rotation (default 0 deg).
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Display x and y positions in the units of the input.
+    """
+    x_pos = np.asarray(pixel_x, dtype=float)
+    y_pos = np.asarray(pixel_y, dtype=float)
+    two_mirror = is_two_mirror_telescope(telescope_name)
+    if not two_mirror:
+        y_pos = -y_pos
+    total_rotation = (90 if two_mirror else -90) * u.deg - rotate_angle.to(u.deg)
+    rot_angle = total_rotation.to(u.rad).value
+    return (
+        x_pos * np.cos(rot_angle) - y_pos * np.sin(rot_angle),
+        y_pos * np.cos(rot_angle) + x_pos * np.sin(rot_angle),
+    )
+
+
 def _apply_telescope_specific_pixel_transform(camera, raw_pixels, rotate_angle=None):
     """Apply the telescope-specific pixel transform to ``camera.pixels`` in place."""
     x_pos = np.asarray(raw_pixels["x"], dtype=float)
