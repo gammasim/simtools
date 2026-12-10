@@ -9,17 +9,17 @@ applications:
     figure_format:
     - pdf
     - png
+    model_version: 8.0.0
     output_path: simtools-output
     parameter: conditions.atmosphere.profile
-    parameter_version: 1.0.0
     plot_type: refractive_index_vs_altitude
     site: North
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: atmospheric_profile_1.0.0_North_refractive_index_vs_altitude.pdf
+      file: conditions_atmosphere_profile_North_refractive_index_vs_altitude.pdf
     - path_descriptor: output_path
-      file: atmospheric_profile_1.0.0_North_refractive_index_vs_altitude.png
+      file: conditions_atmosphere_profile_North_refractive_index_vs_altitude.png
   test_name: atmospheric_profile_one_type
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

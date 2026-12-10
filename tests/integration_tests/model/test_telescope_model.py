@@ -140,7 +140,9 @@ def test_get_on_axis_eff_optical_area(telescope_model_sst):
     tel_model = telescope_model_sst
     table = tel_model.table("telescope.optics.properties")
     assert table["off_axis_angle"][0] == pytest.approx(0.0)
-    assert tel_model.get_on_axis_eff_optical_area() == pytest.approx(table["eff_area"][0])
+    assert tel_model.get_on_axis_eff_optical_area().to_value(
+        table["eff_area"].unit
+    ) == pytest.approx(table["eff_area"][0])
 
 
 def test_get_calibration_device_name(telescope_model_mst, telescope_model_sst):

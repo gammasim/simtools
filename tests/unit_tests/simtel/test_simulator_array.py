@@ -388,7 +388,7 @@ def test_nsb_settings_use_pointing_zenith_with_bypassed_optics(
     writer = mocker.Mock(
         telescope_model_files_exported=False, array_model_file_exported=False, nsb_settings=None
     )
-    mocker.patch("simtools.simtel.simulator_array.get_model_writer", return_value=writer)
+    simtel_runner.array_model.configuration_writers = {"sim_telarray": writer}
     mocker.patch.object(simtel_runner, "_determine_pointing_option", return_value=False)
     mocker.patch.object(simtel_runner, "_make_run_command_for_shower_simulations", return_value=[])
     mocker.patch.object(
@@ -407,7 +407,7 @@ def test_nsb_settings_rejected_after_telescope_config_export(simtel_runner, mock
     writer = mocker.Mock(
         telescope_model_files_exported=True, array_model_file_exported=False, nsb_settings=None
     )
-    mocker.patch("simtools.simtel.simulator_array.get_model_writer", return_value=writer)
+    simtel_runner.array_model.configuration_writers = {"sim_telarray": writer}
     mocker.patch.object(simtel_runner, "_determine_pointing_option", return_value=False)
     mocker.patch.object(simtel_runner, "_make_run_command_for_shower_simulations", return_value=[])
     mocker.patch.object(
@@ -416,3 +416,20 @@ def test_nsb_settings_rejected_after_telescope_config_export(simtel_runner, mock
 
     with pytest.raises(ValueError, match="NSB settings changed after configuration export"):
         simtel_runner.make_run_command(run_number=1, input_file="in.dat")
+
+
+def test_common_run_command_keeps_writer_on_array_model(simtel_runner, mocker):
+    """The writer is stored on the array model so output validation finds the NSB settings."""
+    simtel_runner.runner_service = mocker.Mock()
+    simtel_runner.runner_service.get_file_name.return_value = "file"
+    simtel_runner.runner_service.load_files.return_value = {}
+    writer = mocker.Mock(
+        telescope_model_files_exported=False, array_model_file_exported=False, nsb_settings=None
+    )
+    mocker.patch("simtools.simtel.simulator_array.get_model_writer", return_value=writer)
+    simtel_runner.array_model.configuration_writers = {}
+    mocker.patch.object(simtel_runner, "_determine_pointing_option", return_value=False)
+
+    simtel_runner._common_run_command(run_number=1)
+
+    assert simtel_runner.array_model.configuration_writers["sim_telarray"] is writer

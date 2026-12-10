@@ -11,7 +11,7 @@ from astropy.table import Column, Table, unique
 from astropy.utils.diff import report_diff_values
 from jsonschema import Draft202012Validator
 
-from simtools.data_model import schema, schema_loader
+from simtools.data_model import model_schema, schema, schema_loader
 from simtools.io import ascii_handler
 from simtools.utils import names, value_conversion
 from simtools.version import is_valid_semantic_version
@@ -221,6 +221,9 @@ class DataValidator:
             return
 
         for data_file in file_list:
+            if is_model_parameter and schema_file is None:
+                DataValidator._validate_canonical_model_parameter_file(data_file)
+                continue
             parameter_name = re.sub(r"-\d+\.\d+\.\d+", "", data_file.stem)
             schema_path = schema_file or (
                 schema.get_model_parameter_schema_file(parameter_name)
@@ -235,6 +238,15 @@ class DataValidator:
             )
             data_validator.validate_and_transform(is_model_parameter)
             data_validator.logger.info(f"Validated data file {data_file} with schema {schema_path}")
+
+    @staticmethod
+    def _validate_canonical_model_parameter_file(data_file):
+        """Validate a model-parameter file against the descriptor of its parameter path."""
+        data_validator = DataValidator(data_file=data_file)
+        data_validator.validate_data_file(is_model_parameter=True)
+        parameter = data_validator.data_dict["parameter"]
+        model_schema.validate_value(parameter, data_validator.data_dict["value"])
+        data_validator.logger.info(f"Validated data file {data_file} for parameter {parameter}")
 
     def _validate_data_dict(self, is_model_parameter=False, lists_as_strings=False):
         """Validate values in a dictionary (names from 'name' or 'parameter' keys)."""

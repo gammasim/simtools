@@ -8,16 +8,17 @@ applications:
   preparation:
   - application: simtools-get-model-parameter
     configuration:
-      output_file: array_layouts-2.0.2.json
+      model_version: 8.0.0
+      output_file: array_layouts-3.0.0.json
       parameter: array.layout
-      parameter_version: 2.0.2
+      parameter_version: 3.0.0
       site: North
   configuration:
-    array_layout_parameter_file: ${prepared:array_layouts-2.0.2.json}
+    array_layout_parameter_file: ${prepared:array_layouts-3.0.0.json}
     figure_format:
     - pdf
     - png
-    model_version: 6.0.2
+    model_version: 8.0.0
     output_path: simtools-output
   integration_tests:
   - test_outputs:

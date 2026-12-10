@@ -6,16 +6,16 @@ applications:
     summary: Retrieve the LST camera FADC pulse-shape parameter and plot its sampled waveform.
   configuration:
     figure_format: pdf
+    model_version: 8.0.0
     output_path: simtools-output
     parameter: telescope.camera.signal_chain.pulse_shape
-    parameter_version: 1.0.0
     plot_type: all
     site: North
     telescope: LSTN-design
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: fadc_pulse_shape_1.0.0_North_LSTN-design.pdf
+      file: telescope_camera_signal_chain_pulse_shape_North_LSTN-design_fadc_pulse_shape.pdf
   test_name: fadc_pulse_shape
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

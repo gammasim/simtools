@@ -318,7 +318,7 @@ def test_build_associated_data_from_metadata():
 
 
 def test_validate_array_layouts_with_model_repository_valid():
-    production_table = {"parameters": {"tel1": {}, "tel2": {}, "tel3": {}, "tel4": {}}}
+    model_elements = ["tel1", "tel2", "tel3", "tel4"]
 
     array_layouts = {
         "value": [
@@ -328,13 +328,13 @@ def test_validate_array_layouts_with_model_repository_valid():
     }
 
     result = array_layout_utils.validate_array_layouts_with_model_repository(
-        production_table, array_layouts
+        model_elements, array_layouts
     )
     assert result == array_layouts
 
 
 def test_validate_array_layouts_with_model_repository_invalid():
-    production_table = {"parameters": {"tel1": {}, "tel2": {}}}
+    model_elements = ["tel1", "tel2"]
 
     array_layouts = {
         "value": [
@@ -345,7 +345,7 @@ def test_validate_array_layouts_with_model_repository_invalid():
 
     with pytest.raises(ValueError, match=r"Invalid array elements found: \['tel3', 'tel4'\]"):
         array_layout_utils.validate_array_layouts_with_model_repository(
-            production_table, array_layouts
+            model_elements, array_layouts
         )
 
 

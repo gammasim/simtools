@@ -9,10 +9,19 @@ from simtools.testing.output_validation.reference import compare_values
 from simtools.utils import value_conversion
 
 
+def _scaled(value, scaling):
+    """Scale a numerical value, or the ``value`` entry of a value mapping."""
+    if isinstance(value, dict):
+        if "value" not in value:
+            raise TypeError("mapping without 'value' entry")
+        return {**value, "value": _scaled(value["value"], scaling)}
+    return np.asarray(value) * scaling
+
+
 def validate(path, rule, configuration, model_reader=None):
     """Compare a generated parameter value with its model reference.
 
-    The reference is the record value at ``rule["reference_parameter_name"]`` (a dotted model
+    The reference is the model value at ``rule["reference_parameter_name"]`` (a dotted model
     parameter path) of the element given by ``configuration`` (``telescope`` or ``site``).
 
     Parameters
@@ -30,7 +39,7 @@ def validate(path, rule, configuration, model_reader=None):
         array_element_name=configuration.get("telescope"),
         model_reader=model_reader,
     )
-    reference_value = model.value(parameter_path)["value"]
+    reference_value = model.value(parameter_path)
     generated_value = ascii_handler.collect_data_from_file(path)["value"]
     scaling = rule.get("scaling", 1.0)
     comparable_value = (
@@ -41,7 +50,7 @@ def validate(path, rule, configuration, model_reader=None):
     generated_value = comparable_value
     if not np.isclose(scaling, 1.0):
         try:
-            generated_value = np.asarray(comparable_value) * scaling
+            generated_value = _scaled(comparable_value, scaling)
         except (TypeError, ValueError) as exc:
             raise AssertionError(
                 f"Output '{path}' model parameter '{parameter_path}' cannot be scaled by {scaling}."

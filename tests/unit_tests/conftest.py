@@ -129,6 +129,16 @@ def command_runner(mocker):
 
 
 @pytest.fixture(autouse=True)
+def _no_stray_mock_directory():
+    """Fail the test that writes to a path derived from a mock object."""
+    yield
+    stray = Path.cwd() / "MagicMock"
+    if stray.exists():
+        shutil.rmtree(stray, ignore_errors=True)
+        pytest.fail("Test created a 'MagicMock' directory (path derived from a mock object)")
+
+
+@pytest.fixture(autouse=True)
 def restore_environment():
     """Undo environment changes of a test (e.g. a ``.env`` file loaded while parsing arguments)."""
     saved = dict(os.environ)
@@ -694,10 +704,11 @@ def corsika_config_data(model_version):
 
 @pytest.fixture
 def corsika_config_mock_array_model(
-    corsika_config_data, model_version, run_context, site_model_south, monkeypatch
+    corsika_config_data, model_version, run_context, site_model_south, monkeypatch, tmp_path
 ):
     """Corsika configuration object with the real South site model of the test repository."""
     array_model = mock.MagicMock()
+    array_model.get_config_directory.return_value = tmp_path / "model_config"
     array_model.layout_name = "test_layout"
     array_model.corsika_config.primary = "proton"
     array_model.site_model = site_model_south

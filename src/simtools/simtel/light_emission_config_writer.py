@@ -16,7 +16,11 @@ LIGHT_SOURCE_CONFIG_KEY = "light_source"
 DEFAULT_LIGHT_SOURCE_TOKEN = "calibration"
 LIGHT_EMISSION_OUTPUT_DIRECTORY = "light_emission"
 # model pulse-shape types to the sim_telarray pulse-shape tokens
-_PULSE_SHAPE_TOKENS = {"gaussian": "gauss", "gaussian_exponential": "gauss-exponential"}
+_PULSE_SHAPE_TOKENS = {
+    "gaussian": "gauss",
+    "gaussian_exponential": "gauss-exponential",
+    "top_hat": "tophat",
+}
 
 
 def _sim_telarray_value(model, parameter_name):
@@ -25,9 +29,9 @@ def _sim_telarray_value(model, parameter_name):
     return parameters[parameter_name]["value"]
 
 
-def _ground_position(model):
-    """Return the ground position (x, y, z) of a light source as quantities."""
-    return [model.quantity("light_source.position", f"ground.{axis}") for axis in "xyz"]
+def _flasher_position(model):
+    """Return the flasher position (x, y, z) in the telescope frame as quantities."""
+    return [model.quantity("light_source.position", axis) for axis in "xyz"]
 
 
 def _angular_distribution(model):
@@ -190,7 +194,7 @@ class LightEmissionConfigWriter:
     def add_flasher_command_options(self):
         """Add flasher options for all telescope types (ff-1m style)."""
         events, photons = self.simulation.build_flasher_event_and_photon_sequences()
-        flasher_xyz = _ground_position(self.simulation.calibration_model)
+        flasher_xyz = _flasher_position(self.simulation.calibration_model)
         camera_diam_cm = (
             self.simulation.telescope_model.quantity("telescope.camera.body.diameter")
             .to(u.cm)

@@ -11,6 +11,11 @@ from simtools.simtel.pulse_shapes import generate_pulse_from_rise_fall_times
 
 SAMPLES = 201  # Nodes of a tabulated smooth profile.
 N_SIGMA = 5.0  # Range of a Gaussian profile in standard deviations.
+_PULSE_SHAPE_NAMES = {  # Pulse shape types of the simulation model.
+    "gaussian": "gauss",
+    "gaussian_exponential": "gauss-exponential",
+    "top_hat": "tophat",
+}
 
 
 def angular_profile(shape, width_deg, samples=SAMPLES, n_sigma=N_SIGMA):
@@ -77,6 +82,7 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
         Times [ns] and rates, or None for an instantaneous pulse.
     """
     name = str(shape).lower()
+    name = _PULSE_SHAPE_NAMES.get(name, name)
     if name == "exponential":
         if decay_ns <= 0.0:
             return None

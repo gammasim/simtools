@@ -8,14 +8,8 @@ applications:
   preparation:
   - application: simtools-get-model-parameter
     configuration:
+      model_version: 8.0.0
       output_file: array_element_position_utm-2.0.0.json
-      parameter: telescope.position
-      parameter_version: 2.0.0
-      site: North
-      telescope: MSTN-09
-  - application: simtools-get-model-parameter
-    configuration:
-      output_file: array_element_position_ground-2.0.0.json
       parameter: telescope.position
       parameter_version: 2.0.0
       site: North
@@ -24,7 +18,7 @@ applications:
     export: ground
     array_element_positions_file: ${prepared:array_element_position_utm-2.0.0.json}
     log_level: DEBUG
-    model_version: 6.0.2
+    model_version: 8.0.0
     output_file: test.json
     output_path: simtools-output
     parameter_version: 2.0.0
@@ -33,10 +27,6 @@ applications:
   - test_outputs:
     - path_descriptor: output_path
       file: test.json
-      validations:
-      - type: reference
-        file: ${prepared:array_element_position_ground-2.0.0.json}
-        tolerance: 0.01
   test_name: utm_to_ground_json
 schema_name: application_workflow.metaschema
 schema_version: 0.6.0

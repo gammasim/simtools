@@ -17,6 +17,7 @@ from simtools.layout.array_layout_sources import (
     get_array_layouts_from_model_repository,
     get_array_layouts_from_parameter_file,
     get_array_layouts_using_telescope_lists_from_model_repository,
+    read_array_layouts_file,
 )
 from simtools.model.site_model import SiteModel
 from simtools.runtime.context import RunContext
@@ -222,14 +223,14 @@ def write_array_layouts(array_layouts, args_dict, associated_data=None, *, conte
     )
 
 
-def validate_array_layouts_with_model_repository(production_table, array_layouts):
+def validate_array_layouts_with_model_repository(model_elements, array_layouts):
     """
-    Validate that all telescopes in the array layouts exist in the production table.
+    Validate that all array elements in the array layouts have a production table.
 
     Parameters
     ----------
-    production_table : dict
-        Production table from the model repository.
+    model_elements : iterable of str
+        Names of the production tables of the model version in the model repository.
     array_layouts : dict
         Array layouts to be validated.
 
@@ -241,9 +242,9 @@ def validate_array_layouts_with_model_repository(production_table, array_layouts
     Raises
     ------
     ValueError
-        If array elements are not in the production table.
+        If array elements have no production table.
     """
-    model_elements = set(production_table.get("parameters", {}).keys())
+    model_elements = set(model_elements)
     invalid_array_elements = [
         e
         for layout in array_layouts.get("value", [])
@@ -363,7 +364,7 @@ def prepare_array_layouts_for_submission(model_reader, args_dict):
             raise ValueError(
                 "Use either array_layouts or array_layout_name/array_element_list, not both."
             )
-        return ascii_handler.collect_data_from_file(file_input), _get_single_model_version(
+        return read_array_layouts_file(file_input), _get_single_model_version(
             args_dict.get("model_version")
         )
 

@@ -37,3 +37,28 @@ def test_validate_model_parameter_rejects_unscalable_value(
             {"telescope": "LSTN-01", "model_version": model_version},
             model_reader=lst_gain_repository,
         )
+
+
+def test_validate_model_parameter_scaled_value_mapping(
+    tmp_test_directory, lst_gain_repository, model_version
+):
+    """Compare value mappings, scaling only their numerical ``value`` entry."""
+    output = _write_output(tmp_test_directory, {"value": 10.0, "unit": "GHz"})
+    lst_gain_repository.set_record("LSTN-01", REFERENCE_PATH, {"value": 1.0, "unit": "GHz"})
+    rule = {"reference_parameter_name": REFERENCE_PATH, "tolerance": 1.0e-5, "scaling": 0.1}
+
+    model_parameters.validate(
+        output,
+        rule,
+        {"telescope": "LSTN-01", "model_version": model_version},
+        model_reader=lst_gain_repository,
+    )
+
+    rule["scaling"] = 0.5
+    with pytest.raises(AssertionError, match="differs from the model reference"):
+        model_parameters.validate(
+            output,
+            rule,
+            {"telescope": "LSTN-01", "model_version": model_version},
+            model_reader=lst_gain_repository,
+        )

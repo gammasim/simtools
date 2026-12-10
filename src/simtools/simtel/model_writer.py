@@ -271,7 +271,7 @@ class SimtelModelWriter:
     def export_sim_telarray_config_file(self):
         """Export sim_telarray configuration file for the array into the model directory."""
         _, site_tables = self.model.site_model.sim_telarray_parameters()
-        write_table_files(site_tables, self.model.config_file_directory)
+        write_table_files(site_tables, self.model.get_config_directory())
 
         self._logger.info(f"Writing array configuration file into {self.model.config_file_path}")
         simtel_writer = SimtelConfigWriter(

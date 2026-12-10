@@ -16,6 +16,7 @@ from simtools.camera.camera_efficiency_calculator import (
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.io import ascii_handler
 from simtools.model.model_utils import export_model_files, initialize_simulation_models
+from simtools.model.site_model import NSB_SPECTRUM_PATH
 from simtools.model_repository.asset_names import ECSV_SUFFIX
 from simtools.runtime.context import RunContext
 from simtools.simulation.configuration import get_model_writer
@@ -341,6 +342,10 @@ class CameraEfficiency:
         nsb_spectrum = self.config["nsb_spectrum"]
         if nsb_spectrum:
             nsb_spectrum = Path(nsb_spectrum).name
+        else:
+            nsb_spectrum = (
+                f"{NSB_SPECTRUM_PATH}-{self.site_model.parameter_version(NSB_SPECTRUM_PATH)}"
+            )
 
         meta = {
             "meta": {
@@ -348,7 +353,7 @@ class CameraEfficiency:
                 "model_version": self.telescope_model.model_version,
                 "zen": self.config["zenith_angle"],
                 "az": self.config["azimuth_angle"],
-                "nsb": nsb_spectrum or "default sim_telarray spectrum",
+                "nsb": nsb_spectrum,
             }
         }
 

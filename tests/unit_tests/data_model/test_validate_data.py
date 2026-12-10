@@ -571,32 +571,49 @@ def test_validate_homogeneous_list_type_mismatch(mocker):
 
 
 def test_validate_data_files_directory(tmp_test_directory, caplog):
-    # Create test files
-    test_file_1 = tmp_test_directory / "num_gains-1.0.0.json"
-    test_file_2 = tmp_test_directory / "reference_point_altitude-1.0.0.json"
-
+    test_file_1 = tmp_test_directory / "telescope.camera.signal_chain.gain_channels-1.0.0.json"
     test_data_1 = {
-        "parameter": "num_gains",
+        "parameter": "telescope.camera.signal_chain.gain_channels",
+        "instrument": "MSTx-NectarCam",
         "parameter_version": "1.0.0",
-        "value": [2],
-        "unit": [""],
+        "schema_version": "1.0.0",
+        "value": ["high_gain", "low_gain"],
     }
-    test_data_2 = {
-        "parameter": "reference_point_altitude",
-        "parameter_version": "1.0.0",
-        "value": 1000.0,
-        "unit": "m",
-    }
-
     ascii_handler.write_data_to_file(test_data_1, test_file_1)
-    ascii_handler.write_data_to_file(test_data_2, test_file_2)
 
     with caplog.at_level(logging.INFO):
         validate_data.DataValidator.validate_data_files(file_directory=tmp_test_directory)
 
     assert "Validated data file" in caplog.text
-    assert "num_gains-1.0.0.json" in caplog.text
-    assert "reference_point_altitude-1.0.0.json" in caplog.text
+    assert "gain_channels-1.0.0.json" in caplog.text
+
+
+def test_validate_data_files_file_name_mismatch(tmp_test_directory):
+    test_file = tmp_test_directory / "telescope.position-1.0.0.json"
+    ascii_handler.write_data_to_file(
+        {
+            "parameter": "telescope.camera.signal_chain.gain_channels",
+            "parameter_version": "1.0.0",
+            "value": ["high_gain", "low_gain"],
+        },
+        test_file,
+    )
+    with pytest.raises(ValueError, match="Mismatch: parameter"):
+        validate_data.DataValidator.validate_data_files(file_name=test_file)
+
+
+def test_validate_data_files_invalid_value(tmp_test_directory):
+    test_file = tmp_test_directory / "telescope.camera.signal_chain.gain_channels-1.0.0.json"
+    ascii_handler.write_data_to_file(
+        {
+            "parameter": "telescope.camera.signal_chain.gain_channels",
+            "parameter_version": "1.0.0",
+            "value": 5,
+        },
+        test_file,
+    )
+    with pytest.raises(ValueError, match="gain_channels"):
+        validate_data.DataValidator.validate_data_files(file_name=test_file)
 
 
 def test__check_site_and_array_element_consistency():

@@ -8,13 +8,14 @@ applications:
   preparation:
   - application: simtools-get-model-parameter
     configuration:
-      output_file: array_layouts-2.0.2.json
+      model_version: 8.0.0
+      output_file: array.layout-3.0.0.json
       parameter: array.layout
-      parameter_version: 2.0.2
+      parameter_version: 3.0.0
       site: North
   configuration:
     data_type: model_parameter
-    file_name: ${prepared:array_layouts-2.0.2.json}
+    file_name: ${prepared:array.layout-3.0.0.json}
   test_name: json_validate_model_parameter
 schema_name: application_workflow.metaschema
 schema_version: 0.6.0

@@ -156,7 +156,11 @@ class SimulatorArray(SimtelRunner):
         output_file = self.runner_service.get_file_name(
             file_type="sim_telarray_output", run_number=run_number
         )
-        writer = get_model_writer(self.array_model, "sim_telarray")
+        # keep the writer on the array model: output validation reads the recorded NSB settings
+        writers = self.array_model.configuration_writers
+        if "sim_telarray" not in writers:
+            writers["sim_telarray"] = get_model_writer(self.array_model, "sim_telarray")
+        writer = writers["sim_telarray"]
         nsb_settings = NsbSettings(
             zenith_angle=self.simulation_parameters.zenith_angle,
             manual_factor=self.context.args.get("nsb_scaling_factor"),

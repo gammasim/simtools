@@ -1,5 +1,6 @@
 """Create and execute versioned workflows for simple model-parameter settings."""
 
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -31,7 +32,7 @@ def create_setting_workflow(args, context=None):
     args : dict
         Parameter, instrument, value, parameter_version, description, and optional
         site, source_url, workflow_runtime_file, output_path (repository root),
-        model_parameter_schema_version, and standard contact arguments.
+        and standard contact arguments.
 
     Returns
     -------
@@ -55,7 +56,6 @@ def create_setting_workflow(args, context=None):
 
     writer = ModelDataWriter(context=context)
     parameter = _validated_parameter(writer, args)
-    args["model_parameter_schema_version"] = parameter["schema_version"]
     args["activity_id"] = general.get_uuid()
     config = _workflow_config(args)
     runtime = _runtime_configuration(args)
@@ -109,15 +109,13 @@ def _workflow_config(args):
             "site",
             "parameter",
             "parameter_version",
-            "value",
-            "model_parameter_schema_version",
         )
     }
+    configuration["value"] = json.dumps(args["value"])
     configuration.update(
         {
             "input_meta": [f"{_INPUT_PATH}/input.meta.yml"],
             "output_path": f"{_OUTPUT_PATH}/",
-            "check_parameter_version": True,
         }
     )
     config = {
@@ -234,7 +232,9 @@ def _check_matching_inputs(config_file, config, metadata, runtime, writer, param
     comparison = deepcopy(config)
     previous = existing["applications"][0]["configuration"]
     # Compare validated values so equivalent units and numeric spellings can be reused.
-    previous_parameter = _validated_parameter(writer, previous)
+    previous_parameter = _validated_parameter(
+        writer, {**previous, "value": json.loads(previous["value"])}
+    )
     previous["value"] = previous_parameter["value"]
     comparison["applications"][0]["configuration"]["value"] = parameter["value"]
     existing_metadata = get_observatory_metadata(

@@ -73,11 +73,9 @@ def get_simtel_site_parameters(site_model):
     return parameters
 
 
-def _is_segmented_dual_mirror(parameters):
-    """Return whether the telescope is a dual-mirror telescope with a segmented primary mirror."""
-    return (parameters.get("mirror_class") or {}).get("value") == _DUAL_MIRROR_CLASS and (
-        "mirror_list" in parameters
-    )
+def _is_dual_mirror(parameters):
+    """Return whether the telescope is a dual-mirror telescope (mirror geometry by segmentation)."""
+    return (parameters.get("mirror_class") or {}).get("value") == _DUAL_MIRROR_CLASS
 
 
 def instrument_and_global_parameters(model):
@@ -276,8 +274,7 @@ class SimtelConfigWriter:
             if unified_fadc:
                 simtel_par.update(self._write_fadc_templates(value, config_file_path))
                 continue
-            if par == "mirror_list" and _is_segmented_dual_mirror(parameters):
-                simtel_par["mirror_list"] = None
+            if par == "mirror_list" and _is_dual_mirror(parameters):
                 continue
             simtel_name, simtel_value = self._convert_model_parameters_to_simtel_format(
                 self._get_sim_telarray_config_parameter_name(par),
@@ -289,12 +286,24 @@ class SimtelConfigWriter:
             )
             if simtel_name:
                 simtel_par[simtel_name] = simtel_value
-        if "stars" not in parameters:  # sim_telarray requires 'stars' to be set
-            simtel_par["stars"] = None
+        self._add_required_parameters(parameters, simtel_par)
 
         return dict(
             sorted(self._get_flasher_parameters_for_sim_telarray(parameters, simtel_par).items())
         )
+
+    @staticmethod
+    def _add_required_parameters(parameters, simtel_par):
+        """Add parameters sim_telarray requires although the model does not define them."""
+        if "stars" not in parameters:  # sim_telarray requires 'stars' to be set
+            simtel_par["stars"] = None
+        if _is_dual_mirror(parameters):
+            # explicit 'none': else the mirror list of the default (dummy) telescope is inherited
+            simtel_par["mirror_list"] = None
+        if "discriminator_pulse_shape" not in simtel_par and "fadc_pulse_shape" in simtel_par:
+            # sim_telarray reads this file at setup even though the signal is unused for
+            # digital-sum triggers (the model omits it there); reuse the FADC pulse shape.
+            simtel_par["discriminator_pulse_shape"] = simtel_par["fadc_pulse_shape"]
 
     def _write_fadc_templates(self, parameter_data, config_file_path):
         """Write unified reference and response rows to sim_telarray's three inputs."""

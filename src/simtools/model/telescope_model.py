@@ -138,7 +138,7 @@ class TelescopeModel(ModelParameter):
         focal_length = self.get_telescope_effective_focal_length("cm", True)
         self._camera = Camera.from_configuration(self.name, configuration, focal_length)
 
-    def get_on_axis_eff_optical_area(self) -> float:
+    def get_on_axis_eff_optical_area(self) -> u.Quantity:
         """Return the on-axis effective optical area of this telescope."""
         ray_tracing_data = self.table(OPTICS_PROPERTIES_PATH)
         if not np.isclose(ray_tracing_data["off_axis_angle"][0], 0):
@@ -147,7 +147,7 @@ class TelescopeModel(ModelParameter):
                 f" The minimum off-axis angle is {ray_tracing_data['off_axis_angle'][0]}"
             )
             raise ValueError(msg)
-        return ray_tracing_data["eff_area"][0]
+        return u.Quantity(ray_tracing_data["eff_area"][0], ray_tracing_data["eff_area"].unit)
 
     def position(self, coordinate_system: str = "ground") -> list:
         """

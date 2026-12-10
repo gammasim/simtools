@@ -5,7 +5,7 @@ applications:
     instrument: LSTN-design
     parameter: software.sim_telarray.minimum_photons
     parameter_version: 99.0.1
-    value: 121
+    value: '{"value": 121}'
     description: Example photon threshold for workflow creation
     output_path: setting-repository
     workflow_runtime_file: tests/integration_tests/setting_workflow_runtime.yaml

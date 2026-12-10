@@ -9,6 +9,32 @@ from simtools.model.site_model import SiteModel
 from simtools.utils import names, value_conversion
 
 
+def read_array_layouts_file(file_path):
+    """
+    Read array layouts from a file.
+
+    A model-parameter record of ``array.layout`` (as written by the model-parameter
+    applications) is reduced to its layouts and site; any other content is returned unchanged.
+
+    Parameters
+    ----------
+    file_path : str or Path
+        Layout file.
+
+    Returns
+    -------
+    dict
+        Array layouts (``value`` key) and, if known, ``site``.
+    """
+    data = ascii_handler.collect_data_from_file(file_path)
+    if data.get("parameter") == "array.layout" and isinstance(data.get("value"), dict):
+        return {
+            "site": str(data.get("instrument", "")).removeprefix("OBS-") or None,
+            "value": data["value"]["value"],
+        }
+    return data
+
+
 def get_array_layouts_from_parameter_file(
     file_path, model_version, coordinate_system="ground", array_layout_name=None, context=None
 ):
@@ -38,7 +64,7 @@ def get_array_layouts_from_parameter_file(
     ValueError
         If the file has no 'value' key.
     """
-    array_layouts = ascii_handler.collect_data_from_file(file_path)
+    array_layouts = read_array_layouts_file(file_path)
     try:
         value = array_layouts["value"]
     except KeyError as exc:

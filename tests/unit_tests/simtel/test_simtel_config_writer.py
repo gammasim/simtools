@@ -451,8 +451,8 @@ def test_write_tel_config_file_orders_generated_parameters_and_metadata(
     parameter_lines = [line for line in lines if " = " in line and not line.startswith("%")]
     assert parameter_lines[:3] == [
         "camera_config_file = camera-MSTS-03.dat",
+        "discriminator_pulse_shape = pulse.dat",
         "fadc_pulse_shape = pulse.dat",
-        "stars = none",
     ]
     assert "metaparam telescope add camera_config_file" in lines
     assert "metaparam telescope add fadc_pulse_shape" in lines
@@ -1092,6 +1092,7 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory):
         "fadc_hg_response_table": "fadc_hg_response_table-LSTN-01.dat",
         "fadc_lg_response_table": "fadc_lg_response_table-LSTN-01.dat",
         "fadc_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
+        "discriminator_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
         "stars": None,
     }
     assert (Path(tmp_test_directory) / result["fadc_pulse_shape"]).read_text().splitlines() == [
@@ -1120,3 +1121,64 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory):
             },
             Path(tmp_test_directory) / "LSTN-02.cfg",
         )
+
+
+@pytest.mark.parametrize(
+    ("parameters", "expected"),
+    [
+        ({"fadc_pulse_shape": {"value": "fadc.dat"}}, "fadc.dat"),
+        (
+            {
+                "fadc_pulse_shape": {"value": "fadc.dat"},
+                "discriminator_pulse_shape": {"value": "disc.dat"},
+            },
+            "disc.dat",
+        ),
+        ({}, None),
+    ],
+)
+def test_discriminator_pulse_shape_defaults_to_fadc_pulse_shape(
+    simtel_config_writer, mocker, tmp_test_directory, parameters, expected
+):
+    mocker.patch.object(simtel_config_writer, "_write_camera_file", return_value=None)
+    mocker.patch.object(simtel_config_writer, "_uses_unified_fadc_schema", return_value=False)
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_sim_telarray_config_parameter_name",
+        side_effect=lambda parameter_name: parameter_name,
+    )
+    mocker.patch.object(
+        simtel_config_writer,
+        "_convert_model_parameters_to_simtel_format",
+        side_effect=lambda simtel_name, value, *_args, **_kwargs: (simtel_name, value),
+    )
+
+    result = simtel_config_writer._get_parameters_for_sim_telarray(
+        parameters, tmp_test_directory / "config.cfg"
+    )
+
+    assert result.get("discriminator_pulse_shape") == expected
+
+
+def test_dual_mirror_telescope_without_mirror_list_writes_none(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    """A dual-mirror telescope must not inherit the mirror list of the default telescope."""
+    mocker.patch.object(simtel_config_writer, "_write_camera_file", return_value=None)
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_sim_telarray_config_parameter_name",
+        side_effect=lambda parameter_name: parameter_name,
+    )
+    mocker.patch.object(
+        simtel_config_writer,
+        "_convert_model_parameters_to_simtel_format",
+        side_effect=lambda simtel_name, value, *_args, **_kwargs: (simtel_name, value),
+    )
+
+    result = simtel_config_writer._get_parameters_for_sim_telarray(
+        {"mirror_class": {"value": 2}}, tmp_test_directory / "config.cfg"
+    )
+
+    assert "mirror_list" in result
+    assert result["mirror_list"] is None

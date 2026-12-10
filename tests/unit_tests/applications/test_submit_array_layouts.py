@@ -43,16 +43,12 @@ def test_main_builds_merges_and_writes_direct_layout(mocker):
             "7.0.0",
         ),
     )
-    model_reader.read_production_table.return_value = {
-        "parameters": {"MSTS-01": {}, "MSTS-301": {}},
-    }
+    model_reader.production_table_names.return_value = ["MSTS-01", "MSTS-301"]
     writer = mocker.patch.object(submit_array_layouts, "write_array_layouts")
 
     submit_array_layouts.main()
 
-    model_reader.read_production_table.assert_called_once_with(
-        collection_name="telescopes", model_version="7.0.0"
-    )
+    model_reader.production_table_names.assert_called_once_with("7.0.0")
     written_layouts = writer.call_args.kwargs["array_layouts"]["value"]
     assert {
         "name": "South-dual-camera-example",
@@ -82,9 +78,7 @@ def test_main_retains_legacy_file_input(mocker):
             "7.0.0",
         ),
     )
-    model_reader.read_production_table.return_value = {
-        "parameters": {"MSTS-01": {}},
-    }
+    model_reader.production_table_names.return_value = ["MSTS-01"]
     writer = mocker.patch.object(submit_array_layouts, "write_array_layouts")
 
     submit_array_layouts.main()

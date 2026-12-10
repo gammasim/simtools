@@ -7,11 +7,13 @@ import itertools
 import logging
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
+from simtools.configuration import arguments as cli
 from simtools.io import log_inspector
 from simtools.reporting.docs_pages import read_version_switcher
 from simtools.runners.chain_spec import parse_chain
@@ -641,12 +643,16 @@ def test_set_simulation_model_source_configuration_uses_git_source():
     }
 
 
-def test_requires_simulation_model_source_for_path_only_application():
+def test_requires_simulation_model_source_for_path_only_application(monkeypatch):
     """Recognize workflows that still require a filesystem model repository."""
-    config = {
-        "application": "simtools-maintain-simulation-model-write-array-element-positions",
-        "configuration": {},
-    }
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "_get_application_arguments",
+        lambda _application: (
+            cli.ArgumentDefinition("simulation_models_path", type=Path, required=True),
+        ),
+    )
+    config = {"application": "simtools-path-only-application", "configuration": {}}
 
     assert _requires_simulation_model_source(config, None, None)
 
@@ -661,12 +667,16 @@ def test_requires_simulation_model_source_for_reader_application():
     assert _requires_simulation_model_source(config, None, None)
 
 
-def test_git_source_is_incompatible_with_required_filesystem_argument():
+def test_git_source_is_incompatible_with_required_filesystem_argument(monkeypatch):
     """Skip path-only applications when integration selects a Git source."""
-    config = {
-        "application": "simtools-maintain-simulation-model-write-array-element-positions",
-        "configuration": {},
-    }
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "_get_application_arguments",
+        lambda _application: (
+            cli.ArgumentDefinition("simulation_models_path", type=Path, required=True),
+        ),
+    )
+    config = {"application": "simtools-path-only-application", "configuration": {}}
 
     assert _requires_simulation_model_source(config, None, (Path("/models.git"), "HEAD"))
 

@@ -67,9 +67,7 @@ def main():
     model_reader = app_context.model_reader
     array_layouts, model_version = prepare_array_layouts_for_submission(model_reader, args_dict)
     array_layouts = validate_array_layouts_with_model_repository(
-        production_table=model_reader.read_production_table(
-            collection_name="telescopes", model_version=model_version
-        ),
+        model_elements=model_reader.production_table_names(model_version),
         array_layouts=array_layouts,
     )
 

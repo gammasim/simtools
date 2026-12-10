@@ -38,6 +38,13 @@ def test_pulse_profile():
         math.sqrt(np.average(times**2, weights=rates)), 1.5, rel_tol=1e-3, abs_tol=1e-12
     )
     assert pulse_profile("Gauss", 0.0, 0.0) is None
+    for name, reference in (
+        ("gaussian", ("Gauss", 1.5, 0.0)),
+        ("gaussian_exponential", ("Gauss-Exponential", 1.59, 0.4)),
+        ("top_hat", ("TopHat", 2.5, 0.0)),
+    ):
+        model_profile = pulse_profile(name, *reference[1:])
+        assert np.array_equal(model_profile[0], pulse_profile(*reference)[0])
     times, rates = pulse_profile("Exponential", 0.0, 2.0)
     assert np.allclose((times[0], rates[0]), (0.0, 1.0), rtol=1e-6, atol=1e-12)
     # Mean of the density, linear between the nodes.
