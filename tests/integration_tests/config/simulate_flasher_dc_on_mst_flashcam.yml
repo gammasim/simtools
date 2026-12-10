@@ -1,0 +1,30 @@
+---
+applications:
+- application: simtools-simulate-flasher
+  configuration:
+    run_mode: dc
+    flasher_dc_pixel_rate: 3 GHz
+    telescopes: MSTS-04
+    site: South
+    model_version: 8.0.0
+    run_number: 10
+    number_of_events: 3
+    instrument_seed: 12345
+    simulation_seed: 12345
+    zenith_angle: 20
+    azimuth_angle: 0
+    label: dc-on
+    output_path: simtools-output
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      output_sub_path: sim_telarray/run000010
+      file: flasher_dc_run000010_za20deg_azm000deg_South_8.0.0_dc-on.simtel.zst
+      validations:
+      - type: simtel
+        event_type: pedestal
+  model_version_use_current: true
+  test_name: flasher_dc_on_mst_flashcam
+  xfail: Needs MSFx-FlashCam-DC in simulation-models 8.0.0 (not yet merged)
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

@@ -206,6 +206,8 @@ class RunnerServices:
 
         if self.config.run_mode is not None and self.config.run_mode != "":
             primary_name = self.config.run_mode
+            if primary_name == "pedestals_flasher_dc":
+                primary_name = "flasher_dc"
         else:
             primary_name = (
                 self.config.primary_particle.name if self.config.primary_particle else None

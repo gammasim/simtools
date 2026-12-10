@@ -97,11 +97,26 @@ def test_missing_existing_runtime_cannot_reuse_workflow(setting_args, setting_wr
         setting_workflow.create_setting_workflow(setting_args)
 
 
-def test_explicit_site_for_shared_instrument(setting_args, setting_writer):
-    setting_args.update(instrument="MSTx-NectarCam", site="South")
+def test_shared_instrument_defaults_to_all_sites(setting_args, setting_writer):
+    setting_args.update(instrument="MSTx-NectarCam")
     config_file = setting_workflow.create_setting_workflow(setting_args)
     config = ascii_handler.collect_data_from_file(config_file)
-    assert config["applications"][0]["configuration"]["site"] == "South"
+    assert config["applications"][0]["configuration"]["site"] == ["North", "South"]
+    assert setting_writer.get_validated_parameter_dict.call_args.kwargs["site"] == [
+        "North",
+        "South",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("site", "expected"),
+    [("South", "South"), (["North", "South"], ["North", "South"]), (["North"], "North")],
+)
+def test_explicit_site_for_shared_instrument(setting_args, setting_writer, site, expected):
+    setting_args.update(instrument="MSTx-NectarCam", site=site)
+    config_file = setting_workflow.create_setting_workflow(setting_args)
+    config = ascii_handler.collect_data_from_file(config_file)
+    assert config["applications"][0]["configuration"]["site"] == expected
 
 
 @pytest.mark.parametrize(
@@ -111,7 +126,7 @@ def test_explicit_site_for_shared_instrument(setting_args, setting_writer):
         ({"description": " "}, "description"),
         ({"instrument": "invalid"}, "Invalid"),
         ({"site": "South"}, "does not match"),
-        ({"instrument": "MSTx-NectarCam"}, "Specify --site"),
+        ({"instrument": "LSTN-design", "site": ["North", "South"]}, "does not match"),
         ({"parameter": "../min_photons"}, "without path separators"),
     ],
 )

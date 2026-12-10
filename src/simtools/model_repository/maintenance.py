@@ -604,22 +604,6 @@ def _download_model_parameter_from_workflow(
         f"output/{telescope}/{param}/{param_data['activity_id']}/"
         f"{param}/{param}-{param_data['version']}.json"
     )
-    if target_file.exists() and not overwrite:
-        _logger.info(
-            "Model parameter file already exists for requested version: '%s'.", target_file
-        )
-        _copy_model_parameter_asset_from_workflow(
-            ascii_handler.collect_data_from_file(target_file),
-            target_file,
-            source_file,
-            setting_workflows_git_repository,
-            setting_workflows_git_tag,
-        )
-        return
-
-    if target_file.exists():
-        _logger.warning("Overwriting existing model parameter file: %s", target_file)
-
     _logger.info(f"Downloading model parameter '{telescope} - {param}' from '{source_file}'.")
     downloaded_data = ascii_handler.collect_data_from_git(
         file_name=source_file,
@@ -638,6 +622,22 @@ def _download_model_parameter_from_workflow(
             f"Version mismatch for '{telescope} - {param}': requested "
             f"'{param_data['version']}', downloaded '{downloaded_version}'."
         )
+
+    if target_file.exists() and not overwrite:
+        _logger.info(
+            "Model parameter file already exists for requested version: '%s'.", target_file
+        )
+        _copy_model_parameter_asset_from_workflow(
+            ascii_handler.collect_data_from_file(target_file),
+            target_file,
+            source_file,
+            setting_workflows_git_repository,
+            setting_workflows_git_tag,
+        )
+        return
+
+    if target_file.exists():
+        _logger.warning("Overwriting existing model parameter file: %s", target_file)
 
     target_file.parent.mkdir(parents=True, exist_ok=True)
     if target_scope == "global":

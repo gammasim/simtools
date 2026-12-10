@@ -173,3 +173,10 @@ Summaries of executed setting workflows for review and generation of production 
 .. automodule:: runners.optics_stage
    :members:
 ```
+
+### flasher_dc_photons
+
+```{eval-rst}
+.. automodule:: simtools.runners.flasher_dc_photons
+   :members:
+```

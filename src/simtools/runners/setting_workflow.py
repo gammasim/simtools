@@ -83,18 +83,19 @@ def create_setting_workflow(args, model_reader=None, context=None):
 
 
 def _setting_site(args):
-    """Infer an unambiguous site and reject a conflicting explicit site."""
+    """Return the site(s) of the workflow: all sites of the instrument unless given."""
     inferred = names.get_site_from_array_element_name(args["instrument"])
     supplied = args.get("site")
-    if supplied is not None:
-        supplied = names.validate_site_name(supplied)
-        allowed = value_conversion.ensure_list(inferred)
-        if supplied not in allowed:
-            raise ValueError(f"Site {supplied} does not match instrument {args['instrument']}.")
-        return supplied
-    if not isinstance(inferred, str):
-        raise ValueError(f"Specify --site for instrument {args['instrument']}.")
-    return inferred
+    if supplied is None:
+        if inferred is None:
+            raise ValueError(f"Specify --site for instrument {args['instrument']}.")
+        return names.site_value(inferred)
+    requested = [names.validate_site_name(name) for name in value_conversion.ensure_list(supplied)]
+    allowed = value_conversion.ensure_list(inferred)
+    unknown = [name for name in requested if name not in allowed]
+    if unknown:
+        raise ValueError(f"Site {unknown} does not match instrument {args['instrument']}.")
+    return names.site_value(requested)
 
 
 def _validated_parameter(writer, args):
@@ -110,6 +111,7 @@ def _validated_parameter(writer, args):
         instrument=args["instrument"],
         parameter_version=args["parameter_version"],
         model_parameter_schema_version=args.get("model_parameter_schema_version"),
+        site=args["site"],
     )
     return ascii_handler.to_builtin(parameter)
 

@@ -1,0 +1,34 @@
+%YAML 1.2
+---
+title: Schema for flasher_dc_pixel_rate model parameter
+schema_version: 0.1.0
+meta_schema: simpipe-schema
+meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
+meta_schema_version: 0.1.0
+name: flasher_dc_pixel_rate
+description: |-
+  Nominal additional photo-electron rate in a pixel with average photon illumination
+  and nominal detection efficiency, produced by the DC flasher (MSFx-FlashCam-DC).
+  The relative photon illumination w_i is given by flasher_dc_relative_photons_at_pixel.
+  The rate contribution is approximately flasher_dc_pixel_rate * w_i * qe_rel_i,
+  where qe_rel_i is the relative pixel detection efficiency applied by sim_telarray.
+short_description: |-
+  Nominal additional photo-electron rate per pixel of the DC flasher.
+data:
+  - type: float64
+    unit: GHz
+    default: 0.1
+    allowed_range:
+      min: 0.
+instrument:
+  class: Calibration
+activity:
+  setting:
+    - SetParameterFromExternal
+  validation:
+    - ValidateParameterByExpert
+source:
+  - Initial instrument setup
+simulation_software:
+  - name: simtools
+    version: ">0.27.1"

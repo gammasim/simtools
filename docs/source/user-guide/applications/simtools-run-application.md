@@ -68,6 +68,9 @@ pull the image itself, so provide a local SIF file or an Apptainer-supported OCI
 If the ``ignore_runtime_environment`` flag is set, the application will run in the current
 environment, ignoring any definitions in the configuration file.
 
+By default, the resolved workflow is written to ``provenance/resolved-workflow.yml`` below the
+first ``output_path``. If the ``skip_provenance`` flag is set, this file is not written.
+
 Host ``SIMTOOLS_`` environment settings, including values loaded from ``.env`` or the file
 selected by ``--env_file``, are passed to container applications. Host model-source paths are
 mounted read-only and translated to a container path. Other host paths must be accessible in the
