@@ -49,8 +49,13 @@ def _write_reduced_event_list_batch(job_spec, context=None):
     input_files, output_file = job_spec[:2]
     metadata_args = job_spec[2] if len(job_spec) > 2 else {}
     model_exports = job_spec[3] if len(job_spec) > 3 else []
+    writer_options = {}
+    if metadata_args.get("file_info_overrides"):
+        writer_options["file_info_overrides"] = metadata_args["file_info_overrides"]
     generator = writer.EventDataWriter(
-        input_files, file_format=metadata_args.get("simulation_file_format", "eventio")
+        input_files,
+        file_format=metadata_args.get("simulation_file_format", "eventio"),
+        **writer_options,
     )
     table_handler.write_table_chunks(
         table_chunks=generator.iter_table_chunks(),
@@ -454,8 +459,45 @@ class Simulator:
             input_files=input_files,
             output_files=output_files,
             array_models=self.array_models,
-            context=self.context,
+            context=self._reduced_event_context(),
         )
+
+    def _reduced_event_context(self):
+        """Return the run context of the reduced event lists, with the FILE_INFO overrides."""
+        overrides = None if self.chain.runs(SimTelArrayStage) else self._corsika_file_info()
+        if not overrides:
+            return self.context
+        return self.context.replace(args={**self.context.args, "file_info_overrides": overrides})
+
+    def _corsika_file_info(self):
+        """
+        Return the run-level FILE_INFO values from the CORSIKA configuration of the chain.
+
+        The MC run header of the obdeect camera output carries the number of showers and the range
+        of the simulated energies only: the spectral index, the core-scatter and the viewcone
+        ranges are zero, and the energy range is that of the stored events. The values are the
+        ones CORSIKA was configured with (energies in TeV, core scatter radius in m). Chains
+        without a CORSIKA configuration (light sources) keep the values of the file.
+        """
+        corsika_configs = [
+            config
+            for config in value_conversion.ensure_list(self.corsika_configurations)
+            if config is not None
+        ]
+        if not corsika_configs:
+            return None
+        corsika_config = corsika_configs[0]
+        energy_min, energy_max = corsika_config.get_config_parameter("ERANGE")
+        viewcone_min, viewcone_max = corsika_config.get_config_parameter("VIEWCONE")
+        return {
+            "spectral_index": float(corsika_config.get_config_parameter("ESLOPE")),
+            "energy_min": energy_min / 1.0e3,
+            "energy_max": energy_max / 1.0e3,
+            "viewcone_min": viewcone_min,
+            "viewcone_max": viewcone_max,
+            "core_scatter_min": 0.0,
+            "core_scatter_max": corsika_config.get_config_parameter("CSCAT")[1] / 1.0e2,
+        }
 
     @staticmethod
     def write_reduced_event_lists(
@@ -505,7 +547,9 @@ class Simulator:
         wait_for_completion : bool, optional
             Wait for all backend jobs; submit-only mode suits asynchronous backends.
         context : RunContext, optional
-            Run context; its arguments build the embedded standard metadata.
+            Run context; its arguments build the embedded standard metadata. The argument
+            ``file_info_overrides`` (dict) replaces run-level FILE_INFO values (energy range,
+            spectral index, core scatter, viewcone) read from the input files.
 
         Returns
         -------

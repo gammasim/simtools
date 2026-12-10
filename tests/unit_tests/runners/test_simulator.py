@@ -485,6 +485,53 @@ def test_reduced_event_lists_obdeect_camera(array_simulator, mocker, tmp_test_di
     assert array_simulator.file_list["sim_telarray_event_data"] == kwargs["output_files"]
 
 
+def test_reduced_event_lists_obdeect_camera_file_info_from_corsika(array_simulator, mocker):
+    """The obdeect run header lacks the simulated ranges: they come from the CORSIKA cards."""
+    parameters = {
+        "ESLOPE": -2.0,
+        "ERANGE": [100.0, 3000.0],
+        "VIEWCONE": [0.0, 10.0],
+        "CSCAT": [5, 80000.0, 0.0],
+    }
+    corsika_config = mocker.Mock()
+    corsika_config.get_config_parameter.side_effect = parameters.__getitem__
+    array_simulator.corsika_configurations = [corsika_config]
+    array_simulator.file_list = {"obdeect_camera_output": [Path("run1.camera.simtel.zst")]}
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    mock_write = mocker.patch.object(Simulator, "write_reduced_event_lists")
+
+    array_simulator.save_reduced_event_lists()
+
+    assert mock_write.call_args.kwargs["context"].args["file_info_overrides"] == {
+        "spectral_index": -2.0,
+        "energy_min": 0.1,
+        "energy_max": 3.0,
+        "viewcone_min": 0.0,
+        "viewcone_max": 10.0,
+        "core_scatter_min": 0.0,
+        "core_scatter_max": 800.0,
+    }
+
+
+@pytest.mark.parametrize("corsika_configurations", [None, [None], []])
+def test_reduced_event_lists_obdeect_camera_without_corsika(
+    array_simulator, mocker, corsika_configurations
+):
+    """Chains without CORSIKA configuration (e.g. telescope-only runs) keep the file values."""
+    array_simulator.corsika_configurations = corsika_configurations
+    array_simulator.file_list = {"obdeect_camera_output": [Path("run1.camera.simtel.zst")]}
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    mock_write = mocker.patch.object(Simulator, "write_reduced_event_lists")
+
+    array_simulator.save_reduced_event_lists()
+
+    assert "file_info_overrides" not in mock_write.call_args.kwargs["context"].args
+
+
 def _mock_reduced_event_table_writer(mocker):
     """Mock table writing while preserving the output-file contract."""
     table_handler = mocker.patch("simtools.runners.simulator.table_handler")
@@ -589,6 +636,34 @@ def test_write_reduced_event_lists_passes_activity_id_to_hdf5_writer(
     )
 
     assert mock_table_handler.write_table_chunks.call_args.kwargs["activity_id"] == activity_id
+
+
+@pytest.mark.parametrize(
+    ("metadata_args", "expected_writer_kwargs"),
+    [
+        (
+            {"file_info_overrides": {"spectral_index": -2.0}},
+            {"file_info_overrides": {"spectral_index": -2.0}},
+        ),
+        ({}, {}),
+    ],
+)
+def test_write_reduced_event_list_batch_passes_file_info_overrides(
+    mocker, tmp_test_directory, metadata_args, expected_writer_kwargs
+):
+    """The batch writer forwards FILE_INFO overrides from the job metadata to EventDataWriter."""
+    input_files = [str(Path(tmp_test_directory) / "run1.camera.simtel.zst")]
+    output_file = str(Path(tmp_test_directory) / "run1.reduced_event_data.hdf5")
+    mock_writer_class = mocker.patch(
+        "simtools.sim_events.writer.EventDataWriter", return_value=mocker.MagicMock()
+    )
+    _mock_reduced_event_table_writer(mocker)
+
+    simulator_module._write_reduced_event_list_batch((input_files, output_file, metadata_args, []))
+
+    mock_writer_class.assert_called_once_with(
+        input_files, file_format="eventio", **expected_writer_kwargs
+    )
 
 
 def test_write_reduced_event_lists_warns_for_long_output_filename(
