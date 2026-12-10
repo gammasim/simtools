@@ -225,9 +225,16 @@ class RunnerServices:
             + f"azm{round(self.config.azimuth_angle):03}deg_"
             + f"{self.array_model.site}_"
             + (f"{self.array_model.layout_name}_" if self.array_model.layout_name else "")
+            + self._direct_injection_telescope_suffix()
             + (self.array_model.model_version if not is_multi_pipe else "")
             + file_label
         )
+
+    def _direct_injection_telescope_suffix(self):
+        """Return the telescope names of a direct-injection run without a layout name."""
+        if self.config.run_mode != "direct_injection" or self.array_model.layout_name:
+            return ""
+        return "".join(f"{name}_" for name in self.array_model.telescope_models)
 
     def _get_sub_directory(self, run_number, dir_path):
         """
