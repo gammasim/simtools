@@ -500,6 +500,14 @@ def test_simulation_metadata_without_telescope_names_for_shared_ids(array_model)
     assert metadata["global"]["array_config_name"] == "test-layout"
 
 
+def test_simulation_metadata_of_light_array_without_layout(array_model):
+    """The array model of a light-source run (LightArray) has no layout name."""
+    del array_model.layout_name
+    metadata = camera_stage._simulation_metadata(array_model, {"MSTS-04": 1})
+    assert metadata["global"]["array_config_name"] is None
+    assert metadata["global"]["site_config_name"] == "North"
+
+
 def test_simulation_metadata_adds_dependency_provenance(array_model, mocker):
     mocker.patch.object(
         camera_stage.dependencies,

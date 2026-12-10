@@ -376,7 +376,8 @@ def _simulation_metadata(array_model, telescope_ids, context=None):
         ``{"global": {...}, "telescopes": {telescope id: {...}}}``.
     """
     global_values = {
-        "array_config_name": array_model.layout_name,
+        # a light-source run (LightArray) has no array layout; null values are left out by obdeect
+        "array_config_name": getattr(array_model, "layout_name", None),
         "array_config_version": array_model.model_version,
         "site_config_name": array_model.site_model.site,
         "simtools_version": simtools_version,
