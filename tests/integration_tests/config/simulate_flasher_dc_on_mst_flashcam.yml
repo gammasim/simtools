@@ -25,6 +25,5 @@ applications:
         event_type: pedestal
   model_version_use_current: true
   test_name: flasher_dc_on_mst_flashcam
-  xfail: Needs MSFx-FlashCam-DC in simulation-models 8.0.0 (not yet merged)
 schema_name: application_workflow.metaschema
 schema_version: 0.7.0
