@@ -99,6 +99,7 @@ scripts.simtools-docs-assemble-pages = "simtools.applications.docs_assemble_page
 scripts.simtools-docs-generate-toctree = "simtools.applications.docs_generate_toctree:main"
 scripts.simtools-docs-produce-production-summary = "simtools.applications.docs_produce_production_summary:main"
 scripts.simtools-docs-produce-reports = "simtools.applications.docs_produce_reports:main"
+scripts.simtools-evaluate-camera-window-optics = "simtools.applications.evaluate_camera_window_optics:main"
 scripts.simtools-export-sim-telarray-metadata-schema = "simtools.applications.export_sim_telarray_metadata_schema:main"
 scripts.simtools-generate-array-config = "simtools.applications.generate_array_config:main"
 scripts.simtools-generate-bias-curve-submissions = "simtools.applications.generate_bias_curve_submissions:main"
