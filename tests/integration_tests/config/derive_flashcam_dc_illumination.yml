@@ -8,7 +8,7 @@ applications:
     telescope: MSTx-FlashCam
     site: North
     model_version: 8.0.0
-    number_of_events: 1000
+    number_of_events: 100
     flasher_photons: 1e6
     instrument_seed: 12345
     simulation_seed: 12345

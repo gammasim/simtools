@@ -786,6 +786,7 @@ jobs:
                 --simulation_models_git_revision=HEAD
                 "${MODEL_VERSION_ARGS[@]}"
                 -n 4 --dist worksteal --retries 2 --retry-delay 5 --maxfail=1 --no-cov
+                --durations=20
               )
               if [[ "$FULL_SUITE" == true ]]; then
                 TEST_ARGS+=(tests/integration_tests/)
