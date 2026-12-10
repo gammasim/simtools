@@ -225,6 +225,19 @@ def test_trigger_minima_from_parameters():
     assert isinstance(trigger["min_photoelectrons"], int)
 
 
+def test_store_photoelectrons_is_exported_only_when_enabled():
+    parameters = camera_parameters()
+    assert "store_photoelectrons" not in export_camera_model(parameters=parameters)["trigger"]
+    parameters["store_photoelectrons"] = scalar_entry(20, instrument="LSTN-design")
+    trigger = export_camera_model(parameters=parameters)["trigger"]
+    assert trigger["store_photoelectrons"] == 20
+    assert isinstance(trigger["store_photoelectrons"], int)
+    parameters["store_photoelectrons"] = scalar_entry(0, instrument="LSTN-design")
+    assert export_camera_model(parameters=parameters)["trigger"]["store_photoelectrons"] == 0
+    parameters["store_photoelectrons"] = scalar_entry(-5, instrument="LSTN-design")
+    assert "store_photoelectrons" not in export_camera_model(parameters=parameters)["trigger"]
+
+
 def test_absent_min_photons_is_off_and_not_recorded():
     parameters = camera_parameters()
     del parameters["min_photons"]
