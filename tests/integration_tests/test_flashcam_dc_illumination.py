@@ -10,10 +10,6 @@ import numpy as np
 import pytest
 
 
-@pytest.mark.xfail(
-    reason="Needs MSFx-FlashCam-DC in simulation-models 8.0.0 (not yet merged)",
-    strict=False,
-)
 def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
     """The map is a per-pixel list, normalized to mean 1 over existing pixels."""
     model_version = request.config.getoption("model_version")
