@@ -110,6 +110,36 @@ def test_iter_table_chunks(
     assert input_metadata["triggered_events"] == len(tables[1])
 
 
+@patch("simtools.sim_events.formats.eventio_reader.EventIOFile", autospec=True)
+def test_file_info_overrides_replace_run_level_values(
+    mock_eventio_class,
+    mock_eventio_file,
+    mock_get_sim_telarray_telescope_id_to_telescope_name_mapping,
+    mock_read_sim_telarray_metadata,
+    eventio_objects,
+):
+    mock_eventio_class.return_value.__enter__.return_value.__iter__.return_value = [
+        eventio_objects["run_header"](),
+        eventio_objects["shower"](shower_id=1),
+        eventio_objects["event"](shower_num=1, event_id=0),
+        eventio_objects["event"](shower_num=1, event_id=1),
+        eventio_objects["array_event"](),
+    ]
+    overrides = {"spectral_index": -2.0, "core_scatter_max": 800.0, "energy_max": 3.0}
+    generator = EventDataWriter([mock_eventio_file], file_info_overrides=overrides)
+
+    file_info = list(generator.iter_table_chunks())[-1][2]
+
+    assert file_info["spectral_index"][0] == pytest.approx(-2.0)
+    assert file_info["core_scatter_max"][0] == pytest.approx(800.0)
+    assert file_info["energy_max"][0] == pytest.approx(3.0)
+    assert file_info["run_number"][0] == 123
+
+
+def test_file_info_overrides_default_is_empty():
+    assert EventDataWriter(["input"]).file_info_overrides == {}
+
+
 def test_no_input_files():
     with pytest.raises(TypeError, match=r"No input files provided."):
         EventDataWriter(None, None)

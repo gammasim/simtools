@@ -485,6 +485,36 @@ def test_reduced_event_lists_obdeect_camera(array_simulator, mocker, tmp_test_di
     assert array_simulator.file_list["sim_telarray_event_data"] == kwargs["output_files"]
 
 
+def test_reduced_event_lists_obdeect_camera_file_info_from_corsika(array_simulator, mocker):
+    """The obdeect run header lacks the simulated ranges: they come from the CORSIKA cards."""
+    parameters = {
+        "ESLOPE": -2.0,
+        "ERANGE": [100.0, 3000.0],
+        "VIEWCONE": [0.0, 10.0],
+        "CSCAT": [5, 80000.0, 0.0],
+    }
+    corsika_config = mocker.Mock()
+    corsika_config.get_config_parameter.side_effect = parameters.__getitem__
+    array_simulator.corsika_configurations = [corsika_config]
+    array_simulator.file_list = {"obdeect_camera_output": [Path("run1.camera.simtel.zst")]}
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    mock_write = mocker.patch.object(Simulator, "write_reduced_event_lists")
+
+    array_simulator.save_reduced_event_lists()
+
+    assert mock_write.call_args.kwargs["file_info_overrides"] == {
+        "spectral_index": -2.0,
+        "energy_min": 0.1,
+        "energy_max": 3.0,
+        "viewcone_min": 0.0,
+        "viewcone_max": 10.0,
+        "core_scatter_min": 0.0,
+        "core_scatter_max": 800.0,
+    }
+
+
 def _mock_reduced_event_table_writer(mocker):
     """Mock table writing while preserving the output-file contract."""
     table_handler = mocker.patch("simtools.runners.simulator.table_handler")
