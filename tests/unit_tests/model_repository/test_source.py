@@ -256,6 +256,22 @@ def test_source_export_reuses_identical_files_and_rejects_ambiguous_exports(
         source.export_model_files(parameters={"data": parameter})
 
 
+@pytest.mark.parametrize("value", ["none", "None", " NONE "])
+def test_source_export_skips_file_parameters_without_file(tmp_test_directory, value):
+    """A file parameter with the value "none" references no file."""
+    source = ModelSource(MemoryStorage({}))
+    destination = tmp_test_directory / "export"
+    parameter = {
+        "file": True,
+        "instrument": "LSTN-01",
+        "parameter": "camera_filter",
+        "parameter_version": "1.0.0",
+        "value": value,
+    }
+
+    assert source.export_model_files({"camera_filter": parameter}, dest=destination) == {}
+
+
 @pytest.mark.parametrize("content", [b"", b"- not a mapping\n"])
 def test_source_update_info_treats_non_mapping_metadata_as_empty(content):
     """Metadata that does not parse to a mapping falls back to the empty update info."""
