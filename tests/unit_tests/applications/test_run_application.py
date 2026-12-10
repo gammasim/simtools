@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from simtools.applications import run_application
+from simtools.configuration.commandline_parser import CommandLineParser
 
 
 def test_context_and_cli_precedence(tmp_test_directory):
@@ -36,6 +37,14 @@ def test_invalid_context_mapping(tmp_test_directory):
     path.write_text("- invalid\n", encoding="utf-8")
     with pytest.raises(ValueError, match="mapping"):
         run_application._load_replacements({"context_file": str(path)})
+
+
+def test_skip_provenance_option():
+    parser = CommandLineParser()
+    parser.add_argument_definitions(run_application._ARGUMENTS)
+    assert parser.parse_args(["--config_file", "workflow.yml"]).skip_provenance is False
+    args = parser.parse_args(["--config_file", "workflow.yml", "--skip_provenance"])
+    assert args.skip_provenance is True
 
 
 def test_main_forwards_context(mocker):

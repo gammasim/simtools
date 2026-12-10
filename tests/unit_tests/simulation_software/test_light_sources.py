@@ -448,3 +448,9 @@ def test_source_command_is_lazy(tmp_path):
 
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_flasher_request_wavelength_width(flasher_model, telescope_model, site_model):
+    flasher_model.parameters["flasher_wavelength_fwhm"] = 10 * u.nm
+    request = light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
+    assert request.wavelength_fwhm_nm == 10

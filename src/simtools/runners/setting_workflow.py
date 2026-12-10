@@ -83,18 +83,19 @@ def create_setting_workflow(args, model_reader=None, context=None):
 
 
 def _setting_site(args):
-    """Infer an unambiguous site and reject a conflicting explicit site."""
+    """Return the site(s) of the workflow: all sites of the instrument unless given."""
     inferred = names.get_site_from_array_element_name(args["instrument"])
     supplied = args.get("site")
-    if supplied is not None:
-        supplied = names.validate_site_name(supplied)
-        allowed = value_conversion.ensure_list(inferred)
-        if supplied not in allowed:
-            raise ValueError(f"Site {supplied} does not match instrument {args['instrument']}.")
-        return supplied
-    if not isinstance(inferred, str):
-        raise ValueError(f"Specify --site for instrument {args['instrument']}.")
-    return inferred
+    if supplied is None:
+        if inferred is None:
+            raise ValueError(f"Specify --site for instrument {args['instrument']}.")
+        return names.site_value(inferred)
+    requested = [names.validate_site_name(name) for name in value_conversion.ensure_list(supplied)]
+    allowed = value_conversion.ensure_list(inferred)
+    unknown = [name for name in requested if name not in allowed]
+    if unknown:
+        raise ValueError(f"Site {unknown} does not match instrument {args['instrument']}.")
+    return names.site_value(requested)
 
 
 def _validated_parameter(writer, args):
@@ -110,6 +111,7 @@ def _validated_parameter(writer, args):
         instrument=args["instrument"],
         parameter_version=args["parameter_version"],
         model_parameter_schema_version=args.get("model_parameter_schema_version"),
+        site=args["site"],
     )
     return ascii_handler.to_builtin(parameter)
 
@@ -156,8 +158,8 @@ def _runtime_configuration(args):
             _resolve_default_releases(runtime)
         except (OSError, ValueError, KeyError, yaml.YAMLError) as exc:
             raise ValueError(
-                "Could not resolve the latest runtime releases. Check network access or set "
-                "the image and simulation-models revision in runtime.default.yml."
+                "Could not resolve the runtime releases. Check network access or set the "
+                "required revisions in runtime.default.yml."
             ) from exc
     schema.validate_dict_using_schema(
         runtime, schema_file=RUN_TIME_ENVIRONMENT_SCHEMA, offline=True
@@ -168,15 +170,19 @@ def _runtime_configuration(args):
 def _resolve_default_releases(runtime):
     """Fill empty default runtime values with immutable current release references."""
     environment = runtime.get("runtime_environment", {})
-    image_missing = environment.get("image") is None
     models = environment.get("simulation_models")
-    if models is None and image_missing:
+    image_missing = environment.get("image") is None
+    local_runtime = (
+        "image" not in environment and models is not None and models.get("git_revision") is not None
+    )
+    resolve_image = image_missing and not local_runtime
+    if models is None and resolve_image:
         models = environment["simulation_models"] = {}
     models_missing = models is not None and models.get("git_revision") is None
-    if not image_missing and not models_missing:
+    if not resolve_image and not models_missing:
         return
     catalog = dependency_versions.load_dependency_catalog()
-    if image_missing:
+    if resolve_image:
         environment["image"] = runtime_releases.latest_simtools_image(catalog)
     if models_missing:
         models["git_revision"] = runtime_releases.latest_models_commit(catalog)

@@ -28,6 +28,9 @@ definitions:
         description: "Workflow activity UUID. If omitted, generated automatically."
       runtime_environment:
         $ref: 'common_definitions.schema.yml#/$defs/run_time_environment'
+      skip_provenance:
+        type: boolean
+        description: "If true, the resolved workflow file (provenance/resolved-workflow.yml) is not written."
     required:
       - applications
       - schema_version

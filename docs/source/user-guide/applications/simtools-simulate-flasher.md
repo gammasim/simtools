@@ -218,3 +218,36 @@ run_number (int, optional)
 ```
 
 Use `--disable_nsb_autoscaling` to disable the zenith-dependent NSB correction.
+
+```{eval-rst}
+**FlashCam DC flasher example**
+
+A DC flasher run adds the nominal ``flasher_dc_pixel_rate`` (GHz) times the relative
+photon map (``flasher_dc_relative_photons_at_pixel``) to the NSB rate. sim_telarray
+applies relative pixel detection efficiency to the combined background. Each telescope needs a configured
+``flat_fielding_dc`` device. Use an array layout whose telescopes all have the intended DC device.
+Use a model version containing the DC device and its pixel map. Run the DC "on" and "off" runs with identical settings. The
+difference isolates the DC light. The DC LED is continuous; each event is a separate
+pedestal readout window sampled while the LED is on or off.
+
+.. code-block:: console
+
+    # DC on
+    simtools-simulate-flasher --run_mode dc \\
+        --flasher_dc_pixel_rate 3 GHz \\
+        --run_number 10 --number_of_events 1000 --label dc-on \\
+        --instrument_seed 12345 --simulation_seed 12345 \\
+        --array_layout_name your_mst_layout --site North \\
+        --model_version "$MODEL_VERSION" \\
+        --zenith_angle 20 --azimuth_angle 0
+
+    # DC off
+    simtools-simulate-flasher --run_mode dc \\
+        --flasher_dc_pixel_rate 0 GHz \\
+        --run_number 10 --number_of_events 1000 --label dc-off \\
+        --instrument_seed 12345 --simulation_seed 12345 \\
+        --array_layout_name your_mst_layout --site North \\
+        --model_version "$MODEL_VERSION" \\
+        --zenith_angle 20 --azimuth_angle 0
+
+```

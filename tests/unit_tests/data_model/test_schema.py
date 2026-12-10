@@ -21,6 +21,15 @@ _INTEGRATION_CONFIG_FILES = sorted(
 )
 
 
+def test_common_instrument_name_pattern_accepts_flashcam_dc():
+    """The DC calibration device is a valid model instrument name."""
+    definitions = yaml.safe_load((SCHEMA_PATH / "common_definitions.schema.yml").read_text())
+    name_schema = definitions["$defs"]["telescope_name_pattern"]
+    jsonschema.Draft6Validator(name_schema).validate("MSFx-FlashCam-DC")
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.Draft6Validator(name_schema).validate("MSFx-FlashCam-unknown")
+
+
 @pytest.mark.parametrize("version", ["0.1.0", "0.2.0", "0.3.0"])
 @pytest.mark.parametrize("case_sensitive", [True, False])
 def test_model_parameter_metaschema_accepts_case_sensitive(version, case_sensitive):

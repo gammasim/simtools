@@ -30,6 +30,7 @@ from simtools.runtime import dependencies
 from simtools.utils import value_conversion
 
 logger = logging.getLogger(__name__)
+SUBMIT_PARAMETER_APPLICATION = "simtools-submit-model-parameter-from-external"
 _SIMULATION_MODELS_PATH = "simulation_models_path"
 _SIMULATION_MODELS_GIT_PATH = "simulation_models_git_path"
 _SIMULATION_MODELS_GIT_REVISION = "simulation_models_git_revision"
@@ -76,8 +77,8 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
     ----------
     args_dict : dict
         Command line arguments. Optional keys: ``overwrite_collection_files`` (allow
-        overwriting collection files with the same basename) and ``provenance_path``
-        (False omits the resolved workflow file).
+        overwriting collection files with the same basename), ``provenance_path``
+        (False omits the resolved workflow file) and ``skip_provenance`` (True omits it).
     run_time : list or None
         Prepared runtime command, reused instead of preparing the runtime environment.
     replacements : dict or None
@@ -126,14 +127,18 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
         )
         run_time, container_env = _container_simtools_environment(run_time)
 
-    env_file = None if effective_runtime else get_explicit_env_file(args_dict)
+    env_file = (
+        None
+        if effective_runtime and "image" in effective_runtime
+        else get_explicit_env_file(args_dict)
+    )
     apply_execution_overrides(configurations, args_dict, source_options, env_file)
     _write_resolved_workflow(
         args_dict["config_file"],
         configurations,
         effective_runtime,
         collection_config,
-        provenance_path=args_dict.get("provenance_path"),
+        provenance_path=_provenance_path_option(args_dict),
     )
     if args_dict.get("disable_log_file"):
         log_stream = nullcontext(sys.stdout)
@@ -555,10 +560,16 @@ def _submit_application_and_collect_metadata(
     model_parameter_metadata_files,
     container_env,
 ):
-    """Submit one application and collect metadata file before/after submission."""
-    metadata_file = _get_model_parameter_metadata_file(app_configuration)
-    if metadata_file is not None:
-        model_parameter_metadata_files.append(metadata_file)
+    """Submit one application and collect metadata written by that application."""
+    output_path = app_configuration.get("output_path")
+    previous = (
+        {
+            path: (path.stat().st_mtime_ns, path.stat().st_ctime_ns, path.stat().st_size)
+            for path in Path(output_path).rglob("*.meta.yml")
+        }
+        if output_path
+        else {}
+    )
 
     logger.info(f"Running application: {app}")
     result = execution.run_command(
@@ -571,10 +582,15 @@ def _submit_application_and_collect_metadata(
         capture_output=True,
     )
 
-    if metadata_file is None:
-        metadata_file = _get_model_parameter_metadata_file(app_configuration)
-        if metadata_file is not None:
-            model_parameter_metadata_files.append(metadata_file)
+    changed = []
+    if output_path:
+        for path in Path(output_path).rglob("*.meta.yml"):
+            stat = path.stat()
+            if previous.get(path) != (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size):
+                changed.append(path)
+    metadata_file = _get_model_parameter_metadata_file(app_configuration, changed)
+    if metadata_file in changed:
+        model_parameter_metadata_files.append(metadata_file)
     return result
 
 
@@ -641,6 +657,7 @@ def _read_application_configuration(
             derived_output_path,
             setting_workflow,
         )
+        _stringify_boolean_parameter_value(config)
         if config["configuration"].get("activity_id") is None:
             config["configuration"]["activity_id"] = gen.get_uuid()
         configurations[step_count - 1] = config
@@ -704,11 +721,31 @@ def _iter_placeholder_matches(value):
             yield from _iter_placeholder_matches(item)
 
 
+def _provenance_path_option(args_dict):
+    """Return the provenance path option: False when the command-line flag skips provenance."""
+    if args_dict.get("skip_provenance"):
+        return False
+    return args_dict.get("provenance_path")
+
+
+def _workflow_skips_provenance(configuration_file):
+    """Return True when the workflow file sets ``skip_provenance``.
+
+    A missing file (workflow supplied without a file) does not set the key.
+    """
+    if configuration_file is None or not Path(configuration_file).is_file():
+        return False
+    workflow = ascii_handler.collect_data_from_file(configuration_file)
+    return bool(workflow.get("skip_provenance", False))
+
+
 def _write_resolved_workflow(
     configuration_file, configurations, runtime_environment, collection, provenance_path=None
 ):
     """Write execution provenance at an explicit path or below the first output."""
     if provenance_path is False:
+        return
+    if provenance_path is None and _workflow_skips_provenance(configuration_file):
         return
     output_path = next(
         (
@@ -738,7 +775,7 @@ def _write_resolved_workflow(
         )
 
 
-def _get_model_parameter_metadata_file(app_configuration):
+def _get_model_parameter_metadata_file(app_configuration, candidates=None):
     """Return the expected metadata file of a model-parameter submission application."""
     output_path = app_configuration.get("output_path")
     if not output_path:
@@ -751,9 +788,9 @@ def _get_model_parameter_metadata_file(app_configuration):
     if parameter and parameter_version:
         return output_path / parameter / f"{parameter}-{parameter_version}.meta.yml"
 
-    candidates = sorted(output_path.rglob("*.meta.yml"))
-    if len(candidates) == 1:
-        return candidates[0]
+    candidates = sorted(output_path.rglob("*.meta.yml") if candidates is None else candidates)
+    if not parameter_version:
+        return candidates[0] if len(candidates) == 1 else None
     matching = [
         f
         for f in candidates
@@ -794,6 +831,15 @@ def _replace_placeholders_in_configuration(
     return configuration
 
 
+def _stringify_boolean_parameter_value(config):
+    """Pass a boolean model-parameter value as 'true'/'false' (not as a command-line flag)."""
+    configuration = config.get("configuration", {})
+    if config.get("application") == SUBMIT_PARAMETER_APPLICATION and isinstance(
+        configuration.get("value"), bool
+    ):
+        configuration["value"] = str(configuration["value"]).lower()
+
+
 def _prepare_application_configuration(configuration, output_path, setting_workflow):
     """Resolve placeholders and version-dependent values in a workflow configuration."""
     configuration = _replace_placeholders_in_configuration(
@@ -821,6 +867,8 @@ def _set_input_output_directories(path):
 def read_runtime_environment(runtime_environment):
     """Read the runtime environment (e.g. docker runtime) and return the required command."""
     if runtime_environment is None:
+        return []
+    if "image" not in runtime_environment:
         return []
 
     engine = runtime_environment.get("container_engine", "podman")

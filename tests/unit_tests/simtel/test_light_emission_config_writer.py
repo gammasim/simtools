@@ -1,3 +1,4 @@
+import logging
 import shlex
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -850,3 +851,30 @@ def _setup_multi_intensity_flasher_test(simulator_instance):
     mock_diameter.to.return_value.value = 180.0
     simulator_instance.telescope_model.get_parameter_value_with_unit.return_value = mock_diameter
     simulator_instance.telescope_model.get_parameter_value.return_value = "hexagonal"
+
+
+@pytest.mark.parametrize("source_type", ["flat_fielding", "illuminator"])
+@pytest.mark.parametrize("width", [10.0, 0.0, None])
+def test_light_emission_warns_when_spectral_width_is_ignored(
+    simulator_instance, caplog, source_type, width
+):
+    simulator_instance.light_emission_config = {"light_source_type": source_type}
+    model = simulator_instance.calibration_model
+    model.parameters = {} if width is None else {"flasher_wavelength_fwhm": {"value": width}}
+    model.get_parameter_value.return_value = width
+    writer = get_light_source_writer(simulator_instance)
+    writer._logger = logging.getLogger("simtools.simtel.light_emission_config_writer")
+    method = (
+        "add_flasher_command_options"
+        if source_type == "flat_fielding"
+        else "add_illuminator_command_options"
+    )
+    with patch.object(writer, method, return_value=["--spectrum 365"]):
+        assert writer.get_light_source_command() == ["--spectrum 365"]
+    messages = [record.message for record in caplog.records if record.levelname == "WARNING"]
+    if width:
+        assert any(
+            "flasher_wavelength_fwhm" in message and "ignored" in message for message in messages
+        )
+    else:
+        assert not messages

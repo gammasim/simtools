@@ -32,7 +32,9 @@ Run time environments can be defined in the configuration file using the ``runti
 block, or in a standalone file passed with ``--runtime_environment_file``. A workflow keeps its
 runtime in a ``runtime.yml`` beside its ``config.yml``, which is created with the workflow and
 identifies the simtools image by digest and the simulation-models revision. A workflow must not
-define both a ``runtime_environment`` block and a ``runtime.yml``.
+define both a ``runtime_environment`` block and a ``runtime.yml``. If the image is omitted, simtools
+runs in the current Python environment; this requires a full simulation-models commit in
+``simulation_models.git_revision``.
 The following example shows a Podman runtime environment:
 
 .. code-block:: yaml
@@ -65,6 +67,9 @@ pull the image itself, so provide a local SIF file or an Apptainer-supported OCI
 
 If the ``ignore_runtime_environment`` flag is set, the application will run in the current
 environment, ignoring any definitions in the configuration file.
+
+By default, the resolved workflow is written to ``provenance/resolved-workflow.yml`` below the
+first ``output_path``. If the ``skip_provenance`` flag is set, this file is not written.
 
 Host ``SIMTOOLS_`` environment settings, including values loaded from ``.env`` or the file
 selected by ``--env_file``, are passed to container applications. Host model-source paths are

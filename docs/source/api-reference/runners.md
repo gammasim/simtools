@@ -102,6 +102,15 @@ sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavi
    :members:
 ```
 
+## setting_review
+
+Summaries of executed setting workflows for review and generation of production info.yml changes.
+
+```{eval-rst}
+.. automodule:: runners.setting_review
+   :members:
+```
+
 ## runtime_releases
 
 ```{eval-rst}
@@ -162,5 +171,12 @@ sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavi
    :members:
 
 .. automodule:: runners.optics_stage
+   :members:
+```
+
+### flasher_dc_photons
+
+```{eval-rst}
+.. automodule:: simtools.runners.flasher_dc_photons
    :members:
 ```

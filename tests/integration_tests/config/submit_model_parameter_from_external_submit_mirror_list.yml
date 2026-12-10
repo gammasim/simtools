@@ -11,7 +11,9 @@ applications:
     output_path: simtools-output
     parameter: mirror_list
     parameter_version: 0.1.0
-    site: South
+    site:
+    - North
+    - South
     value: mirror_CTA-100_1.20-86-0.04.dat
   test_name: submit_mirror_list
   test_use_case: UC-150-2.1.1

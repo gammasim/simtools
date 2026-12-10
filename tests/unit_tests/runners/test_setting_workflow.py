@@ -97,11 +97,26 @@ def test_missing_existing_runtime_cannot_reuse_workflow(setting_args, setting_wr
         setting_workflow.create_setting_workflow(setting_args)
 
 
-def test_explicit_site_for_shared_instrument(setting_args, setting_writer):
-    setting_args.update(instrument="MSTx-NectarCam", site="South")
+def test_shared_instrument_defaults_to_all_sites(setting_args, setting_writer):
+    setting_args.update(instrument="MSTx-NectarCam")
     config_file = setting_workflow.create_setting_workflow(setting_args)
     config = ascii_handler.collect_data_from_file(config_file)
-    assert config["applications"][0]["configuration"]["site"] == "South"
+    assert config["applications"][0]["configuration"]["site"] == ["North", "South"]
+    assert setting_writer.get_validated_parameter_dict.call_args.kwargs["site"] == [
+        "North",
+        "South",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("site", "expected"),
+    [("South", "South"), (["North", "South"], ["North", "South"]), (["North"], "North")],
+)
+def test_explicit_site_for_shared_instrument(setting_args, setting_writer, site, expected):
+    setting_args.update(instrument="MSTx-NectarCam", site=site)
+    config_file = setting_workflow.create_setting_workflow(setting_args)
+    config = ascii_handler.collect_data_from_file(config_file)
+    assert config["applications"][0]["configuration"]["site"] == expected
 
 
 @pytest.mark.parametrize(
@@ -111,7 +126,7 @@ def test_explicit_site_for_shared_instrument(setting_args, setting_writer):
         ({"description": " "}, "description"),
         ({"instrument": "invalid"}, "Invalid"),
         ({"site": "South"}, "does not match"),
-        ({"instrument": "MSTx-NectarCam"}, "Specify --site"),
+        ({"instrument": "LSTN-design", "site": ["North", "South"]}, "does not match"),
         ({"parameter": "../min_photons"}, "without path separators"),
     ],
 )
@@ -155,6 +170,26 @@ def test_default_runtime_file_is_copied_to_workflow(setting_args, setting_writer
     config_file = setting_workflow.create_setting_workflow(setting_args)
     runtime = ascii_handler.collect_data_from_file(config_file.with_name("runtime.yml"))
     assert runtime == {"runtime_environment": {"image": "default@sha256:abc"}}
+
+
+def test_local_runtime_preserves_pinned_models_without_release_lookup(
+    setting_args, setting_writer, mocker
+):
+    revision = "a" * 40
+    ascii_handler.write_data_to_file(
+        {"runtime_environment": {"simulation_models": {"git_revision": revision}}},
+        setting_args["output_path"] / "runtime.default.yml",
+    )
+    image_lookup = mocker.patch.object(setting_workflow.runtime_releases, "latest_simtools_image")
+    model_lookup = mocker.patch.object(setting_workflow.runtime_releases, "latest_models_commit")
+
+    config_file = setting_workflow.create_setting_workflow(setting_args)
+
+    assert ascii_handler.collect_data_from_file(config_file.with_name("runtime.yml")) == {
+        "runtime_environment": {"simulation_models": {"git_revision": revision}}
+    }
+    image_lookup.assert_not_called()
+    model_lookup.assert_not_called()
 
 
 def test_default_runtime_resolves_unset_releases(setting_args, setting_writer, mocker):

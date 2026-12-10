@@ -17,7 +17,7 @@ _ARGUMENTS = (
         "parameter", type=str, required=True, help="Parameter for simulation model"
     ),
     cli.ArgumentDefinition("instrument", type=instrument, required=True, help="Instrument name"),
-    cli.SITE(required=True),
+    cli.SITES(required=True),
     cli.ArgumentDefinition("parameter_version", type=str, required=True, help="Parameter version"),
     cli.ArgumentDefinition(
         "model_parameter_schema_version",
@@ -64,6 +64,16 @@ APPLICATION = ApplicationDefinition.for_module(
 )
 
 
+def _boolean_value(value):
+    """Return a bool for 'true' or 'false' (any case); reject everything else (e.g., 0 or 1)."""
+    if isinstance(value, bool):
+        return value
+    mapping = {"true": True, "false": False}
+    if isinstance(value, str) and value.strip().lower() in mapping:
+        return mapping[value.strip().lower()]
+    raise ValueError(f"Boolean model-parameter values must be true or false, got {value!r}")
+
+
 def main():
     """See CLI description."""
     app_context = APPLICATION.start()
@@ -83,6 +93,9 @@ def main():
         except json.JSONDecodeError as exc:
             raise ValueError("Structured model-parameter values must be valid JSON") from exc
         validate_finite_json_values(value)
+
+    if parameter_type == "boolean":
+        value = _boolean_value(value)
 
     if app_context.args.get("output_path"):
         output_path = app_context.paths.get_output_directory(
@@ -104,6 +117,7 @@ def main():
         check_for_existing_parameter=app_context.args.get("check_parameter_version", False),
         model_parameter_schema_version=model_parameter_schema_version,
         context=app_context,
+        site=app_context.args["site"],
     )
 
 
