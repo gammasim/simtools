@@ -479,7 +479,11 @@ class Simulator:
         ones CORSIKA was configured with (energies in TeV, core scatter radius in m). Chains
         without a CORSIKA configuration (light sources) keep the values of the file.
         """
-        corsika_configs = value_conversion.ensure_list(self.corsika_configurations)
+        corsika_configs = [
+            config
+            for config in value_conversion.ensure_list(self.corsika_configurations)
+            if config is not None
+        ]
         if not corsika_configs:
             return None
         corsika_config = corsika_configs[0]

@@ -515,6 +515,23 @@ def test_reduced_event_lists_obdeect_camera_file_info_from_corsika(array_simulat
     }
 
 
+@pytest.mark.parametrize("corsika_configurations", [None, [None], []])
+def test_reduced_event_lists_obdeect_camera_without_corsika(
+    array_simulator, mocker, corsika_configurations
+):
+    """Chains without CORSIKA configuration (e.g. telescope-only runs) keep the file values."""
+    array_simulator.corsika_configurations = corsika_configurations
+    array_simulator.file_list = {"obdeect_camera_output": [Path("run1.camera.simtel.zst")]}
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    mock_write = mocker.patch.object(Simulator, "write_reduced_event_lists")
+
+    array_simulator.save_reduced_event_lists()
+
+    assert "file_info_overrides" not in mock_write.call_args.kwargs["context"].args
+
+
 def _mock_reduced_event_table_writer(mocker):
     """Mock table writing while preserving the output-file contract."""
     table_handler = mocker.patch("simtools.runners.simulator.table_handler")
