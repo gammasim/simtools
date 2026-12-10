@@ -638,6 +638,34 @@ def test_write_reduced_event_lists_passes_activity_id_to_hdf5_writer(
     assert mock_table_handler.write_table_chunks.call_args.kwargs["activity_id"] == activity_id
 
 
+@pytest.mark.parametrize(
+    ("metadata_args", "expected_writer_kwargs"),
+    [
+        (
+            {"file_info_overrides": {"spectral_index": -2.0}},
+            {"file_info_overrides": {"spectral_index": -2.0}},
+        ),
+        ({}, {}),
+    ],
+)
+def test_write_reduced_event_list_batch_passes_file_info_overrides(
+    mocker, tmp_test_directory, metadata_args, expected_writer_kwargs
+):
+    """The batch writer forwards FILE_INFO overrides from the job metadata to EventDataWriter."""
+    input_files = [str(Path(tmp_test_directory) / "run1.camera.simtel.zst")]
+    output_file = str(Path(tmp_test_directory) / "run1.reduced_event_data.hdf5")
+    mock_writer_class = mocker.patch(
+        "simtools.sim_events.writer.EventDataWriter", return_value=mocker.MagicMock()
+    )
+    _mock_reduced_event_table_writer(mocker)
+
+    simulator_module._write_reduced_event_list_batch((input_files, output_file, metadata_args, []))
+
+    mock_writer_class.assert_called_once_with(
+        input_files, file_format="eventio", **expected_writer_kwargs
+    )
+
+
 def test_write_reduced_event_lists_warns_for_long_output_filename(
     mocker, tmp_test_directory, caplog
 ):

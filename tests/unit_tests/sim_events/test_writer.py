@@ -130,9 +130,9 @@ def test_file_info_overrides_replace_run_level_values(
 
     file_info = list(generator.iter_table_chunks())[-1][2]
 
-    assert file_info["spectral_index"][0] == pytest.approx(-2.0)
-    assert file_info["core_scatter_max"][0] == pytest.approx(800.0)
-    assert file_info["energy_max"][0] == pytest.approx(3.0)
+    assert np.isclose(file_info["spectral_index"][0], -2.0)
+    assert np.isclose(file_info["core_scatter_max"][0], 800.0)
+    assert np.isclose(file_info["energy_max"][0], 3.0)
     assert file_info["run_number"][0] == 123
 
 
