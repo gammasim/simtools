@@ -459,11 +459,15 @@ class Simulator:
             input_files=input_files,
             output_files=output_files,
             array_models=self.array_models,
-            file_info_overrides=(
-                None if self.chain.runs(SimTelArrayStage) else self._corsika_file_info()
-            ),
-            context=self.context,
+            context=self._reduced_event_context(),
         )
+
+    def _reduced_event_context(self):
+        """Return the run context of the reduced event lists, with the FILE_INFO overrides."""
+        overrides = None if self.chain.runs(SimTelArrayStage) else self._corsika_file_info()
+        if not overrides:
+            return self.context
+        return self.context.replace(args={**self.context.args, "file_info_overrides": overrides})
 
     def _corsika_file_info(self):
         """
@@ -505,7 +509,6 @@ class Simulator:
         array_models=None,
         input_file_list_pattern=None,
         file_format="eventio",
-        file_info_overrides=None,
         context=None,
     ):
         """
@@ -539,11 +542,10 @@ class Simulator:
             Backend-specific execution settings.
         wait_for_completion : bool, optional
             Wait for all backend jobs; submit-only mode suits asynchronous backends.
-        file_info_overrides : dict, optional
-            Run-level FILE_INFO values (energy range, spectral index, core scatter, viewcone)
-            that replace the values read from the input files.
         context : RunContext, optional
-            Run context; its arguments build the embedded standard metadata.
+            Run context; its arguments build the embedded standard metadata. The argument
+            ``file_info_overrides`` (dict) replaces run-level FILE_INFO values (energy range,
+            spectral index, core scatter, viewcone) read from the input files.
 
         Returns
         -------
@@ -602,7 +604,6 @@ class Simulator:
             metadata_args={
                 **(context.args if context is not None else {}),
                 "simulation_file_format": file_format,
-                "file_info_overrides": file_info_overrides,
             },
             array_models=array_models,
             context=context,

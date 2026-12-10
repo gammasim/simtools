@@ -504,7 +504,7 @@ def test_reduced_event_lists_obdeect_camera_file_info_from_corsika(array_simulat
 
     array_simulator.save_reduced_event_lists()
 
-    assert mock_write.call_args.kwargs["file_info_overrides"] == {
+    assert mock_write.call_args.kwargs["context"].args["file_info_overrides"] == {
         "spectral_index": -2.0,
         "energy_min": 0.1,
         "energy_max": 3.0,
