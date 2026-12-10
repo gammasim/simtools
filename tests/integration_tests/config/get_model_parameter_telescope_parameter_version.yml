@@ -9,7 +9,7 @@ applications:
   - application: simtools-get-model-parameter
     configuration:
       output_file: mirror_list-2.0.0.json
-      parameter: mirror_list
+      parameter: telescope.optics.primary.segmented.facets
       parameter_version: 2.0.0
       site: North
       telescope: LSTN-01
@@ -17,7 +17,7 @@ applications:
     log_level: DEBUG
     output_file: test.json
     output_path: simtools-output
-    parameter: mirror_list
+    parameter: telescope.optics.primary.segmented.facets
     parameter_version: 2.0.0
     site: North
     telescope: LSTN-01

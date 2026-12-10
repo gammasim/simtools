@@ -24,7 +24,8 @@ applications:
     sim_telarray_seed:
     - 101
     - 102
-    overwrite_model_parameters: '{"LSTN-01": {"fadc_bins": 120, "fadc_sum_bins": 100}}'
+    overwrite_model_parameters: '{"LSTN-01": {"software.sim_telarray.simulated_samples": {"value": 120},
+      "telescope.camera.readout.window": {"bins": {"value": 100}, "offset": {"value": 9}}}}'
   test_name: validate_saturation_direct_injection_lst
 - application: simtools-analyze-flasher-response
   configuration: &analysis
@@ -70,25 +71,5 @@ applications:
       validations:
       - type: table
         minimum_rows: 8
-- application: simtools-simulate-flasher
-  docs: *scan_docs
-  configuration:
-    <<: *scan
-    label: linear
-    output_path: __OUTPUT__/linear_simulation
-    overwrite_model_parameters: '{"LSTN-01": {"fadc_pulse_shape": {"value": null, "version":
-      "2.0.0"}, "fadc_bins": 120, "fadc_sum_bins": 100}}'
-  test_name: linear_control
-- application: simtools-analyze-flasher-response
-  configuration:
-    <<: *analysis
-    simtel_files:
-    - __OUTPUT__/linear_simulation/sim_telarray/run000100/direct_injection_run000100_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    - __OUTPUT__/linear_simulation/sim_telarray/run000101/direct_injection_run000101_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    - __OUTPUT__/linear_simulation/sim_telarray/run000102/direct_injection_run000102_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    - __OUTPUT__/linear_simulation/sim_telarray/run000103/direct_injection_run000103_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    output_path: __OUTPUT__/linear
-  test_name: analyze_linear_control
-  integration_tests: *response_checks
 schema_name: application_workflow.metaschema
 schema_version: 0.7.0

@@ -8,7 +8,7 @@ applications:
   - application: simtools-get-model-parameter
     configuration:
       output_file: array_layouts-2.0.2.json
-      parameter: array_layouts
+      parameter: array.layout
       parameter_version: 2.0.2
       site: North
   configuration:

@@ -20,8 +20,9 @@ applications:
     - 100000000
     label: saturation
     output_path: __OUTPUT__/simulation
-    overwrite_model_parameters: '{"LSFN-design": {"flasher_bunch_size": 100}, "LSTN-01":
-      {"fadc_bins": 120, "fadc_sum_bins": 100}}'
+    overwrite_model_parameters: '{"LSFN-design": {"software.simtools.photon_bunch_size": {"value":
+      100}}, "LSTN-01": {"software.sim_telarray.simulated_samples": {"value": 120}, "telescope.camera.readout.window":
+      {"bins": {"value": 100}, "offset": {"value": 9}}}}'
     sim_telarray_seed:
     - 101
     - 102

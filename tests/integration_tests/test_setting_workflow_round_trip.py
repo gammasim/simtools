@@ -16,7 +16,10 @@ from simtools.testing import options
 @pytest.mark.model_version_independent
 @pytest.mark.parametrize(
     ("parameter", "value", "expected", "unit"),
-    [("min_photons", "121", 121, None), ("asum_threshold", "0.2 V", 200, "mV")],
+    [
+        ("software.sim_telarray.minimum_photons", "121", 121, None),
+        ("telescope.camera.trigger.analog_sum.threshold", "0.2 V", 200, "mV"),
+    ],
 )
 def test_setting_workflow_round_trip(
     tmp_test_directory, simtools_root_path, request, parameter, value, expected, unit
@@ -64,8 +67,9 @@ def test_setting_workflow_round_trip(
     subprocess.run([*command, "--run"], capture_output=True, text=True, check=True)
     (parameter_file,) = (root / "output").rglob(f"{parameter}-99.0.1.json")
     output = json.loads(parameter_file.read_text(encoding="utf-8"))
-    assert output["value"] == pytest.approx(expected)
-    assert output["unit"] == unit
+    record_value = output["value"]
+    assert record_value["value"] == pytest.approx(expected)
+    assert record_value.get("unit") == unit
     assert output["parameter_version"] == "99.0.1"
     schema.validate_dict_using_schema(output, schema_file=MODEL_PARAMETER_METASCHEMA, offline=True)
     output_metadata = ascii_handler.collect_data_from_file(parameter_file.with_suffix(".meta.yml"))

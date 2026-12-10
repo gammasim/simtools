@@ -3,7 +3,7 @@ applications:
 - application: simtools-create-setting-workflow
   configuration:
     instrument: LSTN-design
-    parameter: min_photons
+    parameter: software.sim_telarray.minimum_photons
     parameter_version: 99.0.1
     value: 121
     description: Example photon threshold for workflow creation
@@ -17,9 +17,9 @@ applications:
     summary: Generate the input configuration and metadata, then submit a photon threshold.
   integration_tests:
   - test_outputs:
-    - file: input/LSTN-design/min_photons
+    - file: input/LSTN-design/software.sim_telarray.minimum_photons
       path_descriptor: output_path
-    - file: output/LSTN-design/min_photons
+    - file: output/LSTN-design/software.sim_telarray.minimum_photons
       path_descriptor: output_path
   test_name: create_and_run
 schema_name: application_workflow.metaschema

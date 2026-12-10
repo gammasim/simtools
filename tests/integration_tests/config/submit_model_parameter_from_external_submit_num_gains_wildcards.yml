@@ -10,10 +10,10 @@ applications:
     input_meta: tests/resources/static/*.meta.yml
     instrument: LSTN-design
     output_path: simtools-output
-    parameter: num_gains
+    parameter: telescope.camera.signal_chain.gain_channels
     parameter_version: 0.1.0
     site: North
-    value: 2
+    value: '["high_gain", "low_gain"]'
   test_name: submit_num_gains_wildcards
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

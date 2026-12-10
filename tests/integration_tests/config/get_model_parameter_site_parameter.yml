@@ -6,7 +6,7 @@ applications:
     summary: Read the North observatory reference-point altitude from the simulation-model repository.
   configuration:
     model_version: 6.0.2
-    parameter: reference_point_altitude
+    parameter: site.location
     site: North
   test_name: site_parameter
 schema_name: application_workflow.metaschema

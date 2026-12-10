@@ -11,7 +11,7 @@ applications:
     - pdf
     - png
     output_path: simtools-output
-    parameter: atmospheric_profile
+    parameter: conditions.atmosphere.profile
     parameter_version: 1.0.0
     plot_type: all
     site: North

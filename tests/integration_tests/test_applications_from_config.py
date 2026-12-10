@@ -644,7 +644,7 @@ def test_set_simulation_model_source_configuration_uses_git_source():
 def test_requires_simulation_model_source_for_path_only_application():
     """Recognize workflows that still require a filesystem model repository."""
     config = {
-        "application": "simtools-maintain-simulation-model-verify-production-tables",
+        "application": "simtools-maintain-simulation-model-write-array-element-positions",
         "configuration": {},
     }
 
@@ -664,7 +664,7 @@ def test_requires_simulation_model_source_for_reader_application():
 def test_git_source_is_incompatible_with_required_filesystem_argument():
     """Skip path-only applications when integration selects a Git source."""
     config = {
-        "application": "simtools-maintain-simulation-model-verify-production-tables",
+        "application": "simtools-maintain-simulation-model-write-array-element-positions",
         "configuration": {},
     }
 

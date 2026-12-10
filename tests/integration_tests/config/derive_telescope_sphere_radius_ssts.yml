@@ -9,7 +9,6 @@ applications:
     telescope: SSTS-design
     model_version: 7.0.0
     parameter_version: 1.0.0
-    ignore_existing_parameter_version: true
     output_path: simtools-output
   integration_tests:
   - test_outputs:

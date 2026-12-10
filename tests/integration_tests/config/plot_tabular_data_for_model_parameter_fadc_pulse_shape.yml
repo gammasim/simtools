@@ -7,7 +7,7 @@ applications:
   configuration:
     figure_format: pdf
     output_path: simtools-output
-    parameter: fadc_pulse_shape
+    parameter: telescope.camera.signal_chain.pulse_shape
     parameter_version: 1.0.0
     plot_type: all
     site: North
