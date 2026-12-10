@@ -53,5 +53,8 @@ simtools-evaluate-camera-window-optics --site North --telescope LSTN-01 \
 
 The first version supports single-mirror telescopes and wavelength-only filter tables. It
 stops if an obscurer interrupts a photon within the window, because that photon's full window
-transmission cannot be determined. The result is a model comparison, not a measured PSF or a
+transmission cannot be determined. The window parameters in the LST models are development placeholders: the flange offset has no
+source, and the radius of curvature, refractive index and the thickness behind the transmittance
+table are assumptions (see the setting workflows' `input.meta.yml`). The result is a model
+comparison, not a measured PSF or a
 validated prediction for the outer window region.
