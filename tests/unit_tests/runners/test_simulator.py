@@ -456,7 +456,33 @@ def test_initialize_simulation_runner(fixture_name, expected_stages, request):
 def test_reduced_event_lists_not_sim_telarray(shower_simulator, caplog):
     with caplog.at_level(logging.WARNING):
         shower_simulator.save_reduced_event_lists()
-    assert "Reduced event lists can only be saved for sim_telarray simulations." in caplog.text
+    assert (
+        "Reduced event lists can only be saved for sim_telarray or obdeect camera simulations."
+        in caplog.text
+    )
+
+
+def test_reduced_event_lists_obdeect_camera(array_simulator, mocker, tmp_test_directory):
+    """Without sim_telarray, the reduced event data is read from the obdeect camera output and
+    written next to it, registered in the file list."""
+    camera_files = [
+        Path(tmp_test_directory) / "gamma_run000001.camera.simtel.zst",
+        Path(tmp_test_directory) / "gamma_run000002.camera.simtel.zst",
+    ]
+    array_simulator.file_list = {"obdeect_camera_output": camera_files}
+    array_simulator.chain = parse_chain(
+        ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
+    )
+    mock_write = mocker.patch.object(Simulator, "write_reduced_event_lists")
+
+    array_simulator.save_reduced_event_lists()
+
+    kwargs = mock_write.call_args.kwargs
+    assert kwargs["input_files"] == camera_files
+    assert len(kwargs["output_files"]) == 2
+    assert all(str(f).endswith(".reduced_event_data.hdf5") for f in kwargs["output_files"])
+    assert all(f.parent == tmp_test_directory for f in kwargs["output_files"])
+    assert array_simulator.file_list["sim_telarray_event_data"] == kwargs["output_files"]
 
 
 def _mock_reduced_event_table_writer(mocker):
