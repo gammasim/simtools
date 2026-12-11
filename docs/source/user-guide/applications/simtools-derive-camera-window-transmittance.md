@@ -31,6 +31,14 @@ The derivation assumes the filter measures only the window at normal incidence a
 measured sample has the same thickness as the modeled window. It rejects angular filter tables
 and ignores multiple reflections inside the plate.
 
+## Command line arguments
+
+```{eval-rst}
+.. simtools-cli-help::
+   :application: derive_camera_window_transmittance
+   :no-heading:
+```
+
 ## Example
 
 ```{eval-rst}

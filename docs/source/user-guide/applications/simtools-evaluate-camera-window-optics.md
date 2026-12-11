@@ -42,6 +42,16 @@ shows flat and spherical images at the centre, an intermediate offset and the ed
    :exclude-members: main
 ```
 
+## Command line arguments
+
+```{eval-rst}
+.. simtools-cli-help::
+   :application: evaluate_camera_window_optics
+   :no-heading:
+```
+
+## Example
+
 ```{eval-rst}
 .. simtools-integration-example::
    :file: evaluate_camera_window_optics.yml

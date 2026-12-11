@@ -85,13 +85,13 @@ simtools-derive-mirror-rnda <applications/simtools-derive-mirror-rnda>
 simtools-derive-photon-electron-spectrum <applications/simtools-derive-photon-electron-spectrum>
 simtools-derive-pulse-shape-parameters <applications/simtools-derive-pulse-shape-parameters>
 simtools-derive-psf-parameters <applications/simtools-derive-psf-parameters>
-simtools-evaluate-camera-window-optics <applications/simtools-evaluate-camera-window-optics>
 simtools-derive-telescope-sphere-radius <applications/simtools-derive-telescope-sphere-radius>
 simtools-derive-trigger-rates <applications/simtools-derive-trigger-rates>
 simtools-docs-assemble-pages <applications/simtools-docs-assemble-pages>
 simtools-docs-generate-toctree <applications/simtools-docs-generate-toctree>
 simtools-docs-produce-production-summary <applications/simtools-docs-produce-production-summary>
 simtools-docs-produce-reports <applications/simtools-docs-produce-reports>
+simtools-evaluate-camera-window-optics <applications/simtools-evaluate-camera-window-optics>
 simtools-export-sim-telarray-metadata-schema <applications/simtools-export-sim-telarray-metadata-schema>
 simtools-generate-array-config <applications/simtools-generate-array-config>
 simtools-generate-bias-curve-submissions <applications/simtools-generate-bias-curve-submissions>

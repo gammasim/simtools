@@ -26,7 +26,7 @@ ANGLE_TOLERANCE_DEG = 1.0
 def _reference_filter(telescope, wavelength_nm):
     """Return the measured normal-incidence camera-filter transmission."""
     record = telescope.parameters.get("camera_filter")
-    if not record or not record.get("value") or record["value"] == "none":
+    if not record or not record.get("value") or str(record["value"]).strip().lower() == "none":
         raise ValueError("A measured camera_filter table is required for the reference")
     table = Table.read(Path(telescope.config_file_directory) / record["value"])
     if "incidence_angle" in table.colnames:

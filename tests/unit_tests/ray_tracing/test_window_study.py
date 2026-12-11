@@ -49,6 +49,10 @@ def test_reference_filter_reads_spectral_table(tmp_test_directory):
     telescope.parameters["camera_filter"]["value"] = None
     with pytest.raises(ValueError, match="required"):
         _reference_filter(telescope, 400)
+    for sentinel in ("none", "None", " NONE "):
+        telescope.parameters["camera_filter"]["value"] = sentinel
+        with pytest.raises(ValueError, match="required"):
+            _reference_filter(telescope, 400)
 
 
 def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
