@@ -1,11 +1,12 @@
 """Check, collect, and retry science-test productions.
 
-Production tests submit jobs and record a submission manifest below the candidate site
-directory. Collection waits for those jobs and reconciles their outputs with the reviewed
-job grid before downstream tests use them.
+Production tests submit jobs and record a submission manifest below their production
+directory (see ``production_directory``). Collection waits for those jobs and reconciles
+their outputs with the reviewed job grid before downstream tests use them.
 """
 
 import hashlib
+import itertools
 import json
 import logging
 from collections import Counter
@@ -36,19 +37,61 @@ _HTCONDOR = "htcondor"
 _REQUIRES = "requires"
 _REQUIRES_COMPLETED_PRODUCTION = "requires_completed_production"
 _REVIEWED_GRID = "reviewed_grid"
+_PRODUCTION_PATH = "production_path"
+_PRODUCES_PRODUCTION = "produces_production"
 _COMPLETED = "completed"
 _PENDING = "pending"
 _JOB_ID = "job_id"
 _ARCHIVE = "archive"
+_GLOB_CHARACTERS = ("*", "?", "[")
 # Grid columns that do not define the simulated configuration.
 _GRID_FIELDS_NOT_COMPARED = {
     "nsb_rate",
     "overwrite_model_parameters",
     "scan_label",
     "model_parameter_set",
+    "grid_point_id",
+    "run_index",
 }
 
 logger = logging.getLogger(__name__)
+
+
+def production_directory(definition, replacements):
+    """Return the directory holding the production that a test definition belongs to.
+
+    Scope rule:
+
+    1. ``production_path`` (placeholders expanded) when the definition sets it.
+    2. Otherwise, the first ``requires`` pattern below the candidate site directory:
+       its leading path components without glob characters, excluding the file name.
+       For example ``<site>/bias_curves/*/jobs/**/submission.json`` gives ``<site>/bias_curves``.
+    3. Otherwise (no such pattern), the whole candidate site directory.
+
+    Parameters
+    ----------
+    definition : dict
+        Test definition.
+    replacements : dict
+        Placeholder values.
+
+    Returns
+    -------
+    pathlib.Path
+        Production directory.
+    """
+    if definition.get(_PRODUCTION_PATH):
+        return Path(replace_placeholders_recursively(definition[_PRODUCTION_PATH], replacements))
+    site_path = Path(replacements[CANDIDATE_SITE_PATH])
+    for pattern in definition.get(_REQUIRES, []):
+        expanded = Path(replace_placeholders_recursively(pattern, replacements))
+        if expanded.is_relative_to(site_path):
+            literal = itertools.takewhile(
+                lambda part: not any(char in part for char in _GLOB_CHARACTERS),
+                expanded.relative_to(site_path).parts[:-1],
+            )
+            return site_path.joinpath(*literal)
+    return site_path
 
 
 def check_inputs(definition, replacements):
@@ -63,9 +106,9 @@ def check_inputs(definition, replacements):
     """
     for pattern in definition.get(_REQUIRES, []):
         matched_files(replace_placeholders_recursively(pattern, replacements))
-    site_path = Path(replacements[CANDIDATE_SITE_PATH])
-    if definition.get("produces_production"):
-        submission = next(site_path.rglob(SUBMISSION_FILE), None)
+    directory = production_directory(definition, replacements)
+    if definition.get(_PRODUCES_PRODUCTION):
+        submission = next(directory.rglob(SUBMISSION_FILE), None)
         if submission is not None:
             raise ValueError(
                 f"Production submission blocked by existing record {submission}. "
@@ -77,12 +120,11 @@ def check_inputs(definition, replacements):
         if definition.get("uses_baseline"):
             check_reviewed_production(definition, _baseline_replacements(replacements))
     if definition.get(_REQUIRES_COMPLETED_PRODUCTION):
-        for path in matched_files(str(site_path / "**" / SUBMISSION_FILE)):
-            _check_completed_submission(path)
+        _check_completed_submissions(directory)
 
 
 def collect_production(definition, replacements, *, recover=False):
-    """Collect finished jobs of all submissions and validate completed productions.
+    """Collect finished jobs of the production's submissions and validate completed productions.
 
     Parameters
     ----------
@@ -97,8 +139,9 @@ def collect_production(definition, replacements, *, recover=False):
         ``pending`` result while jobs are queued, otherwise the production coverage.
     """
     site_path = Path(replacements[CANDIDATE_SITE_PATH])
+    directory = production_directory(definition, replacements)
     pending = False
-    for manifest in matched_files(str(site_path / "**" / SUBMISSION_FILE)):
+    for manifest in matched_files(str(directory / "**" / SUBMISSION_FILE)):
         submission = load_submission(manifest)
         if submission.backend != _HTCONDOR:
             raise ValueError(f"Collection is not supported for backend {submission.backend}.")
@@ -117,7 +160,7 @@ def collect_production(definition, replacements, *, recover=False):
             "execution": _PENDING,
             "reason": "Production jobs are still queued; rerun collection after they finish.",
         }
-    check_inputs({_REQUIRES_COMPLETED_PRODUCTION: True}, replacements)
+    _check_completed_submissions(directory)
     if definition.get(_REVIEWED_GRID):
         return {"coverage": check_reviewed_production(definition, replacements)}
     return {}
@@ -125,6 +168,9 @@ def collect_production(definition, replacements, *, recover=False):
 
 def archive_failed_production(definition, replacements, run_id, paths):
     """Archive a failed, finished production and its reports before a retry.
+
+    The production directory is moved to the archive below the site's parent directory,
+    keeping its path relative to the site. Other productions of the same site stay in place.
 
     Parameters
     ----------
@@ -138,7 +184,8 @@ def archive_failed_production(definition, replacements, run_id, paths):
         Work and report directories archived together with the site production.
     """
     site_path = Path(replacements[CANDIDATE_SITE_PATH])
-    submissions = list(site_path.rglob(SUBMISSION_FILE))
+    directory = production_directory(definition, replacements)
+    submissions = list(directory.rglob(SUBMISSION_FILE))
     if not submissions:
         return
     for path in definition.get(_REQUIRES, []):
@@ -154,7 +201,7 @@ def archive_failed_production(definition, replacements, run_id, paths):
         else:
             continue
         raise ValueError(f"Cannot overwrite {manifest}: {reason}.")
-    archives = [(site_path, site_path.parent / _ARCHIVE / run_id / site_path.name)]
+    archives = [(directory, _archive_destination(directory, site_path, run_id))]
     archives += [
         (path, path.parents[1] / _ARCHIVE / run_id / path.parent.name / path.name) for path in paths
     ]
@@ -163,6 +210,13 @@ def archive_failed_production(definition, replacements, run_id, paths):
             destination.parent.mkdir(parents=True, exist_ok=True)
             source.rename(destination)
             logger.info("Archived previous run: %s", destination)
+
+
+def _archive_destination(directory, site_path, run_id):
+    """Return the archive location of a production directory below its site."""
+    if not directory.is_relative_to(site_path):
+        return directory.parent / _ARCHIVE / run_id / directory.name
+    return site_path.parent / _ARCHIVE / run_id / site_path.name / directory.relative_to(site_path)
 
 
 def check_reviewed_production(definition, replacements):
@@ -183,8 +237,8 @@ def check_reviewed_production(definition, replacements):
     rows, metadata = read_job_grid(
         replace_placeholders_recursively(definition[_REVIEWED_GRID], replacements)
     )
-    site_path = Path(replacements[CANDIDATE_SITE_PATH])
-    discovered = discover_manifests(site_path)
+    directory = production_directory(definition, replacements)
+    discovered = discover_manifests(directory)
     expected = {f"job-{index:06d}" for index in range(1, len(rows) + 1)}
     _require_same_ids(expected, [item.data.get(_JOB_ID) for item in discovered], "production jobs")
     manifests = {item.data[_JOB_ID]: item for item in discovered}
@@ -193,11 +247,17 @@ def check_reviewed_production(definition, replacements):
         manifest = manifests[f"job-{index:06d}"]
         _check_grid_row(row | fixed, manifest.data["configuration"])
         _check_job_outputs(manifest)
-    submitted = []
-    for path in matched_files(str(site_path / "**" / SUBMISSION_FILE)):
-        submitted.extend(_check_completed_submission(path))
+    submitted = _check_completed_submissions(directory)
     _require_same_ids(expected, submitted, "submitted jobs")
     return {"expected_jobs": len(rows), "observed_jobs": len(manifests)}
+
+
+def _check_completed_submissions(directory):
+    """Require completed submissions below a production directory; return their job ids."""
+    submitted = []
+    for path in matched_files(str(Path(directory) / "**" / SUBMISSION_FILE)):
+        submitted.extend(_check_completed_submission(path))
+    return submitted
 
 
 def _check_job_outputs(manifest):

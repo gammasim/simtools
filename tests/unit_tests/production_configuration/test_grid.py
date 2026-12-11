@@ -29,6 +29,7 @@ from simtools.production_configuration.grid import (
     ceil_with_tolerance,
     directed_circular_span_degrees,
     generate_job_grid,
+    grid_point_id,
     normalize_energy_ranges,
     renumber_job_rows,
     scale_energy_max_for_zenith_angle,
@@ -1238,3 +1239,105 @@ def test_ceil_with_tolerance_rounds_near_integer_without_overshooting():
 
 def test_ceil_with_tolerance_uses_ceiling_for_non_integer_values():
     assert ceil_with_tolerance(10.2) == 11
+
+
+def _identity_point(**overrides):
+    point = {
+        "site": "North",
+        "array_layout_name": "alpha",
+        "primary": "gamma",
+        "azimuth_angle": 0 * u.deg,
+        "zenith_angle": 20 * u.deg,
+        "corsika_le_interaction": "urqmd",
+        "corsika_he_interaction": "epos",
+        "cores_per_shower": 10,
+        "configured_core_scatter_max": 200 * u.m,
+        "configured_view_cone_min": 0 * u.deg,
+        "configured_view_cone_max": 5 * u.deg,
+        "model_version": "7.0.0",
+        "showers_per_run": 1000,
+        "nsb_rate": 0.24,
+        "upper_radius_limit": 300 * u.m,
+    }
+    point.update(overrides)
+    return point
+
+
+_ENERGY_RANGE = (30 * u.GeV, 10 * u.TeV)
+
+
+def test_grid_point_id_is_repeatable_and_ignores_run_number():
+    first = _build_rows_for_point(
+        point_base=_identity_point(),
+        energy_ranges=[_ENERGY_RANGE],
+        lower_energy_threshold=None,
+        showers_per_run=5,
+        showers_per_run_power_law=None,
+        number_of_runs=2,
+        run_number=10,
+        run_allocation=_RunAllocationConfig(),
+        site="North",
+    )
+    second = _build_rows_for_point(
+        point_base=_identity_point(),
+        energy_ranges=[_ENERGY_RANGE],
+        lower_energy_threshold=None,
+        showers_per_run=5,
+        showers_per_run_power_law=None,
+        number_of_runs=2,
+        run_number=500,
+        run_allocation=_RunAllocationConfig(),
+        site="North",
+    )
+
+    assert [row["run_number"] for row in first] == [10, 11]
+    assert [row["run_number"] for row in second] == [500, 501]
+    assert [row["grid_point_id"] for row in first] == [row["grid_point_id"] for row in second]
+    assert [row["run_index"] for row in first] == [0, 1]
+    assert [row["run_index"] for row in second] == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("changes", "energy_range", "same"),
+    [
+        ({}, _ENERGY_RANGE, True),
+        ({"model_version": "8.0.0"}, _ENERGY_RANGE, True),
+        ({"showers_per_run": 50}, _ENERGY_RANGE, True),
+        ({"nsb_rate": 0.5}, _ENERGY_RANGE, True),
+        ({"upper_radius_limit": 100 * u.m}, _ENERGY_RANGE, True),
+        ({"site": "South"}, _ENERGY_RANGE, False),
+        ({"array_layout_name": "beta"}, _ENERGY_RANGE, False),
+        ({"primary": "proton"}, _ENERGY_RANGE, False),
+        ({"zenith_angle": 40 * u.deg}, _ENERGY_RANGE, False),
+        ({"azimuth_angle": 180 * u.deg}, _ENERGY_RANGE, False),
+        ({"corsika_he_interaction": "sibyll"}, _ENERGY_RANGE, False),
+        ({"cores_per_shower": 20}, _ENERGY_RANGE, False),
+        ({}, (100 * u.GeV, 10 * u.TeV), False),
+    ],
+)
+def test_grid_point_id_depends_on_simulation_defining_fields_only(changes, energy_range, same):
+    reference = grid_point_id(_identity_point(), _ENERGY_RANGE)
+    changed = grid_point_id(_identity_point(**changes), energy_range)
+
+    assert (changed == reference) is same
+
+
+def test_build_rows_for_point_assigns_run_index_per_energy_range():
+    rows = _build_rows_for_point(
+        point_base=_identity_point(),
+        energy_ranges=[_ENERGY_RANGE, (100 * u.GeV, 10 * u.TeV)],
+        lower_energy_threshold=None,
+        showers_per_run=5,
+        showers_per_run_power_law=None,
+        number_of_runs=2,
+        run_number=1,
+        run_allocation=_RunAllocationConfig(),
+        site="North",
+    )
+
+    first_range = [row for row in rows if row["configured_energy_min"] == 30 * u.GeV]
+    second_range = [row for row in rows if row["configured_energy_min"] == 100 * u.GeV]
+    assert [row["run_index"] for row in first_range] == [0, 1]
+    assert [row["run_index"] for row in second_range] == [0, 1]
+    assert first_range[0]["grid_point_id"] != second_range[0]["grid_point_id"]
+    assert [row["run_number"] for row in rows] == [1, 2, 1, 2]

@@ -195,6 +195,24 @@ def test_site_replacements_include_release_and_model_source(bundle):
         defs.site_replacements(bundle, NORTH, Path(WORK))
 
 
+def test_report_directories_of_candidate_and_baseline(bundle):
+    replacements = defs.site_replacements(bundle, NORTH, Path(WORK))
+
+    assert replacements[defs.CANDIDATE_REPORTS_PATH] == str(bundle.release_dir / "reports" / NORTH)
+    expected = bundle.release_dir.parent.parent / "v1" / bundle.release_dir.name / "reports" / NORTH
+    assert replacements[defs.BASELINE_REPORTS_PATH] == str(expected)
+    assert defs.baseline_release_dir(bundle) == expected.parent.parent
+
+
+def test_baseline_report_directory_absent_without_baseline(bundle):
+    del bundle.release["baseline"]
+    replacements = defs.site_replacements(bundle, NORTH, Path(WORK))
+
+    assert defs.baseline_release_dir(bundle) is None
+    assert defs.BASELINE_REPORTS_PATH not in replacements
+    assert defs.CANDIDATE_REPORTS_PATH in replacements
+
+
 @pytest.mark.parametrize(
     ("release", "context", "expected"),
     [

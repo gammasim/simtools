@@ -567,3 +567,10 @@ def test_main_does_not_write_job_metadata_when_validation_fails(
         app.main()
 
     mock_write_data.assert_not_called()
+
+
+def test_application_parser_registers_base_seed():
+    parser = app.APPLICATION.build_parser()
+
+    assert parser.parse_args([]).base_seed is None
+    assert parser.parse_args(["--base_seed", "42"]).base_seed == 42

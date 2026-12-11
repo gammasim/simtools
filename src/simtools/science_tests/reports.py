@@ -6,6 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
+from simtools.science_tests.acceptance import FAILURES_KEY, WARNINGS_KEY
 from simtools.science_tests.definitions import dependency_order
 
 REPORTS_DIRECTORY = "reports"
@@ -26,7 +27,7 @@ _QUALIFIED = "qualified"
 _RESULTS = "results"
 _HISTORY = "production_history"
 _UNKNOWN = "unknown"
-_FAILED = {"fail", "incomplete", "blocked"}
+_PUBLISHED = {"pass", "warn", "fail"}
 _ENCODING = "utf-8"
 # Work-directory files kept with the execution record but not published.
 _UNPUBLISHED_FILES = {
@@ -42,7 +43,7 @@ logger = logging.getLogger(__name__)
 
 
 def write_test_report(work, report_root, release_dir, result, publish=True):
-    """Publish the products of a successful test to the release report directory.
+    """Publish the products of a completed test (pass, warn or fail) to the report directory.
 
     Parameters
     ----------
@@ -53,17 +54,19 @@ def write_test_report(work, report_root, release_dir, result, publish=True):
     release_dir : pathlib.Path
         Release directory; report paths are recorded relative to it.
     result : dict
-        Test result, updated with report paths and publication size.
+        Test result, updated with report paths and publication size. Acceptance failures
+        and warnings are removed from the result and listed in the acceptance report.
     publish : bool
         Publish products; False removes any previous report.
     """
-    warnings = result.pop("acceptance_warnings", [])
+    failures = result.pop(FAILURES_KEY, [])
+    warnings = result.pop(WARNINGS_KEY, [])
     result[_REPORT] = None
     if not publish:
         _remove(report_root)
         return
     report = report_root.relative_to(release_dir).as_posix()
-    if result[_STATUS] in _FAILED:
+    if result[_STATUS] not in _PUBLISHED:
         if report_root.exists():
             result[_PREVIOUS_REPORT] = report
         return
@@ -71,9 +74,9 @@ def write_test_report(work, report_root, release_dir, result, publish=True):
     _remove(staging)
     if work.is_dir():
         shutil.copytree(work, staging, ignore=shutil.ignore_patterns(*_UNPUBLISHED_FILES))
-    if warnings:
+    if failures or warnings:
         staging.mkdir(parents=True, exist_ok=True)
-        _write_acceptance_report(staging, warnings)
+        _write_acceptance_report(staging, failures, warnings)
         result[_ACCEPTANCE_REPORT] = f"{report}/{ACCEPTANCE_FILE}"
     _remove(report_root)
     if not staging.is_dir() or not any(path.is_file() for path in staging.rglob("*")):
@@ -213,14 +216,15 @@ def _affects_production(catalogue, result):
     return bool(definition.get("produces_production") or definition.get("affects_production"))
 
 
-def _write_acceptance_report(directory, warnings):
-    """Write acceptance deviations, linking PDF page references to the report's PDF."""
+def _write_acceptance_report(directory, failures, warnings):
+    """Write acceptance failures (prefixed) and warnings, linking PDF page references."""
     pdfs = sorted(directory.glob("*.pdf"))
     lines = ["# Acceptance deviations", ""]
-    for warning in warnings:
+    entries = [f"Failure: {failure}" for failure in failures] + list(warnings)
+    for entry in entries:
         if len(pdfs) == 1:
-            warning = re.sub(r"PDF page (\d+)", rf"[PDF page \1]({pdfs[0].name}#page=\1)", warning)
-        lines.append(f"- {warning}")
+            entry = re.sub(r"PDF page (\d+)", rf"[PDF page \1]({pdfs[0].name}#page=\1)", entry)
+        lines.append(f"- {entry}")
     (directory / ACCEPTANCE_FILE).write_text("\n".join(lines) + "\n", encoding=_ENCODING)
 
 

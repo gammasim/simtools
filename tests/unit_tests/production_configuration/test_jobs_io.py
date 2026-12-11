@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 
 import astropy.units as u
@@ -10,6 +11,7 @@ from simtools.constants import SCHEMA_PATH, SIMTOOLS_SCHEMA_REF
 from simtools.data_model import product_checksum
 from simtools.io.ascii_handler import collect_data_from_file
 from simtools.production_configuration import jobs_io
+from simtools.science_tests.seeds import derive_job_seeds
 
 _FILESYSTEM_MODELS = "simulation_models_path"
 _GIT_MODELS = "simulation_models_git_path"
@@ -453,3 +455,125 @@ def test_job_grid_requires_stage_list():
         )
     args = jobs_io.job_grid_row_to_simulate_prod_args(_job_rows()[0], _metadata())
     assert args["simulation_software"] == ["corsika", "sim_telarray"]
+
+
+_GRID_POINT_ID = "0123456789abcdef"
+
+
+def _seeded_job_row(**overrides):
+    return {**_job_rows()[0], "grid_point_id": _GRID_POINT_ID, "run_index": 2, **overrides}
+
+
+def _parse_nested_command(command):
+    return app.APPLICATION.build_parser().parse_args(list(command[5:]))
+
+
+def test_serialize_and_read_job_grid_with_grid_point_id_and_run_index(tmp_test_directory):
+    output_file = Path(tmp_test_directory) / "job_grid.ecsv"
+    rows = [_seeded_job_row(), {**_job_rows()[0], "run_number": 11}]
+
+    jobs_io.serialize_job_grid(rows, output_file, metadata=_metadata())
+    read_rows, _ = jobs_io.read_job_grid(output_file)
+
+    assert read_rows[0]["grid_point_id"] == _GRID_POINT_ID
+    assert read_rows[0]["run_index"] == 2
+    assert "grid_point_id" not in read_rows[1]
+    assert "run_index" not in read_rows[1]
+
+
+def test_build_simulate_prod_job_specs_without_base_seed_adds_no_derived_seeds(
+    tmp_test_directory,
+):
+    args = {"output_path": Path(tmp_test_directory) / "output"}
+
+    jobs = jobs_io.build_simulate_prod_job_specs(
+        args, [_seeded_job_row()], app.APPLICATION.build_parser(), _metadata()
+    )
+
+    nested = _parse_nested_command(jobs[0].command)
+    assert nested.instrument_seed is None
+    assert nested.simulation_seed is None
+    assert nested.corsika_seeds is None
+
+
+def test_build_simulate_prod_job_specs_derives_seeds_from_base_seed(tmp_test_directory):
+    args = {
+        "output_path": Path(tmp_test_directory) / "output",
+        "base_seed": 42,
+        "instrument_seed": 7,
+        "simulation_seed": [8],
+        "corsika_seeds": [1, 2, 3, 4],
+    }
+
+    jobs = jobs_io.build_simulate_prod_job_specs(
+        args, [_seeded_job_row()], app.APPLICATION.build_parser(), _metadata()
+    )
+
+    expected = derive_job_seeds(42, _GRID_POINT_ID, 2)
+    nested = _parse_nested_command(jobs[0].command)
+    assert nested.instrument_seed == expected["instrument_seed"]
+    assert nested.simulation_seed == [expected["simulation_seed"]]
+    assert nested.corsika_seeds == expected["corsika_seeds"]
+    assert "--base_seed" not in jobs[0].command
+
+
+def test_build_simulate_prod_job_specs_base_seed_requires_grid_point_id(tmp_test_directory):
+    args = {"output_path": Path(tmp_test_directory) / "output", "base_seed": 42}
+
+    with pytest.raises(ValueError, match="'--base_seed' requires job grid rows"):
+        jobs_io.build_simulate_prod_job_specs(
+            args, [_job_rows()[0]], app.APPLICATION.build_parser(), _metadata()
+        )
+
+
+def test_resolve_job_grid_arguments_derives_seeds_for_selected_row(tmp_test_directory):
+    grid_file = Path(tmp_test_directory) / "grid.ecsv"
+    jobs_io.serialize_job_grid([_seeded_job_row()], grid_file, metadata=_metadata())
+    args = {"job_grid_file": str(grid_file), "job_grid_row": 1, "base_seed": 42}
+
+    jobs_io.resolve_job_grid_arguments(
+        args, {"base_seed": "cli", "job_grid_file": "cli"}, argparse.ArgumentParser()
+    )
+
+    expected = derive_job_seeds(42, _GRID_POINT_ID, 2)
+    assert args["instrument_seed"] == expected["instrument_seed"]
+    assert args["simulation_seed"] == expected["simulation_seed"]
+    assert args["corsika_seeds"] == expected["corsika_seeds"]
+
+
+def test_resolve_job_grid_arguments_rejects_explicit_seeds_with_base_seed(
+    tmp_test_directory, capsys
+):
+    grid_file = Path(tmp_test_directory) / "grid.ecsv"
+    jobs_io.serialize_job_grid([_seeded_job_row()], grid_file, metadata=_metadata())
+    args = {"job_grid_file": str(grid_file), "base_seed": 42, "instrument_seed": 7}
+
+    with pytest.raises(SystemExit):
+        jobs_io.resolve_job_grid_arguments(
+            args,
+            {"base_seed": "cli", "instrument_seed": "cli", "job_grid_file": "cli"},
+            argparse.ArgumentParser(),
+        )
+
+    assert "instrument_seed" in capsys.readouterr().err
+
+
+def test_resolve_job_grid_arguments_allows_explicit_seeds_without_base_seed(tmp_test_directory):
+    grid_file = Path(tmp_test_directory) / "grid.ecsv"
+    jobs_io.serialize_job_grid([_seeded_job_row()], grid_file, metadata=_metadata())
+    args = {"job_grid_file": str(grid_file), "job_grid_row": 1, "instrument_seed": 7}
+
+    jobs_io.resolve_job_grid_arguments(
+        args, {"instrument_seed": "cli", "job_grid_file": "cli"}, argparse.ArgumentParser()
+    )
+
+    assert args["instrument_seed"] == 7
+
+
+def test_resolve_job_grid_arguments_rejects_base_seed_without_job_grid(capsys):
+    args = {"base_seed": 42}
+
+    with pytest.raises(SystemExit):
+        jobs_io.resolve_job_grid_arguments(args, {"base_seed": "cli"}, argparse.ArgumentParser())
+
+    assert "'--base_seed' requires '--job_grid_file'." in capsys.readouterr().err

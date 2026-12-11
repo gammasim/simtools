@@ -1,4 +1,7 @@
+import hashlib
 import os
+import subprocess
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -6,6 +9,7 @@ import yaml
 
 from simtools.configuration.arguments import SIMULATION_MODELS_GIT_PATH, SIMULATION_MODELS_PATH
 from simtools.configuration.configurator import Configurator
+from simtools.model_repository import dependency_versions
 from simtools.science_tests import definitions as defs
 from simtools.science_tests import execution
 
@@ -190,16 +194,33 @@ def test_run_test_executes_workflow_and_publishes_report(bundle, successful_work
     assert (bundle.release_dir / "reports" / NORTH / DERIVE / "metrics.json").is_file()
 
 
-def test_run_test_records_failures_and_acceptance_errors(bundle, mocker):
+def test_run_test_records_execution_failures(bundle, mocker):
     test = prepare(bundle)
     mocker.patch.object(execution, "run_applications", side_effect=RuntimeError("boom"))
     execution.run_test(test, bundle.release_dir, RUN_ID)
     assert test.result[STATUS] == INCOMPLETE
     assert test.result["error"] == "boom"
 
-    mocker.patch.object(execution, "check_inputs", side_effect=execution.AcceptanceError("limit"))
+
+def test_run_test_publishes_acceptance_failures_and_warnings(bundle, successful_workflow, mocker):
+    evaluation = {
+        STATUS: "fail",
+        "reason": "Acceptance failure (1): a=5",
+        "acceptance_failures": ["a=5 outside [0, 4]"],
+        "acceptance_warnings": ["b high"],
+    }
+    mocker.patch.object(execution, "evaluate_products", return_value=evaluation)
+    test = prepare(bundle)
+
     execution.run_test(test, bundle.release_dir, RUN_ID)
-    assert test.result[STATUS] == "warn"
+
+    assert test.result[STATUS] == "fail"
+    assert test.result["report"] == "reports/north/derive"
+    assert "acceptance_failures" not in test.result
+    deviations = bundle.release_dir / "reports" / NORTH / DERIVE / "acceptance.md"
+    assert deviations.read_text(encoding=UTF_8) == (
+        "# Acceptance deviations\n\n- Failure: a=5 outside [0, 4]\n- b high\n"
+    )
 
 
 def test_execute_tests_runs_dependencies_first(bundle, successful_workflow):
@@ -408,3 +429,288 @@ def test_prepare_flasher_scan_expands_telescope_specific_levels(bundle):
     assert [app[CONFIGURATION]["illumination"] for app in apps[2:4]] == [[10, 100], [30, 300, 3000]]
     assert len(apps[4:]) == 5
     assert all("flasher_photons" not in app[CONFIGURATION] for app in apps[2:])
+
+
+def _git(path, *arguments):
+    """Run a Git command in a directory and return its stripped output."""
+    return subprocess.run(
+        ["git", "-C", str(path), *arguments],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _head(path):
+    return _git(path, "rev-parse", "HEAD")
+
+
+def _commit(path, message):
+    """Create an empty commit with a fixed identity and return its full hash."""
+    _git(
+        path,
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        message,
+    )
+    return _head(path)
+
+
+def _git_repository(path):
+    """Create a Git checkout with one commit and return its path."""
+    path.mkdir(parents=True)
+    _git(path, "init", "-q")
+    _commit(path, "initial")
+    return path
+
+
+@pytest.fixture(autouse=True)
+def clear_provenance_caches():
+    execution._simtools_commit.cache_clear()
+    execution._image_digest.cache_clear()
+    yield
+    execution._simtools_commit.cache_clear()
+    execution._image_digest.cache_clear()
+
+
+@pytest.fixture
+def simtools_checkout(tmp_path, monkeypatch):
+    """Place the module inside a Git checkout, as an editable installation would be."""
+    checkout = _git_repository(tmp_path / "checkout")
+    (checkout / "pyproject.toml").write_text("[project]\nname = 'simtools'\n", encoding=UTF_8)
+    _commit(checkout, "pyproject")
+    module = checkout / "src" / "simtools" / "science_tests" / "execution.py"
+    monkeypatch.setattr(execution, "__file__", str(module))
+    return checkout
+
+
+def _write_runtime(bundle, image):
+    (bundle.template_dir / defs.RUNTIME_FILE).write_text(
+        yaml.safe_dump({RUNTIME_ENVIRONMENT: {"container_engine": "apptainer", "image": image}}),
+        encoding=UTF_8,
+    )
+
+
+def test_prepare_test_records_resolved_provenance(bundle, tmp_path):
+    catalogue_ref = dependency_versions.model_repository_revision(
+        dependency_versions.load_dependency_catalog()
+    )
+    models = _git_repository(tmp_path / "models")
+    _git(models, "tag", catalogue_ref)
+    image = tmp_path / "production.sif"
+    image.write_bytes(b"sif image bytes")
+    _write_runtime(bundle, str(image))
+
+    provenance = prepare(bundle, args={defs.MODELS_GIT_PATH: str(models)}).result["provenance"]
+
+    assert provenance["simtools"]["version"] == execution.__version__
+    assert provenance["simulation_models"]["resolved_commit"] == _head(models)
+    assert provenance["simulation_models"]["requested_revision"] == catalogue_ref
+    assert provenance["container_image"] == {
+        "path": str(image),
+        "sha256": hashlib.sha256(b"sif image bytes").hexdigest(),
+        "reason": None,
+    }
+
+
+def test_configured_revision_resolves_to_its_commit_when_head_differs(bundle, tmp_path):
+    models = _git_repository(tmp_path / "models")
+    configured_commit = _head(models)
+    _git(models, "tag", "release-ref")
+    head_commit = _commit(models, "later")
+
+    simulation_models = prepare(
+        bundle,
+        args={defs.MODELS_GIT_PATH: str(models), defs.MODELS_GIT_REVISION: "release-ref"},
+    ).result["provenance"]["simulation_models"]
+
+    assert simulation_models == {
+        "path": str(models),
+        "requested_revision": "release-ref",
+        "resolved_commit": configured_commit,
+        "checkout_head_matches": False,
+        "reason": None,
+    }
+    assert head_commit != configured_commit
+
+
+def test_missing_configured_revision_falls_back_to_catalogue_revision(bundle, tmp_path):
+    catalogue_ref = dependency_versions.model_repository_revision(
+        dependency_versions.load_dependency_catalog()
+    )
+    models = _git_repository(tmp_path / "models")
+    catalogue_commit = _head(models)
+    _git(models, "tag", catalogue_ref)
+    _commit(models, "later")
+
+    simulation_models = prepare(
+        bundle,
+        args={defs.MODELS_GIT_PATH: str(models), defs.MODELS_GIT_REVISION: None},
+    ).result["provenance"]["simulation_models"]
+
+    assert simulation_models == {
+        "path": str(models),
+        "requested_revision": catalogue_ref,
+        "resolved_commit": catalogue_commit,
+        "checkout_head_matches": False,
+        "reason": None,
+    }
+
+
+def test_unresolvable_revision_records_null_commit_with_reason(bundle, tmp_path):
+    models = _git_repository(tmp_path / "models")
+
+    simulation_models = prepare(
+        bundle,
+        args={defs.MODELS_GIT_PATH: str(models), defs.MODELS_GIT_REVISION: "no-such-ref"},
+    ).result["provenance"]["simulation_models"]
+
+    assert simulation_models["requested_revision"] == "no-such-ref"
+    assert simulation_models["resolved_commit"] is None
+    assert simulation_models["checkout_head_matches"] is None
+    assert simulation_models["reason"].startswith("Cannot resolve Git revision 'no-such-ref'")
+
+
+def test_prepare_test_records_null_provenance_with_reasons(bundle, tmp_path):
+    models = tmp_path / "not-a-checkout"
+    models.mkdir()
+    image = tmp_path / "missing.sif"
+    _write_runtime(bundle, str(image))
+
+    provenance = prepare(bundle, args={defs.MODELS_GIT_PATH: str(models)}).result["provenance"]
+
+    assert provenance["simulation_models"]["resolved_commit"] is None
+    assert provenance["simulation_models"]["checkout_head_matches"] is None
+    assert provenance["simulation_models"]["reason"].startswith("Cannot resolve Git revision")
+    assert provenance["container_image"]["sha256"] is None
+    assert "Cannot read container image" in provenance["container_image"]["reason"]
+
+
+def test_prepare_test_records_no_model_or_container_provenance(bundle):
+    provenance = prepare(bundle).result["provenance"]
+
+    assert provenance["simulation_models"] == {
+        "path": None,
+        "requested_revision": None,
+        "resolved_commit": None,
+        "checkout_head_matches": None,
+        "reason": "No simulation_models_git_path configured.",
+    }
+    assert provenance["container_image"] == {
+        "path": None,
+        "sha256": None,
+        "reason": "No container image (host execution).",
+    }
+
+
+def test_git_head_requires_checkout_top_level(tmp_path):
+    repository = _git_repository(tmp_path / "repository")
+    (repository / "subdirectory").mkdir()
+
+    revision, reason = execution._git_head(repository)
+    assert revision == _head(repository)
+    assert reason is None
+
+    revision, reason = execution._git_head(repository / "subdirectory")
+    assert revision is None
+    assert "is not the top level of a Git checkout" in reason
+
+
+def test_git_head_reports_missing_git_executable(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    revision, reason = execution._git_head(tmp_path)
+
+    assert revision is None
+    assert reason.startswith("Cannot resolve the Git revision")
+
+
+def test_image_digest_skips_non_sif_images(tmp_path):
+    digest, reason = execution._image_digest(str(tmp_path / "image:tag"))
+
+    assert digest is None
+    assert reason.startswith("Container image is not a .sif file")
+
+
+def test_simtools_commit_from_direct_url(monkeypatch):
+    commit = "a" * 40
+
+    class Distribution:
+        @staticmethod
+        def read_text(name):
+            assert name == "direct_url.json"
+            return f'{{"vcs_info": {{"commit_id": "{commit}"}}}}'
+
+    monkeypatch.setattr(metadata, "distribution", lambda _name: Distribution)
+
+    assert execution._simtools_commit() == commit
+
+
+@pytest.mark.parametrize(
+    "direct_url",
+    ["not json", "[]", '{"vcs_info": {"commit_id": "not-a-revision"}}'],
+)
+def test_simtools_commit_falls_back_to_checkout_for_unusable_direct_url(
+    simtools_checkout, monkeypatch, direct_url
+):
+    class Distribution:
+        @staticmethod
+        def read_text(_name):
+            return direct_url
+
+    monkeypatch.setattr(metadata, "distribution", lambda _name: Distribution)
+
+    assert execution._simtools_commit() == _head(simtools_checkout)
+
+
+def test_simtools_commit_falls_back_to_checkout_without_package_metadata(
+    simtools_checkout, monkeypatch
+):
+    def missing(_name):
+        raise metadata.PackageNotFoundError
+
+    monkeypatch.setattr(metadata, "distribution", missing)
+
+    assert execution._simtools_commit() == _head(simtools_checkout)
+
+
+def test_simtools_commit_is_none_outside_a_git_checkout(tmp_path, monkeypatch):
+    checkout = tmp_path / "unpacked"
+    checkout.mkdir()
+    (checkout / "pyproject.toml").write_text("[project]\nname = 'simtools'\n", encoding=UTF_8)
+    monkeypatch.setattr(
+        execution,
+        "__file__",
+        str(checkout / "src" / "simtools" / "science_tests" / "execution.py"),
+    )
+
+    def missing(_name):
+        raise metadata.PackageNotFoundError
+
+    monkeypatch.setattr(metadata, "distribution", missing)
+
+    assert execution._simtools_commit() is None
+
+
+def test_simtools_commit_ignores_git_repository_without_simtools_project(tmp_path, monkeypatch):
+    checkout = _git_repository(tmp_path / "other-project")
+    monkeypatch.setattr(
+        execution,
+        "__file__",
+        str(checkout / "src" / "simtools" / "science_tests" / "execution.py"),
+    )
+
+    def missing(_name):
+        raise metadata.PackageNotFoundError
+
+    monkeypatch.setattr(metadata, "distribution", missing)
+
+    assert execution._simtools_commit() is None
