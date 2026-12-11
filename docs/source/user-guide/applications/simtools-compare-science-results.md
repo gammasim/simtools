@@ -54,7 +54,9 @@ and test. Both inputs are YAML or JSON files with the structure `{site: {test_na
 paired by index within each test. Each test needs a relative margin given as
 `--tolerance TEST=MARGIN`. The comparison uses the paired relative difference `candidate /
 reference - 1`, its standard error and an equivalence (TOST) verdict with a power factor of 4:
-`PASS`, `FAIL`, or `UNDERPOWERED`. A test without a margin, without samples on one side, or with
+`PASS`, `FAIL`, or `UNDERPOWERED`. Every configured margin applies to every site: a test with a margin that has no samples in
+either file also gets verdict `MISSING`, so a requested comparison that did not run is counted in
+`non_pass_count`. A test without a margin, without samples on one side, or with
 different numbers of candidate and reference samples gets verdict `MISSING` and a diagnostic. The
 comparison is `complete` when it runs; verdicts and diagnostics are recorded in the output. The
 JSON file holds `comparisons[site][test]` (value, se, margin, lower, upper, verdict) and `summary`
@@ -84,8 +86,8 @@ simtools-compare-science-results \
 ```console
 simtools-compare-science-results \
     --comparison_type equivalence \
-    --baseline_path /data/reference/parity_samples.yml \
-    --candidate_path /data/candidate/parity_samples.yml \
+    --baseline_path /data/reference/equivalence_samples.yml \
+    --candidate_path /data/candidate/equivalence_samples.yml \
     --tolerance triggered_count_ratio=0.05 \
     --tolerance trigger_probability=0.05 \
     --output_path comparison

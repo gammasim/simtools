@@ -148,11 +148,10 @@ def _check_declared_axis(bundle):
     """
     if bundle.release.get(DECLARED_AXIS_KEY) is None:
         return
-    baseline_label = bundle.release.get("baseline")
-    if not baseline_label:
+    baseline_dir = defs.baseline_release_dir(bundle)
+    if baseline_dir is None:
         raise ValueError(f"A release with {DECLARED_AXIS_KEY} requires a baseline release.")
-    baseline_file = defs.baseline_release_dir(bundle) / defs.RELEASE_FILE
-    baseline = defs.load_yaml(baseline_file)
+    baseline = defs.load_yaml(baseline_dir / defs.RELEASE_FILE)
     defs.validate_config(baseline, "release.schema.yml")
     check_declared_axis(bundle.release, baseline)
 

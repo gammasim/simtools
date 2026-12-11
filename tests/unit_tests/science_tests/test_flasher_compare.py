@@ -1,7 +1,8 @@
 import json
 
+import numpy as np
 import pytest
-from astropy.table import Table
+from astropy.table import Table, vstack
 
 from simtools.science_tests.flasher_compare import (
     compare_flasher_response,
@@ -266,3 +267,81 @@ def test_write_flasher_comparison_matches_acceptance_key_layout(tmp_path):
     assert document["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.02)
     assert "max_saturation_onset_relative_difference" not in document["summary"]
     assert document["unpaired_telescopes"] == []
+
+
+def _pixel_summary(per_pixel):
+    """Stack per-pixel summary tables ({pixel: Table}) into one table with a pixel column."""
+    tables = []
+    for pixel, table in per_pixel.items():
+        table = table.copy()
+        table["pixel"] = np.full(len(table), pixel, dtype=int)
+        tables.append(table)
+    return vstack(tables)
+
+
+def test_identical_pixels_give_zero_differences():
+    table = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS, scale=0.5)})
+    result = compare_flasher_response({"T": table}, {"T": table})
+    telescope = result["telescopes"]["T"]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert telescope["charge_rms_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert telescope["unpaired_intensities"] == []
+    assert telescope["skipped_channels"] == []
+    assert sorted(telescope["channels"]["HG"]["pixels"]) == [0, 1]
+
+
+def test_one_pixel_two_percent_difference_gives_max_two_percent():
+    baseline = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS)})
+    candidate = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS, scale=1.02)})
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.02)
+    pixels = telescope["channels"]["HG"]["pixels"]
+    assert pixels[0]["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert pixels[1]["mean_charge_max_relative_difference"] == pytest.approx(0.02)
+    assert result["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.02)
+
+
+def test_pixel_present_in_only_one_table_is_reported_unpaired():
+    baseline = _pixel_summary({0: _curve(LEVELS)})
+    candidate = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS, scale=1.5)})
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["unpaired_intensities"] == [
+        {"gain": "HG", "illumination": level, "present_in": "candidate", "pixel": 1}
+        for level in LEVELS
+    ]
+    # Pixel 1 is not paired, so it does not enter the charge comparison.
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert sorted(telescope["channels"]["HG"]["pixels"]) == [0]
+
+
+def test_single_pixel_table_matches_table_without_pixel_column():
+    baseline = _curve(LEVELS)
+    candidate = _curve(LEVELS, scale=1.02)
+    plain = compare_flasher_response({"T": candidate}, {"T": baseline})
+    with_pixel = compare_flasher_response(
+        {"T": _pixel_summary({0: candidate})}, {"T": _pixel_summary({0: baseline})}
+    )
+    assert "pixels" not in plain["telescopes"]["T"]["channels"]["HG"]
+    for key in (
+        "mean_charge_max_relative_difference",
+        "charge_rms_max_relative_difference",
+        "saturation_onset_relative_difference",
+        "unpaired_intensities",
+        "skipped_channels",
+    ):
+        assert with_pixel["telescopes"]["T"][key] == plain["telescopes"]["T"][key]
+    assert with_pixel["summary"] == plain["summary"]
+
+
+def test_saturating_pixel_sets_telescope_onset_difference():
+    baseline = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS, saturation=1.0e7)})
+    candidate = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS, saturation=1.0e6)})
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["saturation_onset_relative_difference"] == pytest.approx(0.9)
+    channel = telescope["channels"]["HG"]
+    assert channel["saturation_onset_candidate"] == pytest.approx(1.0e5)
+    assert channel["saturation_onset_baseline"] == pytest.approx(1.0e6)
+    assert channel["pixels"][0]["saturation_onset_relative_difference"] is None

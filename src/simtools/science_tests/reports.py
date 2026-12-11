@@ -217,10 +217,7 @@ def _affects_production(catalogue, result):
 
 
 def _write_acceptance_report(directory, failures, warnings):
-    """Write acceptance failures and warnings, linking PDF page references to the report's PDF.
-
-    Failures are listed first with a ``Failure:`` prefix; warnings keep the plain list format.
-    """
+    """Write acceptance failures (prefixed) and warnings, linking PDF page references."""
     pdfs = sorted(directory.glob("*.pdf"))
     lines = ["# Acceptance deviations", ""]
     entries = [f"Failure: {failure}" for failure in failures] + list(warnings)

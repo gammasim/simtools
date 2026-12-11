@@ -295,10 +295,7 @@ def validate_context(bundle, uses_baseline):
 
 
 def baseline_release_dir(bundle):
-    """Return the science-test directory of the baseline release, or None without a baseline.
-
-    The baseline sits in the sibling version directory of the release:
-    ``<versions>/<baseline>/<release directory name>``.
+    """Return the baseline release directory (``<versions>/<baseline>/<release dir name>``).
 
     Parameters
     ----------
@@ -308,7 +305,7 @@ def baseline_release_dir(bundle):
     Returns
     -------
     pathlib.Path or None
-        Baseline release directory.
+        Baseline release directory; ``None`` when the release has no baseline.
     """
     baseline = bundle.release.get("baseline")
     if not baseline:

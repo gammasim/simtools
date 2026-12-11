@@ -333,10 +333,7 @@ def job_grid_row_to_simulate_prod_args(job_row, metadata=None):
 
 
 def _job_seed_arguments(job_row, base_seed):
-    """Return the instrument, simulation and CORSIKA seeds of one job row.
-
-    Returns an empty dictionary when ``base_seed`` is None (seeds stay random).
-    """
+    """Return the seed arguments of one job row; empty when ``base_seed`` is None."""
     if base_seed is None:
         return {}
     if not job_row.get("grid_point_id") or job_row.get("run_index") is None:

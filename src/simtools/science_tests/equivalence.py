@@ -1,4 +1,4 @@
-"""Statistical gates for science-test parity checks.
+"""Statistical gates for science-test equivalence checks.
 
 Pure functions: an equivalence (TOST-style) verdict with a power check, sample-size
 planning, cluster-level standard errors, paired relative differences, Holm-Bonferroni
@@ -30,12 +30,10 @@ def _finite(value, where):
 def equivalence(value, se, margin, power_factor=4.0):
     """Equivalence verdict of ``value`` (difference to the reference) within +/- margin.
 
-    A missing or non-finite standard error (too few events) gives UNDERPOWERED.
-
     The 90 % interval ``value +/- Z90 * se`` must lie inside ``[-margin, margin]``.
-    FAIL if the interval lies entirely outside the margin, UNDERPOWERED if the
-    standard error exceeds ``margin / power_factor``, PASS if the interval is inside,
-    otherwise (straddling the margin) FAIL.
+    FAIL if the interval lies entirely outside the margin, UNDERPOWERED if ``se`` exceeds
+    ``margin / power_factor``, PASS if the interval is inside, otherwise FAIL.
+    A missing or non-finite ``se`` (too few events) gives UNDERPOWERED.
 
     Parameters
     ----------
@@ -62,7 +60,6 @@ def equivalence(value, se, margin, power_factor=4.0):
     """
     margin = _finite(margin, "margin")
     if se is None or value is None or not math.isfinite(float(se)):
-        # Too few events for a standard error (or no value at all): not decidable.
         return {
             "value": None if value is None else float(value),
             "se": float("inf") if se is None else float(se),
@@ -101,7 +98,7 @@ def equivalence(value, se, margin, power_factor=4.0):
 
 
 def required_events(sigma_event, margin, power_factor=4.0):
-    """Return the number of events needed for a standard error of at most ``margin / power_factor``.
+    """Return the number of events needed for a standard error of at most ``margin/power_factor``.
 
     Parameters
     ----------
@@ -141,8 +138,7 @@ def cluster_mean_se(per_event_values):
     mean = float(np.mean(values))
     if n < 2:
         return mean, float("inf")
-    se = float(np.std(values, ddof=1) / math.sqrt(n))
-    return mean, se
+    return mean, float(np.std(values, ddof=1) / math.sqrt(n))
 
 
 def paired_relative_difference(candidate, reference):
@@ -189,13 +185,11 @@ def holm(pvalues, alpha=0.001):
         True marks a rejected hypothesis, in the original order.
     """
     m = len(pvalues)
-    order = sorted(range(m), key=lambda i: pvalues[i])
     rejected = [False] * m
-    for rank, index in enumerate(order):
-        if pvalues[index] <= alpha / (m - rank):
-            rejected[index] = True
-        else:
+    for rank, index in enumerate(sorted(range(m), key=pvalues.__getitem__)):
+        if pvalues[index] > alpha / (m - rank):
             break
+        rejected[index] = True
     return rejected
 
 
@@ -221,7 +215,6 @@ def summarize_verdicts(verdicts_by_site):
         If a verdict is not one of the known verdict strings.
     """
     sites = {}
-    total = 0
     for site, verdicts in verdicts_by_site.items():
         unknown = sorted({v for v in verdicts.values() if v not in KNOWN_VERDICTS})
         if unknown:
@@ -229,7 +222,11 @@ def summarize_verdicts(verdicts_by_site):
                 f"Unknown verdict(s) {unknown} for site {site!r}; "
                 f"expected one of {list(KNOWN_VERDICTS)}"
             )
-        non_pass = sum(1 for v in verdicts.values() if v != VERDICT_PASS)
-        sites[site] = {"verdicts": dict(verdicts), "non_pass_count": non_pass}
-        total += non_pass
-    return {"sites": sites, "non_pass_count": total}
+        sites[site] = {
+            "verdicts": dict(verdicts),
+            "non_pass_count": sum(v != VERDICT_PASS for v in verdicts.values()),
+        }
+    return {
+        "sites": sites,
+        "non_pass_count": sum(item["non_pass_count"] for item in sites.values()),
+    }

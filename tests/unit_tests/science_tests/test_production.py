@@ -153,6 +153,37 @@ def test_check_reviewed_production_rejects_mismatches(site, mocker, configuratio
         production.check_reviewed_production({REVIEWED_GRID: GRID}, site)
 
 
+@pytest.mark.parametrize(
+    ("zenith_angle", "expect_error"),
+    [(20, None), (40, "Reviewed grid mismatch")],
+)
+def test_check_reviewed_production_ignores_bookkeeping_grid_columns(
+    site, mocker, zenith_angle, expect_error
+):
+    write_submission(site[defs.CANDIDATE_SITE_PATH])
+    mock_grid(
+        mocker,
+        site[defs.CANDIDATE_SITE_PATH],
+        {ZENITH_ANGLE: [20], "site": NORTH, RUN_NUMBER: 1},
+    )
+    row = {
+        RUN_NUMBER: 1,
+        ZENITH_ANGLE: zenith_angle,
+        "nsb_rate": 1,
+        "grid_point_id": "a1b2c3d4",
+        "run_index": 0,
+    }
+    mocker.patch.object(production, "read_job_grid", return_value=([row], {"site": NORTH}))
+    definition = {REVIEWED_GRID: GRID}
+
+    if expect_error is None:
+        coverage = production.check_reviewed_production(definition, site)
+        assert coverage == {"expected_jobs": 1, "observed_jobs": 1}
+    else:
+        with pytest.raises(ValueError, match=expect_error):
+            production.check_reviewed_production(definition, site)
+
+
 def test_check_reviewed_production_rejects_missing_jobs(site, mocker):
     write_submission(site[defs.CANDIDATE_SITE_PATH])
     mock_grid(mocker, site[defs.CANDIDATE_SITE_PATH], {})

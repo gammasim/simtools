@@ -279,6 +279,44 @@ def test_json_hard_limits_fail_and_within_limits_pass(tmp_test_directory):
     assert acceptance.evaluate_products(within, {}) == {_STATUS_KEY: "pass"}
 
 
+def test_json_warning_maximum_warns_within_hard_limits(tmp_test_directory):
+    path = _write_json(tmp_test_directory, "json/warning.json", {"a": 0.04, "b": 0.5})
+    products = [str(path)]
+    warned = {
+        _PRODUCTS: products,
+        "rule": {
+            _METRICS: [{"file": str(path), "key": "a", _MAXIMUM: 0.1, "warning_maximum": 0.03}]
+        },
+    }
+
+    result = acceptance.evaluate_products(warned, {})
+
+    assert result[_STATUS_KEY] == "warn"
+    assert _ACCEPTANCE_FAILURES_KEY not in result
+    assert "a=0.04 exceeds warning limit 0.03." in result[_ACCEPTANCE_WARNINGS_KEY][0]
+    within = {
+        _PRODUCTS: products,
+        "rule": {_METRICS: [{"file": str(path), "key": "b", _MAXIMUM: 1, "warning_maximum": 0.6}]},
+    }
+    assert acceptance.evaluate_products(within, {}) == {_STATUS_KEY: "pass"}
+
+
+def test_json_hard_limit_violation_fails_without_warning(tmp_test_directory):
+    path = _write_json(tmp_test_directory, "json/both.json", {"a": 0.5})
+    definition = {
+        _PRODUCTS: [str(path)],
+        "rule": {
+            _METRICS: [{"file": str(path), "key": "a", _MAXIMUM: 0.1, "warning_maximum": 0.03}]
+        },
+    }
+
+    result = acceptance.evaluate_products(definition, {})
+
+    assert result[_STATUS_KEY] == "fail"
+    assert "a=0.5: outside [-inf, 0.1]" in result[_ACCEPTANCE_FAILURES_KEY][0]
+    assert _ACCEPTANCE_WARNINGS_KEY not in result
+
+
 def test_json_advisory_rule_reports_violation_as_warning(tmp_test_directory):
     path = _write_json(tmp_test_directory, "json/advisory.json", {"a": 5})
     definition = {

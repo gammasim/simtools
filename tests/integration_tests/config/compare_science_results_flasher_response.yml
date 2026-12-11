@@ -1,0 +1,21 @@
+---
+applications:
+- application: simtools-compare-science-results
+  docs:
+    title: Compare flasher response summaries
+    summary: Compare candidate and baseline flasher response summaries for LSTN-01.
+  configuration:
+    comparison_type: flasher_response
+    baseline_path: ${static:science_tests/flasher_response/baseline}
+    candidate_path: ${static:science_tests/flasher_response/candidate}
+    baseline_label: reference
+    candidate_label: candidate
+    saturation_fraction: 0.95
+    output_path: science-comparison-flasher-response
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: science-comparison.json
+  test_name: flasher_response_lstn01
+schema_name: application_workflow.metaschema
+schema_version: 0.6.0

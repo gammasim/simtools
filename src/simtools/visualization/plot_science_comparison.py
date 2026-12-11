@@ -283,7 +283,7 @@ def plot_verdict_table(comparison, labels, pdf_pages):
     Parameters
     ----------
     comparison : dict
-        Output of ``parity_report.build_equivalence_comparison``.
+        Output of ``equivalence_report.build_equivalence_comparison``.
     labels : tuple of str
         Baseline (reference) and candidate labels.
     pdf_pages : _PdfReport

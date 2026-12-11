@@ -79,13 +79,12 @@ def provenance_from_release(release):
     Returns
     -------
     dict
-        Provenance keyed by the axes in :data:`simtools.science_tests.axes.AXES`. The
-        simulation software is the default air-shower chain when the release does not override
-        it for the gamma grid. Other axes not configured in the release are ``None`` (unknown).
+        Provenance keyed by :data:`simtools.science_tests.axes.AXES`. The simulation software
+        defaults to the air-shower chain unless the gamma grid overrides it; axes not set in
+        the release are ``None`` (unknown).
     """
     overrides = release.get(_CONFIGURATION_OVERRIDES_KEY, {})
-    grid = overrides.get(_SIMULATION_SOFTWARE_TEST, {})
-    chain = grid.get(_SIMULATION_SOFTWARE_KEY)
+    chain = overrides.get(_SIMULATION_SOFTWARE_TEST, {}).get(_SIMULATION_SOFTWARE_KEY)
     if chain is None:
         chain = list(software_catalog.default_chain(software_catalog.AIR_SHOWER_SOURCE))
     return {

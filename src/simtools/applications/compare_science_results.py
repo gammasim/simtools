@@ -21,7 +21,7 @@ from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.io import ascii_handler
-from simtools.science_tests import bias_curve_comparison, flasher_compare, parity_report
+from simtools.science_tests import bias_curve_comparison, equivalence_report, flasher_compare
 from simtools.science_tests import telescope_throughput as throughput
 from simtools.visualization import plot_science_comparison as plots
 from simtools.visualization.visualize import pdf_report
@@ -206,12 +206,8 @@ def _compare_bias_curve_results(args, tolerances, result, pdf_pages):
 
 def _compare_flasher_responses(args, _tolerances, result, pdf_pages):
     """Compare flasher response summaries per telescope and write a summary table."""
-    candidates = _select_telescopes(
-        _read_flasher_summaries(Path(args[_CANDIDATE_PATH])), args[_TELESCOPES]
-    )
-    baselines = _select_telescopes(
-        _read_flasher_summaries(Path(args[_BASELINE_PATH])), args[_TELESCOPES]
-    )
+    candidates = _read_flasher_summaries(args[_CANDIDATE_PATH], args[_TELESCOPES])
+    baselines = _read_flasher_summaries(args[_BASELINE_PATH], args[_TELESCOPES])
     comparison = flasher_compare.compare_flasher_response(
         candidates, baselines, saturation_fraction=args[_SATURATION_FRACTION]
     )
@@ -225,7 +221,7 @@ def _compare_flasher_responses(args, _tolerances, result, pdf_pages):
 
 def _compare_equivalence(args, tolerances, result, pdf_pages):
     """Evaluate equivalence of candidate and reference samples per site and test."""
-    comparison = parity_report.build_equivalence_comparison(
+    comparison = equivalence_report.build_equivalence_comparison(
         _read_samples(Path(args[_BASELINE_PATH])),
         _read_samples(Path(args[_CANDIDATE_PATH])),
         tolerances,
@@ -244,15 +240,19 @@ _COMPARISON_HANDLERS = {
 }
 
 
-def _read_flasher_summaries(directory):
-    """Return ``{telescope: Table}`` for each telescope subdirectory with a summary table."""
+def _read_flasher_summaries(directory, telescopes):
+    """Return ``{telescope: Table}`` of the selected telescopes (all when none are given)."""
+    directory = Path(directory)
     if not directory.is_dir():
         raise ValueError(f"Flasher summary directory does not exist: {directory}")
-    return {
+    tables = {
         path.name: Table.read(path / FLASHER_SUMMARY, format=_ECSV_FORMAT)
         for path in sorted(directory.iterdir())
         if (path / FLASHER_SUMMARY).is_file()
     }
+    if not telescopes:
+        return tables
+    return {name: table for name, table in tables.items() if name in telescopes}
 
 
 def _read_samples(path):
@@ -266,13 +266,6 @@ def _read_samples(path):
         site: {test: [float(value) for value in values or []] for test, values in tests.items()}
         for site, tests in samples.items()
     }
-
-
-def _select_telescopes(tables, telescopes):
-    """Return the tables of the selected telescopes, or all tables when none are selected."""
-    if not telescopes:
-        return tables
-    return {name: table for name, table in tables.items() if name in telescopes}
 
 
 def _compare_telescope(telescope, baselines, candidates, tolerances, args, pdf_pages):

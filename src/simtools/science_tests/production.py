@@ -6,6 +6,7 @@ their outputs with the reviewed job grid before downstream tests use them.
 """
 
 import hashlib
+import itertools
 import json
 import logging
 from collections import Counter
@@ -49,6 +50,8 @@ _GRID_FIELDS_NOT_COMPARED = {
     "overwrite_model_parameters",
     "scan_label",
     "model_parameter_set",
+    "grid_point_id",
+    "run_index",
 }
 
 logger = logging.getLogger(__name__)
@@ -82,14 +85,12 @@ def production_directory(definition, replacements):
     site_path = Path(replacements[CANDIDATE_SITE_PATH])
     for pattern in definition.get(_REQUIRES, []):
         expanded = Path(replace_placeholders_recursively(pattern, replacements))
-        if not expanded.is_relative_to(site_path):
-            continue
-        literal = []
-        for part in expanded.relative_to(site_path).parts[:-1]:
-            if any(character in part for character in _GLOB_CHARACTERS):
-                break
-            literal.append(part)
-        return site_path.joinpath(*literal)
+        if expanded.is_relative_to(site_path):
+            literal = itertools.takewhile(
+                lambda part: not any(char in part for char in _GLOB_CHARACTERS),
+                expanded.relative_to(site_path).parts[:-1],
+            )
+            return site_path.joinpath(*literal)
     return site_path
 
 
@@ -212,12 +213,10 @@ def archive_failed_production(definition, replacements, run_id, paths):
 
 
 def _archive_destination(directory, site_path, run_id):
-    """Return the archive location of a production directory."""
-    if directory.is_relative_to(site_path):
-        return (
-            site_path.parent / _ARCHIVE / run_id / site_path.name / directory.relative_to(site_path)
-        )
-    return directory.parent / _ARCHIVE / run_id / directory.name
+    """Return the archive location of a production directory below its site."""
+    if not directory.is_relative_to(site_path):
+        return directory.parent / _ARCHIVE / run_id / directory.name
+    return site_path.parent / _ARCHIVE / run_id / site_path.name / directory.relative_to(site_path)
 
 
 def check_reviewed_production(definition, replacements):
@@ -254,13 +253,7 @@ def check_reviewed_production(definition, replacements):
 
 
 def _check_completed_submissions(directory):
-    """Require all submissions below a production directory to be completed.
-
-    Returns
-    -------
-    list
-        Job identifiers of all submissions.
-    """
+    """Require completed submissions below a production directory; return their job ids."""
     submitted = []
     for path in matched_files(str(Path(directory) / "**" / SUBMISSION_FILE)):
         submitted.extend(_check_completed_submission(path))

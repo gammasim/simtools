@@ -99,17 +99,17 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
-## parity
+## equivalence
 
 ```{eval-rst}
-.. automodule:: science_tests.parity
+.. automodule:: science_tests.equivalence
    :members:
 ```
 
-## parity_report
+## equivalence_report
 
 ```{eval-rst}
-.. automodule:: science_tests.parity_report
+.. automodule:: science_tests.equivalence_report
    :members:
 ```
 

@@ -239,7 +239,7 @@ def chi2_two_sample(counts1, counts2):
 
 
 def ratio_with_binomial_error(passed, total):
-    """Compute an efficiency and its binomial uncertainty.
+    """Return the efficiency ``passed / total`` and its binomial uncertainty.
 
     Parameters
     ----------
@@ -251,7 +251,7 @@ def ratio_with_binomial_error(passed, total):
     Returns
     -------
     ratio : float
-        Efficiency ``passed / total``, or NaN if ``total`` is zero.
+        Efficiency, or NaN if ``total`` is zero.
     error : float
         Binomial uncertainty ``sqrt(p * (1 - p) / total)``, or NaN if ``total`` is zero.
 
@@ -272,10 +272,10 @@ def ratio_with_binomial_error(passed, total):
 
 
 def max_curve_deviation(x1, y1, x2, y2, relative=False):
-    """Return the maximum deviation between two curves over their common x range.
+    """Return the maximum deviation between two curves over their overlapping x range.
 
-    Both curves are linearly interpolated onto the union of their x grids,
-    restricted to the overlap range of the two curves.
+    Both curves are linearly interpolated onto the union of their x grids, restricted to
+    the overlap.
 
     Parameters
     ----------

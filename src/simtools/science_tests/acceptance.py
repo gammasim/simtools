@@ -117,19 +117,19 @@ def evaluate_products(definition, replacements):
         warnings.extend(failures)
         failures = []
         warnings.append("Numerical acceptance is advisory; review required.")
-    if not failures and not warnings:
-        return {STATUS_KEY: _PASS}
     if failures:
         result = {
             STATUS_KEY: _FAIL,
             REASON_KEY: f"Acceptance failure ({len(failures)}): {failures[0]}",
             FAILURES_KEY: failures,
         }
-    else:
+    elif warnings:
         result = {
             STATUS_KEY: _WARN,
             REASON_KEY: f"Acceptance warning ({len(warnings)}): {warnings[0]}",
         }
+    else:
+        return {STATUS_KEY: _PASS}
     if warnings:
         result[WARNINGS_KEY] = warnings
     return result
@@ -155,13 +155,7 @@ def _result_status_warnings(path):
 
 
 def _evaluate_metric(path, metric):
-    """Evaluate one configured metric in one product file.
-
-    Returns
-    -------
-    tuple of (list of str, list of str)
-        Hard limit failures and warnings.
-    """
+    """Return (failures, warnings) for one configured metric in one product file."""
     if metric.get("format") == "csv":
         return _evaluate_csv_metric(path, metric)
     value = json.loads(path.read_text(encoding=_ENCODING))
@@ -176,17 +170,12 @@ def _evaluate_metric(path, metric):
         _check_limits(value, metric, metric["key"])
     except AcceptanceError as exc:
         return [str(exc)], []
-    return [], []
+    warning = _check_warning_limit(value, metric, metric["key"])
+    return [], [warning] if warning else []
 
 
 def _evaluate_csv_metric(path, metric):
-    """Apply limits to the selected rows of a CSV result table.
-
-    Returns
-    -------
-    tuple of (list of str, list of str)
-        Hard limit failures and warnings.
-    """
+    """Return (failures, warnings) for the selected rows of a CSV result table."""
     with path.open(encoding=_ENCODING, newline="") as stream:
         rows = list(csv.DictReader(stream))
     duplicates = [
@@ -231,10 +220,7 @@ def _evaluate_csv_row(row, metric, field, path):
     if min(counts) < metric.get("minimum_entries", 0):
         return f"{label}: insufficient statistics ({counts}){page}."
     _check_limits(value, metric, f"{label}: {field}", page)
-    warning_limit = metric.get("warning_maximum", math.inf)
-    if value > warning_limit:
-        return f"{label}: {field}={value:.4g} exceeds warning limit {warning_limit:.4g}{page}."
-    return None
+    return _check_warning_limit(value, metric, f"{label}: {field}", page)
 
 
 def _check_limits(value, metric, label, suffix=""):
@@ -245,6 +231,14 @@ def _check_limits(value, metric, label, suffix=""):
             f"Acceptance failed for {label}={value:.4g}: "
             f"outside [{minimum:.4g}, {maximum:.4g}]{suffix}."
         )
+
+
+def _check_warning_limit(value, metric, label, suffix=""):
+    """Return a warning message when a value exceeds the configured warning maximum, else None."""
+    warning_limit = metric.get("warning_maximum", math.inf)
+    if value > warning_limit:
+        return f"{label}={value:.4g} exceeds warning limit {warning_limit:.4g}{suffix}."
+    return None
 
 
 def _missing_csv_rows(path, rows, selected, selectors):

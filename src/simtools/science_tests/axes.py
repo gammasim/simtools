@@ -11,9 +11,20 @@ AXES = ("simtools", "simulation_software", "models_revision", "model_version", "
 def _value(provenance, axis):
     """Return the axis value as a comparable object, or ``None`` when unknown."""
     value = provenance.get(axis)
-    if isinstance(value, tuple):
-        return list(value)
-    return value
+    return list(value) if isinstance(value, tuple) else value
+
+
+def _compare(baseline, candidate):
+    """Return the sorted ``(differing, unknown)`` axis lists of two provenance mappings."""
+    unknown = sorted(
+        axis for axis in AXES if _value(baseline, axis) is None or _value(candidate, axis) is None
+    )
+    differing = sorted(
+        axis
+        for axis in AXES
+        if axis in unknown or _value(baseline, axis) != _value(candidate, axis)
+    )
+    return differing, unknown
 
 
 def unknown_axes(baseline, candidate):
@@ -31,17 +42,14 @@ def unknown_axes(baseline, candidate):
     list of str
         Sorted axis names with an unknown value in ``baseline`` or ``candidate``.
     """
-    return sorted(
-        axis for axis in AXES if _value(baseline, axis) is None or _value(candidate, axis) is None
-    )
+    return _compare(baseline, candidate)[1]
 
 
 def differing_axes(baseline, candidate):
     """Return the sorted axes whose values differ between baseline and candidate.
 
     Lists are compared as ordered lists, so a reordered chain counts as a difference.
-    Axes with an unknown value on either side are included and are also reported by
-    :func:`unknown_axes`.
+    Unknown axes are included as well.
 
     Parameters
     ----------
@@ -55,13 +63,7 @@ def differing_axes(baseline, candidate):
     list of str
         Sorted axis names that differ or are unknown.
     """
-    return sorted(
-        axis
-        for axis in AXES
-        if _value(baseline, axis) is None
-        or _value(candidate, axis) is None
-        or _value(baseline, axis) != _value(candidate, axis)
-    )
+    return _compare(baseline, candidate)[0]
 
 
 def declared_axes(declared_axis):
@@ -116,9 +118,7 @@ def check_single_axis(baseline, candidate, declared_axis):
     dict
         ``ok`` (bool), ``differing`` and ``unknown`` (sorted axis lists) and a
         human-readable ``message``. ``ok`` is true only when the differing axes equal the
-        declared axes exactly, so a declared axis that did not change and an undeclared
-        differing axis both fail. Unknown axes count as differing and therefore must be
-        declared as well.
+        declared axes exactly. Unknown axes count as differing and must be declared too.
 
     Raises
     ------
@@ -126,8 +126,7 @@ def check_single_axis(baseline, candidate, declared_axis):
         If a declared axis is not one of ``AXES``.
     """
     expected = declared_axes(declared_axis)
-    differing = differing_axes(baseline, candidate)
-    unknown = unknown_axes(baseline, candidate)
+    differing, unknown = _compare(baseline, candidate)
     ok = differing == expected
 
     if ok:

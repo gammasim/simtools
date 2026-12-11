@@ -7,6 +7,7 @@ effective workflow is written to the test's work directory and executed from the
 """
 
 import copy
+import functools
 import hashlib
 import json
 import logging
@@ -23,6 +24,7 @@ import yaml
 from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io.ascii_handler import to_builtin
+from simtools.model_repository import dependency_versions
 from simtools.production_configuration.comparison import validate_comparison_inputs
 from simtools.production_configuration.compatibility import preview
 from simtools.production_configuration.production_file_selection import normalize_for_comparison
@@ -75,10 +77,7 @@ _IMAGE = "image"
 _CONTAINER_IMAGE = "container_image"
 # Settings that change on every execution and do not invalidate derived products.
 _PER_EXECUTION_SETTINGS = {"activity_id", "disable_log_file", "label"}
-_GIT_TIMEOUT_SECONDS = 60
 _DIGEST_CHUNK_BYTES = 1024 * 1024
-_SIF_SUFFIX = ".sif"
-_PYPROJECT = "pyproject.toml"
 
 logger = logging.getLogger(__name__)
 
@@ -382,70 +381,88 @@ def _runtime_description(runtime):
 
 
 def _provenance(args, runtime):
-    """Resolve the simtools, simulation-models and container inputs of a test.
-
-    Unresolvable values are recorded as None; the matching ``reason`` explains why.
-    """
-    model_path = args.get(defs.MODELS_GIT_PATH)
+    """Return the simtools, simulation-model and container inputs of a test."""
     image = runtime.get(_IMAGE) if runtime else None
-    revision, revision_reason = _model_revision(model_path)
     digest, digest_reason = _image_digest(image)
     return {
         "simtools": {"version": __version__, "commit": _simtools_commit()},
-        "simulation_models": {
-            "path": model_path,
-            "revision": revision,
-            "reason": revision_reason,
-        },
+        "simulation_models": _simulation_models_provenance(
+            args.get(defs.MODELS_GIT_PATH), args.get(defs.MODELS_GIT_REVISION)
+        ),
         "container_image": {"path": image, "sha256": digest, "reason": digest_reason},
     }
 
 
+@functools.cache
 def _simtools_commit():
-    """Return the commit of the installed simtools, or None when it is not resolvable.
-
-    The commit comes from the install metadata (direct URL) or, for an editable install,
-    from the Git checkout containing the package.
-    """
+    """Return the installed simtools commit, from package metadata or its editable checkout."""
     commit = _installed_direct_url_commit()
     if commit is None:
         checkout = Path(__file__).resolve().parents[3]
-        if (checkout / _PYPROJECT).is_file():
+        if (checkout / "pyproject.toml").is_file():
             commit, _reason = _git_head(checkout)
     return commit
 
 
 def _installed_direct_url_commit():
+    """Return the commit recorded in the installed package's direct URL metadata."""
     try:
         direct_url = metadata.distribution("simtools").read_text("direct_url.json")
-    except metadata.PackageNotFoundError:
-        return None
-    try:
         commit = json.loads(direct_url or "{}").get("vcs_info", {}).get("commit_id")
-    except ValueError, AttributeError:
+    except metadata.PackageNotFoundError, ValueError, AttributeError:
         return None
     return commit if is_valid_revision(commit) else None
 
 
-def _model_revision(path):
-    """Return the full commit of a simulation-models Git checkout and a reason if unresolved."""
+def _simulation_models_provenance(path, configured_revision):
+    """Return the simulation-model revision a run reads, resolved to a commit in its checkout."""
+    provenance = {
+        "path": path,
+        "requested_revision": None,
+        "resolved_commit": None,
+        "checkout_head_matches": None,
+        "reason": None,
+    }
     if not path:
-        return None, "No simulation_models_git_path configured."
-    return _git_head(Path(path))
+        return provenance | {"reason": "No simulation_models_git_path configured."}
+    requested = configured_revision or dependency_versions.model_repository_revision(
+        dependency_versions.load_dependency_catalog()
+    )
+    if not requested:
+        return provenance | {
+            "reason": "No simulation-model revision configured or in the dependency catalogue."
+        }
+    commit, reason = _resolve_commit(path, requested)
+    if commit is None:
+        return provenance | {"requested_revision": requested, "reason": reason}
+    head, _reason = _resolve_commit(path, "HEAD")
+    return provenance | {
+        "requested_revision": requested,
+        "resolved_commit": commit,
+        "checkout_head_matches": None if head is None else head == commit,
+    }
+
+
+def _resolve_commit(path, ref):
+    """Return the full commit a Git ref names in a checkout, or None and a reason."""
+    try:
+        commit = _git(path, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, f"Cannot resolve Git revision {ref!r} in {path}: {exc}"
+    if not is_valid_revision(commit):
+        return None, f"Unexpected Git commit for {ref!r} in {path}: {commit!r}"
+    return commit, None
 
 
 def _git_head(path):
-    """Return the full commit hash of a Git checkout root and a reason if unresolved."""
+    """Return the HEAD commit of a Git checkout root, or None and a reason."""
     try:
         toplevel = _git(path, "rev-parse", "--show-toplevel")
-        revision = _git(path, "rev-parse", "HEAD")
     except (OSError, subprocess.SubprocessError) as exc:
         return None, f"Cannot resolve the Git revision of {path}: {exc}"
     if Path(toplevel).resolve() != Path(path).resolve():
         return None, f"{path} is not the top level of a Git checkout."
-    if not is_valid_revision(revision):
-        return None, f"Unexpected Git revision for {path}: {revision!r}"
-    return revision, None
+    return _resolve_commit(path, "HEAD")
 
 
 def _git(path, *arguments):
@@ -455,17 +472,18 @@ def _git(path, *arguments):
         capture_output=True,
         text=True,
         check=True,
-        timeout=_GIT_TIMEOUT_SECONDS,
+        timeout=60,
     )
     return completed.stdout.strip()
 
 
+@functools.cache
 def _image_digest(image):
-    """Return the SHA-256 of a readable .sif image and a reason if it is not recorded."""
+    """Return the SHA-256 of a readable .sif image, or None and a reason if not recorded."""
     if not image:
         return None, "No container image (host execution)."
     path = Path(image)
-    if path.suffix != _SIF_SUFFIX:
+    if path.suffix != ".sif":
         return None, f"Container image is not a .sif file: {image}"
     digest = hashlib.sha256()
     try:

@@ -5,6 +5,7 @@ computed with SHA-256 rather than Python's ``hash()``, which is randomised per p
 """
 
 import hashlib
+import itertools
 
 from simtools.constants import CORSIKA_MAX_SEED
 
@@ -81,9 +82,9 @@ def derive_seeds(base_seed, grid_point_id, n_runs):
 def derive_job_seeds(base_seed, grid_point_id, run_index):
     """Return the instrument, simulation and CORSIKA seeds of one run of one grid point.
 
-    Each stage seed is derived with :func:`derive_seed` from the grid point identifier with a
-    stage tag appended (``:instrument``, ``:simulation``, ``:corsika0`` to ``:corsika3``), so
-    the stages receive independent seeds.
+    Stage seeds are derived from the grid point identifier with a stage tag appended
+    (``:instrument``, ``:simulation``, ``:corsika0`` to ``:corsika3``), so stages receive
+    independent seeds. Colliding CORSIKA seeds are redrawn with a ``:retryN`` tag.
 
     Parameters
     ----------
@@ -109,11 +110,7 @@ def derive_job_seeds(base_seed, grid_point_id, run_index):
         raise ValueError("grid_point_id must be a non-empty string.")
     corsika_seeds = []
     for stage in range(N_CORSIKA_SEEDS):
-        attempt = 0
-        seed = _corsika_seed(base_seed, grid_point_id, run_index, stage, attempt)
-        while seed in corsika_seeds:
-            attempt += 1
-            seed = _corsika_seed(base_seed, grid_point_id, run_index, stage, attempt)
+        seed = _corsika_seed(base_seed, grid_point_id, run_index, stage, corsika_seeds)
         corsika_seeds.append(seed)
     return {
         "instrument_seed": derive_seed(base_seed, f"{grid_point_id}:instrument", run_index),
@@ -122,7 +119,11 @@ def derive_job_seeds(base_seed, grid_point_id, run_index):
     }
 
 
-def _corsika_seed(base_seed, grid_point_id, run_index, stage, attempt):
-    """Return one CORSIKA seed in ``[1, CORSIKA_MAX_SEED]``; ``attempt`` > 0 re-derives it."""
-    tag = f"{grid_point_id}:corsika{stage}" + (f":retry{attempt}" if attempt else "")
-    return derive_seed(base_seed, tag, run_index) % CORSIKA_MAX_SEED + 1
+def _corsika_seed(base_seed, grid_point_id, run_index, stage, taken):
+    """Return the first CORSIKA seed for ``stage`` that is not in ``taken``."""
+    tags = (
+        f"{grid_point_id}:corsika{stage}" + (f":retry{attempt}" if attempt else "")
+        for attempt in itertools.count()
+    )
+    seeds = (derive_seed(base_seed, tag, run_index) % CORSIKA_MAX_SEED + 1 for tag in tags)
+    return next(seed for seed in seeds if seed not in taken)
