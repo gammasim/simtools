@@ -719,14 +719,21 @@ def _member_pixel(row, group_id, pixel_index):
 
 
 def _member_rows_by_group(members):
-    """Return {group_id: {member_order: rows sorted by pixel_order}} of the member table."""
+    """Return {group_id: {member_order: rows sorted by pixel_order}} of the member table.
+
+    A row is a dict with the keys ``pixel_id``, ``pixel_order`` and ``required``.
+    """
+    columns = [
+        members[name].tolist()
+        for name in ("group_id", "member_order", "pixel_order", "pixel_id", "required")
+    ]
     grouped = {}
-    for member in members:
-        by_order = grouped.setdefault(int(member["group_id"]), {})
-        by_order.setdefault(int(member["member_order"]), []).append(member)
+    for group_id, order, pixel_order, pixel_id, required in zip(*columns):
+        row = {"pixel_order": int(pixel_order), "pixel_id": pixel_id, "required": required}
+        grouped.setdefault(int(group_id), {}).setdefault(int(order), []).append(row)
     return {
         group_id: {
-            order: sorted(rows, key=lambda item: int(item["pixel_order"]))
+            order: sorted(rows, key=lambda item: item["pixel_order"])
             for order, rows in sorted(by_order.items())
         }
         for group_id, by_order in grouped.items()
