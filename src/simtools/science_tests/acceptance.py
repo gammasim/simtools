@@ -2,8 +2,9 @@
 
 Expected products are file patterns that must match non-empty files. Acceptance rules
 apply numerical limits to values read from JSON documents or from selected rows of CSV
-result tables. A valid value outside a limit is a warning; missing or invalid evidence is
-an error.
+result tables. A valid value outside a hard limit (minimum, maximum) is a failure, a valid
+value beyond a warning limit (warning_maximum) is a warning, and missing or invalid evidence
+is an error.
 """
 
 import csv
@@ -19,8 +20,11 @@ from simtools.utils.value_conversion import replace_placeholders_recursively
 STATUS_KEY = "status"
 REASON_KEY = "reason"
 WARNINGS_KEY = "acceptance_warnings"
+FAILURES_KEY = "acceptance_failures"
 _ENCODING = "utf-8"
 _PASS = "pass"
+_FAIL = "fail"
+_WARN = "warn"
 _SCOPE = "scope"
 _TELESCOPE_TYPE = "telescope_type"
 _ARRAY_LAYOUT = "array_layout"
@@ -92,11 +96,13 @@ def evaluate_products(definition, replacements):
     Returns
     -------
     dict
-        ``status`` (pass or warn) with reason and warnings for a warning.
+        ``status`` (pass, warn or fail) with reason. A hard limit violation gives ``fail`` with
+        the violations under ``FAILURES_KEY``; warnings are listed under ``WARNINGS_KEY``.
+        Advisory rules never fail: their violations are reported as warnings.
     """
     for pattern in definition.get("products", []):
         matched_files(replace_placeholders_recursively(pattern, replacements))
-    warnings = []
+    failures, warnings = [], []
     if definition.get(_RESULT_STATUS_FILE):
         path = Path(replace_placeholders_recursively(definition[_RESULT_STATUS_FILE], replacements))
         warnings.extend(_result_status_warnings(path))
@@ -104,19 +110,29 @@ def evaluate_products(definition, replacements):
     for metric in rule.get("metrics", []):
         pattern = replace_placeholders_recursively(metric["file"], replacements)
         for path in matched_files(pattern):
-            try:
-                warnings.extend(_evaluate_metric(path, metric))
-            except AcceptanceError as exc:
-                warnings.append(str(exc))
+            metric_failures, metric_warnings = _evaluate_metric(path, metric)
+            failures.extend(metric_failures)
+            warnings.extend(metric_warnings)
     if rule.get("mode") == _ADVISORY:
+        warnings.extend(failures)
+        failures = []
         warnings.append("Numerical acceptance is advisory; review required.")
-    if not warnings:
+    if not failures and not warnings:
         return {STATUS_KEY: _PASS}
-    return {
-        STATUS_KEY: "warn",
-        REASON_KEY: f"Acceptance warning ({len(warnings)}): {warnings[0]}",
-        WARNINGS_KEY: warnings,
-    }
+    if failures:
+        result = {
+            STATUS_KEY: _FAIL,
+            REASON_KEY: f"Acceptance failure ({len(failures)}): {failures[0]}",
+            FAILURES_KEY: failures,
+        }
+    else:
+        result = {
+            STATUS_KEY: _WARN,
+            REASON_KEY: f"Acceptance warning ({len(warnings)}): {warnings[0]}",
+        }
+    if warnings:
+        result[WARNINGS_KEY] = warnings
+    return result
 
 
 def _result_status_warnings(path):
@@ -139,7 +155,13 @@ def _result_status_warnings(path):
 
 
 def _evaluate_metric(path, metric):
-    """Evaluate one configured metric in one product file."""
+    """Evaluate one configured metric in one product file.
+
+    Returns
+    -------
+    tuple of (list of str, list of str)
+        Hard limit failures and warnings.
+    """
     if metric.get("format") == "csv":
         return _evaluate_csv_metric(path, metric)
     value = json.loads(path.read_text(encoding=_ENCODING))
@@ -150,12 +172,21 @@ def _evaluate_metric(path, metric):
         raise ValueError(f"Missing metric {metric['key']} in {path}") from exc
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise ValueError(f"Invalid metric {metric['key']} in {path}: {value}")
-    _check_limits(value, metric, metric["key"])
-    return []
+    try:
+        _check_limits(value, metric, metric["key"])
+    except AcceptanceError as exc:
+        return [str(exc)], []
+    return [], []
 
 
 def _evaluate_csv_metric(path, metric):
-    """Apply limits to the selected rows of a CSV result table."""
+    """Apply limits to the selected rows of a CSV result table.
+
+    Returns
+    -------
+    tuple of (list of str, list of str)
+        Hard limit failures and warnings.
+    """
     with path.open(encoding=_ENCODING, newline="") as stream:
         rows = list(csv.DictReader(stream))
     duplicates = [
@@ -170,15 +201,17 @@ def _evaluate_csv_metric(path, metric):
     warnings = _missing_csv_rows(path, rows, selected, selectors)
     if not selected and not warnings:
         warnings.append(f"No comparison rows match {selectors} in {path}.")
+    failures = []
     field = metric.get("field", metric["key"])
     for row in selected:
         try:
             warning = _evaluate_csv_row(row, metric, field, path)
         except AcceptanceError as exc:
-            warning = str(exc)
+            failures.append(str(exc))
+            continue
         if warning:
             warnings.append(warning)
-    return warnings
+    return failures, warnings
 
 
 def _evaluate_csv_row(row, metric, field, path):

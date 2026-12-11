@@ -1,4 +1,7 @@
+import hashlib
 import os
+import subprocess
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -190,16 +193,33 @@ def test_run_test_executes_workflow_and_publishes_report(bundle, successful_work
     assert (bundle.release_dir / "reports" / NORTH / DERIVE / "metrics.json").is_file()
 
 
-def test_run_test_records_failures_and_acceptance_errors(bundle, mocker):
+def test_run_test_records_execution_failures(bundle, mocker):
     test = prepare(bundle)
     mocker.patch.object(execution, "run_applications", side_effect=RuntimeError("boom"))
     execution.run_test(test, bundle.release_dir, RUN_ID)
     assert test.result[STATUS] == INCOMPLETE
     assert test.result["error"] == "boom"
 
-    mocker.patch.object(execution, "check_inputs", side_effect=execution.AcceptanceError("limit"))
+
+def test_run_test_publishes_acceptance_failures_and_warnings(bundle, successful_workflow, mocker):
+    evaluation = {
+        STATUS: "fail",
+        "reason": "Acceptance failure (1): a=5",
+        "acceptance_failures": ["a=5 outside [0, 4]"],
+        "acceptance_warnings": ["b high"],
+    }
+    mocker.patch.object(execution, "evaluate_products", return_value=evaluation)
+    test = prepare(bundle)
+
     execution.run_test(test, bundle.release_dir, RUN_ID)
-    assert test.result[STATUS] == "warn"
+
+    assert test.result[STATUS] == "fail"
+    assert test.result["report"] == "reports/north/derive"
+    assert "acceptance_failures" not in test.result
+    deviations = bundle.release_dir / "reports" / NORTH / DERIVE / "acceptance.md"
+    assert deviations.read_text(encoding=UTF_8) == (
+        "# Acceptance deviations\n\n- Failure: a=5 outside [0, 4]\n- b high\n"
+    )
 
 
 def test_execute_tests_runs_dependencies_first(bundle, successful_workflow):
@@ -409,3 +429,183 @@ def test_prepare_flasher_scan_expands_telescope_specific_levels(bundle):
     assert [app[CONFIGURATION]["illumination"] for app in apps[2:4]] == [[10, 100], [30, 300, 3000]]
     assert len(apps[4:]) == 5
     assert all("flasher_photons" not in app[CONFIGURATION] for app in apps[2:])
+
+
+def _git(path, *arguments):
+    subprocess.run(
+        ["git", "-C", str(path), *arguments],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _git_repository(path):
+    path.mkdir(parents=True)
+    _git(path, "init", "-q")
+    _git(
+        path,
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.org",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "initial",
+    )
+    return path
+
+
+def _head(path):
+    return subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _write_runtime(bundle, image):
+    (bundle.template_dir / defs.RUNTIME_FILE).write_text(
+        yaml.safe_dump({RUNTIME_ENVIRONMENT: {"container_engine": "apptainer", "image": image}}),
+        encoding=UTF_8,
+    )
+
+
+def test_prepare_test_records_resolved_provenance(bundle, tmp_path):
+    models = _git_repository(tmp_path / "models")
+    image = tmp_path / "production.sif"
+    image.write_bytes(b"sif image bytes")
+    _write_runtime(bundle, str(image))
+
+    provenance = prepare(bundle, args={defs.MODELS_GIT_PATH: str(models)}).result["provenance"]
+
+    assert provenance["simtools"]["version"] == execution.__version__
+    assert provenance["simulation_models"] == {
+        "path": str(models),
+        "revision": _head(models),
+        "reason": None,
+    }
+    assert provenance["container_image"] == {
+        "path": str(image),
+        "sha256": hashlib.sha256(b"sif image bytes").hexdigest(),
+        "reason": None,
+    }
+
+
+def test_prepare_test_records_null_provenance_with_reasons(bundle, tmp_path):
+    models = tmp_path / "not-a-checkout"
+    models.mkdir()
+    image = tmp_path / "missing.sif"
+    _write_runtime(bundle, str(image))
+
+    provenance = prepare(bundle, args={defs.MODELS_GIT_PATH: str(models)}).result["provenance"]
+
+    assert provenance["simulation_models"]["revision"] is None
+    assert "Cannot resolve the Git revision" in provenance["simulation_models"]["reason"]
+    assert provenance["container_image"]["sha256"] is None
+    assert "Cannot read container image" in provenance["container_image"]["reason"]
+
+
+def test_prepare_test_records_no_model_or_container_provenance(bundle):
+    provenance = prepare(bundle).result["provenance"]
+
+    assert provenance["simulation_models"] == {
+        "path": None,
+        "revision": None,
+        "reason": "No simulation_models_git_path configured.",
+    }
+    assert provenance["container_image"] == {
+        "path": None,
+        "sha256": None,
+        "reason": "No container image (host execution).",
+    }
+
+
+def test_git_head_requires_checkout_top_level(tmp_path):
+    repository = _git_repository(tmp_path / "repository")
+    (repository / "subdirectory").mkdir()
+
+    revision, reason = execution._git_head(repository)
+    assert revision == _head(repository)
+    assert reason is None
+
+    revision, reason = execution._git_head(repository / "subdirectory")
+    assert revision is None
+    assert "is not the top level of a Git checkout" in reason
+
+
+def test_git_head_reports_missing_git_executable(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    revision, reason = execution._git_head(tmp_path)
+
+    assert revision is None
+    assert reason.startswith("Cannot resolve the Git revision")
+
+
+def test_image_digest_streams_sif_files_in_chunks(tmp_path, monkeypatch):
+    monkeypatch.setattr(execution, "_DIGEST_CHUNK_BYTES", 4)
+    image = tmp_path / "chunked.sif"
+    content = b"0123456789abcdefg"
+    image.write_bytes(content)
+
+    assert execution._image_digest(str(image)) == (hashlib.sha256(content).hexdigest(), None)
+
+
+def test_image_digest_skips_non_sif_images(tmp_path):
+    digest, reason = execution._image_digest(str(tmp_path / "image:tag"))
+
+    assert digest is None
+    assert reason.startswith("Container image is not a .sif file")
+
+
+def test_simtools_commit_from_direct_url(monkeypatch):
+    commit = "a" * 40
+
+    class Distribution:
+        @staticmethod
+        def read_text(name):
+            assert name == "direct_url.json"
+            return f'{{"vcs_info": {{"commit_id": "{commit}"}}}}'
+
+    monkeypatch.setattr(metadata, "distribution", lambda _name: Distribution)
+
+    assert execution._simtools_commit() == commit
+
+
+def test_simtools_commit_ignores_invalid_direct_url(monkeypatch):
+    class Distribution:
+        @staticmethod
+        def read_text(_name):
+            return '{"vcs_info": {"commit_id": "not-a-revision"}}'
+
+    monkeypatch.setattr(metadata, "distribution", lambda _name: Distribution)
+    monkeypatch.setattr(execution, "_git_head", lambda _path: (None, "unresolved"))
+
+    assert execution._simtools_commit() is None
+
+
+@pytest.mark.parametrize("direct_url", ["not json", "[]"])
+def test_simtools_commit_ignores_malformed_direct_url(monkeypatch, direct_url):
+    class Distribution:
+        @staticmethod
+        def read_text(_name):
+            return direct_url
+
+    monkeypatch.setattr(metadata, "distribution", lambda _name: Distribution)
+    monkeypatch.setattr(execution, "_git_head", lambda _path: (None, "unresolved"))
+
+    assert execution._simtools_commit() is None
+
+
+def test_simtools_commit_without_package_metadata(monkeypatch):
+    def missing(_name):
+        raise metadata.PackageNotFoundError
+
+    monkeypatch.setattr(metadata, "distribution", missing)
+    monkeypatch.setattr(execution, "_git_head", lambda _path: (None, "unresolved"))
+
+    assert execution._simtools_commit() is None

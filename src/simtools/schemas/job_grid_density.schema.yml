@@ -111,6 +111,16 @@ data:
         description: Name of the model parameter set from metadata.model_parameter_sets.
         required: false
         type: string
+      - name: grid_point_id
+        description: >-
+          Identifier of the simulation grid point, derived from its simulation-defining fields
+          (same point, same identifier). Used with the run index to derive reproducible seeds.
+        required: false
+        type: string
+      - name: run_index
+        description: Zero-based run index within the grid point (not the global run number).
+        required: false
+        type: int64
 ---
 title: Schema for production_generate_grid density output
 schema_version: 0.3.0

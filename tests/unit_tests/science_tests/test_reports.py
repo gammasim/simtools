@@ -72,6 +72,41 @@ def test_write_test_report_publishes_products_and_deviations(report_dirs):
     assert not (report_root / ACCEPTANCE_MD).exists()
 
 
+def test_write_test_report_publishes_failures_with_deviations(report_dirs):
+    work, report_root, release = report_dirs
+    record = result(
+        "fail",
+        acceptance_failures=["a=5 outside [0, 4] (PDF page 2)"],
+        acceptance_warnings=["b high (PDF page 3)"],
+    )
+
+    reports.write_test_report(work, report_root, release, record)
+
+    assert record[STATUS] == "fail"
+    assert record[REPORT] == REPORTS_NORTH_TEST
+    assert PREVIOUS_REPORT not in record
+    assert (report_root / REPORT_PDF).is_file()
+    assert record["acceptance_report"] == f"{REPORTS_NORTH_TEST}/{ACCEPTANCE_MD}"
+    assert (report_root / ACCEPTANCE_MD).read_text(encoding=ENCODING) == (
+        "# Acceptance deviations\n\n"
+        "- Failure: a=5 outside [0, 4] ([PDF page 2](report.pdf#page=2))\n"
+        "- b high ([PDF page 3](report.pdf#page=3))\n"
+    )
+    assert "acceptance_failures" not in record
+    assert "acceptance_warnings" not in record
+
+
+def test_write_test_report_without_warnings_or_failures_has_no_deviation_report(report_dirs):
+    work, report_root, release = report_dirs
+    record = result("fail")
+
+    reports.write_test_report(work, report_root, release, record)
+
+    assert record[REPORT] == REPORTS_NORTH_TEST
+    assert "acceptance_report" not in record
+    assert not (report_root / ACCEPTANCE_MD).exists()
+
+
 def test_write_test_report_keeps_previous_report_on_failure(report_dirs):
     work, report_root, release = report_dirs
     reports.write_test_report(work, report_root, release, result())

@@ -20,6 +20,7 @@ _REASON_KEY = "reason"
 _VALID = "valid"
 
 _ACCEPTANCE_WARNINGS_KEY = "acceptance_warnings"
+_ACCEPTANCE_FAILURES_KEY = acceptance.FAILURES_KEY
 _ARRAY = "array"
 _COMPARISON_INVENTORY_FILE = "comparison_inventory.json"
 _COMPARISON_METRICS_FILE = "comparison_metrics.csv"
@@ -28,6 +29,8 @@ _FORMAT = "format"
 _MAXIMUM = "maximum"
 _METRIC = "metric"
 _METRICS = "metrics"
+_MINIMUM = "minimum"
+_MODE = "mode"
 _POPULATION = "population"
 _PRODUCTS = "products"
 _SCOPE_KEY = "scope"
@@ -96,7 +99,8 @@ def scalar_comparison(tmp_test_directory):
 def test_csv_acceptance_warns_for_missing_configurations_and_types(scalar_comparison, missing):
     rows, write, metric = scalar_comparison
     path = write([row for index, row in enumerate(rows) if index not in missing])
-    warnings = acceptance._evaluate_csv_metric(path, metric)
+    failures, warnings = acceptance._evaluate_csv_metric(path, metric)
+    assert failures == []
     assert warnings
     if len(missing) < len(rows):
         assert len(warnings) == len(missing)
@@ -116,36 +120,81 @@ def test_csv_acceptance_reports_every_deviation(scalar_comparison):
     result = acceptance.evaluate_products(
         {_PRODUCTS: [str(path)], "rule": {_METRICS: [metric | {"file": str(path)}]}}, {}
     )
+    assert result[_STATUS_KEY] == "fail"
+    assert "Acceptance failure" in result[_REASON_KEY]
+    assert _ACCEPTANCE_WARNINGS_KEY not in result
+    failures = result[_ACCEPTANCE_FAILURES_KEY]
+    assert len(failures) == len(rows)
+    for index, failure in enumerate(failures):
+        assert "=0.09: outside [-inf, 0.05]" in failure
+        assert f"PDF page {index + 1}" in failure
+
+
+def test_csv_acceptance_warns_for_warning_limit_only(scalar_comparison):
+    rows, write, metric = scalar_comparison
+    path = write([row | {_VALUE: "0.04"} for row in rows])
+    result = acceptance.evaluate_products(
+        {_PRODUCTS: [str(path)], "rule": {_METRICS: [metric | {"file": str(path)}]}},
+        {},
+    )
+    assert result == {_STATUS_KEY: "pass"}
+    result = acceptance.evaluate_products(
+        {
+            _PRODUCTS: [str(path)],
+            "rule": {_METRICS: [metric | {"file": str(path), "warning_maximum": 0.03}]},
+        },
+        {},
+    )
     assert result[_STATUS_KEY] == "warn"
+    assert _ACCEPTANCE_FAILURES_KEY not in result
     assert len(result[_ACCEPTANCE_WARNINGS_KEY]) == len(rows)
-    for index, warning in enumerate(result[_ACCEPTANCE_WARNINGS_KEY]):
-        assert "=0.09: outside [-inf, 0.05]" in warning
-        assert f"PDF page {index + 1}" in warning
+    assert all("warning limit" in warning for warning in result[_ACCEPTANCE_WARNINGS_KEY])
+
+
+def test_csv_acceptance_fails_and_lists_warnings_when_both_limits_are_hit(scalar_comparison):
+    rows, write, metric = scalar_comparison
+    values = ["0.09", "0.04", "0.04", "0.01"]
+    path = write([row | {_VALUE: value} for row, value in zip(rows, values, strict=True)])
+    result = acceptance.evaluate_products(
+        {
+            _PRODUCTS: [str(path)],
+            "rule": {_METRICS: [metric | {"file": str(path), "warning_maximum": 0.03}]},
+        },
+        {},
+    )
+    assert result[_STATUS_KEY] == "fail"
+    assert len(result[_ACCEPTANCE_FAILURES_KEY]) == 1
+    assert "=0.09: outside [-inf, 0.05]" in result[_ACCEPTANCE_FAILURES_KEY][0]
+    assert len(result[_ACCEPTANCE_WARNINGS_KEY]) == 2
+    assert all("warning limit" in warning for warning in result[_ACCEPTANCE_WARNINGS_KEY])
+    assert "Acceptance failure (1)" in result[_REASON_KEY]
 
 
 def test_csv_acceptance_does_not_require_other_telescope_types(scalar_comparison):
     rows, write, metric = scalar_comparison
     path = write([row for row in rows if row[_TELESCOPE_TYPE_KEY] == "LSTN"])
     metric[_SELECT_KEY]["plot"] = _LST_CORE_PLOT_PATTERN
-    assert acceptance._evaluate_csv_metric(path, metric) == []
+    assert acceptance._evaluate_csv_metric(path, metric) == ([], [])
 
 
 @pytest.mark.parametrize(
-    ("updates", "limits", "message"),
+    ("updates", "limits", "message", "is_failure"),
     [
-        ({_VALID: "false", _REASON_KEY: "empty"}, {}, "invalid statistic"),
-        ({_VALUE: "0.01"}, {"minimum": 0.02}, "outside [0.02, 0.05]"),
-        ({_VALUE: "0.04"}, {"warning_maximum": 0.03}, "warning limit"),
+        ({_VALID: "false", _REASON_KEY: "empty"}, {}, "invalid statistic", False),
+        ({_VALUE: "0.01"}, {"minimum": 0.02}, "outside [0.02, 0.05]", True),
+        ({_VALUE: "0.04"}, {"warning_maximum": 0.03}, "warning limit", False),
     ],
 )
-def test_csv_acceptance_collects_invalid_and_boundary_warnings(
-    scalar_comparison, updates, limits, message
+def test_csv_acceptance_collects_invalid_failure_and_boundary_warnings(
+    scalar_comparison, updates, limits, message, is_failure
 ):
     rows, write, metric = scalar_comparison
     path = write([row | updates for row in rows])
-    warnings = acceptance._evaluate_csv_metric(path, metric | limits)
-    assert len(warnings) == len(rows)
-    assert all(message in warning for warning in warnings)
+    failures, warnings = acceptance._evaluate_csv_metric(path, metric | limits)
+    collected, other = (failures, warnings) if is_failure else (warnings, failures)
+    assert len(collected) == len(rows)
+    assert other == []
+    assert all(message in item for item in collected)
 
 
 @pytest.mark.parametrize(_VALUE, ["nan", "malformed"])
@@ -161,11 +210,13 @@ def test_csv_acceptance_without_matching_rows_or_inventory(scalar_comparison):
     path = write(rows)
     path.with_name(_COMPARISON_INVENTORY_FILE).unlink()
     metric[_SELECT_KEY]["plot"] = "other"
-    warnings = acceptance._evaluate_csv_metric(path, metric)
+    failures, warnings = acceptance._evaluate_csv_metric(path, metric)
+    assert failures == []
     assert warnings == [f"No comparison rows match {metric[_SELECT_KEY]} in {path}."]
-    insufficient = acceptance._evaluate_csv_metric(
+    failures, insufficient = acceptance._evaluate_csv_metric(
         path, metric | {_SELECT_KEY: {}, "minimum_entries": 1000}
     )
+    assert failures == []
     assert all("insufficient statistics" in warning for warning in insufficient)
 
 
@@ -191,7 +242,7 @@ def test_json_metrics_and_advisory_rules(tmp_test_directory):
             acceptance._evaluate_metric(path, {"key": key})
 
 
-def test_json_metric_warns_when_comparison_uses_candidate_fallback(tmp_test_directory):
+def test_json_metric_fails_when_comparison_uses_candidate_fallback(tmp_test_directory):
     path = _write_json(tmp_test_directory, "atmosphere/summary.json", {_FALLBACK_TO_CANDIDATE: 1})
     definition = {
         _PRODUCTS: [str(path)],
@@ -200,8 +251,47 @@ def test_json_metric_warns_when_comparison_uses_candidate_fallback(tmp_test_dire
 
     result = acceptance.evaluate_products(definition, {})
 
-    assert result[_STATUS_KEY] == "warn"
+    assert result[_STATUS_KEY] == "fail"
     assert "fallback_to_candidate=1" in result[_REASON_KEY]
+    assert "fallback_to_candidate=1" in result[_ACCEPTANCE_FAILURES_KEY][0]
+
+
+def test_json_hard_limits_fail_and_within_limits_pass(tmp_test_directory):
+    path = _write_json(tmp_test_directory, "json/hard.json", {"a": {"b": [1, 5]}})
+    products = [str(path)]
+
+    below_minimum = {
+        _PRODUCTS: products,
+        "rule": {_METRICS: [{"file": str(path), "key": "a.b.0", _MINIMUM: 2}]},
+    }
+    result = acceptance.evaluate_products(below_minimum, {})
+    assert result[_STATUS_KEY] == "fail"
+    assert "a.b.0=1: outside [2, inf]" in result[_ACCEPTANCE_FAILURES_KEY][0]
+    assert _ACCEPTANCE_WARNINGS_KEY not in result
+
+    within = {
+        _PRODUCTS: products,
+        "rule": {
+            _MODE: "thresholds",
+            _METRICS: [{"file": str(path), "key": "a.b.1", _MINIMUM: 1, _MAXIMUM: 5}],
+        },
+    }
+    assert acceptance.evaluate_products(within, {}) == {_STATUS_KEY: "pass"}
+
+
+def test_json_advisory_rule_reports_violation_as_warning(tmp_test_directory):
+    path = _write_json(tmp_test_directory, "json/advisory.json", {"a": 5})
+    definition = {
+        _PRODUCTS: [str(path)],
+        "rule": {_MODE: ADVISORY, _METRICS: [{"file": str(path), "key": "a", _MAXIMUM: 4}]},
+    }
+
+    result = acceptance.evaluate_products(definition, {})
+
+    assert result[_STATUS_KEY] == "warn"
+    assert _ACCEPTANCE_FAILURES_KEY not in result
+    assert "a=5: outside [-inf, 4]" in result[_ACCEPTANCE_WARNINGS_KEY][0]
+    assert ADVISORY in result[_ACCEPTANCE_WARNINGS_KEY][1]
 
 
 def test_matched_files_requires_nonempty_products(tmp_test_directory):

@@ -236,3 +236,94 @@ def _relative_percent(before, after):
 def _label_wavelength_axis(axis, unit):
     axis.set_xlabel(f"Wavelength ({unit})")
     axis.tick_params(axis="x", labelbottom=True)
+
+
+def plot_flasher_summary(comparison, labels, pdf_pages):
+    """Add a table page with the flasher response maxima per telescope.
+
+    Parameters
+    ----------
+    comparison : dict
+        Output of ``flasher_compare.compare_flasher_response``.
+    labels : tuple of str
+        Baseline and candidate labels.
+    pdf_pages : _PdfReport
+        Report receiving the page.
+    """
+    summary = comparison["summary"]
+    rows = [
+        [
+            name,
+            _format_value(item["mean_charge_max_relative_difference"]),
+            _format_value(item["charge_rms_max_relative_difference"]),
+            _format_value(item["saturation_onset_relative_difference"]),
+            str(len(item["skipped_channels"])),
+            str(len(item["unpaired_intensities"])),
+        ]
+        for name, item in sorted(comparison["telescopes"].items())
+    ]
+    title = (
+        f"Flasher response: {labels[0]} vs {labels[1]} "
+        f"({summary['n_telescopes']} telescopes, {summary['n_skipped_channels']} skipped channels)"
+    )
+    columns = [
+        "Telescope",
+        "Max mean charge difference",
+        "Max charge RMS difference",
+        "Saturation onset difference",
+        "Skipped channels",
+        "Unpaired intensities",
+    ]
+    _add_table_page(title, columns, rows, pdf_pages)
+
+
+def plot_verdict_table(comparison, labels, pdf_pages):
+    """Add a table page with the equivalence verdict of each site and test.
+
+    Parameters
+    ----------
+    comparison : dict
+        Output of ``parity_report.build_equivalence_comparison``.
+    labels : tuple of str
+        Baseline (reference) and candidate labels.
+    pdf_pages : _PdfReport
+        Report receiving the page.
+    """
+    rows = [
+        [
+            site,
+            test_name,
+            _format_value(result["value"]),
+            _format_value(result["se"]),
+            _format_value(result["margin"]),
+            _format_value(result["lower"]),
+            _format_value(result["upper"]),
+            result["verdict"],
+        ]
+        for site, tests in sorted(comparison["comparisons"].items())
+        for test_name, result in sorted(tests.items())
+    ]
+    title = (
+        f"Equivalence of {labels[1]} with {labels[0]} "
+        f"(non-pass verdicts: {comparison['summary']['non_pass_count']})"
+    )
+    columns = ["Site", "Test", "Value", "Standard error", "Margin", "Lower", "Upper", "Verdict"]
+    _add_table_page(title, columns, rows, pdf_pages)
+
+
+def _format_value(value):
+    """Return a compact text form of a number, or '-' for a missing value."""
+    return "-" if value is None else f"{value:.4g}"
+
+
+def _add_table_page(title, columns, rows, pdf_pages):
+    """Add one page with a titled table; the page is sized to the number of rows."""
+    figure, axis = plt.subplots(figsize=(11, max(3.0, 0.4 * (len(rows) + 3))))
+    axis.axis("off")
+    axis.set_title(title)
+    if rows:
+        axis.table(cellText=rows, colLabels=columns, loc="upper center")
+    else:
+        axis.text(0.5, 0.5, "No comparable entries.", ha="center", va="center")
+    figure.tight_layout()
+    pdf_pages.add(figure)

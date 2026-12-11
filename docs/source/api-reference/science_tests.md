@@ -84,3 +84,38 @@ components, camera response, and night-sky-background rates.
 .. automodule:: science_tests.telescope_throughput
    :members:
 ```
+
+## axes
+
+```{eval-rst}
+.. automodule:: science_tests.axes
+   :members:
+```
+
+## seeds
+
+```{eval-rst}
+.. automodule:: science_tests.seeds
+   :members:
+```
+
+## parity
+
+```{eval-rst}
+.. automodule:: science_tests.parity
+   :members:
+```
+
+## parity_report
+
+```{eval-rst}
+.. automodule:: science_tests.parity_report
+   :members:
+```
+
+## flasher_compare
+
+```{eval-rst}
+.. automodule:: science_tests.flasher_compare
+   :members:
+```

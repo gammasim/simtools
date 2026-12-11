@@ -12,9 +12,15 @@ from pathlib import Path
 from simtools.job_execution.execution import submit_jobs, wait_for_submission
 from simtools.job_execution.job import ExecutionOptions, JobSpec
 from simtools.runners.simtools_runner import resolve_nested_configuration_files
+from simtools.runtime import software_catalog
 from simtools.science_tests.acceptance import nonempty
+from simtools.science_tests.axes import check_single_axis
 
 PREFLIGHT_PRIORITY = 1_000_000
+DECLARED_AXIS_KEY = "declared_axis"
+_CONFIGURATION_OVERRIDES_KEY = "configuration_overrides"
+_SIMULATION_SOFTWARE_TEST = "production.gamma.grid"
+_SIMULATION_SOFTWARE_KEY = "simulation_software"
 _CHECK_PATH_FUNCTION = (
     "check_path() {\n"
     '  if ! test -r "$2" || ! find -L "$2" -type f -size +0c -print -quit | grep -q .; then\n'
@@ -60,6 +66,59 @@ def validate_context_paths(context):
     ]
     if errors:
         raise ValueError("Science-test preflight failed:\n- " + "\n- ".join(errors))
+
+
+def provenance_from_release(release):
+    """Return the provenance axes of one release configuration.
+
+    Parameters
+    ----------
+    release : dict
+        Release configuration (``release.yml`` contents).
+
+    Returns
+    -------
+    dict
+        Provenance keyed by the axes in :data:`simtools.science_tests.axes.AXES`. The
+        simulation software is the default air-shower chain when the release does not override
+        it for the gamma grid. Other axes not configured in the release are ``None`` (unknown).
+    """
+    overrides = release.get(_CONFIGURATION_OVERRIDES_KEY, {})
+    grid = overrides.get(_SIMULATION_SOFTWARE_TEST, {})
+    chain = grid.get(_SIMULATION_SOFTWARE_KEY)
+    if chain is None:
+        chain = list(software_catalog.default_chain(software_catalog.AIR_SHOWER_SOURCE))
+    return {
+        "simtools": release.get("simtools_version"),
+        "simulation_software": chain,
+        "models_revision": release.get("simulation_models_git_revision"),
+        "model_version": release.get("model_version"),
+        "interaction_model": release.get("interaction_model"),
+    }
+
+
+def check_declared_axis(candidate_release, baseline_release):
+    """Require that the declared axis is the only provenance difference to the baseline.
+
+    Does nothing when the candidate release does not declare ``declared_axis``.
+
+    Parameters
+    ----------
+    candidate_release : dict
+        Candidate release configuration.
+    baseline_release : dict
+        Baseline release configuration.
+    """
+    declared_axis = candidate_release.get(DECLARED_AXIS_KEY)
+    if declared_axis is None:
+        return
+    result = check_single_axis(
+        provenance_from_release(baseline_release),
+        provenance_from_release(candidate_release),
+        declared_axis,
+    )
+    if not result["ok"]:
+        raise ValueError(f"Science-test preflight failed:\n- {result['message']}")
 
 
 def run_worker_canary(test, context, work_dir):

@@ -32,6 +32,21 @@ METADATA = "metadata"
 HTCONDOR = "htcondor"
 GRID = "grid.ecsv"
 COMPLETED = "completed"
+BIAS_CURVES = "bias_curves"
+CAMERA_TELESCOPE = "LSTN-01"
+GAMMA = "gamma"
+SCAN_GRID = "scan_grids/nsb/scan_grid.ecsv"
+SITE_PATH = defs.CANDIDATE_SITE_PATH
+BIAS_SUBMIT = {
+    "produces_production": True,
+    "requires": [f"{SITE_PATH}/bias_curves/*/{SCAN_GRID}"],
+}
+BIAS_COLLECT = {
+    "collect_production": True,
+    "requires": [f"{SITE_PATH}/bias_curves/*/jobs/**/submission.json"],
+}
+GAMMA_SUBMIT = {"produces_production": True, "production_path": f"{SITE_PATH}/gamma"}
+GAMMA_COLLECT = {"collect_production": True, "production_path": f"{SITE_PATH}/gamma"}
 
 
 @pytest.fixture
@@ -210,3 +225,86 @@ def test_archive_rejects_unfailed_production(site, mocker):
 def test_require_same_ids_reports_duplicates():
     with pytest.raises(ValueError, match="duplicate=\\['a'\\]"):
         production._require_same_ids({"a"}, ["a", "a"], "jobs")
+
+
+def write_scan_grid(site):
+    path = Path(site[defs.CANDIDATE_SITE_PATH]) / BIAS_CURVES / CAMERA_TELESCOPE / SCAN_GRID
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("grid", encoding=UTF_8)
+
+
+def test_production_directory_rule(site):
+    candidate = Path(site[defs.CANDIDATE_SITE_PATH])
+    bias = candidate / BIAS_CURVES
+    assert production.production_directory(BIAS_SUBMIT, site) == bias
+    assert production.production_directory(BIAS_COLLECT, site) == bias
+    assert production.production_directory(GAMMA_SUBMIT, site) == candidate / GAMMA
+    assert production.production_directory({"collect_production": True}, site) == candidate
+    assert production.production_directory({"requires": [f"{SITE_PATH}/**/x.json"]}, site) == (
+        candidate
+    )
+    baseline = production._baseline_replacements(site)
+    assert production.production_directory(BIAS_COLLECT, baseline) == (
+        Path(site[defs.BASELINE_SITE_PATH]) / BIAS_CURVES
+    )
+
+
+def test_bias_manifest_does_not_block_gamma_submit(site):
+    write_submission(Path(site[defs.CANDIDATE_SITE_PATH]) / BIAS_CURVES / CAMERA_TELESCOPE / "jobs")
+    production.check_inputs(GAMMA_SUBMIT, site)
+
+
+def test_gamma_manifest_does_not_block_bias_submit(site):
+    write_submission(Path(site[defs.CANDIDATE_SITE_PATH]) / GAMMA)
+    write_scan_grid(site)
+    production.check_inputs(BIAS_SUBMIT, site)
+
+
+def test_same_production_manifest_blocks_submit(site):
+    write_scan_grid(site)
+    write_submission(Path(site[defs.CANDIDATE_SITE_PATH]) / BIAS_CURVES / CAMERA_TELESCOPE / "jobs")
+    with pytest.raises(ValueError, match="Production submission blocked"):
+        production.check_inputs(BIAS_SUBMIT, site)
+    write_submission(Path(site[defs.CANDIDATE_SITE_PATH]) / GAMMA)
+    with pytest.raises(ValueError, match="Production submission blocked"):
+        production.check_inputs(GAMMA_SUBMIT, site)
+
+
+def test_collect_waits_only_on_own_production(site, mocker):
+    bias_dir = Path(site[defs.CANDIDATE_SITE_PATH]) / BIAS_CURVES
+    gamma_dir = Path(site[defs.CANDIDATE_SITE_PATH]) / GAMMA
+    _, bias_payload = write_submission(bias_dir, state=COMPLETED)
+    _, gamma_payload = write_submission(gamma_dir, state=SUBMITTED)
+
+    def load(path):
+        payload = bias_payload if Path(path).is_relative_to(bias_dir) else gamma_payload
+        return SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA])
+
+    mocker.patch.object(production, LOAD_SUBMISSION, side_effect=load)
+    collect = mocker.patch.object(production, "collect_submission", return_value=None)
+
+    assert production.collect_production(BIAS_COLLECT, site) == {}
+    collect.assert_not_called()
+    assert production.collect_production(GAMMA_COLLECT, site)["status"] == "pending"
+    collect.assert_called_once()
+
+
+def test_archive_moves_only_own_production(site, mocker):
+    candidate = Path(site[defs.CANDIDATE_SITE_PATH])
+    bias_dir = candidate / BIAS_CURVES
+    gamma_dir = candidate / GAMMA
+    write_submission(gamma_dir, state=COMPLETED)
+    _, payload = write_submission(bias_dir, state="failed")
+    mocker.patch.object(
+        production,
+        LOAD_SUBMISSION,
+        return_value=SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA]),
+    )
+    mocker.patch.object(production, "get_backend").return_value.is_finished.return_value = True
+    bias_definition = {"production_path": f"{SITE_PATH}/{BIAS_CURVES}"}
+
+    production.archive_failed_production(bias_definition, site, "run", [])
+
+    assert not bias_dir.exists()
+    assert (candidate.parent / ARCHIVE / "run" / NORTH_SITE / BIAS_CURVES / JOB).is_dir()
+    assert (gamma_dir / JOB).is_dir()

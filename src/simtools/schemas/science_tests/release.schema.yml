@@ -44,6 +44,25 @@ definitions:
       model_version:
         type: string
         minLength: 1
+      simtools_version:
+        description: simtools version of the release (provenance for the declared-axis check).
+        type: string
+        minLength: 1
+      interaction_model:
+        description: Hadronic interaction model (provenance for the declared-axis check).
+        type: string
+        minLength: 1
+      declared_axis:
+        description: >-
+          Provenance axis or axes this release varies relative to its baseline. A single
+          axis may be given as a string.
+        oneOf:
+          - enum: [simtools, simulation_software, models_revision, model_version, interaction_model]
+          - type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              enum: [simtools, simulation_software, models_revision, model_version, interaction_model]
       expected_changes:
         description: Configuration fields comparisons may group by (compare_by).
         type: array

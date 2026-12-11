@@ -1,0 +1,268 @@
+import json
+
+import pytest
+from astropy.table import Table
+
+from simtools.science_tests.flasher_compare import (
+    compare_flasher_response,
+    write_flasher_comparison,
+)
+
+LEVELS = [1.0e4, 1.0e5, 1.0e6, 1.0e7]
+
+
+def _summary(rows):
+    """Build a flasher response summary table from (level, gain, charge, std) rows."""
+    return Table(
+        rows=[
+            {
+                "illumination": level,
+                "gain": gain,
+                "adc_sum": charge,
+                "adc_sum_std": std,
+                "event_count": 50,
+            }
+            for level, gain, charge, std in rows
+        ]
+    )
+
+
+def _curve(levels, gain="HG", scale=1.0, saturation=None, cv=0.1):
+    """Charge curve; with saturation, charge per photon falls as 1 / (1 + level / saturation)."""
+    rows = []
+    for level in levels:
+        charge = level * 1.0e-2
+        if saturation is not None:
+            charge /= 1.0 + level / saturation
+        charge *= scale
+        rows.append((level, gain, charge, cv * charge))
+    return _summary(rows)
+
+
+def test_identical_tables_give_zero_differences():
+    table = _curve(LEVELS)
+    result = compare_flasher_response({"LSTN-01": table}, {"LSTN-01": table})
+    telescope = result["telescopes"]["LSTN-01"]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert telescope["charge_rms_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    # A linear response never falls below the saturation threshold.
+    assert telescope["saturation_onset_relative_difference"] is None
+    assert telescope["unpaired_intensities"] == []
+    assert telescope["channels"]["HG"]["saturation_onset_candidate"] is None
+
+
+def test_two_percent_charge_scaling_gives_two_percent_difference():
+    baseline = _curve(LEVELS)
+    candidate = _curve(LEVELS, scale=1.02)
+    result = compare_flasher_response({"LSTN-01": candidate}, {"LSTN-01": baseline})
+    telescope = result["telescopes"]["LSTN-01"]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.02)
+    # Scaling charge and its RMS together leaves the relative RMS unchanged.
+    assert telescope["charge_rms_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_rms_difference_detects_dispersion_change():
+    baseline = _curve(LEVELS, cv=0.10)
+    candidate = _curve(LEVELS, cv=0.13)
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    assert result["telescopes"]["T"]["charge_rms_max_relative_difference"] == pytest.approx(0.3)
+
+
+def test_saturation_onset_detected_and_compared():
+    baseline = _curve(LEVELS, saturation=1.0e7)
+    candidate = _curve(LEVELS, saturation=1.0e6)
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    channel = result["telescopes"]["T"]["channels"]["HG"]
+    assert channel["saturation_onset_candidate"] == pytest.approx(1.0e5)
+    assert channel["saturation_onset_baseline"] == pytest.approx(1.0e6)
+    assert channel["saturation_onset_relative_difference"] == pytest.approx(0.9)
+    assert result["telescopes"]["T"]["saturation_onset_relative_difference"] == pytest.approx(0.9)
+
+
+def test_saturation_fraction_controls_onset():
+    curve = _curve(LEVELS, saturation=1.0e6)
+    # Charge per photon relative to 1e4 photons: 0.918 at 1e5, 0.505 at 1e6, 0.091 at 1e7.
+    strict = compare_flasher_response({"T": curve}, {"T": curve}, saturation_fraction=0.8)
+    loose = compare_flasher_response({"T": curve}, {"T": curve}, saturation_fraction=0.999)
+    assert strict["telescopes"]["T"]["channels"]["HG"]["saturation_onset_candidate"] == (
+        pytest.approx(1.0e6)
+    )
+    assert loose["telescopes"]["T"]["channels"]["HG"]["saturation_onset_candidate"] == (
+        pytest.approx(1.0e5)
+    )
+
+
+def test_unpaired_intensities_are_reported_and_excluded():
+    baseline = _curve(LEVELS)
+    candidate = _curve([*LEVELS, 2.0e6])
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["unpaired_intensities"] == [
+        {"gain": "HG", "illumination": 2.0e6, "present_in": "candidate"}
+    ]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_invalid_and_unrecorded_rows_are_ignored():
+    baseline = _curve(LEVELS)
+    candidate = _summary(
+        [(LEVELS[0], "none", 0.0, 0.0)]
+        + [(level, "HG", level * 1.0e-2, level * 1.0e-3) for level in LEVELS[1:]]
+    )
+    candidate["event_count"][1] = 0
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["unpaired_intensities"] == [
+        {"gain": "HG", "illumination": level, "present_in": "baseline"} for level in LEVELS[:2]
+    ]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_gain_channels_are_compared_separately():
+    baseline = _summary(
+        [(level, "HG", level * 1.0e-2, 1.0) for level in LEVELS]
+        + [(level, "LG", level * 1.0e-3, 1.0) for level in LEVELS]
+    )
+    candidate = _summary(
+        [(level, "HG", level * 1.0e-2, 1.0) for level in LEVELS]
+        + [(level, "LG", level * 1.0e-3 * 1.05, 1.0) for level in LEVELS]
+    )
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["channels"]["HG"]["mean_charge_max_relative_difference"] == pytest.approx(0)
+    assert telescope["channels"]["LG"]["mean_charge_max_relative_difference"] == pytest.approx(0.05)
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.05)
+
+
+def test_multiple_telescopes_are_independent():
+    table = _curve(LEVELS)
+    scaled = _curve(LEVELS, scale=1.01)
+    result = compare_flasher_response({"A": table, "B": scaled}, {"A": table, "B": table})
+    assert result["telescopes"]["A"]["mean_charge_max_relative_difference"] == pytest.approx(
+        0.0, abs=1e-12
+    )
+    assert result["telescopes"]["B"]["mean_charge_max_relative_difference"] == pytest.approx(0.01)
+
+
+def test_no_overlapping_intensities_raises():
+    candidate = _curve([1.0e4, 1.0e5])
+    baseline = _curve([1.0e6, 1.0e7])
+    with pytest.raises(ValueError, match="No paired flasher intensities for telescope T"):
+        compare_flasher_response({"T": candidate}, {"T": baseline})
+
+
+def test_unpaired_telescopes_are_reported_not_raised():
+    table = _curve(LEVELS)
+    result = compare_flasher_response({"A": table, "C": table}, {"A": table, "B": table})
+    assert sorted(result["telescopes"]) == ["A"]
+    assert result["unpaired_telescopes"] == [
+        {"telescope": "B", "present_in": "baseline"},
+        {"telescope": "C", "present_in": "candidate"},
+    ]
+    assert result["summary"]["n_telescopes"] == 1
+
+
+def test_no_common_telescopes_raises():
+    table = _curve(LEVELS)
+    with pytest.raises(ValueError, match="No telescope is present in both"):
+        compare_flasher_response({"A": table}, {"B": table})
+
+
+def test_lowest_noisy_lg_intensity_is_not_used_as_reference():
+    # Lowest LG intensity has a negative mean with a standard error of about 5.7 ct: it does
+    # not exceed 5 standard errors, so the reference is the next intensity.
+    rows = [(LEVELS[0], "LG", -5.0, 40.0)]
+    rows += [(level, "LG", level * 1.0e-3, 1.0) for level in LEVELS[1:]]
+    table = _summary(rows)
+    result = compare_flasher_response({"T": table}, {"T": table})
+    channel = result["telescopes"]["T"]["channels"]["LG"]
+    assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
+    assert result["telescopes"]["T"]["skipped_channels"] == []
+
+
+def test_reference_is_not_the_lowest_intensity_when_lowest_is_noisy_and_saturating():
+    saturation = 1.0e5
+    # Lowest HG intensity: mean 50 ct with std 1000 ct (standard error about 141 ct) is noisy.
+    rows = [(LEVELS[0], "HG", 1.0e-2 * LEVELS[0] * 0.5, 1000.0)]
+    rows += [
+        (level, "HG", level * 1.0e-2 / (1.0 + level / saturation), 1.0e-3 * level)
+        for level in LEVELS[1:]
+    ]
+    table = _summary(rows)
+    result = compare_flasher_response({"T": table}, {"T": table})
+    channel = result["telescopes"]["T"]["channels"]["HG"]
+    assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
+    assert channel["saturation_onset_candidate"] == pytest.approx(LEVELS[2])
+
+
+def test_channel_without_valid_reference_is_skipped_not_an_error():
+    # LG: every intensity is noisier than its mean allows, so no reference exists.
+    lg_rows = [(level, "LG", 1.0, 1000.0) for level in LEVELS]
+    table = _summary([(level, "HG", level * 1.0e-2, 1.0) for level in LEVELS] + lg_rows)
+    result = compare_flasher_response({"T": table}, {"T": table})
+    telescope = result["telescopes"]["T"]
+    channel = telescope["channels"]["LG"]
+    assert channel["saturation_onset_candidate"] is None
+    assert channel["saturation_onset_relative_difference"] is None
+    reason = "no saturation reference (mean above 5 standard errors) in candidate and baseline"
+    assert telescope["skipped_channels"] == [{"gain": "LG", "reason": reason}]
+    assert telescope["channels"]["HG"]["skip_reason"] is None
+    assert result["summary"]["n_skipped_channels"] == 1
+    assert result["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert "max_saturation_onset_relative_difference" not in result["summary"]
+
+
+def test_summary_is_maximum_over_telescopes():
+    baseline = _curve(LEVELS, saturation=1.0e7)
+    candidate = _curve(LEVELS, saturation=1.0e6)
+    result = compare_flasher_response(
+        {"A": candidate, "B": _curve(LEVELS, scale=1.03)},
+        {"A": baseline, "B": _curve(LEVELS)},
+    )
+    telescopes = result["telescopes"]
+    summary = result["summary"]
+    assert summary["n_telescopes"] == 2
+    assert summary["n_skipped_channels"] == 0
+    # Telescope A is saturating, so its charge differs strongly; B differs by 3 %.
+    assert telescopes["B"]["mean_charge_max_relative_difference"] == pytest.approx(0.03)
+    assert summary["max_mean_charge_relative_difference"] == pytest.approx(
+        telescopes["A"]["mean_charge_max_relative_difference"]
+    )
+    assert summary["max_mean_charge_relative_difference"] > 0.03
+    assert summary["max_charge_rms_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    assert summary["max_saturation_onset_relative_difference"] == pytest.approx(0.9)
+
+
+def test_missing_column_raises():
+    table = _curve(LEVELS)
+    table.remove_column("adc_sum_std")
+    with pytest.raises(ValueError, match="lacks column\\(s\\): adc_sum_std"):
+        compare_flasher_response({"T": table}, {"T": _curve(LEVELS)})
+
+
+def test_zero_baseline_charge_raises():
+    baseline = _summary([(level, "HG", 0.0, 1.0) for level in LEVELS])
+    with pytest.raises(ValueError, match="Baseline mean charge is zero"):
+        compare_flasher_response({"T": _curve(LEVELS)}, {"T": baseline})
+
+
+def test_invalid_saturation_fraction_raises():
+    table = _curve(LEVELS)
+    with pytest.raises(ValueError, match="saturation_fraction must be between 0 and 1"):
+        compare_flasher_response({"T": table}, {"T": table}, saturation_fraction=1.0)
+
+
+def test_write_flasher_comparison_matches_acceptance_key_layout(tmp_path):
+    baseline = _curve(LEVELS)
+    candidate = _curve(LEVELS, scale=1.02)
+    result = compare_flasher_response({"LSTN-01": candidate}, {"LSTN-01": baseline})
+    path = write_flasher_comparison(result, tmp_path / "flasher_comparison.json")
+    document = json.loads(path.read_text(encoding="utf-8"))
+    value = document
+    for key in "telescopes.LSTN-01.mean_charge_max_relative_difference".split("."):
+        value = value[key]
+    assert value == pytest.approx(0.02)
+    assert document["telescopes"]["LSTN-01"]["saturation_onset_relative_difference"] is None
+    assert document["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.02)
+    assert "max_saturation_onset_relative_difference" not in document["summary"]
+    assert document["unpaired_telescopes"] == []

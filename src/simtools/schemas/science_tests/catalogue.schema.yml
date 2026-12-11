@@ -47,6 +47,9 @@ definitions:
         type: boolean
       requires_completed_production:
         type: boolean
+      production_path:
+        description: Directory of the one production this test checks, collects or archives.
+        type: string
       reviewed_grid:
         description: Job grid the completed production is reconciled with.
         type: string

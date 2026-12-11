@@ -18,6 +18,7 @@ from simtools.job_execution.job import JobSpec
 from simtools.layout.array_layout_utils import resolve_array_layout_name
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import get_stage_class, stage_role
+from simtools.science_tests.seeds import derive_job_seeds
 from simtools.utils.value_conversion import get_value_as_quantity, get_value_in_unit
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,12 @@ logger = logging.getLogger(__name__)
 _ECSV_SUFFIX = ".ecsv"
 _ECSV_FORMAT = "ascii.ecsv"
 _JOB_GRID_SCHEMA_FILE = "job_grid_density.schema.yml"
-_OPTIONAL_STRING_FIELDS = ("overwrite_model_parameters", "scan_label", "model_parameter_set")
+_OPTIONAL_STRING_FIELDS = (
+    "overwrite_model_parameters",
+    "scan_label",
+    "model_parameter_set",
+    "grid_point_id",
+)
 # Job-grid metadata entries that are omitted when not applicable (value None).
 _NOT_APPLICABLE_METADATA_KEYS = (
     "coordinate_system",
@@ -35,6 +41,8 @@ _NOT_APPLICABLE_METADATA_KEYS = (
 )
 # Row fields holding lookup-table limits; "not available" marks a failed lookup.
 _LOOKUP_ROW_KEYS = ("energy_min_lookup_limit", "lookup_core_scatter_max", "lookup_view_cone_max")
+# Seeds set per job from 'base_seed'; explicit seeds conflict with it.
+_SEED_FIELDS = ("instrument_seed", "simulation_seed", "corsika_seeds")
 SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS = frozenset(
     """primary azimuth_angle zenith_angle energy_range core_scatter view_cone showers_per_run
     model_version array_layout_name corsika_le_interaction corsika_he_interaction
@@ -48,7 +56,7 @@ _SIMULATE_PROD_PATH_FIELDS = (
 _SIMULATE_PROD_CONTROLLER_FIELDS = frozenset(
     """activity_id application_label backend backend_config config data_search_path env_file
     job_grid_file job_grid_row list_available_corsika_models wait submission_burst_size
-    submission_burst_delay_seconds""".split()
+    submission_burst_delay_seconds base_seed""".split()
 )
 
 
@@ -150,6 +158,15 @@ def _validate_job_grid_table(table):
     ).validate_and_transform()
 
 
+def _missing_output_value(column):
+    """Return the table value of an optional column that a row does not set."""
+    if column in _OPTIONAL_STRING_FIELDS:
+        return ""
+    if np.issubdtype(JOB_GRID_SCHEMA.column_dtypes[column], np.integer):
+        return np.ma.masked
+    return None
+
+
 def serialize_job_grid(job_rows, output_file, metadata=None):
     """
     Serialize executable job rows to ECSV output.
@@ -199,10 +216,7 @@ def serialize_job_grid(job_rows, output_file, metadata=None):
     output_table = Table(
         meta=metadata,
         rows=[
-            tuple(
-                row.get(column, "" if column in _OPTIONAL_STRING_FIELDS else None)
-                for column in output_columns
-            )
+            tuple(row.get(column, _missing_output_value(column)) for column in output_columns)
             for row in serialized_rows
         ],
         names=output_columns,
@@ -318,6 +332,21 @@ def job_grid_row_to_simulate_prod_args(job_row, metadata=None):
     return args
 
 
+def _job_seed_arguments(job_row, base_seed):
+    """Return the instrument, simulation and CORSIKA seeds of one job row.
+
+    Returns an empty dictionary when ``base_seed`` is None (seeds stay random).
+    """
+    if base_seed is None:
+        return {}
+    if not job_row.get("grid_point_id") or job_row.get("run_index") is None:
+        raise ValueError(
+            "'--base_seed' requires job grid rows with 'grid_point_id' and 'run_index'; "
+            "regenerate the job grid with simtools-production-generate-grid."
+        )
+    return derive_job_seeds(base_seed, job_row["grid_point_id"], job_row["run_index"])
+
+
 def build_simulate_prod_job_specs(args_dict, rows, parser, metadata=None):
     """Build backend-neutral command jobs for production-grid rows.
 
@@ -348,6 +377,7 @@ def build_simulate_prod_job_specs(args_dict, rows, parser, metadata=None):
             if key not in _SIMULATE_PROD_CONTROLLER_FIELDS and f"--{key}" in supported
         }
         job_args.update(job_grid_row_to_simulate_prod_args(row, metadata))
+        job_args.update(_job_seed_arguments(row, args_dict.get("base_seed")))
         job_args = {key: value for key, value in job_args.items() if f"--{key}" in supported}
 
         output_path = Path(args_dict["output_path"]).expanduser().resolve() / job_name
@@ -449,25 +479,40 @@ def _normalize_simulate_prod_paths(job_args, args_dict):
     return mount_paths
 
 
+def _resolve_without_job_grid(args_dict, job_grid_row_is_explicit, parser):
+    """Validate job-grid options that are used without a job grid file."""
+    if job_grid_row_is_explicit:
+        parser.error("'--job_grid_row' requires '--job_grid_file'.")
+    if args_dict.get("base_seed") is not None:
+        parser.error("'--base_seed' requires '--job_grid_file'.")
+    if not args_dict.get("array_layout_name"):
+        parser.error("the following argument is required: --array_layout_name")
+    _validate_simulation_arguments(args_dict, parser)
+
+
+def _reject_job_grid_conflicts(args_dict, explicit_keys, parser):
+    """Exit with a parser error if explicit production arguments conflict with the job grid."""
+    exclusive_keys = set(SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS)
+    if args_dict.get("base_seed") is not None:
+        exclusive_keys.update(_SEED_FIELDS)
+    conflicting_keys = sorted(explicit_keys & exclusive_keys)
+    if conflicting_keys:
+        parser.error(
+            "'--job_grid_file' cannot be combined with explicit production parameter(s): "
+            + ", ".join(conflicting_keys)
+        )
+
+
 def resolve_job_grid_arguments(args_dict, config_sources, parser):
     """Merge selected job-grid row values into args after rejecting ambiguous input."""
     explicit_keys = {key for key, source in config_sources.items() if source in {"cli", "yaml"}}
     job_grid_row_is_explicit = "job_grid_row" in explicit_keys
 
     if not args_dict.get("job_grid_file"):
-        if job_grid_row_is_explicit:
-            parser.error("'--job_grid_row' requires '--job_grid_file'.")
-        if not args_dict.get("array_layout_name"):
-            parser.error("the following argument is required: --array_layout_name")
-        _validate_simulation_arguments(args_dict, parser)
+        _resolve_without_job_grid(args_dict, job_grid_row_is_explicit, parser)
         return
 
-    conflicting_keys = sorted(explicit_keys & SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS)
-    if conflicting_keys:
-        parser.error(
-            "'--job_grid_file' cannot be combined with explicit production parameter(s): "
-            + ", ".join(conflicting_keys)
-        )
+    _reject_job_grid_conflicts(args_dict, explicit_keys, parser)
     rows, metadata = read_job_grid(args_dict["job_grid_file"])
     if not rows:
         parser.error("Job grid contains no rows to process.")
@@ -492,6 +537,7 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         args_dict["_job_grid_metadata"] = metadata
     else:
         args_dict.update(job_grid_row_to_simulate_prod_args(selected_row, metadata))
+        args_dict.update(_job_seed_arguments(selected_row, args_dict.get("base_seed")))
         _validate_simulation_arguments(args_dict, parser)
 
 

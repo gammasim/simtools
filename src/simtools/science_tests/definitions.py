@@ -25,6 +25,8 @@ CANDIDATE_SITE_PATH = "__SCIENCE_CANDIDATE_SITE_PATH__"
 BASELINE_SITE_PATH = "__SCIENCE_BASELINE_SITE_PATH__"
 PRODUCTION_CONFIGURATION_PATH = "__PRODUCTION_CONFIGURATION_PATH__"
 REPORT_PATH = "__SCIENCE_REPORT_PATH__"
+CANDIDATE_REPORTS_PATH = "__SCIENCE_CANDIDATE_REPORTS_PATH__"
+BASELINE_REPORTS_PATH = "__SCIENCE_BASELINE_REPORTS_PATH__"
 RELEASE_LABEL = "__SCIENCE_RELEASE_LABEL__"
 BASELINE_LABEL = "__SCIENCE_BASELINE_LABEL__"
 TELESCOPE = "__SCIENCE_CAMERA_TELESCOPE__"
@@ -292,6 +294,28 @@ def validate_context(bundle, uses_baseline):
         )
 
 
+def baseline_release_dir(bundle):
+    """Return the science-test directory of the baseline release, or None without a baseline.
+
+    The baseline sits in the sibling version directory of the release:
+    ``<versions>/<baseline>/<release directory name>``.
+
+    Parameters
+    ----------
+    bundle : ReleaseDefinition
+        Release definitions.
+
+    Returns
+    -------
+    pathlib.Path or None
+        Baseline release directory.
+    """
+    baseline = bundle.release.get("baseline")
+    if not baseline:
+        return None
+    return bundle.release_dir.parent.parent / baseline / bundle.release_dir.name
+
+
 def site_replacements(bundle, site, report_path):
     """Return placeholder values for one site.
 
@@ -329,8 +353,12 @@ def site_replacements(bundle, site, report_path):
             CANDIDATE_SITE_PATH: str(Path(context.get(CANDIDATE_PATH, "")) / site),
             BASELINE_SITE_PATH: str(Path(context.get(BASELINE_PATH, "")) / site),
             REPORT_PATH: str(report_path),
+            CANDIDATE_REPORTS_PATH: str(bundle.release_dir / "reports" / site),
         }
     )
+    baseline_dir = baseline_release_dir(bundle)
+    if baseline_dir is not None:
+        replacements[BASELINE_REPORTS_PATH] = str(baseline_dir / "reports" / site)
     site_values = {key: str(value) for key, value in suite.get(_REPLACEMENTS_KEY, {}).items()}
     reserved = set(replacements) & set(site_values)
     if reserved:

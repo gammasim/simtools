@@ -7,6 +7,7 @@ effective workflow is written to the test's work directory and executed from the
 """
 
 import copy
+import hashlib
 import json
 import logging
 import os
@@ -14,6 +15,7 @@ import shutil
 import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 
 import yaml
@@ -33,7 +35,7 @@ from simtools.runners.simtools_runner import (
     run_applications,
 )
 from simtools.science_tests import definitions as defs
-from simtools.science_tests.acceptance import AcceptanceError, evaluate_products
+from simtools.science_tests.acceptance import evaluate_products
 from simtools.science_tests.flasher_scan import expand as expand_flasher_scan
 from simtools.science_tests.production import (
     archive_failed_production,
@@ -43,7 +45,7 @@ from simtools.science_tests.production import (
 from simtools.science_tests.reports import write_test_report
 from simtools.utils import names
 from simtools.utils.value_conversion import replace_placeholders_recursively
-from simtools.version import __version__
+from simtools.version import __version__, is_valid_revision
 
 EXECUTION_LOG = "execution.log"
 WORKFLOW_RECORD = "workflow.yml"
@@ -73,6 +75,10 @@ _IMAGE = "image"
 _CONTAINER_IMAGE = "container_image"
 # Settings that change on every execution and do not invalidate derived products.
 _PER_EXECUTION_SETTINGS = {"activity_id", "disable_log_file", "label"}
+_GIT_TIMEOUT_SECONDS = 60
+_DIGEST_CHUNK_BYTES = 1024 * 1024
+_SIF_SUFFIX = ".sif"
+_PYPROJECT = "pyproject.toml"
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +151,7 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
             "simtools": __version__,
             "simulation_models": args.get(defs.MODELS_GIT_REVISION),
         },
+        "provenance": _provenance(args, runtime),
         _OUTPUT_PATHS: list(dict.fromkeys(filter(None, output_paths)))
         or [replacements[defs.CANDIDATE_SITE_PATH]],
         _EXECUTION: _PLANNED,
@@ -239,8 +246,6 @@ def run_test(test, release_dir, run_id, overwrite=False, recover_production=Fals
             [replacements[defs.CANDIDATE_SITE_PATH], replacements[defs.BASELINE_SITE_PATH]],
         )
         result.update(_execute(test, overwrite, recover_production))
-    except AcceptanceError as exc:
-        result.update(status="warn", reason=f"Acceptance warning: {exc}")
     except (
         OSError,
         ValueError,
@@ -374,6 +379,102 @@ def _runtime_description(runtime):
     if runtime is None:
         return "host (no container)"
     return f"{runtime.get('container_engine', 'docker')} (image: {runtime.get(_IMAGE)})"
+
+
+def _provenance(args, runtime):
+    """Resolve the simtools, simulation-models and container inputs of a test.
+
+    Unresolvable values are recorded as None; the matching ``reason`` explains why.
+    """
+    model_path = args.get(defs.MODELS_GIT_PATH)
+    image = runtime.get(_IMAGE) if runtime else None
+    revision, revision_reason = _model_revision(model_path)
+    digest, digest_reason = _image_digest(image)
+    return {
+        "simtools": {"version": __version__, "commit": _simtools_commit()},
+        "simulation_models": {
+            "path": model_path,
+            "revision": revision,
+            "reason": revision_reason,
+        },
+        "container_image": {"path": image, "sha256": digest, "reason": digest_reason},
+    }
+
+
+def _simtools_commit():
+    """Return the commit of the installed simtools, or None when it is not resolvable.
+
+    The commit comes from the install metadata (direct URL) or, for an editable install,
+    from the Git checkout containing the package.
+    """
+    commit = _installed_direct_url_commit()
+    if commit is None:
+        checkout = Path(__file__).resolve().parents[3]
+        if (checkout / _PYPROJECT).is_file():
+            commit, _reason = _git_head(checkout)
+    return commit
+
+
+def _installed_direct_url_commit():
+    try:
+        direct_url = metadata.distribution("simtools").read_text("direct_url.json")
+    except metadata.PackageNotFoundError:
+        return None
+    try:
+        commit = json.loads(direct_url or "{}").get("vcs_info", {}).get("commit_id")
+    except ValueError, AttributeError:
+        return None
+    return commit if is_valid_revision(commit) else None
+
+
+def _model_revision(path):
+    """Return the full commit of a simulation-models Git checkout and a reason if unresolved."""
+    if not path:
+        return None, "No simulation_models_git_path configured."
+    return _git_head(Path(path))
+
+
+def _git_head(path):
+    """Return the full commit hash of a Git checkout root and a reason if unresolved."""
+    try:
+        toplevel = _git(path, "rev-parse", "--show-toplevel")
+        revision = _git(path, "rev-parse", "HEAD")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, f"Cannot resolve the Git revision of {path}: {exc}"
+    if Path(toplevel).resolve() != Path(path).resolve():
+        return None, f"{path} is not the top level of a Git checkout."
+    if not is_valid_revision(revision):
+        return None, f"Unexpected Git revision for {path}: {revision!r}"
+    return revision, None
+
+
+def _git(path, *arguments):
+    """Run a fixed Git query in a directory and return its stripped output."""
+    completed = subprocess.run(
+        ["git", "-C", str(path), *arguments],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=_GIT_TIMEOUT_SECONDS,
+    )
+    return completed.stdout.strip()
+
+
+def _image_digest(image):
+    """Return the SHA-256 of a readable .sif image and a reason if it is not recorded."""
+    if not image:
+        return None, "No container image (host execution)."
+    path = Path(image)
+    if path.suffix != _SIF_SUFFIX:
+        return None, f"Container image is not a .sif file: {image}"
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as stream:
+            while chunk := stream.read(_DIGEST_CHUNK_BYTES):
+                digest.update(chunk)
+    except OSError as exc:
+        return None, f"Cannot read container image {image}: {exc}"
+    return digest.hexdigest(), None
 
 
 def _preview_production(workflow, args, replacements, runtime):
