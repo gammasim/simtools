@@ -224,3 +224,13 @@ def test_expand_multiple_rejects_extra_unmatched_step():
     }
     with pytest.raises(ValueError, match="must match a simulation telescope"):
         flasher_scan.expand([first[0], second[0], first[1], second[1], first[2], second[2], extra])
+
+
+def test_expand_flasher_scan_rejects_extra_directory_below_sim_telarray():
+    apps = _workflow([30])
+    config = apps[1]["configuration"]
+    config["simtel_files"] = [
+        config["simtel_files"][0].replace("/sim_telarray/", "/sim_telarray/run__FLASHER_RUN__/")
+    ]
+    with pytest.raises(ValueError, match="directly below sim_telarray"):
+        flasher_scan.expand(apps)

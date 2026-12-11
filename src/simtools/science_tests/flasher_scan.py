@@ -62,6 +62,10 @@ def _expand_one(applications):
         raise ValueError(
             "Flasher scan file template must include the per-run directory and sim_telarray."
         )
+    if "/" in template.split(f"/run{_RUN}/sim_telarray/", 1)[1]:
+        raise ValueError(
+            "Flasher scan file template must name the file directly below sim_telarray."
+        )
     output_path = config.get("output_path")
     if output_path and not template.startswith(f"{str(output_path).rstrip('/')}/"):
         raise ValueError("Flasher scan file template must be below the simulation output_path.")
