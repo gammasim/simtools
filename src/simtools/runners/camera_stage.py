@@ -33,6 +33,8 @@ COMMAND_PROGRAM = "obdeect"
 LIGHT_SOURCE_TELESCOPE_ID = 1
 #: Fields of the camera model that name the telescope and not the camera.
 _TELESCOPE_FIELDS = ("name", "provenance")
+#: Prefix of the parameters of the array element position, which the camera model does not use.
+_POSITION_PARAMETER_PREFIX = "array_element_position"
 
 
 class ObdeectCameraStage(CatalogStage):
@@ -111,6 +113,7 @@ class ObdeectCameraStage(CatalogStage):
         )
         light_source = inputs.calibration is not None
         telescope_ids = _stream_telescope_ids(array_model, light_source)
+        exported = {}
         exports = {
             stream_id: _export_camera(
                 array_model.telescope_models[name],
@@ -118,6 +121,7 @@ class ObdeectCameraStage(CatalogStage):
                 analog_step_ns=float(options["analog_step_ns"]),
                 trace_start_ns=float(options["trace_start_ns"]),
                 nsb=nsb,
+                exported=exported,
             )
             for name, stream_id in telescope_ids.items()
         }
@@ -296,16 +300,58 @@ def _with_skip_cuts(telescope_model, parameters):
     return {**parameters, **cuts}
 
 
-def _export_camera(telescope_model, model_version, analog_step_ns, trace_start_ns, nsb=None):
+def _export_camera(
+    telescope_model, model_version, analog_step_ns, trace_start_ns, nsb=None, exported=None
+):
     """Return the camera model of one telescope (obdeect camera configuration).
 
     ``nsb`` is (NsbSettings, site factor): the NSB rates are scaled by simtools as for
     sim_telarray, so that the camera model carries the NSB rates to simulate.
+    ``exported`` (optional dict) caches the models by their input parameters: telescopes with
+    the same camera parameters are exported once, and the others get a copy with their own name
+    (the provenance keeps the parameter sources of the first telescope).
     """
     export_model_files(telescope_model, update_if_necessary=True)
     parameters = _with_skip_cuts(telescope_model, telescope_model.parameters)
     if nsb is not None:
         parameters = scale_nsb_parameters(parameters, *nsb)
+    if exported is None:
+        return _camera_export(
+            telescope_model, parameters, model_version, analog_step_ns, trace_start_ns
+        )
+    key = _camera_key(parameters, model_version, analog_step_ns, trace_start_ns)
+    if key not in exported:
+        exported[key] = _camera_export(
+            telescope_model, parameters, model_version, analog_step_ns, trace_start_ns
+        )
+    model = exported[key]
+    return {
+        **model,
+        "name": telescope_model.name,
+        "provenance": {**model["provenance"], "telescope": telescope_model.name},
+    }
+
+
+def _camera_key(parameters, model_version, analog_step_ns, trace_start_ns):
+    """Return the key of the camera model inputs, without the telescope identity.
+
+    The instrument of a parameter and the array element position name the telescope; they
+    do not enter the camera model (apart from its provenance).
+    """
+    camera_parameters = {
+        name: {field: value for field, value in entry.items() if field != "instrument"}
+        for name, entry in parameters.items()
+        if not name.startswith(_POSITION_PARAMETER_PREFIX)
+    }
+    return json.dumps(
+        [camera_parameters, model_version, analog_step_ns, trace_start_ns],
+        sort_keys=True,
+        default=str,
+    )
+
+
+def _camera_export(telescope_model, parameters, model_version, analog_step_ns, trace_start_ns):
+    """Return the camera model of one telescope from its (scaled) parameters."""
     request = CameraModelRequest(
         parameters=parameters,
         read_table=telescope_model.model_reader.get_parameter_table,

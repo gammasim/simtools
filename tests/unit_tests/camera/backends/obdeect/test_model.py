@@ -1532,3 +1532,21 @@ def test_mirror_class_zero_is_single_mirror():
     assert single["pixel_rotation"] == pytest.approx(
         export_camera_model(parameters=params)["pixel_rotation"]
     )
+
+
+def test_member_rows_by_group_orders_members_and_pixels():
+    members = Table(
+        {
+            "group_id": [2, 1, 1, 1, 1],
+            "member_order": [0, 1, 0, 0, 0],
+            "pixel_order": [0, 0, 1, 0, 2],
+            "pixel_id": [9, 8, 7, 6, 5],
+            "required": [0, 1, 0, 0, 0],
+        }
+    )
+    grouped = obdeect_model._member_rows_by_group(members)
+    assert list(grouped) == [2, 1]
+    assert list(grouped[1]) == [0, 1]
+    assert [row["pixel_id"] for row in grouped[1][0]] == [6, 7, 5]
+    assert grouped[1][1][0]["required"] == 1
+    assert grouped[2][0][0]["pixel_id"] == 9
