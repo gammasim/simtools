@@ -893,12 +893,12 @@ def test_image_catalog_references_follow_images_section(simtools_root_path):
     entry = next(
         item
         for item in production
-        if item["corsika_tag"] == "v7.8010" and item["avx_flag"] == "avx2"
+        if item["corsika_tag"] == "v7.8050" and item["avx_flag"] == "avx2"
     )
 
-    assert entry["corsika_image"] == "ghcr.io/gammasim/corsika7:v78010-avx2-gl1"
+    assert entry["corsika_image"] == "ghcr.io/gammasim/corsika7:v78050-avx2-gl1"
     assert entry["simtel_image"] == "ghcr.io/gammasim/sim_telarray:v2025-11-30-rc-gl1"
-    assert entry["corsika_build_id"] == "78010"
+    assert entry["corsika_build_id"] == "78050"
     assert entry["simtel_tag"] == "v2025-11-30-rc"
     assert entry["simtel_build_id"] == "v2025-11-30-rc"
 
@@ -909,13 +909,13 @@ def test_image_catalog_references_follow_images_section(simtools_root_path):
         (
             "registry.example.org/images",
             "",
-            "registry.example.org/images/corsika7:v78010-generic",
+            "registry.example.org/images/corsika7:v78050-generic",
             "registry.example.org/images/sim_telarray:v2025-11-30-rc",
         ),
         (
             "ghcr.io/gammasim",
             "-rc2",
-            "ghcr.io/gammasim/corsika7:v78010-generic-rc2",
+            "ghcr.io/gammasim/corsika7:v78050-generic-rc2",
             "ghcr.io/gammasim/sim_telarray:v2025-11-30-rc-rc2",
         ),
     ],
@@ -1000,7 +1000,7 @@ def test_image_catalog_schema_accepts_default_suffix(simtools_root_path):
 
     jsonschema.validate(catalog, _schema_documents()["0.10.0"])
     entry = dependency_versions.build_workflow_matrices(catalog)["production_matrix"][0]
-    assert entry["corsika_image"] == "ghcr.io/gammasim/corsika7:v78010-generic"
+    assert entry["corsika_image"] == "ghcr.io/gammasim/corsika7:v78050-generic"
 
 
 def test_required_catalog_keys_come_from_the_schema():
