@@ -33,8 +33,7 @@ and ignores multiple reflections inside the plate.
 
 ## Example
 
-```console
-simtools-derive-camera-window-transmittance --site North --telescope LSTN-design \
-    --model_version 8.0.0 --output_path simtools-output \
-    --output_file camera_window_transmittance/camera_window_transmittance-1.0.0.ecsv
+```{eval-rst}
+.. simtools-integration-example::
+   :file: derive_camera_window_transmittance.yml
 ```

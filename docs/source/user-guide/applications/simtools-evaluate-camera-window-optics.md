@@ -42,13 +42,9 @@ shows flat and spherical images at the centre, an intermediate offset and the ed
    :exclude-members: main
 ```
 
-For example, with a model that contains the camera-window parameters and a measured
-`camera_filter` table:
-
-```console
-simtools-evaluate-camera-window-optics --site North --telescope LSTN-01 \
-    --model_version 8.0.0 --wavelength_nm 400 --number_of_photons 100000 \
-    --offset_step 0.25 --camera_azimuth_deg 0 --output_path simtools-output
+```{eval-rst}
+.. simtools-integration-example::
+   :file: evaluate_camera_window_optics.yml
 ```
 
 The study requires a single-mirror telescope, spherical window geometry, and a wavelength-only

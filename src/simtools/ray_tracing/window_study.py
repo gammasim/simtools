@@ -374,5 +374,5 @@ def evaluate_window_study(telescope, args, destination):
     columns = {
         name: {key: [row[key] for row in rows] for key in rows[0]} for name, rows in records.items()
     }
-    plot_comparison(offsets, columns, destination / "camera_window_optics.png")
-    plot_image_pairs(image_samples, destination / "camera_window_images.png")
+    plot_comparison(offsets, columns, destination / "camera_window_optics.png", wavelength)
+    plot_image_pairs(image_samples, destination / "camera_window_images.png", wavelength)

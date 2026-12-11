@@ -319,7 +319,7 @@ jobs:
             BRANCH="$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"
           elif [[ -z "$BRANCH" && "$SIMTOOLS_BRANCH" == lst-window &&
                   "$MODEL_FLAVOR" == development ]]; then
-            BRANCH=202611-lst-window
+            BRANCH=lst-window
           elif [[ -z "$BRANCH" && "$EVENT_NAME" == pull_request ]]; then
             BRANCH=main
           fi

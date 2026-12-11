@@ -3,7 +3,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simtools.visualization.camera_window_plots import _prepare_image_pair, plot_image_pairs
+from simtools.visualization.camera_window_plots import (
+    _add_wavelength_title as add_wavelength_title,
+)
+from simtools.visualization.camera_window_plots import (
+    _prepare_image_pair,
+    plot_comparison,
+    plot_image_pairs,
+)
 
 
 def test_plot_image_pairs_writes_figure(tmp_test_directory):
@@ -35,3 +42,24 @@ def test_offset_image_histograms_keep_the_photon_weights():
     )
     assert histograms[0].sum() == pytest.approx(1.5)
     assert histograms[1].sum() == pytest.approx(1.2)
+
+
+@pytest.mark.parametrize(
+    ("wavelength_nm", "expected"), [(400.0, "Wavelength 400 nm"), (None, None)]
+)
+def test_wavelength_title(mocker, wavelength_nm, expected):
+    fig = mocker.MagicMock()
+    add_wavelength_title(fig, wavelength_nm)
+    if expected is None:
+        fig.suptitle.assert_not_called()
+    else:
+        fig.suptitle.assert_called_once_with(expected)
+
+
+def test_plot_comparison_writes_figure(tmp_test_directory):
+    columns = {"centroid_x_deg": [0.0, 0.1], "centroid_y_deg": [0.0, 0.2]}
+    columns |= {"d80_deg": [0.1, 0.2], "window_transmission": [0.9, 0.8]}
+    cases = {"reference": columns, "flat": columns, "spherical": columns}
+    output = Path(tmp_test_directory) / "comparison.png"
+    plot_comparison([0.0, 1.0], cases, output, wavelength_nm=400.0)
+    assert output.is_file()

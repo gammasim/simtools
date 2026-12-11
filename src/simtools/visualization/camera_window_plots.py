@@ -5,7 +5,7 @@ import numpy as np
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
 
-def plot_comparison(offset_deg, cases, output_path):
+def plot_comparison(offset_deg, cases, output_path, wavelength_nm=None):
     """Write centroid, D80 and transmission comparisons against camera offset.
 
     ``cases`` maps case names ("reference", "flat", "spherical") to column dictionaries.
@@ -34,11 +34,12 @@ def plot_comparison(offset_deg, cases, output_path):
     axes[2].set_ylabel("Window transmission")
     axes[2].set_xlabel("Camera offset [deg]")
     axes[2].legend()
+    _add_wavelength_title(fig, wavelength_nm)
     fig.savefig(output_path)
     plt.close(fig)
 
 
-def plot_image_pairs(samples, output_path):
+def plot_image_pairs(samples, output_path, wavelength_nm=None):
     """Plot paired weighted focal-plane images with row-specific angular bins.
 
     Each sample is ``(offset_deg, flat_positions_m, flat_weights,
@@ -53,8 +54,15 @@ def plot_image_pairs(samples, output_path):
     )
     for row, pair in enumerate(prepared):
         _draw_image_pair(fig, axes[row], pair)
+    _add_wavelength_title(fig, wavelength_nm)
     fig.savefig(output_path)
     plt.close(fig)
+
+
+def _add_wavelength_title(fig, wavelength_nm):
+    """Add the study wavelength as figure title when it is given."""
+    if wavelength_nm is not None:
+        fig.suptitle(f"Wavelength {wavelength_nm:g} nm")
 
 
 def _prepare_image_pair(sample, bins=80):
@@ -97,7 +105,7 @@ def _prepare_image(positions, weights, focal_length):
 
 
 def _draw_image_pair(fig, axes, pair):
-    offset, center, limit, edges, histograms, vmax = pair
+    offset, _center, limit, edges, histograms, vmax = pair
     images = []
     titles = ("Flat window", "Spherical window")
     for axis, histogram, title in zip(axes, histograms, titles, strict=True):
@@ -111,13 +119,10 @@ def _draw_image_pair(fig, axes, pair):
             cmap="viridis",
         )
         images.append(image)
-        axis.set_title(
-            f"{title}; offset {offset:g} deg; field +/-{limit:g} deg\n"
-            f"center ({center[0]:g}, {center[1]:g}) deg"
-        )
-        axis.set_xlabel("Sky x relative to pair centre [deg]")
-        axis.set_ylabel("Sky y relative to pair centre [deg]")
+        axis.set_title(f"{title}, offset {offset:.1f} deg")
+        axis.set_xlabel("x [deg]")
         axis.set_aspect("equal")
         axis.set_xlim(-limit, limit)
         axis.set_ylim(-limit, limit)
-    fig.colorbar(images[-1], ax=axes, label="Weighted photons per angular bin")
+    axes[0].set_ylabel("y [deg]")
+    fig.colorbar(images[-1], ax=axes, label="Weighted photons per bin")
