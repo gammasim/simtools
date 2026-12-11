@@ -5,9 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jsonschema
 import pytest
 
-from simtools.constants import METADATA_JSON_SCHEMA, MODEL_PARAMETER_METASCHEMA, SCHEMA_PATH
+from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io import ascii_handler
 from simtools.testing import options
@@ -17,8 +18,13 @@ from simtools.testing import options
 @pytest.mark.parametrize(
     ("parameter", "value", "expected", "unit"),
     [
-        ("software.sim_telarray.minimum_photons", "121", 121, None),
-        ("telescope.camera.trigger.analog_sum.threshold", "0.2 V", 200, "mV"),
+        ("software.sim_telarray.minimum_photons", '{"value": 121}', 121, None),
+        (
+            "telescope.camera.trigger.analog_sum.threshold",
+            '{"value": 200, "unit": "mV"}',
+            200,
+            "mV",
+        ),
     ],
 )
 def test_setting_workflow_round_trip(
@@ -71,7 +77,10 @@ def test_setting_workflow_round_trip(
     assert record_value["value"] == pytest.approx(expected)
     assert record_value.get("unit") == unit
     assert output["parameter_version"] == "99.0.1"
-    schema.validate_dict_using_schema(output, schema_file=MODEL_PARAMETER_METASCHEMA, offline=True)
+    jsonschema.validate(
+        {key: item for key, item in output.items() if key != "unique_id"},
+        json.loads((SCHEMA_PATH / "model" / "record.schema.json").read_text(encoding="utf-8")),
+    )
     output_metadata = ascii_handler.collect_data_from_file(parameter_file.with_suffix(".meta.yml"))
     schema.validate_dict_using_schema(
         output_metadata, schema_file=METADATA_JSON_SCHEMA, offline=True
@@ -90,7 +99,9 @@ def test_setting_workflow_round_trip(
     assert len(list((root / "output").rglob(f"{parameter}-99.0.1.json"))) == 1
     assert (config_file.read_bytes(), metadata_file.read_bytes()) == original_inputs
     changed = list(command)
-    changed[changed.index("--value") + 1] = "122" if unit is None else f"122 {unit}"
+    changed[changed.index("--value") + 1] = json.dumps(
+        {"value": 122} if unit is None else {"value": 122, "unit": unit}
+    )
     conflict = subprocess.run(changed, capture_output=True, text=True, check=False)
     assert conflict.returncode != 0
     assert "Conflicting inputs" in conflict.stderr

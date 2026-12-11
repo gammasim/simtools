@@ -106,10 +106,10 @@ def test_get_array_elements_for_layout(run_context, model_repository, model_vers
         "model_reader": model_repository,
         "context": run_context,
     }
-    assert get_array_elements_for_layout("test_layout", **kwargs) == ["LSTN-01"]
-    assert get_array_elements_for_layout(["test_layout"], **kwargs) == ["LSTN-01"]
+    assert get_array_elements_for_layout("1mst", **kwargs) == ["MSTN-15"]
+    assert get_array_elements_for_layout(["1mst"], **kwargs) == ["MSTN-15"]
     assert get_array_elements_for_layout("LSTN-01", **kwargs) == ["LSTN-01"]
     with pytest.raises(ValueError, match=r"Single array layout name must be provided."):
-        get_array_elements_for_layout(["test_layout", "LSTN-01"], **kwargs)
+        get_array_elements_for_layout(["1mst", "LSTN-01"], **kwargs)
     with pytest.raises(ValueError, match=r"Single array layout name must be provided."):
         get_array_elements_for_layout("", **kwargs)

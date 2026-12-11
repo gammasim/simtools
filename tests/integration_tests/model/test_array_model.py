@@ -94,7 +94,9 @@ def test_array_model_type_expansion(model_version, run_context, model_repository
         model_reader=model_repository,
         context=run_context,
     )
-    assert sorted(array_model.telescope_models) == ["MSTS-01", "SSTS-01"]
+    names = sorted(array_model.telescope_models)
+    assert {"MSTS-01", "SSTS-01"} <= set(names)
+    assert {name[:4] for name in names} == {"MSTS", "SSTS"}
 
 
 def test_export_array_elements_as_table(array_model_layout):

@@ -1,12 +1,12 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.gain
-description: Mean photodetector gain with channel-level variation.
+description: >-
+  Mean photodetector gain (optional; the legacy mean gain is only used for DC-current
+  estimates) with channel-level variation.
 value_schema:
   type: object
   additionalProperties: false
-  required:
-  - value
   properties:
     value:
       type: number

@@ -71,13 +71,20 @@ def test_get_corsika_site_parameters(site_model_north_real):
 
 def test_get_list_of_array_layouts(site_model_north_real):
     layouts = site_model_north_real.get_list_of_array_layouts()
-    assert "test_layout" in layouts
+    assert "1mst" in layouts
+    assert "CTAO-North-LSTs" in layouts
     assert "LSTN-01" in layouts
 
 
 def test_get_array_elements_for_layout(site_model_north_real):
-    assert site_model_north_real.get_array_elements_for_layout("test_layout") == ["LSTN-01"]
-    assert site_model_north_real.get_array_elements_for_layout("TEST_LAYOUT") == ["LSTN-01"]
+    assert site_model_north_real.get_array_elements_for_layout("1mst") == ["MSTN-15"]
+    assert site_model_north_real.get_array_elements_for_layout("1MST") == ["MSTN-15"]
+    assert site_model_north_real.get_array_elements_for_layout("CTAO-North-LSTs") == [
+        "LSTN-01",
+        "LSTN-02",
+        "LSTN-03",
+        "LSTN-04",
+    ]
 
 
 def test_get_array_elements_for_layout_single_telescope(site_model_north_real):
@@ -92,14 +99,19 @@ def test_get_array_elements_for_layout_unknown(site_model_north_real):
 def test_get_array_elements_of_type(
     site_model_north_real, model_version, model_repository, run_context
 ):
-    assert site_model_north_real.get_array_elements_of_type("LSTN") == ["LSTN-01"]
+    assert site_model_north_real.get_array_elements_of_type("LSTN") == [
+        "LSTN-01",
+        "LSTN-02",
+        "LSTN-03",
+        "LSTN-04",
+    ]
     south = SiteModel(
         site="South",
         model_version=model_version,
         model_reader=model_repository,
         context=run_context,
     )
-    assert south.get_array_elements_of_type("SSTS") == ["SSTS-01"]
+    assert south.get_array_elements_of_type("SSTS") == [f"SSTS-{i:02d}" for i in range(1, 51)]
     assert south.get_array_elements_of_type("LSTN") == []
     assert south.get_array_elements_of_type("NOT_A_TYPE") == []
 
