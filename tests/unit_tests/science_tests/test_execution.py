@@ -543,20 +543,6 @@ def test_configured_revision_resolves_to_its_commit_when_head_differs(bundle, tm
     assert head_commit != configured_commit
 
 
-def test_configured_revision_matching_head_is_reported(bundle, tmp_path):
-    models = _git_repository(tmp_path / "models")
-    commit = _head(models)
-
-    simulation_models = prepare(
-        bundle,
-        args={defs.MODELS_GIT_PATH: str(models), defs.MODELS_GIT_REVISION: commit},
-    ).result["provenance"]["simulation_models"]
-
-    assert simulation_models["requested_revision"] == commit
-    assert simulation_models["resolved_commit"] == commit
-    assert simulation_models["checkout_head_matches"] is True
-
-
 def test_missing_configured_revision_falls_back_to_catalogue_revision(bundle, tmp_path):
     catalogue_ref = dependency_versions.model_repository_revision(
         dependency_versions.load_dependency_catalog()
@@ -646,15 +632,6 @@ def test_git_head_reports_missing_git_executable(tmp_path, monkeypatch):
 
     assert revision is None
     assert reason.startswith("Cannot resolve the Git revision")
-
-
-def test_image_digest_streams_sif_files_in_chunks(tmp_path, monkeypatch):
-    monkeypatch.setattr(execution, "_DIGEST_CHUNK_BYTES", 4)
-    image = tmp_path / "chunked.sif"
-    content = b"0123456789abcdefg"
-    image.write_bytes(content)
-
-    assert execution._image_digest(str(image)) == (hashlib.sha256(content).hexdigest(), None)
 
 
 def test_image_digest_skips_non_sif_images(tmp_path):

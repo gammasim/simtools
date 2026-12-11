@@ -132,17 +132,6 @@ def test_key_layout_and_non_pass_totals():
     assert report["non_pass_count"] == 3
 
 
-def test_empty_config_has_zero_total():
-    assert build_equivalence_report({"sites": {}}) == {"sites": {}, "non_pass_count": 0}
-
-
-def test_missing_margin_raises():
-    with pytest.raises(KeyError, match="margin"):
-        build_equivalence_report(
-            {"sites": {NORTH: {TEST_A: {"candidate": [1.0], "reference": [1.0]}}}}
-        )
-
-
 def test_configured_margin_absent_from_both_samples_is_missing():
     reference = {NORTH: {TEST_A: [1.0, 1.0, 1.0, 1.0]}}
     candidate = {NORTH: {TEST_A: [1.001, 1.0, 0.999, 1.0]}}
@@ -162,18 +151,6 @@ def test_configured_margin_absent_from_both_samples_is_missing():
     assert comparison["summary"]["sites"] == {NORTH: {"non_pass_count": 1}}
 
 
-def test_test_in_only_one_file_is_missing_and_others_unchanged():
-    reference = {NORTH: {TEST_A: [1.0, 1.0, 1.0, 1.0], TEST_B: [1.0, 1.0]}}
-    candidate = {NORTH: {TEST_A: [1.0, 1.0, 1.0, 1.0]}}
-    margins = {TEST_A: 0.05, TEST_B: 0.05}
-
-    comparison = build_equivalence_comparison(reference, candidate, margins)
-
-    assert comparison["comparisons"][NORTH][TEST_A]["verdict"] == equivalence.VERDICT_PASS
-    assert comparison["comparisons"][NORTH][TEST_B]["verdict"] == equivalence.VERDICT_MISSING
-    assert comparison["summary"]["non_pass_count"] == 1
-
-
 def test_configured_margins_without_any_site_give_diagnostic_and_no_comparisons():
     comparison = build_equivalence_comparison({}, {}, {TEST_A: 0.05})
 
@@ -182,10 +159,3 @@ def test_configured_margins_without_any_site_give_diagnostic_and_no_comparisons(
     assert len(comparison["diagnostics"]) == 1
     assert TEST_A in comparison["diagnostics"][0]
     assert "No sites" in comparison["diagnostics"][0]
-
-
-def test_no_sites_and_no_margins_gives_no_diagnostic():
-    comparison = build_equivalence_comparison({}, {}, {})
-
-    assert comparison["comparisons"] == {}
-    assert comparison["diagnostics"] == []

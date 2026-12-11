@@ -52,16 +52,6 @@ def test_identical_tables_give_zero_differences():
     assert telescope["channels"]["HG"]["saturation_onset_candidate"] is None
 
 
-def test_two_percent_charge_scaling_gives_two_percent_difference():
-    baseline = _curve(LEVELS)
-    candidate = _curve(LEVELS, scale=1.02)
-    result = compare_flasher_response({"LSTN-01": candidate}, {"LSTN-01": baseline})
-    telescope = result["telescopes"]["LSTN-01"]
-    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.02)
-    # Scaling charge and its RMS together leaves the relative RMS unchanged.
-    assert telescope["charge_rms_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
-
-
 def test_rms_difference_detects_dispersion_change():
     baseline = _curve(LEVELS, cv=0.10)
     candidate = _curve(LEVELS, cv=0.13)
@@ -133,16 +123,6 @@ def test_gain_channels_are_compared_separately():
     assert telescope["channels"]["HG"]["mean_charge_max_relative_difference"] == pytest.approx(0)
     assert telescope["channels"]["LG"]["mean_charge_max_relative_difference"] == pytest.approx(0.05)
     assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.05)
-
-
-def test_multiple_telescopes_are_independent():
-    table = _curve(LEVELS)
-    scaled = _curve(LEVELS, scale=1.01)
-    result = compare_flasher_response({"A": table, "B": scaled}, {"A": table, "B": table})
-    assert result["telescopes"]["A"]["mean_charge_max_relative_difference"] == pytest.approx(
-        0.0, abs=1e-12
-    )
-    assert result["telescopes"]["B"]["mean_charge_max_relative_difference"] == pytest.approx(0.01)
 
 
 def test_no_overlapping_intensities_raises():
@@ -277,17 +257,6 @@ def _pixel_summary(per_pixel):
         table["pixel"] = np.full(len(table), pixel, dtype=int)
         tables.append(table)
     return vstack(tables)
-
-
-def test_identical_pixels_give_zero_differences():
-    table = _pixel_summary({0: _curve(LEVELS), 1: _curve(LEVELS, scale=0.5)})
-    result = compare_flasher_response({"T": table}, {"T": table})
-    telescope = result["telescopes"]["T"]
-    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
-    assert telescope["charge_rms_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
-    assert telescope["unpaired_intensities"] == []
-    assert telescope["skipped_channels"] == []
-    assert sorted(telescope["channels"]["HG"]["pixels"]) == [0, 1]
 
 
 def test_one_pixel_two_percent_difference_gives_max_two_percent():

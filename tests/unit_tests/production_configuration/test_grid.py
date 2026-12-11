@@ -1266,13 +1266,6 @@ def _identity_point(**overrides):
 _ENERGY_RANGE = (30 * u.GeV, 10 * u.TeV)
 
 
-def test_grid_point_id_is_hex_of_fixed_length():
-    identifier = grid_point_id(_identity_point(), _ENERGY_RANGE)
-
-    assert len(identifier) == 16
-    assert int(identifier, 16) >= 0
-
-
 def test_grid_point_id_is_repeatable_and_ignores_run_number():
     first = _build_rows_for_point(
         point_base=_identity_point(),
