@@ -9,6 +9,8 @@ type: object
 additionalProperties: false
 
 definitions:
+  ProvenanceAxis:
+    enum: [simtools, simulation_software, models_revision, model_version, interaction_model]
   ScienceTestRelease:
     type: object
     additionalProperties: false
@@ -57,12 +59,12 @@ definitions:
           Provenance axis or axes this release varies relative to its baseline. A single
           axis may be given as a string.
         oneOf:
-          - enum: [simtools, simulation_software, models_revision, model_version, interaction_model]
+          - $ref: "#/definitions/ProvenanceAxis"
           - type: array
             minItems: 1
             uniqueItems: true
             items:
-              enum: [simtools, simulation_software, models_revision, model_version, interaction_model]
+              $ref: "#/definitions/ProvenanceAxis"
       expected_changes:
         description: Configuration fields comparisons may group by (compare_by).
         type: array

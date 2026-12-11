@@ -14,7 +14,7 @@ from simtools.job_execution.job import ExecutionOptions, JobSpec
 from simtools.runners.simtools_runner import resolve_nested_configuration_files
 from simtools.runtime import software_catalog
 from simtools.science_tests.acceptance import nonempty
-from simtools.science_tests.axes import check_single_axis
+from simtools.science_tests.axes import RELEASE_FIELDS, check_single_axis
 
 PREFLIGHT_PRIORITY = 1_000_000
 DECLARED_AXIS_KEY = "declared_axis"
@@ -87,13 +87,11 @@ def provenance_from_release(release):
     chain = overrides.get(_SIMULATION_SOFTWARE_TEST, {}).get(_SIMULATION_SOFTWARE_KEY)
     if chain is None:
         chain = list(software_catalog.default_chain(software_catalog.AIR_SHOWER_SOURCE))
-    return {
-        "simtools": release.get("simtools_version"),
-        "simulation_software": chain,
-        "models_revision": release.get("simulation_models_git_revision"),
-        "model_version": release.get("model_version"),
-        "interaction_model": release.get("interaction_model"),
+    provenance = {
+        axis: release.get(field) for axis, field in RELEASE_FIELDS.items() if field is not None
     }
+    provenance[_SIMULATION_SOFTWARE_KEY] = chain
+    return provenance
 
 
 def check_declared_axis(candidate_release, baseline_release):

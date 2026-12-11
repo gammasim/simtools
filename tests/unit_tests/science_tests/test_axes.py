@@ -97,15 +97,16 @@ def test_none_value_counts_as_unknown():
     assert "model_version" in axes.differing_axes(baseline, _provenance())
 
 
-def test_unknown_declared_axis_is_ok_when_only_it_is_unknown():
+def test_unknown_declared_axis_is_rejected():
     baseline = _provenance()
     del baseline["models_revision"]
 
     result = axes.check_single_axis(baseline, _provenance(), "models_revision")
 
-    assert result["ok"] is True
+    assert result["ok"] is False
     assert result["differing"] == ["models_revision"]
     assert result["unknown"] == ["models_revision"]
+    assert "unknown value" in result["message"]
 
 
 def test_both_sides_unknown_is_differing_and_unknown():
@@ -225,3 +226,20 @@ def test_tuple_of_declared_axes_is_accepted():
 
     assert result["ok"] is True
     assert result["differing"] == ["interaction_model"]
+
+
+def test_schema_axes_match_provenance_registry():
+    from simtools.data_model import schema
+
+    release_schema = schema.load_schema("science_tests/release.schema.yml", "latest")
+    assert set(release_schema["definitions"]["ProvenanceAxis"]["enum"]) == set(axes.AXES)
+
+
+@pytest.mark.parametrize("declared", ["simtools", ["simtools", "model_version"]])
+def test_release_schema_accepts_single_and_multiple_axes(declared):
+    from simtools.science_tests import definitions
+
+    definitions.validate_config(
+        {"release_label": "v1", "required_sites": ["north"], "declared_axis": declared},
+        "release.schema.yml",
+    )

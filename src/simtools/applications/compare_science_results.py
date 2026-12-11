@@ -13,17 +13,17 @@ and ``report.pdf`` to the output path. Comparison types:
   ``--tolerance TEST=MARGIN`` gives the relative equivalence margin of each test.
 """
 
-from pathlib import Path
-
-from astropy.table import Table
-
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
-from simtools.io import ascii_handler
-from simtools.science_tests import bias_curve_comparison, equivalence_report, flasher_compare
-from simtools.science_tests import telescope_throughput as throughput
-from simtools.visualization import plot_science_comparison as plots
+from simtools.science_tests import (
+    bias_comparison_report,
+    comparison_io,
+    equivalence_comparison_report,
+    flasher_compare,
+    flasher_comparison_report,
+    throughput_comparison,
+)
 from simtools.visualization.visualize import pdf_report
 
 _BASELINE_PATH = "baseline_path"
@@ -46,16 +46,11 @@ _TELESCOPE_THROUGHPUT = "telescope_throughput"
 _BIAS_CURVES = "bias_curves"
 _FLASHER_RESPONSE = "flasher_response"
 _EQUIVALENCE = "equivalence"
-_TELESCOPE_TYPES = (_TELESCOPE_THROUGHPUT, _BIAS_CURVES)
-FLASHER_SUMMARY = "flasher_response_summary.ecsv"
-_ECSV_FORMAT = "ascii.ecsv"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
 _STATUS = "status"
 _DIAGNOSTICS = "diagnostics"
 _COMPARISONS = "comparisons"
-_SUMMARY = "summary"
-_UNPAIRED_TELESCOPES = "unpaired_telescopes"
 _LABEL = "label"
 
 APPLICATION = ApplicationDefinition.for_module(
@@ -63,8 +58,8 @@ APPLICATION = ApplicationDefinition.for_module(
     arguments=(
         cli.ArgumentDefinition(_BASELINE_PATH, type=str, required=True, help=f"{_PATH_HELP}."),
         cli.ArgumentDefinition(_CANDIDATE_PATH, type=str, required=True, help=f"{_PATH_HELP}."),
-        cli.ArgumentDefinition(_BASELINE_LABEL, type=str, default=throughput.BASELINE),
-        cli.ArgumentDefinition(_CANDIDATE_LABEL, type=str, default=throughput.CANDIDATE),
+        cli.ArgumentDefinition(_BASELINE_LABEL, type=str, default="baseline"),
+        cli.ArgumentDefinition(_CANDIDATE_LABEL, type=str, default="candidate"),
         cli.ArgumentDefinition(
             _COMPARISON_TYPE,
             type=str,
@@ -115,195 +110,44 @@ APPLICATION = ApplicationDefinition.for_module(
 
 
 def main():
-    """Compare baseline and candidate results and write the report and JSON summary."""
+    """Compare baseline and candidate results and write the report and JSON summary.
+
+    Each handler populates comparisons and diagnostics in the shared result and returns
+    whether execution is complete. Acceptance is evaluated separately from this status.
+    """
     context = APPLICATION.start()
     args = context.args
     output = context.paths.get_output_directory()
     comparison_type = args[_COMPARISON_TYPE]
     result = {
-        _STATUS: throughput.INCOMPLETE,
-        throughput.BASELINE: {_LABEL: args[_BASELINE_LABEL]},
-        throughput.CANDIDATE: {_LABEL: args[_CANDIDATE_LABEL]},
+        _STATUS: "incomplete",
+        "baseline": {_LABEL: args[_BASELINE_LABEL]},
+        "candidate": {_LABEL: args[_CANDIDATE_LABEL]},
         _COMPARISONS: {},
         _DIAGNOSTICS: [],
         "report": _REPORT_FILE,
     }
+    complete = False
     try:
-        tolerances = throughput.parse_tolerances(args[_TOLERANCE])
+        tolerances = comparison_io.parse_tolerances(args[_TOLERANCE])
         report_metadata = MetadataCollector(args, context=context).get_top_level_metadata()
         with pdf_report(output / _REPORT_FILE, metadata=report_metadata) as pdf_pages:
-            _COMPARISON_HANDLERS[comparison_type](args, tolerances, result, pdf_pages)
+            complete = _COMPARISON_HANDLERS[comparison_type](args, tolerances, result, pdf_pages)
     except (OSError, ValueError) as exc:
+        complete = False
         result[_DIAGNOSTICS].append(str(exc))
-    if comparison_type in _TELESCOPE_TYPES:
-        result[_DIAGNOSTICS].extend(
-            f"{telescope}: {diagnostic}"
-            for telescope, comparison in result[_COMPARISONS].items()
-            for diagnostic in comparison[_DIAGNOSTICS]
-        )
-    if _is_complete(result, comparison_type):
-        result[_STATUS] = throughput.COMPLETE
-    throughput.write_json(output / _RESULT_FILE, result)
+    if complete:
+        result[_STATUS] = "complete"
+    comparison_io.write_json(output / _RESULT_FILE, result)
     write_sidecar_metadata(output / _RESULT_FILE, context=context)
 
 
-def _is_complete(result, comparison_type):
-    """Return True when the comparison ran.
-
-    Equivalence verdicts, including MISSING ones, are results; their diagnostics do not
-    make the comparison incomplete. Other types are complete without diagnostics.
-    """
-    if not result[_COMPARISONS]:
-        return False
-    return comparison_type == _EQUIVALENCE or not result[_DIAGNOSTICS]
-
-
-def _compare_throughput_results(args, tolerances, result, pdf_pages):
-    """Compare telescope-throughput summaries telescope by telescope."""
-    baselines = throughput.load_results(args[_BASELINE_PATH])
-    candidates = throughput.load_results(args[_CANDIDATE_PATH])
-    for telescope in args[_TELESCOPES] or sorted(set(baselines) | set(candidates)):
-        result[_COMPARISONS][telescope] = _compare_telescope(
-            telescope, baselines, candidates, tolerances, args, pdf_pages
-        )
-
-
-def _compare_bias_curve_results(args, tolerances, result, pdf_pages):
-    """Compare and plot bias curves keyed by telescope."""
-    baselines = bias_curve_comparison.load_results(args[_BASELINE_PATH], args[_TELESCOPES])
-    candidates = bias_curve_comparison.load_results(args[_CANDIDATE_PATH], args[_TELESCOPES])
-    telescopes = args[_TELESCOPES] or sorted(set(baselines) | set(candidates))
-    for telescope in telescopes:
-        if telescope not in baselines or telescope not in candidates:
-            result[_COMPARISONS][telescope] = {
-                _STATUS: throughput.INCOMPLETE,
-                _DIAGNOSTICS: ["Missing baseline or candidate bias curve."],
-            }
-            continue
-        try:
-            changes = bias_curve_comparison.compare_results(
-                baselines[telescope], candidates[telescope], tolerances
-            )
-            bias_curve_comparison.plot_comparison(
-                baselines[telescope],
-                candidates[telescope],
-                telescope,
-                (args[_BASELINE_LABEL], args[_CANDIDATE_LABEL]),
-                pdf_pages,
-            )
-            result[_COMPARISONS][telescope] = {
-                _STATUS: throughput.COMPLETE,
-                "changes": changes,
-                _DIAGNOSTICS: [],
-            }
-        except (KeyError, ValueError) as exc:
-            result[_COMPARISONS][telescope] = {
-                _STATUS: throughput.INCOMPLETE,
-                "changes": {},
-                _DIAGNOSTICS: [str(exc)],
-            }
-
-
-def _compare_flasher_responses(args, _tolerances, result, pdf_pages):
-    """Compare flasher response summaries per telescope and write a summary table."""
-    candidates = _read_flasher_summaries(args[_CANDIDATE_PATH], args[_TELESCOPES])
-    baselines = _read_flasher_summaries(args[_BASELINE_PATH], args[_TELESCOPES])
-    comparison = flasher_compare.compare_flasher_response(
-        candidates, baselines, saturation_fraction=args[_SATURATION_FRACTION]
-    )
-    result[_COMPARISONS] = comparison["telescopes"]
-    result[_SUMMARY] = comparison["summary"]
-    result[_UNPAIRED_TELESCOPES] = comparison["unpaired_telescopes"]
-    plots.plot_flasher_summary(
-        comparison, (args[_BASELINE_LABEL], args[_CANDIDATE_LABEL]), pdf_pages
-    )
-
-
-def _compare_equivalence(args, tolerances, result, pdf_pages):
-    """Evaluate equivalence of candidate and reference samples per site and test."""
-    comparison = equivalence_report.build_equivalence_comparison(
-        _read_samples(Path(args[_BASELINE_PATH])),
-        _read_samples(Path(args[_CANDIDATE_PATH])),
-        tolerances,
-    )
-    result[_COMPARISONS] = comparison["comparisons"]
-    result[_DIAGNOSTICS].extend(comparison["diagnostics"])
-    result[_SUMMARY] = comparison["summary"]
-    plots.plot_verdict_table(comparison, (args[_BASELINE_LABEL], args[_CANDIDATE_LABEL]), pdf_pages)
-
-
 _COMPARISON_HANDLERS = {
-    _TELESCOPE_THROUGHPUT: _compare_throughput_results,
-    _BIAS_CURVES: _compare_bias_curve_results,
-    _FLASHER_RESPONSE: _compare_flasher_responses,
-    _EQUIVALENCE: _compare_equivalence,
+    _TELESCOPE_THROUGHPUT: throughput_comparison.compare,
+    _BIAS_CURVES: bias_comparison_report.compare,
+    _FLASHER_RESPONSE: flasher_comparison_report.compare,
+    _EQUIVALENCE: equivalence_comparison_report.compare,
 }
-
-
-def _read_flasher_summaries(directory, telescopes):
-    """Return ``{telescope: Table}`` of the selected telescopes (all when none are given)."""
-    directory = Path(directory)
-    if not directory.is_dir():
-        raise ValueError(f"Flasher summary directory does not exist: {directory}")
-    tables = {
-        path.name: Table.read(path / FLASHER_SUMMARY, format=_ECSV_FORMAT)
-        for path in sorted(directory.iterdir())
-        if (path / FLASHER_SUMMARY).is_file()
-    }
-    if not telescopes:
-        return tables
-    return {name: table for name, table in tables.items() if name in telescopes}
-
-
-def _read_samples(path):
-    """Return ``{site: {test: [floats]}}`` from a YAML or JSON file."""
-    samples = ascii_handler.collect_data_from_file(path)
-    if not isinstance(samples, dict) or not all(
-        isinstance(tests, dict) for tests in samples.values()
-    ):
-        raise ValueError(f"Samples in {path} must map site names to {{test: [floats]}} mappings.")
-    return {
-        site: {test: [float(value) for value in values or []] for test, values in tests.items()}
-        for site, tests in samples.items()
-    }
-
-
-def _compare_telescope(telescope, baselines, candidates, tolerances, args, pdf_pages):
-    """Compare and plot one telescope present in both result sets."""
-    if telescope not in baselines or telescope not in candidates:
-        return {_STATUS: throughput.INCOMPLETE, _DIAGNOSTICS: ["Missing baseline or candidate."]}
-    baseline, candidate = baselines[telescope], candidates[telescope]
-    comparison = throughput.compare_results(baseline, candidate, tolerances, args[_COMPARE_BY])
-    labels = (args[_BASELINE_LABEL], args[_CANDIDATE_LABEL])
-    title = f"{telescope}: {labels[0]} vs {labels[1]}"
-    if comparison[throughput.CHANGES]:
-        plots.plot_metric_changes(comparison[throughput.CHANGES], title, pdf_pages)
-    table_diagnostics = plots.plot_spectra(
-        baseline[throughput.TABLES], candidate[throughput.TABLES], title, labels, pdf_pages
-    )
-    channels = sorted(set(baseline[throughput.TABLES]) | set(candidate[throughput.TABLES]))
-    for channel in channels:
-        if channel in baseline[throughput.TABLES] and channel in candidate[throughput.TABLES]:
-            diagnostic = plots.plot_components(
-                baseline[throughput.TABLES][channel],
-                candidate[throughput.TABLES][channel],
-                f"{title} ({channel})",
-                labels,
-                pdf_pages,
-            )
-        else:
-            diagnostic = f"Wavelength table for {channel} is missing in baseline or candidate."
-        if diagnostic:
-            table_diagnostics.append(diagnostic)
-    if not channels:
-        table_diagnostics.append("No wavelength tables found.")
-    if args[_REQUIRE_TABLES]:
-        comparison[_DIAGNOSTICS].extend(table_diagnostics)
-        if table_diagnostics:
-            comparison[_STATUS] = throughput.INCOMPLETE
-    else:
-        comparison["table_diagnostics"] = table_diagnostics
-    return comparison
 
 
 if __name__ == "__main__":

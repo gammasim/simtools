@@ -5,7 +5,15 @@ Each run is described by a mapping with the keys listed in ``AXES``. A missing k
 unverifiable axis can never be mistaken for an unchanged one.
 """
 
-AXES = ("simtools", "simulation_software", "models_revision", "model_version", "interaction_model")
+# Release fields for provenance axes; the software chain is resolved separately.
+RELEASE_FIELDS = {
+    "simtools": "simtools_version",
+    "simulation_software": None,
+    "models_revision": "simulation_models_git_revision",
+    "model_version": "model_version",
+    "interaction_model": "interaction_model",
+}
+AXES = tuple(RELEASE_FIELDS)
 
 
 def _value(provenance, axis):
@@ -118,7 +126,7 @@ def check_single_axis(baseline, candidate, declared_axis):
     dict
         ``ok`` (bool), ``differing`` and ``unknown`` (sorted axis lists) and a
         human-readable ``message``. ``ok`` is true only when the differing axes equal the
-        declared axes exactly. Unknown axes count as differing and must be declared too.
+        declared axes exactly and neither side has unknown values.
 
     Raises
     ------
@@ -127,7 +135,7 @@ def check_single_axis(baseline, candidate, declared_axis):
     """
     expected = declared_axes(declared_axis)
     differing, unknown = _compare(baseline, candidate)
-    ok = differing == expected
+    ok = differing == expected and not unknown
 
     if ok:
         message = (
@@ -143,6 +151,9 @@ def check_single_axis(baseline, candidate, declared_axis):
             f"undeclared axis '{axis}' differs" + (" (unknown value)" if axis in unknown else "")
             for axis in differing
             if axis not in expected
+        ]
+        problems += [
+            f"declared axis '{axis}' has an unknown value" for axis in unknown if axis in expected
         ]
         message = "; ".join(problems)
     return {
