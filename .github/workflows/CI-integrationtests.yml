@@ -287,7 +287,7 @@ jobs:
           case "$FLAVOR" in
             production)
               REPO="https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models.git"
-              MIRROR="https://github.com/gammasim/simulations-models.git"
+              MIRROR="https://github.com/gammasim/simulation-models.git"
               ;;
             development)
               REPO="https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models-dev.git"
