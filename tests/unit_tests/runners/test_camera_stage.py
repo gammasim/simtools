@@ -12,6 +12,7 @@ from simtools.runners import camera_stage
 from simtools.runners.camera_stage import (
     LIGHT_SOURCE_TELESCOPE_ID,
     ObdeectCameraStage,
+    _camera_fields,
     _camera_groups,
     _export_camera,
     _trace_length_ns,
@@ -582,3 +583,46 @@ def test_light_source_metadata_names_the_flasher_telescope(array_model):
             "camera_config_variant": "MSTS-04",
         }
     }
+
+
+def test_export_camera_exports_identical_telescopes_once(monkeypatch):
+    calls = []
+    real_backend = camera_stage.get_backend("obdeect")
+
+    class CountingBackend(real_backend):
+        def export(self, request):
+            calls.append(request.telescope_name)
+            return super().export(request)
+
+    monkeypatch.setattr(camera_stage, "get_backend", lambda _name: CountingBackend)
+    other = camera_parameters()
+    other["photon_delay"] = {**other["photon_delay"], "value": other["photon_delay"]["value"] + 1}
+    named = {
+        name: entry if entry.get("file") else {**entry, "instrument": "LSTN-02"}
+        for name, entry in camera_parameters().items()
+    }
+    named["array_element_position_ground"] = {"value": [1.0, 2.0, 3.0], "instrument": "LSTN-02"}
+    telescopes = [_telescope("LSTN-01"), _telescope("LSTN-02", named), _telescope("LSTN-03", other)]
+    exported = {}
+    cached = [_export_camera(t, "7.0.0", 0.5, 0.0, exported=exported) for t in telescopes]
+    assert calls == ["LSTN-01", "LSTN-03"]
+    assert len(exported) == 2
+    for telescope, model in zip(telescopes, cached):
+        assert _camera_fields(model) == _camera_fields(_export_camera(telescope, "7.0.0", 0.5, 0.0))
+    assert [model["name"] for model in cached] == ["LSTN-01", "LSTN-02", "LSTN-03"]
+    assert cached[1]["provenance"]["telescope"] == "LSTN-02"
+    assert cached[0]["provenance"]["telescope"] == "LSTN-01"
+
+
+def test_export_camera_keeps_instrument_of_file_parameters():
+    """Files of the same name under different instruments are different tables: no reuse."""
+    other_instrument = camera_parameters()
+    other_instrument["camera_pixel_layout"] = {
+        **other_instrument["camera_pixel_layout"],
+        "instrument": "LSTN-02",
+    }
+    telescopes = [_telescope("LSTN-01"), _telescope("LSTN-02", other_instrument)]
+    exported = {}
+    for telescope in telescopes:
+        _export_camera(telescope, "7.0.0", 0.5, 0.0, exported=exported)
+    assert len(exported) == 2

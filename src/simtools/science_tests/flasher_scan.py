@@ -58,9 +58,13 @@ def _expand_one(applications):
             "Flasher scan analysis requires one simtel_files template with __FLASHER_RUN__."
         )
     template = file_templates[0]
-    if f"/run{_RUN}/sim_telarray/run{_RUN}/" not in template:
+    if f"/run{_RUN}/sim_telarray/" not in template:
         raise ValueError(
-            "Flasher scan file template must include the per-run directory and sim_telarray run."
+            "Flasher scan file template must include the per-run directory and sim_telarray."
+        )
+    if "/" in template.split(f"/run{_RUN}/sim_telarray/", 1)[1]:
+        raise ValueError(
+            "Flasher scan file template must name the file directly below sim_telarray."
         )
     output_path = config.get("output_path")
     if output_path and not template.startswith(f"{str(output_path).rstrip('/')}/"):

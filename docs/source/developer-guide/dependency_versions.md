@@ -40,7 +40,7 @@ images:
   registry: ghcr.io/gammasim
   tag-suffix: -gl1
 corsika:
-- source-ref: v7.8010
+- source-ref: v7.8050
 sim_telarray:
 - source-ref: v2025-11-30-rc
 ```
@@ -48,12 +48,12 @@ sim_telarray:
 resolves to these image references for the `avx2` CPU variant:
 
 ```text
-ghcr.io/gammasim/corsika7:v78010-avx2-gl1
+ghcr.io/gammasim/corsika7:v78050-avx2-gl1
 ghcr.io/gammasim/sim_telarray:v2025-11-30-rc-gl1
 ```
 
 Image tags use the build ID of each component. A CORSIKA `source-ref` of the form
-`v<major>.<minor>` gives the build ID by removing the `v` and the dot (`v7.8010` gives `78010`).
+`v<major>.<minor>` gives the build ID by removing the `v` and the dot (`v7.8050` gives `78050`).
 A sim_telarray `source-ref` that is not a valid image tag, for example one containing a slash,
 requires an explicit `build-id`. Build IDs in the production matrix do not include the tag suffix.
 
