@@ -598,7 +598,8 @@ def test_export_camera_exports_identical_telescopes_once(monkeypatch):
     other = camera_parameters()
     other["photon_delay"] = {**other["photon_delay"], "value": other["photon_delay"]["value"] + 1}
     named = {
-        name: {**entry, "instrument": "LSTN-02"} for name, entry in camera_parameters().items()
+        name: entry if entry.get("file") else {**entry, "instrument": "LSTN-02"}
+        for name, entry in camera_parameters().items()
     }
     named["array_element_position_ground"] = {"value": [1.0, 2.0, 3.0], "instrument": "LSTN-02"}
     telescopes = [_telescope("LSTN-01"), _telescope("LSTN-02", named), _telescope("LSTN-03", other)]
@@ -611,3 +612,17 @@ def test_export_camera_exports_identical_telescopes_once(monkeypatch):
     assert [model["name"] for model in cached] == ["LSTN-01", "LSTN-02", "LSTN-03"]
     assert cached[1]["provenance"]["telescope"] == "LSTN-02"
     assert cached[0]["provenance"]["telescope"] == "LSTN-01"
+
+
+def test_export_camera_keeps_instrument_of_file_parameters():
+    """Files of the same name under different instruments are different tables: no reuse."""
+    other_instrument = camera_parameters()
+    other_instrument["camera_pixel_layout"] = {
+        **other_instrument["camera_pixel_layout"],
+        "instrument": "LSTN-02",
+    }
+    telescopes = [_telescope("LSTN-01"), _telescope("LSTN-02", other_instrument)]
+    exported = {}
+    for telescope in telescopes:
+        _export_camera(telescope, "7.0.0", 0.5, 0.0, exported=exported)
+    assert len(exported) == 2

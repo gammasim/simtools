@@ -335,11 +335,16 @@ def _export_camera(
 def _camera_key(parameters, model_version, analog_step_ns, trace_start_ns):
     """Return the key of the camera model inputs, without the telescope identity.
 
-    The instrument of a parameter and the array element position name the telescope; they
-    do not enter the camera model (apart from its provenance).
+    The instrument of a scalar parameter and the array element position name the telescope; they
+    do not enter the camera model (apart from its provenance). The instrument of a file-valued
+    parameter is kept: it selects the directory of the file, and so its content.
     """
     camera_parameters = {
-        name: {field: value for field, value in entry.items() if field != "instrument"}
+        name: {
+            field: value
+            for field, value in entry.items()
+            if field != "instrument" or entry.get("file")
+        }
         for name, entry in parameters.items()
         if not name.startswith(_POSITION_PARAMETER_PREFIX)
     }
