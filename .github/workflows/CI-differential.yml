@@ -31,9 +31,18 @@ jobs:
       - name: Clone simulation models repository
         env:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
+          SIMTOOLS_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           repositories=("$SIM_MODELS_REPO" "https://github.com/gammasim/simulation-models.git")
+          # Temporary model source for the LST window feature branch.
+          if [[ "$SIMTOOLS_BRANCH" == lst-window ]]; then
+            repositories=(
+              "https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models-dev.git"
+              "https://github.com/gammasim/simulation-models-dev.git"
+            )
+            SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=lst-window
+          fi
           cloned=false
           for repository in "${repositories[@]}"; do
             args=()
