@@ -35,7 +35,7 @@ dependencies = [
   "jsonschema",
   "matplotlib",
   "numpy",
-  "obdeect>=0.16.2",
+  "obdeect>=0.17",
   "packaging",
   "particle",
   "pillow",
@@ -86,6 +86,7 @@ scripts.simtools-create-setting-workflow = "simtools.applications.create_setting
 scripts.simtools-dependency-manifest = "simtools.applications.dependency_manifest:main"
 scripts.simtools-dependency-versions = "simtools.applications.dependency_versions:main"
 scripts.simtools-derive-bias-curves = "simtools.applications.derive_bias_curves:main"
+scripts.simtools-derive-camera-window-transmittance = "simtools.applications.derive_camera_window_transmittance:main"
 scripts.simtools-derive-ctao-array-layouts = "simtools.applications.derive_ctao_array_layouts:main"
 scripts.simtools-derive-flasher-dc-relative-photons = "simtools.applications.derive_flasher_dc_relative_photons:main"
 scripts.simtools-derive-incident-angle = "simtools.applications.derive_incident_angle:main"
@@ -99,6 +100,7 @@ scripts.simtools-docs-assemble-pages = "simtools.applications.docs_assemble_page
 scripts.simtools-docs-generate-toctree = "simtools.applications.docs_generate_toctree:main"
 scripts.simtools-docs-produce-production-summary = "simtools.applications.docs_produce_production_summary:main"
 scripts.simtools-docs-produce-reports = "simtools.applications.docs_produce_reports:main"
+scripts.simtools-evaluate-camera-window-optics = "simtools.applications.evaluate_camera_window_optics:main"
 scripts.simtools-export-sim-telarray-metadata-schema = "simtools.applications.export_sim_telarray_metadata_schema:main"
 scripts.simtools-generate-array-config = "simtools.applications.generate_array_config:main"
 scripts.simtools-generate-bias-curve-submissions = "simtools.applications.generate_bias_curve_submissions:main"

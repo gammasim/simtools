@@ -334,7 +334,10 @@ class ModelSource:
         selected = [
             p
             for p in (parameters or {}).values()
-            if isinstance(p, dict) and p.get("file") and p.get("value")
+            if isinstance(p, dict)
+            and p.get("file")
+            and p.get("value")
+            and str(p["value"]).strip().lower() != "none"
         ]
         destination = Path(dest)
         os.close(self._open_export_directory(destination))

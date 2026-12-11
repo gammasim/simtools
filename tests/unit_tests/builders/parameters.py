@@ -143,6 +143,8 @@ def _json_schema_value(json_schema):
     for key in ("default", "const"):
         if key in json_schema:
             return json_schema[key]
+    if json_schema.get("type") == "object":
+        return _object_value(json_schema)
     for key in ("enum", "oneOf", "anyOf"):
         if key in json_schema:
             option = json_schema[key][0]

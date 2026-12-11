@@ -1,0 +1,78 @@
+%YAML 1.2
+---
+title: Schema for camera_window_parameters model parameter
+schema_version: 0.1.0
+meta_schema: simpipe-schema
+meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
+meta_schema_version: 0.1.0
+name: camera_window_parameters
+description: >-
+  Shape and position of the camera window in front of the focal plane. The window is a
+  shell of uniform thickness. It is either a flat plate or a dome (spherical shell) that
+  bulges towards the mirror. A dome has a clear cap where it follows the sphere; around it
+  the real window has a short transition and a flat flange ring, which is used to mount it.
+  The position along the optical axis is set by flange_offset_cm, the distance from the focal
+  plane to the flange plane. The dome apex then lies further out by the sag of the cap, which
+  is calculated from the radius of curvature and the outer diameter and is not stored.
+  The material is described by camera_window_refractive_index and
+  camera_window_transmittance. opaque_rim selects how the ring between aperture and
+  outer diameter is treated. When the window is traced, camera_filter must not include the
+  window transmission, otherwise it is counted twice.
+short_description: Geometry of the camera window in front of the focal plane.
+data:
+  - type: dict
+    json_schema:
+      type: object
+      required:
+        - shape
+        - thickness_cm
+        - aperture_diameter_cm
+        - outer_diameter_cm
+        - flange_offset_cm
+      additionalProperties: false
+      properties:
+        shape:
+          description: 'flat: flat plate (infinite radius of curvature). sphere: spherical dome, convex towards the mirror.'
+          type: string
+          enum: [flat, sphere]
+        radius_of_curvature_cm:
+          description: 'Radius of curvature of the outer (mirror-facing) surface of a dome. The inner surface has radius minus thickness. Must be absent for a flat window.'
+          type: number
+          exclusiveMinimum: 0
+        thickness_cm:
+          description: 'Thickness of the window material, the same everywhere, measured perpendicular to the surface.'
+          type: number
+          exclusiveMinimum: 0
+        aperture_diameter_cm:
+          description: 'Diameter of the clear cap, inside which the window follows the specified shape.'
+          type: number
+          exclusiveMinimum: 0
+        outer_diameter_cm:
+          description: 'Diameter of the whole window including the transition and the flange ring. The ring between aperture_diameter_cm and this diameter is handled according to opaque_rim.'
+          type: number
+          exclusiveMinimum: 0
+        opaque_rim:
+          description: 'true (default): photons hitting the ring between aperture and outer diameter are lost. false: the specified surface is extended to the outer diameter, which approximates the transition and flange as transparent.'
+          type: boolean
+          default: true
+        flange_offset_cm:
+          description: 'Distance along the optical axis from the focal plane to the flange plane,
+            in the direction of the mirror. The flange plane is where the outer surface reaches
+            the outer diameter. For a flat window this is the outer face; the inner face is
+            thickness_cm closer to the focal plane. For a dome the apex is further from the
+            focal plane by the sag of the cap. Zero puts the flange plane at the focal plane.'
+          type: number
+          minimum: 0
+      oneOf:
+        - properties:
+            shape: {const: flat}
+          not: {required: [radius_of_curvature_cm]}
+        - properties:
+            shape: {const: sphere}
+          required: [radius_of_curvature_cm]
+instrument: {class: Camera}
+activity:
+  setting: [SetParameterFromExternal]
+  validation: [ValidateParameterByExpert]
+source: [Initial instrument setup]
+simulation_software: [{name: obdeect}]

@@ -13,6 +13,7 @@ from simtools.ray_tracing.backends.interface import LightSourceRequest, StarImag
 from simtools.ray_tracing.backends.obdeect import (
     ObdeectBackend,
     ObdeectRayTracer,
+    camera_window_options,
     make_shower_tracer,
     star_direction,
 )
@@ -85,6 +86,31 @@ def toy_telescope(tmp_test_directory, mocker):
     writer.get_single_mirror_list_file.return_value = tmp_test_directory / "single_mirror.dat"
     telescope.configuration_writers = {"sim_telarray": writer}
     return telescope
+
+
+def test_camera_window_options():
+    assert camera_window_options({"mirror_class": _record(0)}) == {}
+    window = _record({"shape": "sphere"})
+    assert camera_window_options({"camera_window_parameters": window}) == {
+        "camera_window": "sphere"
+    }
+    for no_filter in ("none", "None", "", None):
+        records = {"camera_window_parameters": window, "camera_filter": _record(no_filter)}
+        assert camera_window_options(records) == {"camera_window": "sphere"}
+    records = {"camera_window_parameters": window, "camera_filter": _record("filter.ecsv")}
+    assert camera_window_options(records) == {"camera_window": "flat"}
+
+
+def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mocker):
+    compile_records = mocker.patch(
+        "simtools.ray_tracing.backends.obdeect.optical_model_from_records"
+    )
+    tracer = ObdeectRayTracer(toy_telescope)
+    tracer.optical_model(20.0, 3)
+    assert "camera_window" not in compile_records.call_args.kwargs
+    toy_telescope.parameters["camera_window_parameters"] = _record({"shape": "sphere"})
+    tracer.optical_model(20.0, 4)
+    assert compile_records.call_args.kwargs["camera_window"] == "sphere"
 
 
 def test_make_shower_tracer(toy_telescope):

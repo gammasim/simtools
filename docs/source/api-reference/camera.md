@@ -52,6 +52,15 @@ etc.) are required inputs.
    :members:
 ```
 
+## window_transmittance
+
+Camera-window transmittance derived from the measured camera filter.
+
+```{eval-rst}
+.. automodule:: simtools.camera.window_transmittance
+   :members:
+```
+
 ## waveform_metrics
 
 ```{eval-rst}

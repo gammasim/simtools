@@ -77,6 +77,7 @@ simtools-prepare-setting-review <applications/simtools-prepare-setting-review>
 simtools-dependency-manifest <applications/simtools-dependency-manifest>
 simtools-dependency-versions <applications/simtools-dependency-versions>
 simtools-derive-bias-curves <applications/simtools-derive-bias-curves>
+simtools-derive-camera-window-transmittance <applications/simtools-derive-camera-window-transmittance>
 simtools-derive-ctao-array-layouts <applications/simtools-derive-ctao-array-layouts>
 simtools-derive-flasher-dc-relative-photons <applications/simtools-derive-flasher-dc-relative-photons>
 simtools-derive-incident-angle <applications/simtools-derive-incident-angle>
@@ -84,6 +85,7 @@ simtools-derive-mirror-rnda <applications/simtools-derive-mirror-rnda>
 simtools-derive-photon-electron-spectrum <applications/simtools-derive-photon-electron-spectrum>
 simtools-derive-pulse-shape-parameters <applications/simtools-derive-pulse-shape-parameters>
 simtools-derive-psf-parameters <applications/simtools-derive-psf-parameters>
+simtools-evaluate-camera-window-optics <applications/simtools-evaluate-camera-window-optics>
 simtools-derive-telescope-sphere-radius <applications/simtools-derive-telescope-sphere-radius>
 simtools-derive-trigger-rates <applications/simtools-derive-trigger-rates>
 simtools-docs-assemble-pages <applications/simtools-docs-assemble-pages>
