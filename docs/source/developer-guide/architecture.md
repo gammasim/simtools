@@ -33,10 +33,9 @@ computes them, so they can be tested without matplotlib.
 
 Prefer data over code for anything that is expected to grow:
 
-- A new model parameter is a schema in `schemas/sim_telarray_parameters/` plus model
-  data. Simulator-specific names and formats belong in schema fields
-  (`simulation_software`, `internal_parameter_name`). Add code only for a new
-  output format.
+- A new model parameter is a descriptor in `schemas/model_parameters/` plus model data.
+  Simulator-specific names and table formats belong in the sim_telarray registry
+  (`resources/sim_telarray_parameters.yml`). Add code only for a new output format.
 - A shared file product (suffix, default name) is an entry in
   `resources/file_types.yml`; the files of a simulation program are entries of that program
   in `resources/simulation_software.yml`.
@@ -52,7 +51,7 @@ Each axis where simtools grows has one extension point:
 
 | Axis | Extension point |
 | --- | --- |
-| Model parameter | descriptor `schemas/model_parameters/<path>.schema.yml` ([Model schemas](model_schemas.md)); sim_telarray name mapping in `model/model_export.py` |
+| Model parameter | descriptor `schemas/model_parameters/<path>.schema.yml` ([Model schemas](model_schemas.md)); sim_telarray name mapping in `model/model_export.py` and the sim_telarray registry |
 | Simulation configuration writer and result reader | see [Simulation formats](simulation_formats.md) |
 | Ray-tracing backend | `RayTracingBackend` Protocol in `ray_tracing/backends/interface.py`, declared by the `ray_tracing_backend` field of a software entry in `resources/simulation_software.yml`; see [Extend the simulation chain](extending/simulation-chain.md#ray-tracing-applications) |
 | Event-file format | `EventReader` Protocol in `sim_events/formats/readers.py` |

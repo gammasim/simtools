@@ -28,6 +28,8 @@ from simtools.visualization import visualize
 INVALID_KEY_TO_PLOT = "Invalid key to plot"
 DEFAULT_MAX_WORKERS = 8
 BACKEND_METADATA = "ray_tracing_backend"
+OBSCURATION_TRANSMISSION_PATH = "telescope.optics.obscuration.parametrised.transmission"
+UNITY_TRANSMISSION = {"function": "constant", "on_axis": {"value": 1.0}}
 _CARDINAL_OFFSETS = {"N": (0.0, 1.0), "S": (0.0, -1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
 
 
@@ -409,14 +411,14 @@ class RayTracing:
                 != self.context.software.ray_tracing_backend
             )
 
-        tel_transmission_pars = (
-            self.telescope_model.sim_telarray_parameters()[0]["telescope_transmission"]["value"]
+        transmission = (
+            self.telescope_model.value(OBSCURATION_TRANSMISSION_PATH)
             if not no_tel_transmission
-            else [1, 0, 0, 0]
+            else UNITY_TRANSMISSION
         )
         self.psf_images = {}
         _rows = self._process_off_axis_and_mirror(
-            tel_transmission_pars,
+            transmission,
             do_analyze,
             use_rx,
             containment_fraction,
@@ -431,7 +433,7 @@ class RayTracing:
 
     def _process_off_axis_and_mirror(
         self,
-        tel_transmission_pars,
+        transmission,
         do_analyze,
         use_rx,
         containment_fraction,
@@ -458,7 +460,7 @@ class RayTracing:
             tel_transmission = (
                 1.0
                 if traced_structure
-                else compute_telescope_transmission(tel_transmission_pars, theta_offset)
+                else compute_telescope_transmission(transmission, theta_offset)
             )
             if keep_images:
                 self.psf_images[(request.off_axis_x, request.off_axis_y)] = copy(image)

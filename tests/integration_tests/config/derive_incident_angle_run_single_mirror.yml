@@ -23,10 +23,10 @@ applications:
       file: incident_angles_derive_incident_angle_LSTS-04_off1.log
       output_sub_path: logs
     - path_descriptor: output_path
-      file: camera_filter_photon_incident_angle.ecsv
+      file: camera_filter_incidence_angle.ecsv
       output_sub_path: LSTS-04
     - path_descriptor: output_path
-      file: camera_filter_photon_incident_angle.json
+      file: telescope.camera.entrance.window.filter.incidence_angle-1.0.0.json
       output_sub_path: LSTS-04
   test_name: incident_angles_single_mirror
 schema_name: application_workflow.metaschema

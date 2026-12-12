@@ -3,46 +3,13 @@ schema_version: 1.0.0
 parameter: array.visibility.illuminator_telescope
 description: Visibility relation between illuminators and telescopes.
 value_schema:
-  oneOf:
-  - type: object
-    additionalProperties: false
-    properties:
-      table:
-        $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
-    required:
-    - table
-  - type: object
-    additionalProperties: false
-    properties:
-      value:
-        type: object
-        additionalProperties: false
-        properties:
-          columns:
-            type: array
-            items:
-              type: string
-          column_units:
-            type: array
-            items:
-              type: string
-          rows:
-            type: array
-            items:
-              type: array
-              prefixItems:
-              - type: string
-              - type: string
-              - type: boolean
-              items: false
-              minItems: 3
-              maxItems: 3
-        required:
-        - columns
-        - column_units
-        - rows
-    required:
-    - value
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+  required:
+  - table
 table:
   columns:
   - name: illuminator_id

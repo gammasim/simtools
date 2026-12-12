@@ -1,0 +1,178 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.digital_sum
+description: Digital-sum trigger settings of the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - clipping
+  - input_threshold
+  - offset
+  - pedestal_subtraction
+  - pre_clipping
+  - prescale
+  - presummation_limit
+  - presummation_shift
+  - shaping
+  - shaping_normalisation
+  - threshold
+  - zero_clipping
+  properties:
+    clipping:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: integer
+        unit:
+          const: count
+    input_threshold:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: integer
+        unit:
+          const: count
+    offset:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+        unit:
+          const: ns
+    pedestal_subtraction:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: boolean
+    pre_clipping:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: integer
+        unit:
+          const: count
+    prescale:
+      type: object
+      additionalProperties: false
+      required:
+      - multiplier
+      - divisor
+      properties:
+        multiplier:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          properties:
+            value:
+              type: number
+              minimum: 0
+        divisor:
+          type: object
+          additionalProperties: false
+          required:
+          - value
+          properties:
+            value:
+              type: number
+              exclusiveMinimum: 0
+    presummation_limit:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: integer
+          minimum: 0
+    presummation_shift:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: integer
+          minimum: 0
+    shaping:
+      type: object
+      additionalProperties: false
+      required:
+      - table
+      properties:
+        table:
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+    shaping_normalisation:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: boolean
+    threshold:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: integer
+        unit:
+          const: count
+    zero_clipping:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          enum:
+          - none
+          - after_shaping
+          - after_presummation
+optional: false
+applies_to:
+  telescope.camera.trigger.algorithm:
+  - digital_sum
+tables:
+  shaping.table:
+    columns:
+    - name: sample
+      unit: null
+      datatype: int64
+    - name: coefficient
+      unit: null
+      datatype: float64
+plot_configuration:
+- type: dsum_shaping_kernel
+  title: Digital-sum shaping kernel
+  xtitle: Sample index behind current interval
+  ytitle: Coefficient
+  tables:
+  - parameter: telescope.camera.trigger.digital_sum
+    label: Kernel coefficient
+    column_x: sample
+    column_y: coefficient
+    field: shaping.table

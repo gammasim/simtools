@@ -36,6 +36,24 @@ def test_package_program(package_directory):
     assert programs.program_command("obdeect", "obdeect-propagation-run") == [str(program)]
 
 
+def test_package_program_in_subpackage_directory(tmp_test_directory, monkeypatch):
+    """Subpackages of a namespace package may live in separate directories."""
+    namespace = Path(tmp_test_directory) / "stream" / "obdeect"
+    component = Path(tmp_test_directory) / "propagation" / "obdeect" / "propagation"
+    (component / "bin").mkdir(parents=True)
+    namespace.mkdir(parents=True)
+    program = component / "bin" / "obdeect-propagation-run"
+    program.write_text("#!/bin/sh\n", encoding="utf-8")
+    locations = {"obdeect": [str(namespace)], "obdeect.propagation": [str(component)]}
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name: SimpleNamespace(submodule_search_locations=locations[name]),
+    )
+
+    assert programs.program_command("obdeect", "obdeect-propagation-run") == [str(program)]
+
+
 def test_package_program_missing(package_directory):
     with pytest.raises(ValueError, match="install the package 'obdeect'"):
         programs.program_command("obdeect", "obdeect-propagation-run")

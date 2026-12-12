@@ -23,29 +23,29 @@ from simtools.model_repository.bundle import Bundle
 # ----------------------------------------------------------------------------
 
 
-def _set(out, name, value, bundle, path, *, site):
-    out.put(name, value, bundle, path, site=site)
+def _set(out, name, value, bundle, path):
+    out.put(name, value, bundle, path)
 
 
-def convert_telescope(bundle: Bundle, site_bundle: Bundle, out: Output, config_out, site):
+def convert_telescope(bundle: Bundle, site_bundle: Bundle, out: Output, config_out):
     """Add the telescope-scope sim_telarray entries of a telescope bundle.
 
     sim_telarray configuration entries that the sim_telarray model keeps in the configuration scope
     are written to ``config_out``.
     """
-    _convert_position(bundle, out, site)
-    _convert_positioner(bundle, out, site)
-    convert_camera(bundle, out, site)
-    _convert_optics(bundle, out, site)
-    _convert_sim_telarray(bundle, out, config_out, site)
-    _convert_airmass(site_bundle, out, site)
+    _convert_position(bundle, out)
+    _convert_positioner(bundle, out)
+    convert_camera(bundle, out)
+    _convert_optics(bundle, out)
+    _convert_sim_telarray(bundle, out, config_out)
+    _convert_airmass(site_bundle, out)
 
     if bundle.has("telescope.calibration.devices"):
         path = "telescope.calibration.devices"
-        out.put("calibration_devices", bundle.value(path)["value"], bundle, path, site=site)
+        out.put("calibration_devices", bundle.value(path)["value"], bundle, path)
 
 
-def _convert_position(bundle, out, site):
+def _convert_position(bundle, out):
     for field, name in (
         ("ground", "array_element_position_ground"),
         ("utm", "array_element_position_utm"),
@@ -56,10 +56,10 @@ def _convert_position(bundle, out, site):
             continue
         node = position[field]
         values = [quantity_value(node[axis], "m") for axis in ("x", "y", "z")]
-        out.put(name, values, bundle, path, site=site)
+        out.put(name, values, bundle, path)
 
 
-def _convert_positioner(bundle, out, site):
+def _convert_positioner(bundle, out):
     axes = bundle.value("telescope.positioner.axes_offsets")
     if axes is not None:
         out.put(
@@ -70,7 +70,6 @@ def _convert_positioner(bundle, out, site):
             ],
             bundle,
             "telescope.positioner.axes_offsets",
-            site=site,
         )
     if bundle.has("telescope.positioner.elevation_axis_height"):
         out.put(
@@ -78,7 +77,6 @@ def _convert_positioner(bundle, out, site):
             quantity_value(bundle.value("telescope.positioner.elevation_axis_height"), "m"),
             bundle,
             "telescope.positioner.elevation_axis_height",
-            site=site,
         )
     if bundle.has("telescope.pointing.random_offset"):
         out.put(
@@ -86,7 +84,6 @@ def _convert_positioner(bundle, out, site):
             quantity_value(bundle.value("telescope.pointing.random_offset"), "deg"),
             bundle,
             "telescope.pointing.random_offset",
-            site=site,
         )
     if bundle.has("telescope.pointing.reporting_error"):
         out.put(
@@ -94,11 +91,10 @@ def _convert_positioner(bundle, out, site):
             quantity_value(bundle.value("telescope.pointing.reporting_error"), "deg"),
             bundle,
             "telescope.pointing.reporting_error",
-            site=site,
         )
 
 
-def _convert_optics(bundle, out, site):
+def _convert_optics(bundle, out):
     """Mirror, focal surface, obscuration and dish records."""
     optics = "telescope.optics"
     if bundle.has(f"{optics}.properties"):
@@ -107,7 +103,6 @@ def _convert_optics(bundle, out, site):
             bundle_table_text(bundle, f"{optics}.properties"),
             bundle,
             f"{optics}.properties",
-            site=site,
         )
     if bundle.has(f"{optics}.bounding_sphere"):
         out.put(
@@ -115,7 +110,6 @@ def _convert_optics(bundle, out, site):
             quantity_value(bundle.value(f"{optics}.bounding_sphere"), "m"),
             bundle,
             f"{optics}.bounding_sphere",
-            site=site,
         )
     if bundle.has(f"{optics}.effective_focal_length"):
         path = f"{optics}.effective_focal_length"
@@ -128,45 +122,40 @@ def _convert_optics(bundle, out, site):
             ],
             bundle,
             path,
-            site=site,
         )
-    _convert_focal_surface(bundle, out, site)
-    _convert_primary(bundle, out, site)
-    _convert_secondary(bundle, out, site)
-    _convert_obscuration(bundle, out, site)
+    _convert_focal_surface(bundle, out)
+    _convert_primary(bundle, out)
+    _convert_secondary(bundle, out)
+    _convert_obscuration(bundle, out)
     if bundle.has(f"{optics}.primary.incidence_angle"):
         out.put_file(
             "primary_mirror_incidence_angle",
             bundle_table_text(bundle, f"{optics}.primary.incidence_angle"),
             bundle,
             f"{optics}.primary.incidence_angle",
-            site=site,
         )
     mirror_type = bundle.value(f"{optics}.type")
     if mirror_type is not None:
         mirror_class = {"single_mirror": 0, "dual_mirror": 2}[mirror_type["selected"]]
-        out.put("mirror_class", mirror_class, bundle, f"{optics}.type", site=site)
+        out.put("mirror_class", mirror_class, bundle, f"{optics}.type")
 
 
-def _convert_focal_surface(bundle, out, site):
+def _convert_focal_surface(bundle, out):
     path = "telescope.optics.focal_surface"
     if not bundle.has(path):
         return
     focal = bundle.value(path)
     if "shape" in focal:
         shape = focal["shape"]
-        out.put("focal_surface_parameters", surface_coefficients(shape), bundle, path, site=site)
+        out.put("focal_surface_parameters", surface_coefficients(shape), bundle, path)
         out.put(
             "focal_surface_ref_radius",
             quantity_value(shape["reference_radius"], "cm"),
             bundle,
             path,
-            site=site,
         )
     if "focal_length" in focal:
-        out.put(
-            "focal_length", quantity_value(focal["focal_length"], "cm"), bundle, path, site=site
-        )
+        out.put("focal_length", quantity_value(focal["focal_length"], "cm"), bundle, path)
     if "focus_offset" in focal:
         offset = focal["focus_offset"]
         out.put(
@@ -179,7 +168,6 @@ def _convert_focal_surface(bundle, out, site):
             ],
             bundle,
             path,
-            site=site,
         )
     if "pixel_orientation" in focal:
         out.put(
@@ -191,11 +179,10 @@ def _convert_focal_surface(bundle, out, site):
             ],
             bundle,
             path,
-            site=site,
         )
 
 
-def _convert_primary(bundle, out, site):
+def _convert_primary(bundle, out):
     optics = "telescope.optics.primary"
     if bundle.has(f"{optics}.reflectivity"):
         out.put_file(
@@ -203,7 +190,6 @@ def _convert_primary(bundle, out, site):
             bundle_table_text(bundle, f"{optics}.reflectivity"),
             bundle,
             f"{optics}.reflectivity",
-            site=site,
         )
     if bundle.has(f"{optics}.segmentation"):
         out.put(
@@ -211,7 +197,6 @@ def _convert_primary(bundle, out, site):
             _segmentation_rows(bundle.value(f"{optics}.segmentation")),
             bundle,
             f"{optics}.segmentation",
-            site=site,
         )
     if bundle.has(f"{optics}.degradation"):
         node = bundle.value(f"{optics}.degradation")
@@ -220,9 +205,8 @@ def _convert_primary(bundle, out, site):
             raw_value(node["factor"]),
             bundle,
             f"{optics}.degradation",
-            site=site,
         )
-        out.put("primary_mirror_degraded_map", None, bundle, f"{optics}.degradation", site=site)
+        out.put("primary_mirror_degraded_map", None, bundle, f"{optics}.degradation")
     if bundle.has(f"{optics}.surface_scattering"):
         node = bundle.value(f"{optics}.surface_scattering")
         out.put(
@@ -234,7 +218,6 @@ def _convert_primary(bundle, out, site):
             ],
             bundle,
             f"{optics}.surface_scattering",
-            site=site,
         )
     if bundle.has(f"{optics}.aspheric.diameter"):
         out.put(
@@ -242,7 +225,6 @@ def _convert_primary(bundle, out, site):
             quantity_value(bundle.value(f"{optics}.aspheric.diameter"), "cm"),
             bundle,
             f"{optics}.aspheric.diameter",
-            site=site,
         )
     if bundle.has(f"{optics}.aspheric.hole_diameter"):
         out.put(
@@ -250,7 +232,6 @@ def _convert_primary(bundle, out, site):
             quantity_value(bundle.value(f"{optics}.aspheric.hole_diameter"), "cm"),
             bundle,
             f"{optics}.aspheric.hole_diameter",
-            site=site,
         )
     if bundle.has(f"{optics}.aspheric.surface"):
         surface = bundle.value(f"{optics}.aspheric.surface")
@@ -259,14 +240,12 @@ def _convert_primary(bundle, out, site):
             surface_coefficients(surface),
             bundle,
             f"{optics}.aspheric.surface",
-            site=site,
         )
         out.put(
             "primary_mirror_ref_radius",
             quantity_value(surface["reference_radius"], "cm"),
             bundle,
             f"{optics}.aspheric.surface",
-            site=site,
         )
     if bundle.has(f"{optics}.aspheric.vertex_offset"):
         out.put(
@@ -274,12 +253,11 @@ def _convert_primary(bundle, out, site):
             quantity_value(bundle.value(f"{optics}.aspheric.vertex_offset"), "cm"),
             bundle,
             f"{optics}.aspheric.vertex_offset",
-            site=site,
         )
-    _convert_primary_segmented(bundle, out, site)
+    _convert_primary_segmented(bundle, out)
 
 
-def _convert_primary_segmented(bundle, out, site):
+def _convert_primary_segmented(bundle, out):
     """sim_telarray entries of one section of the model record."""
     optics = "telescope.optics.primary"
     segmented = f"{optics}.segmented"
@@ -289,7 +267,6 @@ def _convert_primary_segmented(bundle, out, site):
             facets_table(bundle_table_text(bundle, f"{segmented}.facets")),
             bundle,
             f"{segmented}.facets",
-            site=site,
         )
     if bundle.has(f"{segmented}.facet_focal_length"):
         out.put(
@@ -297,7 +274,6 @@ def _convert_primary_segmented(bundle, out, site):
             quantity_value(bundle.value(f"{segmented}.facet_focal_length"), "cm"),
             bundle,
             f"{segmented}.facet_focal_length",
-            site=site,
         )
     if bundle.has(f"{segmented}.alignment_distance"):
         out.put(
@@ -305,7 +281,6 @@ def _convert_primary_segmented(bundle, out, site):
             quantity_value(bundle.value(f"{segmented}.alignment_distance"), "cm"),
             bundle,
             f"{segmented}.alignment_distance",
-            site=site,
         )
     if bundle.has(f"{segmented}.focal_length_variation"):
         node = bundle.value(f"{segmented}.focal_length_variation")
@@ -317,22 +292,18 @@ def _convert_primary_segmented(bundle, out, site):
             ],
             bundle,
             f"{segmented}.focal_length_variation",
-            site=site,
         )
     if bundle.has(f"{segmented}.dish"):
         dish = bundle.value(f"{segmented}.dish")
         path = f"{segmented}.dish"
-        out.put("parabolic_dish", dish["shape"] == "parabolic", bundle, path, site=site)
-        out.put(
-            "dish_shape_length", quantity_value(dish["shape_length"], "cm"), bundle, path, site=site
-        )
+        out.put("parabolic_dish", dish["shape"] == "parabolic", bundle, path)
+        out.put("dish_shape_length", quantity_value(dish["shape_length"], "cm"), bundle, path)
         if "vertex_offset" in dish and not bundle.has(f"{optics}.aspheric.vertex_offset"):
             out.put(
                 "mirror_offset",
                 quantity_value(dish["vertex_offset"], "cm"),
                 bundle,
                 path,
-                site=site,
             )
     if bundle.has(f"{segmented}.facet_orientation"):
         node = bundle.value(f"{segmented}.facet_orientation")
@@ -351,11 +322,10 @@ def _convert_primary_segmented(bundle, out, site):
                 ],
                 bundle,
                 path,
-                site=site,
             )
 
 
-def _convert_secondary(bundle, out, site):
+def _convert_secondary(bundle, out):
     optics = "telescope.optics.secondary"
     if bundle.has(f"{optics}.diameter"):
         out.put(
@@ -363,7 +333,6 @@ def _convert_secondary(bundle, out, site):
             quantity_value(bundle.value(f"{optics}.diameter"), "cm"),
             bundle,
             f"{optics}.diameter",
-            site=site,
         )
     if bundle.has(f"{optics}.hole_diameter"):
         out.put(
@@ -371,7 +340,6 @@ def _convert_secondary(bundle, out, site):
             quantity_value(bundle.value(f"{optics}.hole_diameter"), "cm"),
             bundle,
             f"{optics}.hole_diameter",
-            site=site,
         )
     if bundle.has(f"{optics}.reflectivity"):
         out.put_file(
@@ -379,7 +347,6 @@ def _convert_secondary(bundle, out, site):
             bundle_table_text(bundle, f"{optics}.reflectivity"),
             bundle,
             f"{optics}.reflectivity",
-            site=site,
         )
     if bundle.has(f"{optics}.incidence_angle"):
         out.put_file(
@@ -387,7 +354,6 @@ def _convert_secondary(bundle, out, site):
             bundle_table_text(bundle, f"{optics}.incidence_angle"),
             bundle,
             f"{optics}.incidence_angle",
-            site=site,
         )
     if bundle.has(f"{optics}.segmentation"):
         out.put(
@@ -395,7 +361,6 @@ def _convert_secondary(bundle, out, site):
             _segmentation_rows(bundle.value(f"{optics}.segmentation")),
             bundle,
             f"{optics}.segmentation",
-            site=site,
         )
     if bundle.has(f"{optics}.baffle"):
         baffle = bundle.value(f"{optics}.baffle")
@@ -412,7 +377,6 @@ def _convert_secondary(bundle, out, site):
                 ],
                 bundle,
                 path,
-                site=site,
             )
     if bundle.has(f"{optics}.degradation"):
         node = bundle.value(f"{optics}.degradation")
@@ -421,9 +385,8 @@ def _convert_secondary(bundle, out, site):
             raw_value(node["factor"]),
             bundle,
             f"{optics}.degradation",
-            site=site,
         )
-        out.put("secondary_mirror_degraded_map", None, bundle, f"{optics}.degradation", site=site)
+        out.put("secondary_mirror_degraded_map", None, bundle, f"{optics}.degradation")
     if bundle.has(f"{optics}.surface"):
         surface = bundle.value(f"{optics}.surface")
         out.put(
@@ -431,14 +394,12 @@ def _convert_secondary(bundle, out, site):
             surface_coefficients(surface),
             bundle,
             f"{optics}.surface",
-            site=site,
         )
         out.put(
             "secondary_mirror_ref_radius",
             quantity_value(surface["reference_radius"], "cm"),
             bundle,
             f"{optics}.surface",
-            site=site,
         )
     if bundle.has(f"{optics}.shadow"):
         shadow = bundle.value(f"{optics}.shadow")
@@ -447,13 +408,12 @@ def _convert_secondary(bundle, out, site):
         secondary = bundle.value(f"{optics}.diameter")
         if secondary is not None and abs(diameter - quantity_value(secondary, "cm")) < 1e-12:
             diameter = -1.0
-        out.put("secondary_mirror_shadow_diameter", diameter, bundle, path, site=site)
+        out.put("secondary_mirror_shadow_diameter", diameter, bundle, path)
         out.put(
             "secondary_mirror_shadow_offset",
             quantity_value(shadow["offset"], "cm"),
             bundle,
             path,
-            site=site,
         )
 
 
@@ -485,7 +445,7 @@ def _baffle_end_radius(baffle):
     return 0.0 if end == start else end
 
 
-def _convert_obscuration(bundle, out, site):
+def _convert_obscuration(bundle, out):
     path_type = "telescope.optics.obscuration.type"
     selected = bundle.value(path_type, {}).get("selected") if bundle.has(path_type) else None
     if selected == "structure" and bundle.has("telescope.optics.obscuration.structure.geometry"):
@@ -494,7 +454,6 @@ def _convert_obscuration(bundle, out, site):
             bundle_table_text(bundle, "telescope.optics.obscuration.structure.geometry"),
             bundle,
             "telescope.optics.obscuration.structure.geometry",
-            site=site,
         )
     elif selected == "parametrised" and bundle.has(
         "telescope.optics.obscuration.parametrised.transmission"
@@ -512,7 +471,7 @@ def _convert_obscuration(bundle, out, site):
                 node["power"]["value"],
                 outer_exponent(node["outer_power"]["value"]),
             ]
-        out.put("telescope_transmission", values, bundle, path, site=site)
+        out.put("telescope_transmission", values, bundle, path)
 
 
 # sim_telarray software controls that the sim_telarray model keeps in the configuration scope.
@@ -526,7 +485,7 @@ _CONFIGURATION_SCOPED = {
 }
 
 
-def _convert_sim_telarray(bundle, out, config_out, site):
+def _convert_sim_telarray(bundle, out, config_out):
     """Telescope-scope sim_telarray software controls (software.sim_telarray.*)."""
     prefix = "software.sim_telarray."
     mapping = {
@@ -542,14 +501,13 @@ def _convert_sim_telarray(bundle, out, config_out, site):
         path = prefix + model
         if bundle.has(path):
             target = config_out if sim_telarray in _CONFIGURATION_SCOPED else out
-            target.put(sim_telarray, bundle.value(path)["value"], bundle, path, site=site)
+            target.put(sim_telarray, bundle.value(path)["value"], bundle, path)
     if bundle.has(prefix + "correct_nsb_for_altitude"):
         config_out.put_file(
             "correct_nsb_spectrum_to_telescope_altitude",
             bundle_table_text(bundle, prefix + "correct_nsb_for_altitude"),
             bundle,
             prefix + "correct_nsb_for_altitude",
-            site=site,
         )
     if bundle.has(prefix + "trigger_simulation_window"):
         window = bundle.value(prefix + "trigger_simulation_window")
@@ -558,18 +516,16 @@ def _convert_sim_telarray(bundle, out, config_out, site):
             window["samples"]["value"],
             bundle,
             prefix + "trigger_simulation_window",
-            site=site,
         )
         out.put(
             "disc_start",
             window["start"]["value"],
             bundle,
             prefix + "trigger_simulation_window",
-            site=site,
         )
 
 
-def _convert_airmass(site_bundle, out, site):
+def _convert_airmass(site_bundle, out):
     """Telescope-independent airmass scaling: the site value, written for every telescope."""
     path = "conditions.night_sky.airmass_scaling"
     if not site_bundle.has(path):
@@ -580,5 +536,4 @@ def _convert_airmass(site_bundle, out, site):
         [node["airglow_fraction"]["value"], node["extinction_coefficient"]["value"]],
         site_bundle,
         path,
-        site=site,
     )

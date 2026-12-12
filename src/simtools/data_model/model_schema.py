@@ -22,6 +22,7 @@ from simtools.io import ascii_handler
 _STANDARD_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema"
 _DEFINITIONS_FILE = "definitions.schema.json"
 _PARAMETER_METASCHEMA_FILE = "parameter.metaschema.json"
+_TABLE_FIELD = "table"
 _TABLE_DATATYPES = {"i": "int64", "u": "int64", "f": "float64", "b": "bool", "U": "string"}
 
 
@@ -340,13 +341,24 @@ def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -
     return errors
 
 
-def _validate_table_columns(path: str, table_file: str | Path, descriptor: dict[str, Any]) -> None:
+def _required_table_columns(descriptor: dict[str, Any], field: str) -> list[dict[str, Any]]:
+    """Return the columns a table referenced at a dotted value field must provide."""
+    if field == _TABLE_FIELD:
+        return descriptor.get("table", {}).get("columns", [])
+    return descriptor.get("tables", {}).get(field, {}).get("columns", [])
+
+
+def _validate_table_columns(
+    path: str, table_file: str | Path, descriptor: dict[str, Any], field: str = _TABLE_FIELD
+) -> None:
     """Validate that an ECSV table provides the columns declared by its descriptor.
 
+    The table is the reference at ``field`` (dotted path below the record value; ``table``
+    for a top-level reference, ``<field>.table`` entries of ``tables`` for nested ones).
     Columns required by the descriptor must be present with matching datatype and unit.
     Additional columns are permitted.
     """
-    required_columns = descriptor.get("table", {}).get("columns")
+    required_columns = _required_table_columns(descriptor, field)
     if not required_columns:
         return
     try:
@@ -376,6 +388,29 @@ def get_descriptor(path: str) -> dict[str, Any]:
         return all_descriptors()[path]
     except KeyError as exc:
         raise KeyError(f"Unknown model parameter path: {path}") from exc
+
+
+def get_descriptor_file(path: str) -> Path:
+    """Return the descriptor file of a parameter path.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no descriptor file exists for the path.
+    """
+    descriptor_file = MODEL_PARAMETER_SCHEMA_PATH / f"{path.replace('.', '/')}.schema.yml"
+    if not descriptor_file.is_file():
+        raise FileNotFoundError(f"No model parameter descriptor for {path}: {descriptor_file}")
+    return descriptor_file
+
+
+def validate_table(path: str, table: Table) -> None:
+    """Validate that a table provides the columns declared by the table of a parameter path."""
+    errors = _table_column_errors(
+        table, _required_table_columns(get_descriptor(path), _TABLE_FIELD)
+    )
+    if errors:
+        raise ValueError(f"{path}: table invalid: {'; '.join(errors)}")
 
 
 def validate_value(path: str, value: Any) -> None:

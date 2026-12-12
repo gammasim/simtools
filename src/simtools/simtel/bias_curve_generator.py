@@ -9,6 +9,7 @@ from astropy.table import Table
 
 from simtools.data_model import model_data_writer
 from simtools.io.file_type import product_value
+from simtools.model.model_parameter import replace_record_field, split_record_path
 from simtools.model.telescope_model import TelescopeModel
 from simtools.runtime.context import RunContext
 from simtools.simtel.nsb_trigger_calculator import (
@@ -479,7 +480,8 @@ def _export_trigger_threshold_as_model_parameter(args, trigger_threshold, contex
     """
     Export trigger threshold as a model parameter.
 
-    The threshold path is selected by the trigger algorithm of the telescope.
+    The threshold path is selected by the trigger algorithm of the telescope. The record is
+    written to ``<output>/<telescope>/<record path>/<record path>-<parameter version>.json``.
 
     Parameters
     ----------
@@ -487,49 +489,73 @@ def _export_trigger_threshold_as_model_parameter(args, trigger_threshold, contex
         Dictionary with configuration parameters.
     trigger_threshold : float
         The calculated trigger threshold value.
+
+    Raises
+    ------
+    ValueError
+        If no telescope is given.
     """
-    try:
-        # Get telescope name from args
-        telescope_name = args.get("telescope")
-        if not telescope_name:
-            _logger.warning("No telescope name provided. Using 'unknown' as telescope name.")
-            telescope_name = "unknown"
-        parameter_version = args["parameter_version"]
+    telescope_name = args.get("telescope")
+    if not telescope_name:
+        raise ValueError("Exporting the trigger threshold needs a telescope.")
+    parameter_version = args["parameter_version"]
 
-        telescope_model = TelescopeModel(
-            site=args["site"],
-            telescope_name=telescope_name,
-            model_version=args["model_version"],
-            context=context,
-        )
-        threshold_path = _trigger_threshold_path(telescope_model)
+    telescope_model = TelescopeModel(
+        site=args["site"],
+        telescope_name=telescope_name,
+        model_version=args["model_version"],
+        context=context,
+    )
+    threshold_path = _trigger_threshold_path(telescope_model)
 
-        if threshold_path == _TRIGGER_THRESHOLD_PATHS["digital_sum"]:
-            value, unit = round(trigger_threshold), "count"
-        else:
-            value, unit = round(trigger_threshold, 2), "mV"
+    if threshold_path == _TRIGGER_THRESHOLD_PATHS["digital_sum"]:
+        value, unit = round(trigger_threshold), "count"
+    else:
+        value, unit = round(trigger_threshold, 2), "mV"
 
-        context = context or RunContext.from_environment()
-        output_path = context.paths.get_output_directory()
-        parameter_stem = threshold_path.replace(".", "_")
-        output_file = f"{parameter_stem}-{parameter_version}.json"
-        model_data_writer.ModelDataWriter.write_model_record(
-            parameter=threshold_path,
-            value={"value": value, "unit": unit},
-            instrument=telescope_name,
-            parameter_version=parameter_version,
-            output_file=output_file,
-            output_path=output_path / telescope_name / parameter_stem,
-            metadata_input_dict={**args, "source": "bias_curve_analysis"},
-            context=context,
-        )
+    record_path, field = split_record_path(threshold_path)
+    record_value = replace_record_field(
+        telescope_model.value(record_path), field, {"value": value, "unit": unit}
+    )
+    context = context or RunContext.from_environment()
+    record_directory = context.paths.get_output_directory() / telescope_name / record_path
+    record_value = _write_record_tables(
+        telescope_model, record_path, record_value, record_directory
+    )
+    model_data_writer.ModelDataWriter.write_model_record(
+        parameter=record_path,
+        value=record_value,
+        instrument=telescope_name,
+        parameter_version=parameter_version,
+        output_file=f"{record_path}-{parameter_version}.json",
+        output_path=record_directory,
+        metadata_input_dict={**args, "source": "bias_curve_analysis"},
+        context=context,
+    )
+    _logger.info(f"Exported trigger threshold as {threshold_path} for {telescope_name}: {value}")
 
-        _logger.info(
-            f"Exported trigger threshold as {threshold_path} for {telescope_name}: {value}"
-        )
 
-    except (OSError, ValueError, KeyError) as exc:
-        _logger.warning(f"Failed to export trigger threshold as model parameter: {exc}")
+def _write_record_tables(telescope_model, record_path, record_value, directory):
+    """Write the tables a record value references into ``directory``.
+
+    Returns the record value with each table reference replaced by the written file name, so
+    the record and its tables form a self-contained submission.
+    """
+
+    def visit(node, field):
+        if not isinstance(node, dict):
+            return node
+        reference = node.get("table")
+        if isinstance(reference, str):
+            directory.mkdir(parents=True, exist_ok=True)
+            name = Path(reference).name
+            table_field = f"{field}.table" if field else "table"
+            text = telescope_model.table_text(record_path, table_field)
+            (directory / name).write_text(text, encoding="utf-8")
+            return {**node, "table": name}
+        return {key: visit(item, f"{field}.{key}" if field else key) for key, item in node.items()}
+
+    return visit(record_value, "")
 
 
 def _resolve_plot_output_path(output):

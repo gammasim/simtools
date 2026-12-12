@@ -19,7 +19,7 @@ GLOBAL_ELEMENT = "global"
 SITE_ELEMENT_PREFIX = "OBS-"
 
 
-class InvalidModelParameterError(Exception):
+class InvalidModelParameterError(ValueError):
     """Exception for an unknown or invalid model parameter path."""
 
 
@@ -177,23 +177,50 @@ class ModelParameter:
 
     def override(self, path, value):
         """
-        Replace the value of a parameter in memory (the repository is not modified).
+        Replace the value of a parameter, or of one field of a grouped record, in memory.
 
-        The value is validated against the descriptor of the path. Table references
-        (``"table"`` fields) may be paths to existing ECSV files; their file name is validated.
+        A path is a record path (the whole record value is replaced) or a record path with a
+        dotted field below it (only that field is replaced; the rest of the record is kept).
+        The resulting record value is validated against the descriptor of the record. Table
+        references (``"table"`` fields) may be paths to existing ECSV files; their file name
+        is validated. The repository is not modified.
         """
-        model_schema.validate_value(path, _with_table_file_names(value))
-        self._bundle_for(path).set_value(path, _with_absolute_tables(value))
+        record, field = split_record_path(path)
+        if field is None:
+            record_value = value
+        else:
+            record_value = replace_record_field(self.value(record), field, value)
+        model_schema.validate_value(record, _with_table_file_names(record_value))
+        self._bundle_for(record).set_value(record, _with_absolute_tables(record_value))
         self.model_files_exported = False
 
     def _apply_overrides(self, overrides):
-        """Apply ``{element: {path: value}}`` overrides that address this model."""
-        targets = {self.name, self.design_model, f"{SITE_ELEMENT_PREFIX}{self.site}", "global"}
+        """
+        Apply ``{element: {path: value}}`` overrides.
+
+        Every element must be an element of the production of this model version. Overrides
+        of this model (its element, design, site or ``global``) are applied and fully
+        validated. Overrides of other production elements are validated at record level
+        (path and value); their record fields are validated when those elements are built.
+        """
+        elements = set(self.model_reader.production_table_names(self.model_version))
+        targets = {
+            self.name,
+            self.design_model,
+            f"{SITE_ELEMENT_PREFIX}{self.site}",
+            GLOBAL_ELEMENT,
+        }
         for element, values in overrides.items():
-            if element not in targets:
-                continue
+            if element not in elements:
+                raise ValueError(
+                    f"Overwrite element {element!r} is not an element of model version "
+                    f"{self.model_version}."
+                )
             for path, value in (values or {}).items():
-                self.override(path, value)
+                if element in targets:
+                    self.override(path, value)
+                else:
+                    _validate_record_value(path, value)
 
     @property
     def bundles(self):
@@ -248,6 +275,62 @@ class ModelParameter:
         )
 
 
+def split_record_path(path):
+    """
+    Return the record path and the field of a parameter path.
+
+    The record path is the longest parameter descriptor path that prefixes ``path``. The
+    field is the dotted remainder below the record value (None if ``path`` is a record path).
+
+    Raises
+    ------
+    InvalidModelParameterError
+        If no descriptor path prefixes ``path``.
+    """
+    if not isinstance(path, str):
+        raise InvalidModelParameterError(f"Model parameter path must be a string: {path!r}")
+    descriptors = model_schema.all_descriptors()
+    parts = path.split(".")
+    for end in range(len(parts), 0, -1):
+        record = ".".join(parts[:end])
+        if record in descriptors:
+            return record, ".".join(parts[end:]) or None
+    raise InvalidModelParameterError(f"Unknown model parameter path: {path}")
+
+
+def _validate_record_value(path, value):
+    """Validate the value of a record path against its descriptor (fields are not checked)."""
+    record, field = split_record_path(path)
+    if field is None:
+        model_schema.validate_value(record, _with_table_file_names(value))
+
+
+def replace_record_field(record_value, field, value):
+    """
+    Return a copy of a record value with the dotted field replaced.
+
+    Missing intermediate nodes are created as dictionaries; the value is validated by the
+    caller against the record descriptor.
+
+    Raises
+    ------
+    InvalidModelParameterError
+        If an intermediate node of the field is not a dictionary.
+    """
+    updated = copy.deepcopy(record_value)
+    keys = field.split(".")
+    node = updated
+    for key in keys[:-1]:
+        child = node.get(key)
+        if child is None:
+            child = node[key] = {}
+        if not isinstance(child, dict):
+            raise InvalidModelParameterError(f"{field} is not a field of the record value.")
+        node = child
+    node[keys[-1]] = value
+    return updated
+
+
 def _map_tables(node, function):
     """Return a copy of a record value with ``function`` applied to every ``"table"`` field."""
     if isinstance(node, dict):
@@ -293,7 +376,8 @@ def read_model_table(table_config, model_reader=None, *, context=None):
     ----------
     table_config: dict
         Keys ``parameter`` (parameter path), ``site``, ``model_version`` and optionally
-        ``telescope`` (array element; without it the site table is read).
+        ``telescope`` (array element; without it the site table is read) and ``field``
+        (dotted path of the table reference below the parameter value, default ``table``).
 
     Returns
     -------
@@ -313,7 +397,7 @@ def read_model_table(table_config, model_reader=None, *, context=None):
         model_reader=model_reader,
         context=context,
     )
-    return model.table(table_config["parameter"])
+    return model.table(table_config["parameter"], table_config.get("field", "table"))
 
 
 def table_reader(model_reader=None, *, context=None):

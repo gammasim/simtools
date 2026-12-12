@@ -4,6 +4,7 @@ import io
 import logging
 import math
 from collections import namedtuple
+from pathlib import Path
 
 import astropy.units as u
 import pytest
@@ -309,7 +310,16 @@ def test_make_run_command_single_mirror(simulator_ray_tracing_single_mirror):
     mirror_list = [str(item) for item in command if str(item).startswith("mirror_list=")]
     assert len(mirror_list) == 1
     assert mirror_list[0].rsplit("/", 1)[-1].startswith("single_mirror_0_facets")
-    assert mirror_list[0].endswith(".ecsv")
+    # Native sim_telarray table with the single mirror at the dish centre.
+    mirror_list_file = Path(mirror_list[0].split("=", 1)[1])
+    assert mirror_list_file.suffix == ".dat"
+    rows = [
+        line.split()
+        for line in mirror_list_file.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert len(rows) == 1
+    assert [float(value) for value in rows[0][:2]] == [0.0, 0.0]
     assert "camera_pixels=1" in command
 
 

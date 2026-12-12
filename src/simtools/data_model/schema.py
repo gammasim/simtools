@@ -10,104 +10,15 @@ import jsonschema
 from astropy.table import Table
 from referencing import Registry, Resource
 
-from simtools.constants import (
-    METADATA_JSON_SCHEMA,
-    MODEL_PARAMETER_METASCHEMA,
-    SCHEMA_PATH,
-    SIM_TELARRAY_PARAMETER_SCHEMA_PATH,
-)
+from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH
 from simtools.data_model import format_checkers, schema_loader
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, get_observatory_metadata
 from simtools.io import ascii_handler
 from simtools.runtime import dependencies
-from simtools.utils import names, value_conversion
+from simtools.utils import names
 from simtools.version import check_version_constraint
 
 _logger = logging.getLogger(__name__)
-
-
-def get_model_parameter_schema_files(schema_directory=SIM_TELARRAY_PARAMETER_SCHEMA_PATH):
-    """
-    Return list of parameters and schema files located in schema file directory.
-
-    Returns
-    -------
-    list
-        List of parameters found in schema file directory.
-    list
-        List of schema files found in schema file directory.
-
-    """
-    return schema_loader.get_model_parameter_schema_files(schema_directory)
-
-
-def get_model_parameter_schema_file(parameter):
-    """
-    Return schema file path for a given model parameter.
-
-    Parameters
-    ----------
-    parameter: str
-        Model parameter name.
-
-    Returns
-    -------
-    Path
-        Schema file path.
-
-    """
-    schema_file = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / f"{parameter}.schema.yml"
-    if not schema_file.exists():
-        raise FileNotFoundError(f"Schema file not found: {schema_file}")
-    return schema_file
-
-
-def get_model_parameter_schema(parameter, schema_version=None):
-    """
-    Return schema dictionary for a given model parameter and schema version.
-
-    Parameters
-    ----------
-    parameter: str
-        Model parameter name.
-    schema_version: str, optional
-        Schema version. If not provided, the latest version is used.
-
-    Returns
-    -------
-    dict
-        Independent schema dictionary.
-    """
-    schema_file = get_model_parameter_schema_file(parameter)
-    return load_schema(schema_file, schema_version or "latest")
-
-
-def get_model_parameter_schema_version(schema_version=None):
-    """
-    Validate and return schema versions.
-
-    If no schema_version is given, the most recent version is provided.
-
-    Parameters
-    ----------
-    schema_version: str
-        Schema version.
-
-    Returns
-    -------
-    str
-        Schema version.
-
-    """
-    schemas = ascii_handler.collect_data_from_file(MODEL_PARAMETER_METASCHEMA)
-
-    if schema_version is None and schemas:
-        return schemas[0].get("schema_version")
-
-    if any(schema.get("schema_version") == schema_version for schema in schemas):
-        return schema_version
-
-    raise ValueError(f"Schema version {schema_version} not found in {MODEL_PARAMETER_METASCHEMA}.")
 
 
 def validate_dict_using_schema(
@@ -455,42 +366,3 @@ def get_schema_file_from_file_metadata(file_name, observatory=OBSERVATORY_KEY):
         return None
 
     return _extract_schema_url_from_metadata_dict(metadata, observatory)
-
-
-def get_parameter_attribute_from_schema(par_name, schema_version, attribute_name):
-    """
-    Return one attribute from model-parameter schema data entries.
-
-    Parameters
-    ----------
-    par_name: str
-        Name of the parameter.
-    schema_version: str
-        Schema version to look up.
-    attribute_name: str
-        Attribute to read from data entries (e.g. "type", "unit").
-
-    Returns
-    -------
-    str or list or None
-        Attribute value as scalar for single-entry schemas, list for multi-entry schemas,
-        or None for unsupported schema data structures.
-    """
-    schema_dict = get_model_parameter_schema(par_name, schema_version)
-    data = schema_dict.get("data", [])
-    if isinstance(data, list):
-        values = [
-            _normalize_parameter_schema_attribute(attribute_name, item.get(attribute_name))
-            for item in data
-        ]
-        return values[0] if len(values) == 1 else values
-    if isinstance(data, dict):
-        return _normalize_parameter_schema_attribute(attribute_name, data.get(attribute_name))
-    return None
-
-
-def _normalize_parameter_schema_attribute(attribute_name, value):
-    """Normalize schema attribute values for public helper functions."""
-    if attribute_name == "unit":
-        return value_conversion.normalize_dimensionless_unit(value)
-    return value

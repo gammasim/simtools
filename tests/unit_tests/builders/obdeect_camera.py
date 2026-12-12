@@ -327,57 +327,88 @@ def synthetic_camera_model():
     xs = [0.0] + [0.05 * math.cos(math.radians(30 + 60 * k)) for k in range(6)]
     ys = [0.0] + [0.05 * math.sin(math.radians(30 + 60 * k)) for k in range(6)]
     n = len(xs)
-    gain = {"pulse_shape": _pulse(), "pedestal": 400.0, "noise": 0.0, "max_signal": 4095.0}
+
+    def gain(name, amplitude):
+        return {
+            "name": name,
+            "pulse_shape": _pulse(),
+            "amplitude": amplitude,
+            "pedestal": 400.0,
+            "noise": 0.0,
+            "saturation": 4095.0,
+        }
+
     return {
         "schema": camera_schema.SCHEMA,
         "schema_version": camera_schema.SCHEMA_VERSION,
         "name": "test-hex7",
-        "pixel_shape": "hexagon",
-        "pixel_size": 0.05,
-        "pixel_rotation": 0.0,
-        "pixels": {
-            "x": xs,
-            "y": ys,
-            "z": [0.0] * n,
-            "nx": [0.0] * n,
-            "ny": [0.0] * n,
-            "nz": [1.0] * n,
-            "id": list(range(n)),
-            "module": [0] * n,
-            "enabled": [1] * n,
-            "qe_scale": [1.0] * n,
-            "gain_scale": [1.0] * n,
-            "nsb_rate": [0.0] * n,
-            "time_offset": [0.0] * n,
+        "camera": {
+            "pixels": {
+                "shape": "hexagon",
+                "size": 0.05,
+                "rotation": 0.0,
+                "layout": {
+                    "id": list(range(n)),
+                    "module": [0] * n,
+                    "enabled": [1] * n,
+                    "x": xs,
+                    "y": ys,
+                    "z": [0.0] * n,
+                    "nx": [0.0] * n,
+                    "ny": [0.0] * n,
+                    "nz": [1.0] * n,
+                    "relative_qe": [1.0] * n,
+                    "relative_gain": [1.0] * n,
+                    "nsb_rate": [0.0] * n,
+                    "time_offset": [0.0] * n,
+                },
+            },
+            "entrance": {"transmission": 1.0, "window": None},
+            "photodetector": {
+                "type": "sipm",
+                "detection_efficiency": {
+                    "x": [300.0, 400.0, 600.0],
+                    "y": [0.2, 0.3, 0.1],
+                    "relative_sigma": 0.0,
+                },
+                "collection_efficiency": 1.0,
+                "gain": {"value": 1.0, "relative_sigma": 0.0},
+                "sipm": {"cell_count": 0},
+                "pmt": None,
+                "timing": {"measurement_error": 0.0, "photon_jitter": 0.0, "event_sigma": 0.0},
+                "single_pe_response": {
+                    "amplitude_pdf": {"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 0.0]}
+                },
+                "equalisation": {"flatfielding": False},
+            },
+            "signal_chain": {
+                "coupling": False,
+                "gain_channels": [gain("high_gain", 10.0), gain("low_gain", 0.5)],
+            },
+            "digitiser": {"sampling_rate": 1.0},
+            "readout": {"window": {"bins": 40, "offset": -10.0}},
+            "trigger": {
+                "algorithm": "analog_sum",
+                "groups": [
+                    {
+                        "id": 0,
+                        "pixels": list(range(n)),
+                        "required": [0] * n,
+                        "multiplicity": 2,
+                    }
+                ],
+                "delay_compensation": 0.0,
+                "time_step": 0.25,
+                "current_limit": None,
+                "pixel_signal": {"amplitude": 2.0, "coupling": False, "pulse_shape": _pulse()},
+                "analog_sum": {"threshold": 20.0, "clipping": 0.0, "offset": 0.0},
+                "majority": None,
+                "digital_sum": None,
+                "sector_output": None,
+            },
         },
-        "detection": {
-            "quantum_efficiency": {"x": [300.0, 400.0, 600.0], "y": [0.2, 0.3, 0.1]},
-            "filter": None,
-            "light_guide": None,
-            "collection_efficiency": 1.0,
-        },
-        "spe": {"amplitude_pdf": {"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 0.0]}, "time_jitter": 0.0},
-        "electronics": {
-            "sampling_rate": 1.0,
-            "n_samples": 40,
-            "readout_offset": -10.0,
-            "analog_step": 0.25,
-            "trace_start": -20.0,
-            "trace_length": 120.0,
-            "gains": [{**gain, "amplitude": 10.0}, {**gain, "amplitude": 0.5}],
-        },
-        "trigger": {
-            "kind": "analog_sum",
-            "groups": [{"pixels": list(range(n)), "required": [0] * n, "multiplicity": 2}],
-            "pulse_shape": _pulse(),
-            "amplitude": 2.0,
-            "threshold": 20.0,
-            "clipping": 0.0,
-            "gate_length": 4.0,
-            "hysteresis": 0.0,
-            "time_step": 0.25,
-            "delay": 0.0,
-        },
+        "conditions": {"night_sky": {"airmass_scaling": None}},
+        "run": {"analog_step": 0.25, "trace_start": -20.0, "trace_length": 120.0},
         "optics": {"focal_length": 28.0, "effective_focal_length": 29.0},
         "provenance": {"model_version": "test", "telescope": "TEST-01", "parameters": {}},
     }

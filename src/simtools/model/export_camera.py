@@ -5,20 +5,21 @@ from __future__ import annotations
 import math
 
 from simtools.model.export_common import (
-    SIM_TELARRAY,
     TRIGGER_TYPE_NAMES,
     ZERO_CLIPPING_CODES,
     ModelExportError,
     bundle_table_text,
+    field_value,
     quantity_value,
     raw_value,
     shape_code_from_node,
+    sim_telarray_unit,
     trigger_groups_table,
     trigger_members_table,
 )
 
 
-def convert_camera(bundle, out, site):
+def convert_camera(bundle, out):
     """Inverse of camera.py for the telescope camera."""
     # Body and entrance optics.
     if bundle.has("telescope.camera.body.diameter"):
@@ -27,7 +28,6 @@ def convert_camera(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.body.diameter"), "cm"),
             bundle,
             "telescope.camera.body.diameter",
-            site=site,
         )
     if bundle.has("telescope.camera.body.shape"):
         shape = bundle.value("telescope.camera.body.shape")
@@ -36,7 +36,6 @@ def convert_camera(bundle, out, site):
             shape_code_from_node(shape),
             bundle,
             "telescope.camera.body.shape",
-            site=site,
         )
     if bundle.has("telescope.camera.body.depth"):
         out.put(
@@ -44,33 +43,29 @@ def convert_camera(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.body.depth"), "cm"),
             bundle,
             "telescope.camera.body.depth",
-            site=site,
         )
-    _convert_camera_window(bundle, out, site)
+    _convert_camera_window(bundle, out)
     if bundle.has("telescope.camera.entrance.transmission"):
         out.put(
             "camera_transmission",
             bundle.value("telescope.camera.entrance.transmission")["value"],
             bundle,
             "telescope.camera.entrance.transmission",
-            site=site,
         )
     if bundle.has("telescope.camera.entrance.degradation"):
         degradation = bundle.value("telescope.camera.entrance.degradation")
         path = "telescope.camera.entrance.degradation"
-        out.put(
-            "camera_degraded_efficiency", raw_value(degradation["factor"]), bundle, path, site=site
-        )
+        out.put("camera_degraded_efficiency", raw_value(degradation["factor"]), bundle, path)
         map_value = degradation.get("map", {}).get("value")
-        out.put("camera_degraded_map", map_value, bundle, path, site=site)
+        out.put("camera_degraded_map", map_value, bundle, path)
         out.parameters["camera_degraded_map"]["file"] = True
 
-    _convert_camera_pixels(bundle, out, site)
-    _convert_camera_readout(bundle, out, site)
-    _convert_camera_signal_chain(bundle, out, site)
+    _convert_camera_pixels(bundle, out)
+    _convert_camera_readout(bundle, out)
+    _convert_camera_signal_chain(bundle, out)
 
 
-def _convert_camera_window(bundle, out, site):
+def _convert_camera_window(bundle, out):
     """Camera window: the filter representation only.
 
     sim_telarray cannot trace a camera window, so a traced window (``window.type`` ``traced``)
@@ -93,9 +88,7 @@ def _convert_camera_window(bundle, out, site):
         raise ModelExportError(f"{type_path} selects {selected!r}, which has no sim_telarray form")
     filter_path = "telescope.camera.entrance.window.filter.transmission"
     if bundle.has(filter_path):
-        out.put_file(
-            "camera_filter", bundle_table_text(bundle, filter_path), bundle, filter_path, site=site
-        )
+        out.put_file("camera_filter", bundle_table_text(bundle, filter_path), bundle, filter_path)
     angle_path = "telescope.camera.entrance.window.filter.incidence_angle"
     if bundle.has(angle_path):
         out.put_file(
@@ -103,11 +96,10 @@ def _convert_camera_window(bundle, out, site):
             bundle_table_text(bundle, angle_path),
             bundle,
             angle_path,
-            site=site,
         )
 
 
-def _convert_camera_pixels(bundle, out, site):
+def _convert_camera_pixels(bundle, out):
     """sim_telarray entries of one section of the model record."""
     # Pixels.
     if bundle.has("telescope.camera.pixels.layout"):
@@ -116,7 +108,6 @@ def _convert_camera_pixels(bundle, out, site):
             bundle_table_text(bundle, "telescope.camera.pixels.layout"),
             bundle,
             "telescope.camera.pixels.layout",
-            site=site,
         )
     if bundle.has("telescope.camera.pixels.types"):
         out.put(
@@ -124,7 +115,6 @@ def _convert_camera_pixels(bundle, out, site):
             _pixel_types(bundle),
             bundle,
             "telescope.camera.pixels.types",
-            site=site,
         )
     if bundle.has("telescope.camera.pixels.count"):
         out.put(
@@ -132,7 +122,6 @@ def _convert_camera_pixels(bundle, out, site):
             bundle.value("telescope.camera.pixels.count")["value"],
             bundle,
             "telescope.camera.pixels.count",
-            site=site,
         )
     if bundle.has("telescope.camera.pixels.rotation"):
         out.put(
@@ -140,7 +129,6 @@ def _convert_camera_pixels(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.pixels.rotation"), "deg"),
             bundle,
             "telescope.camera.pixels.rotation",
-            site=site,
         )
     lightguide = "telescope.camera.pixels.lightguide_response"
     if bundle.has(f"{lightguide}.incidence_angle"):
@@ -149,7 +137,6 @@ def _convert_camera_pixels(bundle, out, site):
             bundle_table_text(bundle, f"{lightguide}.incidence_angle"),
             bundle,
             f"{lightguide}.incidence_angle",
-            site=site,
         )
     if bundle.has(f"{lightguide}.wavelength"):
         out.put_file(
@@ -157,11 +144,10 @@ def _convert_camera_pixels(bundle, out, site):
             bundle_table_text(bundle, f"{lightguide}.wavelength"),
             bundle,
             f"{lightguide}.wavelength",
-            site=site,
         )
 
 
-def _convert_camera_readout(bundle, out, site):
+def _convert_camera_readout(bundle, out):
     """sim_telarray entries of one section of the model record."""
     # Digitiser and readout.
     if bundle.has("telescope.camera.digitiser.channels_per_chip"):
@@ -170,7 +156,6 @@ def _convert_camera_readout(bundle, out, site):
             bundle.value("telescope.camera.digitiser.channels_per_chip")["value"],
             bundle,
             "telescope.camera.digitiser.channels_per_chip",
-            site=site,
         )
     if bundle.has("telescope.camera.digitiser.sampling_rate"):
         out.put(
@@ -178,24 +163,22 @@ def _convert_camera_readout(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.digitiser.sampling_rate"), "MHz"),
             bundle,
             "telescope.camera.digitiser.sampling_rate",
-            site=site,
         )
     if bundle.has("telescope.camera.readout.window"):
         window = bundle.value("telescope.camera.readout.window")
         path = "telescope.camera.readout.window"
-        out.put("fadc_sum_bins", window["bins"]["value"], bundle, path, site=site)
-        out.put("fadc_sum_offset", window["offset"]["value"], bundle, path, site=site)
+        out.put("fadc_sum_bins", window["bins"]["value"], bundle, path)
+        out.put("fadc_sum_offset", window["offset"]["value"], bundle, path)
     if bundle.has("telescope.camera.readout.long_window"):
         window = bundle.value("telescope.camera.readout.long_window")
         path = "telescope.camera.readout.long_window"
         bins = 0 if window.get("enabled") is False else window["bins"]["value"]
-        out.put("fadc_long_sum_bins", bins, bundle, path, site=site)
+        out.put("fadc_long_sum_bins", bins, bundle, path)
         out.put(
             "fadc_long_sum_offset",
             0 if bins == 0 else window["offset"]["value"],
             bundle,
             path,
-            site=site,
         )
     if bundle.has("telescope.camera.readout.long_event_threshold"):
         threshold = bundle.value("telescope.camera.readout.long_event_threshold")
@@ -205,10 +188,10 @@ def _convert_camera_readout(bundle, out, site):
             if threshold.get("enabled") is False
             else threshold["minimum_triggered_groups"]["value"]
         )
-        out.put("fadc_long_event_threshold", count, bundle, path, site=site)
+        out.put("fadc_long_event_threshold", count, bundle, path)
 
 
-def _convert_camera_signal_chain(bundle, out, site):
+def _convert_camera_signal_chain(bundle, out):
     """sim_telarray entries of one section of the model record."""
     # Signal chain (per gain channel).
     gain_channels = bundle.value("telescope.camera.signal_chain.gain_channels")
@@ -218,9 +201,8 @@ def _convert_camera_signal_chain(bundle, out, site):
             len(gain_channels),
             bundle,
             "telescope.camera.signal_chain.gain_channels",
-            site=site,
         )
-    _convert_channels(bundle, out, site, gain_channels)
+    _convert_channels(bundle, out, gain_channels)
 
     if bundle.has("telescope.camera.signal_chain.coupling"):
         out.put(
@@ -228,7 +210,6 @@ def _convert_camera_signal_chain(bundle, out, site):
             bundle.value("telescope.camera.signal_chain.coupling")["value"],
             bundle,
             "telescope.camera.signal_chain.coupling",
-            site=site,
         )
     if bundle.has("telescope.camera.signal_chain.photon_delay"):
         out.put(
@@ -236,7 +217,6 @@ def _convert_camera_signal_chain(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.signal_chain.photon_delay"), "ns"),
             bundle,
             "telescope.camera.signal_chain.photon_delay",
-            site=site,
         )
     if bundle.has("telescope.camera.signal_chain.gain_correlation"):
         out.put(
@@ -244,7 +224,6 @@ def _convert_camera_signal_chain(bundle, out, site):
             bundle.value("telescope.camera.signal_chain.gain_correlation")["value"],
             bundle,
             "telescope.camera.signal_chain.gain_correlation",
-            site=site,
         )
     if bundle.has("telescope.camera.signal_chain.pulse_shape"):
         out.put_file(
@@ -252,7 +231,6 @@ def _convert_camera_signal_chain(bundle, out, site):
             bundle_table_text(bundle, "telescope.camera.signal_chain.pulse_shape"),
             bundle,
             "telescope.camera.signal_chain.pulse_shape",
-            site=site,
         )
     if bundle.has("telescope.camera.signal_chain.transit_time_compensation"):
         compensation = bundle.value("telescope.camera.signal_chain.transit_time_compensation")
@@ -262,19 +240,17 @@ def _convert_camera_signal_chain(bundle, out, site):
             quantity_value(compensation["error"], "ns"),
             bundle,
             path,
-            site=site,
         )
         out.put(
             "transit_time_compensate_step",
             quantity_value(compensation["step"], "ns"),
             bundle,
             path,
-            site=site,
         )
 
-    _convert_trigger(bundle, out, site)
-    _convert_photodetector(bundle, out, site)
-    _convert_night_sky(bundle, out, site)
+    _convert_trigger(bundle, out)
+    _convert_photodetector(bundle, out)
+    _convert_night_sky(bundle, out)
 
 
 def _pixel_types(bundle):
@@ -320,20 +296,20 @@ def _channel_node(bundle, path, channel_name):
     return bundle.value(path, {}).get("channels", {}).get(channel_name)
 
 
-def _put_channel_quantity(bundle, out, site, path, name, channel_name, target_unit):
+def _put_channel_quantity(bundle, out, path, name, channel_name, target_unit):
     """Write one per-channel quantity when the channel record exists."""
     node = _channel_node(bundle, path, channel_name)
     if node is not None:
-        out.put(name, quantity_value(node, target_unit), bundle, path, site=site)
+        out.put(name, quantity_value(node, target_unit), bundle, path)
 
 
-def _convert_channel_sensitivity(bundle, out, site, channel_name, prefix):
+def _convert_channel_sensitivity(bundle, out, channel_name, prefix):
     """Gain and its variation for one gain channel."""
     path = "telescope.camera.signal_chain.sensitivity"
     node = _channel_node(bundle, path, channel_name)
     if node is None:
         return
-    out.put(f"{prefix}sensitivity", node["value"], bundle, path, site=site)
+    out.put(f"{prefix}sensitivity", node["value"], bundle, path)
     variations = node.get("variations", [])
     if variations:
         out.put(
@@ -341,28 +317,26 @@ def _convert_channel_sensitivity(bundle, out, site, channel_name, prefix):
             variations[0]["distribution"]["sigma"],
             bundle,
             path,
-            site=site,
         )
 
 
-def _convert_channel_sum_limit(bundle, out, site, channel_name, prefix):
+def _convert_channel_sum_limit(bundle, out, channel_name, prefix):
     """Sum saturation limit of one gain channel (null means no additional limit)."""
     path = "telescope.camera.readout.sum_saturation"
     node = _channel_node(bundle, path, channel_name)
     if node is None or _inherits_high_gain(bundle, path, channel_name):
         return
     limit = node.get("value")
-    out.put(f"{prefix}max_sum", 16777215 if limit is None else limit, bundle, path, site=site)
+    out.put(f"{prefix}max_sum", 16777215 if limit is None else limit, bundle, path)
 
 
-def _convert_channels(bundle, out, site, gain_channels):
+def _convert_channels(bundle, out, gain_channels):
     """Named gain channels to the sim_telarray fadc_* and fadc_lg_* records."""
     for channel_name in _gain_channel_names(gain_channels):
         prefix = "fadc_" if channel_name == "high_gain" else "fadc_lg_"
         _put_channel_quantity(
             bundle,
             out,
-            site,
             "telescope.camera.signal_chain.amplitude",
             f"{prefix}amplitude",
             channel_name,
@@ -371,7 +345,6 @@ def _convert_channels(bundle, out, site, gain_channels):
         _put_channel_quantity(
             bundle,
             out,
-            site,
             "telescope.camera.signal_chain.noise",
             f"{prefix}noise",
             channel_name,
@@ -380,18 +353,17 @@ def _convert_channels(bundle, out, site, gain_channels):
         _put_channel_quantity(
             bundle,
             out,
-            site,
             "telescope.camera.signal_chain.saturation",
             f"{prefix}max_signal",
             channel_name,
             None,
         )
-        _convert_channel_sensitivity(bundle, out, site, channel_name, prefix)
+        _convert_channel_sensitivity(bundle, out, channel_name, prefix)
         if bundle.has("telescope.camera.signal_chain.pedestal"):
             _convert_pedestal(
-                bundle, out, site, channel_name, prefix, "telescope.camera.signal_chain.pedestal"
+                bundle, out, channel_name, prefix, "telescope.camera.signal_chain.pedestal"
             )
-        _convert_channel_sum_limit(bundle, out, site, channel_name, prefix)
+        _convert_channel_sum_limit(bundle, out, channel_name, prefix)
 
 
 def _inherits_high_gain(bundle, path, channel_name):
@@ -431,7 +403,7 @@ def _pedestal_variation_target(variation, path):
     )
 
 
-def _convert_pedestal(bundle, out, site, channel_name, prefix, path):
+def _convert_pedestal(bundle, out, channel_name, prefix, path):
     """Pedestal nominal, variations, calibration errors and compensation.
 
     Raises ModelExportError for variations sim_telarray cannot represent, including two
@@ -441,7 +413,7 @@ def _convert_pedestal(bundle, out, site, channel_name, prefix, path):
     if node is None:
         return
     if "nominal" in node:
-        out.put(f"{prefix}pedestal", quantity_value(node["nominal"], "ct"), bundle, path, site=site)
+        out.put(f"{prefix}pedestal", quantity_value(node["nominal"], "ct"), bundle, path)
     written = set()
     for variation in node.get("variations", []):
         target = _pedestal_variation_target(variation, path)
@@ -449,7 +421,7 @@ def _convert_pedestal(bundle, out, site, channel_name, prefix, path):
             raise ModelExportError(f"{path}: more than one variation maps to {prefix}{target}")
         written.add(target)
         sigma = _absolute_gaussian_sigma(variation, path, "pedestal variation")
-        out.put(f"{prefix}{target}", sigma, bundle, path, site=site)
+        out.put(f"{prefix}{target}", sigma, bundle, path)
     errors = node.get("calibration_errors", [])
     if len(errors) > 1:
         raise ModelExportError(f"{path}: sim_telarray supports one pedestal calibration error")
@@ -457,17 +429,15 @@ def _convert_pedestal(bundle, out, site, channel_name, prefix, path):
         if error["scope"] != "channel":
             raise ModelExportError(f"{path}: pedestal calibration error must have scope 'channel'")
         sigma = _absolute_gaussian_sigma(error, path, "pedestal calibration error")
-        out.put(f"{prefix}err_pedestal", sigma, bundle, path, site=site)
+        out.put(f"{prefix}err_pedestal", sigma, bundle, path)
     compensation = node.get("compensation", {"mode": "disabled"})
     compensate_name = f"{prefix}compensate_pedestal"
     error_name = f"{prefix}err_compensate_pedestal"
     if compensation["mode"] == "disabled":
-        out.put(compensate_name, -1, bundle, path, site=site)
-        out.put(error_name, -1.0 if channel_name == "low_gain" else 0.0, bundle, path, site=site)
+        out.put(compensate_name, -1, bundle, path)
+        out.put(error_name, -1.0 if channel_name == "low_gain" else 0.0, bundle, path)
     else:
-        out.put(
-            compensate_name, quantity_value(compensation["target"], "ct"), bundle, path, site=site
-        )
+        out.put(compensate_name, quantity_value(compensation["target"], "ct"), bundle, path)
         uncertainty = compensation.get("uncertainty")
         out.put(
             error_name,
@@ -478,24 +448,25 @@ def _convert_pedestal(bundle, out, site, channel_name, prefix, path):
             ),
             bundle,
             path,
-            site=site,
         )
 
 
-def _put_optional_table(out, bundle, name, path, site):
-    """Write a table-valued file parameter, or a null file parameter."""
-    value = bundle.value(path)
-    inline = value.get("value") if isinstance(value, dict) else None
-    if isinstance(value, dict) and (
-        "table" in value or (isinstance(inline, dict) and "columns" in inline)
-    ):
-        out.put_file(name, bundle_table_text(bundle, path), bundle, path, site=site)
-    else:
-        out.put(name, None, bundle, path, site=site)
+def _put_optional_table(out, bundle, name, path, field):
+    """Write the table at a dotted field of a record, or a null field as a file parameter."""
+    if field_value(bundle.value(path), field) is None:
+        out.put(name, None, bundle, path)
         out.parameters[name]["file"] = True
+    else:
+        out.put_file(
+            name,
+            bundle_table_text(bundle, path, field),
+            bundle,
+            path,
+            field=field,
+        )
 
 
-def _convert_trigger(bundle, out, site):
+def _convert_trigger(bundle, out):
     """Trigger algorithm, branches, groups and members."""
     algorithm = bundle.value("telescope.camera.trigger.algorithm")
     if algorithm is not None:
@@ -504,7 +475,6 @@ def _convert_trigger(bundle, out, site):
             TRIGGER_TYPE_NAMES[algorithm["selected"]],
             bundle,
             "telescope.camera.trigger.algorithm",
-            site=site,
         )
     if bundle.has("telescope.camera.trigger.default_multiplicity"):
         out.put(
@@ -512,7 +482,6 @@ def _convert_trigger(bundle, out, site):
             bundle.value("telescope.camera.trigger.default_multiplicity")["value"],
             bundle,
             "telescope.camera.trigger.default_multiplicity",
-            site=site,
         )
     if bundle.has("telescope.camera.trigger.current_limit"):
         out.put(
@@ -520,7 +489,6 @@ def _convert_trigger(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.trigger.current_limit"), "uA"),
             bundle,
             "telescope.camera.trigger.current_limit",
-            site=site,
         )
     if bundle.has("telescope.camera.trigger.delay_compensation"):
         path = "telescope.camera.trigger.delay_compensation"
@@ -535,7 +503,6 @@ def _convert_trigger(bundle, out, site):
             ],
             bundle,
             path,
-            site=site,
         )
     if bundle.has("telescope.camera.trigger.pixel_time_step"):
         out.put(
@@ -543,49 +510,49 @@ def _convert_trigger(bundle, out, site):
             quantity_value(bundle.value("telescope.camera.trigger.pixel_time_step"), "ns"),
             bundle,
             "telescope.camera.trigger.pixel_time_step",
-            site=site,
         )
-    if bundle.has("telescope.camera.trigger.sector_output.minimum_signal_sum"):
-        out.put(
-            "teltrig_min_sigsum",
-            quantity_value(
-                bundle.value("telescope.camera.trigger.sector_output.minimum_signal_sum"), "mV ns"
-            ),
-            bundle,
-            "telescope.camera.trigger.sector_output.minimum_signal_sum",
-            site=site,
-        )
-    if bundle.has("telescope.camera.trigger.sector_output.minimum_time"):
-        out.put(
-            "teltrig_min_time",
-            quantity_value(
-                bundle.value("telescope.camera.trigger.sector_output.minimum_time"), "ns"
-            ),
-            bundle,
-            "telescope.camera.trigger.sector_output.minimum_time",
-            site=site,
-        )
-    if bundle.has("telescope.camera.trigger.stereo.random_mono_fraction"):
-        out.put(
-            "random_mono_probability",
-            bundle.value("telescope.camera.trigger.stereo.random_mono_fraction")["value"],
-            bundle,
-            "telescope.camera.trigger.stereo.random_mono_fraction",
-            site=site,
-        )
-    if bundle.has("telescope.camera.trigger.stereo.muon_threshold"):
-        path = "telescope.camera.trigger.stereo.muon_threshold"
-        threshold = bundle.value(path)
-        if threshold.get("enabled") is False:
-            groups, regions = 0, 0
-        else:
-            groups = threshold["minimum_triggered_groups"]["value"]
-            regions = threshold.get("minimum_triggered_regions", {}).get("value", 0)
-        out.put("muon_mono_threshold", [groups, regions], bundle, path, site=site)
-    _convert_trigger_groups(bundle, out, site)
+    _convert_trigger_sector_output(bundle, out)
+    _convert_trigger_stereo(bundle, out)
+    _convert_trigger_groups(bundle, out)
 
 
-def _convert_trigger_groups(bundle, out, site):
+def _convert_trigger_sector_output(bundle, out):
+    """Sector output thresholds."""
+    path = "telescope.camera.trigger.sector_output"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
+    out.put(
+        "teltrig_min_sigsum",
+        quantity_value(node["minimum_signal_sum"], "mV ns"),
+        bundle,
+        path,
+    )
+    out.put("teltrig_min_time", quantity_value(node["minimum_time"], "ns"), bundle, path)
+
+
+def _convert_trigger_stereo(bundle, out):
+    """Stereo (mono-trigger) fraction and muon threshold."""
+    path = "telescope.camera.trigger.stereo"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
+    out.put(
+        "random_mono_probability",
+        node["random_mono_fraction"]["value"],
+        bundle,
+        path,
+    )
+    threshold = node["muon_threshold"]
+    if threshold.get("enabled") is False:
+        groups, regions = 0, 0
+    else:
+        groups = threshold["minimum_triggered_groups"]["value"]
+        regions = threshold.get("minimum_triggered_regions", {}).get("value", 0)
+    out.put("muon_mono_threshold", [groups, regions], bundle, path)
+
+
+def _convert_trigger_groups(bundle, out):
     """sim_telarray entries of one section of the model record."""
     if bundle.has("telescope.camera.trigger.groups"):
         out.put_file(
@@ -593,7 +560,6 @@ def _convert_trigger_groups(bundle, out, site):
             trigger_groups_table(bundle_table_text(bundle, "telescope.camera.trigger.groups")),
             bundle,
             "telescope.camera.trigger.groups",
-            site=site,
         )
     if bundle.has("telescope.camera.trigger.members"):
         out.put_file(
@@ -601,40 +567,35 @@ def _convert_trigger_groups(bundle, out, site):
             trigger_members_table(bundle_table_text(bundle, "telescope.camera.trigger.members")),
             bundle,
             "telescope.camera.trigger.members",
-            site=site,
         )
 
-    _convert_trigger_analog_sum(bundle, out, site)
-    _convert_trigger_digital_sum(bundle, out, site)
-    _convert_trigger_majority(bundle, out, site)
-    _convert_trigger_pixel_signal(bundle, out, site)
+    _convert_trigger_analog_sum(bundle, out)
+    _convert_trigger_digital_sum(bundle, out)
+    _convert_trigger_majority(bundle, out)
+    _convert_trigger_pixel_signal(bundle, out)
 
 
-def _convert_trigger_analog_sum(bundle, out, site):
-    """sim_telarray entries of one section of the model record."""
-    # Analog sum.
-    asum = "telescope.camera.trigger.analog_sum"
+def _convert_trigger_analog_sum(bundle, out):
+    """Analog-sum trigger settings."""
+    path = "telescope.camera.trigger.analog_sum"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
     for field, name, target in (
         ("clipping", "asum_clipping", "mV"),
         ("offset", "asum_offset", "ns"),
         ("threshold", "asum_threshold", "mV"),
     ):
-        if bundle.has(f"{asum}.{field}"):
-            out.put(
-                name,
-                quantity_value(bundle.value(f"{asum}.{field}"), target),
-                bundle,
-                f"{asum}.{field}",
-                site=site,
-            )
-    if bundle.has(f"{asum}.shaping"):
-        _put_optional_table(out, bundle, "asum_shaping", f"{asum}.shaping", site)
+        out.put(name, quantity_value(node[field], target), bundle, path)
+    _put_optional_table(out, bundle, "asum_shaping", path, "shaping.table")
 
 
-def _convert_trigger_digital_sum(bundle, out, site):
-    """sim_telarray entries of one section of the model record."""
-    # Digital sum.
-    dsum = "telescope.camera.trigger.digital_sum"
+def _convert_trigger_digital_sum(bundle, out):
+    """Digital-sum trigger settings."""
+    path = "telescope.camera.trigger.digital_sum"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
     dsum_names = {
         "clipping": "dsum_clipping",
         "input_threshold": "dsum_ignore_below",
@@ -647,41 +608,29 @@ def _convert_trigger_digital_sum(bundle, out, site):
         "threshold": "dsum_threshold",
     }
     for field, name in dsum_names.items():
-        if bundle.has(f"{dsum}.{field}"):
-            node = bundle.value(f"{dsum}.{field}")
-            if isinstance(node, dict) and "value" in node:
-                value = quantity_value(
-                    node,
-                    SIM_TELARRAY[name][1] if isinstance(SIM_TELARRAY[name][1], str) else None,
-                )
-            else:
-                value = node
-            out.put(name, value, bundle, f"{dsum}.{field}", site=site)
-    if bundle.has(f"{dsum}.prescale"):
-        prescale = bundle.value(f"{dsum}.prescale")
-        out.put(
-            "dsum_prescale",
-            [prescale["multiplier"]["value"], prescale["divisor"]["value"]],
-            bundle,
-            f"{dsum}.prescale",
-            site=site,
-        )
-    if bundle.has(f"{dsum}.zero_clipping"):
-        out.put(
-            "dsum_zero_clip",
-            ZERO_CLIPPING_CODES[bundle.value(f"{dsum}.zero_clipping")["value"]],
-            bundle,
-            f"{dsum}.zero_clipping",
-            site=site,
-        )
-    if bundle.has(f"{dsum}.shaping"):
-        _put_optional_table(out, bundle, "dsum_shaping", f"{dsum}.shaping", site)
+        out.put(name, quantity_value(node[field], sim_telarray_unit(name)), bundle, path)
+    prescale = node["prescale"]
+    out.put(
+        "dsum_prescale",
+        [prescale["multiplier"]["value"], prescale["divisor"]["value"]],
+        bundle,
+        path,
+    )
+    out.put(
+        "dsum_zero_clip",
+        ZERO_CLIPPING_CODES[node["zero_clipping"]["value"]],
+        bundle,
+        path,
+    )
+    _put_optional_table(out, bundle, "dsum_shaping", path, "shaping.table")
 
 
-def _convert_trigger_majority(bundle, out, site):
-    """sim_telarray entries of one section of the model record."""
-    # Majority (discriminator) branch.
-    majority = "telescope.camera.trigger.majority"
+def _convert_trigger_majority(bundle, out):
+    """Majority (discriminator) trigger settings."""
+    path = "telescope.camera.trigger.majority"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
     for field, name, target in (
         ("fall_time", "discriminator_fall_time", "ns"),
         ("rise_time", "discriminator_rise_time", "ns"),
@@ -693,95 +642,72 @@ def _convert_trigger_majority(bundle, out, site):
         ("threshold_scaling", "discriminator_scale_threshold", None),
         ("multiplicity_offset", "multiplicity_offset", None),
     ):
-        if bundle.has(f"{majority}.{field}"):
-            out.put(
-                name,
-                quantity_value(bundle.value(f"{majority}.{field}"), target),
-                bundle,
-                f"{majority}.{field}",
-                site=site,
-            )
-    if bundle.has(f"{majority}.gate_length"):
-        node = bundle.value(f"{majority}.gate_length")
-        sign = -1.0 if node.get("strict") else 1.0
-        out.put(
-            "discriminator_gate_length",
-            sign * quantity_value(node, "ns"),
-            bundle,
-            f"{majority}.gate_length",
-            site=site,
-        )
-    for field, name, target in (
-        ("gate_length", "discriminator_var_gate_length", "ns"),
-        ("signal_integral_threshold", "discriminator_var_sigsum_over_threshold", "mV ns"),
-        ("threshold", "discriminator_var_threshold", "mV"),
-        ("time_over_threshold", "discriminator_var_time_over_threshold", "ns"),
+        out.put(name, quantity_value(node[field], target), bundle, path)
+    gate_length = node["gate_length"]
+    sign = -1.0 if gate_length.get("strict") else 1.0
+    out.put(
+        "discriminator_gate_length",
+        sign * quantity_value(gate_length, "ns"),
+        bundle,
+        path,
+    )
+    for field, name in (
+        ("gate_length", "discriminator_var_gate_length"),
+        ("signal_integral_threshold", "discriminator_var_sigsum_over_threshold"),
+        ("threshold", "discriminator_var_threshold"),
+        ("time_over_threshold", "discriminator_var_time_over_threshold"),
     ):
-        path = f"{majority}.{field}"
-        if bundle.has(path):
-            for variation in bundle.value(path).get("variations", []):
-                out.put(name, variation["distribution"]["sigma"], bundle, path, site=site)
-    output_path = f"{majority}.output_amplitude"
-    if bundle.has(output_path):
-        for variation in bundle.value(output_path).get("variations", []):
-            out.put(
-                "discriminator_output_var_percent",
-                100.0 * variation["distribution"]["sigma"],
-                bundle,
-                output_path,
-                site=site,
-            )
-
-
-def _convert_trigger_pixel_signal(bundle, out, site):
-    """sim_telarray entries of one section of the model record."""
-    # Pixel-trigger inputs (not used by digital-sum triggers).
-    if bundle.has("telescope.camera.trigger.pixel_signal.coupling"):
+        for variation in node[field].get("variations", []):
+            out.put(name, variation["distribution"]["sigma"], bundle, path)
+    for variation in node["output_amplitude"].get("variations", []):
         out.put(
-            "disc_ac_coupled",
-            bundle.value("telescope.camera.trigger.pixel_signal.coupling")["value"],
+            "discriminator_output_var_percent",
+            100.0 * variation["distribution"]["sigma"],
             bundle,
-            "telescope.camera.trigger.pixel_signal.coupling",
-            site=site,
-        )
-    if bundle.has("telescope.camera.trigger.pixel_signal.amplitude"):
-        out.put(
-            "discriminator_amplitude",
-            quantity_value(bundle.value("telescope.camera.trigger.pixel_signal.amplitude"), "mV"),
-            bundle,
-            "telescope.camera.trigger.pixel_signal.amplitude",
-            site=site,
-        )
-    if bundle.has("telescope.camera.trigger.pixel_signal.pulse_shape"):
-        out.put_file(
-            "discriminator_pulse_shape",
-            bundle_table_text(bundle, "telescope.camera.trigger.pixel_signal.pulse_shape"),
-            bundle,
-            "telescope.camera.trigger.pixel_signal.pulse_shape",
-            site=site,
+            path,
         )
 
 
-def _convert_photodetector(bundle, out, site):
+def _convert_trigger_pixel_signal(bundle, out):
+    """Pixel-trigger inputs (not used by digital-sum triggers)."""
+    path = "telescope.camera.trigger.pixel_signal"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
+    out.put("disc_ac_coupled", node["coupling"]["value"], bundle, path)
+    out.put(
+        "discriminator_amplitude",
+        quantity_value(node["amplitude"], "mV"),
+        bundle,
+        path,
+    )
+    out.put_file(
+        "discriminator_pulse_shape",
+        bundle_table_text(bundle, path, "pulse_shape.table"),
+        bundle,
+        path,
+        field="pulse_shape.table",
+    )
+
+
+def _convert_photodetector(bundle, out):
     """Photodetector efficiency, gain, timing and PMT/SiPM records."""
-    _convert_quantum_efficiency(bundle, out, site)
+    _convert_quantum_efficiency(bundle, out)
     if bundle.has("telescope.camera.photodetector.single_pe_response"):
         out.put_file(
             "pm_photoelectron_spectrum",
             bundle_table_text(bundle, "telescope.camera.photodetector.single_pe_response"),
             bundle,
             "telescope.camera.photodetector.single_pe_response",
-            site=site,
         )
-    _convert_photodetector_gain(bundle, out, site)
-    _convert_equalisation(bundle, out, site)
+    _convert_photodetector_gain(bundle, out)
+    _convert_equalisation(bundle, out)
     if bundle.has("telescope.camera.photodetector.collection_efficiency"):
         out.put(
             "pm_collection_efficiency",
             bundle.value("telescope.camera.photodetector.collection_efficiency")["value"],
             bundle,
             "telescope.camera.photodetector.collection_efficiency",
-            site=site,
         )
     if bundle.has("telescope.camera.photodetector.pmt.gain_voltage_response"):
         out.put(
@@ -789,36 +715,35 @@ def _convert_photodetector(bundle, out, site):
             bundle.value("telescope.camera.photodetector.pmt.gain_voltage_response")["value"],
             bundle,
             "telescope.camera.photodetector.pmt.gain_voltage_response",
-            site=site,
         )
-    _convert_photodetector_pmt(bundle, out, site)
+    _convert_photodetector_pmt(bundle, out)
 
 
-def _convert_quantum_efficiency(bundle, out, site):
+def _convert_quantum_efficiency(bundle, out):
     """Quantum efficiency table and its channel-scope variation."""
     if not bundle.has("telescope.camera.photodetector.detection_efficiency"):
         return
     path = "telescope.camera.photodetector.detection_efficiency"
     node = bundle.value(path)
-    out.put_file("quantum_efficiency", bundle_table_text(bundle, path), bundle, path, site=site)
+    out.put_file("quantum_efficiency", bundle_table_text(bundle, path), bundle, path)
     for variation in node.get("variations", []):
         if variation["scope"] == "channel":
-            out.put("qe_variation", variation["distribution"]["sigma"], bundle, path, site=site)
+            out.put("qe_variation", variation["distribution"]["sigma"], bundle, path)
 
 
-def _convert_photodetector_gain(bundle, out, site):
+def _convert_photodetector_gain(bundle, out):
     """Average gain and its variations."""
     if not bundle.has("telescope.camera.photodetector.gain"):
         return
     path = "telescope.camera.photodetector.gain"
     node = _gain_node(bundle.value(path))
     if "value" in node:
-        out.put("pm_average_gain", node["value"], bundle, path, site=site)
+        out.put("pm_average_gain", node["value"], bundle, path)
     for variation in node.get("variations", []):
-        out.put("gain_variation", variation["distribution"]["sigma"], bundle, path, site=site)
+        out.put("gain_variation", variation["distribution"]["sigma"], bundle, path)
 
 
-def _convert_equalisation(bundle, out, site):
+def _convert_equalisation(bundle, out):
     """Flat-fielding equalisation; adjust_gain is written only when the model record has it."""
     if not bundle.has("telescope.camera.photodetector.equalisation"):
         return
@@ -830,22 +755,20 @@ def _convert_equalisation(bundle, out, site):
             quantity_value(equalisation["adjust_gain"], "dimensionless"),
             bundle,
             path,
-            site=site,
         )
-    out.put("flatfielding", equalisation["flatfielding"], bundle, path, site=site)
+    out.put("flatfielding", equalisation["flatfielding"], bundle, path)
 
 
-def _convert_photodetector_pmt(bundle, out, site):
+def _convert_photodetector_pmt(bundle, out):
     """sim_telarray entries of one section of the model record."""
     if bundle.has("telescope.camera.photodetector.pmt.transit_time"):
-        _convert_pmt_transit_time(bundle, out, site)
+        _convert_pmt_transit_time(bundle, out)
     if bundle.has("telescope.camera.photodetector.sipm.cell_count"):
         out.put(
             "pixel_cells",
             bundle.value("telescope.camera.photodetector.sipm.cell_count")["value"],
             bundle,
             "telescope.camera.photodetector.sipm.cell_count",
-            site=site,
         )
     if bundle.has("telescope.camera.photodetector.nsb_gain_drop.scale"):
         out.put(
@@ -855,13 +778,12 @@ def _convert_photodetector_pmt(bundle, out, site):
             ),
             bundle,
             "telescope.camera.photodetector.nsb_gain_drop.scale",
-            site=site,
         )
     if bundle.has("telescope.camera.photodetector.timing"):
-        _convert_timing(bundle, out, site)
+        _convert_timing(bundle, out)
 
 
-def _convert_pmt_transit_time(bundle, out, site):
+def _convert_pmt_transit_time(bundle, out):
     """PMT transit time (nominal total, cathode-to-first-dynode, voltages) and voltage variation."""
     path = "telescope.camera.photodetector.pmt.transit_time"
     transit = bundle.value(path)
@@ -873,14 +795,13 @@ def _convert_pmt_transit_time(bundle, out, site):
         else 0.0
     )
     voltage, total_voltage = _pmt_transit_voltages(nominal)
-    out.put("pm_transit_time", [total, first, voltage, total_voltage], bundle, path, site=site)
+    out.put("pm_transit_time", [total, first, voltage, total_voltage], bundle, path)
     if "voltage_variation" in transit:
         out.put(
             "pm_voltage_variation",
             transit["voltage_variation"]["value"],
             bundle,
             path,
-            site=site,
         )
 
 
@@ -912,7 +833,7 @@ def _gain_node(node):
     return node
 
 
-def _convert_timing(bundle, out, site):
+def _convert_timing(bundle, out):
     path = "telescope.camera.photodetector.timing"
     timing = bundle.value(path)
     out.put(
@@ -920,31 +841,27 @@ def _convert_timing(bundle, out, site):
         quantity_value(timing["measurement_error"], "ns"),
         bundle,
         path,
-        site=site,
     )
     out.put(
         "transit_time_calib_error",
         quantity_value(timing["calibration_error"], "ns"),
         bundle,
         path,
-        site=site,
     )
     for variation in timing.get("variations", []):
         sigma = variation["distribution"]["sigma"]
         if variation["scope"] == "photon":
-            out.put("transit_time_jitter", sigma, bundle, path, site=site)
+            out.put("transit_time_jitter", sigma, bundle, path)
         else:
-            out.put("transit_time_random", sigma, bundle, path, site=site)
+            out.put("transit_time_random", sigma, bundle, path)
 
 
-def _convert_night_sky(bundle, out, site):
+def _convert_night_sky(bundle, out):
     if bundle.has("telescope.camera.night_sky.pixel_rate"):
         path = "telescope.camera.night_sky.pixel_rate"
         rate = bundle.value(path)
         pixels = bundle.value("telescope.camera.pixels.count")["value"]
-        out.put(
-            "nsb_pixel_rate", [quantity_value(rate, "GHz")] * int(pixels), bundle, path, site=site
-        )
+        out.put("nsb_pixel_rate", [quantity_value(rate, "GHz")] * int(pixels), bundle, path)
     if bundle.has("telescope.camera.night_sky.off_axis_response"):
         path = "telescope.camera.night_sky.off_axis_response"
         response = bundle.value(path)
@@ -958,7 +875,7 @@ def _convert_night_sky(bundle, out, site):
                 response["power"]["value"],
                 outer_exponent(response["outer_power"]["value"]),
             ]
-        out.put("nsb_offaxis", values, bundle, path, site=site)
+        out.put("nsb_offaxis", values, bundle, path)
 
 
 def outer_exponent(value):

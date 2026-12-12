@@ -6,9 +6,7 @@ import astropy.units as u
 import pytest
 from astropy.table import QTable, Table
 
-from simtools.data_model import schema
 from simtools.data_model.table_asset import (
-    get_simtel_serialization,
     read_ecsv_asset,
     resolve_asset_path,
     validate_table_asset,
@@ -218,72 +216,6 @@ def test_validate_table_asset_rejects_identity_mismatch_and_metadata_type():
         validate_table_asset(table, schema_entry=schema_entry)
 
 
-@pytest.mark.parametrize(
-    "schema_dict",
-    [
-        {"name": "missing"},
-        {"name": "missing", "simulation_software": [{"name": "sim_telarray"}]},
-        {
-            "name": "missing",
-            "simulation_software": [{"name": "sim_telarray", "table_format": "plain"}],
-        },
-    ],
-)
-def test_get_simtel_serialization_rejects_incomplete_schema(schema_dict):
-    with pytest.raises(ValueError, match="serialization"):
-        get_simtel_serialization(schema_dict)
-
-
-def test_get_simtel_serialization_uses_fallback_software_entry():
-    schema = {
-        "name": "pulse",
-        "data": [],
-        "simulation_software": [
-            {
-                "name": "other",
-                "table_format": "plain",
-                "serialization": {
-                    "columns": ["time"],
-                    "row_sort_keys": [],
-                    "float_format": ".3f",
-                    "write_comments": False,
-                },
-            }
-        ],
-    }
-
-    assert get_simtel_serialization(schema)["table_format"] == "plain"
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        (lambda contract: contract.update(columns=[]), "unique and non-empty"),
-        (lambda contract: contract.update(columns=["time", "time"]), "unique and non-empty"),
-        (lambda contract: contract.update(allowed_columns=[]), "allowed_columns"),
-        (lambda contract: contract.update(row_sort_keys=["missing"]), "sort keys"),
-        (lambda contract: contract.update(matrix_axes=["time"]), "matrix_axes"),
-        (lambda contract: contract.update(matrix_axes=["time", "missing"]), "matrix axes"),
-        (lambda contract: contract.update(value_column="missing"), "value_column"),
-    ],
-)
-def test_serialization_contract_rejects_invalid_references(change, message):
-    from simtools.data_model.table_asset import _validate_serialization_contract
-
-    contract = {
-        "table_format": "plain",
-        "columns": ["time"],
-        "row_sort_keys": ["time"],
-        "float_format": ".3f",
-        "write_comments": False,
-        "units": {"time": "ns"},
-    }
-    change(contract)
-
-    with pytest.raises(ValueError, match=message):
-        _validate_serialization_contract(contract)
-
-
 def test_validate_table_asset_handles_string_and_unknown_dtypes():
     table = QTable({"label": ["a", "b"]})
     table["label"].info.description = "Label"
@@ -341,47 +273,6 @@ def test_validate_table_asset_rejects_missing_required_metadata():
             table,
             schema_entry={"table_metadata": [{"name": "source_file_name", "required": True}]},
         )
-
-
-def test_unified_fadc_schema_accepts_columns_without_group_validation():
-    latest = schema.get_model_parameter_schema("fadc_pulse_shape")
-    assert latest["schema_version"] == "0.4.0"
-    entry = latest["data"][0]
-    template_kind = next(
-        column for column in entry["table_columns"] if column["name"] == "template_kind"
-    )
-    assert template_kind["allowed_values"] == ["single_pe", "intensity_dependent"]
-    rows = []
-    for gain in ("HG", "LG"):
-        for time, amplitude in ((0.0, 0.0), (1.0, 1.0)):
-            rows.append(
-                {
-                    "template_kind": "single_pe",
-                    "gain": gain,
-                    "intensity": 1.0,
-                    "time": time,
-                    "amplitude": amplitude,
-                }
-            )
-        for intensity in (10.0, 20.0):
-            for time, amplitude in ((0.0, 0.0), (1.0, intensity)):
-                rows.append(
-                    {
-                        "template_kind": "intensity_dependent",
-                        "gain": gain,
-                        "intensity": intensity,
-                        "time": time,
-                        "amplitude": amplitude,
-                    }
-                )
-    table = QTable(rows=rows)
-    table["time"].unit = u.ns
-    for name in table.colnames:
-        table[name].info.description = name
-    validate_table_asset(table, schema_entry=entry)
-
-    malformed = table[~((table["template_kind"] == "single_pe") & (table["gain"] == "LG"))]
-    validate_table_asset(malformed, schema_entry=entry)
 
 
 def test_validate_boolean_table_column():

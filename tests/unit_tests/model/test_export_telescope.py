@@ -18,27 +18,14 @@ def test_telescope_bundle_maps_to_sim_telarray_entries(bundles):
     diameter = parameters["camera_body_diameter"]
     assert diameter["value"] == pytest.approx(348.0)
     assert diameter["unit"] == "cm"
-    assert diameter["instrument"] == "LSTN-design"
+    assert diameter["owner"] == "LSTN-design"
     assert diameter["file"] is False
-    assert set(diameter) == {
-        "file",
-        "instrument",
-        "model_parameter_schema_version",
-        "parameter",
-        "parameter_version",
-        "schema_version",
-        "site",
-        "type",
-        "unique_id",
-        "unit",
-        "value",
-    }
+    assert set(diameter) == {"file", "owner", "parameter_version", "path", "type", "unit", "value"}
+    assert diameter["path"] == "telescope.camera.body.diameter"
     assert parameters["fadc_mhz"]["value"] == pytest.approx(1024.0)
     assert parameters["camera_pixels"]["value"] == 1855
     assert parameters["default_trigger"]["value"] == "AnalogSum"
     assert parameters["mirror_class"]["value"] == 0
-    assert parameters["camera_pixels"]["site"] == "North"
-    assert parameters["camera_body_diameter"]["site"] == "North"
     assert tables == {}
 
 
@@ -47,7 +34,7 @@ def test_airmass_scaling_is_written_for_every_telescope(bundles):
     parameters, _ = model_export.to_sim_telarray_parameters(telescope, site, global_dir)
     airmass = parameters["nsb_autoscale_airmass"]
     assert airmass["value"] == [pytest.approx(0.84), pytest.approx(0.29)]
-    assert airmass["instrument"] == "OBS-North"
+    assert airmass["owner"] == "OBS-North"
 
 
 def test_sct_telescope_gets_the_site_airmass_scaling(tmp_test_directory, bundles):
@@ -59,4 +46,4 @@ def test_sct_telescope_gets_the_site_airmass_scaling(tmp_test_directory, bundles
         pytest.approx(0.84),
         pytest.approx(0.29),
     ]
-    assert parameters["nsb_autoscale_airmass"]["instrument"] == "OBS-North"
+    assert parameters["nsb_autoscale_airmass"]["owner"] == "OBS-North"

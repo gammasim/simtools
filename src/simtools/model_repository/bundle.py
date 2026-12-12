@@ -14,6 +14,16 @@ from astropy.table import Table
 TABLE_KEY = "table"
 
 
+def field_value(value, field, default=None):
+    """Return the node at a dotted field path below a record value (``default`` when absent)."""
+    node = value
+    for key in field.split("."):
+        if not isinstance(node, dict) or key not in node:
+            return default
+        node = node[key]
+    return node
+
+
 class Bundle:
     """Resolved parameters of one element with access to their table assets.
 
@@ -81,14 +91,18 @@ class Bundle:
         return self._read_asset(reference)
 
     def table_text(self, path, field=TABLE_KEY):
-        """Return the ECSV text of the table referenced by ``field`` of a path's value."""
-        value = self.value(path)
-        if not isinstance(value, dict) or not isinstance(value.get(field), str):
+        """Return the ECSV text of the table referenced at a dotted field of a path's value.
+
+        ``field`` is the dotted path of the table reference below the record value
+        (``"table"`` for a top-level table, ``"shaping.table"`` for a nested one).
+        """
+        reference = field_value(self.value(path), field)
+        if not isinstance(reference, str):
             raise KeyError(f"{path} does not reference a table in field '{field}'")
-        return self.table_bytes(value[field]).decode("utf-8")
+        return self.table_bytes(reference).decode("utf-8")
 
     def table(self, path, field=TABLE_KEY):
-        """Return the table referenced by ``field`` of a path's value as an astropy Table."""
+        """Return the table referenced at a dotted field of a path's value as an astropy Table."""
         return Table.read(self.table_text(path, field).splitlines(), format="ascii.ecsv")
 
     def set_value(self, path, value, parameter_version=None):

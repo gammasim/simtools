@@ -32,7 +32,7 @@ def simtel_config_writer_south(model_version, run_context):
     return SimtelConfigWriter(
         site="South",
         model_version=model_version,
-        layout_name="test_layout",
+        layout_name="4mst",
         label="test-simtel-config-writer-south",
         context=run_context.replace(
             software=SimpleNamespace(
@@ -56,12 +56,11 @@ def test_get_simtel_site_parameters_contains_site_and_global_entries(site_model_
 def test_write_array_config_file(
     simtel_config_writer_south,
     telescope_model_mst,
-    io_handler,
-    file_has_text,
+    tmp_test_directory,
     site_model_south,
     neutral_nsb_scaling,
 ):
-    _file = io_handler.get_output_file(file_name="simtel-config-writer_array.txt")
+    _file = Path(tmp_test_directory) / "output" / "simtel-config-writer_array.txt"
     simtel_config_writer_south.neutral_nsb_scaling = neutral_nsb_scaling
     write_table_files(instrument_and_global_parameters(telescope_model_mst)[1], _file.parent)
     write_table_files(site_model_south.sim_telarray_parameters()[1], _file.parent)
@@ -70,7 +69,7 @@ def test_write_array_config_file(
         telescope_model={"MSTS-01": telescope_model_mst},
         site_model=site_model_south,
     )
-    assert file_has_text(_file, "TELESCOPE == 1")
+    assert "TELESCOPE == 1" in _file.read_text(encoding="utf-8")
     array_config = _file.read_text(encoding="utf-8")
     # global parameters are written with the telescope configurations only
     assert "iobuf_maximum = " not in array_config
@@ -121,9 +120,9 @@ def test_write_dummy_telescope_nsb_parameters(
 
 
 def test_write_array_config_file_excludes_site_file_tables(
-    simtel_config_writer_south, telescope_model_mst, io_handler, site_model_south
+    simtel_config_writer_south, telescope_model_mst, tmp_test_directory, site_model_south
 ):
-    config_file = io_handler.get_output_file(file_name="simtel-config-writer_array.cfg")
+    config_file = Path(tmp_test_directory) / "output" / "simtel-config-writer_array.cfg"
     write_table_files(instrument_and_global_parameters(telescope_model_mst)[1], config_file.parent)
     write_table_files(site_model_south.sim_telarray_parameters()[1], config_file.parent)
 

@@ -183,8 +183,8 @@ class MultiIlluminatorSimulator:
 
         Returns
         -------
-        list of dict or astropy.table.QTable
-            Visibility records or a validated model table.
+        astropy.table.Table
+            Illuminator-telescope visibility table of the site model.
         """
         # Import here to avoid loading SiteModel when visibility_data is provided directly
         from simtools.model.site_model import SiteModel  # pylint: disable=import-outside-toplevel
@@ -195,11 +195,7 @@ class MultiIlluminatorSimulator:
             model_reader=model_reader,
             context=context,
         )
-        parameter = "array.visibility.illuminator_telescope"
-        record = site_model.value(parameter)
-        if "table" in record:
-            return site_model.table(parameter)
-        return record
+        return site_model.table("array.visibility.illuminator_telescope")
 
     def simulate(self, wavelengths=None, illuminators=None, telescopes=None):
         """

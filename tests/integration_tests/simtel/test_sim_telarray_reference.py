@@ -6,8 +6,8 @@ Requires the simulation model (``SIMTOOLS_SIMULATION_MODELS_PATH``) and referenc
 tables. Every case of ``report.json`` that has a sim_telarray configuration is compared.
 
 Numbers are compared with a relative tolerance of 1e-9, tables column by column. A
-difference is accepted only when ``export_common.KNOWN_DIFFERENCES`` lists the parameter for
-a class of the telescope (``export_common.instrument_classes``). Reference low-gain values of
+difference is accepted only when ``reference_helpers.KNOWN_DIFFERENCES`` lists the parameter for
+a class of the telescope (``reference_helpers.instrument_classes``). Reference low-gain values of
 -1 mean "inherit the high-gain value" and are resolved before the comparison. Reference
 ``use_default_multiplicity`` groups are resolved with the model's trigger multiplicity.
 """
@@ -19,12 +19,14 @@ from pathlib import Path
 import pytest
 from astropy.table import Table
 from integration_tests.simtel.reference_helpers import (
+    KNOWN_DIFFERENCES,
     TABLE_COLUMNS_NOT_COMPARED,
     close_number,
+    instrument_classes,
     resolve_default_multiplicity,
+    values_equivalent,
 )
 
-from simtools.model import export_common
 from simtools.model.telescope_model import TelescopeModel
 from simtools.simtel.model_writer import get_model_writer
 
@@ -66,7 +68,7 @@ _METADATA_PREFIXES = ("%", "config_release")
 
 
 def _is_explained(name, classes):
-    """Return whether the adapter lists a reference name as a known difference of an instrument class.
+    """Return whether a reference name is a known difference of an instrument class.
 
     sim_telarray configuration keys and metaparam lines name file parameters with a ``_file``
     suffix (for example ``asum_shaping_file`` for ``asum_shaping``).
@@ -74,7 +76,7 @@ def _is_explained(name, classes):
     parameter = name.removesuffix("_file")
     return any(
         parameter in difference["names"] and bool(set(difference["classes"]) & classes)
-        for difference in export_common.KNOWN_DIFFERENCES
+        for difference in KNOWN_DIFFERENCES
     )
 
 
@@ -105,8 +107,8 @@ def _parse_value(text):
 
 
 def _agree(name, reference, generated):
-    """Return whether two configuration values agree (see ``export_common.values_equivalent``)."""
-    return export_common.values_equivalent(name, _parse_value(reference), _parse_value(generated))
+    """Return whether two configuration values agree (see ``reference_helpers.values_equivalent``)."""
+    return values_equivalent(name, _parse_value(reference), _parse_value(generated))
 
 
 def _is_inherited_low_gain(key, reference, generated, generated_values):
@@ -242,7 +244,7 @@ def test_sim_telarray_configuration_matches_reference(tmp_path, model_version, s
         label="reference",
         model_directory=model_directory,
     )
-    classes = export_common.instrument_classes(telescope_model.bundles["instrument"])
+    classes = instrument_classes(telescope_model.bundles["instrument"])
     cfg_path = get_model_writer(telescope_model).write_sim_telarray_config_file()
 
     problems = _compare_cfg(reference_dir / f"CTAO-{telescope}.cfg", cfg_path, classes)

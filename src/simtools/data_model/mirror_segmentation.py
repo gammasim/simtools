@@ -1,48 +1,22 @@
 """Validation and serialization of mirror-segmentation model parameters."""
 
 import math
-from functools import lru_cache
 
 import astropy.units as u
-from jsonschema.exceptions import ValidationError
 
-from simtools.data_model import schema
 from simtools.data_model.json_validation import validate_finite_json_values
 
 
-@lru_cache
-def _segmentation_json_schema(parameter_name, schema_version):
-    """Return the JSON schema for a mirror-segmentation parameter."""
-    parameter_schema = schema.get_model_parameter_schema(parameter_name, schema_version)
-    return next(item["json_schema"] for item in parameter_schema["data"] if item["type"] == "dict")
-
-
-@lru_cache
-def kind_required_fields(parameter_name, schema_version):
-    """Map schema-declared segmentation kinds to their required fields."""
-    definitions = {}
-    for item in _segmentation_json_schema(parameter_name, schema_version)["items"]["oneOf"]:
-        kinds = item["properties"]["kind"].get("enum", [])
-        for kind in kinds:
-            definitions[kind] = frozenset(item["required"])
-    return definitions
-
-
-def validate_segments(
-    records,
-    parameter_name,
-    schema_version,
-):
+def validate_segments(records):
     """Validate mirror-segmentation records and return them unchanged.
+
+    A record is a ring when it has ``r_min``, a polygon when it has ``vertices``, and a
+    shape (circle, hexagon, square) otherwise.
 
     Parameters
     ----------
     records : list of dict
-        Ring, shape, or polygon records.
-    parameter_name : str
-        Mirror-segmentation model parameter whose schema validates the records.
-    schema_version : str
-        Version of the selected parameter schema.
+        Ring, shape, or polygon records with explicit quantities.
 
     Returns
     -------
@@ -54,19 +28,11 @@ def validate_segments(
     ValueError
         If a record is malformed or contains non-finite geometry.
     """
-    try:
-        schema.validate_dict_using_schema(
-            records,
-            json_schema=_segmentation_json_schema(parameter_name, schema_version),
-        )
-    except ValidationError as exc:
-        raise ValueError(f"Invalid mirror segmentation: {exc.message}") from exc
     for record in records:
         validate_finite_json_values(record, path="$[record]")
-        required_fields = kind_required_fields(parameter_name, schema_version)[record["kind"]]
-        if "r_min" in required_fields:
+        if "r_min" in record:
             _validate_ring(record)
-        elif "vertices" in required_fields:
+        elif "vertices" in record:
             _validate_polygon(record)
         else:
             _validate_shape(record)

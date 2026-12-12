@@ -28,50 +28,6 @@
       "pattern": "^\\d+\\.\\d+\\.\\d+$"
     },
     "value": {},
-    "legacy_sources": {
-      "type": "object",
-      "minProperties": 1,
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "instrument",
-          "version",
-          "schema_version"
-        ],
-        "properties": {
-          "instrument": {
-            "type": "string",
-            "minLength": 1
-          },
-          "version": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d+\\.\\d+$"
-          },
-          "schema_version": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d+\\.\\d+$"
-          },
-          "source": {
-            "type": "string",
-            "minLength": 1
-          },
-          "usage": {
-            "enum": [
-              "value",
-              "selection"
-            ]
-          },
-          "relation": {
-            "description": "How the legacy input relates to the record: moved_from_telescope_design (a telescope-independent value taken from a telescope design), low_gain_inherits_high_gain (sim_telarray default: the low-gain value equals the high-gain value).",
-            "enum": [
-              "moved_from_telescope_design",
-              "low_gain_inherits_high_gain"
-            ]
-          }
-        }
-      }
-    },
     "provenance": {
       "type": "object"
     }

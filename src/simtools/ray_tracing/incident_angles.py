@@ -290,7 +290,7 @@ class IncidentAnglesCalculator:
                 value={"table": ecsv_file},
                 instrument=telescope,
                 parameter_version=param_version,
-                output_file=f"{parameter.rsplit('.', 1)[-1]}-{param_version}.json",
+                output_file=f"{parameter}-{param_version}.json",
                 output_path=param_dir,
                 metadata_input_dict=self.config_data,
                 context=self.context,

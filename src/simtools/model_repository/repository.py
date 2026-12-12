@@ -1,13 +1,12 @@
 """Read the simulation model and resolve production tables to bundles.
 
-Resolution rules follow ``simulation-models-dev/migration/validate.py`` (design inheritance,
-explicit ``null`` masks, owner attribution). Bundle encoding follows
-``simulation-models-dev/migration/export_resolved.py`` (format, JSON layout, asset copies).
-Both are reference implementations; keep this module byte-compatible with them.
+Resolution: design inheritance, explicit ``null`` masks and owner attribution. Bundles are
+``model.json`` (format ``ctao.simulation-model.resolved``) plus copies of the referenced assets.
 
 Storage layout (relative to the repository root that contains ``simulation-models/``)::
 
     simulation-models/productions/<model_version>/<name>.json
+    simulation-models/releases/<model_version>.json
     simulation-models/model_parameters/<owner>/<dotted/path>/<leaf>-<version>.json
 """
 
@@ -21,15 +20,12 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-import yaml
 from packaging.version import Version
 
 from simtools.model_repository.bundle import Bundle
 from simtools.model_repository.storage import DirectoryStorage, GitStorage
 
 MODEL_ROOT = "simulation-models"
-MANIFEST_PATH = f"{MODEL_ROOT}/migration-manifest.json"
-RELEASE_INFO_KEY = "source_release_info"
 BUNDLE_FORMAT = "ctao.simulation-model.resolved"
 BUNDLE_FORMAT_VERSION = "1.0.0"
 GLOBAL_TABLE = "global"
@@ -130,7 +126,7 @@ def _rewrite(node: Any, owner: str, dotted: str, folder: str, copies: dict[str, 
 
 
 def _encode(data: dict[str, Any]) -> bytes:
-    """Encode model.json exactly as export_resolved.encode does."""
+    """Encode model.json (sorted keys, two-space indent, trailing newline)."""
     return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
@@ -147,7 +143,6 @@ class ModelRepository:
         self._tables: dict[tuple[str, str], dict[str, Any]] = {}
         self._records: dict[str, dict[str, Any]] = {}
         self._selections: dict[tuple[str, str], dict[tuple[str, ...], tuple[str | None, str]]] = {}
-        self._release_records: dict[str, Any] | None = None
         self._bundles: dict[tuple[str, str], Bundle] = {}
 
     @classmethod
@@ -207,9 +202,9 @@ class ModelRepository:
     def release_info(self, model_version):
         """Return the release record of a production version, or None when there is none.
 
-        The record is the YAML document stored in ``source_release_info`` of the migration
-        manifest. Its keys include ``model_update``, ``model_version_history`` and
-        ``description``.
+        The record is the JSON object stored in ``simulation-models/releases/<version>.json``.
+        Its keys are ``model_version``, ``model_update``, ``model_version_history``,
+        ``model_status`` and ``description``.
 
         Parameters
         ----------
@@ -219,28 +214,15 @@ class ModelRepository:
         Returns
         -------
         dict or None
-            Parsed release record of the version.
+            Release record of the version, or None if the version has no release file.
         """
-        if self._release_records is None:
-            manifest = self._read_json(MANIFEST_PATH) if self._exists(MANIFEST_PATH) else {}
-            self._release_records = manifest.get(RELEASE_INFO_KEY, {})
-        record = self._release_records.get(str(model_version))
-        if record is None:
+        model_version = str(model_version)
+        if not _safe_segment(model_version):
+            raise ModelRepositoryError(f"unsafe production model version {model_version!r}")
+        path = f"{MODEL_ROOT}/releases/{model_version}.json"
+        if not self._exists(path):
             return None
-        text = record.get("text") if isinstance(record, dict) else None
-        if not isinstance(text, str):
-            raise ModelRepositoryError(f"{MANIFEST_PATH}: no release text for {model_version}")
-        try:
-            info = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            raise ModelRepositoryError(
-                f"{MANIFEST_PATH}: invalid release text for {model_version}: {exc}"
-            ) from exc
-        if not isinstance(info, dict):
-            raise ModelRepositoryError(
-                f"{MANIFEST_PATH}: release text of {model_version} is not a mapping"
-            )
-        return info
+        return self._read_json(path)
 
     def production_table(self, model_version, name):
         """Return a copy of one production table as stored (identity checked)."""
@@ -285,7 +267,7 @@ class ModelRepository:
                 "schema_version": record["schema_version"],
             }
             assets.update(copies)
-        # Sorted as strings, like export_resolved.py (tuple order differs for names with '-').
+        # Sorted as strings (tuple order differs for names with '-').
         return ResolvedModel(
             model_version=model_version,
             instrument=name,
@@ -327,8 +309,6 @@ class ModelRepository:
 
     def write_bundle(self, model_version, name, output_dir):
         """Write one self-contained bundle (``model.json`` and assets) into a new directory.
-
-        Output is byte-identical to ``export_resolved.py --instrument <name>``.
 
         Parameters
         ----------

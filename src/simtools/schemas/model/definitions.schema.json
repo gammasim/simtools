@@ -195,6 +195,661 @@
     "frame": {
       "type": "string",
       "minLength": 1
+    },
+    "length_quantity": {
+      "$ref": "#/$defs/quantity",
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "m",
+                "cm",
+                "mm"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "angle_quantity": {
+      "$ref": "#/$defs/quantity",
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "deg",
+                "rad"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "table_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/asset"
+        }
+      },
+      "required": [
+        "table"
+      ]
+    },
+    "normalised_even_polynomial_surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "coefficients",
+        "reference_radius"
+      ],
+      "properties": {
+        "type": {
+          "const": "normalised_even_polynomial"
+        },
+        "coefficients": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "p0",
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5",
+            "p6",
+            "p7",
+            "p8",
+            "p9",
+            "p10",
+            "p11",
+            "p12",
+            "p13",
+            "p14",
+            "p15",
+            "p16",
+            "p17",
+            "p18",
+            "p19"
+          ],
+          "properties": {
+            "p0": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p1": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p2": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p3": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p4": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p5": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p6": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p7": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p8": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p9": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p10": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p11": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p12": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p13": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p14": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p15": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p16": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p17": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p18": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "p19": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "reference_radius": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "unit"
+          ],
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "unit": {
+              "const": "m"
+            }
+          }
+        }
+      }
+    },
+    "mirror_degradation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "factor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        "map": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "table": {
+                  "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/asset"
+                }
+              },
+              "required": [
+                "table"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "value"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "factor",
+        "map"
+      ]
+    },
+    "mirror_segment_ring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "r_min": {
+          "$ref": "#/$defs/quantity",
+          "allOf": [
+            {
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "m",
+                    "cm",
+                    "mm"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "r_max": {
+          "$ref": "#/$defs/quantity",
+          "allOf": [
+            {
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "m",
+                    "cm",
+                    "mm"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "phi0": {
+          "$ref": "#/$defs/quantity",
+          "allOf": [
+            {
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "deg",
+                    "rad"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "dphi": {
+          "$ref": "#/$defs/quantity",
+          "allOf": [
+            {
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "deg",
+                    "rad"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "gap": {
+          "$ref": "#/$defs/quantity",
+          "allOf": [
+            {
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "m",
+                    "cm",
+                    "mm"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "count",
+        "r_min",
+        "r_max",
+        "phi0",
+        "dphi",
+        "gap"
+      ]
+    },
+    "framed_ground_utm_position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authoritative",
+        "ground",
+        "utm"
+      ],
+      "properties": {
+        "authoritative": {
+          "enum": [
+            "utm",
+            "ground"
+          ]
+        },
+        "ground": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "frame",
+            "site",
+            "x",
+            "y",
+            "z"
+          ],
+          "properties": {
+            "frame": {
+              "const": "ground"
+            },
+            "site": {
+              "enum": [
+                "North",
+                "South"
+              ]
+            },
+            "x": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "const": "m"
+                }
+              }
+            },
+            "y": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "const": "m"
+                }
+              }
+            },
+            "z": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "const": "m"
+                }
+              }
+            }
+          }
+        },
+        "utm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "frame",
+            "reference_point",
+            "site",
+            "x",
+            "y",
+            "z"
+          ],
+          "properties": {
+            "frame": {
+              "const": "utm"
+            },
+            "reference_point": {
+              "const": "ground_level"
+            },
+            "site": {
+              "enum": [
+                "North",
+                "South"
+              ]
+            },
+            "x": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "const": "m"
+                }
+              }
+            },
+            "y": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "const": "m"
+                }
+              }
+            },
+            "z": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "const": "m"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

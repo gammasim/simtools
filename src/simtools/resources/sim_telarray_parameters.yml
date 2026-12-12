@@ -1,0 +1,1658 @@
+# sim_telarray parameter registry: sim_telarray type, unit and file flag of each exported
+# parameter, its sim_telarray configuration name, metadata mode and table serialization
+# contracts (the first contract whose columns match a table is used).
+---
+adjust_gain:
+  config_name: adjust_gain
+  type: float64
+array_element_position_ground:
+  type: float64
+  unit: m
+array_element_position_utm:
+  type: float64
+  unit: m
+array_layouts:
+  type: dict
+array_triggers:
+  config_name: array_triggers
+  description: Array trigger definition. Includes specific coincidence gate widths and telescope
+    multiplicities.
+  meta_mode: add
+  scope: global
+  type: dict
+  value_schema:
+    data_type: string
+    kind: scalar
+array_window:
+  config_name: array_window
+  type: float64
+  unit: ns
+asum_clipping:
+  config_name: asum_clipping
+  description: The amplitude level at which the signal from each pixel (after optional shaping) is
+    clipped for its contribution to the analog sum trigger.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: mV
+  value_schema:
+    data_type: number
+    kind: scalar
+asum_offset:
+  config_name: asum_offset
+  type: float64
+  unit: ns
+asum_shaping:
+  config_name: asum_shaping_file
+  description: Shaping (convolution) parameters for an input photo detector signal to the resulting
+    signal from which an analog-sum trigger decision may be derived.
+  file: true
+  meta_mode: add
+  scope: telescope
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+asum_threshold:
+  config_name: asum_threshold
+  description: The amplitude level above which an analog sum leads to a telescope trigger.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: mV
+  value_schema:
+    data_type: number
+    kind: scalar
+atmospheric_profile:
+  file: true
+  tables:
+    - allowed_columns:
+        - altitude
+        - density
+        - thickness
+        - refractive_index
+        - temperature
+        - pressure
+        - water_vapor_partial_pressure
+      columns:
+        - altitude
+        - density
+        - thickness
+        - refractive_index
+      float_format: .12g
+      optional_columns:
+        - temperature
+        - pressure
+        - water_vapor_partial_pressure
+      row_sort_keys:
+        - altitude
+      table_format: plain
+      units:
+        altitude: km
+        density: g/cm3
+        pressure: mbar
+        refractive_index: dimensionless
+        temperature: K
+        thickness: g/cm2
+        water_vapor_partial_pressure: dimensionless
+      write_comments: false
+  type: file
+atmospheric_transmission:
+  config_name: atmospheric_transmission
+  description: Optical thickness as a function of photon emission altitude and wavelength.
+  file: true
+  meta_mode: add
+  scope: global
+  tables:
+    - columns:
+        - wavelength
+        - altitude
+        - extinction
+      float_format: .12g
+      incomplete_grid_policy: opaque
+      matrix_axes:
+        - wavelength
+        - altitude
+      missing_value: 99999
+      row_sort_keys:
+        - wavelength
+        - altitude
+      table_format: atmospheric_transmission
+      units:
+        altitude: km
+        extinction: dimensionless
+        wavelength: nm
+      value_column: extinction
+      write_comments: false
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+axes_offsets:
+  config_name: axes_offsets
+  type: float64
+  unit: cm
+calibration_devices:
+  type: dict
+camera_body_diameter:
+  config_name: camera_body_diameter
+  type: float64
+  unit: cm
+camera_body_shape:
+  config_name: camera_body_shape
+  type: int64
+camera_degraded_efficiency:
+  config_name: camera_degraded_efficiency
+  description: Camera efficiency degradation factor (wavelength independent). What matters typically
+    is the overall product of the efficiencies. Breaking it down into mirror(s) and/or camera degradation
+    only matters where BYPASS_OPTICS becomes involved. Then this parameter is still applied to the
+    camera efficiency.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  value_schema:
+    data_type: number
+    kind: scalar
+camera_degraded_map:
+  config_name: camera_degraded_map
+  description: Position-dependent map of degradation factors for the camera efficiency. The degradation
+    gets applied on top of camera_degraded_efficiency and is not accounted for in the NSB pixel p.e.
+    rate calculations (and in particular not for a localized NSB reduction). Tables with equidistant
+    spacing in both x and y are highly recommended.
+  file: true
+  meta_mode: add
+  scope: telescope
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+camera_depth:
+  config_name: camera_depth
+  type: float64
+  unit: cm
+camera_filter:
+  config_name: camera_filter
+  file: true
+  tables:
+    - allowed_columns:
+        - wavelength
+        - incidence_angle
+        - transmission
+      columns:
+        - wavelength
+        - transmission
+      description: 'One-dimensional output is wavelength and transmission. For an
+
+        incidence_angle column, output uses sim_telarray RPOL syntax with
+
+        ''#@RPOL@[ANGLE=] 2'' and degree-valued ANGLE coordinates.'
+      float_format: .12g
+      matrix_axes:
+        - wavelength
+        - incidence_angle
+      row_sort_keys:
+        - wavelength
+        - incidence_angle
+      table_format: rpol_matrix
+      units:
+        incidence_angle: deg
+        transmission: dimensionless
+        wavelength: nm
+      value_column: transmission
+      write_comments: false
+  type: file
+camera_filter_photon_incident_angle:
+  file: true
+  type: file
+camera_pixel_layout:
+  config_name: camera_pixel_layout
+  file: true
+  type: file
+camera_pixel_types:
+  config_name: camera_pixel_types
+  type: dict
+camera_pixels:
+  config_name: camera_pixels
+  type: int64
+camera_rotate:
+  config_name: camera_rotate
+  type: float64
+  unit: deg
+camera_transmission:
+  config_name: camera_transmission
+  type: float64
+camera_trigger_groups:
+  config_name: camera_trigger_groups
+  file: true
+  type: file
+camera_trigger_members:
+  config_name: camera_trigger_members
+  file: true
+  type: file
+channels_per_chip:
+  config_name: channels_per_chip
+  type: int64
+correct_nsb_spectrum_to_telescope_altitude:
+  file: true
+  tables:
+    - columns:
+        - wavelength
+        - altitude
+        - extinction
+      float_format: .12g
+      matrix_axes:
+        - wavelength
+        - altitude
+      missing_value: 99999
+      row_sort_keys:
+        - wavelength
+        - altitude
+      table_format: atmospheric_transmission
+      units:
+        altitude: km
+        extinction: dimensionless
+        wavelength: nm
+      value_column: extinction
+      write_comments: false
+  type: file
+corsika_cherenkov_photon_bunch_size:
+  type: float64
+corsika_cherenkov_photon_wavelength_range:
+  type: float64
+  unit: nm
+corsika_first_interaction_height:
+  type: float64
+  unit: cm
+corsika_iact_io_buffer:
+  type: int64
+  unit: Mbyte
+corsika_iact_max_bunches:
+  type: int64
+corsika_iact_split_auto:
+  type: int64
+corsika_longitudinal_shower_development:
+  type: float64
+  unit: g / cm2
+corsika_observation_level:
+  config_name: altitude
+  description: Observation altitude above see level assumed in the air-shower code. This should be
+    lower than the lowest altitude of any telescope.
+  meta_mode: add
+  scope: global
+  type: float64
+  unit: m
+  value_schema:
+    data_type: number
+    kind: scalar
+corsika_particle_kinetic_energy_cutoff:
+  type: float64
+  unit: GeV
+corsika_starting_grammage:
+  type: dict
+  unit: g/cm2
+dark_events:
+  config_name: dark_events
+default_trigger:
+  config_name: default_trigger
+  description: Trigger algorithm used.
+  meta_mode: add
+  scope: telescope
+  type: string
+  value_schema:
+    data_type: string
+    kind: scalar
+disc_ac_coupled:
+  config_name: disc_ac_coupled
+  type: boolean
+disc_bins:
+  config_name: disc_bins
+  type: int64
+disc_start:
+  config_name: disc_start
+  type: int64
+discriminator_amplitude:
+  config_name: discriminator_amplitude
+  type: float64
+  unit: mV
+discriminator_fall_time:
+  config_name: discriminator_fall_time
+  type: float64
+  unit: ns
+discriminator_gate_length:
+  config_name: discriminator_gate_length
+  description: Effective discriminator gate length. To achieve a comparator-type response this gate
+    length must match the time over threshold below. Use negative values for strict discriminator
+    type, positive values for comparator or updating discriminator type.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: ns
+  value_schema:
+    data_type: number
+    kind: scalar
+discriminator_hysteresis:
+  config_name: discriminator_hysteresis
+  type: float64
+  unit: mV
+discriminator_output_amplitude:
+  config_name: discriminator_output_amplitude
+  type: float64
+  unit: mV
+discriminator_output_var_percent:
+  config_name: discriminator_output_var_percent
+  type: float64
+  unit: '%'
+discriminator_pulse_shape:
+  config_name: discriminator_pulse_shape
+  description: Pulse shape at the discriminator/comparator of an individual pixel.
+  file: true
+  meta_mode: add
+  scope: telescope
+  tables:
+    - allowed_columns:
+        - time
+        - amplitude
+        - amplitude_low_gain
+      columns:
+        - time
+        - amplitude
+      float_format: .12g
+      optional_columns:
+        - amplitude_low_gain
+      row_sort_keys:
+        - time
+      table_format: pulse
+      units:
+        amplitude: dimensionless
+        amplitude_low_gain: dimensionless
+        time: ns
+      write_comments: false
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+discriminator_rise_time:
+  config_name: discriminator_rise_time
+  type: float64
+  unit: ns
+discriminator_scale_threshold:
+  config_name: discriminator_scale_threshold
+  type: float64
+discriminator_sigsum_over_threshold:
+  config_name: discriminator_sigsum_over_threshold
+  description: Integrated signal required over threshold. See also discriminator_time_over_threshold
+    above for combined effects. If discriminator_time_over_threshold is not mV, it scales accordingly.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: mV ns
+  value_schema:
+    data_type: number
+    kind: scalar
+discriminator_threshold:
+  config_name: discriminator_threshold
+  description: Discriminator/comparator threshold.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: mV
+  value_schema:
+    data_type: number
+    kind: scalar
+discriminator_time_over_threshold:
+  config_name: discriminator_time_over_threshold
+  description: Time over threshold required before logic response switches to true. To achieve a
+    comparator-type response this time must match the gate length above. Note that in addition a
+    minimum signal integral discriminator_sigsum_over_threshold may be set up. If so, both time over
+    threshold and signal integral conditions have to be met before a `true' output signal starts.
+    Normally, either of them being non-zero should be sufficient.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: ns
+  value_schema:
+    data_type: number
+    kind: scalar
+discriminator_var_gate_length:
+  config_name: discriminator_var_gate_length
+  type: float64
+  unit: ns
+discriminator_var_sigsum_over_threshold:
+  config_name: discriminator_var_sigsum_over_threshold
+  type: float64
+  unit: mV ns
+discriminator_var_threshold:
+  config_name: discriminator_var_threshold
+  type: float64
+  unit: mV
+discriminator_var_time_over_threshold:
+  config_name: discriminator_var_time_over_threshold
+  type: float64
+  unit: ns
+dish_shape_length:
+  config_name: dish_shape_length
+  description: Dish curvature length, best equal to focal length. For a Davies-Cotton dish, this
+    is the radius of the sphere on which the mirror tiles are positioned. For a parabolic dish, this
+    is the focal length of the paraboloid on which the mirrors are placed. This parameter is only
+    needed when variations to the standard shapes are tried out, e.g. intermediate shapes between
+    parabolic and Davies-Cotton.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+dsum_clipping:
+  config_name: dsum_clipping
+  description: The amplitude level (in ADC counts above pedestal) at which the digitized signal from
+    each pixel (after optional shaping) is clipped for its contribution to the digital sum trigger.
+  meta_mode: add
+  scope: telescope
+  type: int64
+  unit: ct
+  value_schema:
+    data_type: integer
+    kind: scalar
+dsum_ignore_below:
+  config_name: dsum_ignore_below
+  type: int64
+  unit: ct
+dsum_offset:
+  config_name: dsum_offset
+  type: float64
+  unit: ns
+dsum_pedsub:
+  config_name: dsum_pedsub
+  type: boolean
+dsum_pre_clipping:
+  config_name: dsum_pre_clipping
+  type: int64
+  unit: ct
+dsum_prescale:
+  config_name: dsum_prescale
+  description: Shaped signals are scaled by first multiplying with the first value (to integer unless
+    sim\_telarray was compiled with \texttt{DDSUM_DOUBLE}) and then divided by the second value (discarding
+    the remainder). No such scaling is applied if first and second value are equal.
+  meta_mode: add
+  scope: telescope
+  type: int64
+  value_schema:
+    item_type: number
+    kind: fixed_numeric_tuple
+    length: 2
+dsum_presum_max:
+  config_name: dsum_presum_max
+  type: int64
+dsum_presum_shift:
+  config_name: dsum_presum_shift
+  type: int64
+dsum_shaping:
+  config_name: dsum_shaping_file
+  description: Shaping (convolution) parameters for a digitized detector signal (time step of ADC
+    time slices) to the resulting signal from which a digital-sum trigger decision may be derived.
+    The values are a digital signal processing kernel. For example, a file containing $\left( \begin{smallmatrix}
+    0 & 1\\ 1&-1 \end{smallmatrix} \right)$ would be a simple differencing filter, $b[n] = a[n] -
+    a[n-1]$. The first column is in ADC bins behind current interval, the second value is the factor
+    applied to the corresponding ADC value.
+  file: true
+  meta_mode: add
+  scope: telescope
+  tables:
+    - columns:
+        - sample
+        - coefficient
+      float_format: .12g
+      row_sort_keys:
+        - sample
+      table_format: plain
+      units:
+        coefficient: dimensionless
+        sample: dimensionless
+      write_comments: false
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+dsum_shaping_renormalize:
+  config_name: dsum_shaping_renormalize
+  type: boolean
+dsum_threshold:
+  config_name: dsum_threshold
+  description: The amplitude level above pedestal sum above which a digital sum leads to a telescope
+    trigger. Note that, like for discriminator/comparator and analog sum, the signal must exceed
+    (\'>\') the threshold here before we declare the telescope triggered. The assigned threshold
+    value would have to be one count lower than in a camera-internal trigger implementation (like
+    MSTx-FlashCam) where reaching (\'>=\') the threshold is enough.
+  meta_mode: add
+  scope: telescope
+  type: int64
+  unit: ct
+  value_schema:
+    data_type: integer
+    kind: scalar
+dsum_zero_clip:
+  config_name: dsum_zero_clip
+  type: int64
+effective_focal_length:
+  config_name: effective_focal_length
+  description: Due to asymmetric image aberrations, in particular for single-reflector telescope,
+    segmented or not, the inverse image 'plate scale' or, more precisely, the ratio of off-center
+    distance in the focal plane (projection for curved focal surface) to the tangent of the off-axis
+    angle, does not match the nominal focal plane very well. This effective value here should be
+    better suitable for shower reconstruction than the nominal focal length and is supposed to be
+    based on ray-tracing simulations of point sources, at distances typical of showers and imaged
+    onto the actual focal surface at the level of the pixel entrances. Non-zero values will be reported
+    as-is in the output data and may be used for the built-in reconstruction in sim_telarray. If
+    no value is given, sim_telarray may estimate a value, based on optics type and f/D ratio, for
+    its internal purpose but will not report such an estimate in the output data. Due to subtle effects
+    of image cleaning (and thus image intensity) on cutting off parts of the asymmetric point-spread
+    function, analysis programs should use this value or, if not available, an estimate of it only
+    as a starting point and evaluate the actual analysis specific and perhaps image intensity and
+    NSB dependent real effective focal length by itself.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    item_type: number
+    kind: fixed_numeric_tuple
+    length: 5
+epsg_code:
+  type: int64
+fadc_ac_coupled:
+  config_name: fadc_ac_coupled
+  type: boolean
+fadc_amplitude:
+  config_name: fadc_amplitude
+  type: float64
+  unit: ct
+fadc_bins:
+  config_name: fadc_bins
+  type: int64
+fadc_compensate_pedestal:
+  config_name: fadc_compensate_pedestal
+  type: int64
+fadc_dev_pedestal:
+  config_name: fadc_dev_pedestal
+  type: float64
+fadc_err_compensate_pedestal:
+  config_name: fadc_err_compensate_pedestal
+  type: float64
+fadc_err_pedestal:
+  config_name: fadc_err_pedestal
+  type: float64
+  unit: ct
+fadc_lg_amplitude:
+  config_name: fadc_lg_amplitude
+  type: float64
+  unit: ct
+fadc_lg_compensate_pedestal:
+  config_name: fadc_lg_compensate_pedestal
+  type: int64
+fadc_lg_dev_pedestal:
+  config_name: fadc_lg_dev_pedestal
+  type: float64
+fadc_lg_err_compensate_pedestal:
+  config_name: fadc_lg_err_compensate_pedestal
+  type: float64
+fadc_lg_err_pedestal:
+  config_name: fadc_lg_err_pedestal
+  type: float64
+  unit: ct
+fadc_lg_max_signal:
+  config_name: fadc_lg_max_signal
+  type: int64
+  unit: ct
+fadc_lg_max_sum:
+  config_name: fadc_lg_max_sum
+  type: int64
+  unit: ct
+fadc_lg_noise:
+  config_name: fadc_lg_noise
+  type: float64
+  unit: ct
+fadc_lg_pedestal:
+  config_name: fadc_lg_pedestal
+  type: float64
+  unit: ct
+fadc_lg_sensitivity:
+  config_name: fadc_lg_sensitivity
+  type: float64
+  unit: ct / mV
+fadc_lg_sysvar_pedestal:
+  config_name: fadc_lg_sysvar_pedestal
+  type: float64
+  unit: ct
+fadc_lg_var_pedestal:
+  config_name: fadc_lg_var_pedestal
+  type: float64
+  unit: ct
+fadc_lg_var_sensitivity:
+  config_name: fadc_lg_var_sensitivity
+  type: float64
+fadc_long_event_threshold:
+  config_name: long_event_threshold
+  type: int64
+fadc_long_sum_bins:
+  config_name: fadc_longsum_bins
+  type: int64
+fadc_long_sum_offset:
+  config_name: fadc_longsum_offset
+  type: int64
+fadc_max_signal:
+  config_name: fadc_max_signal
+  type: uint64
+  unit: ct
+fadc_max_sum:
+  config_name: fadc_max_sum
+  type: uint32
+  unit: ct
+fadc_mhz:
+  config_name: fadc_mhz
+  type: float64
+  unit: MHz
+fadc_noise:
+  config_name: fadc_noise
+  type: float64
+  unit: ct
+fadc_pedestal:
+  config_name: fadc_pedestal
+  type: float64
+  unit: ct
+fadc_pulse_shape:
+  config_name: fadc_pulse_shape
+  description: Linear single-photoelectron reference pulses (template_kind=single_pe, intensity 1,
+    unsmeared) and gain-specific intensity-dependent responses (template_kind=intensity_dependent,
+    complete waveforms including transit-time jitter, each gain on its own intensity grid). Amplitudes
+    are relative to the nominal single-photoelectron peak.
+  file: true
+  meta_mode: add
+  scope: telescope
+  tables:
+    - allowed_columns:
+        - template_kind
+        - gain
+        - intensity
+        - time
+        - amplitude
+      columns:
+        - template_kind
+        - gain
+        - intensity
+        - time
+        - amplitude
+      float_format: .12g
+      incompatible_tags:
+        - v2025-11-30-rc
+      row_sort_keys:
+        - template_kind
+        - gain
+        - intensity
+        - time
+      table_format: fadc_templates
+      units:
+        amplitude: dimensionless
+        gain: dimensionless
+        intensity: dimensionless
+        template_kind: dimensionless
+        time: ns
+      write_comments: false
+    - allowed_columns:
+        - time
+        - amplitude
+        - amplitude_low_gain
+      columns:
+        - time
+        - amplitude
+      float_format: .12g
+      optional_columns:
+        - amplitude_low_gain
+      row_sort_keys:
+        - time
+      table_format: pulse
+      units:
+        amplitude: dimensionless
+        amplitude_low_gain: dimensionless
+        time: ns
+      write_comments: false
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+fadc_sensitivity:
+  config_name: fadc_sensitivity
+  type: float64
+  unit: ct / mV
+fadc_sum_bins:
+  config_name: fadc_sum_bins
+  type: int64
+fadc_sum_offset:
+  config_name: fadc_sum_offset
+  type: int64
+fadc_sysvar_pedestal:
+  config_name: fadc_sysvar_pedestal
+  type: float64
+  unit: ct
+fadc_var_pedestal:
+  config_name: fadc_var_pedestal
+  type: float64
+  unit: ct
+fadc_var_sensitivity:
+  config_name: fadc_var_sensitivity
+  type: float64
+flasher_angular_distribution:
+  type: string
+flasher_angular_distribution_width:
+  type: float64
+  unit: deg
+flasher_bunch_size:
+  type: float64
+flasher_external_trigger:
+  config_name: laser_external_trigger
+  type: boolean
+flasher_photons:
+  type: int64
+flasher_photons_at_pixel:
+  config_name: laser_photons
+  type: int64
+flasher_position:
+  type: list
+  unit:
+    - cm
+    - cm
+    - cm
+    - null
+flasher_pulse_exp_decay:
+  config_name: flasher_pulse_exp_decay
+flasher_pulse_offset:
+  config_name: laser_pulse_offset
+  type: float64
+  unit: ns
+flasher_pulse_shape:
+  type: list
+  unit:
+    - null
+    - ns
+    - ns
+flasher_pulse_width:
+  config_name: flasher_pulse_width
+flasher_type:
+  type: string
+flasher_var_photons:
+  type: float64
+flasher_var_photons_at_pixel:
+  config_name: laser_var_photons
+  type: float64
+flasher_wavelength:
+  config_name: laser_wavelength
+  type: float64
+  unit: nm
+flatfielding:
+  config_name: flatfielding
+  type: boolean
+focal_length:
+  config_name: focal_length
+  description: Nominal overall focal length of the entire telescope. This defines the image scale
+    near the centre of the field of view. For segmented primary focus telescopes this determines
+    the alignment of the segments and the separation from the reflector, at its centre to the camera.
+    The alignment focus is on the surface determined by the par:focus-offset (see parameter description
+    for details). For secondary mirror configurations this value is not actually used in the optics
+    simulation but only reported as a nominal value, typically close to the effective focal length.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+focal_surface_parameters:
+  config_name: focal_surface_parameters
+  type: float64
+  unit: cm
+focal_surface_ref_radius:
+  config_name: focal_surface_ref_radius
+  type: float64
+  unit: cm
+focus_offset:
+  config_name: focus_offset
+  description: Distance of the starlight focus from the camera pixels (light guides) entry. In telescopes
+    without dynamic focusing capability (either through mirror alignment and camera positioning)
+    this is best set such that starlight gets focused onto the camera lid while showers are focused
+    onto the pixel entry. The offset sets the camera geometry for both starlight and shower light.
+    Zenith angle dependence of the focus offset can be applied and includes the constant value $\Delta_0$
+    and terms depending on cosine and sine of the zenith angle. The total focus offset is $\Delta
+    = \Delta_0 + \Delta_c + \Delta_s$. Both scaling terms must be nonzero for sim_telarray to apply
+    either zenith angle correction; otherwise the offset is $\Delta_0$. For two-mirror telescopes,
+    a positive offset shifts the focal surface away from the secondary mirror, typically towards
+    the primary mirror when the focal surface lies between the mirrors. The first of the par:focal-surface-parameters
+    values also affects the focal surface position. If that value already accounts for the desired
+    focus at a typical shower maximum distance, use zero offset to avoid applying an additional shift.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit:
+    - cm
+    - deg
+    - null
+    - null
+  value_schema:
+    item_type: number
+    kind: fixed_numeric_tuple
+    length: 4
+gain_variation:
+  config_name: gain_variation
+  type: float64
+geomag_horizontal:
+  type: float64
+  unit: uT
+geomag_rotation:
+  type: float64
+  unit: deg
+geomag_vertical:
+  type: float64
+  unit: uT
+hg_lg_variation:
+  config_name: hg_lg_variation
+  type: float64
+illuminator_telescope_visibility:
+  file: true
+  type: file
+illuminator_tower_height:
+  type: float64
+  unit: m
+iobuf_maximum:
+  config_name: iobuf_maximum
+  type: int64
+  unit: byte
+iobuf_output_maximum:
+  config_name: iobuf_output_maximum
+  type: int64
+  unit: byte
+laser_events:
+  config_name: laser_events
+laser_external_trigger:
+  config_name: laser_external_trigger
+laser_photons:
+  config_name: laser_photons
+laser_pulse_exptime:
+  config_name: laser_pulse_exptime
+laser_pulse_offset:
+  config_name: laser_pulse_offset
+laser_pulse_sigtime:
+  config_name: laser_pulse_sigtime
+laser_pulse_twidth:
+  config_name: laser_pulse_twidth
+laser_var_photons:
+  config_name: laser_var_photons
+laser_wavelength:
+  config_name: laser_wavelength
+led_events:
+  config_name: led_events
+led_photons:
+  config_name: led_photons
+led_pulse_offset:
+  config_name: led_pulse_offset
+led_pulse_sigtime:
+  config_name: led_pulse_sigtime
+led_var_photons:
+  config_name: led_var_photons
+lightguide_efficiency_vs_incidence_angle:
+  file: true
+  tables:
+    - allowed_columns:
+        - incidence_angle
+        - efficiency
+        - inverse_cosine
+      columns:
+        - incidence_angle
+        - efficiency
+      float_format: .12g
+      row_sort_keys:
+        - incidence_angle
+      table_format: plain
+      units:
+        efficiency: dimensionless
+        incidence_angle: deg
+        inverse_cosine: dimensionless
+      write_comments: false
+  type: file
+lightguide_efficiency_vs_wavelength:
+  tables:
+    - allowed_columns:
+        - wavelength
+        - efficiency
+        - incidence_angle
+      columns:
+        - wavelength
+        - efficiency
+      float_format: .12g
+      optional_columns:
+        - incidence_angle
+      row_sort_keys:
+        - wavelength
+        - incidence_angle
+      table_format: plain
+      units:
+        efficiency: dimensionless
+        incidence_angle: deg
+        wavelength: nm
+      write_comments: false
+min_photoelectrons:
+  config_name: min_photoelectrons
+  type: int64
+min_photons:
+  config_name: min_photons
+  type: float64
+mirror_align_random_distance:
+  config_name: mirror_align_random_distance
+  type: float64
+  unit: cm
+mirror_align_random_horizontal:
+  config_name: mirror_align_random_horizontal
+  type: float64
+  unit:
+    - deg
+    - deg
+    - null
+    - null
+mirror_align_random_vertical:
+  config_name: mirror_align_random_vertical
+  type: float64
+  unit:
+    - deg
+    - deg
+    - null
+    - null
+mirror_class:
+  config_name: mirror_class
+  description: Parameter to control the type of mirror used. Includes segmented primary mirror optics
+    with spherical mirror tiles (0), parabolic primary made of a single piece (1), and a a secondary
+    mirror optics (2), with primary and secondary each made of a single piece. Class 3 represents
+    a simple Fresnel lens implementation.
+  meta_mode: add
+  scope: telescope
+  type: int64
+  value_schema:
+    data_type: integer
+    kind: scalar
+mirror_degraded_reflection:
+  config_name: mirror_degraded_reflection
+  description: Mirror degradation factor (wavelength independent). Applied to the mirror reflectivity
+    of the primary mirror (note also the primary, secondary, and camera efficiency degradation factors).
+    What matters typically is the overall product of the efficiencies. Breaking it down into mirror(s)
+    and/or camera degradation only matters where BYPASS_OPTICS becomes involved. Then this parameter
+    is actually interpreted as being for reflection on the primary mirror (would not be relevant
+    for a flat-fielding light source directly illuminating the camera or illuminating it via reflection
+    on the secondary mirror). The nightsky background in each pixel is also scaled by the same factor
+    (even if the actual simulation bypasses optical ray-tracing). For wavelength-dependent degradation,
+    the tables for reflectivity, window transmission, or light-cone efficiency need to be adapted.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  value_schema:
+    data_type: number
+    kind: scalar
+mirror_focal_length:
+  config_name: mirror_focal_length
+  description: Standard focal length of mirror tiles. This parameter is only used if the focal lengths
+    of the mirror tiles in the par:mirror_list are zero. For a parabolic dish any non-zero value
+    will then force all mirror tiles to have the same focal lengths (which should then match the
+    average distance of the parabolic dish from the focus, not exactly the overall focal length).
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+mirror_list:
+  config_name: mirror_list
+  description: List of mirror positions, diameters, focal lengths, and shape codes.
+  file: true
+  meta_mode: add
+  scope: telescope
+  tables:
+    - columns:
+        - mirror_x
+        - mirror_y
+        - mirror_diameter
+        - focal_length
+        - shape_type
+        - mirror_z
+        - mirror_panel_id
+      float_format: .12g
+      row_sort_keys:
+        - mirror_panel_id
+      table_format: mirror_list
+      units:
+        focal_length: cm
+        mirror_diameter: cm
+        mirror_panel_id: dimensionless
+        mirror_x: cm
+        mirror_y: cm
+        mirror_z: cm
+        shape_type: dimensionless
+      write_comments: false
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+mirror_offset:
+  config_name: mirror_offset
+  type: float64
+  unit: cm
+mirror_reflection_random_angle:
+  config_name: mirror_reflection_random_angle
+  type: float64
+  unit:
+    - deg
+    - null
+    - deg
+mirror_reflectivity:
+  config_name: mirror_reflectivity
+  file: true
+  tables:
+    - allowed_columns:
+        - wavelength
+        - incidence_angle
+        - reflectivity
+        - reflectivity_rms
+        - reflectivity_min
+        - reflectivity_max
+      columns:
+        - wavelength
+        - reflectivity
+      description: 'One-dimensional output is wavelength and reflectivity. For an
+
+        incidence_angle column, output uses sim_telarray RPOL syntax with
+
+        ''#@RPOL@[ANGLE=] 2'' and degree-valued ANGLE coordinates.'
+      float_format: .12g
+      matrix_axes:
+        - wavelength
+        - incidence_angle
+      row_sort_keys:
+        - wavelength
+        - incidence_angle
+      table_format: rpol_matrix
+      units:
+        incidence_angle: deg
+        reflectivity: dimensionless
+        reflectivity_max: dimensionless
+        reflectivity_min: dimensionless
+        reflectivity_rms: dimensionless
+        wavelength: nm
+      value_column: reflectivity
+      write_comments: false
+  type: file
+multiplicity_offset:
+  config_name: multiplicity_offset
+  type: float64
+muon_mono_threshold:
+  config_name: muon_mono_thresh
+  description: If the array trigger requires triggers from more than one telescope, the events best
+    suitable for muon-ring calibration purposes, initiated by isolated muons, would be severely suppressed.
+    Events with triggers in an extended area of the camera are a good indicator of muon rings and
+    can be made to pass by stereo event selection. The first parameter is a threshold on the number
+    of trigger groups fired, the second a threshold on the number of - yet to be determined - larger
+    regions in which any trigger groups fired.
+  meta_mode: add
+  scope: telescope
+  type: int64
+  value_schema:
+    item_type: number
+    kind: fixed_numeric_tuple
+    length: 2
+nsb_autoscale_airmass:
+  config_name: nsb_autoscale_airmass
+  description: NSB scaling as function of airmass (zenith angle). This only takes effect if nsb_scaling_factor
+    is exactly 1.0
+  meta_mode: add
+  scope: telescope
+  type: float64
+  value_schema:
+    item_type: number
+    kind: fixed_numeric_tuple
+    length: 2
+nsb_gain_drop_scale:
+  config_name: nsb_gain_drop_scale
+  type: float64
+  unit: GHz
+nsb_offaxis:
+  config_name: nsb_offaxis
+  type: float64
+  unit:
+    - null
+    - null
+    - cm
+    - null
+    - null
+nsb_pixel_rate:
+  config_name: nightsky_background
+  description: '''Number of photo-electrons per nanosecond per pixel due to night-sky background.
+    Note that the number here takes into account all photo-electrons, including those not properly
+    amplified or lost at the first dynode. A range of pixels can be given with nightsky_background
+    = (0-1236): 0.2, (1237-1854): 0.15. Alternatively, all pixels can be set with nightsky_background
+    = all: 0.2.'''
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: GHz
+  value_schema:
+    kind: sim_telarray_key_value_string
+    regex: ^(all|\([0-9]+-[0-9]+\)):\s*-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$
+nsb_reference_spectrum:
+  file: true
+  type: file
+nsb_reference_value:
+  type: float64
+  unit: 1 / (ns sr cm2)
+nsb_scaling_factor:
+  config_name: nsb_scaling_factor
+  description: Common scaling of the NSB in all pixels of all telescopes against reference setting.
+  meta_mode: add
+  scope: global
+  type: float64
+  value_schema:
+    data_type: number
+    kind: scalar
+nsb_sky_map:
+  config_name: nsb_sky_map
+  description: An optional sky map (Az/Alt) of NSB enhancement factors, counted on top of the configured
+    pixel NSB p.e. rates and other scaling factors mentioned in this section, but not any starlight
+    which might get added additionally. Recommend is to provide a regular grid in azimuth and altitude.
+    This map will be evaluated for each pixel center pointed back into the sky, using the effective
+    focal length (no explicit ray-tracing), thus is only suitable for changes in sky brightness exceeding
+    the pixel sizes.
+  file: true
+  meta_mode: add
+  scope: global
+  type: string
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+nsb_spectrum:
+  file: true
+  type: file
+num_gains:
+  config_name: num_gains
+  type: int64
+only_triggered_telescopes:
+  config_name: only_triggered_telescopes
+  type: boolean
+optics_properties:
+  file: true
+  type: file
+parabolic_dish:
+  config_name: parabolic_dish
+  description: Parabolic dish. Mirror tiles still have spherical shape (similar to the Davies-Cotton
+    optics), but their focal lengths are adapted to the distance from the focus (since the geometric
+    mean of minimum and maximum radius of curvature of the paraboloid is very close to that distance).
+  meta_mode: add
+  scope: telescope
+  type: boolean
+  value_schema:
+    data_type: boolean
+    kind: scalar
+photon_delay:
+  config_name: photon_delay
+  type: float64
+  unit: ns
+photons_per_run:
+  config_name: photons_per_run
+pixel_cells:
+  config_name: pixel_cells
+  type: int64
+pixels_parallel:
+  config_name: pixels_parallel
+  description: Parameter controlling the orientation of the pixels, setting it to be aligned with
+    the optical axis or the focal surface normal. A value of 0 indicates that the pixel is oriented
+    such that the surface is aligned with the focal surface (pixel axis parallel to focal surface
+    normal). A value of 1 indicates, that pixels are only shifted parallel to the optical axis. Pixel
+    surfaces remain perpendicular to the optical axis. A value of 2 places all pixels belonging to
+    the same module (as configured in the ``Pixels'' lines in the par:camera-config-file) on a common
+    plane, with its orientation along the normal to the focal surface in the module center (c.o.g.
+    of pixels) and with zero mean displacements of pixels along the $z$ axis. A value of 3 (=2+1)
+    has all pixels in a common plane per module and all of the modules (and thus all of the pixels)
+    looking parallel to the optical axis. The 'height' (in z) of the module is again the average
+    of where individually placed pixels would be (zero mean displacement in module). An extension
+    to the camera definition file even allows for pixels to be configured individually and not exactly
+    following the focal surface (in both height and orientation).
+  meta_mode: add
+  scope: telescope
+  type: int64
+  value_schema:
+    data_type: integer
+    kind: scalar
+pixeltrg_time_step:
+  config_name: pixeltrg_time_step
+  type: float64
+  unit: ns
+pm_average_gain:
+  config_name: pm_average_gain
+  type: float64
+pm_collection_efficiency:
+  config_name: pm_collection_efficiency
+  type: float64
+pm_gain_index:
+  config_name: pm_gain_index
+  type: float64
+pm_photoelectron_spectrum:
+  config_name: pm_photoelectron_spectrum
+  file: true
+  tables:
+    - allowed_columns:
+        - amplitude
+        - response
+        - response_with_ap
+        - original_amplitude
+        - original_response
+        - original_response_with_ap
+      columns:
+        - amplitude
+        - response
+      float_format: .12g
+      optional_columns:
+        - response_with_ap
+      row_sort_keys:
+        - amplitude
+      table_format: plain
+      units:
+        amplitude: dimensionless
+        original_amplitude: dimensionless
+        original_response: dimensionless
+        original_response_with_ap: dimensionless
+        response: dimensionless
+        response_with_ap: dimensionless
+      write_comments: false
+  type: file
+pm_transit_time:
+  config_name: pm_transit_time
+  type: float64
+  unit:
+    - ns
+    - ns
+    - V
+    - V
+pm_voltage_variation:
+  config_name: pm_voltage_variation
+  type: float64
+primary_mirror_degraded_map:
+  config_name: primary_degraded_map
+  description: Position-dependent map of degradation factors for the (primary) mirror. This degradation
+    gets applied on top of mirror_degraded_reflection. Note that the impact of it on the night-sky
+    background is not automatically accounted for and must be evaluated separately and included in
+    the configured NSB pixel p.e. rates. It is recommended to use a map with an average efficiency
+    of 1.0 and use mirror_degraded_reflection for the overall degradation. Tables with equidistant
+    spacing in both x and y are highly recommended because the interpolation is faster.
+  file: true
+  meta_mode: add
+  scope: telescope
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+primary_mirror_diameter:
+  config_name: primary_diameter
+  description: The outer diameter of the primary reflector. Used only in case mirror_list is not
+    defined (i.e., mirror_list=none).
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+primary_mirror_hole_diameter:
+  config_name: primary_hole_diameter
+  description: The diameter of any non-reflective part of the primary mirror.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+primary_mirror_incidence_angle:
+  file: true
+  type: file
+primary_mirror_parameters:
+  config_name: primary_mirror_parameters
+  type: float64
+  unit: cm
+primary_mirror_ref_radius:
+  config_name: primary_ref_radius
+  type: float64
+  unit: cm
+primary_mirror_segmentation:
+  config_name: primary_segmentation
+  description: Validated mirror segment and segment-group definitions.
+  meta_mode: add
+  scope: telescope
+  type: dict
+  value_schema:
+    data_type: string
+    kind: scalar
+qe_variation:
+  config_name: qe_variation
+  type: float64
+quantum_efficiency:
+  config_name: quantum_efficiency
+  file: true
+  tables:
+    - allowed_columns:
+        - wavelength
+        - efficiency
+        - efficiency_rms
+        - efficiency_rms400
+        - efficiency_min
+        - efficiency_max
+        - efficiency_n
+        - efficiency_low
+        - efficiency_low_rms
+        - wavelength_rms
+      columns:
+        - wavelength
+        - efficiency
+      float_format: .12g
+      optional_columns:
+        - efficiency_rms
+      row_sort_keys:
+        - wavelength
+      table_format: plain
+      units:
+        efficiency: dimensionless
+        efficiency_low: dimensionless
+        efficiency_low_rms: dimensionless
+        efficiency_max: dimensionless
+        efficiency_min: dimensionless
+        efficiency_n: dimensionless
+        efficiency_rms: dimensionless
+        efficiency_rms400: dimensionless
+        wavelength: nm
+        wavelength_rms: nm
+      write_comments: false
+  type: file
+random_focal_length:
+  config_name: random_focal_length
+  type: float64
+  unit: cm
+random_generator:
+  config_name: random_generator
+  type: string
+random_mono_probability:
+  config_name: random_mono_prob
+  description: A certain fraction of triggered telescope events can be made to randomly pass the
+    stereo event selection in a way very similar to muon ring candidates do.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  value_schema:
+    data_type: number
+    kind: scalar
+reference_point_altitude:
+  type: float64
+  unit: m
+reference_point_latitude:
+  config_name: latitude
+  description: Latitude coincident with site reference point. Not to be used for coordinate transformations
+    (use UTM coordinates for this).
+  meta_mode: set
+  scope: global
+  type: float64
+  unit: deg
+  value_schema:
+    data_type: number
+    kind: scalar
+reference_point_longitude:
+  config_name: longitude
+  description: Longitude coincident with site reference point. Not to be used for coordinate transformations
+    (use UTM coordinates for this).
+  meta_mode: set
+  scope: global
+  type: float64
+  unit: deg
+  value_schema:
+    data_type: number
+    kind: scalar
+reference_point_utm_east:
+  type: float64
+  unit: m
+reference_point_utm_north:
+  type: float64
+  unit: m
+sampled_output:
+  config_name: sampled_output
+  type: boolean
+save_pe_with_amplitude:
+  config_name: save_pe_with_amplitude
+  type: boolean
+secondary_mirror_baffle:
+  config_name: secondary_baffle
+  description: Defines a baffle around the secondary mirror to keep NSB light from falling directly
+    onto the camera. Shadowing by the baffle is applied both to incoming photons and to photons reflected
+    from the primary to the secondary mirror. Absence of a baffle is indicated by $r_1=0$.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    item_type: number
+    kind: fixed_numeric_tuple
+    length: 5
+secondary_mirror_degraded_map:
+  config_name: secondary_degraded_map
+  description: Position-dependent map of degradation factors for the secondary mirror. This degradation
+    gets applied on top of secondary_mirror_degraded_reflection. Note that the impact of it on the
+    nightsky background is not automatically accounted for and must be evaluated separately and included
+    in the configured NSB pixel p.e. rates. It is recommended to use a map with an average efficiency
+    of 1.0 and use secondary_mirror_degraded_reflection for the overall degradation. Tables with
+    equidistant spacing in both x and y are highly recommended because the interpolation is faster.
+  file: true
+  meta_mode: add
+  scope: telescope
+  type: file
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+secondary_mirror_degraded_reflection:
+  config_name: mirror2_degraded_reflection
+  description: Mirror degradation factor for the secondary mirror (wavelength independent). Strictly
+    interpreted as being for reflection on the secondary mirror of a dual-mirror telescope, and still
+    gets applied in simulations where only the reflection on the primary mirror is bypassed (for
+    example a flat-fielding light source illuminating the camera via reflection on the secondary).
+  meta_mode: add
+  scope: telescope
+  type: float64
+  value_schema:
+    data_type: number
+    kind: scalar
+secondary_mirror_diameter:
+  config_name: secondary_diameter
+  description: The outer diameter of the secondary reflector. Used only in case mirror_list is not
+    defined (i.e., mirror_list=none).
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+secondary_mirror_hole_diameter:
+  config_name: secondary_hole_diameter
+  description: The diameter of any non-reflective part of the secondary mirror. For the secondary,
+    this should not be a hole. With a segments defined, it effectively clips the inner edge of the
+    segments
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+secondary_mirror_incidence_angle:
+  file: true
+  type: file
+secondary_mirror_parameters:
+  config_name: secondary_mirror_parameters
+  type: float64
+  unit: cm
+secondary_mirror_ref_radius:
+  config_name: secondary_ref_radius
+  type: float64
+  unit: cm
+secondary_mirror_reflectivity:
+  config_name: mirror_secondary_reflectivity
+  file: true
+  tables:
+    - allowed_columns:
+        - wavelength
+        - incidence_angle
+        - reflectivity
+        - reflectivity_rms
+        - reflectivity_min
+        - reflectivity_max
+      columns:
+        - wavelength
+        - reflectivity
+      description: 'One-dimensional output is wavelength and reflectivity. For an
+
+        incidence_angle column, output uses sim_telarray RPOL syntax with
+
+        ''#@RPOL@[ANGLE=] 2'' and degree-valued ANGLE coordinates.'
+      float_format: .12g
+      matrix_axes:
+        - wavelength
+        - incidence_angle
+      row_sort_keys:
+        - wavelength
+        - incidence_angle
+      table_format: rpol_matrix
+      units:
+        incidence_angle: deg
+        reflectivity: dimensionless
+        reflectivity_max: dimensionless
+        reflectivity_min: dimensionless
+        reflectivity_rms: dimensionless
+        wavelength: nm
+      value_column: reflectivity
+      write_comments: false
+  type: file
+secondary_mirror_segmentation:
+  config_name: secondary_segmentation
+  description: Validated mirror segment and segment-group definitions.
+  meta_mode: add
+  scope: telescope
+  type: dict
+  value_schema:
+    data_type: string
+    kind: scalar
+secondary_mirror_shadow_diameter:
+  config_name: secondary_shadow_diameter
+  description: The diameter of any non-reflective but not transparent (black) central part of the
+    secondary mirror in a dual-mirror telescope. A value of $-1$ indicates that the same value as
+    for the reflective diameter of the secondary (par:secondary-diameter) is to be used.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+secondary_mirror_shadow_offset:
+  config_name: secondary_shadow_offset
+  description: The secondary mirror shadowing element is normally assumed at the level of the edge
+    of the secondary. If this parameter is non-zero, it can be set at any position above the center
+    of the primary mirror. Even if placed in front of the secondary, it will not be used for photons
+    reflected from the secondary.
+  meta_mode: add
+  scope: telescope
+  type: float64
+  unit: cm
+  value_schema:
+    data_type: number
+    kind: scalar
+stars:
+  config_name: stars
+  description: A file with a list of stars shining, containing one row per star with azimuth, altitude
+    (both in degrees) and weighting factor for the number of photons. An optional fourth value is
+    the distance of the light source (in kilometers) or 0 (standing for infinity). In addition to
+    ray-tracing evaluation, the stars also contribute to the night-sky background rate in the affected
+    pixels.
+  file: true
+  meta_mode: add
+  scope: global
+  type: string
+  value_schema:
+    allow_none_literal: true
+    kind: file_name
+store_photoelectrons:
+  config_name: store_photoelectrons
+  type: int64
+tailcut_scale:
+  config_name: tailcut_scale
+  type: float64
+telescope_axis_height:
+  type: float64
+  unit: m
+telescope_random_angle:
+  config_name: telescope_random_angle
+  type: float64
+  unit: deg
+telescope_random_error:
+  config_name: telescope_random_error
+  type: float64
+  unit: deg
+telescope_sphere_radius:
+  type: float64
+  unit: m
+telescope_structure:
+  file: true
+  type: file
+telescope_transmission:
+  config_name: telescope_transmission
+  type: float64
+teltrig_min_sigsum:
+  config_name: teltrig_min_sigsum
+  type: float64
+  unit: mV ns
+teltrig_min_time:
+  config_name: teltrig_min_time
+  type: float64
+  unit: ns
+transit_time_calib_error:
+  config_name: transit_time_calib_error
+  type: float64
+  unit: ns
+transit_time_compensate_error:
+  config_name: transit_time_compensate_error
+  type: float64
+  unit: ns
+transit_time_compensate_step:
+  config_name: transit_time_compensate_step
+  type: float64
+  unit: ns
+transit_time_error:
+  config_name: transit_time_error
+  type: float64
+  unit: ns
+transit_time_jitter:
+  config_name: transit_time_jitter
+  type: float64
+  unit: ns
+transit_time_random:
+  config_name: transit_time_random
+  type: float64
+  unit: ns
+trigger_current_limit:
+  config_name: trigger_current_limit
+  type: float64
+  unit: uA
+trigger_delay_compensation:
+  config_name: trigger_delay_compensation
+  type: float64
+  unit: ns
+trigger_pixels:
+  config_name: trigger_pixels
+  type: int64

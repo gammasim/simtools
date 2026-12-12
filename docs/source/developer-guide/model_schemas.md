@@ -15,8 +15,9 @@ versions.
   `parameter` field equals the dotted path of the file.
 - Parameter roots are `site`, `array`, `telescope`, `light_source`, `software`, `physics`
   and `conditions`.
-- `schemas/sim_telarray_parameters/` holds the sim_telarray parameter schemas used for the
-  sim_telarray configuration; they are not model descriptors.
+- `resources/sim_telarray_parameters.yml` is the sim_telarray registry: the sim_telarray type,
+  unit and file flag of each exported parameter, its configuration name, metadata mode and
+  table serialization contracts. It is not a model descriptor.
 
 ## Validation layers
 
@@ -74,10 +75,12 @@ are skipped unless these environment variables are set:
 - `SIMTOOLS_MODEL_VALIDATION_PATH`: the `simulation-models` directory. Every record (envelope,
   value and table columns) is checked against its descriptor; descriptors must match the
   installed paths; production tables are checked against `production.schema.json` and reference
-  installed versions.
-- `SIMTOOLS_MODEL_BUNDLE_PATH`: directory with one subdirectory per bundle that contains
-  `model.json`. Each bundle is checked against `resolved_bundle.schema.json` and its values
-  against their descriptors.
+  installed versions. A descriptor of a selector alternative may have no records when no installed
+  selector record selects one of its `applies_to` values (for example the traced camera window
+  while all installed window types are `filter`).
+- `SIMTOOLS_MODEL_BUNDLE_PATH`: directory of one model version, with one subdirectory per
+  instrument that contains `model.json` (the layout written by simtools). Each bundle is checked
+  against `resolved_bundle.schema.json` and its values against their descriptors.
 
 Records that contradict the documented conventions are listed in the test module and are not
 accepted by loosening the schemas; the tests fail when a listed record is fixed.

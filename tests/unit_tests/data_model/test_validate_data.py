@@ -10,8 +10,8 @@ from astropy import units as u
 from astropy.table import Column, Table
 from astropy.utils.diff import report_diff_values
 
-from simtools.constants import SCHEMA_PATH, SIM_TELARRAY_PARAMETER_SCHEMA_PATH
-from simtools.data_model import schema, validate_data
+from simtools.constants import SCHEMA_PATH
+from simtools.data_model import validate_data
 from simtools.io import ascii_handler
 
 logger = logging.getLogger()
@@ -51,56 +51,6 @@ def test_allowed_values_case_sensitivity(entry, value, valid):
             validator._check_allowed_values(value, 0)
 
 
-@pytest.mark.parametrize(
-    ("parameter", "version", "value", "unit", "parameter_type"),
-    [
-        ("flasher_angular_distribution", "0.1.0", "iSoTrOpIc", None, "string"),
-        (
-            "flasher_pulse_shape",
-            "0.2.0",
-            ["gAuSs-ExPoNeNtIaL", 0.4, 1.59],
-            [None, "ns", "ns"],
-            ["string", "float64", "float64"],
-        ),
-    ],
-)
-def test_validate_model_parameter_preserves_string_case(
-    parameter, version, value, unit, parameter_type
-):
-    """Actual scalar and mixed schemas accept case variants without changing values."""
-    data = {
-        "parameter": parameter,
-        "model_parameter_schema_version": version,
-        "type": parameter_type,
-        "value": value,
-        "unit": unit,
-    }
-
-    expected = value[0] if isinstance(value, list) else value
-    result = validate_data.DataValidator.validate_model_parameter(data)
-
-    if isinstance(value, list):
-        assert result["value"][0] == expected
-    else:
-        assert result["value"] == expected
-
-
-def test_validate_case_sensitive_schema_from_file(tmp_test_directory):
-    """An explicit schema flag enforces the spelling of an allowed string."""
-    definition = schema.get_model_parameter_schema("flasher_angular_distribution", "0.1.0")
-    definition["data"][0]["case_sensitive"] = True
-    schema_file = tmp_test_directory / "flasher.schema.yml"
-    ascii_handler.write_data_to_file(definition, schema_file)
-    data = {"value": "gauss", "unit": None}
-    validator = validate_data.DataValidator(schema_file=schema_file, data_dict=data)
-
-    with pytest.raises(ValueError, match="is not in allowed values"):
-        validator.validate_and_transform()
-
-    data["value"] = "Gauss"
-    assert validator.validate_and_transform()["value"] == "Gauss"
-
-
 def test_validate_data_file_without_file_name_raises():
     """A validator without a data file name fails with an actionable error."""
     validator = validate_data.DataValidator()
@@ -121,22 +71,6 @@ def _write_mirror_file(tmp_test_directory):
     mirror_file_path = Path(tmp_test_directory) / "mirror_measurement.ecsv"
     mirror_table.write(mirror_file_path, format="ascii.ecsv", overwrite=True)
     return mirror_file_path
-
-
-def _write_num_gains_file(tmp_test_directory, file_name="num_gains-1.0.0.json"):
-    parameter_file = Path(tmp_test_directory) / file_name
-    ascii_handler.write_data_to_file(
-        {
-            "parameter": "num_gains",
-            "parameter_version": "1.0.0",
-            "instrument": "LSTN-01",
-            "site": "North",
-            "value": 2,
-            "unit": None,
-        },
-        parameter_file,
-    )
-    return parameter_file
 
 
 @pytest.fixture
@@ -225,17 +159,6 @@ def test_validate_and_transform(caplog, mocker, tmp_test_directory):
         _table = data_validator.validate_and_transform()
         assert isinstance(_table, Table)
     assert "Validating tabled data from:" in caplog.text
-
-    data_validator.data_file_name = _write_num_gains_file(tmp_test_directory)
-    data_validator.schema_file_name = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
-    mock_prepare_model_parameter = mocker.patch(
-        "simtools.data_model.validate_data.DataValidator._prepare_model_parameter"
-    )
-    with caplog.at_level(logging.INFO):
-        _dict = data_validator.validate_and_transform(True)
-        assert isinstance(_dict, dict)
-    assert "Validating data from:" in caplog.text
-    mock_prepare_model_parameter.assert_called_once()
 
 
 def test_sort_data(reference_columns, caplog):
@@ -493,83 +416,6 @@ def test_check_for_not_a_number(reference_columns):
 
 
 # incomplete test
-def test_validate_heterogeneous_list_from_multi_entry_schema(mocker):
-    mocker.patch(
-        "simtools.data_model.schema.get_model_parameter_schema_file",
-        return_value="/mock/schema.yml",
-    )
-    mocker.patch(
-        "simtools.data_model.validate_data.DataValidator._read_validation_schema",
-        return_value=[
-            {"name": "flasher_shape", "type": "string", "unit": None},
-            {"name": "width", "type": "float64", "unit": "ns"},
-            {"name": "decay", "type": "float64", "unit": "ns"},
-        ],
-    )
-    mocker.patch(
-        "simtools.data_model.validate_data.DataValidator._validate_value_and_unit",
-        side_effect=lambda value, unit, index: (value, unit),
-    )
-
-    par_dict = {
-        "parameter": "flasher_pulse_shape",
-        "type": ["string", "float64", "float64"],
-        "value": ["Gauss", 0.0, 0.0],
-        "unit": [None, "ns", "ns"],
-    }
-
-    validated_data = validate_data.DataValidator.validate_model_parameter(par_dict)
-    assert validated_data["value"] == ["Gauss", 0.0, 0.0]
-
-
-def test_validate_heterogeneous_list_length_mismatch(mocker):
-    mocker.patch(
-        "simtools.data_model.schema.get_model_parameter_schema_file",
-        return_value="/mock/schema.yml",
-    )
-    mocker.patch(
-        "simtools.data_model.validate_data.DataValidator._read_validation_schema",
-        return_value=[
-            {
-                "name": "heterogeneous_param",
-                "type": ["int64", "float64"],
-                "unit": [None, "km"],
-            }
-        ],
-    )
-
-    # Invalid: only 1 value for 2 expected types
-    par_dict = {
-        "parameter": "heterogeneous_param",
-        "value": [10],
-        "unit": [None],
-    }
-
-    with pytest.raises(TypeError, match=r"Error validating heterogeneous list"):
-        validate_data.DataValidator.validate_model_parameter(par_dict)
-
-
-def test_validate_homogeneous_list_type_mismatch(mocker):
-    mocker.patch(
-        "simtools.data_model.schema.get_model_parameter_schema_file",
-        return_value="/mock/schema.yml",
-    )
-    mocker.patch(
-        "simtools.data_model.validate_data.DataValidator._read_validation_schema",
-        return_value=[{"name": "homogeneous_param", "type": "float64", "unit": "km"}],
-    )
-
-    # Invalid: mixed types (float and string)
-    par_dict = {
-        "parameter": "homogeneous_param",
-        "value": [1.0, "invalid", 3.0],
-        "unit": ["km", "km", "km"],
-    }
-
-    with pytest.raises(TypeError, match=r"Error validating dictionary using"):
-        validate_data.DataValidator.validate_model_parameter(par_dict)
-
-
 def test_validate_data_files_directory(tmp_test_directory, caplog):
     test_file_1 = tmp_test_directory / "telescope.camera.signal_chain.gain_channels-1.0.0.json"
     test_data_1 = {
@@ -664,46 +510,14 @@ def test_empty_table_columns_validate_units_without_value_ranges(required_range)
         assert len(validator.data_table) == 0
 
 
-def test_validate_model_parameter_keeps_empty_json_array():
-    """An empty JSON array of a dict parameter (allowed by its schema) stays empty."""
+def test_validate_model_parameter_checks_canonical_descriptor():
+    """Model parameter records are validated against the descriptor of their path."""
     record = {
-        "parameter": "array_layouts",
-        "parameter_version": "1.0.0",
-        "model_parameter_schema_version": schema.get_model_parameter_schema("array_layouts")[
-            "schema_version"
-        ],
-        "type": "dict",
-        "unit": None,
-        "file": False,
-        "value": [],
+        "parameter": "physics.corsika.first_interaction_height",
+        "value": {"unit": "m", "value": 0.0},
     }
+    assert validate_data.DataValidator.validate_model_parameter(record) is record
 
-    validated = validate_data.DataValidator.validate_model_parameter(record)
-
-    assert validated["value"] == []
-    assert validated["unit"] is None
-
-
-def test_validate_model_parameter_allowed_value():
-    record = {
-        "parameter": "flasher_angular_distribution",
-        "type": "string",
-        "unit": None,
-        "value": "Gauss",
-    }
-
-    validated = validate_data.DataValidator.validate_model_parameter(record)
-
-    assert validated["value"] == "Gauss"
-
-
-def test_validate_model_parameter_rejects_disallowed_value():
-    record = {
-        "parameter": "flasher_angular_distribution",
-        "type": "string",
-        "unit": None,
-        "value": "unknown",
-    }
-
-    with pytest.raises(ValueError, match=r"not in allowed values"):
+    record["value"]["value"] = "not a number"
+    with pytest.raises(ValueError, match=r"physics\.corsika\.first_interaction_height"):
         validate_data.DataValidator.validate_model_parameter(record)

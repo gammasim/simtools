@@ -77,10 +77,7 @@ def telescope_model_lst_mock(mocker, tmp_test_directory, io_handler):
     mock_telescope_model = mocker.Mock()
     mock_telescope_model.mirrors.number_of_mirrors = 3
     mock_telescope_model.quantity.return_value = 10.0 * u.cm
-    mock_telescope_model.sim_telarray_parameters.return_value = (
-        {"telescope_transmission": {"value": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]}},
-        {},
-    )
+    mock_telescope_model.value.return_value = {"function": "constant", "on_axis": {"value": 1.0}}
     mock_telescope_model.site = "North"
     mock_telescope_model.name = "LSTN-01"
     mock_telescope_model.label = "ray_tracing"
@@ -504,7 +501,12 @@ def test_process_off_axis_and_mirror(ray_tracing_lst, backend, mocker, do_analyz
     ray_tracing_lst.psf_images = {}
 
     results = ray_tracing_lst._process_off_axis_and_mirror(
-        [0.5, 0, 0, 0], do_analyze, False, 0.8, save_photons=True, keep_images=keep_images
+        {"function": "constant", "on_axis": {"value": 0.5}},
+        do_analyze,
+        False,
+        0.8,
+        save_photons=True,
+        keep_images=keep_images,
     )
 
     request = backend.psf_image.call_args.args[0]
@@ -615,10 +617,11 @@ def test_simulate_rejects_invalid_photon_count(ray_tracing_lst, backend, photon_
 def test_traced_structure_replaces_telescope_transmission(
     ray_tracing_lst, backend, mocker, traced_structure
 ):
-    """telescope_transmission applies unless the backend traced the telescope structure."""
+    """The transmission applies unless the backend traced the telescope structure."""
     backend.psf_image.return_value = ("psf_image", traced_structure)
     analyze_image = mocker.patch.object(ray_tracing_lst, "_analyze_image", return_value=(1.0,))
+    transmission = {"function": "constant", "on_axis": {"value": 0.5}}
 
-    ray_tracing_lst._process_off_axis_and_mirror([0.5, 0, 0, 0], True, False, 0.8, False)
+    ray_tracing_lst._process_off_axis_and_mirror(transmission, True, False, 0.8, False)
 
     assert analyze_image.call_args.args[-1] == pytest.approx(1.0 if traced_structure else 0.5)

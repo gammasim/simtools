@@ -27,8 +27,6 @@ applications:
     - path_descriptor: output_path
       file: test_single_pe_lst.ecsv
       validations:
-      - type: data_schema
-        schema: sim_telarray_parameters/pm_photoelectron_spectrum.schema.yml
       - type: table
         minimum_rows: 2101
         columns:

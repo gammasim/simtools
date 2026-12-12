@@ -24,7 +24,16 @@ def _request(settings=None):
 def _site_bundle(directory, scaling=1.0):
     """Write a site bundle holding the night-sky scaling only."""
     directory.mkdir(parents=True, exist_ok=True)
-    document = {"parameters": {"conditions.night_sky.scaling": {"value": {"value": scaling}}}}
+    record = {
+        "value": {"value": scaling},
+        "parameter_version": "1.0.0",
+        "owner": "OBS-North",
+        "schema_version": "1.0.0",
+    }
+    document = {
+        "instrument": "OBS-North",
+        "parameters": {"conditions.night_sky.scaling": record},
+    }
     (directory / "model.json").write_text(json.dumps(document), encoding="utf-8")
     return directory
 
@@ -61,7 +70,8 @@ def test_write_creates_camera_model_from_bundles(tmp_test_directory, bundles):
     assert kwargs["site_bundle_dir"] == bundles["site"]
     assert kwargs["analog_step_ns"] == pytest.approx(0.5)
     assert kwargs["trace_start_ns"] == pytest.approx(0.0)
-    assert kwargs["nsb_scale"] == pytest.approx(1.0)
+    assert kwargs["night_sky_scaling"] is None
+    assert kwargs["nsb_autoscale"] is True
     assert kwargs["ignore_unsupported"] == ()
 
 
@@ -81,31 +91,25 @@ def test_export_returns_model_without_writing(bundles):
     assert model["name"] == "test-hex7"
 
 
-def test_nsb_factor_replaces_site_rate_factor(bundles):
-    _site_bundle(bundles["site"], scaling=2.0)
+def test_nsb_factor_is_passed_as_the_night_sky_scaling(bundles):
     ObdeectCameraBackend().export(_request(settings={**SETTINGS, "nsb_factor": 3.0}))
-    assert bundles["build"].call_args.kwargs["nsb_scale"] == pytest.approx(1.5)
+    assert bundles["build"].call_args.kwargs["night_sky_scaling"] == pytest.approx(3.0)
 
 
 def test_nsb_factor_none_keeps_site_value(bundles):
     ObdeectCameraBackend().export(_request(settings={**SETTINGS, "nsb_factor": None}))
-    assert bundles["build"].call_args.kwargs["nsb_scale"] == pytest.approx(1.0)
+    assert bundles["build"].call_args.kwargs["night_sky_scaling"] is None
 
 
-def test_zero_site_scaling_rejects_nsb_factor(bundles):
-    _site_bundle(bundles["site"], scaling=0.0)
-    with pytest.raises(ValueError, match="site night-sky scaling is zero"):
-        ObdeectCameraBackend().export(_request(settings={**SETTINGS, "nsb_factor": 2.0}))
+def test_nsb_autoscale_switch_is_passed_to_the_builder(bundles):
+    ObdeectCameraBackend().export(_request(settings={**SETTINGS, "nsb_autoscale": False}))
+    assert bundles["build"].call_args.kwargs["nsb_autoscale"] is False
 
 
-def test_nsb_autoscale_off_keeps_extinction_only(bundles, mocker):
+def test_export_is_the_builder_output_without_post_processing(bundles):
     model = synthetic_camera_model()
-    model["electronics"]["nsb_autoscale_airmass"] = [0.84, 0.29]
     bundles["build"].side_effect = lambda *args, **kwargs: model
-    exported = ObdeectCameraBackend().export(
-        _request(settings={**SETTINGS, "nsb_autoscale": False})
-    )
-    assert exported["electronics"]["nsb_autoscale_airmass"] == [0.0, 0.29]
+    assert ObdeectCameraBackend().export(_request()) is model
 
 
 def test_write_requires_simulation_settings(tmp_test_directory):

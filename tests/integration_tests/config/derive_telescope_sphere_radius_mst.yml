@@ -13,12 +13,12 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: telescope_sphere_radius.json
+      file: telescope.optics.bounding_sphere-1.0.0.json
       validations:
       - type: format
         format: json
     - path_descriptor: output_path
-      file: telescope_sphere_radius.meta.yml
+      file: telescope.optics.bounding_sphere-1.0.0.meta.yml
       validations:
       - type: format
         format: yaml

@@ -38,9 +38,6 @@ APPLICATION = ApplicationDefinition.for_module(
             help="Site; inferred for instruments with an unambiguous site.",
         ),
         cli.ArgumentDefinition("source_url", help="Reference describing the parameter setting."),
-        cli.ArgumentDefinition(
-            "model_parameter_schema_version", help="Parameter schema version (default: latest)."
-        ),
         cli.OUTPUT_PATH(default=Path(), help="Root of the parameter-setting repository."),
         cli.ArgumentDefinition(
             "workflow_runtime_file",

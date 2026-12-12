@@ -3,7 +3,6 @@
 title: Schema for reduced-event shower records
 schema_version: 0.4.0
 meta_schema: simpipe-schema
-meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
 meta_schema_version: 0.1.0
 name: reduced_event_showers
 description: Simulated shower records in a reduced-event HDF5 product.

@@ -158,7 +158,6 @@ package-data.simtools = [
   "schemas/model/*.json",
   "schemas/model_parameters/**/*.yml",
   "schemas/science_tests/*.yml",
-  "schemas/sim_telarray_parameters/*.yml",
 ]
 data-files.simtools = [ "dependency_versions.yml" ]
 

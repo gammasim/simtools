@@ -32,7 +32,7 @@ def array_model_south(run_context, model_version):
     return ArrayModel(
         label="test-lst-array",
         site="South",
-        layout_name="test_layout",
+        layout_name="4mst",
         model_version=model_version,
         context=run_context,
     )

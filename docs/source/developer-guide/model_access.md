@@ -45,7 +45,7 @@ environment. It returns `None` when no source is configured.
 | `site_of(version, element)` | `OBS-North` or `OBS-South` of a telescope, from `telescope.position` or from the name. |
 | `write_bundle(version, name, output_dir)` | Writes one bundle directory (`model.json` and `assets/`); the directory must not exist. |
 | `write_telescope_bundles(version, telescope, output_dir)` | Writes the telescope, its site and `global` bundles. |
-| `release_info(version)` | The release record of a version from the migration manifest, or `None`. |
+| `release_info(version)` | The release record of a version from `simulation-models/releases/<version>.json`, or `None` if the file does not exist. |
 
 `source_config` and `source_name` identify the repository.
 
@@ -54,9 +54,9 @@ A repository is a directory tree with this layout (relative to the checkout):
 ```text
 simulation-models/
   productions/<model_version>/<table>.json
+  releases/<model_version>.json
   model_parameters/<owner>/<dotted/path>/<leaf>-<parameter_version>.json
   model_parameters/<owner>/<dotted/path>/<tables>.ecsv
-  migration-manifest.json
 ```
 
 Errors in the model (missing records or assets, design cycles, path conflicts, unsafe names,
@@ -87,7 +87,7 @@ the site bundle (`OBS-<site>`) and the `global` bundle. A path is looked up in t
 | `table(path, field="table")`, `table_text(path, field="table")` | Table asset as Astropy Table or ECSV text. |
 | `has(path)`, `parameter_version(path)`, `paths()` | Lookup and listing of resolved paths. |
 | `override(path, value)` | Validates the value against the path descriptor and replaces it in memory. The repository is not changed; other models are not affected. |
-| `sim_telarray_parameters()` | sim_telarray parameter entries by name, and ECSV text by table file name. |
+| `sim_telarray_parameters()` | sim_telarray entries by name (`value`, `unit`, `type`, `file`, and provenance `path`, `parameter_version`, `owner`), and ECSV text by table file name. |
 
 Unresolved paths raise `InvalidModelParameterError`.
 
@@ -97,7 +97,9 @@ key is the model's element name, its design, `OBS-<site>` or `global`; other key
 ## sim_telarray export
 
 sim_telarray needs its own parameter names and table file names. The mapping from model paths
-to these names is in `simtools/model/model_export.py`, the only module that contains them:
+to these names is in `simtools/model/model_export.py` and `simtools/model/export_*.py`; the
+sim_telarray types, units, configuration names and table contracts are in
+`resources/sim_telarray_parameters.yml` (read by `simtools/model/sim_telarray_registry.py`):
 
 - `to_sim_telarray_parameters(instrument, site, global_)` for telescope models;
 - `to_sim_telarray_site_parameters(site, global_)` for site models.

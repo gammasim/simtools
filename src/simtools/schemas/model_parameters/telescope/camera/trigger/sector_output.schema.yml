@@ -1,0 +1,34 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.sector_output
+description: Sector output settings of the camera trigger.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - minimum_signal_sum
+  - minimum_time
+  properties:
+    minimum_signal_sum:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+        unit:
+          const: mV ns
+    minimum_time:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+        unit:
+          const: ns
+optional: false

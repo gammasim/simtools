@@ -444,6 +444,9 @@ def test_exports_only_incidence_parameters(calculator, monkeypatch, mirror_class
     assert [
         call.kwargs["output_file"].name for call in writer.write_product_data.call_args_list
     ] == [f"{label}_incidence_angle.ecsv" for _, label in expected]
+    assert [call.kwargs["output_file"] for call in writer.write_model_record.call_args_list] == [
+        f"{path}-prod6.json" for path, _ in expected
+    ]
     for call in writer.write_product_data.call_args_list:
         table = call.kwargs["product_data"]
         assert table.colnames == ["incidence_angle", "fraction"]

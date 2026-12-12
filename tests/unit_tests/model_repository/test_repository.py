@@ -202,6 +202,34 @@ def test_resolve_rewrites_table_references_to_owner_assets(repository):
     }
 
 
+def test_resolve_rewrites_nested_table_references_to_owner_assets(tmp_test_directory):
+    dsum = "telescope.camera.trigger.digital_sum"
+    files = {}
+    _add_table(files, "LSTN-01", {"telescope": {"camera": {"trigger": {"digital_sum": "1.0.0"}}}})
+    _add_record(
+        files,
+        "LSTN-01",
+        dsum,
+        "1.0.0",
+        {"threshold": {"value": 62, "unit": "count"}, "shaping": {"table": "shaping.ecsv"}},
+    )
+    files[f"simulation-models/model_parameters/LSTN-01/{dsum.replace('.', '/')}/shaping.ecsv"] = (
+        ECSV_BYTES
+    )
+    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "nested", files))
+
+    resolved = repository.resolve(MODEL_VERSION, "LSTN-01")
+
+    assert resolved.parameters[dsum]["value"]["shaping"] == {
+        "table": f"assets/LSTN-01/{dsum}/shaping.ecsv"
+    }
+    assert resolved.assets == {
+        f"assets/LSTN-01/{dsum}/shaping.ecsv": (
+            f"simulation-models/model_parameters/LSTN-01/{dsum.replace('.', '/')}/shaping.ecsv"
+        )
+    }
+
+
 def test_write_bundle_uses_reference_encoding_and_copies_assets(repository, tmp_test_directory):
     output = Path(tmp_test_directory) / "bundles" / "LSTN-01"
     assert repository.write_bundle(MODEL_VERSION, "LSTN-01", output) == output
@@ -338,51 +366,50 @@ def test_storage_constructor_accepts_directory_storage(model_root, tmp_test_dire
     assert (output / "model.json").is_file()
 
 
-def _write_manifest(model_root, manifest):
-    path = Path(model_root) / "simulation-models" / "migration-manifest.json"
-    path.write_text(json.dumps(manifest), encoding="utf-8")
+def _write_release(model_root, model_version, content):
+    path = Path(model_root) / "simulation-models" / "releases" / f"{model_version}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
 
 
-def test_release_info_parses_the_release_record(model_root):
-    _write_manifest(
-        model_root,
-        {
-            "source_release_info": {
-                MODEL_VERSION: {
-                    "sha256": "0",
-                    "text": 'model_update: full_update\nmodel_version_history:\n  - "0.9.0"\n',
-                }
-            }
-        },
-    )
-    repository = ModelRepository.from_files(model_root)
-
-    assert repository.release_info(MODEL_VERSION) == {
+def test_release_info_reads_the_release_record(model_root):
+    record = {
+        "model_version": MODEL_VERSION,
         "model_update": "full_update",
         "model_version_history": ["0.9.0"],
+        "model_status": "production",
+        "description": "Synthetic release.\n",
     }
+    _write_release(model_root, MODEL_VERSION, json.dumps(record))
+    repository = ModelRepository.from_files(model_root)
+
+    assert repository.release_info(MODEL_VERSION) == record
     assert repository.release_info("2.0.0") is None
 
 
-def test_release_info_without_manifest_is_absent(repository):
+def test_release_info_without_release_directory_is_absent(repository):
     assert repository.release_info(MODEL_VERSION) is None
 
 
 @pytest.mark.parametrize(
-    ("record", "match"),
+    ("content", "match"),
     [
-        ({"sha256": "0"}, "no release text"),
-        ({"text": ["not", "text"]}, "no release text"),
-        ({"text": "key: [unclosed"}, "invalid release text"),
-        ({"text": "- just\n- a list\n"}, "is not a mapping"),
+        ("[]", "must contain a JSON object"),
+        ("{not json", "cannot read"),
     ],
 )
-def test_release_info_rejects_invalid_records(model_root, record, match):
-    _write_manifest(model_root, {"source_release_info": {MODEL_VERSION: record}})
+def test_release_info_rejects_invalid_records(model_root, content, match):
+    _write_release(model_root, MODEL_VERSION, content)
     repository = ModelRepository.from_files(model_root)
 
     with pytest.raises(ModelRepositoryError, match=match):
         repository.release_info(MODEL_VERSION)
+
+
+@pytest.mark.parametrize("model_version", ["../1.0.0", "a/b", ""])
+def test_release_info_rejects_unsafe_versions(repository, model_version):
+    with pytest.raises(ModelRepositoryError, match="unsafe production model version"):
+        repository.release_info(model_version)
 
 
 def test_source_name_identifies_the_storage(repository):

@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 import simtools.io.ascii_handler as ascii_handler
-from simtools.constants import MODEL_PARAMETER_METASCHEMA, SIM_TELARRAY_PARAMETER_SCHEMA_PATH
+from simtools.constants import SCHEMA_PATH
 
 FAILED_TO_READ_FILE_ERROR = r"^Failed to read file"
 url_simtools = "https://raw.githubusercontent.com/gammasim/simtools/main/"
@@ -31,16 +31,17 @@ def test_collect_dict_data(io_handler, simple_test_file):
     assert len(_lines) == 3
 
     # file with several documents
-    _list = ascii_handler.collect_data_from_file(MODEL_PARAMETER_METASCHEMA)
-    assert isinstance(_list, list)
-    assert len(_list) > 0
+    multi_document = io_handler.get_output_file(file_name="multi_document.yml")
+    Path(multi_document).write_text("a: 1\n---\na: 2\n", encoding="utf-8")
+    _list = ascii_handler.collect_data_from_file(multi_document)
+    assert _list == [{"a": 1}, {"a": 2}]
 
-    # file with several documents - get first document
-    _dict = ascii_handler.collect_data_from_file(MODEL_PARAMETER_METASCHEMA, 0)
-    assert _dict["schema_version"] != "0.1.0"
+    # file with several documents - get one document
+    _dict = ascii_handler.collect_data_from_file(multi_document, 1)
+    assert _dict == {"a": 2}
 
     with pytest.raises(IndexError, match=r"^Failed to read file"):
-        ascii_handler.collect_data_from_file(MODEL_PARAMETER_METASCHEMA, 999)
+        ascii_handler.collect_data_from_file(multi_document, 999)
 
     # document type not supported
     unsupported_file = io_handler.get_output_file(file_name="unsupported.iact")
@@ -106,10 +107,10 @@ def test_collect_data_from_bytes_wraps_parser_errors():
 
 
 def test_collect_dict_from_url():
-    _file = SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml"
+    _file = SCHEMA_PATH / "common_definitions.schema.yml"
     _reference_dict = ascii_handler.collect_data_from_file(_file)
 
-    _file = "src/simtools/schemas/sim_telarray_parameters/num_gains.schema.yml"
+    _file = "src/simtools/schemas/common_definitions.schema.yml"
 
     _url = url_simtools
     _url_dict = ascii_handler.collect_data_from_http(_url + _file)

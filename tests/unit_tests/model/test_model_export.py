@@ -21,8 +21,8 @@ def test_site_and_global_records_use_sim_telarray_names(bundles):
     assert parameters["iobuf_maximum"]["value"] == 1000000000
     assert parameters["corsika_first_interaction_height"]["value"] == pytest.approx(0.0)
     assert parameters["corsika_first_interaction_height"]["unit"] == "cm"
-    assert parameters["epsg_code"]["site"] == "North"
-    assert parameters["iobuf_maximum"]["site"] is None
+    assert parameters["epsg_code"]["path"] == "site.location"
+    assert parameters["iobuf_maximum"]["path"] == "software.sim_telarray.input_buffer_limit"
 
 
 def test_file_parameter_is_written_as_ecsv_table(tmp_test_directory):
@@ -93,7 +93,6 @@ def _light_source_parameters(**overrides):
                 "authoritative": "utm",
                 "ground": {
                     "frame": "ground",
-                    "site": "North",
                     "x": {"unit": "m", "value": -587.18},
                     "y": {"unit": "m", "value": 2.75},
                     "z": {"unit": "m", "value": 137.0},
@@ -101,7 +100,6 @@ def _light_source_parameters(**overrides):
                 "utm": {
                     "frame": "utm",
                     "reference_point": "ground_level",
-                    "site": "North",
                     "x": {"unit": "m", "value": 217592.2},
                     "y": {"unit": "m", "value": 3184479.9},
                     "z": {"unit": "m", "value": 2295.0},
@@ -310,13 +308,3 @@ def test_scopes_with_the_same_sim_telarray_name_cannot_be_merged(bundles):
     second.put("camera_pixels", 1855, bundle, "telescope.camera.pixels.count")
     with pytest.raises(export_common.ModelExportError, match="produced in two scopes"):
         export_common.merge_outputs([first, second])
-
-
-def test_instrument_classes_label_telescopes_sites_and_light_sources(
-    tmp_test_directory, bundles, illuminator_bundle
-):
-    telescope, site, _ = bundles
-    telescope_classes = export_common.instrument_classes(telescope)
-    assert {"element:LST", "trigger:analog_sum", "gain:dual"} <= telescope_classes
-    assert export_common.instrument_classes(site) == frozenset({"site"})
-    assert {"light_source", "element:ILL"} <= export_common.instrument_classes(illuminator_bundle)

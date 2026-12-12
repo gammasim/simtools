@@ -26,12 +26,6 @@ PLOT_CONFIG_SCHEMA = SCHEMA_PATH / "plot_configuration.metaschema.yml"
 # Path to run time environment json schema
 RUN_TIME_ENVIRONMENT_SCHEMA = SCHEMA_PATH / "run_time_environment.schema.yml"
 SCIENCE_TEST_SCHEMA_PATH = SCHEMA_PATH / "science_tests"
-# Path to model parameter metaschema
-MODEL_PARAMETER_METASCHEMA = SCHEMA_PATH / "model_parameter.metaschema.yml"
-# Path to model parameter description metaschema
-MODEL_PARAMETER_DESCRIPTION_METASCHEMA = (
-    SCHEMA_PATH / "model_parameter_and_data_schema.metaschema.yml"
-)
 # Path to sim_telarray meta-parameter metaschema
 SIM_TELARRAY_META_PARAMETER_METASCHEMA = SCHEMA_PATH / "sim_telarray_meta_parameter.metaschema.yml"
 # Path to sim_telarray meta-parameter registry
@@ -42,12 +36,10 @@ MODEL_SCHEMA_PATH = SCHEMA_PATH / "model"
 MODEL_PARAMETER_SCHEMA_PATH = SCHEMA_PATH / "model_parameters"
 # URL to the parameter descriptors
 MODEL_PARAMETER_SCHEMA_URL = SCHEMA_URL + "/model_parameters"
-# Path to sim_telarray parameter schema files (sim_telarray target format)
-SIM_TELARRAY_PARAMETER_SCHEMA_PATH = SCHEMA_PATH / "sim_telarray_parameters"
-# URL to sim_telarray parameter schema files
-SIM_TELARRAY_PARAMETER_SCHEMA_URL = SCHEMA_URL + "/sim_telarray_parameters"
 # Path to resource files
 RESOURCE_PATH = files("simtools") / "resources"
+# Path to the sim_telarray parameter registry (types, units, configuration names, tables)
+SIM_TELARRAY_PARAMETER_REGISTRY = RESOURCE_PATH / "sim_telarray_parameters.yml"
 # Paths to test resources
 _DEFAULT_TEST_RESOURCES_ROOT = Path("tests/unit_tests/resources")
 

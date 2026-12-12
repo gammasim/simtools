@@ -14,6 +14,7 @@ from simtools.constants import (
 )
 from simtools.data_model import schema
 from simtools.data_model.metadata_model import CTAO_PRODUCT_MODEL_VERSION
+from simtools.model import sim_telarray_registry
 from simtools.runtime import dependencies
 from simtools.sim_events.simtel_io_metadata import normalize_sim_telarray_metadata
 from simtools.utils.primary_particle import PrimaryParticle
@@ -409,14 +410,9 @@ def _build_meta_parameter_registry(registry_source):
         name: {"name": name, "source_type": "generated", **definition}
         for name, definition in registry_source.get("generated_meta_parameters", {}).items()
     }
-    for source_name, model_schema in _sim_telarray_schemas().items():
-        try:
-            emitted_name, _ = _get_emitted_name_and_mode(model_schema)
-        except KeyError:
-            continue
-        if emitted_name not in meta_parameters:
-            definition = _build_model_parameter_definition(source_name)
-            meta_parameters[definition["name"]] = definition
+    for name, definition in sim_telarray_registry.metadata_definitions().items():
+        if name not in meta_parameters:
+            meta_parameters[name] = definition
     meta_parameters.update(get_ctao_metadata_registry())
     return {
         **{
@@ -426,135 +422,6 @@ def _build_meta_parameter_registry(registry_source):
         },
         "meta_parameters": meta_parameters,
     }
-
-
-def _build_model_parameter_definition(source_name):
-    """Build one sim_telarray meta_parameter definition from a model parameter schema."""
-    model_schema = schema.get_model_parameter_schema(source_name)
-    emitted_name, mode = _get_emitted_name_and_mode(model_schema)
-    scope = "global" if model_schema.get("instrument", {}).get("class") == "Site" else "telescope"
-    definition = {
-        "name": emitted_name,
-        "scope": scope,
-        "mode": mode,
-        "source_type": "model_parameter",
-        "value_schema": (
-            _get_software_definition(model_schema).get("output_value_schema")
-            or _derive_value_schema(model_schema)
-        ),
-    }
-    if model_schema.get("description"):
-        definition["description"] = " ".join(model_schema["description"].split())
-    return definition
-
-
-@cache
-def _sim_telarray_schemas():
-    """Return the latest sim_telarray parameter schemas by parameter name."""
-    parameter_names, schema_files = schema.get_model_parameter_schema_files()
-    return {
-        name: schema.load_schema(schema_file, "latest")
-        for name, schema_file in zip(parameter_names, schema_files)
-    }
-
-
-def get_config_name(parameter_name):
-    """
-    Return the sim_telarray configuration name of a sim_telarray parameter.
-
-    Parameters
-    ----------
-    parameter_name: str
-        sim_telarray parameter name (as used in the sim_telarray parameter schemas).
-
-    Returns
-    -------
-    str or None
-        Name written to the sim_telarray configuration file, or None if the parameter has no
-        sim_telarray mapping.
-    """
-    software = _find_software_definition(_sim_telarray_schemas()[parameter_name])
-    if software is None:
-        return None
-    return software.get("internal_parameter_name", parameter_name)
-
-
-def get_meta_parameter_mode(parameter_name):
-    """
-    Return the sim_telarray metadata mode (add, set) of a sim_telarray parameter.
-
-    Parameters
-    ----------
-    parameter_name: str
-        sim_telarray parameter name (as used in the sim_telarray parameter schemas).
-
-    Returns
-    -------
-    str or None
-        Metadata mode, or None if the parameter has no sim_telarray mapping or mode.
-    """
-    software = _find_software_definition(_sim_telarray_schemas()[parameter_name])
-    return None if software is None else software.get("meta_parameter_mode")
-
-
-def _find_software_definition(model_schema):
-    """Return the sim_telarray simulation_software definition of a schema, or None."""
-    for software in model_schema.get("simulation_software", []):
-        if software.get("name") == "sim_telarray":
-            return software
-    return None
-
-
-def _get_software_definition(model_schema):
-    """Return the sim_telarray simulation_software definition for a model schema."""
-    software = _find_software_definition(model_schema)
-    if software is None:
-        raise KeyError(f"Model parameter without sim_telarray mapping: {model_schema['name']}")
-    return software
-
-
-def _get_emitted_name_and_mode(model_schema):
-    """Return emitted sim_telarray metadata name and metadata mode."""
-    software = _get_software_definition(model_schema)
-    mode = software.get("meta_parameter_mode")
-    if mode is None:
-        raise KeyError(f"Model parameter without meta parameter mode: {model_schema['name']}")
-    return software.get("internal_parameter_name", model_schema["name"]), mode
-
-
-def _derive_value_schema(model_schema):
-    """Infer value schema from model parameter schema structure."""
-    data = model_schema.get("data", [])
-    if isinstance(data, dict):
-        data = [data]
-    if not isinstance(data, list) or len(data) == 0:
-        return {"kind": "scalar", "data_type": "string"}
-
-    if len(data) > 1 and all(_is_numeric_type(entry.get("type")) for entry in data):
-        return {"kind": "fixed_numeric_tuple", "item_type": "number", "length": len(data)}
-
-    datum = data[0]
-    data_type = datum.get("type")
-    if data_type == "file":
-        value_schema = {"kind": "file_name"}
-        if datum.get("default") is None:
-            value_schema["allow_none_literal"] = True
-        return value_schema
-    if _is_integer_type(data_type):
-        return {"kind": "scalar", "data_type": "integer"}
-    if _is_numeric_type(data_type):
-        return {"kind": "scalar", "data_type": "number"}
-    return {"kind": "scalar", "data_type": "boolean" if data_type == "boolean" else "string"}
-
-
-def _is_integer_type(data_type):
-    """Check whether a schema data type is integer-like."""
-    return data_type in {"int", "int64", "uint", "uint32", "uint64"}
-
-
-def _is_numeric_type(data_type):
-    """Check whether a schema data type is numeric-like."""
-    return _is_integer_type(data_type) or data_type in {"double", "float64", "float32"}
 
 
 def _validate_metadata_value(name, value, value_schema):

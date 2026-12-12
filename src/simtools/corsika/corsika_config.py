@@ -253,8 +253,8 @@ class CorsikaConfig:
                 if key in CORSIKA_MODEL_VERSION_INDEPENDENT_PATHS:
                     continue
 
-                current_value = parameters_list[i][key]["value"]
-                next_value = parameters_list[i + 1][key]["value"]
+                current_value = _comparable_value(parameters_list[i][key])
+                next_value = _comparable_value(parameters_list[i + 1][key])
 
                 if current_value != next_value:
                     self._logger.warning(
@@ -384,8 +384,9 @@ class CorsikaConfig:
         ]
         if not self.use_curved_atmosphere:
             parameters["TSTART"] = ["T"]
-        parameters["ECUTS"] = _format_repository_entry(
-            parameters_from_repository, "physics.corsika.particle_kinetic_energy_cutoff"
+        parameters["ECUTS"] = format_parameter(
+            "physics.corsika.particle_kinetic_energy_cutoff",
+            parameters_from_repository["physics.corsika.particle_kinetic_energy_cutoff"],
         )
         parameters["MUADDI"] = ["F"]
         parameters["MUMULT"] = ["T"]
@@ -448,8 +449,9 @@ class CorsikaConfig:
                 parameters_from_repository["software.corsika.cherenkov_photon_bunch_size"]["value"]
             ],
             "CERFIL": "0",
-            "CWAVLG": _format_repository_entry(
-                parameters_from_repository, "physics.corsika.cherenkov_photon_wavelength_range"
+            "CWAVLG": format_parameter(
+                "physics.corsika.cherenkov_photon_wavelength_range",
+                parameters_from_repository["physics.corsika.cherenkov_photon_wavelength_range"],
             ),
         }
         self._logger.debug(f"Cherenkov parameters: {parameters}")
@@ -642,6 +644,11 @@ class CorsikaConfig:
             True if it is a calibration run, False otherwise.
         """
         return self.run_mode in CALIBRATION_RUN_MODES
+
+
+def _comparable_value(node):
+    """Return the value of a quantity node, or the named fields of a grouped node."""
+    return node["value"] if "value" in node else node
 
 
 def corsika_software_parameters(model):

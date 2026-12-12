@@ -112,6 +112,7 @@ def _plot_signature(config):
     """Return the plot and column settings that must match for an overlay."""
     table_options = (
         "parameter",
+        "field",
         "column_x",
         "column_y",
         "column_x_err",

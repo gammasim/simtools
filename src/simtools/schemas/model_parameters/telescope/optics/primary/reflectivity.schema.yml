@@ -3,13 +3,7 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.reflectivity
 description: Primary-mirror reflectivity table.
 value_schema:
-  type: object
-  additionalProperties: false
-  properties:
-    table:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
-  required:
-  - table
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
 table:
   columns:
   - name: wavelength

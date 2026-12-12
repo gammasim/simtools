@@ -16,6 +16,7 @@ import astropy.units as u
 import numpy as np
 
 from simtools.model.model_parameter import ModelParameter
+from simtools.simulation.configuration import get_model_writer
 
 FACET_ORIENTATION = "telescope.optics.primary.segmented.facet_orientation"
 FOCAL_LENGTH_VARIATION = "telescope.optics.primary.segmented.focal_length_variation"
@@ -189,7 +190,8 @@ def write_single_mirror_facets(model, mirror_number, zero_focal_length):
     """
     Write the facet table of one mirror of the model as ECSV file.
 
-    The mirror is selected by its panel id (the first facet if no facet has the id).
+    The mirror is selected by its panel id (the first facet if no facet has the id) and
+    placed at the dish centre.
 
     Parameters
     ----------
@@ -210,6 +212,8 @@ def write_single_mirror_facets(model, mirror_number, zero_focal_length):
     if not mask.any():
         mask[0] = True
     single = facets[mask]
+    for column in ("mirror_x", "mirror_y", "mirror_z"):
+        single[column] = 0.0
     if zero_focal_length:
         single["focal_length"] = 0.0
     path = Path(model.config_file_directory) / f"single_mirror_{mirror_number}_facets.ecsv"
@@ -247,9 +251,9 @@ def sim_telarray_options(model, changes):
     Return the changes as sim_telarray configuration options (name=value).
 
     The changes are applied to a copy of the model. Options are the sim_telarray
-    parameters whose entries differ from those of the unchanged model. File parameters
-    are written to a directory of the configuration directory of the model that is
-    named after the changes.
+    parameters whose entries differ from those of the unchanged model. Changed table
+    parameters are written in sim_telarray table format to a directory, named after the
+    changes, in the configuration directory of the model.
 
     Parameters
     ----------
@@ -277,6 +281,7 @@ def sim_telarray_options(model, changes):
     parameters, tables = changed.sim_telarray_parameters()
     digest = hashlib.sha256(json.dumps(changes, sort_keys=True, default=str).encode()).hexdigest()
     directory = Path(model.config_file_directory) / f"changes-{digest[:16]}"
+    writer = get_model_writer(changed)
     options = {}
     for name, entry in parameters.items():
         base_entry = base_parameters.get(name)
@@ -285,7 +290,7 @@ def sim_telarray_options(model, changes):
             if base_entry == entry and base_tables.get(file_name) == tables.get(file_name):
                 continue
             _write_atomic(directory / file_name, tables[file_name])
-            options[name] = str(directory / file_name)
+            options[name] = str(writer.export_table_parameter(name, entry, directory))
         elif base_entry != entry:
             options[name] = _option_text(entry)
     return options

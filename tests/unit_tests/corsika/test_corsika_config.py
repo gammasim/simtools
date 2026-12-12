@@ -54,13 +54,15 @@ def get_standard_corsika_parameters():
         "software.corsika.iact_max_bunches": {"value": 1000000, "unit": None},
         "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
         "physics.corsika.cherenkov_photon_wavelength_range": {
-            "value": [240.0, 1000.0],
-            "unit": "nm",
+            "minimum": {"value": 240.0, "unit": "nm"},
+            "maximum": {"value": 1000.0, "unit": "nm"},
         },
         "physics.corsika.first_interaction_height": {"value": 0.0, "unit": "cm"},
         "physics.corsika.particle_kinetic_energy_cutoff": {
-            "value": [0.3, 0.1, 0.020, 0.020],
-            "unit": "GeV",
+            "hadrons": {"value": 0.3, "unit": "GeV"},
+            "muons": {"value": 0.1, "unit": "GeV"},
+            "electrons": {"value": 0.020, "unit": "GeV"},
+            "photons": {"value": 0.020, "unit": "GeV"},
         },
         "software.corsika.longitudinal_shower_development": {"value": 20.0, "unit": G_CM2},
         "software.corsika.iact_split_auto": {"value": 15000000, "unit": None},
@@ -809,9 +811,11 @@ def test_corsika_card_matches_previous_parameter_formatting(
         )
     ]
     cutoffs = repository["physics.corsika.particle_kinetic_energy_cutoff"]
-    values = cutoffs["value"]
     interaction["ECUTS"] = [
-        " ".join(str(value * u.Unit(cutoffs["unit"]).to("GeV")) for value in values)
+        " ".join(
+            str(cutoffs[name]["value"] * u.Unit(cutoffs[name]["unit"]).to("GeV"))
+            for name in ("hadrons", "muons", "electrons", "photons")
+        )
     ]
     longitudinal = repository["software.corsika.longitudinal_shower_development"]
     interaction["LONGI"] = [
@@ -822,7 +826,8 @@ def test_corsika_card_matches_previous_parameter_formatting(
     ]
     wavelength = repository["physics.corsika.cherenkov_photon_wavelength_range"]
     previous["CHERENKOV_EMISSION_PARAMETERS"]["CWAVLG"] = [
-        f"{value * u.Unit(wavelength['unit']).to('nm')}" for value in wavelength["value"]
+        f"{wavelength[name]['value'] * u.Unit(wavelength[name]['unit']).to('nm')}"
+        for name in ("minimum", "maximum")
     ]
     buffer = repository["software.corsika.iact_io_buffer"]
     buffer_value = buffer["value"] * u.Unit(buffer["unit"]).to("Mbyte")

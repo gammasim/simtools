@@ -1,0 +1,60 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.analog_sum
+description: Analog-sum trigger settings of the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - clipping
+  - offset
+  - shaping
+  - threshold
+  properties:
+    clipping:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+        unit:
+          const: mV
+    offset:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+        unit:
+          const: ns
+    shaping:
+      anyOf:
+      - type: 'null'
+      - type: object
+        additionalProperties: false
+        required:
+        - table
+        properties:
+          table:
+            $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+    threshold:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+        unit:
+          const: mV
+optional: false
+applies_to:
+  telescope.camera.trigger.algorithm:
+  - analog_sum

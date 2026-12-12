@@ -42,8 +42,8 @@ applications:
       - type: table
         minimum_rows: 1
     - path_descriptor: output_path
-      output_sub_path: MSTN-01/discriminator_threshold
-      file: discriminator_threshold-1.0.0.json
+      output_sub_path: MSTN-01/telescope.camera.trigger.majority
+      file: telescope.camera.trigger.majority-1.0.0.json
   model_version_use_current: true
   test_name: derive_bias_curves_mstn-01
 schema_name: application_workflow.metaschema

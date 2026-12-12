@@ -99,8 +99,6 @@ $defs:
           - type: string
           - type: array
           - type: "null"
-      model_parameter_schema_version:
-        $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
     oneOf:
       - required: [value]
         not:
@@ -210,8 +208,6 @@ $defs:
           - type: string
           - type: array
           - type: "null"
-      model_parameter_schema_version:
-        $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
     oneOf:
       - required:
           - value

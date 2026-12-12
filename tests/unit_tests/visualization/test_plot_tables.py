@@ -296,3 +296,37 @@ def test_generate_plot_configurations_unknown_plot_type_returns_none(
     )
 
     assert result is None
+
+
+def test_generate_plot_configurations_reads_nested_tables_by_field(tmp_test_directory):
+    requested = []
+
+    def table_reader(table_config):
+        requested.append(table_config)
+        return Table({"time": [0.0, 1.0], "amplitude": [0.0, 1.0]})
+
+    plot_configs, output_files = plot_tables.generate_plot_configurations(
+        parameter="telescope.camera.trigger.pixel_signal",
+        site="North",
+        telescope="LSTN-01",
+        output_path=tmp_test_directory,
+        plot_type="discriminator_pulse_shape",
+        table_reader=table_reader,
+        model_version="8.0.0",
+    )
+
+    assert requested == [
+        {
+            "parameter": "telescope.camera.trigger.pixel_signal",
+            "field": "pulse_shape.table",
+            "site": "North",
+            "telescope": "LSTN-01",
+            "model_version": "8.0.0",
+        }
+    ]
+    assert [config["type"] for config in plot_configs] == ["discriminator_pulse_shape"]
+    assert plot_configs[0]["tables"][0]["field"] == "pulse_shape.table"
+    assert output_files == [
+        Path(tmp_test_directory)
+        / "telescope_camera_trigger_pixel_signal_North_LSTN-01_discriminator_pulse_shape.pdf"
+    ]

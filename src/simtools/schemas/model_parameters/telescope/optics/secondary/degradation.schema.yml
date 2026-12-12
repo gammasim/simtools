@@ -4,38 +4,7 @@ parameter: telescope.optics.secondary.degradation
 description: Secondary-mirror degradation factor and optional wavelength-dependent
   map.
 value_schema:
-  type: object
-  additionalProperties: false
-  properties:
-    factor:
-      type: object
-      additionalProperties: false
-      properties:
-        value:
-          type: number
-          minimum: 0
-          maximum: 1
-      required:
-      - value
-    map:
-      oneOf:
-      - type: object
-        additionalProperties: false
-        properties:
-          table:
-            $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
-        required:
-        - table
-      - type: object
-        additionalProperties: false
-        properties:
-          value:
-            type: 'null'
-        required:
-        - value
-  required:
-  - factor
-  - map
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_degradation
 optional: true
 applies_to:
   telescope.optics.type:

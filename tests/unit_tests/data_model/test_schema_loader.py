@@ -1,9 +1,7 @@
 import logging
-from pathlib import Path
 
 import jsonschema
 import pytest
-import yaml
 
 from simtools.data_model import schema, schema_loader
 from simtools.io import ascii_handler
@@ -38,34 +36,6 @@ def clear_schema_loader_cache():
     schema_loader._load_schema_source.cache_clear()
     yield
     schema_loader._load_schema_source.cache_clear()
-
-
-@pytest.mark.parametrize("schema_directory", ["missing", None])
-def test_get_model_parameter_schema_files_raises_for_missing_schemas(
-    schema_directory, tmp_test_directory
-):
-    directory = tmp_test_directory / schema_directory if schema_directory else tmp_test_directory
-
-    with pytest.raises(FileNotFoundError, match=r"^No schema files found"):
-        schema_loader.get_model_parameter_schema_files(directory)
-
-
-def test_get_model_parameter_schema_files(tmp_test_directory):
-    tmp_test_directory = Path(tmp_test_directory)
-    schema_files = [
-        tmp_test_directory / "second.schema.yml",
-        tmp_test_directory / "first.schema.yml",
-    ]
-    for schema_file in schema_files:
-        schema_file.write_text(
-            yaml.safe_dump({"name": schema_file.stem, "schema_version": "1.0.0"}),
-            encoding="utf-8",
-        )
-
-    parameters, files = schema_loader.get_model_parameter_schema_files(tmp_test_directory)
-
-    assert parameters == ["first.schema", "second.schema"]
-    assert files == sorted(schema_files)
 
 
 @pytest.mark.parametrize(

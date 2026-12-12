@@ -9,97 +9,13 @@ import yaml
 from astropy.table import Table
 from packaging.specifiers import InvalidSpecifier
 
-from simtools.constants import (
-    SCHEMA_PATH,
-    SIM_TELARRAY_PARAMETER_SCHEMA_PATH,
-)
+from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io import ascii_handler
 
 _INTEGRATION_CONFIG_FILES = sorted(
     (Path(__file__).parents[2] / "integration_tests" / "config").glob("*.yml")
 )
-
-
-@pytest.mark.parametrize("version", ["0.1.0", "0.2.0", "0.3.0"])
-@pytest.mark.parametrize("case_sensitive", [True, False])
-def test_model_parameter_metaschema_accepts_case_sensitive(version, case_sensitive):
-    """Metaschema versions accept a boolean case-comparison option."""
-    metaschema = schema.load_schema(
-        SCHEMA_PATH / "model_parameter_and_data_schema.metaschema.yml", version
-    )
-    parameter_schema = schema.get_model_parameter_schema("flasher_angular_distribution", "0.1.0")
-    parameter_schema["data"][0]["case_sensitive"] = case_sensitive
-
-    jsonschema.Draft6Validator(metaschema).validate(parameter_schema)
-
-    parameter_schema["data"][0]["case_sensitive"] = "yes"
-    with pytest.raises(jsonschema.ValidationError, match="not valid under any"):
-        jsonschema.Draft6Validator(metaschema).validate(parameter_schema)
-
-
-def test_metaschema_validates_incompatible_tags():
-    """Simulator tag exclusions are strings in the current metaschema."""
-    metaschema = schema.load_schema(
-        SCHEMA_PATH / "model_parameter_and_data_schema.metaschema.yml", "0.3.0"
-    )
-    parameter_schema = schema.get_model_parameter_schema("fadc_pulse_shape", "0.4.0")
-    parameter_schema.pop("plot_configuration")
-    jsonschema.Draft6Validator(metaschema).validate(parameter_schema)
-    parameter_schema["simulation_software"][0]["incompatible_tags"] = [42]
-    with pytest.raises(jsonschema.ValidationError, match="not of type 'string'"):
-        jsonschema.Draft6Validator(metaschema).validate(parameter_schema)
-
-
-def test_get_parameter_type_and_unit_from_schema():
-    assert (
-        schema.get_parameter_attribute_from_schema("mirror_focal_length", "0.1.0", "type")
-        == "float64"
-    )
-    assert (
-        schema.get_parameter_attribute_from_schema("mirror_focal_length", "0.1.0", "unit") == "cm"
-    )
-
-    assert (
-        schema.get_parameter_attribute_from_schema("illuminator_tower_height", "0.1.0", "type")
-        == "float64"
-    )
-    assert (
-        schema.get_parameter_attribute_from_schema("illuminator_tower_height", "0.1.0", "unit")
-        == "m"
-    )
-
-    assert schema.get_parameter_attribute_from_schema("flasher_pulse_shape", "0.2.0", "type") == [
-        "string",
-        "float64",
-        "float64",
-    ]
-    assert schema.get_parameter_attribute_from_schema("flasher_pulse_shape", "0.2.0", "unit") == [
-        None,
-        "ns",
-        "ns",
-    ]
-
-
-def testget_parameter_attribute_from_schema_with_dict_data(mocker):
-    """Test helper handles schema entries where data is represented as a dict."""
-    mocker.patch(
-        "simtools.data_model.schema.get_model_parameter_schema",
-        return_value={"data": {"type": "float64", "unit": "dimensionless"}},
-    )
-
-    assert schema.get_parameter_attribute_from_schema("dummy", "0.1.0", "type") == "float64"
-    assert schema.get_parameter_attribute_from_schema("dummy", "0.1.0", "unit") is None
-
-
-def testget_parameter_attribute_from_schema_with_invalid_data_type(mocker):
-    """Test helper returns None for unsupported data structures."""
-    mocker.patch(
-        "simtools.data_model.schema.get_model_parameter_schema",
-        return_value={"data": "invalid"},
-    )
-
-    assert schema.get_parameter_attribute_from_schema("dummy", "0.1.0", "type") is None
 
 
 def test_validate_dict_using_schema(tmp_test_directory, caplog):
@@ -315,26 +231,6 @@ def test_validate_schema_from_files(tmp_test_directory, caplog):
             file_name="non_existent_file.yml",
             schema_file=schema_file,
         )
-
-
-def test_get_model_parameter_schema_file():
-    schema_file = str(schema.get_model_parameter_schema_file("num_gains"))
-
-    assert str(SIM_TELARRAY_PARAMETER_SCHEMA_PATH / "num_gains.schema.yml") in schema_file
-
-    with pytest.raises(FileNotFoundError, match=r"^Schema file not found:"):
-        schema.get_model_parameter_schema_file("not_a_parameter")
-
-
-def test_get_model_parameter_schema_version():
-    most_recent = schema.get_model_parameter_schema_version()
-    assert most_recent == "0.4.0"
-
-    assert schema.get_model_parameter_schema_version("0.2.0") == "0.2.0"
-    assert schema.get_model_parameter_schema_version("0.1.0") == "0.1.0"
-
-    with pytest.raises(ValueError, match=r"^Schema version 0.0.1 not found in"):
-        schema.get_model_parameter_schema_version("0.0.1")
 
 
 def test_add_array_elements():

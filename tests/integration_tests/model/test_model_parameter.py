@@ -58,7 +58,7 @@ def site_model(model_version, run_context):
 def test_sim_telarray_parameters_of_telescope(lst_model):
     parameters, tables = lst_model.sim_telarray_parameters()
 
-    assert parameters["camera_body_diameter"]["instrument"] == "LSTN-design"
+    assert parameters["camera_body_diameter"]["owner"] == "LSTN-design"
     assert parameters["telescope_axis_height"]["unit"] == "m"
     assert parameters["camera_body_diameter"]["unit"] == "cm"
     assert parameters["camera_body_diameter"]["value"] == pytest.approx(348.0)

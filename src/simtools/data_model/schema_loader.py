@@ -6,41 +6,10 @@ from functools import cache
 from pathlib import Path
 
 import simtools.utils.general as gen
-from simtools.constants import SCHEMA_PATH, SIM_TELARRAY_PARAMETER_SCHEMA_PATH
+from simtools.constants import SCHEMA_PATH
 from simtools.io import ascii_handler
 
 _logger = logging.getLogger(__name__)
-
-
-def get_model_parameter_schema_files(schema_directory):
-    """
-    Return model-parameter names and schema files from a directory.
-
-    Parameters
-    ----------
-    schema_directory : str or Path
-        Directory containing model-parameter schema files.
-
-    Returns
-    -------
-    list
-        Model-parameter names.
-    list
-        Corresponding schema file paths.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the directory contains no model-parameter schema files.
-    """
-    schema_files = sorted(Path(schema_directory).rglob("*.schema.yml"))
-    if not schema_files:
-        raise FileNotFoundError(f"No schema files found in {schema_directory}")
-    parameters = [
-        get_schema_for_version(_load_schema_source(schema_file), schema_file, "latest").get("name")
-        for schema_file in schema_files
-    ]
-    return parameters, schema_files
 
 
 def load_schema(schema_file, schema_version="latest"):
@@ -51,7 +20,7 @@ def load_schema(schema_file, schema_version="latest"):
     ----------
     schema_file : str or Path
         Local path, URL, or name relative to the packaged schemas directory
-        (for example, ``sim_telarray_parameters/num_gains.schema.yml``). Local files
+        (for example, ``job_grid_density.schema.yml``). Local files
         take precedence over packaged schemas. Absolute paths are used directly.
     schema_version : str
         Schema version to return, or ``latest`` for the first document.
@@ -106,7 +75,6 @@ def _get_local_schema_candidates(schema_file):
             candidates.extend(
                 [
                     SCHEMA_PATH / schema_name,
-                    SIM_TELARRAY_PARAMETER_SCHEMA_PATH / schema_name,
                     Path(schema_name),
                 ]
             )

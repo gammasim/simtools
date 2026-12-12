@@ -18,6 +18,14 @@ from simtools.visualization.matplotlib_backend import pyplot as plt
 PARAMETER_NAME = "parameter"
 
 
+def _set_trigger_record(model, algorithm):
+    """Set the grouped trigger record of an algorithm: its threshold and one other field."""
+    model.override(
+        f"telescope.camera.trigger.{algorithm}",
+        {"clipping": {"value": 85, "unit": "count"}, "threshold": {"value": 100, "unit": "mV"}},
+    )
+
+
 class _InMemoryTelescopeModel:
     """Dict-backed stand-in for a telescope model with the values set by ``override``."""
 
@@ -470,6 +478,7 @@ def test_calculate_trigger_threshold_with_nan_values():
 def test_export_trigger_threshold_as_model_parameter(run_context, telescope_model_mst):
     """Test successful export of trigger threshold as model parameter."""
     telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": "digital_sum"})
+    _set_trigger_record(telescope_model_mst, "digital_sum")
     args = {
         "telescope": "MSTx-FlashCam",
         "site": "South",
@@ -490,17 +499,68 @@ def test_export_trigger_threshold_as_model_parameter(run_context, telescope_mode
         # Verify the model parameter was written with correct values (MST: digital sum trigger)
         mock_write.assert_called_once()
         call_kwargs = mock_write.call_args.kwargs
-        assert call_kwargs[PARAMETER_NAME] == "telescope.camera.trigger.digital_sum.threshold"
-        assert call_kwargs["value"] == {"value": 250, "unit": "count"}  # int for digital sum
+        assert call_kwargs[PARAMETER_NAME] == "telescope.camera.trigger.digital_sum"
+        assert call_kwargs["value"] == {
+            "clipping": {"value": 85, "unit": "count"},
+            "threshold": {"value": 250, "unit": "count"},  # int for digital sum
+        }
         assert call_kwargs["instrument"] == "MSTx-FlashCam"
         assert call_kwargs["parameter_version"] == "1.0.0"
+        assert call_kwargs["output_file"] == "telescope.camera.trigger.digital_sum-1.0.0.json"
+        assert call_kwargs["output_path"].name == "telescope.camera.trigger.digital_sum"
+
+
+class _TableModel:
+    """Model double that serves table texts by record path and field."""
+
+    def __init__(self):
+        self.requests = []
+
+    def table_text(self, path, field):
+        self.requests.append((path, field))
+        return "# %ECSV 1.0\n"
+
+
+def test_write_record_tables_writes_referenced_tables(tmp_test_directory):
+    """Tables referenced in a record value are written next to it and named by file name."""
+    model = _TableModel()
+    record_value = {
+        "threshold": {"value": 62, "unit": "count"},
+        "shaping": {"table": "assets/model/dsum_shaping-1.0.0.ecsv"},
+    }
+    directory = Path(tmp_test_directory) / "record"
+
+    result = bias_curve_generator._write_record_tables(
+        model, "telescope.camera.trigger.digital_sum", record_value, directory
+    )
+
+    assert result == {
+        "threshold": {"value": 62, "unit": "count"},
+        "shaping": {"table": "dsum_shaping-1.0.0.ecsv"},
+    }
+    assert model.requests == [("telescope.camera.trigger.digital_sum", "shaping.table")]
+    assert (directory / "dsum_shaping-1.0.0.ecsv").read_text(encoding="utf-8") == "# %ECSV 1.0\n"
+
+
+def test_write_record_tables_without_tables_returns_value(tmp_test_directory):
+    """A record value without table references is returned unchanged and nothing is written."""
+    model = _TableModel()
+    record_value = {"threshold": {"value": 200.0, "unit": "mV"}, "shaping": None}
+    directory = Path(tmp_test_directory) / "plain"
+
+    assert (
+        bias_curve_generator._write_record_tables(model, "x.y", record_value, directory)
+        == record_value
+    )
+    assert not directory.exists()
+    assert model.requests == []
 
 
 @pytest.mark.parametrize(
     ("algorithm", "parameter_name"),
     [
-        ("analog_sum", "telescope.camera.trigger.analog_sum.threshold"),
-        ("majority", "telescope.camera.trigger.majority.threshold"),
+        ("analog_sum", "telescope.camera.trigger.analog_sum"),
+        ("majority", "telescope.camera.trigger.majority"),
     ],
 )
 def test_export_trigger_threshold_in_millivolts(
@@ -514,6 +574,7 @@ def test_export_trigger_threshold_in_millivolts(
         "parameter_version": "1.0.0",
     }
     telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": algorithm})
+    _set_trigger_record(telescope_model_mst, algorithm)
 
     with patch(
         "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
@@ -525,38 +586,31 @@ def test_export_trigger_threshold_in_millivolts(
                 args, 250.567, context=run_context
             )
 
-        # Verify the parameter, unit, type, and rounding for each trigger.
+        # Verify the record, unit, type, and rounding of the threshold field for each trigger.
         mock_write.assert_called_once()
         call_kwargs = mock_write.call_args.kwargs
         assert call_kwargs[PARAMETER_NAME] == parameter_name
-        assert isinstance(call_kwargs["value"]["value"], float)
-        assert call_kwargs["value"]["value"] == pytest.approx(250.57, abs=1e-9)
-        assert call_kwargs["value"]["unit"] == "mV"
+        threshold = call_kwargs["value"]["threshold"]
+        assert isinstance(threshold["value"], float)
+        assert threshold["value"] == pytest.approx(250.57, abs=1e-9)
+        assert threshold["unit"] == "mV"
+        assert call_kwargs["value"]["clipping"] == {"value": 85, "unit": "count"}
         assert call_kwargs["instrument"] == "MSTx-FlashCam"
         assert call_kwargs["parameter_version"] == "1.0.0"
 
 
-def test_export_trigger_threshold_handles_missing_telescope(run_context):
-    """Test that missing telescope name defaults to 'unknown' and function returns early."""
-    args = {"parameter_version": "1.0.0"}  # No telescope, no site, no model_version
-
-    with patch(
-        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
-    ) as mock_write:
-        with patch("simtools.simtel.bias_curve_generator._logger") as mock_logger:
-            bias_curve_generator._export_trigger_threshold_as_model_parameter(
-                args, 250.0, context=run_context
-            )
-
-        # Should warn about missing telescope and then fail when trying to create TelescopeModel
-        assert mock_logger.warning.call_count >= 1
-        # Write should not be called since we can't create TelescopeModel without site/model_version
-        mock_write.assert_not_called()
+def test_export_trigger_threshold_requires_telescope(run_context):
+    """Exporting without a telescope is an error."""
+    with pytest.raises(ValueError, match="needs a telescope"):
+        bias_curve_generator._export_trigger_threshold_as_model_parameter(
+            {"parameter_version": "1.0.0"}, 250.0, context=run_context
+        )
 
 
-def test_export_trigger_threshold_handles_exception(run_context, telescope_model_mst):
-    """Test that exceptions during export are caught and logged."""
+def test_export_trigger_threshold_propagates_write_errors(run_context, telescope_model_mst):
+    """A failed record write is not hidden."""
     telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": "digital_sum"})
+    _set_trigger_record(telescope_model_mst, "digital_sum")
     args = {
         "telescope": "MSTx-FlashCam",
         "parameter_version": "1.0.0",
@@ -564,23 +618,19 @@ def test_export_trigger_threshold_handles_exception(run_context, telescope_model
         "model_version": "8.0.0",
     }
 
-    with patch(
-        "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
-    ) as mock_write:
-        mock_write.side_effect = OSError("Disk full")
-
-        with patch(
+    with (
+        patch(
+            "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record",
+            side_effect=OSError("Disk full"),
+        ),
+        patch(
             "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
-        ):
-            with patch("simtools.simtel.bias_curve_generator._logger") as mock_logger:
-                bias_curve_generator._export_trigger_threshold_as_model_parameter(
-                    args, 250.0, context=run_context
-                )
-
-            # Should catch the exception and log warning
-            mock_logger.warning.assert_called_once_with(
-                "Failed to export trigger threshold as model parameter: Disk full"
-            )
+        ),
+        pytest.raises(OSError, match="Disk full"),
+    ):
+        bias_curve_generator._export_trigger_threshold_as_model_parameter(
+            args, 250.0, context=run_context
+        )
 
 
 def test_generate_bias_curves_runs_full_pipeline(tmp_path):

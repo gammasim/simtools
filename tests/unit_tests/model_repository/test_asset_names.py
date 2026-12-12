@@ -13,10 +13,10 @@ from simtools.model_repository.asset_names import (
 @pytest.mark.parametrize(
     ("parameter_data", "fallback_instrument", "expected"),
     [
-        ({"value": "table.ecsv", "instrument": "North-LST"}, None, "table-North-LST.ecsv"),
+        ({"value": "table.ecsv", "owner": "North-LST"}, None, "table-North-LST.ecsv"),
         ({"value": "table.ecsv"}, "South-MST", "table-South-MST.ecsv"),
         ({"value": "table.ecsv"}, None, "table-global.ecsv"),
-        ({"value": "table.txt", "instrument": "North-LST"}, None, "table.txt"),
+        ({"value": "table.txt", "owner": "North-LST"}, None, "table.txt"),
         ({"value": 42}, None, 42),
     ],
 )
@@ -28,21 +28,21 @@ def test_get_export_file_name(parameter_data, fallback_instrument, expected):
 def test_get_export_file_name_is_idempotent_for_qualified_name():
     parameter_data = {
         "value": "table-1.0.0-SSTS-design.ecsv",
-        "instrument": "SSTS-design",
+        "owner": "SSTS-design",
     }
     assert get_export_file_name(parameter_data) == parameter_data["value"]
 
 
 def test_qualify_parameter_file_name_updates_ecsv_metadata():
     """Store the source value and update the exported value for an ECSV asset."""
-    parameter_data = {"value": "table.ecsv", "instrument": "North-LST"}
+    parameter_data = {"value": "table.ecsv", "owner": "North-LST"}
 
     result = qualify_parameter_file_name(parameter_data)
 
     assert result == "table-North-LST.ecsv"
     assert parameter_data == {
         "value": "table-North-LST.ecsv",
-        "instrument": "North-LST",
+        "owner": "North-LST",
         SOURCE_VALUE_KEY: "table.ecsv",
     }
 
@@ -51,7 +51,7 @@ def test_get_simtel_table_file_name_is_shared_by_model_identity():
     """Native sim_telarray names do not depend on the telescope instance."""
     parameter = {
         "value": "secondary_mirror_reflectivity-1.0.0.ecsv",
-        "instrument": "SSTS-design",
+        "owner": "SSTS-design",
     }
 
     assert get_simtel_table_file_name(parameter) == (

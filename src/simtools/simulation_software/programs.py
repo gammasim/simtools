@@ -68,8 +68,23 @@ def program_command(software, name):
             f"Unknown program {name!r} of software {software!r}; "
             f"known: {sorted([*programs, entry.get('command')])}"
         )
-    for directory in _package_directories(package):
-        program = directory / programs[name]
+    for program in _program_candidates(package, programs[name]):
         if program.is_file():
             return [str(program)]
     raise _install_error(name, package)
+
+
+def _program_candidates(package, relative_path):
+    """Yield possible locations of a program given relative to a package directory.
+
+    A path such as ``propagation/bin/<program>`` is also looked up in the directories of the
+    subpackage ``<package>.propagation``: in editable installs, the subpackages of a namespace
+    package live in separate directories.
+    """
+    relative = Path(relative_path)
+    for directory in _package_directories(package):
+        yield directory / relative
+    if len(relative.parts) > 1:
+        subpackage = f"{package}.{relative.parts[0]}"
+        for directory in _package_directories(subpackage):
+            yield directory.joinpath(*relative.parts[1:])

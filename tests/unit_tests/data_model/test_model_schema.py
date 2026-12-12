@@ -506,10 +506,19 @@ def test_packaged_descriptors_use_model_paths(packaged_descriptors):
 
 
 def test_packaged_parameter_units_and_optionality(packaged_descriptors):
-    path = "telescope.camera.trigger.analog_sum.threshold"
-    _validate_parameter_value(path, {"value": 200.0, "unit": "mV"}, packaged_descriptors[path])
+    path = "telescope.camera.trigger.analog_sum"
+
+    def analog_sum(threshold_unit):
+        return {
+            "threshold": {"value": 200.0, "unit": threshold_unit},
+            "clipping": {"value": 9999.0, "unit": "mV"},
+            "offset": {"value": 0.0, "unit": "ns"},
+            "shaping": None,
+        }
+
+    _validate_parameter_value(path, analog_sum("mV"), packaged_descriptors[path])
     with pytest.raises(ValueError, match="invalid value"):
-        _validate_parameter_value(path, {"value": 200.0, "unit": "ns"}, packaged_descriptors[path])
+        _validate_parameter_value(path, analog_sum("ns"), packaged_descriptors[path])
     path = "array.trigger.configuration"
     _validate_parameter_value(path, None, packaged_descriptors[path])
     _validate_resolved_model({path: None}, packaged_descriptors)
@@ -536,11 +545,11 @@ def test_packaged_common_schemas_are_draft_2020_12():
 
 def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     record = {
-        "parameter": "telescope.camera.trigger.analog_sum.threshold",
+        "parameter": "telescope.camera.trigger.analog_sum",
         "instrument": "TEST-design",
         "parameter_version": "1.0.0",
         "schema_version": "1.0.0",
-        "value": {"value": 200.0, "unit": "mV"},
+        "value": {"threshold": {"value": 200.0, "unit": "mV"}},
     }
     record_schema = _model_schema("record.schema.json")
     jsonschema.validate(record, record_schema)
@@ -667,6 +676,29 @@ def test_table_columns_are_checked_against_descriptor(tmp_test_directory):
 def test_table_columns_without_declaration_are_not_checked(tmp_test_directory):
     table_file = _write_table(Path(tmp_test_directory) / "any.ecsv", {"x": [1.0]})
     _validate_table_columns("test.path", table_file, {"value_schema": {}})
+
+
+def test_nested_table_columns_are_checked_against_their_field(tmp_test_directory):
+    table_file = _write_table(Path(tmp_test_directory) / "shaping.ecsv", {"sample": [0, 1]})
+    descriptor = {
+        "tables": {
+            "shaping.table": {"columns": [{"name": "sample", "unit": None, "datatype": "int64"}]}
+        }
+    }
+    _validate_table_columns("test.path", table_file, descriptor, field="shaping.table")
+    with pytest.raises(ValueError, match="missing column 'coefficient'"):
+        _validate_table_columns(
+            "test.path",
+            table_file,
+            {
+                "tables": {
+                    "shaping.table": {
+                        "columns": [{"name": "coefficient", "unit": None, "datatype": "float64"}]
+                    }
+                }
+            },
+            field="shaping.table",
+        )
 
 
 def test_packaged_camera_window_selector_and_branches(packaged_descriptors):

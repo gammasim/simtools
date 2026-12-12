@@ -19,34 +19,13 @@ value_schema:
               type: integer
               minimum: 1
             x:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: &id001
-                    - m
-                    - cm
-                    - mm
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             y:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id001
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             diameter:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id001
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             rotation:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: &id002
-                    - deg
-                    - rad
+              $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
           required:
           - kind
           - count
@@ -54,52 +33,7 @@ value_schema:
           - y
           - diameter
           - rotation
-        - type: object
-          additionalProperties: false
-          properties:
-            kind:
-              type: string
-            count:
-              type: integer
-              minimum: 1
-            r_min:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id001
-            r_max:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id001
-            phi0:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id002
-            dphi:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id002
-            gap:
-              $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-              allOf:
-              - properties:
-                  unit:
-                    enum: *id001
-          required:
-          - kind
-          - count
-          - r_min
-          - r_max
-          - phi0
-          - dphi
-          - gap
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_segment_ring
       minItems: 1
   required:
   - value

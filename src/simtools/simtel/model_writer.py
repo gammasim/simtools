@@ -7,8 +7,7 @@ from pathlib import Path
 import astropy.units as u
 from astropy.table import Table
 
-from simtools.data_model import schema
-from simtools.data_model.table_asset import get_simtel_serialization
+from simtools.model import sim_telarray_registry
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runtime.context import RunContext
 from simtools.sim_events.formats.readers import get_reader
@@ -200,10 +199,8 @@ class SimtelModelWriter:
         if Path(parameter["value"]).suffix.lower() != ".ecsv":
             return None
 
-        schema_data = schema.get_model_parameter_schema(
-            parameter_name, parameter.get("model_parameter_schema_version")
-        )
-        contract = get_simtel_serialization(schema_data)
+        table = Table.read(Path(model_directory) / parameter["value"], format="ascii.ecsv")
+        contract = sim_telarray_registry.table_contract(parameter_name, list(table.colnames))
         contract["table_format"] = table_format
         generated_output_name = get_simtel_table_file_name(parameter)
         shared_output = generated_output_name is not None and (
@@ -217,7 +214,6 @@ class SimtelModelWriter:
             shared_output or self._serialized_tables.get(output_path) == cache_key
         ):
             return output_path.name
-        table = Table.read(Path(model_directory) / parameter["value"], format="ascii.ecsv")
         result = table_serializers.write_simtel_table(
             table,
             model_directory,
@@ -402,6 +398,30 @@ class SimtelModelWriter:
         if value_path.suffix.lower() == ".ecsv":
             return value_path.with_suffix(".dat").name
         return value_path.name
+
+    def export_table_parameter(self, parameter_name, parameter, directory):
+        """
+        Write a table parameter in sim_telarray format.
+
+        Parameters
+        ----------
+        parameter_name: str
+            sim_telarray parameter name.
+        parameter: dict
+            sim_telarray parameter entry; its value names the ECSV file in ``directory``.
+        directory: Path
+            Directory of the ECSV file and of the written table.
+
+        Returns
+        -------
+        Path
+            Written sim_telarray table.
+        """
+        self._load_simtel_config_writer()
+        output_name = self.config_writer.write_parameter_table(
+            parameter_name, parameter, directory, f"{parameter_name}-{self.model.name}.dat"
+        )
+        return Path(directory) / output_name
 
     def export_single_mirror_list_file(self, mirror_number: int, set_focal_length_to_zero: bool):
         """

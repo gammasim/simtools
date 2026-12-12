@@ -182,12 +182,8 @@ class DataValidator:
             Validated data dictionary.
         """
         par_name = par_dict.get("parameter") if par_name is None else par_name
-        data_validator = DataValidator(
-            schema_file=schema.get_model_parameter_schema_file(f"{par_name}"),
-            data_dict=par_dict,
-            check_exact_data_type=False,
-        )
-        return data_validator.validate_and_transform(is_model_parameter=True)
+        model_schema.validate_value(par_name, par_dict["value"])
+        return par_dict
 
     @staticmethod
     def validate_data_files(
@@ -224,13 +220,7 @@ class DataValidator:
             if is_model_parameter and schema_file is None:
                 DataValidator._validate_canonical_model_parameter_file(data_file)
                 continue
-            parameter_name = re.sub(r"-\d+\.\d+\.\d+", "", data_file.stem)
-            schema_path = schema_file or (
-                schema.get_model_parameter_schema_file(parameter_name)
-                if is_model_parameter
-                else schema.get_schema_file_from_file_metadata(data_file)
-                or schema.get_model_parameter_schema_file(parameter_name)
-            )
+            schema_path = schema_file or schema.get_schema_file_from_file_metadata(data_file)
             data_validator = DataValidator(
                 schema_file=schema_path,
                 data_file=data_file,
@@ -252,10 +242,7 @@ class DataValidator:
         """Validate values in a dictionary (names from 'name' or 'parameter' keys)."""
         if is_model_parameter:
             self._prepare_model_parameter()
-        # use 0.1.0 as default; this corresponds to the first definition of the schema
-        self._data_description = self._read_validation_schema(
-            self.schema_file_name, self.data_dict.get("model_parameter_schema_version", "0.1.0")
-        )
+        self._data_description = self._read_validation_schema(self.schema_file_name)
         self._validate_and_assign_values(is_model_parameter)
 
         if self.data_dict.get("instrument"):

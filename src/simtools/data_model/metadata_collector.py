@@ -20,7 +20,13 @@ from astropy.table import Table
 import simtools.utils.general as gen
 import simtools.version
 from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH, SCHEMA_URL
-from simtools.data_model import metadata_model, product_checksum, schema, schema_loader
+from simtools.data_model import (
+    metadata_model,
+    model_schema,
+    product_checksum,
+    schema,
+    schema_loader,
+)
 from simtools.data_model.metadata_keys import (
     LEGACY_OBSERVATORY_KEY,
     OBSERVATORY_KEY,
@@ -61,6 +67,8 @@ _PARAMETER_ASSOCIATIONS = {
     "Telescope": "Telescope",
     "Site": "Site",
 }
+# Association class of a model parameter, from the root of its path.
+_PARAMETER_ROOT_CLASSES = {"telescope": "Telescope", "site": "Site"}
 
 
 class MetadataCollector:
@@ -221,7 +229,7 @@ class MetadataCollector:
 
         if self.model_parameter_name:
             try:
-                schema_file = str(schema.get_model_parameter_schema_file(self.model_parameter_name))
+                schema_file = str(model_schema.get_descriptor_file(self.model_parameter_name))
             except FileNotFoundError:
                 self._logger.debug(
                     f"No schema file for model parameter {self.model_parameter_name}"
@@ -476,11 +484,15 @@ class MetadataCollector:
         )
         product_dict["description"] = " ".join(description.split()) if description else None
         product_dict["data"]["category"] = "SIM"
-        instrument_class = self.schema_dict.get("instrument", {}).get("class")
+        instrument_class = _PARAMETER_ROOT_CLASSES.get(
+            str(self.model_parameter_name or "").split(".", maxsplit=1)[0]
+        )
         if instrument_class in _PARAMETER_ASSOCIATIONS:
             product_dict["data"]["association"] = _PARAMETER_ASSOCIATIONS[instrument_class]
-        model["name"] = self.schema_dict.get("name") or self.args_dict.get(
-            "metadata_product_data_name"
+        model["name"] = (
+            self.schema_dict.get("name")
+            or self.schema_dict.get("parameter")
+            or self.args_dict.get("metadata_product_data_name")
         )
         model["version"] = self.schema_dict.get("schema_version")
         model["type"] = self.schema_dict.get("meta_schema", None)

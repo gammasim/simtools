@@ -169,15 +169,27 @@ class _FakeRepository:
         return {"telescope": output / telescope, "site": site, "global": output / "global"}
 
 
-def _fake_camera_model(telescope_bundle_dir, *, analog_step_ns, nsb_scale=1.0, **_):
+def _fake_camera_model(
+    telescope_bundle_dir,
+    *,
+    analog_step_ns,
+    night_sky_scaling=None,
+    nsb_autoscale=True,
+    **_,
+):
     """Camera model stand-in: named after the telescope; LSTN-02 has a different camera."""
     name = Path(telescope_bundle_dir).name
     model = synthetic_camera_model()
     model["name"] = name
-    model["electronics"]["analog_step"] = analog_step_ns
-    model["electronics"]["sampling_rate"] = 2.0 if name == "LSTN-02" else 1.0
-    model["electronics"]["nsb_autoscale_airmass"] = [0.5, 0.15]
-    model["pixels"]["nsb_rate"] = [nsb_scale] * len(model["pixels"]["id"])
+    model["run"]["analog_step"] = analog_step_ns
+    model["camera"]["digitiser"]["sampling_rate"] = 2.0 if name == "LSTN-02" else 1.0
+    model["conditions"]["night_sky"]["airmass_scaling"] = {
+        "airglow_fraction": 0.5 if nsb_autoscale else 0.0,
+        "extinction_coefficient": 0.15,
+    }
+    rate = 1.0 if night_sky_scaling is None else night_sky_scaling
+    layout = model["camera"]["pixels"]["layout"]
+    layout["nsb_rate"] = [rate] * len(layout["id"])
     return model
 
 
@@ -285,7 +297,7 @@ def test_instances_use_analog_step_options(array_model, run_files):
     inputs = _inputs(array_model, run_files)
     inputs = StageInputs(**{**inputs.__dict__, "chain": chain})
     (stage,) = CameraStage.instances(inputs)
-    assert stage.cameras[0]["electronics"]["analog_step"] == pytest.approx(0.25)
+    assert stage.cameras[0]["run"]["analog_step"] == pytest.approx(0.25)
 
 
 def test_array_without_telescopes_is_an_error(array_model, run_files):
@@ -424,9 +436,13 @@ def test_export_array_trigger_uses_the_bundles_of_the_layout(array_model, mocker
 
 def test_camera_model_uses_nsb_factor_and_autoscale_setting():
     plain = _export_camera("LSTN-01", "7.0.0", 0.5, 0.0)
-    assert plain["electronics"]["nsb_autoscale_airmass"] == [0.5, 0.15]
-    scaled = _export_camera("LSTN-01", "7.0.0", 0.5, 0.0, nsb_factor=2.0, nsb_autoscale=False)
-    assert scaled["electronics"]["nsb_autoscale_airmass"] == [0.0, 0.15]
-    assert obdeect_backend.camera_model_from_bundle.call_args.kwargs["nsb_scale"] == pytest.approx(
-        2.0
+    assert plain["conditions"]["night_sky"]["airmass_scaling"]["airglow_fraction"] == pytest.approx(
+        0.5
     )
+    scaled = _export_camera("LSTN-01", "7.0.0", 0.5, 0.0, nsb_factor=2.0, nsb_autoscale=False)
+    assert scaled["conditions"]["night_sky"]["airmass_scaling"][
+        "airglow_fraction"
+    ] == pytest.approx(0.0)
+    kwargs = obdeect_backend.camera_model_from_bundle.call_args.kwargs
+    assert kwargs["night_sky_scaling"] == pytest.approx(2.0)
+    assert kwargs["nsb_autoscale"] is False

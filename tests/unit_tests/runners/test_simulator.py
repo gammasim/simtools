@@ -53,6 +53,9 @@ def _q(value, unit="m"):
 
 
 class _InlineModelReader:
+    def production_table_names(self, model_version):
+        return ["LSTN-01", "OBS-North", "global"]
+
     def bundle(self, model_version, element):
         if element == "global":
             return _InlineBundle({})

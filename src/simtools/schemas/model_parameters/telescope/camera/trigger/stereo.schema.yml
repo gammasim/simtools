@@ -1,0 +1,58 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.stereo
+description: Stereo trigger settings of the camera model.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - muon_threshold
+  - random_mono_fraction
+  properties:
+    muon_threshold:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - enabled
+        properties:
+          enabled:
+            const: false
+      - type: object
+        additionalProperties: false
+        required:
+        - enabled
+        - minimum_triggered_groups
+        - minimum_triggered_regions
+        properties:
+          enabled:
+            const: true
+          minimum_triggered_groups:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: integer
+                minimum: 1
+          minimum_triggered_regions:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: integer
+                minimum: 1
+    random_mono_fraction:
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: number
+          minimum: 0
+          maximum: 1
+optional: false

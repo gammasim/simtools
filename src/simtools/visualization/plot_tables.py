@@ -156,6 +156,28 @@ def _validate_config_columns(config, valid_columns, logger):
     return True
 
 
+def _reference_table_config(config, parameter, base_config):
+    """Return the table configuration that supplies the columns of a plot configuration.
+
+    Nested tables name their parameter path and field in the first table entry.
+    """
+    entry = next(iter(config.get("tables", [])), {})
+    return {
+        "parameter": entry.get("parameter", parameter),
+        **({"field": entry["field"]} if "field" in entry else {}),
+        **base_config,
+    }
+
+
+def _valid_table_columns(table):
+    """Return the names of the columns of a table that contain data."""
+    return [
+        col
+        for col in table.colnames
+        if not np.issubdtype(table[col].dtype, np.number) or not np.all(np.isnan(table[col]))
+    ]
+
+
 def generate_plot_configurations(
     parameter,
     site,
@@ -197,23 +219,25 @@ def generate_plot_configurations(
     if not configs:
         return None
 
-    table_config = {
-        "parameter": parameter,
+    base_config = {
         "site": site,
         "telescope": telescope,
         "model_version": model_version,
     }
-    table = table_reader(table_config)
-    valid_columns = [
-        col
-        for col in table.colnames
-        if not np.issubdtype(table[col].dtype, np.number) or not np.all(np.isnan(table[col]))
-    ]
+    columns_by_table = {}
+
+    def _columns(config):
+        table_config = _reference_table_config(config, parameter, base_config)
+        key = (table_config["parameter"], table_config.get("field"))
+        if key not in columns_by_table:
+            columns_by_table[key] = _valid_table_columns(table_reader(table_config))
+        return columns_by_table[key]
+
     valid_configs = [
         config
         for config in configs
         if (plot_type == "all" or config.get("type") == plot_type)
-        and _validate_config_columns(config, valid_columns, logger)
+        and _validate_config_columns(config, _columns(config), logger)
     ]
     if not valid_configs:
         if plot_type != "all":

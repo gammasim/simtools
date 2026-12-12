@@ -61,7 +61,7 @@ def main():
 
     if app_context.args.get("array_element_positions_file", "").endswith(".json"):
         site = app_context.args.get("site", None)
-        metadata, validate_schema_file = None, None
+        metadata = None
     else:
         metadata = MetadataCollector(
             args_dict=app_context.args,
@@ -69,7 +69,6 @@ def main():
             context=app_context,
         )
         site = metadata.get_site(from_input_meta=True) or app_context.args.get("site")
-        validate_schema_file = metadata.get_data_model_schema_file_name()
 
     layout = array_layout.ArrayLayout(
         model_version=app_context.args["model_version"],
@@ -96,7 +95,7 @@ def main():
             output_file_format=app_context.args.get("output_file_format", "ascii.ecsv"),
             metadata=metadata,
             product_data=product_data,
-            validate_schema_file=validate_schema_file,
+            validate_schema_file=None,
             context=app_context,
         )
     else:

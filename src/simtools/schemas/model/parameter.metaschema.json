@@ -108,6 +108,26 @@
         }
       }
     },
+    "tables": {
+      "description": "Columns that ECSV tables referenced at nested fields of the record value must provide; keys are dotted paths of the table reference (e.g. shaping.table).",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "$ref": "#/properties/table/properties/columns"
+          }
+        }
+      }
+    },
     "plot_configuration": {
       "description": "Plots of the parameter's table (see plot_configuration.metaschema.yml); table entries name model parameter paths.",
       "type": "array",

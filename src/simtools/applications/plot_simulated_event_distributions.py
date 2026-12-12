@@ -46,10 +46,11 @@ APPLICATION = ApplicationDefinition.for_module(
     needs=("corsika",),
 )
 
+#: Trigger threshold fields by (trigger record path, field) with their units.
 _THRESHOLD_UNITS = {
-    "discriminator_threshold": "mV",
-    "asum_threshold": "mV",
-    "dsum_threshold": "count",
+    ("telescope.camera.trigger.majority", "threshold"): "mV",
+    ("telescope.camera.trigger.analog_sum", "threshold"): "mV",
+    ("telescope.camera.trigger.digital_sum", "threshold"): "count",
 }
 _TRIGGERED_DISTRIBUTIONS = {
     "energy",
@@ -73,12 +74,14 @@ def _plot_threshold_scan(pattern, output_dir, array_name, representative_thresho
         metadata = yaml.safe_load(path.with_suffix(".yml").read_text(encoding="utf-8"))
         overrides = metadata["configuration"]["model_parameter_overrides"][array_name]
         selected = [
-            (name, overrides[name]["value"]) for name in _THRESHOLD_UNITS if name in overrides
+            (key, overrides[key[0]][key[1]]["value"])
+            for key in _THRESHOLD_UNITS
+            if key[1] in overrides.get(key[0], {})
         ]
         if len(selected) != 1:
             raise ValueError(f"Expected one trigger threshold for {array_name} in {path}")
-        parameter, value = selected[0]
-        directory = Path(output_dir) / f"threshold-{value}{_THRESHOLD_UNITS[parameter]}"
+        key, value = selected[0]
+        directory = Path(output_dir) / f"threshold-{value}{_THRESHOLD_UNITS[key]}"
         if directory in directories:
             raise ValueError(f"Duplicate threshold output directory: {directory}")
         directories.add(directory)

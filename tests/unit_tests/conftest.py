@@ -459,9 +459,17 @@ _TEST_SITE_PARAMETERS = {
 }
 
 _TEST_GLOBAL_PARAMETERS = {
-    "physics.corsika.cherenkov_photon_wavelength_range": _quantity([240.0, 1000.0], "nm"),
+    "physics.corsika.cherenkov_photon_wavelength_range": {
+        "minimum": _quantity(240.0, "nm"),
+        "maximum": _quantity(1000.0, "nm"),
+    },
     "physics.corsika.first_interaction_height": _quantity(0.0, "cm"),
-    "physics.corsika.particle_kinetic_energy_cutoff": _quantity([0.3, 0.1, 0.020, 0.020], "GeV"),
+    "physics.corsika.particle_kinetic_energy_cutoff": {
+        "hadrons": _quantity(0.3, "GeV"),
+        "muons": _quantity(0.1, "GeV"),
+        "electrons": _quantity(0.020, "GeV"),
+        "photons": _quantity(0.020, "GeV"),
+    },
     "physics.corsika.starting_grammage": _quantity(0.0, "g/cm2"),
     "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
     "software.corsika.iact_io_buffer": _quantity(800, "MB"),

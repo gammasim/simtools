@@ -740,7 +740,7 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             device_sites = names.get_site_from_array_element_name(calibration_device)
             self.site = device_sites[0] if isinstance(device_sites, list) else device_sites
             records = ml.resolved_parameters(
-                self.model_reader, self.model_version, calibration_device
+                self.model_reader, self.model_version, calibration_device, site=self.site
             )
             output_filename = Path(self.output_path / (f"{calibration_device}.md"))
             output_filename.parent.mkdir(parents=True, exist_ok=True)

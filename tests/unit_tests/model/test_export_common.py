@@ -74,7 +74,13 @@ def test_trigger_groups_and_members_use_sim_telarray_columns():
     converted = Table.read(
         export_common.trigger_groups_table(groups).splitlines(), format="ascii.ecsv"
     )
-    assert list(converted.colnames) == export_common._GROUP_COLUMNS
+    assert list(converted.colnames) == [
+        "group_id",
+        "group_order",
+        "kind",
+        "use_default_multiplicity",
+        "multiplicity",
+    ]
     assert list(converted["group_order"]) == [0, 1]
     assert list(converted["use_default_multiplicity"]) == [0, 0]
     assert list(converted["multiplicity"]) == [3, 4]
@@ -99,58 +105,30 @@ def test_trigger_groups_and_members_use_sim_telarray_columns():
     assert list(members_table["required"]) == [1, 0, 0]
 
 
-def test_schema_version_follows_the_emitted_table_format():
-    assert export_common.compatible_schema_versions(
-        "fadc_pulse_shape", None, ["time", "amplitude"]
-    ) == [
-        "0.3.0",
-        "0.1.0",
-    ]
-    assert (
-        export_common.compatible_schema_versions(
-            "fadc_pulse_shape", None, ["template_kind", "gain", "intensity", "time", "amplitude"]
-        )[0]
-        == "0.4.0"
-    )
-    assert export_common.compatible_schema_versions("camera_pixels", "not a number") == []
-
-
-def test_value_without_a_matching_schema_version_is_rejected(bundles):
+def test_output_put_records_plain_entry_with_provenance(bundles):
     telescope, _, _ = bundles
     bundle = export_common.load_bundle(telescope)
-    with pytest.raises(
-        export_common.ModelExportError, match="no sim_telarray schema version matches"
-    ):
-        export_common.Output().put("flasher_type", 5, bundle, "telescope.camera.pixels.count")
+    output = export_common.Output()
+    output.put("flasher_type", "illuminator", bundle, "telescope.camera.trigger.algorithm")
+
+    entry = output.parameters["flasher_type"]
+    assert set(entry) == {"file", "owner", "parameter_version", "path", "type", "unit", "value"}
+    assert entry["value"] == "illuminator"
+    assert entry["type"] == "string"
+    assert entry["file"] is False
+    assert entry["path"] == "telescope.camera.trigger.algorithm"
+    record = bundle.record("telescope.camera.trigger.algorithm")
+    assert entry["owner"] == record["owner"]
+    assert entry["parameter_version"] == record["parameter_version"]
 
 
-def test_known_differences_have_names_and_reasons():
-    assert export_common.KNOWN_DIFFERENCES
-    for entry in export_common.KNOWN_DIFFERENCES:
-        assert entry["names"]
-        assert entry["reason"].strip()
-        assert entry.get("kind", "absent") in ("absent", "value", "format-equivalent")
+def test_output_put_rejects_duplicate_and_unknown_names(bundles):
+    telescope, _, _ = bundles
+    bundle = export_common.load_bundle(telescope)
+    output = export_common.Output()
+    output.put("flasher_type", "illuminator", bundle, "telescope.camera.trigger.algorithm")
 
-
-def test_values_equivalent_zero_pads_only_format_equivalent_names():
-    sim_telarray = [0.96, 1.0, 0.0368, 6.795, 0.45]
-    model = [0.96, 1.0, 0.0368, 6.795, 0.45, 0.0]
-    assert export_common.values_equivalent("telescope_transmission", sim_telarray, model)
-    assert not export_common.values_equivalent("nsb_pixel_rate", sim_telarray, model)
-    assert export_common.values_equivalent("nsb_pixel_rate", sim_telarray, sim_telarray)
-    assert not export_common.values_equivalent("telescope_transmission", [0.96], [0.97])
-    assert export_common.values_equivalent("camera_pixels", 1855, 1855.0)
-    assert not export_common.values_equivalent("camera_pixels", True, 1)
-    assert export_common.values_equivalent("x", float("nan"), float("nan"))
-
-
-def test_known_value_difference_is_class_scoped_for_sct_and_sst_airmass():
-    entries = [
-        entry
-        for entry in export_common.KNOWN_DIFFERENCES
-        if "nsb_autoscale_airmass" in entry["names"]
-    ]
-    assert [(entry["kind"], entry["classes"]) for entry in entries] == [
-        ("value", ["element:SCT"]),
-        ("value", ["element:SST"]),
-    ]
+    with pytest.raises(export_common.ModelExportError, match="produced twice"):
+        output.put("flasher_type", "flasher", bundle, "light_source.type")
+    with pytest.raises(KeyError, match="not in the registry"):
+        output.put("not_a_sim_telarray_name", 1, bundle, "light_source.type")

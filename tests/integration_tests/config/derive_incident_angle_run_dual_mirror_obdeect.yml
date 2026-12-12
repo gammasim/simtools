@@ -24,22 +24,22 @@ applications:
       output_sub_path: incident_angles
     # Dual-mirror telescope: exports all three incidence-angle parameters in telescope subdirectory
     - path_descriptor: output_path
-      file: camera_filter_photon_incident_angle.ecsv
+      file: camera_filter_incidence_angle.ecsv
       output_sub_path: SSTS-01
     - path_descriptor: output_path
-      file: camera_filter_photon_incident_angle.json
+      file: telescope.camera.entrance.window.filter.incidence_angle-1.0.0.json
       output_sub_path: SSTS-01
     - path_descriptor: output_path
       file: primary_mirror_incidence_angle.ecsv
       output_sub_path: SSTS-01
     - path_descriptor: output_path
-      file: primary_mirror_incidence_angle.json
+      file: telescope.optics.primary.incidence_angle-1.0.0.json
       output_sub_path: SSTS-01
     - path_descriptor: output_path
       file: secondary_mirror_incidence_angle.ecsv
       output_sub_path: SSTS-01
     - path_descriptor: output_path
-      file: secondary_mirror_incidence_angle.json
+      file: telescope.optics.secondary.incidence_angle-1.0.0.json
       output_sub_path: SSTS-01
   test_name: incident_angles_dual_mirror_obdeect
 schema_name: application_workflow.metaschema

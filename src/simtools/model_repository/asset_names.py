@@ -34,11 +34,11 @@ def get_export_file_name(parameter_data, fallback_instrument=None):
     ):
         return value
 
-    instrument = parameter_data.get("instrument") or fallback_instrument or "global"
+    owner = parameter_data.get("owner") or fallback_instrument or "global"
     path = Path(value)
-    if path.stem.endswith(f"-{instrument}"):
+    if path.stem.endswith(f"-{owner}"):
         return value
-    return f"{path.stem}-{instrument}{path.suffix}"
+    return f"{path.stem}-{owner}{path.suffix}"
 
 
 def qualify_parameter_file_name(parameter_data, fallback_instrument=None):
@@ -85,7 +85,7 @@ def get_simtel_table_file_name(parameter_data):
     value = parameter_data.get(SOURCE_VALUE_KEY, parameter_data.get("value"))
     if not isinstance(value, str) or not value.lower().endswith(ECSV_SUFFIX):
         return None
-    if not parameter_data.get("instrument") and not parameter_data.get(SOURCE_VALUE_KEY):
+    if not parameter_data.get("owner") and not parameter_data.get(SOURCE_VALUE_KEY):
         return None
     exported_name = get_export_file_name(parameter_data)
     return f"{Path(exported_name).with_suffix('').name}.dat"

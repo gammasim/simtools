@@ -6,9 +6,6 @@ import pytest
 
 from simtools.simtel.segmentation import write_mirror_segmentation
 
-PARAMETER_NAME = "primary_mirror_segmentation"
-SCHEMA_VERSION = "0.2.0"
-
 
 def test_write_mirror_segmentation_serializes_all_supported_shapes(tmp_test_directory):
     output = Path(tmp_test_directory) / "segments.dat"
@@ -31,7 +28,7 @@ def test_write_mirror_segmentation_serializes_all_supported_shapes(tmp_test_dire
         },
     ]
 
-    result = write_mirror_segmentation(records, output, PARAMETER_NAME, SCHEMA_VERSION)
+    result = write_mirror_segmentation(records, output)
 
     assert result == "segments.dat"
     assert output.read_text(encoding="utf-8").splitlines() == [
@@ -52,6 +49,4 @@ def test_write_mirror_segmentation_rejects_path_traversal(tmp_test_directory):
                 }
             ],
             Path(tmp_test_directory) / ".." / "segments.dat",
-            PARAMETER_NAME,
-            SCHEMA_VERSION,
         )

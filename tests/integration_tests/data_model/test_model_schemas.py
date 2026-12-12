@@ -2,7 +2,8 @@
 
 The checks read the ``simulation-models`` directory named by the environment variable
 ``SIMTOOLS_MODEL_VALIDATION_PATH`` and, for resolved bundles, the directory named by
-``SIMTOOLS_MODEL_BUNDLE_PATH`` (one subdirectory with ``model.json`` per instrument).
+``SIMTOOLS_MODEL_BUNDLE_PATH`` (the directory of one model version: one subdirectory with
+``model.json`` per instrument).
 Without these variables the tests are skipped.
 
 Records that are inconsistent with the documented record conventions are listed in
@@ -56,6 +57,37 @@ def _record_files():
     return sorted((_model_root() / "model_parameters").rglob("*.json"))
 
 
+def _installed_records():
+    return [json.loads(record_file.read_text(encoding="utf-8")) for record_file in _record_files()]
+
+
+def _unrecorded_selector_alternatives(descriptors, records):
+    """Return descriptor paths of selector alternatives that no installed record can select.
+
+    A descriptor with ``applies_to`` applies only when its selector selects one of the listed
+    values. Such a descriptor may have no records if every selector of ``applies_to`` has
+    installed selector records and none of them selects a listed value (for example the
+    traced camera window while all installed window types are ``filter``). Any other
+    descriptor without records is reported by the tests.
+    """
+    selections = {}
+    for record in records:
+        selector = descriptors.get(record["parameter"], {}).get("selector")
+        if selector is not None:
+            selections.setdefault(record["parameter"], set()).add(record["value"]["selected"])
+    installed = {record["parameter"] for record in records}
+    unrecorded = set()
+    for path, descriptor in descriptors.items():
+        if path in installed or not descriptor.get("applies_to"):
+            continue
+        if all(
+            selector in selections and not selections[selector] & set(values)
+            for selector, values in descriptor["applies_to"].items()
+        ):
+            unrecorded.add(path)
+    return unrecorded
+
+
 def _relative(path):
     return path.relative_to(_model_root() / "model_parameters").as_posix()
 
@@ -93,12 +125,15 @@ def _record_errors(record_file, descriptors, record_schema):
     return errors
 
 
+TABLE_DEFINITION_REFS = ("#/$defs/asset", "#/$defs/table_reference")
+
+
 def _declares_table(schema):
     """Return whether a value schema declares a table reference (property or asset reference)."""
     if isinstance(schema, dict):
         if "table" in schema.get("properties", {}):
             return True
-        if str(schema.get("$ref", "")).endswith("#/$defs/asset"):
+        if str(schema.get("$ref", "")).endswith(TABLE_DEFINITION_REFS):
             return True
         return any(_declares_table(item) for item in schema.values())
     if isinstance(schema, list):
@@ -120,24 +155,26 @@ def _table_references(value):
 
 @requires_model
 def test_descriptors_cover_exactly_the_installed_parameter_paths(descriptors):
-    installed = set()
-    for record_file in _record_files():
-        installed.add(json.loads(record_file.read_text(encoding="utf-8"))["parameter"])
-    assert set(descriptors) == installed, (
-        f"descriptors without records: {sorted(set(descriptors) - installed)}; "
+    records = _installed_records()
+    installed = {record["parameter"] for record in records}
+    unrecorded = _unrecorded_selector_alternatives(descriptors, records)
+    assert set(descriptors) - unrecorded == installed, (
+        f"descriptors without records: {sorted(set(descriptors) - installed - unrecorded)}; "
         f"records without descriptors: {sorted(installed - set(descriptors))}"
     )
 
 
 @requires_model
 def test_descriptor_table_sections_match_table_valued_records(descriptors):
-    table_paths = set()
-    for record_file in _record_files():
-        record = json.loads(record_file.read_text(encoding="utf-8"))
-        if _table_references(record["value"]):
-            table_paths.add(record["parameter"])
-    with_section = {path for path, descriptor in descriptors.items() if "table" in descriptor}
-    assert with_section == table_paths
+    records = _installed_records()
+    table_paths = {record["parameter"] for record in records if _table_references(record["value"])}
+    unrecorded = _unrecorded_selector_alternatives(descriptors, records)
+    with_section = {
+        path
+        for path, descriptor in descriptors.items()
+        if "table" in descriptor or "tables" in descriptor
+    }
+    assert with_section - unrecorded == table_paths
     for path in table_paths:
         assert _declares_table(descriptors[path]["value_schema"]), path
 
@@ -207,7 +244,7 @@ def _production_leaves(node, prefix=""):
 def test_resolved_bundles_validate(descriptors):
     bundle_schema = _shared_schema("resolved_bundle.schema.json")
     bundle_files = sorted(Path(BUNDLE_PATH).glob("*/model.json"))
-    assert bundle_files, f"no model.json bundles found in {BUNDLE_PATH}"
+    assert bundle_files, f"no <instrument>/model.json bundles found in {BUNDLE_PATH}"
     failures = {}
     for bundle_file in bundle_files:
         errors = _bundle_errors(bundle_file, descriptors, bundle_schema)

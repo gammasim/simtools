@@ -13,9 +13,19 @@ def _starting_grammage(value, unit):
     return f"{value * u.Unit(unit).to('g/cm2')}"
 
 
-def _energy_cutoffs(value, unit):
-    """Format the four CORSIKA ECUTS values."""
-    converted = [item * u.Unit(unit).to("GeV") for item in value]
+def _field_quantity(node, target_unit):
+    """Return the number of a named field node ``{value, unit}`` in a target unit."""
+    return node["value"] * u.Unit(node["unit"]).to(target_unit)
+
+
+def _energy_cutoffs(value, _unit):
+    """Format the four CORSIKA ECUTS values (hadrons, muons, electrons, photons).
+
+    The unit of each field is given by its own node.
+    """
+    converted = [
+        _field_quantity(value[name], "GeV") for name in ("hadrons", "muons", "electrons", "photons")
+    ]
     return [" ".join(str(item) for item in converted)]
 
 
@@ -24,9 +34,12 @@ def _longitudinal_step(value, unit):
     return ["T", str(value * u.Unit(unit).to("g/cm2")), "F", "F"]
 
 
-def _wavelength_range(value, unit):
-    """Format the two CORSIKA CWAVLG values."""
-    return [str(item * u.Unit(unit).to("nm")) for item in value]
+def _wavelength_range(value, _unit):
+    """Format the two CORSIKA CWAVLG values (minimum, maximum).
+
+    The unit of each field is given by its own node.
+    """
+    return [str(_field_quantity(value[name], "nm")) for name in ("minimum", "maximum")]
 
 
 def _io_buffer(value, unit):

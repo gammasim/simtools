@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from astropy.table import Table
 
-from simtools.model_repository.bundle import Bundle
+from simtools.model_repository.bundle import Bundle, field_value
 from simtools.model_repository.repository import ModelRepository, ModelRepositoryError
 
 ECSV_TEXT = (
@@ -117,6 +117,30 @@ def test_table_text_rejects_values_without_table_reference():
 def test_table_text_rejects_unknown_field():
     with pytest.raises(KeyError, match="in field 'other'"):
         _bundle().table_text("telescope.camera.pixels.layout", field="other")
+
+
+def test_table_reads_nested_table_reference_by_dotted_field():
+    parameters = {
+        "telescope.camera.trigger.digital_sum": {
+            "value": {"threshold": {"value": 62, "unit": "count"}, "shaping": {"table": "a.ecsv"}},
+            "parameter_version": "1.0.0",
+            "owner": "LSTN-01",
+            "schema_version": "1.0.0",
+        }
+    }
+    bundle = _bundle(parameters=parameters, read_asset=lambda relative: ECSV_TEXT.encode("utf-8"))
+
+    table = bundle.table("telescope.camera.trigger.digital_sum", "shaping.table")
+
+    assert table["x"].tolist() == [1.5, 2.5]
+
+
+def test_field_value_returns_default_for_absent_fields():
+    value = {"shaping": {"table": "a.ecsv"}}
+
+    assert field_value(value, "shaping.table") == "a.ecsv"
+    assert field_value(value, "shaping.other") is None
+    assert field_value(None, "shaping.table", default="none") == "none"
 
 
 def test_table_bytes_reads_absolute_path(tmp_test_directory):

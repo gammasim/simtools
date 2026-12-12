@@ -98,6 +98,9 @@ class _InlineBundle:
 class _InlineModelReader:
     """Model reader with inline site and telescope parameters (no model data files)."""
 
+    def production_table_names(self, model_version):
+        return ["LSTN-01", "OBS-North", "global"]
+
     def bundle(self, model_version, element):
         if element == "global":
             return _InlineBundle({})

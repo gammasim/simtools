@@ -14,7 +14,7 @@ from astropy.table import Table
 
 import simtools.data_model.metadata_collector as metadata_collector
 from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH
-from simtools.data_model import product_checksum, schema
+from simtools.data_model import model_schema, product_checksum, schema
 from simtools.io import ascii_handler
 from simtools.sim_events import metadata_reader as event_metadata_reader
 from simtools.simtel import metadata_reader as simtel_metadata_reader
@@ -284,10 +284,10 @@ _UPPERCASE_CTA_BLOCK = {
             "CATEGORY": "CAL",
             "LEVEL": "R1",
             "MODEL": {
-                "NAME": "array_coordinates_utm",
+                "NAME": "telescope.position",
                 "URL": (
                     "https://raw.githubusercontent.com/gammasim/simtools/main/"
-                    "src/simtools/schemas/sim_telarray_parameters/array_coordinates_UTM.schema.yml"
+                    "src/simtools/schemas/model_parameters/telescope/position.schema.yml"
                 ),
                 "VERSION": "0.1.0",
             },
@@ -517,11 +517,9 @@ def test_get_data_model_schema_file_name():
     assert schema_file is None
 
     # from data model_name
-    _collector.model_parameter_name = "array_coordinates"
+    _collector.model_parameter_name = "physics.corsika.first_interaction_height"
     schema_file = _collector.get_data_model_schema_file_name()
-    assert Path(schema_file) == (
-        schema.get_model_parameter_schema_file(_collector.model_parameter_name)
-    )
+    assert Path(schema_file) == model_schema.get_descriptor_file(_collector.model_parameter_name)
 
     # from input metadata
     _collector.input_metadata = [
@@ -618,27 +616,30 @@ def test_fill_product_meta_without_data_model_has_no_placeholders():
 
 def test_fill_product_meta_from_model_parameter_schema():
     collector = metadata_collector.MetadataCollector(
-        args_dict={"label": "test", "output_file": "altitude-1.0.0.json"},
-        model_parameter_name="altitude",
+        args_dict={"label": "test", "output_file": "location-1.0.0.json"},
+        model_parameter_name="site.location",
     )
     product = collector.get_top_level_metadata()["ctao"]["product"]
     assert product["data"]["division"] == "Service"
-    assert product["data"]["model"]["name"] == "altitude"
-    assert product["data"]["model"]["version"] == "0.1.0"
+    assert product["data"]["model"]["name"] == "site.location"
+    assert (
+        product["data"]["model"]["version"]
+        == model_schema.get_descriptor("site.location")["schema_version"]
+    )
     assert product["data"]["model"]["url"].startswith("https://")
-    assert product["data"]["model"]["url"].endswith("/sim_telarray_parameters/altitude.schema.yml")
-    assert product["filename"] == "altitude-1.0.0.json"
+    assert product["data"]["model"]["url"].endswith("/model_parameters/site/location.schema.yml")
+    assert product["filename"] == "location-1.0.0.json"
     assert product["format"] == "json"
 
 
 @pytest.mark.parametrize(
     ("parameter", "association"),
     [
-        ("asum_threshold", "Telescope"),
-        ("primary_mirror_diameter", "Telescope"),
-        ("altitude", "Site"),
-        ("min_photons", None),
-        ("laser_photons", None),
+        ("telescope.optics.primary.type", "Telescope"),
+        ("telescope.camera.trigger.analog_sum.threshold", "Telescope"),
+        ("site.location", "Site"),
+        ("physics.corsika.first_interaction_height", None),
+        ("software.sim_telarray.minimum_photons", None),
     ],
 )
 def test_model_parameter_product_association(parameter, association):
@@ -698,8 +699,8 @@ def test_data_model_url_for_remote_and_packaged_schema():
     )
     assert metadata_collector._data_model_url(None) is None
     assert metadata_collector._data_model_url(
-        metadata_collector.SCHEMA_PATH / "sim_telarray_parameters" / "altitude.schema.yml"
-    ).endswith("/sim_telarray_parameters/altitude.schema.yml")
+        metadata_collector.SCHEMA_PATH / "job_grid_density.schema.yml"
+    ).endswith("/job_grid_density.schema.yml")
 
 
 def test_written_metadata_without_site_is_valid_input(tmp_test_directory):
@@ -716,8 +717,12 @@ def test_written_metadata_without_site_is_valid_input(tmp_test_directory):
 @pytest.mark.parametrize(
     ("args", "parameter", "expected"),
     [
-        ({"_application_description": "Submit a model parameter."}, "altitude", "Submit a model"),
-        ({}, "altitude", "Altitude above sea level of site centre. Telescope"),
+        (
+            {"_application_description": "Submit a model parameter."},
+            "site.location",
+            "Submit a model",
+        ),
+        ({}, "site.location", "Site location: coordinate system"),
         ({}, None, None),
     ],
 )

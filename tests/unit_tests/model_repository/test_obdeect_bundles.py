@@ -8,25 +8,27 @@ import pytest
 from simtools.model_repository import obdeect_bundles as bundles
 
 
-def _write_model(directory, parameters):
+def _write_model(directory, values):
+    """Write a bundle directory with one resolved record per path."""
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "model.json").write_text(json.dumps({"parameters": parameters}), encoding="utf-8")
+    parameters = {
+        path: {
+            "value": value,
+            "parameter_version": "1.0.0",
+            "owner": "global",
+            "schema_version": "1.0.0",
+        }
+        for path, value in values.items()
+    }
+    document = {"model_version": "7.0.0", "instrument": directory.name, "parameters": parameters}
+    (directory / "model.json").write_text(json.dumps(document), encoding="utf-8")
     return directory
-
-
-def test_site_nsb_scaling_reads_the_site_factor(tmp_test_directory):
-    site = _write_model(
-        Path(tmp_test_directory) / "site",
-        {"conditions.night_sky.scaling": {"value": {"value": 1.7}}},
-    )
-
-    assert bundles.site_nsb_scaling(site) == pytest.approx(1.7)
 
 
 def test_telescope_bounding_sphere_is_returned_in_metres(tmp_test_directory):
     telescope = _write_model(
         Path(tmp_test_directory) / "telescope",
-        {"telescope.optics.bounding_sphere": {"value": {"value": 1250.0, "unit": "cm"}}},
+        {"telescope.optics.bounding_sphere": {"value": 1250.0, "unit": "cm"}},
     )
 
     assert bundles.telescope_bounding_sphere_m(telescope) == pytest.approx(12.5)
@@ -35,7 +37,7 @@ def test_telescope_bounding_sphere_is_returned_in_metres(tmp_test_directory):
 def test_telescope_bounding_sphere_accepts_metres(tmp_test_directory):
     telescope = _write_model(
         Path(tmp_test_directory) / "telescope",
-        {"telescope.optics.bounding_sphere": {"value": {"value": 9.15, "unit": "m"}}},
+        {"telescope.optics.bounding_sphere": {"value": 9.15, "unit": "m"}},
     )
 
     assert bundles.telescope_bounding_sphere_m(telescope) == pytest.approx(9.15)

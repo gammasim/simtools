@@ -54,7 +54,6 @@ def test_write_single_pe_spectrum(mock_dump, spe_spectrum, tmp_test_directory):
         output_file_format=None,
         metadata=tmp_spe_spectrum.metadata,
         product_data=mock_dump.call_args.kwargs["product_data"],
-        validate_schema_file=tmp_spe_spectrum.output_schema,
         metadata_output_file=(tmp_test_directory / "output" / "directory" / "output_file.ecsv"),
         context=spe_spectrum.context,
     )

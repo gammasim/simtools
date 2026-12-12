@@ -83,6 +83,28 @@ class _FakeRepository:
             ),
             "telescope.optics.primary.segmented.facets": _record({"table": FACETS_REF}),
             "telescope.optics.primary.reflectivity": _record({"table": REFLECTIVITY_REF}),
+            "telescope.camera.trigger.analog_sum": _record(
+                {
+                    "clipping": {"unit": "mV", "value": 9999.0},
+                    "offset": {"unit": "ns", "value": 0.0},
+                    "shaping": None,
+                    "threshold": {"unit": "mV", "value": 200.0},
+                }
+            ),
+            "telescope.camera.trigger.majority": _record(
+                {
+                    "fall_time": {"unit": "ns", "value": 1.0},
+                    "gate_length": {"unit": "ns", "value": 10.0, "strict": True},
+                    "hysteresis": {"unit": "mV", "value": 0.0},
+                    "multiplicity_offset": {"value": 0},
+                    "output_amplitude": {"unit": "mV", "value": 1.0},
+                    "rise_time": {"unit": "ns", "value": 1.0},
+                    "signal_integral_threshold": {"unit": "mV ns", "value": 2.0},
+                    "threshold": {"unit": "mV", "value": 5.0},
+                    "threshold_scaling": {"value": 1.0},
+                    "time_over_threshold": {"unit": "ns", "value": 2.0},
+                }
+            ),
         }
         site_records = {
             "conditions.night_sky.scaling": _record({"value": 1.0}, owner="OBS-North"),
@@ -104,6 +126,9 @@ class _FakeRepository:
 
     def bundle(self, model_version, name):
         return self._bundles[name]
+
+    def production_table_names(self, model_version):
+        return sorted({*self._bundles, "LSTN-design"})
 
     def site_of(self, model_version, element):
         if element == "LSTN-01":
@@ -334,15 +359,99 @@ def test_override_rejects_invalid_values(lst_model, value, match):
 
 
 def test_override_rejects_unknown_path(lst_model):
-    with pytest.raises(KeyError, match="Unknown model parameter path"):
+    with pytest.raises(InvalidModelParameterError, match="Unknown model parameter path"):
         lst_model.override("telescope.no.such.path", 1)
 
 
 def test_override_of_path_not_resolved_for_element_raises(lst_model):
     with pytest.raises(InvalidModelParameterError, match="is not resolved"):
         lst_model.override(
-            "telescope.camera.trigger.digital_sum.threshold", {"value": 1, "unit": "count"}
+            "telescope.camera.trigger.stereo",
+            {
+                "muon_threshold": {"enabled": False},
+                "random_mono_fraction": {"value": 0.0},
+            },
         )
+
+
+def test_override_field_replaces_only_that_field(lst_model, model_repository, model_version):
+    record = "telescope.camera.trigger.majority"
+    lst_model.override(f"{record}.threshold", {"value": 6.0, "unit": "mV"})
+
+    value = lst_model.value(record)
+    assert value["threshold"] == {"value": 6.0, "unit": "mV"}
+    assert value["gate_length"] == {"unit": "ns", "value": 10.0, "strict": True}
+    assert model_repository.bundle(model_version, "LSTN-01").value(record)["threshold"] == {
+        "unit": "mV",
+        "value": 5.0,
+    }
+
+
+def test_override_nested_field(lst_model):
+    lst_model.override("telescope.camera.trigger.majority.gate_length.value", 12.0)
+
+    assert lst_model.value("telescope.camera.trigger.majority")["gate_length"] == {
+        "unit": "ns",
+        "value": 12.0,
+        "strict": True,
+    }
+
+
+def test_override_null_field(lst_model):
+    lst_model.override("telescope.camera.trigger.analog_sum.shaping", None)
+
+    assert lst_model.value("telescope.camera.trigger.analog_sum")["shaping"] is None
+    assert lst_model.value("telescope.camera.trigger.analog_sum")["threshold"] == {
+        "unit": "mV",
+        "value": 200.0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        ("telescope.camera.trigger.majority.threshold", {"value": "x", "unit": "mV"}, "invalid"),
+        ("telescope.camera.trigger.majority.bogus", {"value": 1}, "Additional properties"),
+        ("telescope.camera.trigger.analog_sum.shaping", {"value": None}, "invalid"),
+    ],
+)
+def test_override_field_rejects_invalid_values(lst_model, path, value, match):
+    with pytest.raises(ValueError, match=match):
+        lst_model.override(path, value)
+
+
+def test_override_field_of_record_not_resolved_for_element_raises(lst_model):
+    with pytest.raises(InvalidModelParameterError, match="is not resolved"):
+        lst_model.override("telescope.camera.trigger.stereo.muon_threshold", {"value": 1.0})
+
+
+def test_split_record_path():
+    assert model_parameter.split_record_path("telescope.camera.trigger.majority") == (
+        "telescope.camera.trigger.majority",
+        None,
+    )
+    assert model_parameter.split_record_path("telescope.camera.trigger.majority.threshold") == (
+        "telescope.camera.trigger.majority",
+        "threshold",
+    )
+    assert model_parameter.split_record_path(
+        "telescope.camera.trigger.majority.gate_length.value"
+    ) == ("telescope.camera.trigger.majority", "gate_length.value")
+    with pytest.raises(InvalidModelParameterError, match="Unknown model parameter path"):
+        model_parameter.split_record_path("telescope.no.such.path")
+    with pytest.raises(InvalidModelParameterError, match="must be a string"):
+        model_parameter.split_record_path(3)
+
+
+def test_replace_record_field_creates_missing_intermediate_nodes():
+    updated = model_parameter.replace_record_field({"a": {}}, "b.c", 1)
+
+    assert updated == {"a": {}, "b": {"c": 1}}
+
+
+def test_replace_record_field_rejects_non_dict_intermediate():
+    with pytest.raises(InvalidModelParameterError, match="is not a field of the record value"):
+        model_parameter.replace_record_field({"a": 1}, "a.b", 2)
 
 
 def test_overrides_are_isolated_between_models(model_version, run_context):
@@ -428,6 +537,53 @@ def test_overwrite_ignores_other_elements(model_version, run_context):
 
     assert model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
     assert model.value("conditions.night_sky.scaling") == {"value": 1.0}
+
+
+def test_overwrite_with_legacy_format_raises(model_version, run_context):
+    legacy = {
+        "model_version": "6.0.2",
+        "model_update": "patch_update",
+        "changes": {"LSTN-design": {"camera_transmission": {"version": "2.0.0", "value": 0.1}}},
+    }
+    with pytest.raises(ValueError, match=r"Overwrite element 'model_version' is not an element"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict=legacy,
+        )
+
+
+def test_overwrite_with_element_not_in_production_raises(model_version, run_context):
+    with pytest.raises(ValueError, match=r"Overwrite element 'LSTN-99' is not an element"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={"LSTN-99": {"telescope.camera.body.diameter": None}},
+        )
+
+
+def test_overwrite_of_other_element_with_unknown_path_raises(model_version, run_context):
+    with pytest.raises(ValueError, match=r"Unknown model parameter path: telescope\.no\.such"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={"MSTx-FlashCam": {"telescope.no.such": 1.0}},
+        )
+
+
+def test_overwrite_of_other_element_with_invalid_value_raises(model_version, run_context):
+    with pytest.raises(ValueError, match=r"telescope\.camera\.body\.diameter"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={
+                "MSTx-FlashCam": {"telescope.camera.body.diameter": {"value": "x", "unit": "m"}}
+            },
+        )
 
 
 def test_overwrite_without_values_is_a_no_op(model_version, run_context):

@@ -140,4 +140,5 @@ Code reads model parameters through `ModelParameter` methods (`value`, `quantity
 [Model access](../developer-guide/model_access.md).
 
 The sim_telarray configuration uses different names and units. `simtools/model/model_export.py`
-maps the model paths to them; no other module uses sim_telarray names.
+and `simtools/model/export_*.py` map the model paths to them, using the sim_telarray registry
+(`resources/sim_telarray_parameters.yml`); no other module uses sim_telarray names.

@@ -13,7 +13,7 @@ from obdeect.camera.bundle import (  # pylint: disable=import-error,no-name-in-m
     camera_model_from_bundle,
 )
 
-from simtools.model_repository.obdeect_bundles import site_nsb_scaling, write_telescope_bundles
+from simtools.model_repository.obdeect_bundles import write_telescope_bundles
 
 REQUIRED_SETTINGS = ("analog_step_ns", "trace_start_ns")
 
@@ -42,29 +42,15 @@ class ObdeectCameraBackend:
             telescope_bundle, site_bundle = write_telescope_bundles(
                 request.model_version, request.telescope_name, Path(directory) / "bundles"
             )
-            model = camera_model_from_bundle(
+            return camera_model_from_bundle(
                 telescope_bundle,
                 analog_step_ns=settings["analog_step_ns"],
                 trace_start_ns=settings["trace_start_ns"],
                 site_bundle_dir=site_bundle,
-                nsb_scale=_nsb_scale(settings.get("nsb_factor"), site_bundle),
+                night_sky_scaling=settings.get("nsb_factor"),
+                nsb_autoscale=settings.get("nsb_autoscale", True),
                 ignore_unsupported=settings.get("ignore_unsupported", ()),
             )
-        if not settings.get("nsb_autoscale", True):
-            # Zenith airmass scaling off: airglow fraction 0 (as sim_telarray reads it).
-            electronics = model["electronics"]
-            electronics["nsb_autoscale_airmass"] = [0.0, electronics["nsb_autoscale_airmass"][1]]
-        return model
-
-
-def _nsb_scale(nsb_factor, site_bundle):
-    """Return the obdeect night-sky scale (on the site's rates) of a replacing rate factor."""
-    if nsb_factor is None:
-        return 1.0
-    site_factor = site_nsb_scaling(site_bundle)
-    if not site_factor:
-        raise ValueError("The site night-sky scaling is zero; a night-sky factor cannot be applied")
-    return float(nsb_factor) / site_factor
 
 
 def write_camera_model(model, path):

@@ -45,7 +45,16 @@ def bundles(tmp_test_directory, mocker):
     telescope_bundle = Path(tmp_test_directory) / "LSTN-01"
     telescope_bundle.mkdir()
     sphere = {"value": 12.5, "unit": "m"}
-    document = {"parameters": {"telescope.optics.bounding_sphere": {"value": sphere}}}
+    record = {
+        "value": sphere,
+        "parameter_version": "1.0.0",
+        "owner": "LSTN-01",
+        "schema_version": "1.0.0",
+    }
+    document = {
+        "instrument": "LSTN-01",
+        "parameters": {"telescope.optics.bounding_sphere": record},
+    }
     (telescope_bundle / "model.json").write_text(json.dumps(document), encoding="utf-8")
     site_bundle = Path(tmp_test_directory) / "OBS-North"
     write = mocker.patch.object(

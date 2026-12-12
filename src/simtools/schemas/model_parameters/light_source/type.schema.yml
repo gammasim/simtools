@@ -1,7 +1,10 @@
 ---
 schema_version: 1.0.0
 parameter: light_source.type
-description: Physical type of the standalone light-source device.
+description: >-
+  Physical type of the standalone light-source device: flat_fielding (flasher in front of the
+  camera), illuminator (external device emitting towards the telescope), or led (light injected
+  directly at the pixels).
 value_schema:
   type: object
   additionalProperties: false
@@ -11,10 +14,12 @@ value_schema:
       enum:
       - flat_fielding
       - illuminator
+      - led
   required:
   - selected
 selector:
   values:
   - flat_fielding
   - illuminator
+  - led
 optional: false
