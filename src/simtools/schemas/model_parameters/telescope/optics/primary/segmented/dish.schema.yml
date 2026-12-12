@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.dish
-description: Dish geometry for a segmented primary mirror.
+description: >-
+  Dish geometry for a segmented primary mirror.
 value_schema:
   type: object
   additionalProperties: false
@@ -12,20 +13,9 @@ value_schema:
       - parabolic
       - spherical
     shape_length:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-      allOf:
-      - properties:
-          unit:
-            enum: &id001
-            - m
-            - cm
-            - mm
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     vertex_offset:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-      allOf:
-      - properties:
-          unit:
-            enum: *id001
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     frame:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
   required:

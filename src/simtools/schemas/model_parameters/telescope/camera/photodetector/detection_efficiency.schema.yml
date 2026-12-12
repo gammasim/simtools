@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.detection_efficiency
-description: Wavelength-dependent photon-detection efficiency and channel response variation.
+description: >-
+  Wavelength-dependent photon-detection efficiency and channel response variation.
 value_schema:
   type: object
   additionalProperties: false
@@ -9,7 +10,7 @@ value_schema:
   - table
   properties:
     table:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
     variations:
       type: array
       items:

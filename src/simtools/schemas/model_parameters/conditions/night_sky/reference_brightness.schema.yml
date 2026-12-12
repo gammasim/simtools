@@ -1,7 +1,17 @@
 ---
 schema_version: 1.0.0
 parameter: conditions.night_sky.reference_brightness
-description: Reference night-sky brightness.
+description: >-
+  Reference night-sky brightness.
 value_schema:
-  $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+  allOf:
+  - $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+  - type: object
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        const: 1/(sr*ns*cm**2)
+  unevaluatedProperties: false
 optional: false

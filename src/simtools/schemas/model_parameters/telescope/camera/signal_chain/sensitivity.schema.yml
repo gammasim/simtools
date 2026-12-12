@@ -1,8 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.sensitivity
-description: Digitiser counts per millivolt for each gain channel, with optional channel
-  variation.
+description: >-
+  Digitiser counts per millivolt for each gain channel, with optional channel variation.
 value_schema:
   type: object
   additionalProperties: false

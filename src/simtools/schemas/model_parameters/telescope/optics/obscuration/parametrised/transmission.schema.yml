@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.obscuration.parametrised.transmission
-description: 'Parametrised obscuration transmission: constant on-axis transmission, or an angular falloff
-  with amplitude, angular scale and exponents.'
+description: >-
+  Parametrised obscuration transmission: constant on-axis transmission, or an angular falloff with
+  amplitude, angular scale and exponents.
 value_schema:
   oneOf:
   - type: object
@@ -55,17 +56,13 @@ value_schema:
             type: number
             minimum: 0
       angular_scale:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-            exclusiveMinimum: 0
-          unit:
-            const: deg
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+        - type: object
+          properties:
+            value:
+              exclusiveMinimum: 0
+        unevaluatedProperties: false
       power:
         type: object
         additionalProperties: false

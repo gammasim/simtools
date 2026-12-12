@@ -27,7 +27,7 @@ versions.
   schema version and value). The value is checked against the matching descriptor.
 - `production.schema.json` checks selection trees and design references. Namespace nodes group
   paths; leaves select a parameter version or clear it with `null`.
-- `definitions.schema.json` defines shared quantities, distributions, variations and asset
+- `definitions.schema.json` defines shared quantities, distributions, variations and table-file
   references. Shared references resolve through local registry resources; nothing is
   retrieved from the network.
 - `resolved_bundle.schema.json` checks bundle files (`model.json`).
@@ -57,7 +57,7 @@ An obscuration description can keep a parametrised transmission and a detailed s
 named representations. `selection_required: true` declares that a simulation must choose one of
 the `available` representations, and a simulation-ready model pins the choice.
 
-Schemas check representation, not scientific equivalence. Consumers check frames, asset
+Schemas check representation, not scientific equivalence. Consumers check frames, table
 contents, interpolation, complete inputs, derived-value dependencies and backend capabilities.
 
 ## Table-valued parameters

@@ -1,13 +1,14 @@
 ---
 schema_version: 1.0.0
 parameter: array.visibility.illuminator_telescope
-description: Visibility relation between illuminators and telescopes.
+description: >-
+  Visibility relation between illuminators and telescopes.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     table:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
   required:
   - table
 table:
@@ -15,9 +16,11 @@ table:
   - name: illuminator_id
     unit: null
     datatype: string
+    array_element_kind: illuminator
   - name: telescope_id
     unit: null
     datatype: string
+    array_element_kind: telescope
   - name: visible
     unit: null
     datatype: bool

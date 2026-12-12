@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.aspheric.diameter
-description: Primary aspheric mirror diameter.
+description: >-
+  Primary aspheric mirror diameter.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

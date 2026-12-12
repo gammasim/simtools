@@ -103,6 +103,23 @@ def test_get_collection_name_from_array_element_name():
         names.get_collection_name_from_array_element_name("Not_a_collection", False)
 
 
+def test_get_array_element_kind():
+    assert names.get_array_element_kind("LSTN-01") == "telescope"
+    assert names.get_array_element_kind("MSTx-NectarCam") == "telescope"
+    assert names.get_array_element_kind("ILLN-02") == "illuminator"
+    assert names.get_array_element_kind("ILLS-1") == "illuminator"
+    assert names.get_array_element_kind("LSFN-01") == "flat_fielding_device"
+
+    with pytest.raises(ValueError, match="is a site, not an array element"):
+        names.get_array_element_kind("OBS-North")
+    with pytest.raises(ValueError, match="Invalid name"):
+        names.get_array_element_kind("not_an_element")
+
+
+def test_all_array_elements_define_kind():
+    assert all(entry.get("kind") for entry in names.array_elements().values())
+
+
 def test_get_array_element_id_from_name(invalid_name):
     assert names.get_array_element_id_from_name("LSTN-01") == "01"
     assert names.get_array_element_id_from_name("MSTN-02") == "02"

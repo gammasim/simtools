@@ -125,11 +125,11 @@ def _record_errors(record_file, descriptors, record_schema):
     return errors
 
 
-TABLE_DEFINITION_REFS = ("#/$defs/asset", "#/$defs/table_reference")
+TABLE_DEFINITION_REFS = ("#/$defs/table_file", "#/$defs/table_reference")
 
 
 def _declares_table(schema):
-    """Return whether a value schema declares a table reference (property or asset reference)."""
+    """Return whether a value schema declares a table reference (property or table-file reference)."""
     if isinstance(schema, dict):
         if "table" in schema.get("properties", {}):
             return True

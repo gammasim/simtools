@@ -1,8 +1,12 @@
 ---
 schema_version: 1.0.0
 parameter: array.trigger.configuration
-description: 'Array trigger configurations: named trigger with width, minimum separation, multiplicity
-  and hard stereo option.'
+description: >-
+  Array trigger configurations, one entry per named trigger. name: trigger name (telescope type plus
+  _single_telescope or _array). width: coincidence window of the trigger. min_separation: minimum
+  distance between triggering telescopes (null if not applied). multiplicity: minimum number of
+  triggering telescopes. hard_stereo: if true, the trigger forms its own group, not merged with the
+  other telescope types.
 value_schema:
   type: object
   additionalProperties: false
@@ -26,31 +30,21 @@ value_schema:
             type: string
             minLength: 1
           width:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-                exclusiveMinimum: 0
-              unit:
-                const: ns
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+            - type: object
+              properties:
+                value:
+                  exclusiveMinimum: 0
+            unevaluatedProperties: false
           min_separation:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type:
-                - number
-                - 'null'
-                minimum: 0
-              unit:
-                const: m
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/nullable_length_quantity
+            - type: object
+              properties:
+                value:
+                  minimum: 0
+            unevaluatedProperties: false
           multiplicity:
             type: object
             additionalProperties: false

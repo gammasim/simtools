@@ -1,26 +1,16 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.focal_length_variation
-description: Distribution widths for random facet focal-length variation.
+description: >-
+  Distribution widths for random facet focal-length variation.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     gaussian_sigma:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-      allOf:
-      - properties:
-          unit:
-            enum: &id001
-            - m
-            - cm
-            - mm
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     top_hat_width:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-      allOf:
-      - properties:
-          unit:
-            enum: *id001
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
   required:
   - gaussian_sigma
   - top_hat_width

@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.secondary.baffle
-description: Secondary-mirror baffle as a cylinder or cone between two axial positions; enabled false
-  when no baffle is present.
+description: >-
+  Secondary-mirror baffle as a cylinder or cone between two axial positions; enabled false when no
+  baffle is present.
 value_schema:
   oneOf:
   - type: object
@@ -28,63 +29,33 @@ value_schema:
       frame:
         const: primary_centre_optical_axis
       start:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-          unit:
-            const: m
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       end:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-          unit:
-            const: m
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       start_radius:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-            exclusiveMinimum: 0
-          unit:
-            const: m
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        - type: object
+          properties:
+            value:
+              exclusiveMinimum: 0
+        unevaluatedProperties: false
       end_radius:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-            minimum: 0
-          unit:
-            const: m
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        - type: object
+          properties:
+            value:
+              minimum: 0
+        unevaluatedProperties: false
       wall_thickness:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-            exclusiveMinimum: 0
-          unit:
-            const: m
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        - type: object
+          properties:
+            value:
+              exclusiveMinimum: 0
+        unevaluatedProperties: false
 optional: false
 applies_to:
   telescope.optics.type:

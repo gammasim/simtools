@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.majority
-description: Majority trigger settings of the camera model.
+description: >-
+  Majority trigger settings of the camera model.
 value_schema:
   type: object
   additionalProperties: false
@@ -18,16 +19,7 @@ value_schema:
   - time_over_threshold
   properties:
     fall_time:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: ns
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     gate_length:
       type: object
       additionalProperties: false
@@ -48,16 +40,7 @@ value_schema:
           items:
             $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
     hysteresis:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: mV
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
     multiplicity_offset:
       type: object
       additionalProperties: false
@@ -82,16 +65,7 @@ value_schema:
           items:
             $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
     rise_time:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: ns
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     signal_integral_threshold:
       type: object
       additionalProperties: false

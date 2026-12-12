@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.pose_offsets
-description: Rigid-body pose offsets of the optical elements (translation in m, active xyz rotation in
-  deg, about each element vertex, telescope frame).
+description: >-
+  Rigid-body pose offsets of the optical elements (translation in m, active xyz rotation in deg,
+  about each element vertex, telescope frame).
 value_schema:
   type: object
   additionalProperties: false
@@ -41,38 +42,11 @@ value_schema:
               - z
               properties:
                 x:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
                 y:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
                 z:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             rotation:
               type: object
               additionalProperties: false
@@ -82,38 +56,11 @@ value_schema:
               - z
               properties:
                 x:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 y:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 z:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         secondary:
           type: object
           additionalProperties: false
@@ -130,38 +77,11 @@ value_schema:
               - z
               properties:
                 x:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
                 y:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
                 z:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             rotation:
               type: object
               additionalProperties: false
@@ -171,38 +91,11 @@ value_schema:
               - z
               properties:
                 x:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 y:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 z:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         focal_surface:
           type: object
           additionalProperties: false
@@ -219,38 +112,11 @@ value_schema:
               - z
               properties:
                 x:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
                 y:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
                 z:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: m
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             rotation:
               type: object
               additionalProperties: false
@@ -260,36 +126,9 @@ value_schema:
               - z
               properties:
                 x:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 y:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 z:
-                  type: object
-                  additionalProperties: false
-                  required:
-                  - value
-                  - unit
-                  properties:
-                    value:
-                      type: number
-                    unit:
-                      const: deg
+                  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
 optional: false

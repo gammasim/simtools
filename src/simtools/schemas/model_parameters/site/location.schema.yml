@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: site.location
-description: 'Site location: coordinate system, observation level and reference point in geographic and
-  UTM coordinates.'
+description: >-
+  Site location: coordinate system, observation level and reference point in geographic and UTM
+  coordinates.
 value_schema:
   type: object
   additionalProperties: false
@@ -24,17 +25,13 @@ value_schema:
     frame:
       const: site
     observation_level:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          exclusiveMinimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
     reference_point:
       type: object
       additionalProperties: false
@@ -47,64 +44,29 @@ value_schema:
       - utm_north
       properties:
         altitude:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: m
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         frame:
           const: site
         latitude:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-              minimum: -90
-              maximum: 90
-            unit:
-              const: deg
+          allOf:
+          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+          - type: object
+            properties:
+              value:
+                minimum: -90
+                maximum: 90
+          unevaluatedProperties: false
         longitude:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-              minimum: -180
-              maximum: 180
-            unit:
-              const: deg
+          allOf:
+          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+          - type: object
+            properties:
+              value:
+                minimum: -180
+                maximum: 180
+          unevaluatedProperties: false
         utm_east:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: m
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         utm_north:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: m
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

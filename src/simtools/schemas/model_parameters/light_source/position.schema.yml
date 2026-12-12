@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: light_source.position
-description: Framed reference position of a light-source element, either in the grouped
-  ground and UTM form or relative to the primary mirror frame.
+description: >-
+  Framed reference position of a light-source element, either in the grouped ground and UTM form or
+  relative to the primary mirror frame.
 value_schema:
   oneOf:
   - $ref: urn:simtools:model:definitions:1.0.0#/$defs/framed_ground_utm_position
@@ -17,36 +18,9 @@ value_schema:
       frame:
         const: primary_mirror_frame
       x:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-          unit:
-            const: m
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       y:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-          unit:
-            const: m
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       z:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
-        properties:
-          value:
-            type: number
-          unit:
-            const: m
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

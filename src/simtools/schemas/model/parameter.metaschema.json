@@ -102,6 +102,11 @@
                   "bool",
                   "string"
                 ]
+              },
+              "array_element_kind": {
+                "description": "Kind of array element (see array_elements.yml, e.g. telescope or illuminator) that the values of a string column must name.",
+                "type": "string",
+                "minLength": 1
               }
             }
           }

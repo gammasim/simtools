@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: software.sim_telarray.minimum_photoelectrons
-description: Minimum photoelectron count for sim_telarray output selection.
+description: >-
+  Minimum photoelectron count for sim_telarray output selection.
 value_schema:
   type: object
   additionalProperties: false

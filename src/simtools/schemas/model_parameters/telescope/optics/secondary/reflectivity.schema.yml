@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.secondary.reflectivity
-description: Secondary-mirror reflectivity table.
+description: >-
+  Secondary-mirror reflectivity table.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
 table:

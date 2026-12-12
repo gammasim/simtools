@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.secondary.segmentation
-description: Secondary-mirror segmentation description.
+description: >-
+  Secondary-mirror segmentation description.
 value_schema:
   oneOf:
   - type: object

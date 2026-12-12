@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.timing
-description: 'Sensor-neutral timing: calibration and measurement errors and the timing spreads of the
-  photon and event stages.'
+description: >-
+  Sensor-neutral timing: calibration and measurement errors and the timing spreads of the photon and
+  event stages.
 value_schema:
   type: object
   additionalProperties: false
@@ -12,27 +13,9 @@ value_schema:
   - variations
   properties:
     calibration_error:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: ns
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     measurement_error:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: ns
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     variations:
       type: array
       items:

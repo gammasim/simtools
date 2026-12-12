@@ -7,6 +7,9 @@ import jsonschema
 import pytest
 from astropy import units as u
 from astropy.table import Table
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 
 from simtools.constants import MODEL_SCHEMA_PATH
 from simtools.data_model.model_schema import (
@@ -14,7 +17,9 @@ from simtools.data_model.model_schema import (
     _validate_parameter_value,
     _validate_resolved_model,
     _validate_table_columns,
+    all_descriptors,
 )
+from simtools.utils import names
 
 
 def _load(root):
@@ -573,7 +578,7 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
 
 
 @pytest.mark.parametrize(
-    "asset",
+    "table_file",
     [
         "/tmp/response.ecsv",
         "../response.ecsv",
@@ -581,10 +586,51 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
         "https://example.org/response.ecsv",
     ],
 )
-def test_packaged_assets_require_local_relative_references(asset):
+def test_packaged_table_files_require_local_relative_references(table_file):
     definitions = _model_schema("definitions.schema.json")
     with pytest.raises(jsonschema.ValidationError, match="does not match"):
-        jsonschema.validate(asset, definitions["$defs"]["asset"])
+        jsonschema.validate(table_file, definitions["$defs"]["table_file"])
+
+
+def _definition_validator(name):
+    definitions = _model_schema("definitions.schema.json")
+    registry = Registry().with_resource(
+        definitions["$id"], Resource.from_contents(definitions, DRAFT202012)
+    )
+    return Draft202012Validator({"$ref": f"{definitions['$id']}#/$defs/{name}"}, registry=registry)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "valid"),
+    [
+        ("nullable_length_quantity", {"value": None, "unit": "m"}, True),
+        ("nullable_length_quantity", {"value": 5.0, "unit": "cm"}, True),
+        ("nullable_length_quantity", {"value": None}, False),
+        ("nullable_length_quantity", {"value": 5.0}, False),
+        ("nullable_length_quantity", {"value": None, "unit": "ns"}, False),
+        ("nullable_length_quantity", {"value": "5", "unit": "m"}, False),
+        ("length_quantity", {"value": None, "unit": "m"}, False),
+        ("length_quantity", {"value": 5.0}, False),
+        ("quantity", {"value": None, "unit": "m"}, False),
+        ("time_quantity", {"value": 5.0, "unit": "us"}, True),
+        ("time_quantity", {"value": 5.0, "unit": "m"}, False),
+        ("time_quantity", {"value": 5.0}, False),
+        ("frequency_quantity", {"value": 1.0, "unit": "GHz"}, True),
+        ("frequency_quantity", {"value": 1.0, "unit": "ns"}, False),
+        ("voltage_quantity", {"value": 1.0, "unit": "mV"}, True),
+        ("voltage_quantity", {"value": 1.0, "unit": "uA"}, False),
+    ],
+)
+def test_packaged_typed_quantities(name, value, valid):
+    validator = _definition_validator(name)
+    assert validator.is_valid(value) is valid
+
+
+def test_nullable_length_units_match_length_units():
+    definitions = _model_schema("definitions.schema.json")["$defs"]
+    length_units = definitions["length_quantity"]["allOf"][0]["properties"]["unit"]["enum"]
+    null_branch = definitions["nullable_length_quantity"]["oneOf"][1]
+    assert null_branch["properties"]["unit"]["enum"] == length_units
 
 
 def test_packaged_variations_reject_negative_widths_and_unknown_fields():
@@ -673,6 +719,72 @@ def test_table_columns_are_checked_against_descriptor(tmp_test_directory):
         _validate_table_columns("test.path", table_file, descriptor)
 
 
+def test_table_array_element_kind_is_checked(tmp_test_directory):
+    descriptor = {
+        "table": {
+            "columns": [
+                {
+                    "name": "illuminator_id",
+                    "unit": None,
+                    "datatype": "string",
+                    "array_element_kind": "illuminator",
+                },
+                {
+                    "name": "telescope_id",
+                    "unit": None,
+                    "datatype": "string",
+                    "array_element_kind": "telescope",
+                },
+            ]
+        }
+    }
+    table_file = _write_table(
+        Path(tmp_test_directory) / "visibility.ecsv",
+        {"illuminator_id": ["ILLN-01", "ILLN-02"], "telescope_id": ["LSTN-01", "MSTN-02"]},
+    )
+    _validate_table_columns("test.path", table_file, descriptor)
+
+    table_file = _write_table(
+        Path(tmp_test_directory) / "swapped.ecsv",
+        {"illuminator_id": ["LSTN-01"], "telescope_id": ["ILLN-01"]},
+    )
+    with pytest.raises(ValueError, match="'LSTN-01' is not an array element of kind 'illuminator'"):
+        _validate_table_columns("test.path", table_file, descriptor)
+
+    for invalid in ("ILLN-1", "ILLX-01", "OBS-North"):
+        table_file = _write_table(
+            Path(tmp_test_directory) / "invalid.ecsv",
+            {"illuminator_id": [invalid], "telescope_id": ["LSTN-01"]},
+        )
+        with pytest.raises(
+            ValueError, match=f"'{invalid}' is not an array element of kind 'illuminator'"
+        ):
+            _validate_table_columns("test.path", table_file, descriptor)
+
+
+def test_layout_elements_must_be_telescopes(packaged_descriptors):
+    path = "array.layout"
+    layout = {"value": [{"name": "test", "elements": ["LSTN-01", "MSTN-02", "SSTS-05"]}]}
+    _validate_parameter_value(path, layout, packaged_descriptors[path])
+    for invalid in ("ILLN-01", "LSTN-1", "not_an_element"):
+        layout = {"value": [{"name": "test", "elements": ["LSTN-01", invalid]}]}
+        with pytest.raises(ValueError, match=f"'{invalid}' is not an array element of kind"):
+            _validate_parameter_value(path, layout, packaged_descriptors[path])
+
+
+def test_declared_array_element_kinds_are_known():
+    known = {entry["kind"] for entry in names.array_elements().values()}
+    declared = {
+        column["array_element_kind"]
+        for descriptor in all_descriptors().values()
+        for table in (descriptor.get("table", {}), *descriptor.get("tables", {}).values())
+        for column in table.get("columns", [])
+        if "array_element_kind" in column
+    }
+    assert declared
+    assert declared <= known
+
+
 def test_table_columns_without_declaration_are_not_checked(tmp_test_directory):
     table_file = _write_table(Path(tmp_test_directory) / "any.ecsv", {"x": [1.0]})
     _validate_table_columns("test.path", table_file, {"value_schema": {}})
@@ -735,9 +847,12 @@ def test_packaged_camera_window_geometry_shape_rules(packaged_descriptors):
         _validate_parameter_value(path, geometry | {"shape": "flat"}, packaged_descriptors[path])
     with pytest.raises(ValueError, match="invalid value"):
         _validate_parameter_value(path, flat | {"shape": "sphere"}, packaged_descriptors[path])
+    _validate_parameter_value(
+        path, geometry | {"thickness": {"value": 0.5, "unit": "cm"}}, packaged_descriptors[path]
+    )
     with pytest.raises(ValueError, match="invalid value"):
         _validate_parameter_value(
             path,
-            geometry | {"thickness": {"value": 0.5, "unit": "cm"}},
+            geometry | {"thickness": {"value": 0.5, "unit": "ns"}},
             packaged_descriptors[path],
         )

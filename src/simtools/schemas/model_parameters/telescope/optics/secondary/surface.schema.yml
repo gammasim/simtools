@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.secondary.surface
-description: Secondary mirror surface as a normalised even polynomial.
+description: >-
+  Secondary mirror surface as a normalised even polynomial.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/normalised_even_polynomial_surface
 optional: false

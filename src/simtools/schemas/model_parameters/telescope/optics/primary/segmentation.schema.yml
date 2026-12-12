@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmentation
-description: Primary-mirror segment layout description.
+description: >-
+  Primary-mirror segment layout description.
 value_schema:
   type: object
   additionalProperties: false

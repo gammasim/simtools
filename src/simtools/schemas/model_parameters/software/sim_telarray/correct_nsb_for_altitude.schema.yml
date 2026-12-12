@@ -1,13 +1,14 @@
 ---
 schema_version: 1.0.0
 parameter: software.sim_telarray.correct_nsb_for_altitude
-description: sim_telarray altitude-correction table for night-sky spectra.
+description: >-
+  sim_telarray altitude-correction table for night-sky spectra.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     table:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
   required:
   - table
 table:

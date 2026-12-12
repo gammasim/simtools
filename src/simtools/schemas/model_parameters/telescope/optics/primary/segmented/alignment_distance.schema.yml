@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.alignment_distance
-description: Facet alignment distance used by segmented-primary geometry.
+description: >-
+  Facet alignment distance used by segmented-primary geometry.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

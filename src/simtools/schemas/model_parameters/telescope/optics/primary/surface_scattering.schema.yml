@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.surface_scattering
-description: Primary-mirror surface-scattering response.
+description: >-
+  Primary-mirror surface-scattering response.
 value_schema:
   type: object
   additionalProperties: false
@@ -10,13 +11,7 @@ value_schema:
       type: string
       minLength: 1
     sigma_1:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-      allOf:
-      - properties:
-          unit:
-            enum: &id001
-            - deg
-            - rad
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
     fraction_2:
       type: object
       additionalProperties: false
@@ -28,11 +23,7 @@ value_schema:
       required:
       - value
     sigma_2:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-      allOf:
-      - properties:
-          unit:
-            enum: *id001
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
   required:
   - type
   - sigma_1

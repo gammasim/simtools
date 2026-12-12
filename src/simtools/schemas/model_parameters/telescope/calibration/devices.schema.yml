@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.calibration.devices
-description: References to calibration devices associated with the telescope.
+description: >-
+  References to calibration devices associated with the telescope.
 value_schema:
   type: object
   additionalProperties: false

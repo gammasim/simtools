@@ -344,6 +344,31 @@ def get_array_element_type_from_name(array_element_name):
         return _validate_name(array_element_name.split("-")[0], array_elements())
 
 
+def get_array_element_kind(array_element_name):
+    """
+    Get the kind of an array element (e.g. "telescope" or "illuminator") from its name.
+
+    Parameters
+    ----------
+    array_element_name: str
+        Array element name (e.g., MSTN-01, ILLN-02).
+
+    Returns
+    -------
+    str
+        Kind of the array element, as defined in the array element resource file.
+
+    Raises
+    ------
+    ValueError
+        If the name is not a valid array element name (sites are no array elements).
+    """
+    validated_name = validate_array_element_name(array_element_name)
+    if validated_name.startswith("OBS-"):
+        raise ValueError(f"{array_element_name} is a site, not an array element")
+    return array_elements()[get_array_element_type_from_name(validated_name)]["kind"]
+
+
 def get_array_element_id_from_name(array_element_name):
     """
     Get array element ID from array element name, (e.g. "01" from "MSTN-01").

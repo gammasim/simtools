@@ -15,6 +15,9 @@
         "m",
         "cm",
         "mm",
+        "s",
+        "ms",
+        "us",
         "ns",
         "nm",
         "deg",
@@ -187,7 +190,7 @@
         }
       }
     },
-    "asset": {
+    "table_file": {
       "type": "string",
       "minLength": 1,
       "pattern": "^(?!/)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
@@ -198,6 +201,10 @@
     },
     "length_quantity": {
       "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
       "allOf": [
         {
           "properties": {
@@ -205,7 +212,8 @@
               "enum": [
                 "m",
                 "cm",
-                "mm"
+                "mm",
+                "nm"
               ]
             }
           }
@@ -214,6 +222,10 @@
     },
     "angle_quantity": {
       "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
       "allOf": [
         {
           "properties": {
@@ -227,12 +239,157 @@
         }
       ]
     },
+    "time_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "s",
+                "ms",
+                "us",
+                "ns"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "grammage_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "g/cm2"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "magnetic_field_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "uT",
+                "µT"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "data_size_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "byte",
+                "MB"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "frequency_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "Hz",
+                "MHz",
+                "GHz"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "voltage_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "mV",
+                "V"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable_length_quantity": {
+      "description": "Length quantity whose value may be null (not set); the unit is required in both cases.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/length_quantity"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "unit"
+          ],
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "unit": {
+              "enum": [
+                "m",
+                "cm",
+                "mm",
+                "nm"
+              ]
+            }
+          }
+        }
+      ]
+    },
     "table_reference": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "table": {
-          "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/asset"
+          "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/table_file"
         }
       },
       "required": [
@@ -563,7 +720,7 @@
               "additionalProperties": false,
               "properties": {
                 "table": {
-                  "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/asset"
+                  "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/table_file"
                 }
               },
               "required": [

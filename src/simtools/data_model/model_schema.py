@@ -13,11 +13,12 @@ from typing import Any
 
 from astropy import units as u
 from astropy.table import Table
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError, validators
 from referencing import Registry, Resource
 
 from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH, MODEL_SCHEMA_PATH
 from simtools.io import ascii_handler
+from simtools.utils import names
 
 _STANDARD_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema"
 _DEFINITIONS_FILE = "definitions.schema.json"
@@ -44,6 +45,27 @@ def _read_schema_document(path: Path) -> dict[str, Any]:
     return document
 
 
+def _array_element_kind_error(value: Any, kind: str) -> str | None:
+    """Return an error text if value is not the canonical name of an array element of a kind."""
+    try:
+        valid = names.validate_array_element_name(str(value)) == value
+        valid = valid and names.get_array_element_kind(value) == kind
+    except ValueError:
+        valid = False
+    return None if valid else f"{value!r} is not an array element of kind {kind!r}"
+
+
+def _array_element_kind_keyword(_validator, kind, instance, _schema):
+    """JSON Schema keyword ``array_element_kind``: strings must name array elements of a kind."""
+    if isinstance(instance, str) and (message := _array_element_kind_error(instance, kind)):
+        yield ValidationError(message)
+
+
+_ModelSchemaValidator = validators.extend(
+    Draft202012Validator, {"array_element_kind": _array_element_kind_keyword}
+)
+
+
 def _registry_for(schema_root: Path) -> Registry:
     registry = Registry().with_resource(
         _STANDARD_SCHEMA_ID,
@@ -57,7 +79,7 @@ def _registry_for(schema_root: Path) -> Registry:
 
 
 def _schema_errors(instance: Any, schema_document: dict[str, Any], registry: Registry) -> list[str]:
-    validator = Draft202012Validator(schema_document, registry=registry)
+    validator = _ModelSchemaValidator(schema_document, registry=registry)
     errors = sorted(
         validator.iter_errors(instance), key=lambda error: tuple(map(str, error.absolute_path))
     )
@@ -317,6 +339,14 @@ def _table_column_unit(column) -> u.UnitBase:
     return u.dimensionless_unscaled if column.unit is None else column.unit
 
 
+def _array_element_errors(name: str, column, kind: str) -> list[str]:
+    """Return errors for column values that are not names of array elements of the given kind."""
+    messages = (
+        _array_element_kind_error(value, kind) for value in sorted({str(v) for v in column})
+    )
+    return [f"column {name!r} entry {message}" for message in messages if message]
+
+
 def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -> list[str]:
     errors = []
     for required in required_columns:
@@ -338,6 +368,8 @@ def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -
                 f"column {name!r} has unit {column.unit or 'dimensionless'}, "
                 f"expected {required['unit'] or 'dimensionless'}"
             )
+        if "array_element_kind" in required:
+            errors.extend(_array_element_errors(name, column, required["array_element_kind"]))
     return errors
 
 

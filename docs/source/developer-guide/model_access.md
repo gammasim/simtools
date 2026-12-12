@@ -40,7 +40,7 @@ environment. It returns `None` when no source is configured.
 | `model_versions()` | Production model versions, sorted by version number. |
 | `production_table_names(version)` | Names of the production tables of a version (elements, designs, `OBS-<site>`, `global`). |
 | `production_table(version, name)` | A copy of the stored production table. |
-| `resolve(version, name)` | `ResolvedModel`: applicable records after design inheritance, the sorted `absent` paths cleared by `null`, and the table assets they reference. |
+| `resolve(version, name)` | `ResolvedModel`: applicable records after design inheritance, the sorted `absent` paths cleared by `null`, and the tables they reference. |
 | `bundle(version, name)` | In-memory `Bundle` of a resolved table (cached per repository; copy before changing it). |
 | `site_of(version, element)` | `OBS-North` or `OBS-South` of a telescope, from `telescope.position` or from the name. |
 | `write_bundle(version, name, output_dir)` | Writes one bundle directory (`model.json` and `assets/`); the directory must not exist. |
@@ -84,7 +84,7 @@ the site bundle (`OBS-<site>`) and the `global` bundle. A path is looked up in t
 | --- | --- |
 | `value(path)` | Record value as stored (for example `{"value": 3.48, "unit": "m"}`). |
 | `quantity(path, field=None)` | Astropy Quantity of a `{value, unit}` node; `field` is a dotted sub-field (for example `ground.x`). |
-| `table(path, field="table")`, `table_text(path, field="table")` | Table asset as Astropy Table or ECSV text. |
+| `table(path, field="table")`, `table_text(path, field="table")` | Table as Astropy Table or ECSV text. |
 | `has(path)`, `parameter_version(path)`, `paths()` | Lookup and listing of resolved paths. |
 | `override(path, value)` | Validates the value against the path descriptor and replaces it in memory. The repository is not changed; other models are not affected. |
 | `sim_telarray_parameters()` | sim_telarray entries by name (`value`, `unit`, `type`, `file`, and provenance `path`, `parameter_version`, `owner`), and ECSV text by table file name. |

@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: light_source.emission.photons_per_pulse_emitted
-description: Nominal photon count emitted per pulse.
+description: >-
+  Nominal photon count emitted per pulse.
 value_schema:
   type: object
   additionalProperties: false

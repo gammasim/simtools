@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.degradation
-description: Primary-mirror degradation factor and optional wavelength-dependent map.
+description: >-
+  Primary-mirror degradation factor and optional wavelength-dependent map.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_degradation
 optional: true

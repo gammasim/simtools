@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.sector_output
-description: Sector output settings of the camera trigger.
+description: >-
+  Sector output settings of the camera trigger.
 value_schema:
   type: object
   additionalProperties: false
@@ -21,14 +22,5 @@ value_schema:
         unit:
           const: mV ns
     minimum_time:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: ns
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
 optional: false

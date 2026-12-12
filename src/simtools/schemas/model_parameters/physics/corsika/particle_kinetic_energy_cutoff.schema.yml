@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: physics.corsika.particle_kinetic_energy_cutoff
-description: CORSIKA kinetic-energy cutoffs of hadrons, muons, electrons and photons.
+description: >-
+  CORSIKA kinetic-energy cutoffs of hadrons, muons, electrons and photons.
 value_schema:
   type: object
   additionalProperties: false

@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: software.sim_telarray.tailcut_scale
-description: sim_telarray image-cleaning tailcut scale.
+description: >-
+  sim_telarray image-cleaning tailcut scale.
 value_schema:
   type: object
   additionalProperties: false

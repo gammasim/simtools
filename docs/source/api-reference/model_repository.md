@@ -3,7 +3,7 @@
 # Simulation model repository
 
 The model repository reads the simulation model: production tables, parameter records and
-table assets. See [Model access](../developer-guide/model_access.md) for how the model is
+tables. See [Model access](../developer-guide/model_access.md) for how the model is
 selected and used.
 
 ## repository

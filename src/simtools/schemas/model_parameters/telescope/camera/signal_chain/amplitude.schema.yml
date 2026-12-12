@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.amplitude
-description: Amplitude for the camera model.
+description: >-
+  Amplitude for the camera model.
 value_schema:
   type: object
   additionalProperties: false

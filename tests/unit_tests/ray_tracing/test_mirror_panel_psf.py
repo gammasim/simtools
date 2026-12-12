@@ -217,7 +217,7 @@ def test_write_optimization_data_also_exports_model_parameter_json(tmp_path, moc
     assert kwargs["value"]["sigma_2"] == {"value": pytest.approx(0.022), "unit": "deg"}
     assert kwargs["instrument"] == "LSTN-01"
     assert kwargs["parameter_version"] == "v1"
-    assert kwargs["output_file"] == "surface_scattering-v1.json"
+    assert kwargs["output_file"] == "telescope.optics.primary.surface_scattering-v1.json"
 
 
 def test_load_measured_data_fraction_warning(mocker, caplog):

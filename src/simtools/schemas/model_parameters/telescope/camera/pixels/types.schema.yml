@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.pixels.types
-description: 'Camera pixel-type definitions: cathode and funnel shapes and dimensions, and the lightguide-response
-  reference of each pixel type.'
+description: >-
+  Camera pixel-type definitions: cathode and funnel shapes and dimensions, and the
+  lightguide-response reference of each pixel type.
 value_schema:
   type: object
   additionalProperties: false
@@ -39,53 +40,32 @@ value_schema:
                 - square
                 - hexagon
               rotation:
-                type: object
-                additionalProperties: false
-                required:
-                - value
-                - unit
-                properties:
-                  value:
-                    type: number
-                  unit:
-                    const: deg
+                $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
           cathode_diameter:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-                exclusiveMinimum: 0
-              unit:
-                const: m
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+            - type: object
+              properties:
+                value:
+                  exclusiveMinimum: 0
+            unevaluatedProperties: false
           funnel_shape: *id001
           funnel_diameter:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-                exclusiveMinimum: 0
-              unit:
-                const: m
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+            - type: object
+              properties:
+                value:
+                  exclusiveMinimum: 0
+            unevaluatedProperties: false
           funnel_depth:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-                minimum: 0
-              unit:
-                const: m
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+            - type: object
+              properties:
+                value:
+                  minimum: 0
+            unevaluatedProperties: false
           lightguide_response:
             type: object
             additionalProperties: false

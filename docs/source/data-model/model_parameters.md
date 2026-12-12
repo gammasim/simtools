@@ -15,7 +15,7 @@ simulation-model repository (`simulation-models/`), which simtools reads at run 
 | --- | --- |
 | `schemas/model_parameters/<path as directories>.schema.yml` | Descriptor: allowed values, units, optionality and table columns of one path. |
 | `simulation-models/model_parameters/<owner>/<path>/<leaf>-<version>.json` | Record: one value of a path, with its parameter version. |
-| `simulation-models/model_parameters/<owner>/<path>/<table>.ecsv` | Table asset referenced by a record. |
+| `simulation-models/model_parameters/<owner>/<path>/<table>.ecsv` | Table referenced by a record. |
 | `simulation-models/productions/<model_version>/<table>.json` | Production table: the parameter versions an element, design, site or `global` uses. |
 
 The shared documents that validate these files are described in
@@ -49,7 +49,7 @@ optional: false
   `{"value", "unit"}` nodes; the unit is fixed or constrained by the schema.
 - `optional: true` allows an explicit `null` in a production table that clears the path.
 - `selector` and `applies_to` describe alternative branches of a value, for example the
-  photodetector type. `table` lists the required columns of a table asset.
+  photodetector type. `table` lists the required columns of a table.
 
 The value shape of a path is therefore read from its descriptor, not from the record.
 

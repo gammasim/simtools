@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: conditions.night_sky.airmass_scaling
-description: 'Night-sky background airmass scaling (Garstang 1989): airglow fraction and extinction coefficient,
-  both dimensionless.'
+description: >-
+  Night-sky background airmass scaling (Garstang 1989): airglow fraction and extinction coefficient,
+  both dimensionless.
 value_schema:
   type: object
   additionalProperties: false

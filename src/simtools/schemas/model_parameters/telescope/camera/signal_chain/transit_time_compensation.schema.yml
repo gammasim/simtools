@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.transit_time_compensation
-description: Transit time compensation for the camera model.
+description: >-
+  Transit time compensation for the camera model.
 value_schema:
   type: object
   additionalProperties: false
@@ -11,30 +12,20 @@ value_schema:
   properties:
     error:
       allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
       - type: object
-        required:
-        - value
-        - unit
         properties:
           value:
             type: number
             minimum: 0
-          unit:
-            const: ns
       unevaluatedProperties: false
     step:
       allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
       - type: object
-        required:
-        - value
-        - unit
         properties:
           value:
             type: number
             minimum: 0
-          unit:
-            const: ns
       unevaluatedProperties: false
 optional: false

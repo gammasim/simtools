@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: physics.corsika.cherenkov_photon_wavelength_range
-description: CORSIKA Cherenkov photon wavelength range (lower and upper bound).
+description: >-
+  CORSIKA Cherenkov photon wavelength range (lower and upper bound).
 value_schema:
   type: object
   additionalProperties: false
@@ -10,25 +11,7 @@ value_schema:
   - maximum
   properties:
     minimum:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: nm
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     maximum:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: nm
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

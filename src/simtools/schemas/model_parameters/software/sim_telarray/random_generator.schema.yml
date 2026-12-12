@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: software.sim_telarray.random_generator
-description: sim_telarray random-number generator selection.
+description: >-
+  sim_telarray random-number generator selection.
 value_schema:
   type: object
   additionalProperties: false

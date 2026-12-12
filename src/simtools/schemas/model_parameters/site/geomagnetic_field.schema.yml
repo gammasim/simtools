@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: site.geomagnetic_field
-description: Horizontal and vertical geomagnetic components and direction at the site.
+description: >-
+  Horizontal and vertical geomagnetic components and direction at the site.
 value_schema:
   type: object
   additionalProperties: false
@@ -9,9 +10,10 @@ value_schema:
     frame:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
     horizontal: &id001
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
     vertical: *id001
-    direction: *id001
+    direction:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
   required:
   - frame
   - horizontal

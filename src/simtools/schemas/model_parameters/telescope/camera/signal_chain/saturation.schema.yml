@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.saturation
-description: Saturation for the camera model.
+description: >-
+  Saturation for the camera model.
 value_schema:
   type: object
   additionalProperties: false

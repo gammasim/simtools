@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: software.sim_telarray.trigger_simulation_window
-description: sim_telarray trigger simulation sample window.
+description: >-
+  sim_telarray trigger simulation sample window.
 value_schema:
   type: object
   additionalProperties: false

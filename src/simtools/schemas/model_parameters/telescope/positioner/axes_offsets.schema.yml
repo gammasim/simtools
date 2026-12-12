@@ -1,22 +1,14 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.positioner.axes_offsets
-description: Offsets between the azimuth, elevation, and optical axes.
+description: >-
+  Offsets between the azimuth, elevation, and optical axes.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     azimuth_to_elevation: &id001
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-        unit:
-          const: m
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     elevation_to_optical: *id001
   required:
   - azimuth_to_elevation

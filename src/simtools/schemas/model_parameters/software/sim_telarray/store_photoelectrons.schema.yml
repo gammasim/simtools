@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: software.sim_telarray.store_photoelectrons
-description: sim_telarray photoelectron storage setting.
+description: >-
+  sim_telarray photoelectron storage setting.
 value_schema:
   type: object
   additionalProperties: false

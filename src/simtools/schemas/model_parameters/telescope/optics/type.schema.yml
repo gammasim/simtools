@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.type
-description: Optical train type.
+description: >-
+  Optical train type.
 value_schema:
   type: object
   additionalProperties: false

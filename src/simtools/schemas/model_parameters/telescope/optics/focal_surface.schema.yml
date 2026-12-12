@@ -1,8 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.focal_surface
-description: 'Focal surface: focal length, focus offset, frame, optional pixel orientation
-  and normalised even polynomial shape.'
+description: >-
+  Focal surface: focal length, focus offset, frame, optional pixel orientation and normalised even
+  polynomial shape.
 value_schema:
   type: object
   additionalProperties: false
@@ -12,17 +13,13 @@ value_schema:
   - frame
   properties:
     focal_length:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          exclusiveMinimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
     focus_offset:
       type: object
       additionalProperties: false
@@ -33,49 +30,13 @@ value_schema:
       - sine_scale
       properties:
         axial_offset:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: m
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         cosine_scale:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: m
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         reference_zenith_angle:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: deg
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         sine_scale:
-          type: object
-          additionalProperties: false
-          required:
-          - value
-          - unit
-          properties:
-            value:
-              type: number
-            unit:
-              const: m
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     frame:
       const: telescope
     pixel_orientation:

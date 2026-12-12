@@ -1,7 +1,9 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.camera.entrance.window.filter.transmission
-description: Wavelength-dependent transmission of the camera entrance window or filter, used when the window is not traced.
+description: >-
+  Wavelength-dependent transmission of the camera entrance window or filter, used when the window is
+  not traced.
 value_schema:
   type: object
   additionalProperties: false
@@ -9,7 +11,7 @@ value_schema:
   - table
   properties:
     table:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/asset
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
 table:
   columns:
   - name: wavelength

@@ -2,11 +2,11 @@
 schema_version: 1.0.0
 parameter: telescope.camera.entrance.window.traced.geometry
 description: >-
-  Geometry of the camera window traced in front of the focal plane: shape (flat plate or
-  spherical shell, convex towards the mirror), radius of curvature of the outer surface
-  (sphere only), uniform thickness, diameter of the clear aperture, outer diameter
-  (photons between aperture and outer diameter are absorbed) and distance of the flange
-  plane in front of the focal plane. Lengths are in m.
+  Geometry of the camera window traced in front of the focal plane: shape (flat plate or spherical
+  shell, convex towards the mirror), radius of curvature of the outer surface (sphere only), uniform
+  thickness, diameter of the clear aperture, outer diameter (photons between aperture and outer
+  diameter are absorbed) and distance of the flange plane in front of the focal plane. Lengths are
+  in m.
 value_schema:
   type: object
   additionalProperties: false
@@ -23,65 +23,45 @@ value_schema:
       - flat
       - sphere
     radius_of_curvature:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          exclusiveMinimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
     thickness:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          exclusiveMinimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
     aperture_diameter:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          exclusiveMinimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
     outer_diameter:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          exclusiveMinimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
     flange_offset:
-      type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: number
-          minimum: 0
-        unit:
-          const: m
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            minimum: 0
+      unevaluatedProperties: false
   oneOf:
   - properties:
       shape:

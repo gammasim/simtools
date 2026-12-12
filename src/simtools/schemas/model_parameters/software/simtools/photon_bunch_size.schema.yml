@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: software.simtools.photon_bunch_size
-description: simtools photon bunch size for light-source generation.
+description: >-
+  simtools photon bunch size for light-source generation.
 value_schema:
   type: object
   additionalProperties: false

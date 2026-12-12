@@ -467,7 +467,7 @@ class MirrorPanelPSF:
                     ),
                     instrument=str(telescope),
                     parameter_version=str(parameter_version),
-                    output_file=f"{parameter.rsplit('.', 1)[-1]}-{parameter_version}.json",
+                    output_file=f"{parameter}-{parameter_version}.json",
                     output_path=parameter_output_path,
                     context=self.context,
                 )

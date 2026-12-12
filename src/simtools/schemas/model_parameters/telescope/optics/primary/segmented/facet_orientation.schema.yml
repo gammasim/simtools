@@ -1,7 +1,8 @@
 ---
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.facet_orientation
-description: Facet alignment variation by horizontal and vertical direction.
+description: >-
+  Facet alignment variation by horizontal and vertical direction.
 value_schema:
   type: object
   additionalProperties: false
@@ -13,37 +14,13 @@ value_schema:
       additionalProperties: false
       properties:
         sigma:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - properties:
-              unit:
-                enum: &id002
-                - deg
-                - rad
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         reference_zenith_angle:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - properties:
-              unit:
-                enum: &id003
-                - deg
-                - rad
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         cosine_scale:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - required:
-            - unit
-            properties:
-              unit:
-                const: deg
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         sine_scale:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - required:
-            - unit
-            properties:
-              unit:
-                const: deg
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
       required:
       - sigma
       - reference_zenith_angle
@@ -54,33 +31,13 @@ value_schema:
       additionalProperties: false
       properties:
         sigma:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - properties:
-              unit:
-                enum: *id002
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         reference_zenith_angle:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - properties:
-              unit:
-                enum: *id003
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         cosine_scale:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - required:
-            - unit
-            properties:
-              unit:
-                const: deg
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
         sine_scale:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
-          allOf:
-          - required:
-            - unit
-            properties:
-              unit:
-                const: deg
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
       required:
       - sigma
       - reference_zenith_angle
