@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.group.definition
 description: >-
-  Trigger groups of the camera: identifier, kind and required multiplicity of each group.
+  Trigger groups of the camera: identifier, order, kind, multiplicity and whether the default multiplicity applies.
 legacy_context: |-
   Former name: camera_trigger_groups
   Former description: Trigger group definitions used to generate a sim_telarray camera file.
@@ -19,9 +19,15 @@ table:
   - name: group_id
     unit: null
     datatype: int64
+  - name: group_order
+    unit: null
+    datatype: int64
   - name: kind
     unit: null
     datatype: string
+  - name: use_default_multiplicity
+    unit: null
+    datatype: int64
   - name: multiplicity
     unit: null
     datatype: int64

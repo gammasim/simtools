@@ -22,7 +22,7 @@ from simtools.constants import MODEL_SCHEMA_PATH
 from simtools.data_model.model_schema import (
     _load_descriptors,
     _validate_parameter_value,
-    _validate_table_columns,
+    validate_table_columns,
 )
 
 MODEL_PATH_ENV = "SIMTOOLS_MODEL_VALIDATION_PATH"
@@ -115,7 +115,7 @@ def _record_errors(record_file, descriptors, record_schema):
     tables = _table_references(record["value"])
     for table in tables:
         try:
-            _validate_table_columns(record["parameter"], record_file.parent / table, descriptor)
+            validate_table_columns(record["parameter"], record_file.parent / table, descriptor)
         except ValueError as exc:
             errors.append(str(exc))
     return errors

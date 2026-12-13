@@ -10,8 +10,13 @@ import json
 from pathlib import Path
 
 from astropy.table import Table
+from packaging.version import Version
 
 TABLE_KEY = "table"
+BUNDLE_FORMAT = "ctao.simulation-model.resolved"
+BUNDLE_FORMAT_VERSION = "1.0.0"
+MODEL_FILE_NAME = "model.json"
+ASSET_DIRECTORY = "assets"
 
 
 def field_value(value, field, default=None):
@@ -55,11 +60,33 @@ class Bundle:
 
     @classmethod
     def from_directory(cls, directory):
-        """Read a bundle written as ``model.json`` plus ``assets/``."""
+        """Read a bundle written as ``model.json`` plus ``assets/``.
+
+        Raises
+        ------
+        ValueError
+            If the format, its major format version or the model version is missing or
+            does not match the bundle format written by simtools.
+        """
         directory = Path(directory)
-        model = json.loads((directory / "model.json").read_text(encoding="utf-8"))
+        model = json.loads((directory / MODEL_FILE_NAME).read_text(encoding="utf-8"))
+        if model.get("format") != BUNDLE_FORMAT:
+            raise ValueError(
+                f"{directory}: unsupported bundle format {model.get('format')!r} "
+                f"(expected {BUNDLE_FORMAT!r})"
+            )
+        format_version = str(model.get("format_version") or "")
+        if not format_version or (
+            Version(format_version).major != Version(BUNDLE_FORMAT_VERSION).major
+        ):
+            raise ValueError(
+                f"{directory}: unsupported bundle format version {format_version!r} "
+                f"(major version of {BUNDLE_FORMAT_VERSION} required)"
+            )
+        if not model.get("model_version"):
+            raise ValueError(f"{directory}: bundle has no model_version")
         return cls(
-            model_version=model.get("model_version"),
+            model_version=model["model_version"],
             instrument=model["instrument"],
             parameters=model["parameters"],
             read_asset=lambda relative: (directory / relative).read_bytes(),
@@ -105,10 +132,89 @@ class Bundle:
         """Return the table referenced at a dotted field of a path's value as an astropy Table."""
         return Table.read(self.table_text(path, field).splitlines(), format="ascii.ecsv")
 
-    def set_value(self, path, value, parameter_version=None):
-        """Replace the value of a resolved path in memory."""
+    def set_value(self, path, value, parameter_version=None, owner=None):
+        """Replace the value of a resolved path in memory.
+
+        ``owner``, if given, becomes the element that owns the record.
+        """
         record = dict(self.parameters[path])
         record["value"] = value
         if parameter_version is not None:
             record["parameter_version"] = parameter_version
+        if owner is not None:
+            record["owner"] = owner
         self.parameters = {**self.parameters, path: record}
+
+    def write(self, directory):
+        """
+        Write the bundle as ``model.json`` plus ``assets/`` into a new directory.
+
+        Every table reference is copied into ``assets/<owner>/<path>/`` and rewritten to that
+        bundle-relative location, so the written bundle is self-contained (in-memory overrides
+        with absolute table files included).
+
+        Parameters
+        ----------
+        directory : str or Path
+            New directory (must not exist).
+
+        Returns
+        -------
+        Path
+            The bundle directory.
+        """
+        directory = Path(directory)
+        if directory.exists():
+            raise FileExistsError(f"Bundle output must be a new directory: {directory}")
+        directory.mkdir(parents=True)
+        parameters = {}
+        for path, record in sorted(self.parameters.items()):
+            copies = {}
+            value = _relocate_tables(record["value"], record["owner"], path, copies)
+            parameters[path] = {**record, "value": value}
+            for relative, reference in copies.items():
+                target = directory / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(self.table_bytes(reference))
+        document = {
+            "format": BUNDLE_FORMAT,
+            "format_version": BUNDLE_FORMAT_VERSION,
+            "model_version": self.model_version,
+            "instrument": self.instrument,
+            "design": self.design,
+            "parameters": parameters,
+            "absent": self.absent,
+        }
+        (directory / MODEL_FILE_NAME).write_text(
+            json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        return directory
+
+
+def _relocate_tables(node, owner, path, copies):
+    """Return a copy of a record value whose table references are bundle-relative.
+
+    ``copies`` collects ``{bundle-relative path: original reference}`` for every table.
+    """
+    if isinstance(node, dict):
+        result = {}
+        for key, item in node.items():
+            if key == TABLE_KEY and isinstance(item, str):
+                result[key] = _relocated_reference(item, owner, path, copies)
+            else:
+                result[key] = _relocate_tables(item, owner, path, copies)
+        return result
+    if isinstance(node, list):
+        return [_relocate_tables(item, owner, path, copies) for item in node]
+    return node
+
+
+def _relocated_reference(reference, owner, path, copies):
+    """Return the bundle-relative location of one table reference."""
+    if reference.startswith(f"{ASSET_DIRECTORY}/"):
+        relative = reference
+    else:
+        relative = f"{ASSET_DIRECTORY}/{owner}/{path}/{Path(reference).name}"
+    copies[relative] = reference
+    return relative

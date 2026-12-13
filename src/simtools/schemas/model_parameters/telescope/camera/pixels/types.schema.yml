@@ -31,7 +31,7 @@ value_schema:
           type_id:
             type: integer
             minimum: 0
-          cathode_shape: &id001
+          cathode_shape:
             type: object
             additionalProperties: false
             required:
@@ -52,7 +52,19 @@ value_schema:
                 value:
                   exclusiveMinimum: 0
             unevaluatedProperties: false
-          funnel_shape: *id001
+          funnel_shape:
+            type: object
+            additionalProperties: false
+            required:
+            - type
+            properties:
+              type:
+                enum:
+                - circle
+                - square
+                - hexagon
+              rotation:
+                $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
           funnel_diameter:
             allOf:
             - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity

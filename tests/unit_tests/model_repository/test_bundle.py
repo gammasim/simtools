@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from astropy.table import Table
 
-from simtools.model_repository.bundle import Bundle, field_value
+from simtools.model_repository.bundle import (
+    BUNDLE_FORMAT,
+    BUNDLE_FORMAT_VERSION,
+    Bundle,
+    field_value,
+)
 from simtools.model_repository.repository import ModelRepository, ModelRepositoryError
 
 ECSV_TEXT = (
@@ -190,6 +195,8 @@ def test_from_directory_reads_model_json_and_assets(tmp_test_directory):
     (directory / "assets" / "LSTN-design").mkdir(parents=True)
     (directory / "assets" / "LSTN-design" / "layout.ecsv").write_text(ECSV_TEXT, encoding="utf-8")
     document = {
+        "format": BUNDLE_FORMAT,
+        "format_version": BUNDLE_FORMAT_VERSION,
         "model_version": "8.0.0",
         "instrument": "LSTN-01",
         "design": "LSTN-design",
@@ -207,18 +214,102 @@ def test_from_directory_reads_model_json_and_assets(tmp_test_directory):
     assert bundle.table("telescope.camera.pixels.layout")["x"].tolist() == [1.5, 2.5]
 
 
+def _write_model_json(directory, document):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "model.json").write_text(json.dumps(document), encoding="utf-8")
+    return directory
+
+
 def test_from_directory_defaults_optional_fields(tmp_test_directory):
-    directory = Path(tmp_test_directory) / "minimal"
-    directory.mkdir()
-    (directory / "model.json").write_text(
-        json.dumps({"instrument": "global", "parameters": {}}), encoding="utf-8"
+    directory = _write_model_json(
+        Path(tmp_test_directory) / "minimal",
+        {
+            "format": BUNDLE_FORMAT,
+            "format_version": BUNDLE_FORMAT_VERSION,
+            "model_version": "8.0.0",
+            "instrument": "global",
+            "parameters": {},
+        },
     )
 
     bundle = Bundle.from_directory(directory)
 
-    assert bundle.model_version is None
+    assert bundle.model_version == "8.0.0"
     assert bundle.design is None
     assert bundle.absent == []
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({"format": "other.format"}, "unsupported bundle format 'other.format'"),
+        ({"format": None}, "unsupported bundle format None"),
+        ({"format_version": "2.0.0"}, "unsupported bundle format version '2.0.0'"),
+        ({"format_version": None}, "unsupported bundle format version ''"),
+        ({"model_version": None}, "bundle has no model_version"),
+    ],
+)
+def test_from_directory_checks_format_and_model_version(tmp_test_directory, overrides, match):
+    document = {
+        "format": BUNDLE_FORMAT,
+        "format_version": BUNDLE_FORMAT_VERSION,
+        "model_version": "8.0.0",
+        "instrument": "global",
+        "parameters": {},
+        **overrides,
+    }
+    directory = _write_model_json(Path(tmp_test_directory) / "invalid", document)
+
+    with pytest.raises(ValueError, match=match):
+        Bundle.from_directory(directory)
+
+
+def test_from_directory_accepts_minor_format_version(tmp_test_directory):
+    directory = _write_model_json(
+        Path(tmp_test_directory) / "minor",
+        {
+            "format": BUNDLE_FORMAT,
+            "format_version": "1.7.3",
+            "model_version": "8.0.0",
+            "instrument": "global",
+            "parameters": {},
+        },
+    )
+
+    assert Bundle.from_directory(directory).instrument == "global"
+
+
+def test_write_copies_tables_and_round_trips(tmp_test_directory):
+    table_file = Path(tmp_test_directory) / "override.ecsv"
+    table_file.write_text(ECSV_TEXT, encoding="utf-8")
+    path = "telescope.camera.pixels.layout"
+    bundle = _bundle(
+        read_asset=lambda relative: ECSV_TEXT.encode("utf-8"),
+        parameters={
+            path: {
+                "value": {"table": "assets/LSTN-design/telescope.camera.pixels.layout/a.ecsv"},
+                "parameter_version": "1.0.0",
+                "owner": "LSTN-design",
+                "schema_version": "1.0.0",
+            }
+        },
+    )
+    bundle.set_value(path, {"table": str(table_file)}, owner="LSTN-01")
+
+    written = bundle.write(Path(tmp_test_directory) / "written")
+    restored = Bundle.from_directory(written)
+
+    assert restored.model_version == bundle.model_version
+    assert restored.parameter_version(path) == "1.0.0"
+    assert restored.record(path)["owner"] == "LSTN-01"
+    assert restored.value(path)["table"] == f"assets/LSTN-01/{path}/override.ecsv"
+    assert restored.table(path)["x"].tolist() == [1.5, 2.5]
+
+
+def test_write_refuses_existing_directory(tmp_test_directory):
+    bundle = _bundle()
+    with pytest.raises(FileExistsError, match="must be a new directory"):
+        bundle.write(Path(tmp_test_directory))
 
 
 def test_repository_bundle_rejects_unknown_asset(model_path):

@@ -1,8 +1,10 @@
 #!/usr/bin/python3
 
 import pytest
+from astropy.table import Table
 
 from simtools.data_model import model_schema
+from simtools.model import export_common
 from simtools.ray_tracing import parameter_changes
 
 
@@ -66,3 +68,30 @@ def test_single_mirror():
 
 def test_sim_telarray_options_empty_changes(telescope_model_mst):
     assert parameter_changes.sim_telarray_options(telescope_model_mst, {}) == {}
+
+
+def test_option_text_writes_unset_value_as_none():
+    assert parameter_changes._option_text({"value": None}) == "none"
+    assert parameter_changes._option_text({"value": True}) == "1"
+    assert parameter_changes._option_text({"value": [1.0, 2.5]}) == "1.0,2.5"
+
+
+def test_facets_with_descriptor_columns_convert_shape_codes_to_float():
+    table = Table(
+        {
+            "mirror_x": [0.0],
+            "mirror_y": [0.0],
+            "mirror_z": [0.0],
+            "mirror_diameter": [120.0],
+            "focal_length": [0.0],
+            "shape": ["hexagon"],
+            "shape_rotation": [0.0],
+            "mirror_panel_id": [1],
+        }
+    )
+
+    converted = parameter_changes._facets_with_descriptor_columns(table)
+
+    assert list(converted.colnames) == list(export_common._FACET_COLUMNS)
+    assert converted["shape_type"].dtype.kind == "f"
+    assert converted["shape_type"][0] == pytest.approx(3.0)

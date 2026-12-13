@@ -120,3 +120,65 @@ def test_facets_table_converts_facet_tables_to_shape_codes():
     assert list(converted.colnames) == export_common._FACET_COLUMNS
     assert list(converted["shape_type"]) == [1, 0]
     assert list(converted["mirror_panel_id"]) == [2, 1]
+
+
+def test_convert_rejects_physical_value_without_declared_sim_telarray_unit():
+    with pytest.raises(export_common.ModelExportError, match="no sim_telarray unit declared"):
+        export_common.convert_unit(1.0, "cm", None)
+    assert export_common.convert_unit(0.8, "dimensionless", None) == pytest.approx(0.8)
+    assert export_common.convert_unit(0.8, None, None) == pytest.approx(0.8)
+
+
+def test_convert_uses_astropy_units_for_named_units():
+    assert export_common.convert_unit(2.0, "\u00b5T", "uT") == pytest.approx(2.0)
+    assert export_common.convert_unit(1.0, "g/cm2", "g / cm2") == pytest.approx(1.0)
+    assert export_common.convert_unit(5.0, "us", "ns") == pytest.approx(5000.0)
+
+
+class _RecordStub:
+    """Bundle stand-in with one table-valued record at a fixed path."""
+
+    def __init__(self, value, table_text=None):
+        self._value = value
+        self._table_text = table_text
+
+    def value(self, path):
+        return self._value
+
+    def has(self, path):
+        return self._value is not None
+
+    def record(self, path):
+        return {"owner": "LSTN-design", "parameter_version": "1.0.0"}
+
+    def table_text(self, path, field):
+        return self._table_text
+
+
+def test_degradation_map_without_table_exports_none():
+    out = export_common.Output()
+    bundle = _RecordStub({"factor": {"value": 1.0}, "map": {"value": None}})
+
+    export_common.put_degradation_map(
+        out, bundle, "telescope.camera.entrance.degradation", "camera_degraded_map"
+    )
+
+    assert out.parameters["camera_degraded_map"]["value"] is None
+    assert out.tables == {}
+
+
+def test_degradation_map_table_exports_as_file_parameter():
+    out = export_common.Output()
+    text = _table_text(["x", "y", "efficiency"])
+    bundle = _RecordStub(
+        {"factor": {"value": 1.0}, "map": {"value": "degradation_map-1.0.0.ecsv"}}, table_text=text
+    )
+
+    export_common.put_degradation_map(
+        out, bundle, "telescope.camera.entrance.degradation", "camera_degraded_map"
+    )
+
+    entry = out.parameters["camera_degraded_map"]
+    assert entry["file"] is True
+    assert entry["value"] == "degradation_map-1.0.0.ecsv"
+    assert set(out.tables) == {"degradation_map-1.0.0.ecsv"}

@@ -127,6 +127,8 @@ def test_get_array_element_id_from_name(invalid_name):
     assert names.get_array_element_id_from_name("SCTS-27") == "27"
     assert names.get_array_element_id_from_name("SCTS-design") == "design"
     assert names.get_array_element_id_from_name("MSTx-FlashCam") == "FlashCam"
+    assert names.get_array_element_id_from_name("MSFx-FlashCam-DC") == "FlashCam-DC"
+    assert names.validate_array_element_name("MSFx-FlashCam-DC") == "MSFx-FlashCam-DC"
     assert names.get_array_element_id_from_name("VERITAS-4") == "04"
     for _name in ["", "01", "design", "LST-bdesign"]:
         with pytest.raises(ValueError, match=rf"^{invalid_name}"):

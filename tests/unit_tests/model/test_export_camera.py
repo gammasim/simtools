@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from astropy.table import Table
 
-from simtools.model import export_common, model_export
+from simtools.model import export_camera, export_common, model_export
 from tests.unit_tests.builders.model_export import (
     record,
     telescope_parameters,
@@ -295,7 +295,11 @@ def test_majority_and_pixel_signal_records_export_sim_telarray_entries(tmp_test_
     Table({"time": [0.0, 1.0], "amplitude": [0.0, 1.0]}).write(buffer, format="ascii.ecsv")
 
     def sigma(scope, value):
-        return {"scope": scope, "distribution": {"type": "gaussian", "sigma": value}}
+        return {
+            "scope": scope,
+            "relative": False,
+            "distribution": {"type": "gaussian", "sigma": value},
+        }
 
     parameters_in = telescope_parameters()
     parameters_in["telescope.camera.trigger.algorithm"] = record(owner, {"selected": "majority"})
@@ -367,3 +371,19 @@ def test_disabled_muon_threshold_exports_zero_groups_and_regions(tmp_test_direct
     write_bundle(directory, "LSTN-01", parameters_in)
     parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
     assert parameters["muon_mono_threshold"]["value"] == [0, 0]
+
+
+def test_variation_sigma_converts_absolute_sigma_with_nominal_unit():
+    variation = {"distribution": {"sigma": 0.5}, "relative": False}
+
+    sigma = export_camera._variation_sigma(variation, {"unit": "us"}, "transit_time_jitter")
+
+    assert sigma == pytest.approx(500.0)
+
+
+def test_variation_sigma_keeps_relative_sigma_dimensionless():
+    variation = {"distribution": {"sigma": 0.03}, "relative": True}
+
+    assert export_camera._variation_sigma(variation, {"unit": "us"}, "gain_variation") == (
+        pytest.approx(0.03)
+    )

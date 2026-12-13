@@ -11,7 +11,9 @@ from simtools.model.export_common import (
     ZERO_CLIPPING_CODES,
     ModelExportError,
     bundle_table_text,
+    convert_unit,
     field_value,
+    put_degradation_map,
     quantity_value,
     raw_value,
     shape_code_from_node,
@@ -42,9 +44,7 @@ def convert_camera(bundle, out):
         degradation = bundle.value("telescope.camera.entrance.degradation")
         path = "telescope.camera.entrance.degradation"
         out.put("camera_degraded_efficiency", raw_value(degradation["factor"]), bundle, path)
-        map_value = degradation.get("map", {}).get("value")
-        out.put("camera_degraded_map", map_value, bundle, path)
-        out.parameters["camera_degraded_map"]["file"] = True
+        put_degradation_map(out, bundle, path, "camera_degraded_map")
 
     _convert_camera_pixels(bundle, out)
     _convert_camera_readout(bundle, out)
@@ -300,7 +300,7 @@ def _convert_channel_sensitivity(bundle, out, channel_name, prefix):
     if variations:
         out.put(
             f"{prefix}var_sensitivity",
-            variations[0]["distribution"]["sigma"],
+            _variation_sigma(variations[0], node, f"{prefix}var_sensitivity"),
             bundle,
             path,
         )
@@ -360,12 +360,24 @@ def _inherits_high_gain(bundle, path, channel_name):
     return channels.get("low_gain") == channels.get("high_gain")
 
 
-def _absolute_gaussian_sigma(variation, path, what):
+def _variation_sigma(variation, nominal, name):
+    """Return the sigma of a variation in the sim_telarray unit of ``name``.
+
+    A relative sigma is dimensionless. An absolute sigma is in the model unit of its nominal
+    value, which is converted like the nominal value itself.
+    """
+    sigma = variation["distribution"]["sigma"]
+    if variation["relative"]:
+        return sigma
+    return convert_unit(sigma, nominal.get("unit"), sim_telarray_unit(name))
+
+
+def _absolute_gaussian_sigma(variation, path, what, nominal, name):
     """Return the sigma of an absolute Gaussian variation; reject anything else."""
     distribution = variation["distribution"]
     if distribution["type"] != "gaussian" or variation["relative"]:
         raise ModelExportError(f"{path}: sim_telarray supports only an absolute gaussian {what}")
-    return distribution["sigma"]
+    return _variation_sigma(variation, nominal, name)
 
 
 def _pedestal_variation_target(variation, path):
@@ -406,7 +418,9 @@ def _convert_pedestal(bundle, out, channel_name, prefix, path):
         if target in written:
             raise ModelExportError(f"{path}: more than one variation maps to {prefix}{target}")
         written.add(target)
-        sigma = _absolute_gaussian_sigma(variation, path, "pedestal variation")
+        sigma = _absolute_gaussian_sigma(
+            variation, path, "pedestal variation", node.get("nominal", {}), f"{prefix}{target}"
+        )
         out.put(f"{prefix}{target}", sigma, bundle, path)
     errors = node.get("calibration_errors", [])
     if len(errors) > 1:
@@ -414,7 +428,13 @@ def _convert_pedestal(bundle, out, channel_name, prefix, path):
     for error in errors:
         if error["scope"] != "channel":
             raise ModelExportError(f"{path}: pedestal calibration error must have scope 'channel'")
-        sigma = _absolute_gaussian_sigma(error, path, "pedestal calibration error")
+        sigma = _absolute_gaussian_sigma(
+            error,
+            path,
+            "pedestal calibration error",
+            node.get("nominal", {}),
+            f"{prefix}err_pedestal",
+        )
         out.put(f"{prefix}err_pedestal", sigma, bundle, path)
     compensation = node.get("compensation", {"mode": "disabled"})
     compensate_name = f"{prefix}compensate_pedestal"
@@ -428,7 +448,13 @@ def _convert_pedestal(bundle, out, channel_name, prefix, path):
         out.put(
             error_name,
             (
-                _absolute_gaussian_sigma(uncertainty, path, "compensation uncertainty")
+                _absolute_gaussian_sigma(
+                    uncertainty,
+                    path,
+                    "compensation uncertainty",
+                    compensation["target"],
+                    error_name,
+                )
                 if uncertainty
                 else -1.0
             ),
@@ -648,7 +674,7 @@ def _convert_trigger_majority(bundle, out):
         ("time_over_threshold", "discriminator_var_time_over_threshold"),
     ):
         for variation in node[field].get("variations", []):
-            out.put(name, variation["distribution"]["sigma"], bundle, path)
+            out.put(name, _variation_sigma(variation, node[field], name), bundle, path)
     for variation in node["output_amplitude"].get("variations", []):
         out.put(
             "discriminator_output_var_percent",
@@ -718,7 +744,7 @@ def _convert_quantum_efficiency(bundle, out):
     out.put_file("quantum_efficiency", bundle_table_text(bundle, path), bundle, path)
     for variation in node.get("variations", []):
         if variation["scope"] == "channel":
-            out.put("qe_variation", variation["distribution"]["sigma"], bundle, path)
+            out.put("qe_variation", _variation_sigma(variation, node, "qe_variation"), bundle, path)
 
 
 def _convert_photodetector_gain(bundle, out):
@@ -730,7 +756,7 @@ def _convert_photodetector_gain(bundle, out):
     if "value" in node:
         out.put("pm_average_gain", node["value"], bundle, path)
     for variation in node.get("variations", []):
-        out.put("gain_variation", variation["distribution"]["sigma"], bundle, path)
+        out.put("gain_variation", _variation_sigma(variation, node, "gain_variation"), bundle, path)
 
 
 def _convert_equalisation(bundle, out):
@@ -839,11 +865,8 @@ def _convert_timing(bundle, out):
         path,
     )
     for variation in timing.get("variations", []):
-        sigma = variation["distribution"]["sigma"]
-        if variation["scope"] == "photon":
-            out.put("transit_time_jitter", sigma, bundle, path)
-        else:
-            out.put("transit_time_random", sigma, bundle, path)
+        name = "transit_time_jitter" if variation["scope"] == "photon" else "transit_time_random"
+        out.put(name, _variation_sigma(variation, timing["measurement_error"], name), bundle, path)
 
 
 def _convert_night_sky(bundle, out):

@@ -381,3 +381,19 @@ def test_photons_at_pixel_map_to_the_at_pixel_entries(tmp_test_directory, bundle
         assert parameters["flasher_photons"]["value"] == 7
     else:
         assert "flasher_photons" not in parameters
+
+
+def test_gaussian_spectrum_maps_to_its_peak_wavelength(tmp_test_directory, bundles):
+    _, site, global_dir = bundles
+    spectrum = {
+        "type": "gaussian",
+        "wavelength": {"unit": "nm", "value": 365.0},
+        "fwhm": {"unit": "nm", "value": 10.0},
+    }
+    parameters_in = _light_source_parameters(
+        **{"light_source.emission.spectrum": record("ILLN-design", spectrum)}
+    )
+    directory = Path(tmp_test_directory) / "ILLN-gaussian"
+    write_bundle(directory, "ILLN-01", parameters_in)
+    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["flasher_wavelength"]["value"] == pytest.approx(365.0)

@@ -98,6 +98,7 @@ class ObdeectCameraStage(CatalogStage):
                 trace_start_ns=float(options["trace_start_ns"]),
                 nsb_factor=inputs.args.get("nsb_scaling_factor"),
                 nsb_autoscale=not inputs.args.get("disable_nsb_autoscaling", False),
+                model=array_model.telescope_models.get(name),
             )
             for name, stream_id in _stream_telescope_ids(array_model, light_source).items()
         }
@@ -251,12 +252,14 @@ def _export_camera(
     trace_start_ns,
     nsb_factor=None,
     nsb_autoscale=True,
+    model=None,
 ):
     """Return the camera model of one telescope (obdeect camera configuration).
 
     The camera is built by obdeect from the canonical bundles of the telescope. ``nsb_factor``
     replaces the site night-sky rate factor (None: site value); ``nsb_autoscale`` enables the
-    zenith airmass scaling of the night-sky rates.
+    zenith airmass scaling of the night-sky rates. ``model`` is the telescope model of the run;
+    its bundles (with overrides) are used when given.
     """
     request = CameraModelRequest(
         parameters={},
@@ -269,6 +272,7 @@ def _export_camera(
             "nsb_factor": nsb_factor,
             "nsb_autoscale": nsb_autoscale,
         },
+        model=model,
     )
     return get_backend("obdeect")().export(request)
 
@@ -304,7 +308,9 @@ def _export_array_trigger(array_model):
     array_trigger = importlib.import_module("simtools.camera.backends.obdeect.array_trigger")
     with TemporaryDirectory(prefix="simtools-obdeect-array-") as directory:
         bundles = [
-            write_telescope_bundles(array_model.model_version, name, Path(directory) / name)
-            for name in array_model.telescope_models
+            write_telescope_bundles(
+                array_model.model_version, name, Path(directory) / name, model=model
+            )
+            for name, model in array_model.telescope_models.items()
         ]
         return array_trigger.array_config_from_bundles(bundles, name=array_model.layout_name)

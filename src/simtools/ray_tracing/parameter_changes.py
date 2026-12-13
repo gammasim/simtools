@@ -14,7 +14,10 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+from astropy.table import Table
 
+from simtools.model import sim_telarray_registry
+from simtools.model.export_common import facets_table
 from simtools.model.model_parameter import ModelParameter
 from simtools.simulation.configuration import get_model_writer
 
@@ -216,9 +219,22 @@ def write_single_mirror_facets(model, mirror_number, zero_focal_length):
         single[column] = 0.0
     if zero_focal_length:
         single["focal_length"] = 0.0
+    # the facet table of the changed model: descriptor columns (sim_telarray shape codes)
     path = Path(model.config_file_directory) / f"single_mirror_{mirror_number}_facets.ecsv"
-    _write_atomic(path, _ecsv_text(single))
+    _write_atomic(path, _ecsv_text(_facets_with_descriptor_columns(single)))
     return path
+
+
+def _facets_with_descriptor_columns(table):
+    """Return the facet table with the columns and datatypes of the facets descriptor."""
+    converted = _read_ecsv_text(facets_table(_ecsv_text(table)))
+    converted["shape_type"] = converted["shape_type"].astype("float64")
+    return converted
+
+
+def _read_ecsv_text(text):
+    """Return an astropy table read from ECSV text."""
+    return Table.read(text.splitlines(), format="ascii.ecsv")
 
 
 def _ecsv_text(table):
@@ -239,6 +255,8 @@ def _write_atomic(path, text):
 def _option_text(entry):
     """Return the sim_telarray option text of a parameter entry (not a file)."""
     value = entry["value"]
+    if value is None:
+        return "none"  # sim_telarray spelling of an unset option, as in the configuration files
     if isinstance(value, bool):
         return str(int(value))
     if isinstance(value, list | tuple):
@@ -284,13 +302,14 @@ def sim_telarray_options(model, changes):
     writer = get_model_writer(changed)
     options = {}
     for name, entry in parameters.items():
-        base_entry = base_parameters.get(name)
-        if entry.get("file"):
+        option = sim_telarray_registry.config_name(name) or name
+        base_value = base_parameters.get(name, {}).get("value")
+        if entry.get("file") and entry["value"] is not None:
             file_name = entry["value"]
-            if base_entry == entry and base_tables.get(file_name) == tables.get(file_name):
+            if base_value == file_name and base_tables.get(file_name) == tables.get(file_name):
                 continue
             _write_atomic(directory / file_name, tables[file_name])
-            options[name] = str(writer.export_table_parameter(name, entry, directory))
-        elif base_entry != entry:
-            options[name] = _option_text(entry)
+            options[option] = str(writer.export_table_parameter(name, entry, directory))
+        elif base_value != entry["value"]:
+            options[option] = _option_text(entry)
     return options

@@ -54,7 +54,7 @@ value_schema:
       type:
         type: string
         minLength: 1
-      width: &id001
+      width:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     required:
     - type
@@ -64,8 +64,10 @@ value_schema:
     properties:
       type:
         const: gaussian_exponential
-      width: *id001
-      exponential_decay: *id001
+      width:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      exponential_decay:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     required:
     - type
     - width
@@ -75,15 +77,18 @@ value_schema:
     properties:
       type:
         const: exponential
-      exponential_decay: *id001
+      exponential_decay:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     required:
     - type
     - exponential_decay
   - type: object
     additionalProperties: false
     properties:
-      offset: *id001
-      sigma: *id001
+      offset:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      sigma:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     required:
     - offset
     - sigma

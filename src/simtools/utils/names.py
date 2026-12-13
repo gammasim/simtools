@@ -284,7 +284,7 @@ def validate_array_element_name(array_element_name):
         Validated name.
     """
     try:
-        _array_element_type, _array_element_id = array_element_name.split("-")
+        _array_element_type, _array_element_id = array_element_name.split("-", maxsplit=1)
     except ValueError as exc:
         msg = f"Invalid name {array_element_name}"
         raise ValueError(msg) from exc
@@ -412,7 +412,8 @@ def get_array_element_id_from_name(array_element_name):
     """
     try:
         return validate_array_element_id_name(
-            array_element_name.split("-")[1], array_element_name.split("-")[0]
+            array_element_name.split("-", maxsplit=1)[1],
+            array_element_name.split("-", maxsplit=1)[0],
         )
     except IndexError as exc:
         raise ValueError(f"Invalid name {array_element_name}") from exc

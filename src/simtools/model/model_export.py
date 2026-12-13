@@ -127,7 +127,8 @@ def _convert_emission(bundle, out):
                 "emission wavelength (use a monochromatic spectrum)"
             )
         wavelength_nm = float(u.Quantity(wavelengths[0], wavelengths.unit).to_value(u.nm))
-    elif spectrum.get("type") == "monochromatic":
+    elif spectrum.get("type") in ("monochromatic", "gaussian"):
+        # sim_telarray emits at one wavelength: the peak of a Gaussian spectrum
         wavelength_nm = quantity_value(spectrum["wavelength"], "nm")
     else:
         raise ModelExportError(
@@ -143,7 +144,7 @@ def _convert_illuminator_height(bundle, out):
     """Tower height of an illuminator: z of the emission point in the device frame."""
     path = "light_source.positioner.emission_point"
     point = bundle.value(path)
-    if any(quantity_value(point[axis]) != 0 for axis in ("x", "y")):
+    if any(quantity_value(point[axis], "m") != 0 for axis in ("x", "y")):
         raise ModelExportError(f"{path} must lie on the device axis to map to a tower height")
     out.put("illuminator_tower_height", quantity_value(point["z"], "m"), bundle, path)
 

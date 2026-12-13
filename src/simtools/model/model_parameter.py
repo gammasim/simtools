@@ -9,9 +9,12 @@ from pathlib import Path
 import astropy.units as u
 
 from simtools.data_model import model_schema
+from simtools.data_model.model_schema import validate_table_columns
 from simtools.model import model_export
 from simtools.model_repository.asset_names import qualify_exported_tables
+from simtools.model_repository.bundle import TABLE_KEY
 from simtools.model_repository.reader import resolve_model_reader
+from simtools.model_repository.repository import ModelRepositoryError
 from simtools.runtime.context import RunContext
 from simtools.utils import names
 
@@ -88,13 +91,33 @@ class ModelParameter:
         self._apply_overrides(self.overwrite_model_parameter_dict)
 
     def _resolve_site(self, site):
-        """Return the site name, from the argument or from the element's position."""
-        if site is not None:
-            return names.validate_site_name(site)
+        """
+        Return the site name, from the argument or from the element's position.
+
+        A given site must agree with the site of the element. Light sources whose site
+        cannot be derived from the model keep the given site.
+        """
         if self.name is None:
-            raise ValueError("A site is required for a site model.")
-        site_table = self.model_reader.site_of(self.model_version, self.name)
-        return site_table.removeprefix(SITE_ELEMENT_PREFIX)
+            if site is None:
+                raise ValueError("A site is required for a site model.")
+            return names.validate_site_name(site)
+        if site is not None:
+            site = names.validate_site_name(site)
+        try:
+            table_site = self.model_reader.site_of(self.model_version, self.name)
+        except ModelRepositoryError:
+            if site is None:
+                raise
+            return site
+        table_site = table_site.removeprefix(SITE_ELEMENT_PREFIX)
+        if site is None:
+            return table_site
+        if site != table_site:
+            raise ValueError(
+                f"{self.name} is a telescope at site {table_site}, not at site {site} "
+                f"(model version {self.model_version})."
+            )
+        return site
 
     def _design_model(self):
         """Return the design of this element; a design (no parent) is its own design model."""
@@ -112,7 +135,10 @@ class ModelParameter:
             "site": self.model_reader.bundle(version, f"{SITE_ELEMENT_PREFIX}{self.site}"),
             "global": self.model_reader.bundle(version, GLOBAL_ELEMENT),
         }
-        return {role: copy.copy(bundle) for role, bundle in bundles.items()}
+        return {
+            role: copy.deepcopy(bundle) if bundle is not None else None
+            for role, bundle in bundles.items()
+        }
 
     def _bundle_for(self, path):
         """Return the bundle that resolves a path (instrument, site, then global)."""
@@ -185,31 +211,36 @@ class ModelParameter:
         references (``"table"`` fields) may be paths to existing ECSV files; their file name
         is validated. The repository is not modified.
         """
+        record, _ = split_record_path(path)
+        self._write_override(self._bundle_for(record), path, value)
+
+    def _write_override(self, bundle, path, value, owner=None):
+        """Validate and store an override of ``path`` in ``bundle`` (``owner``: new owner)."""
         record, field = split_record_path(path)
-        if field is None:
-            record_value = value
-        else:
-            record_value = replace_record_field(self.value(record), field, value)
-        model_schema.validate_value(record, _with_table_file_names(record_value))
-        self._bundle_for(record).set_value(record, _with_absolute_tables(record_value))
+        record_value = _record_value_with(record, bundle.value(record), field, value)
+        bundle.set_value(
+            record,
+            _validated_tables(record, _with_absolute_tables(record_value)),
+            owner=owner,
+        )
         self.model_files_exported = False
 
     def _apply_overrides(self, overrides):
         """
         Apply ``{element: {path: value}}`` overrides.
 
-        Every element must be an element of the production of this model version. Overrides
-        of this model (its element, design, site or ``global``) are applied and fully
-        validated. Overrides of other production elements are validated at record level
-        (path and value); their record fields are validated when those elements are built.
+        Every element must be an element of the production of this model version. An override
+        changes the record of the named element only:
+
+        - this telescope (instrument): the record of this telescope, which then is owned by it;
+        - its design: the record only if this telescope does not own it (individual records
+          win, independent of the order of the overrides);
+        - ``OBS-<site>``: a path of the site bundle; ``global``: a path of the global bundle.
+
+        A path the named element cannot hold raises a ValueError. Other production elements
+        are validated (path, value and fields where the element holds the record).
         """
         elements = set(self.model_reader.production_table_names(self.model_version))
-        targets = {
-            self.name,
-            self.design_model,
-            f"{SITE_ELEMENT_PREFIX}{self.site}",
-            GLOBAL_ELEMENT,
-        }
         for element, values in overrides.items():
             if element not in elements:
                 raise ValueError(
@@ -217,10 +248,45 @@ class ModelParameter:
                     f"{self.model_version}."
                 )
             for path, value in (values or {}).items():
-                if element in targets:
-                    self.override(path, value)
-                else:
-                    _validate_record_value(path, value)
+                self._apply_override(element, path, value)
+
+    def _apply_override(self, element, path, value):
+        """Apply one override of a named production element (see _apply_overrides)."""
+        if element == self.name:
+            self._write_override(
+                self._held_bundle("instrument", element, path), path, value, owner=self.name
+            )
+        elif self.design_model is not None and element == self.design_model:
+            self._apply_design_override(element, path, value)
+        elif element == f"{SITE_ELEMENT_PREFIX}{self.site}":
+            self._write_override(self._held_bundle("site", element, path), path, value)
+        elif element == GLOBAL_ELEMENT:
+            self._write_override(self._held_bundle("global", element, path), path, value)
+        else:
+            _validate_other_element_override(
+                self.model_reader, self.model_version, element, path, value
+            )
+
+    def _apply_design_override(self, element, path, value):
+        """Apply a design override unless this telescope owns the record itself."""
+        bundle = self._held_bundle("instrument", element, path)
+        record, field = split_record_path(path)
+        if bundle.record(record)["owner"] == self.name:
+            self._logger.debug("Design override %s ignored: %s owns %s", element, self.name, path)
+            _record_value_with(record, bundle.value(record), field, value)
+            return
+        self._write_override(bundle, path, value)
+
+    def _held_bundle(self, role, element, path):
+        """Return the bundle of a role if it holds the record of a path (else ValueError)."""
+        record, _ = split_record_path(path)
+        bundle = self._bundles[role]
+        if bundle is None or not bundle.has(record):
+            raise ValueError(
+                f"Overwrite element {element!r} cannot hold parameter {record!r} "
+                f"(model version {self.model_version}, {self.name or self.site})."
+            )
+        return bundle
 
     @property
     def bundles(self):
@@ -298,11 +364,55 @@ def split_record_path(path):
     raise InvalidModelParameterError(f"Unknown model parameter path: {path}")
 
 
-def _validate_record_value(path, value):
-    """Validate the value of a record path against its descriptor (fields are not checked)."""
+def _record_value_with(record, current, field, value):
+    """
+    Return the value of a record after an override, validated against its descriptor.
+
+    Without a field, ``value`` is the whole record value; with a field, only that field of
+    ``current`` is replaced.
+    """
+    record_value = value if field is None else replace_record_field(current, field, value)
+    model_schema.validate_value(record, _with_table_file_names(record_value))
+    return record_value
+
+
+def _table_references(node, prefix=""):
+    """Yield ``(dotted field, reference)`` for every table reference of a record value."""
+    if isinstance(node, dict):
+        for key, item in node.items():
+            dotted = f"{prefix}.{key}" if prefix else key
+            if key == TABLE_KEY and isinstance(item, str):
+                yield dotted, item
+            else:
+                yield from _table_references(item, dotted)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _table_references(item, prefix)
+
+
+def _validated_tables(record, value):
+    """Validate the columns of local table files of a record value; return the value."""
+    descriptor = model_schema.get_descriptor(record)
+    for field, reference in _table_references(value):
+        if Path(reference).is_absolute():
+            validate_table_columns(record, reference, descriptor, field)
+    return value
+
+
+def _validate_other_element_override(model_reader, model_version, element, path, value):
+    """
+    Validate an override of a production element that is not overridden for this model.
+
+    The record value is validated against its descriptor. Fields are validated when the
+    element holds the record.
+    """
     record, field = split_record_path(path)
     if field is None:
         model_schema.validate_value(record, _with_table_file_names(value))
+        return
+    bundle = model_reader.bundle(model_version, element)
+    if bundle.has(record):
+        _record_value_with(record, bundle.value(record), field, value)
 
 
 def replace_record_field(record_value, field, value):

@@ -26,6 +26,7 @@ from simtools.simtel.simtel_config_writer import (
     instrument_and_global_parameters,
 )
 from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
+from tests.unit_tests.builders.model_export import pixel_rate_ecsv
 
 
 @pytest.fixture
@@ -35,7 +36,8 @@ def array_model_lst(model_version, run_context, model_repository):
     model_repository.set_record(
         "LSTN-01",
         "telescope.camera.night_sky.pixel_rate",
-        {"value": 0.2, "unit": "GHz", "applies_to": "all_pixels"},
+        {"table": "nsb_pixel_rate-1.0.0.ecsv"},
+        assets={"nsb_pixel_rate-1.0.0.ecsv": pixel_rate_ecsv()},
     )
     model_repository.set_record(
         "OBS-North",

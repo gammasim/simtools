@@ -40,7 +40,10 @@ class ObdeectCameraBackend:
         settings = request.settings
         with TemporaryDirectory(prefix="simtools-obdeect-camera-") as directory:
             telescope_bundle, site_bundle = write_telescope_bundles(
-                request.model_version, request.telescope_name, Path(directory) / "bundles"
+                request.model_version,
+                request.telescope_name,
+                Path(directory) / "bundles",
+                model=request.model,
             )
             return camera_model_from_bundle(
                 telescope_bundle,

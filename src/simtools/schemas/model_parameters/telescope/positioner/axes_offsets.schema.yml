@@ -13,9 +13,10 @@ value_schema:
   type: object
   additionalProperties: false
   properties:
-    azimuth_to_elevation: &id001
+    azimuth_to_elevation:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-    elevation_to_optical: *id001
+    elevation_to_optical:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
   required:
   - azimuth_to_elevation
   - elevation_to_optical

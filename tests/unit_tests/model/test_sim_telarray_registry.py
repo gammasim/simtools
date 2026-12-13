@@ -65,3 +65,13 @@ def test_incompatible_tags_are_listed_per_table_format():
     assert sim_telarray_registry.incompatible_tags("fadc_templates") == ["v2025-11-30-rc"]
     assert sim_telarray_registry.incompatible_tags("plain") == []
     assert sim_telarray_registry.incompatible_tags("unknown_format") == []
+
+
+@pytest.mark.parametrize(
+    "name", ["camera_degraded_map", "primary_mirror_degraded_map", "secondary_mirror_degraded_map"]
+)
+def test_degradation_maps_serialize_as_position_efficiency_rows(name):
+    contract = sim_telarray_registry.table_contract(name, ["x", "y", "efficiency"])
+
+    assert contract["table_format"] == "plain"
+    assert contract["units"] == {"efficiency": "dimensionless", "x": "cm", "y": "cm"}

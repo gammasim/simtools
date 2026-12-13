@@ -62,7 +62,10 @@ class ObdeectRayTracer:
         directory = Path(tempfile.mkdtemp(prefix="simtools-obdeect-ray-tracing-"))
         weakref.finalize(self, shutil.rmtree, directory, ignore_errors=True)
         self._telescope_bundle, self._site_bundle = write_telescope_bundles(
-            telescope_model.model_version, telescope_model.name, directory
+            telescope_model.model_version,
+            telescope_model.name,
+            directory,
+            model=telescope_model,
         )
         self.sphere_radius_m = telescope_bounding_sphere_m(self._telescope_bundle)
         self._models = {}

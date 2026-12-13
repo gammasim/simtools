@@ -380,7 +380,7 @@ def _required_table_columns(descriptor: dict[str, Any], field: str) -> list[dict
     return descriptor.get("tables", {}).get(field, {}).get("columns", [])
 
 
-def _validate_table_columns(
+def validate_table_columns(
     path: str, table_file: str | Path, descriptor: dict[str, Any], field: str = _TABLE_FIELD
 ) -> None:
     """Validate that an ECSV table provides the columns declared by its descriptor.

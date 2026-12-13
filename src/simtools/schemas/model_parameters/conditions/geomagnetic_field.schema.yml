@@ -21,9 +21,10 @@ value_schema:
   properties:
     frame:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
-    horizontal: &id001
+    horizontal:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
-    vertical: *id001
+    vertical:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
     direction:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
   required:

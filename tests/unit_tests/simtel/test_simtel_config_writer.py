@@ -332,10 +332,10 @@ def test_write_camera_file_resolves_explicit_lightguide(
     )
 
 
-def test_segmented_dual_mirror_telescope_does_not_write_mirror_list(
+def test_segmented_dual_mirror_telescope_keeps_model_mirror_list(
     simtel_config_writer, tmp_test_directory, mocker
 ):
-    """Primary segmentation remains the sim_telarray mirror geometry."""
+    """The writer passes the mirror list of the model; the exporter decides on its presence."""
     parameters = {
         "mirror_class": {"value": 2},
         "primary_mirror_segmentation": {"value": [{"kind": "hex"}]},
@@ -358,10 +358,11 @@ def test_segmented_dual_mirror_telescope_does_not_write_mirror_list(
     )
 
     assert result["mirror_class"] == 2
-    assert result["mirror_list"] is None
+    assert result["mirror_list"] == "mirror_list-1.0.0.ecsv"
     assert [call.kwargs["parameter_name"] for call in convert.call_args_list] == [
         "mirror_class",
         "primary_mirror_segmentation",
+        "mirror_list",
     ]
 
 
@@ -411,18 +412,6 @@ def test_write_tel_config_file(simtel_config_writer, io_handler, file_has_text):
         },
     )
     assert file_has_text(_file, "num_gains = 1")
-
-    simtel_config_writer.write_telescope_config_file(
-        config_file_path=_file,
-        parameters={
-            "array_triggers": {
-                "parameter": "array_triggers",
-                "value": "array_triggers.dat",
-                "unit": None,
-            }
-        },
-    )
-    assert not file_has_text(_file, "array_triggers = array_triggers.dat")
 
     simtel_config_writer.write_telescope_config_file(
         config_file_path=_file,
@@ -1174,10 +1163,10 @@ def test_discriminator_pulse_shape_defaults_to_fadc_pulse_shape(
     assert result.get("discriminator_pulse_shape") == expected
 
 
-def test_dual_mirror_telescope_without_mirror_list_writes_none(
+def test_dual_mirror_telescope_without_mirror_list_writes_no_mirror_list(
     simtel_config_writer, tmp_test_directory, mocker
 ):
-    """A dual-mirror telescope must not inherit the mirror list of the default telescope."""
+    """Without a model mirror list the writer adds none (the exporter writes 'none')."""
     mocker.patch.object(simtel_config_writer, "_write_camera_file", return_value=None)
     mocker.patch.object(
         simtel_config_writer,
@@ -1194,5 +1183,92 @@ def test_dual_mirror_telescope_without_mirror_list_writes_none(
         {"mirror_class": {"value": 2}}, tmp_test_directory / "config.cfg"
     )
 
-    assert "mirror_list" in result
-    assert result["mirror_list"] is None
+    assert "mirror_list" not in result
+
+
+def _trigger_entry(multiplicity, width, min_separation=None, hard_stereo=False):
+    """Return one array trigger entry with model units (widths in ns, separations in m)."""
+    return {
+        "multiplicity": {"value": multiplicity},
+        "width": {"value": width, "unit": "ns"},
+        "min_separation": {
+            "value": min_separation,
+            "unit": None if min_separation is None else "m",
+        },
+        "hard_stereo": {"value": hard_stereo},
+    }
+
+
+def test_write_array_triggers_file_uses_multiplicity_of_each_group(
+    simtel_config_writer, tmp_test_directory
+):
+    telescope_model = dict.fromkeys(["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02", "MSTS-03"])
+    array_triggers = [
+        {"name": "LSTS_array", **_trigger_entry(3, 120.0)},
+        {"name": "MSTS_array", **_trigger_entry(2, 300.0, min_separation=25.0)},
+    ]
+
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines[1:] == [
+        "Trigger 3 of 1, 2 width 120.0",
+        "Trigger 2 of 3, 4, 5 width 300.0 minsep 2500.0",
+        # combined line: smallest multiplicity and width, smallest separation of the groups
+        "Trigger 2 of 1, 2, 3, 4, 5 width 120.0 minsep 2500.0",
+    ]
+
+
+def test_write_array_triggers_file_combined_line_uses_minimum_multiplicity(
+    simtel_config_writer, tmp_test_directory
+):
+    telescope_model = dict.fromkeys(["LSTS-01", "MSTS-01", "MSTS-02"])
+    array_triggers = [
+        {"name": "LSTS_single_telescope", **_trigger_entry(1, 120.0)},
+        {"name": "MSTS_array", **_trigger_entry(4, 200.0)},
+    ]
+
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines[1:] == [
+        "Trigger 1 of 1 width 120.0",
+        "Trigger 4 of 2, 3 width 200.0",
+        "Trigger 1 of 1, 2, 3 width 120.0",
+    ]
+
+
+def test_write_array_triggers_file_missing_entry_names_expected_entry(
+    simtel_config_writer, tmp_test_directory
+):
+    with pytest.raises(ValueError, match="'LSTS_single_telescope'"):
+        simtel_config_writer._write_array_triggers_file(
+            [{"name": "LSTS_array", **_trigger_entry(2, 120.0)}],
+            tmp_test_directory,
+            dict.fromkeys(["LSTS-01"]),
+        )
+
+
+def test_conversion_does_not_swallow_array_trigger_errors(simtel_config_writer, tmp_test_directory):
+    array_triggers = [{"name": "LSTS_array", **_trigger_entry(2, 120.0)}]
+    with pytest.raises(ValueError, match="'LSTS_single_telescope'"):
+        simtel_config_writer._convert_model_parameters_to_simtel_format(
+            "array_triggers",
+            array_triggers,
+            tmp_test_directory,
+            dict.fromkeys(["LSTS-01"]),
+        )
+
+
+def test_dummy_camera_file_references_written_funnel_file(simtel_config_writer, tmp_test_directory):
+    config_file = Path(tmp_test_directory) / "Dummy.cfg"
+    simtel_config_writer.write_dummy_telescope_configuration_file({}, config_file, "Dummy")
+
+    camera_text = (tmp_test_directory / "Dummy_single_pixel_camera.dat").read_text(encoding="utf-8")
+    funnel_file = camera_text.split('"')[1]
+    assert funnel_file == "Dummy_funnel.dat"
+    assert (Path(tmp_test_directory) / funnel_file).is_file()

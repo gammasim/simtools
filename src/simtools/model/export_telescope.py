@@ -13,6 +13,7 @@ from simtools.model.export_common import (
     bundle_table_text,
     convert_unit,
     facets_table,
+    put_degradation_map,
     quantity_value,
     raw_value,
 )
@@ -202,7 +203,7 @@ def _convert_primary(bundle, out):
             bundle,
             f"{optics}.degradation",
         )
-        out.put("primary_mirror_degraded_map", None, bundle, f"{optics}.degradation")
+        put_degradation_map(out, bundle, f"{optics}.degradation", "primary_mirror_degraded_map")
     if bundle.has(f"{optics}.surface_scattering"):
         node = bundle.value(f"{optics}.surface_scattering")
         out.put(
@@ -250,7 +251,18 @@ def _convert_primary(bundle, out):
             bundle,
             f"{optics}.aspheric.vertex_offset",
         )
-    _convert_primary_segmented(bundle, out)
+    selection = primary_selection(bundle)
+    if selection in (None, "segmented"):
+        _convert_primary_segmented(bundle, out)
+    elif selection == "aspheric":
+        # no segment list: sim_telarray uses none instead of the default mirror list
+        out.put("mirror_list", None, bundle, f"{optics}.type")
+
+
+def primary_selection(bundle):
+    """Return the selected primary mirror type, or None when the model has no selection."""
+    selection = bundle.value("telescope.optics.primary.type")
+    return None if selection is None else selection["selected"]
 
 
 def _convert_primary_segmented(bundle, out):
@@ -382,7 +394,7 @@ def _convert_secondary(bundle, out):
             bundle,
             f"{optics}.degradation",
         )
-        out.put("secondary_mirror_degraded_map", None, bundle, f"{optics}.degradation")
+        put_degradation_map(out, bundle, f"{optics}.degradation", "secondary_mirror_degraded_map")
     if bundle.has(f"{optics}.surface"):
         surface = bundle.value(f"{optics}.surface")
         out.put(

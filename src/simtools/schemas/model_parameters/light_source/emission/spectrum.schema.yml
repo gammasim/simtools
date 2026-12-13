@@ -2,12 +2,17 @@
 schema_version: 1.0.0
 parameter: light_source.emission.spectrum
 description: >-
-  Emission spectrum: either monochromatic at a given wavelength, or a table of relative intensity
-  versus wavelength.
+  Emission spectrum: monochromatic at a given wavelength; Gaussian with peak wavelength and full
+  width at half maximum (fwhm; sim_telarray light emission uses the peak wavelength only); or a
+  table of relative intensity versus wavelength.
 legacy_context: |-
   Former name: flasher_wavelength
   Former description: The wavelength of the light emitted from the flasher device. All photons are
     emitted exactly with this wavelength.
+
+  Former name: flasher_wavelength_fwhm
+  Former description: Full width at half maximum of the flasher emission spectrum. A Gaussian
+    spectrum is assumed; zero denotes monochromatic emission.
 
   Former name: laser_wavelength
   Former description: The wavelength of the light emitted from the flat-fielding \ or single-p.e.
@@ -24,6 +29,19 @@ value_schema:
     required:
     - type
     - wavelength
+  - type: object
+    additionalProperties: false
+    properties:
+      type:
+        const: gaussian
+      wavelength:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      fwhm:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+    required:
+    - type
+    - wavelength
+    - fwhm
   - type: object
     additionalProperties: false
     properties:

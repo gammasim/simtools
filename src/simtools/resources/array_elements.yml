@@ -161,7 +161,7 @@ data:
     kind: "flat_fielding_device"
     observatory: "CTAO"
     site: ["North", "South"]
-    design_types: ["FlashCam", "NectarCam", "test"]
+    design_types: ["FlashCam", "FlashCam-DC", "NectarCam", "test"]
     description: "Flat-fielding device (MST)"
   LSFN:
     collection: "calibration_devices"

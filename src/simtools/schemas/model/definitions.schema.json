@@ -291,8 +291,7 @@
           "properties": {
             "unit": {
               "enum": [
-                "uT",
-                "µT"
+                "uT"
               ]
             }
           }

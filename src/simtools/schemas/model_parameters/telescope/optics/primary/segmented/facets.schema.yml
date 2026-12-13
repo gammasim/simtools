@@ -16,9 +16,6 @@ value_schema:
   - table
 table:
   columns:
-  - name: facet_id
-    unit: null
-    datatype: int64
   - name: mirror_x
     unit: cm
     datatype: float64
@@ -31,11 +28,8 @@ table:
   - name: focal_length
     unit: cm
     datatype: float64
-  - name: shape
+  - name: shape_type
     unit: null
-    datatype: string
-  - name: shape_rotation
-    unit: deg
     datatype: float64
   - name: mirror_z
     unit: cm

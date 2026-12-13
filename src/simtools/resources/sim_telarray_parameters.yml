@@ -160,6 +160,21 @@ camera_degraded_map:
   file: true
   meta_mode: add
   scope: telescope
+  tables:
+    - columns:
+        - x
+        - y
+        - efficiency
+      float_format: .12g
+      row_sort_keys:
+        - x
+        - y
+      table_format: plain
+      units:
+        efficiency: dimensionless
+        x: cm
+        y: cm
+      write_comments: false
   type: file
   value_schema:
     allow_none_literal: true
@@ -832,8 +847,8 @@ focus_offset:
   unit:
     - cm
     - deg
-    - null
-    - null
+    - cm
+    - cm
   value_schema:
     item_type: number
     kind: fixed_numeric_tuple
@@ -952,16 +967,16 @@ mirror_align_random_horizontal:
   unit:
     - deg
     - deg
-    - null
-    - null
+    - deg
+    - deg
 mirror_align_random_vertical:
   config_name: mirror_align_random_vertical
   type: float64
   unit:
     - deg
     - deg
-    - null
-    - null
+    - deg
+    - deg
 mirror_class:
   config_name: mirror_class
   description: Parameter to control the type of mirror used. Includes segmented primary mirror optics
@@ -1287,6 +1302,21 @@ primary_mirror_degraded_map:
   file: true
   meta_mode: add
   scope: telescope
+  tables:
+    - columns:
+        - x
+        - y
+        - efficiency
+      float_format: .12g
+      row_sort_keys:
+        - x
+        - y
+      table_format: plain
+      units:
+        efficiency: dimensionless
+        x: cm
+        y: cm
+      write_comments: false
   type: file
   value_schema:
     allow_none_literal: true
@@ -1450,6 +1480,21 @@ secondary_mirror_degraded_map:
   file: true
   meta_mode: add
   scope: telescope
+  tables:
+    - columns:
+        - x
+        - y
+        - efficiency
+      float_format: .12g
+      row_sort_keys:
+        - x
+        - y
+      table_format: plain
+      units:
+        efficiency: dimensionless
+        x: cm
+        y: cm
+      write_comments: false
   type: file
   value_schema:
     allow_none_literal: true

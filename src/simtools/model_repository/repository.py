@@ -22,12 +22,14 @@ from typing import Any
 
 from packaging.version import Version
 
-from simtools.model_repository.bundle import Bundle
+from simtools.model_repository.bundle import (
+    BUNDLE_FORMAT,
+    BUNDLE_FORMAT_VERSION,
+    Bundle,
+)
 from simtools.model_repository.storage import DirectoryStorage, GitStorage
 
 MODEL_ROOT = "simulation-models"
-BUNDLE_FORMAT = "ctao.simulation-model.resolved"
-BUNDLE_FORMAT_VERSION = "1.0.0"
 GLOBAL_TABLE = "global"
 _TABLE_KEY = "table"
 # Telescope site from the instrument name (e.g. LSTN-01 -> North, MSTS-01 -> South).
@@ -365,27 +367,30 @@ class ModelRepository:
     def _site_for_telescope(telescope, resolved):
         """Return the site production table of a telescope (see write_telescope_bundles)."""
         position = resolved.parameters.get("telescope.position", {}).get("value")
-        ground = None
+        position_sites = {}
         if isinstance(position, dict):
-            ground = position.get("ground") or position.get("utm")
-        ground_site = ground.get("site") if isinstance(ground, dict) else None
-        from_position = None
-        if ground_site is not None:
-            if ground_site not in _SITE_BY_POSITION:
-                raise ModelRepositoryError(
-                    f"{telescope}: unknown telescope.position site {ground_site!r}"
-                )
-            from_position = _SITE_BY_POSITION[ground_site]
+            for coordinate_system in ("ground", "utm"):
+                coordinates = position.get(coordinate_system)
+                if isinstance(coordinates, dict) and coordinates.get("site") is not None:
+                    site = coordinates["site"]
+                    if site not in _SITE_BY_POSITION:
+                        raise ModelRepositoryError(
+                            f"{telescope}: unknown telescope.position {coordinate_system} "
+                            f"site {site!r}"
+                        )
+                    position_sites[coordinate_system] = _SITE_BY_POSITION[site]
         match = _NAME_SITE.match(telescope)
         from_name = _SITE_BY_NAME_LETTER[match.group(1)] if match else None
-        if from_position is None and from_name is None:
+        if from_name is not None:
+            position_sites["name"] = from_name
+        if not position_sites:
             raise ModelRepositoryError(f"cannot determine the site of telescope {telescope}")
-        if from_position and from_name and from_position != from_name:
+        if len(set(position_sites.values())) > 1:
             raise ModelRepositoryError(
-                f"{telescope}: site {from_position} from telescope.position disagrees with "
-                f"the name ({from_name})"
+                f"{telescope}: sites disagree between telescope.position and the name: "
+                + ", ".join(f"{source}={site}" for source, site in position_sites.items())
             )
-        return from_position or from_name
+        return next(iter(position_sites.values()))
 
     def _write(self, resolved, output):
         """Write a resolved model as a bundle; the output directory must not exist."""
@@ -468,18 +473,11 @@ class ModelRepository:
             raise ModelRepositoryError(f"unsafe record {owner}:{'.'.join(path)}@{version}")
         folder = "/".join([MODEL_ROOT, "model_parameters", owner, *path])
         expected = f"{folder}/{path[-1]}-{version}.json"
-        if self._exists(expected):
-            return expected
-        candidates = [
-            candidate
-            for candidate in self._list(folder)
-            if posixpath.dirname(candidate) == folder and candidate.endswith(f"-{version}.json")
-        ]
-        if not candidates:
-            raise ModelRepositoryError(f"missing record {owner}:{'.'.join(path)}@{version}")
-        if len(candidates) > 1:
-            raise ModelRepositoryError(f"ambiguous records {owner}:{'.'.join(path)}@{version}")
-        return candidates[0]
+        if not self._exists(expected):
+            raise ModelRepositoryError(
+                f"missing record {owner}:{'.'.join(path)}@{version} (expected {expected})"
+            )
+        return expected
 
     def _record(self, path):
         """Return a parameter record (cached; callers must not modify it)."""

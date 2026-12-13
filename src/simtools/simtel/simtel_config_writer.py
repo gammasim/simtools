@@ -99,8 +99,6 @@ _SKIPPED_PARAMETERS = (
     "camera_config_file",
     *_FLASHER_LEGACY_PARAMETERS,
 )
-# sim_telarray mirror class of a dual-mirror telescope
-_DUAL_MIRROR_CLASS = 2
 # NSB settings without any scaling (factor 1.0, no airmass autoscaling)
 _NEUTRAL_NSB = NsbSettings(zenith_angle=0.0, manual_factor=1.0, autoscale=False)
 
@@ -121,11 +119,6 @@ def get_simtel_site_parameters(site_model):
     """
     parameters, _ = site_model.sim_telarray_parameters()
     return parameters
-
-
-def _is_dual_mirror(parameters):
-    """Return whether the telescope is a dual-mirror telescope (mirror geometry by segmentation)."""
-    return (parameters.get("mirror_class") or {}).get("value") == _DUAL_MIRROR_CLASS
 
 
 def instrument_and_global_parameters(model):
@@ -322,8 +315,6 @@ class SimtelConfigWriter:
             if fadc_outputs is not None:
                 simtel_par.update(fadc_outputs)
                 continue
-            if par == "mirror_list" and _is_dual_mirror(parameters):
-                continue
             simtel_name, simtel_value = self._convert_model_parameters_to_simtel_format(
                 self._get_sim_telarray_config_parameter_name(par),
                 value["value"],
@@ -358,9 +349,6 @@ class SimtelConfigWriter:
             if name.startswith("fadc_lg_") and "fadc_lg_response_table" in simtel_par:
                 continue  # low-gain channel defined by the response table
             simtel_par.setdefault(name, default)
-        if _is_dual_mirror(parameters):
-            # explicit 'none': else the mirror list of the default (dummy) telescope is inherited
-            simtel_par["mirror_list"] = None
         if "discriminator_pulse_shape" not in simtel_par and "fadc_pulse_shape" in simtel_par:
             # sim_telarray reads this file at setup even though the signal is unused for
             # digital-sum triggers (the model omits it there); reuse the FADC pulse shape.
@@ -952,12 +940,8 @@ class SimtelConfigWriter:
                 parameter_data,
             ),
         }
-        try:
+        if simtel_name in conversions:
             value = conversions[simtel_name]()
-        except KeyError:
-            pass
-        except AttributeError:  # covers cases where telescope_model is None
-            return None, None
         return simtel_name, value
 
     def _write_table_parameter_file(
@@ -992,37 +976,36 @@ class SimtelConfigWriter:
         lines = []
         non_hardstereo_groups = {}
         all_non_hardstereo_tels = []
-        multiplicity = None
         for tel_type, tel_list in trigger_per_telescope_type.items():
-            suffix = "_single_telescope" if len(tel_list) == 1 else "_array"
-            trigger = next((t for t in array_triggers if t["name"] == tel_type + suffix), None)
+            trigger = self._array_trigger_entry(array_triggers, tel_type, len(tel_list))
             width = trigger["width"]["value"] * u.Unit(trigger["width"]["unit"]).to("ns")
             sep = trigger["min_separation"]
             minsep = None
             if all(sep[key] is not None for key in ["value", "unit"]):
                 minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
-            multiplicity = trigger["multiplicity"]["value"]  # Store for later use
+            multiplicity = trigger["multiplicity"]["value"]
             if trigger.get("hard_stereo", {}).get("value"):
                 lines.append(self._trigger_line(multiplicity, tel_list, width, minsep, True))
             else:
-                non_hardstereo_groups.setdefault((width, minsep), []).extend(tel_list)
+                non_hardstereo_groups.setdefault((width, minsep, multiplicity), []).extend(tel_list)
                 all_non_hardstereo_tels.extend(tel_list)
 
         # Individual non-hardstereo groups if they have different parameters
         if len(non_hardstereo_groups) > 1:
             lines += [
                 self._trigger_line(multiplicity, tel_list, width, minsep)
-                for (width, minsep), tel_list in non_hardstereo_groups.items()
+                for (width, minsep, multiplicity), tel_list in non_hardstereo_groups.items()
             ]
-        # Combined line with all non-hardstereo telescopes using shortest values
+        # Combined line with all non-hardstereo telescopes using shortest values and the
+        # smallest multiplicity of the combined groups
         if all_non_hardstereo_tels:
             group_keys = list(non_hardstereo_groups)
-            minseps = [minsep for _, minsep in group_keys if minsep is not None]
+            minseps = [minsep for _, minsep, _ in group_keys if minsep is not None]
             lines.append(
                 self._trigger_line(
-                    multiplicity,
+                    min(multiplicity for _, _, multiplicity in group_keys),
                     sorted(all_non_hardstereo_tels),
-                    min(width for width, _ in group_keys),
+                    min(width for width, _, _ in group_keys),
                     min(minseps) if minseps else None,
                 )
             )
@@ -1034,6 +1017,18 @@ class SimtelConfigWriter:
             file.write("# Array trigger definition\n" + "".join(f"{line}\n" for line in lines))
 
         return array_triggers_file
+
+    @staticmethod
+    def _array_trigger_entry(array_triggers, tel_type, n_telescopes):
+        """Return the array trigger entry of a telescope type (single telescope or array)."""
+        suffix = "_single_telescope" if n_telescopes == 1 else "_array"
+        name = tel_type + suffix
+        trigger = next((t for t in array_triggers if t["name"] == name), None)
+        if trigger is None:
+            raise ValueError(
+                f"Array trigger entry {name!r} is missing for telescope type {tel_type!r}"
+            )
+        return trigger
 
     @staticmethod
     def _trigger_line(multiplicity, tel_list, width, minsep, hardstereo=False):
@@ -1103,7 +1098,7 @@ class SimtelConfigWriter:
             f"{t}_single_12m_mirror.dat": "0 0 1200 0.0 0\n",
             f"{t}_reflectivity.dat": "".join(f"{w} 0.8\n" for w in range(200, 801, 50)),
             f"{t}_single_pixel_camera.dat": (
-                f'PixType 1   0  0 300   1 300 0.00   "{t}_funnels.dat"\n'
+                f'PixType 1   0  0 300   1 300 0.00   "{t}_funnel.dat"\n'
                 "Pixel 0 1 0. 0.  0  0  0 0x00 1\n"
                 "Trigger 1 of 0\n"
             ),

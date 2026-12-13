@@ -30,6 +30,9 @@ class CameraModelRequest:
         Simulation model version.
     settings : Mapping
         Simulation settings of a backend. A backend reads the keys it needs and ignores the others.
+    model : TelescopeModel, optional
+        Telescope model of the run (repository and overrides). Backends that build the camera
+        from model bundles use it; without it, the bundles come from the environment repository.
     """
 
     parameters: Mapping[str, Any]
@@ -37,6 +40,7 @@ class CameraModelRequest:
     telescope_name: str
     model_version: str
     settings: Mapping[str, Any] = field(default_factory=dict)
+    model: Any = None
 
 
 class CameraModelBackend(Protocol):

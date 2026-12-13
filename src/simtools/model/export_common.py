@@ -28,24 +28,11 @@ import io
 from pathlib import Path
 from typing import Any
 
+import astropy.units as u
 from astropy.table import Column, Table
 
 from simtools.model import sim_telarray_registry
 from simtools.model_repository.bundle import Bundle, field_value
-
-# Unit conversions between model and sim_telarray units: (model, sim_telarray) -> factor.
-_CONVERSIONS: dict[tuple[str, str], float] = {
-    ("m", "cm"): 100.0,
-    ("cm", "m"): 0.01,
-    ("GHz", "MHz"): 1000.0,
-    ("MHz", "GHz"): 0.001,
-    ("count", "ct"): 1.0,
-    ("ct", "count"): 1.0,
-    ("\u00b5T", "uT"): 1.0,
-    ("MB", "Mbyte"): 1.0,
-    ("1/(sr*ns*cm**2)", "1 / (ns sr cm2)"): 1.0,
-    ("g/cm2", "g / cm2"): 1.0,
-}
 
 SITE_NAMES = {"OBS-North": "North", "OBS-South": "South"}
 
@@ -97,14 +84,45 @@ def bundle_table_text(bundle, path, field="table"):
 # ----------------------------------------------------------------------------
 
 
+# Count units that astropy does not treat as dimensionless (sim_telarray and model ADC counts)
+_COUNT_UNITS = ("count", "ct")
+
+
+def _unit(name):
+    """Return the astropy unit of a model or sim_telarray unit name (None is dimensionless)."""
+    if name in (None, "dimensionless", *_COUNT_UNITS):
+        return u.dimensionless_unscaled
+    return u.Unit(name)
+
+
 def convert_unit(value, source_unit, target_unit):
-    """Convert a number from a model to a sim_telarray unit."""
-    if value is None or source_unit in (None, target_unit) or target_unit is None:
+    """Convert a number from a model unit to the sim_telarray unit (astropy.units).
+
+    A model value with a physical unit cannot be exported without a declared sim_telarray unit.
+    """
+    if value is None or source_unit is None:
         return value
-    key = (source_unit, target_unit)
-    if key not in _CONVERSIONS:
-        raise ModelExportError(f"no conversion from {source_unit!r} to {target_unit!r}")
-    return float(value) * _CONVERSIONS[key]
+    source = _unit(source_unit)
+    if target_unit is None:
+        if source.is_equivalent(u.dimensionless_unscaled):
+            return value
+        raise ModelExportError(f"no sim_telarray unit declared for model unit {source_unit!r}")
+    if source_unit == target_unit:
+        return value
+    try:
+        factor = source.to(_unit(target_unit))
+    except u.UnitsError as exc:
+        raise ModelExportError(f"no conversion from {source_unit!r} to {target_unit!r}") from exc
+    return float(value) * factor
+
+
+def put_degradation_map(out, bundle, path, name):
+    """Add the position-dependent degradation map of a record (``none`` without a map table)."""
+    field = "map.value"
+    if field_value(bundle.value(path), field) is None:
+        out.put(name, None, bundle, path)
+        return
+    out.put_file(name, bundle_table_text(bundle, path, field=field), bundle, path, field=field)
 
 
 def quantity_value(node, target_unit=None):
@@ -162,7 +180,7 @@ def _shape_code(shape_type, rotation=0.0):
 
 def shape_code_from_node(node):
     """Return the code of a model shape node ``{type, rotation}``."""
-    rotation = quantity_value(node.get("rotation")) if node.get("rotation") else 0.0
+    rotation = quantity_value(node.get("rotation"), "deg") if node.get("rotation") else 0.0
     return _shape_code(node["type"], rotation)
 
 

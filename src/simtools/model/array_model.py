@@ -482,10 +482,12 @@ class ArrayModel:
             pos_y.append(xyz[1])
             pos_z.append(xyz[2])
             try:
-                # Add tests of KeyError after calibration elements gain positions.
                 tel_r.append(data.quantity("telescope.optics.bounding_sphere"))
-            except InvalidModelParameterError:  # not all array elements have a sphere radius
-                tel_r.append(float("nan") * u.m)
+            except InvalidModelParameterError as exc:
+                raise ValueError(
+                    f"{tel_name} has no telescope.optics.bounding_sphere; the parameter is "
+                    "required for every telescope."
+                ) from exc
 
         if include_calibration_array_elements:
             for array_element_name in self.array_elements:

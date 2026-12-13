@@ -12,6 +12,8 @@ from simtools.utils import names
 from simtools.utils.value_conversion import normalize_model_enum
 
 CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixels.layout"
+#: Name suffix of each calibration device type paired with a telescope design.
+CALIBRATION_DEVICE_SUFFIXES = {"flat_fielding": "", "flat_fielding_dc": "-DC"}
 CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixels.types"
 CAMERA_ROTATION_PATH = "telescope.camera.pixels.rotation"
 EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.optics.effective_focal_length"
@@ -183,23 +185,27 @@ class TelescopeModel(ModelParameter):
         """
         Get the calibration device name of this telescope.
 
-        The device is the flat-fielding device of the telescope design (see
-        :func:`simtools.utils.names.get_flat_fielding_device_name`), if the model version
-        has a production table for it.
+        The ``flat_fielding`` device is the flat-fielding device of the telescope design (see
+        :func:`simtools.utils.names.get_flat_fielding_device_name`); the ``flat_fielding_dc``
+        device (continuous illumination) has the same name with the suffix ``-DC``. A device
+        exists if the model version has a production table for it.
 
         Parameters
         ----------
         device_type: str
-            Type of the calibration device (only 'flat_fielding' is paired with telescopes).
+            Type of the calibration device ('flat_fielding' or 'flat_fielding_dc').
 
         Returns
         -------
         str or None
             Calibration device name or None if there is none.
         """
-        if device_type != "flat_fielding":
+        if device_type not in CALIBRATION_DEVICE_SUFFIXES:
             return None
         device_name = names.get_flat_fielding_device_name(self.design_model)
+        if device_name is None:
+            return None
+        device_name += CALIBRATION_DEVICE_SUFFIXES[device_type]
         if device_name not in self.model_reader.production_table_names(self.model_version):
             return None
         return device_name

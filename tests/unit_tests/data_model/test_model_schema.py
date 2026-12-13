@@ -16,8 +16,8 @@ from simtools.data_model.model_schema import (
     _load_descriptors,
     _validate_parameter_value,
     _validate_resolved_model,
-    _validate_table_columns,
     all_descriptors,
+    validate_table_columns,
     validate_value,
 )
 from simtools.utils import names
@@ -699,16 +699,16 @@ def test_table_columns_are_checked_against_descriptor(tmp_test_directory):
             ]
         }
     }
-    _validate_table_columns("test.path", table_file, descriptor)
+    validate_table_columns("test.path", table_file, descriptor)
 
     descriptor["table"]["columns"][0]["unit"] = "m"
     with pytest.raises(ValueError, match="unit"):
-        _validate_table_columns("test.path", table_file, descriptor)
+        validate_table_columns("test.path", table_file, descriptor)
 
     descriptor["table"]["columns"][0]["unit"] = "nm"
     descriptor["table"]["columns"][1]["datatype"] = "int64"
     with pytest.raises(ValueError, match="datatype"):
-        _validate_table_columns("test.path", table_file, descriptor)
+        validate_table_columns("test.path", table_file, descriptor)
 
     descriptor["table"]["columns"][1] = {
         "name": "transmission",
@@ -716,7 +716,7 @@ def test_table_columns_are_checked_against_descriptor(tmp_test_directory):
         "datatype": "float64",
     }
     with pytest.raises(ValueError, match="missing column 'transmission'"):
-        _validate_table_columns("test.path", table_file, descriptor)
+        validate_table_columns("test.path", table_file, descriptor)
 
 
 def test_table_array_element_kind_is_checked(tmp_test_directory):
@@ -742,14 +742,14 @@ def test_table_array_element_kind_is_checked(tmp_test_directory):
         Path(tmp_test_directory) / "visibility.ecsv",
         {"illuminator_id": ["ILLN-01", "ILLN-02"], "telescope_id": ["LSTN-01", "MSTN-02"]},
     )
-    _validate_table_columns("test.path", table_file, descriptor)
+    validate_table_columns("test.path", table_file, descriptor)
 
     table_file = _write_table(
         Path(tmp_test_directory) / "swapped.ecsv",
         {"illuminator_id": ["LSTN-01"], "telescope_id": ["ILLN-01"]},
     )
     with pytest.raises(ValueError, match="'LSTN-01' is not an array element of kind 'illuminator'"):
-        _validate_table_columns("test.path", table_file, descriptor)
+        validate_table_columns("test.path", table_file, descriptor)
 
     for invalid in ("ILLN-1", "ILLX-01", "OBS-North"):
         table_file = _write_table(
@@ -759,7 +759,7 @@ def test_table_array_element_kind_is_checked(tmp_test_directory):
         with pytest.raises(
             ValueError, match=f"'{invalid}' is not an array element of kind 'illuminator'"
         ):
-            _validate_table_columns("test.path", table_file, descriptor)
+            validate_table_columns("test.path", table_file, descriptor)
 
 
 def test_layout_elements_must_be_telescopes(packaged_descriptors):
@@ -787,7 +787,7 @@ def test_declared_array_element_kinds_are_known():
 
 def test_table_columns_without_declaration_are_not_checked(tmp_test_directory):
     table_file = _write_table(Path(tmp_test_directory) / "any.ecsv", {"x": [1.0]})
-    _validate_table_columns("test.path", table_file, {"value_schema": {}})
+    validate_table_columns("test.path", table_file, {"value_schema": {}})
 
 
 def test_nested_table_columns_are_checked_against_their_field(tmp_test_directory):
@@ -797,9 +797,9 @@ def test_nested_table_columns_are_checked_against_their_field(tmp_test_directory
             "shaping.table": {"columns": [{"name": "sample", "unit": None, "datatype": "int64"}]}
         }
     }
-    _validate_table_columns("test.path", table_file, descriptor, field="shaping.table")
+    validate_table_columns("test.path", table_file, descriptor, field="shaping.table")
     with pytest.raises(ValueError, match="missing column 'coefficient'"):
-        _validate_table_columns(
+        validate_table_columns(
             "test.path",
             table_file,
             {

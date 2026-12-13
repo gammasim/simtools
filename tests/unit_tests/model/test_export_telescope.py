@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from simtools.model import model_export
+from simtools.model import export_common, export_telescope, model_export
 from tests.unit_tests.builders.model_export import (
     telescope_parameters,
     write_bundle,
@@ -47,3 +47,39 @@ def test_sct_telescope_gets_the_site_airmass_scaling(tmp_test_directory, bundles
         pytest.approx(0.29),
     ]
     assert parameters["nsb_autoscale_airmass"]["owner"] == "OBS-North"
+
+
+class _PrimaryStub:
+    """Bundle stand-in for a primary mirror with the given selection and a facet table."""
+
+    def __init__(self, selected):
+        self._selected = selected
+
+    def has(self, path):
+        return path in {
+            "telescope.optics.primary.type",
+            "telescope.optics.primary.segmented.facets",
+        }
+
+    def value(self, path):
+        if path == "telescope.optics.primary.type":
+            return {"selected": self._selected}
+        raise KeyError(path)
+
+    def record(self, path):
+        return {"owner": "SSTS-design", "parameter_version": "1.0.0"}
+
+    def table_text(self, path, field):
+        raise AssertionError("facets must not be read for an aspheric primary mirror")
+
+
+def test_aspheric_primary_writes_no_mirror_list_and_reads_no_facets():
+    out = export_common.Output()
+
+    export_telescope._convert_primary(_PrimaryStub("aspheric"), out)
+
+    assert out.parameters["mirror_list"]["value"] is None
+
+
+def test_primary_selection_is_read_from_model():
+    assert export_telescope.primary_selection(_PrimaryStub("aspheric")) == "aspheric"

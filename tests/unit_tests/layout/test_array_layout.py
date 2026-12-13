@@ -101,6 +101,9 @@ class _InlineModelReader:
     def production_table_names(self, model_version):
         return ["LSTN-01", "OBS-North", "global"]
 
+    def site_of(self, model_version, element):
+        return "OBS-South" if element[3] == "S" else "OBS-North"
+
     def bundle(self, model_version, element):
         if element == "global":
             return _InlineBundle({})

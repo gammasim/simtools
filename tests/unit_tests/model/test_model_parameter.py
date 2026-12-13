@@ -666,3 +666,188 @@ def test_read_model_table_requires_model_version(model_repository, run_context):
 
     with pytest.raises(ValueError, match="A model version is required"):
         model_parameter.read_model_table(table_config, model_repository, context=run_context)
+
+
+BOUNDING_SPHERE = "telescope.optics.bounding_sphere"
+
+
+def test_design_override_applies_to_record_owned_by_design(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "LSTN-design": {BOUNDING_SPHERE: {"value": 4.5, "unit": "m"}}
+        },
+    )
+
+    assert model.value(BOUNDING_SPHERE) == {"value": 4.5, "unit": "m"}
+
+
+@pytest.mark.parametrize("order", ["design_first", "individual_first"])
+def test_individual_override_wins_over_design_override_in_any_order(
+    model_version, run_context, order
+):
+    overrides = {
+        "LSTN-design": {BOUNDING_SPHERE: {"value": 4.5, "unit": "m"}},
+        "LSTN-01": {BOUNDING_SPHERE: {"value": 6.0, "unit": "m"}},
+    }
+    if order == "individual_first":
+        overrides = dict(reversed(overrides.items()))
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict=overrides,
+    )
+
+    assert model.value(BOUNDING_SPHERE) == {"value": 6.0, "unit": "m"}
+
+
+def test_design_override_ignored_for_record_owned_by_individual(
+    model_version, run_context, model_repository
+):
+    individual = model_repository._bundles["LSTN-01"]
+    individual.parameters[BOUNDING_SPHERE] = _record({"unit": "m", "value": 3.48}, owner="LSTN-01")
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "LSTN-design": {BOUNDING_SPHERE: {"value": 4.5, "unit": "m"}}
+        },
+    )
+
+    assert model.value(BOUNDING_SPHERE) == {"unit": "m", "value": 3.48}
+
+
+def test_individual_override_takes_ownership_of_record(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={"LSTN-01": {BOUNDING_SPHERE: {"value": 6.0, "unit": "m"}}},
+    )
+
+    assert model.bundles["instrument"].record(BOUNDING_SPHERE)["owner"] == "LSTN-01"
+
+
+def test_site_override_changes_only_site_bundle(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "OBS-North": {"conditions.night_sky.scaling": {"value": 2.0}}
+        },
+    )
+
+    assert model.bundles["site"].value("conditions.night_sky.scaling") == {"value": 2.0}
+    assert model.bundles["global"].has("conditions.night_sky.scaling") is False
+
+
+@pytest.mark.parametrize(
+    ("element", "path", "match"),
+    [
+        ("OBS-North", BOUNDING_SPHERE, "Overwrite element 'OBS-North' cannot hold parameter"),
+        ("global", "conditions.night_sky.scaling", "Overwrite element 'global' cannot hold"),
+        ("LSTN-01", "conditions.night_sky.scaling", "Overwrite element 'LSTN-01' cannot hold"),
+    ],
+)
+def test_override_of_path_the_named_element_cannot_hold_raises(
+    model_version, run_context, element, path, match
+):
+    with pytest.raises(ValueError, match=match):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={element: {path: {"value": 1.0}}},
+        )
+
+
+def test_site_of_telescope_must_match_given_site(model_version, run_context):
+    with pytest.raises(ValueError, match="is a telescope at site North, not at site South"):
+        ModelParameter(
+            model_version,
+            site="South",
+            array_element_name="LSTN-01",
+            context=run_context,
+        )
+
+
+def test_site_of_telescope_matching_given_site(model_version, run_context):
+    model = ModelParameter(
+        model_version, site="North", array_element_name="LSTN-01", context=run_context
+    )
+
+    assert model.site == "North"
+
+
+def test_given_site_is_kept_for_element_without_derivable_site(model_version, run_context):
+    model = ModelParameter(
+        model_version, site="South", array_element_name="MSTx-FlashCam", context=run_context
+    )
+
+    assert model.site == "South"
+
+
+def test_override_of_table_checks_columns_against_descriptor(lst_model, tmp_test_directory):
+    table_file = Path(tmp_test_directory) / "facets.ecsv"
+    Table({"mirror_x": [0.0, 1.0] * u.m}).write(table_file, format="ascii.ecsv")
+
+    with pytest.raises(ValueError, match=r"invalid: .*missing column 'mirror_diameter'"):
+        lst_model.override("telescope.optics.primary.segmented.facets", {"table": str(table_file)})
+
+    assert lst_model.value("telescope.optics.primary.segmented.facets") == {"table": FACETS_REF}
+
+
+def test_override_of_other_element_field_is_validated(model_version, run_context, model_repository):
+    majority = model_repository._bundles["LSTN-01"].parameters["telescope.camera.trigger.majority"]
+    model_repository._bundles["MSTx-FlashCam"].parameters["telescope.camera.trigger.majority"] = (
+        majority
+    )
+    with pytest.raises(ValueError, match="invalid"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={
+                "MSTx-FlashCam": {
+                    "telescope.camera.trigger.majority.threshold": {"value": "x", "unit": "mV"}
+                }
+            },
+        )
+
+
+def test_override_of_other_element_with_valid_field_is_accepted(
+    model_version, run_context, model_repository
+):
+    majority = model_repository._bundles["LSTN-01"].parameters["telescope.camera.trigger.majority"]
+    model_repository._bundles["MSTx-FlashCam"].parameters["telescope.camera.trigger.majority"] = (
+        majority
+    )
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "MSTx-FlashCam": {
+                "telescope.camera.trigger.majority.threshold": {"value": 6.0, "unit": "mV"}
+            }
+        },
+    )
+
+    assert model.value("telescope.camera.trigger.majority")["threshold"] == {
+        "unit": "mV",
+        "value": 5.0,
+    }
+
+
+def test_mutating_value_of_one_model_does_not_affect_another(model_version, run_context):
+    first = ModelParameter(model_version, array_element_name="LSTN-01", context=run_context)
+    second = ModelParameter(model_version, array_element_name="LSTN-01", context=run_context)
+
+    first.value(BOUNDING_SPHERE)["value"] = 99.0
+
+    assert second.value(BOUNDING_SPHERE) == {"unit": "m", "value": 3.48}

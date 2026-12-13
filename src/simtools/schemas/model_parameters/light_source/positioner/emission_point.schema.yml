@@ -12,10 +12,12 @@ value_schema:
   properties:
     frame:
       const: device
-    x: &id001
+    x:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-    y: *id001
-    z: *id001
+    y:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+    z:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
   required:
   - frame
   - x

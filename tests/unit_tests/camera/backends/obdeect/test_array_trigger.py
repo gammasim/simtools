@@ -355,4 +355,5 @@ def test_groups_match_sim_telarray_trigger_lines(tmp_path):
         assert f"width {group['window']}" in line
         assert ("hardstereo" in line) == group["hard_stereo"]
         if group["min_separation"] > 0:
-            assert f"minsep {group['min_separation']}" in line
+            # obdeect groups are in m, sim_telarray min_sep is in cm
+            assert f"minsep {group['min_separation'] * 100.0}" in line
