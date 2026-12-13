@@ -46,8 +46,7 @@ def create_setting_workflow(args, context=None):
     """
     args = dict(args)
     args["instrument"] = names.validate_array_element_name(args["instrument"])
-    if Path(args["parameter"]).name != args["parameter"] or args["parameter"] in {".", ".."}:
-        raise ValueError("parameter must be a model parameter name, without path separators.")
+    _validate_record_path(args["parameter"])
     args["site"] = _setting_site(args)
     if not is_valid_semantic_version(args["parameter_version"], strict=False):
         raise ValueError("parameter_version must be a semantic version without a leading 'v'.")
@@ -61,7 +60,7 @@ def create_setting_workflow(args, context=None):
     runtime = _runtime_configuration(args)
     metadata = _input_metadata(args, context)
     root = Path(args.get("output_path") or Path.cwd()).resolve()
-    directory = root / "input" / args["instrument"] / args["parameter"]
+    directory = root / "input" / args["instrument"] / Path(*args["parameter"].split("."))
     existing = _existing_setting(directory, args)
     if existing is not None:
         _check_matching_inputs(existing, config, metadata, runtime, writer, parameter)
@@ -75,6 +74,16 @@ def create_setting_workflow(args, context=None):
     ascii_handler.write_data_to_file(metadata, config_file.with_name("input.meta.yml"))
     _write_runtime_file(runtime, config_file.parent)
     return config_file
+
+
+def _validate_record_path(parameter):
+    """Check that a parameter is a dotted record path without empty or special segments."""
+    segments = str(parameter).split(".")
+    if any(
+        not segment or segment in {".", ".."} or "/" in segment or "\\" in segment
+        for segment in segments
+    ):
+        raise ValueError(f"parameter must be a dotted model parameter path: {parameter}")
 
 
 def _setting_site(args):
@@ -110,6 +119,7 @@ def _workflow_config(args):
             "site",
             "parameter",
             "parameter_version",
+            "activity_id",
         )
     }
     configuration["value"] = json.dumps(args["value"])
@@ -236,6 +246,7 @@ def _check_matching_inputs(config_file, config, metadata, runtime, writer, param
     existing = ascii_handler.collect_data_from_file(config_file)
     comparison = deepcopy(config)
     previous = existing["applications"][0]["configuration"]
+    comparison["applications"][0]["configuration"]["activity_id"] = previous.get("activity_id")
     # Compare validated values so equivalent units and numeric spellings can be reused.
     previous_parameter = _validated_parameter(
         writer, {**previous, "value": json.loads(previous["value"])}
@@ -300,10 +311,8 @@ def run_setting_workflow(config_file, args, context=None):
         Output directory used by this execution.
     """
     config_file = Path(config_file).resolve()
-    relative = Path(*config_file.parent.parts[-3:])
-    input_root = config_file.parents[3]
-    root = input_root.parent
-    output = root / "output" / relative
+    input_root = next(parent for parent in config_file.parents if parent.name == "input")
+    output = input_root.parent / "output" / config_file.parent.relative_to(input_root)
     runner_args = {
         **args,
         "config_file": str(config_file),

@@ -436,11 +436,13 @@ def get_descriptor_file(path: str) -> Path:
     return descriptor_file
 
 
-def validate_table(path: str, table: Table) -> None:
-    """Validate that a table provides the columns declared by the table of a parameter path."""
-    errors = _table_column_errors(
-        table, _required_table_columns(get_descriptor(path), _TABLE_FIELD)
-    )
+def validate_table(path: str, table: Table, field: str = _TABLE_FIELD) -> None:
+    """Validate that a table provides the columns declared for a field of a parameter path.
+
+    ``field`` is the dotted path of the table reference below the record value (``table`` by
+    default).
+    """
+    errors = _table_column_errors(table, _required_table_columns(get_descriptor(path), field))
     if errors:
         raise ValueError(f"{path}: table invalid: {'; '.join(errors)}")
 

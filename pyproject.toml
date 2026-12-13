@@ -110,6 +110,9 @@ scripts.simtools-generate-test-resources = "simtools.applications.generate_test_
 scripts.simtools-get-array-layout = "simtools.applications.get_array_layout:main"
 scripts.simtools-get-model-parameter = "simtools.applications.get_model_parameter:main"
 scripts.simtools-inspect-file = "simtools.applications.inspect_file:main"
+scripts.simtools-maintain-simulation-model-add-production = """\
+  simtools.applications.maintain_simulation_model_add_production:main\
+  """
 scripts.simtools-maintain-simulation-model-write-array-element-positions = """\
   simtools.applications.maintain_simulation_model_write_array_element_positions:main\
   """

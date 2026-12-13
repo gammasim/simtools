@@ -17,6 +17,7 @@ from simtools.data_model.model_schema import (
     _validate_parameter_value,
     _validate_resolved_model,
     all_descriptors,
+    validate_table,
     validate_table_columns,
     validate_value,
 )
@@ -949,3 +950,17 @@ def test_traced_window_geometry_accepts_boolean_opaque_rim(opaque_rim, valid):
     else:
         with pytest.raises(ValueError, match="invalid value"):
             validate_value(path, value)
+
+
+def test_validate_table_checks_columns_of_the_given_field(make_ecsv):
+    table = Table.read(
+        make_ecsv({"time": ("ns", [0.0]), "amplitude": (None, [1.0])}).splitlines(),
+        format="ascii.ecsv",
+    )
+    validate_table("telescope.camera.signal_chain.pulse_shape", table)
+    validate_table("telescope.camera.signal_chain.pulse_shape", table, "table")
+
+    wrong = Table.read(make_ecsv({"time": ("s", [0.0])}).splitlines(), format="ascii.ecsv")
+    with pytest.raises(ValueError, match="invalid"):
+        validate_table("telescope.camera.signal_chain.pulse_shape", wrong)
+    validate_table("telescope.camera.signal_chain.pulse_shape", wrong, "not.a.table.field")

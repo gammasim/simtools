@@ -14,12 +14,13 @@ from simtools.production_configuration import jobs_io, parameter_scans
 _ANALOG_SUM_THRESHOLD = "telescope.camera.trigger.analog_sum.threshold"
 _DIGITAL_SUM_THRESHOLD = "telescope.camera.trigger.digital_sum.threshold"
 _MAJORITY_THRESHOLD = "telescope.camera.trigger.majority.threshold"
-_OVERWRITE_BASE = {
-    "model_version": "8.0.0",
-    "model_update": "patch_update",
-    "model_version_history": ["8.0.0"],
-    "description": "Parameter scan",
-    "changes": {},
+_MIN_PHOTONS = "software.sim_telarray.minimum_photons"
+_NSB_SCALING = "conditions.night_sky.scaling"
+_OVERWRITE_BASE = {"changes": {}}
+_VALID_PARAMETER = {
+    "name": "mp",
+    "path": f"changes.LSTN-01.{_MIN_PHOTONS}",
+    "values": [{"value": 0}],
 }
 
 
@@ -102,33 +103,84 @@ def test_format_value_for_name(value, expected):
     assert parameter_scans._format_value_for_name(value) == expected
 
 
-def test_set_nested_parameter_creates_missing_path_and_sets_version():
+def test_set_nested_parameter_creates_missing_path_and_sets_record_value():
     data = {}
     parameter_scans._set_nested_parameter(
-        data, ["changes", "LSTN-01", "asum_threshold"], 220.0, version="2.0.0"
+        data, ["changes", "LSTN-01", _ANALOG_SUM_THRESHOLD], {"value": 220, "unit": "mV"}
     )
-    assert data == {"changes": {"LSTN-01": {"asum_threshold": {"version": "2.0.0", "value": 220}}}}
+    assert data == {"changes": {"LSTN-01": {_ANALOG_SUM_THRESHOLD: {"value": 220, "unit": "mV"}}}}
 
 
-def test_set_nested_parameter_replaces_non_dict_leaf():
-    data = {"changes": {"LSTN-01": {"asum_threshold": 0}}}
-    parameter_scans._set_nested_parameter(data, ["changes", "LSTN-01", "asum_threshold"], 230)
-    assert data["changes"]["LSTN-01"]["asum_threshold"] == {"value": 230}
-
-
-def test_set_nested_parameter_keeps_unit_of_descriptor_shaped_value():
-    data = {}
-    parameter_scans._set_nested_parameter(
-        data, ["changes", "LSTN-01", _ANALOG_SUM_THRESHOLD], {"value": 230.0, "unit": "mV"}
-    )
-    assert data["changes"]["LSTN-01"][_ANALOG_SUM_THRESHOLD] == {"value": 230, "unit": "mV"}
+def test_set_nested_parameter_replaces_existing_record_value():
+    data = {"changes": {"LSTN-01": {_MIN_PHOTONS: {"value": 0}}}}
+    parameter_scans._set_nested_parameter(data, ["changes", "LSTN-01", _MIN_PHOTONS], {"value": 50})
+    assert data["changes"]["LSTN-01"][_MIN_PHOTONS] == {"value": 50}
 
 
 def test_set_nested_parameter_rejects_non_dict_intermediate():
     with pytest.raises(TypeError, match="is not a dict"):
         parameter_scans._set_nested_parameter(
-            {"changes": "not-a-dict"}, ["changes", "LSTN-01", "asum_threshold"], 220
+            {"changes": "not-a-dict"}, ["changes", "LSTN-01", _MIN_PHOTONS], {"value": 0}
         )
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["LSTN-01.software.sim_telarray.minimum_photons", "changes.LSTN-01"],
+)
+def test_split_change_path_rejects_paths_outside_changes(path):
+    with pytest.raises(ValueError, match=r"must be 'changes\.<element>\.<path>'"):
+        parameter_scans._split_change_path(path)
+
+
+def test_split_change_path_keeps_dotted_record_path():
+    assert parameter_scans._split_change_path(f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}") == [
+        "changes",
+        "LSTN-01",
+        _ANALOG_SUM_THRESHOLD,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (_MIN_PHOTONS, {"value": 0}),
+        (_NSB_SCALING, {"value": 1.5}),
+        (_ANALOG_SUM_THRESHOLD, {"value": 220, "unit": "mV"}),
+        (_DIGITAL_SUM_THRESHOLD, {"value": 22, "unit": "count"}),
+        (_MAJORITY_THRESHOLD, {"value": 10.5, "unit": "mV"}),
+    ],
+)
+def test_validate_record_value_accepts_record_and_field_values(path, value):
+    parameter_scans._validate_record_value(path, value)
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (_MIN_PHOTONS, {"value": -1}),
+        (_MIN_PHOTONS, 5),
+        (_ANALOG_SUM_THRESHOLD, 220),
+        (_ANALOG_SUM_THRESHOLD, {"value": 220, "unit": "count"}),
+        (_DIGITAL_SUM_THRESHOLD, {"value": 2.5, "unit": "count"}),
+        (_MAJORITY_THRESHOLD, {"value": 10}),
+    ],
+)
+def test_validate_record_value_rejects_invalid_values(path, value):
+    with pytest.raises(ValueError, match=f"{path}: invalid value"):
+        parameter_scans._validate_record_value(path, value)
+
+
+@pytest.mark.parametrize(
+    ("path", "match"),
+    [
+        ("telescope.camera.trigger.analog_sum.unknown", "'unknown' is not a field of parameter"),
+        ("software.sim_telarray.unknown_parameter", "Unknown model parameter path"),
+    ],
+)
+def test_validate_record_value_rejects_unknown_paths(path, match):
+    with pytest.raises(ValueError, match=match):
+        parameter_scans._validate_record_value(path, {"value": 1})
 
 
 def test_expand_job_grid_with_scan_uses_sanitized_default_label(tmp_test_directory):
@@ -137,35 +189,34 @@ def test_expand_job_grid_with_scan_uses_sanitized_default_label(tmp_test_directo
             "overwrite": {**_OVERWRITE_BASE, "changes": {}},
             "parameters": [
                 {
-                    "name": "threshold value",
-                    "path": "changes.LSTN-01.asum_threshold",
-                    "values": ["20 MeV/25 MeV"],
+                    "name": "min photons",
+                    "path": f"changes.LSTN-01.{_MIN_PHOTONS}",
+                    "values": [{"value": 0}, {"value": 50}],
                 }
             ],
         }
     )
     rows, metadata = _run_expansion(tmp_test_directory, scan_config)
 
-    assert rows[0]["model_parameter_set"] == "thresholdvalue_20MeV-25MeV"
-    assert rows[0]["scan_label"] == "thresholdvalue_20MeV-25MeV"
+    assert rows[0]["model_parameter_set"] == "minphotons_0"
+    assert rows[0]["scan_label"] == "minphotons_0"
     assert metadata["model_parameter_sets"] == {
-        "thresholdvalue_20MeV-25MeV": {"LSTN-01": {"asum_threshold": {"value": "20 MeV/25 MeV"}}}
+        "minphotons_0": {"LSTN-01": {_MIN_PHOTONS: {"value": 0}}},
+        "minphotons_50": {"LSTN-01": {_MIN_PHOTONS: {"value": 50}}},
     }
 
 
-def test_expand_job_grid_with_scan_uses_explicit_label_version_and_job_grid_updates(
-    tmp_test_directory,
-):
+def test_expand_job_grid_with_scan_uses_explicit_label_and_job_grid_updates(tmp_test_directory):
+    base_changes = {"OBS-North": {_NSB_SCALING: {"value": 2}}}
     scan_config = _scan_config(
         {
-            "overwrite": {**_OVERWRITE_BASE, "changes": {"LSTN-01": {}}},
+            "overwrite": {"changes": base_changes},
             "job_grid_updates": {"array_layout_name": "LSTN-01"},
             "parameters": [
                 {
-                    "name": "asum_threshold",
-                    "path": "changes.LSTN-01.asum_threshold",
-                    "version": "2.0.0",
-                    "values": [220],
+                    "name": _ANALOG_SUM_THRESHOLD,
+                    "path": f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}",
+                    "values": [{"value": 220.0, "unit": "mV"}],
                     "label": "asum",
                     "label_separator": "",
                 }
@@ -177,9 +228,11 @@ def test_expand_job_grid_with_scan_uses_explicit_label_version_and_job_grid_upda
     assert rows[0]["model_parameter_set"] == "asum220"
     assert rows[0]["scan_label"] == "asum220"
     assert rows[0]["array_layout_name"] == "LSTN-01"
-    assert metadata["model_parameter_sets"]["asum220"]["LSTN-01"]["asum_threshold"] == {
-        "version": "2.0.0",
-        "value": 220,
+    assert metadata["model_parameter_sets"] == {
+        "asum220": {
+            **base_changes,
+            "LSTN-01": {_ANALOG_SUM_THRESHOLD: {"value": 220, "unit": "mV"}},
+        }
     }
 
 
@@ -188,15 +241,124 @@ def test_expand_job_grid_with_scan_builds_cartesian_product(tmp_test_directory):
         {
             "overwrite": _OVERWRITE_BASE,
             "parameters": [
-                {"name": "a", "path": "changes.X.a", "values": [1, 2], "label": "a"},
-                {"name": "b", "path": "changes.X.b", "values": 3, "label": "b"},
+                {
+                    "name": "mp",
+                    "path": f"changes.LSTN-01.{_MIN_PHOTONS}",
+                    "values": [{"value": 0}, {"value": 50}],
+                    "label": "mp",
+                },
+                {
+                    "name": "scale",
+                    "path": f"changes.OBS-North.{_NSB_SCALING}",
+                    "values": [{"value": 1}, {"value": 2}],
+                    "label": "scale",
+                },
             ],
         }
     )
     rows, metadata = _run_expansion(tmp_test_directory, scan_config)
 
-    assert sorted(metadata["model_parameter_sets"]) == ["a_1_b_3", "a_2_b_3"]
-    assert len(rows) == 2
+    assert sorted(metadata["model_parameter_sets"]) == [
+        "mp_0_scale_1",
+        "mp_0_scale_2",
+        "mp_50_scale_1",
+        "mp_50_scale_2",
+    ]
+    assert metadata["model_parameter_sets"]["mp_50_scale_2"] == {
+        "LSTN-01": {_MIN_PHOTONS: {"value": 50}},
+        "OBS-North": {_NSB_SCALING: {"value": 2}},
+    }
+    assert len(rows) == 4
+
+
+@pytest.mark.parametrize(
+    ("overwrite", "parameters", "error"),
+    [
+        (
+            {"changes": {"LSTN-01": {"telescope.camera.unknown": {"value": 1}}}},
+            [_VALID_PARAMETER],
+            "Unknown model parameter path",
+        ),
+        (
+            {"changes": {"LSTN-01": {"telescope.camera.trigger.analog_sum.unknown": {"value": 1}}}},
+            [_VALID_PARAMETER],
+            "'unknown' is not a field of parameter",
+        ),
+        (
+            {"changes": {"LSTN-01": {_MIN_PHOTONS: {"value": -1}}}},
+            [_VALID_PARAMETER],
+            f"{_MIN_PHOTONS}: invalid value",
+        ),
+        (
+            _OVERWRITE_BASE,
+            [
+                {
+                    "name": "mp",
+                    "path": f"changes.LSTN-01.{_MIN_PHOTONS}",
+                    "values": [{"value": -5}],
+                }
+            ],
+            f"{_MIN_PHOTONS}: invalid value",
+        ),
+        (
+            _OVERWRITE_BASE,
+            [
+                {
+                    "name": "asum",
+                    "path": f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}",
+                    "values": [220],
+                }
+            ],
+            f"{_ANALOG_SUM_THRESHOLD}: invalid value",
+        ),
+        (
+            _OVERWRITE_BASE,
+            [
+                {
+                    "name": "mp",
+                    "path": f"LSTN-01.{_MIN_PHOTONS}",
+                    "values": [{"value": 0}],
+                }
+            ],
+            "must be 'changes.<element>.<path>'",
+        ),
+    ],
+)
+def test_expand_job_grid_with_scan_rejects_invalid_changes(
+    tmp_test_directory, overwrite, parameters, error
+):
+    scan_config = _scan_config({"overwrite": overwrite, "parameters": parameters})
+    with pytest.raises(ValueError, match=error):
+        _run_expansion(tmp_test_directory, scan_config)
+
+
+@pytest.mark.parametrize(
+    "parameter_scan",
+    [
+        {"overwrite": {"changes": {}}, "parameters": [], "version": "2.0.0"},
+        {"overwrite": {"model_version": "8.0.0", "changes": {}}, "parameters": []},
+        {
+            "overwrite": _OVERWRITE_BASE,
+            "parameters": [
+                {
+                    "name": "mp",
+                    "path": f"changes.LSTN-01.{_MIN_PHOTONS}",
+                    "values": [{"value": 0}],
+                    "version": "2.0.0",
+                }
+            ],
+        },
+    ],
+)
+def test_expand_job_grid_with_scan_rejects_removed_keys(tmp_test_directory, parameter_scan):
+    scan_config_path = Path(tmp_test_directory) / "scan_config.yml"
+    scan_config_path.write_text(yaml.safe_dump(_scan_config(parameter_scan)), encoding="utf-8")
+    with pytest.raises(ValidationError):
+        parameter_scans.expand_job_grid_with_scan(
+            Path(tmp_test_directory) / "base_grid.ecsv",
+            scan_config_path,
+            Path(tmp_test_directory) / "scan_grid.ecsv",
+        )
 
 
 def test_expand_job_grid_with_scan_validates_configuration(tmp_test_directory):
@@ -303,7 +465,15 @@ def test_generate_scan_grid_writes_scan_config_and_expands_grid(tmp_test_directo
     assert {row["energy_min"].to_value(u.MeV) for row in base_rows} == {20.0}
     scan_rows, _ = jobs_io.read_job_grid(scan_grid_file)
     assert len(scan_rows) == len(base_rows) * 10
-    assert "telescope" not in scan_config["parameter_scan"]["overwrite"]
+    assert scan_config["parameter_scan"]["overwrite"] == {
+        "changes": {
+            "LSTN-01": {
+                _MIN_PHOTONS: {"value": 0},
+                "software.sim_telarray.minimum_photoelectrons": {"value": 0},
+            },
+            "OBS-North": {_NSB_SCALING: {"value": 2}},
+        }
+    }
 
 
 @pytest.mark.parametrize(
@@ -379,13 +549,10 @@ def test_scan_config_contains_curve_overwrite_and_trigger_scan(
 
     assert scan_config["label"] == curve_name
     overwrite = scan_config["parameter_scan"]["overwrite"]
-    assert (
-        overwrite["description"]
-        == f"Tune for {'NSB' if curve_name == 'nsb' else 'proton'} telescope trigger scan"
-    )
-    assert overwrite["changes"]["OBS-North"] == {"conditions.night_sky.scaling": {"value": 2}}
+    assert set(overwrite) == {"changes"}
+    assert overwrite["changes"]["OBS-North"] == {_NSB_SCALING: {"value": 2}}
     assert overwrite["changes"]["LSTN-01"] == {
-        "software.sim_telarray.minimum_photons": {"value": min_photons},
+        _MIN_PHOTONS: {"value": min_photons},
         "software.sim_telarray.minimum_photoelectrons": {"value": min_photoelectrons},
     }
     values = [{"value": value, "unit": "mV"} for value in range(220, 320, 10)]
@@ -429,12 +596,15 @@ def test_expand_job_grid_with_scan_keeps_base_grid_metadata(tmp_test_directory):
         yaml.safe_dump(
             _scan_config(
                 {
-                    "overwrite": {**_OVERWRITE_BASE, "changes": {}},
+                    "overwrite": _OVERWRITE_BASE,
                     "parameters": [
                         {
                             "name": _DIGITAL_SUM_THRESHOLD,
                             "path": f"changes.LSTN-01.{_DIGITAL_SUM_THRESHOLD}",
-                            "values": [22, 23],
+                            "values": [
+                                {"value": 22, "unit": "count"},
+                                {"value": 23, "unit": "count"},
+                            ],
                             "label": "dsum",
                             "label_separator": "",
                         }

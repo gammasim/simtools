@@ -27,14 +27,15 @@ simtools-create-setting-workflow \
   --description "Updated photon threshold" --run
 ```
 
-The command creates `input/INSTRUMENT/PARAMETER/ACTIVITY/config.yml` and `input.meta.yml`.
+The command creates `input/INSTRUMENT/<record path>/ACTIVITY/config.yml` and `input.meta.yml`,
+where the record path of `software.sim_telarray.minimum_photons` gives the nested directories.
 It generates IDs, timestamps, contact defaults, and an unambiguous site automatically.
 Use `--site` for instruments shared between sites and `--source_url` for a reference.
 The source reference is included in the scientific description and output metadata.
 Select a model repository with the usual `--simulation_models_path` or Git-source options.
 
 Without `--run`, only the inputs are prepared. With it, the existing workflow runner writes
-the parameter JSON and metadata under `output/INSTRUMENT/PARAMETER/ACTIVITY/`.
+the parameter JSON and metadata under `output/INSTRUMENT/<record path>/ACTIVITY/`.
 Identical inputs reuse their workflow; conflicting values, descriptions, contacts, or runtime
 definitions require a new parameter version. Retrying a prepared workflow uses the same
 activity output directory. No additional execution or provenance directories are created.

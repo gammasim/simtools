@@ -122,12 +122,14 @@ class ModelDataWriter:
         output_path=None,
         metadata_input_dict=None,
         context=None,
+        provenance=None,
     ):
         """
         Validate a model parameter value and write it as a model record (JSON).
 
         The record has the keys ``parameter`` (dotted path), ``instrument``,
         ``parameter_version``, ``schema_version`` (from the path descriptor) and ``value``.
+        ``provenance`` (e.g. ``{"activity_id": ...}``) is added if given.
 
         Parameters
         ----------
@@ -147,6 +149,8 @@ class ModelDataWriter:
             Input to metadata collector.
         context: RunContext, optional
             Run context.
+        provenance: dict, optional
+            Provenance of the record.
 
         Returns
         -------
@@ -183,13 +187,17 @@ class ModelDataWriter:
             metadata.get_top_level_metadata().get(OBSERVATORY_KEY, {}).get("product", {}).get("id")
         )
 
-        record = writer.get_model_record(parameter, value, instrument, parameter_version, unique_id)
+        record = writer.get_model_record(
+            parameter, value, instrument, parameter_version, unique_id, provenance=provenance
+        )
         output_file = writer.write_model_record_json(output_file, record)
         metadata.set_product_checksum(product_checksum.sha256_of_file(output_file))
         metadata.write(output_file)
         return record
 
-    def get_model_record(self, parameter, value, instrument, parameter_version, unique_id=None):
+    def get_model_record(
+        self, parameter, value, instrument, parameter_version, unique_id=None, provenance=None
+    ):
         """
         Build and validate a model record for one parameter path.
 
@@ -205,12 +213,14 @@ class ModelDataWriter:
             Version of the parameter.
         unique_id: str, optional
             Unique ID of the parameter set (from metadata).
+        provenance: dict, optional
+            Provenance of the record (added if given).
 
         Returns
         -------
         dict
             Model record with keys ``parameter``, ``instrument``, ``parameter_version``,
-            ``schema_version``, ``value`` (and ``unique_id`` if given).
+            ``schema_version``, ``value`` (and ``unique_id`` and ``provenance`` if given).
 
         Raises
         ------
@@ -230,6 +240,8 @@ class ModelDataWriter:
         }
         if unique_id is not None:
             record["unique_id"] = unique_id
+        if provenance is not None:
+            record["provenance"] = provenance
         return record
 
     def write_model_record_json(self, file_name, record):

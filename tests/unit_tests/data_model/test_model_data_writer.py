@@ -224,3 +224,34 @@ def test_write_model_record_writes_json_with_unique_id(tmp_test_directory, run_c
     assert written["value"] == _POSITION_VALUE
     assert uuid.UUID(record["unique_id"]).version == 7
     assert written["unique_id"] == record["unique_id"]
+
+
+def test_get_model_record_adds_provenance_when_given():
+    record = writer.ModelDataWriter().get_model_record(
+        "telescope.position",
+        _POSITION_VALUE,
+        "LSTN-01",
+        "1.0.0",
+        provenance={"activity_id": "01a1d4ab-310b-770d-9c6c-63a507e80182"},
+    )
+
+    assert record["provenance"] == {"activity_id": "01a1d4ab-310b-770d-9c6c-63a507e80182"}
+    assert "provenance" not in writer.ModelDataWriter().get_model_record(
+        "telescope.position", _POSITION_VALUE, "LSTN-01", "1.0.0"
+    )
+
+
+def test_write_model_record_writes_provenance(tmp_test_directory, run_context):
+    writer.ModelDataWriter.write_model_record(
+        parameter="telescope.position",
+        value=_POSITION_VALUE,
+        instrument="LSTN-01",
+        parameter_version="1.0.0",
+        output_file="position-1.0.0.json",
+        output_path=tmp_test_directory,
+        context=run_context.replace(args={}),
+        provenance={"activity_id": "01a1d4ab-310b-770d-9c6c-63a507e80182"},
+    )
+
+    written = json.loads((Path(tmp_test_directory) / "position-1.0.0.json").read_text("utf-8"))
+    assert written["provenance"] == {"activity_id": "01a1d4ab-310b-770d-9c6c-63a507e80182"}

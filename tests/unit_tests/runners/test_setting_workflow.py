@@ -98,7 +98,7 @@ def test_explicit_site_for_shared_instrument(setting_args, run_context, site, ex
         ({"instrument": "invalid"}, "Invalid"),
         ({"site": "South"}, "does not match"),
         ({"instrument": "LSTN-design", "site": ["North", "South"]}, "does not match"),
-        ({"parameter": "../min_photons"}, "without path separators"),
+        ({"parameter": "../min_photons"}, "dotted model parameter path"),
     ],
 )
 def test_invalid_inputs_leave_no_workflow(setting_args, run_context, change, message):
@@ -233,3 +233,72 @@ def test_inline_runtime_and_runtime_file_conflict(setting_args, run_context, moc
     with pytest.raises(ValueError, match=r"runtime_environment block.*runtime\.yml"):
         setting_workflow.run_setting_workflow(config_file, {})
     run.assert_not_called()
+
+
+def test_prepared_workflow_directory_follows_record_path(setting_args, run_context):
+    config_file = setting_workflow.create_setting_workflow(setting_args, run_context)
+
+    relative = config_file.relative_to(Path(setting_args["output_path"]) / "input")
+    activity_id = config_file.parent.name
+    assert relative.parts == (
+        "LSTN-design",
+        "software",
+        "sim_telarray",
+        "minimum_photons",
+        activity_id,
+        "config.yml",
+    )
+    config = ascii_handler.collect_data_from_file(config_file)
+    configuration = config["applications"][0]["configuration"]
+    assert configuration["parameter"] == setting_args["parameter"]
+    assert configuration["activity_id"] == activity_id
+
+
+def test_run_writes_output_to_matching_activity_directory(setting_args, run_context, mocker):
+    config_file = setting_workflow.create_setting_workflow(setting_args, run_context)
+    mocker.patch.object(
+        setting_workflow.simtools_runner,
+        "prepare_runtime_environment",
+        return_value=({"image": "example@sha256:123"}, None),
+    )
+    run = mocker.patch.object(setting_workflow.simtools_runner, "run_applications")
+
+    output = setting_workflow.run_setting_workflow(config_file, {})
+
+    root = Path(setting_args["output_path"])
+    expected = (
+        root
+        / "output"
+        / "LSTN-design"
+        / "software"
+        / "sim_telarray"
+        / "minimum_photons"
+        / config_file.parent.name
+    )
+    assert output == expected
+    assert str(expected) in run.call_args.kwargs["replacements"].values()
+
+
+def test_run_rejects_runtime_defined_inline_and_in_file(setting_args, run_context, mocker):
+    config_file = setting_workflow.create_setting_workflow(setting_args, run_context)
+    ascii_handler.write_data_to_file(
+        {"runtime_environment": {"image": "inline"}}, config_file.with_name("runtime.yml")
+    )
+    ascii_handler.write_data_to_file(
+        {
+            "runtime_environment": {"image": "inline"},
+            "applications": [{"application": "simtools-submit-model-parameter-from-external"}],
+        },
+        config_file,
+    )
+    mocker.patch.object(setting_workflow.simtools_runner, "run_applications")
+
+    with pytest.raises(ValueError, match="runtime_environment block"):
+        setting_workflow.run_setting_workflow(config_file, {})
+
+
+@pytest.mark.parametrize("parameter", ["telescope..position", "telescope.position."])
+def test_empty_record_path_segments_are_rejected(setting_args, run_context, parameter):
+    setting_args["parameter"] = parameter
+    with pytest.raises(ValueError, match="dotted model parameter path"):
+        setting_workflow.create_setting_workflow(setting_args, run_context)

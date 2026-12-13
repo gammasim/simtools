@@ -2,6 +2,82 @@
 $schema: http://json-schema.org/draft-06/schema#
 title: Parameter scan configuration schema
 description: Schema for expanding a production job grid with model-parameter scans.
+schema_version: 0.2.0
+schema_name: parameter_scan_config
+type: object
+additionalProperties: false
+properties:
+  label:
+    type: string
+    minLength: 1
+  parameter_scan:
+    type: object
+    additionalProperties: false
+    properties:
+      overwrite:
+        type: object
+        description: >-
+          Model-parameter overrides applied before the scan values, in the format of model
+          overrides: changes of {element: {path: record value}}. A path is a model parameter
+          record path (the whole record value is given, for example {value: 0}) or a record
+          path with a dotted field below it (only that field is given, for example
+          telescope.camera.trigger.analog_sum.threshold with {value: 220, unit: mV}). Values are
+          validated against the parameter descriptors.
+        additionalProperties: false
+        required:
+          - changes
+        properties:
+          changes:
+            type: object
+            additionalProperties:
+              type: object
+      parameters:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+            path:
+              type: string
+              description: >-
+                Path of the override changed by the scan: changes.<element>.<record path or
+                record path.field>.
+              pattern: '^[^.]+(\.[^.]+)+$'
+            values:
+              description: >-
+                Record values (or field values) of the path, validated against the parameter
+                descriptors.
+              oneOf:
+                - type: array
+                  minItems: 1
+                - type: [string, number, boolean]
+            label:
+              type: string
+              minLength: 1
+            label_separator:
+              type: string
+          required:
+            - name
+            - path
+            - values
+      job_grid_updates:
+        type: object
+        description: Fixed values added to every expanded job-grid row.
+    required:
+      - overwrite
+      - parameters
+required:
+  - label
+  - parameter_scan
+...
+---
+$schema: http://json-schema.org/draft-06/schema#
+title: Parameter scan configuration schema
+description: Schema for expanding a production job grid with model-parameter scans.
 schema_version: 0.1.0
 schema_name: parameter_scan_config
 type: object

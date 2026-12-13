@@ -8,8 +8,9 @@ via ``model_parameter_set`` and carries the combination name in ``scan_label``.
 
 Bias curves use two scans (NSB and proton), each with a production grid, a scan
 configuration, and the expanded scan grid. NSB and proton scans set
-``min_photons`` to 0 and 50 and ``min_photoelectrons`` to 0 and 10,
-respectively. Both set ``conditions.night_sky.scaling``.
+``software.sim_telarray.minimum_photons`` to 0 and 50 and
+``software.sim_telarray.minimum_photoelectrons`` to 0 and 10, respectively. Both set
+``conditions.night_sky.scaling``.
 """
 
 import itertools
@@ -19,12 +20,14 @@ from pathlib import Path
 from typing import NamedTuple
 
 from astropy.table import Table
+from jsonschema import Draft202012Validator
 
-from simtools.data_model import product_checksum, schema
+from simtools.data_model import model_schema, product_checksum, schema
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.data_model.metadata_keys import LEGACY_OBSERVATORY_KEY, OBSERVATORY_KEY
 from simtools.io import ascii_handler
 from simtools.layout.array_layout_utils import resolve_array_layout_name
+from simtools.model.model_parameter import split_record_path
 from simtools.model.telescope_model import TelescopeModel
 from simtools.production_configuration.grid import generate_job_grid
 from simtools.production_configuration.jobs_io import read_job_grid, serialize_job_grid
@@ -114,22 +117,29 @@ def _format_value_for_name(value):
     return str(_format_scan_value(value)).replace(" ", "").replace("/", "-")
 
 
-def _parameter_record(value):
-    """Return the stored record of a scan value.
-
-    A value is either a plain number or a descriptor-shaped ``{"value", "unit"}`` node.
-    """
-    if isinstance(value, dict):
+def _record_value(value):
+    """Return a scan value as a record value with its number formatted for stable output."""
+    if isinstance(value, dict) and "value" in value:
         return {**value, "value": _format_scan_value(value["value"])}
-    return {"value": _format_scan_value(value)}
+    return value
 
 
-def _set_nested_parameter(data, path_parts, value, version=None):
-    """Set a model-parameter value at a path, keeping existing metadata.
+def _split_change_path(path):
+    """Return the ``[changes, element, record path]`` parts of a scan parameter path.
 
-    Missing intermediate nodes are created as dictionaries. The parameter node is
-    created as ``{version, value[, unit]}`` (``version`` only if given) or updated in place.
-    The last path part is a single key (a model parameter path may contain dots).
+    A record path may contain dots, so only the first two dots separate the parts.
+    """
+    parts = path.split(".", 2)
+    if len(parts) != 3 or parts[0] != "changes":
+        raise ValueError(f"Scan parameter path must be 'changes.<element>.<path>': '{path}'.")
+    return parts
+
+
+def _set_nested_parameter(data, path_parts, value):
+    """Set the record value at a path, creating missing intermediate dictionaries.
+
+    The last path part is a single key (a record path may contain dots). The record value
+    replaces any existing value at that key.
     """
     current = data
     for key in path_parts[:-1]:
@@ -140,12 +150,48 @@ def _set_nested_parameter(data, path_parts, value, version=None):
                 f"Cannot set parameter at '{'.'.join(path_parts)}': '{key}' is not a dict."
             )
         current = current[key]
-    entry = current.get(path_parts[-1])
-    if not isinstance(entry, dict):
-        entry = current[path_parts[-1]] = {}
-    if version is not None:
-        entry["version"] = version
-    entry.update(_parameter_record(value))
+    current[path_parts[-1]] = value
+
+
+def _validate_record_value(path, value):
+    """Validate the value of a record path: a whole record or one field of a record.
+
+    A field value is validated against the sub-schema of the field in the record descriptor.
+
+    Raises
+    ------
+    ValueError
+        If the path is unknown or the value is not valid for the path.
+    """
+    record, field = split_record_path(path)
+    if field is None:
+        model_schema.validate_value(record, value)
+        return
+    descriptor = model_schema.get_descriptor(record)
+    field_schema = descriptor["value_schema"]
+    for key in field.split("."):
+        field_schema = field_schema.get("properties", {}).get(key)
+        if field_schema is None:
+            raise ValueError(f"{path}: '{field}' is not a field of parameter {record}.")
+    validator = Draft202012Validator(field_schema, registry=descriptor.registry)
+    errors = list(validator.iter_errors(value))
+    if errors:
+        raise ValueError(f"{path}: invalid value: {'; '.join(error.message for error in errors)}")
+
+
+def _validate_overwrite(overwrite):
+    """Validate every change of an overwrite as a record value of its path."""
+    for changes in overwrite["changes"].values():
+        for path, value in changes.items():
+            _validate_record_value(path, _record_value(value))
+
+
+def _validate_scan_parameters(params):
+    """Validate every value of every scan parameter as a record value of its path."""
+    for param in params:
+        record_path = _split_change_path(param["path"])[2]
+        for value in param["values"]:
+            _validate_record_value(record_path, _record_value(value))
 
 
 def _parameter_sets(params, overwrite_base):
@@ -156,13 +202,13 @@ def _parameter_sets(params, overwrite_base):
         name_parts = []
         for param, value in zip(params, values):
             _set_nested_parameter(
-                overwrite, param["path"].split(".", 2), value, version=param["version"]
+                overwrite, _split_change_path(param["path"]), _record_value(value)
             )
             label = _format_value_for_name(param["label"])
             scan_value = value["value"] if isinstance(value, dict) else value
             name_value = _format_value_for_name(scan_value)
             name_parts.append(f"{label}{param['label_separator']}{name_value}")
-        parameter_sets.append(("_".join(name_parts), overwrite.get("changes", {})))
+        parameter_sets.append(("_".join(name_parts), overwrite["changes"]))
     return parameter_sets
 
 
@@ -172,7 +218,6 @@ def _parse_parameters(param_scan):
         {
             "path": spec["path"],
             "values": ensure_list(spec["values"]),
-            "version": spec.get("version"),
             "label": spec.get("label", spec["name"]),
             "label_separator": spec.get("label_separator", "_"),
         }
@@ -199,10 +244,9 @@ def expand_job_grid_with_scan(base_grid_file, scan_config_path, output_file):
         schema_file="parameter_scan_config.schema.yml",
     )
     param_scan = scan_config["parameter_scan"]
-    schema.validate_dict_using_schema(
-        param_scan["overwrite"], schema_file="simulation_models_info.schema.yml"
-    )
+    _validate_overwrite(param_scan["overwrite"])
     params = _parse_parameters(param_scan)
+    _validate_scan_parameters(params)
     job_grid_updates = param_scan.get("job_grid_updates") or {}
     parameter_sets = _parameter_sets(params, param_scan["overwrite"])
 
@@ -280,10 +324,6 @@ def _scan_config(curve_name, telescope, args):
         for value in _threshold_values(args.get("trigger_thresholds"))
     ]
     overwrite = {
-        "model_version": args["model_version"],
-        "model_update": "patch_update",
-        "model_version_history": [args["model_version"]],
-        "description": f"Tune for {'NSB' if nsb else 'proton'} telescope trigger scan",
         "changes": {
             telescope: {
                 MINIMUM_PHOTONS_PATH: {"value": 0 if nsb else 50},

@@ -3,6 +3,146 @@ $schema: http://json-schema.org/draft-06/schema#
 $ref: '#/definitions/SimulationModelsInfo'
 title: Production and simulation model information schema
 description: Schema for validating 'info.yml' files used to update CTAO simulation models.
+schema_version: 0.3.0
+schema_name: simulation_models_info.metaschema
+type: object
+
+definitions:
+  SimulationModelsInfo:
+    type: object
+    additionalProperties: false
+    properties:
+      model_version:
+        $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
+      schema_version:
+        $ref: 'common_definitions.schema.yml#/$defs/schema_version_field'
+      schema_url:
+        $ref: 'common_definitions.schema.yml#/$defs/schema_url_field'
+      schema_name:
+        $ref: 'common_definitions.schema.yml#/$defs/schema_name_field'
+      model_update:
+        type: [string, 'null']
+        description: The type of update for the model version.
+        enum:
+          - patch_update
+          - full_update
+          - null
+      model_version_history:
+        type: array
+        description: Model versions this version is derived from; the last entry is the base version.
+        items:
+          $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
+      model_status:
+        type: string
+        description: Status of the production model version.
+        enum:
+          - development
+          - production
+          - superseded
+      setting_workflows_git_tag:
+        type: string
+        description: Branch or release tag used when downloading workflow outputs.
+      setting_workflows_git_repository:
+        type: string
+        description: Repository URL used when downloading workflow outputs.
+      description:
+        type: string
+        description: A detailed description of the model changes.
+      changes:
+        type: object
+        description: A map of element names (telescopes, OBS-North, OBS-South, global) to record changes.
+        propertyNames:
+          anyOf:
+            - $ref: 'common_definitions.schema.yml#/$defs/telescope_name_pattern'
+            - enum:
+                - "global"
+        additionalProperties:
+          $ref: '#/$defs/ElementChanges'
+    required:
+      - model_version
+      - model_update
+      - model_version_history
+      - description
+      - changes
+
+$defs:
+  ElementChanges:
+    type: object
+    description: Record changes of one element; a design is given for new elements only.
+    properties:
+      design:
+        type: string
+        description: Design production table the new element inherits from.
+        pattern: '^(?!design$)[A-Za-z0-9_.-]+$'
+    patternProperties:
+      '^(?!design$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$':
+        $ref: '#/$defs/RecordChange'
+    additionalProperties: false
+
+  RecordChange:
+    description: >-
+      Record of one dotted record path. Forms: version null (remove); version only (record
+      must exist); version and activity_id (setting activity, optional activity_path);
+      version and value (direct record value).
+    type: object
+    properties:
+      version:
+        anyOf:
+          - $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
+          - type: 'null'
+      activity_id:
+        anyOf:
+          - type: string
+          - type: array
+            items:
+              type: string
+            minItems: 1
+      activity_path:
+        type: string
+        pattern: '^(?!design$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$'
+      value: {}
+    required:
+      - version
+    oneOf:
+      - properties:
+          version:
+            type: 'null'
+        not:
+          anyOf:
+            - required: [activity_id]
+            - required: [activity_path]
+            - required: [value]
+      - properties:
+          version:
+            $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
+        not:
+          anyOf:
+            - required: [activity_id]
+            - required: [activity_path]
+            - required: [value]
+      - properties:
+          version:
+            $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
+        required:
+          - activity_id
+        not:
+          required: [value]
+      - properties:
+          version:
+            $ref: 'common_definitions.schema.yml#/$defs/semantic_version_pattern'
+        required:
+          - value
+        not:
+          anyOf:
+            - required: [activity_id]
+            - required: [activity_path]
+    additionalProperties: false
+...
+---
+$schema: http://json-schema.org/draft-06/schema#
+$ref: '#/definitions/SimulationModelsInfo'
+title: Production and simulation model information schema
+description: Schema for validating 'info.yml' files used to update CTAO simulation models.
 schema_version: 0.2.0
 schema_name: simulation_models_info.metaschema
 type: object

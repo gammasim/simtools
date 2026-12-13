@@ -18,6 +18,8 @@ REVIEW_FILE = "REVIEW.md"
 _PLOT_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg", ".gif")
 _LINK_SUFFIXES = (".pdf",)
 _SUBMIT_APPLICATION = "simtools-submit-model-parameter-from-external"
+_ACTIVITY_PATH_KEY = "activity_path"
+_MANAGED_KEYS = ("version", "activity_id", _ACTIVITY_PATH_KEY)
 
 
 def collect_setting_results(repository_root, activity_ids):
@@ -28,7 +30,7 @@ def collect_setting_results(repository_root, activity_ids):
     repository_root : str or pathlib.Path
         Root of the parameter-setting repository.
     activity_ids : list of str
-        Workflow activity IDs (directory names below ``output/<instrument>/<parameter>/``).
+        Workflow activity IDs (directory names below ``output/<instrument>/<activity path>/``).
 
     Returns
     -------
@@ -44,7 +46,11 @@ def collect_setting_results(repository_root, activity_ids):
     web_base, ref = _repository_web_location(root)
     results = []
     for activity_id in activity_ids:
-        directories = sorted((root / "output").glob(f"*/*/{activity_id}"))
+        directories = sorted(
+            directory
+            for directory in (root / "output").glob(f"*/**/{activity_id}")
+            if directory.is_dir()
+        )
         if not directories:
             raise FileNotFoundError(f"No output found for activity {activity_id} in {root}.")
         for directory in directories:
@@ -95,20 +101,19 @@ def _web_base_from_remote(remote):
 
 def _collect_activity(root, directory, web_base, ref):
     """Return the parameter entries of one activity output directory."""
-    parameter = directory.parent.name
-    files = sorted((directory / parameter).glob(f"{parameter}-*.json"))
+    files = sorted(directory.rglob("*.json"))
     if not files:
-        raise FileNotFoundError(f"No parameter JSON file in {directory / parameter}.")
+        raise FileNotFoundError(f"No parameter JSON file in {directory}.")
     plots = sorted(p for p in directory.iterdir() if p.suffix.lower() in _PLOT_SUFFIXES)
     links = sorted(p for p in directory.iterdir() if p.suffix.lower() in _LINK_SUFFIXES)
     applications = _workflow_applications(root, directory)
-    metadata = sorted((directory / parameter).glob("*.meta.yml")) + sorted(
-        directory.glob("*.meta.yml")
-    )
+    metadata = sorted(directory.rglob("*.meta.yml"))
+    activity_path = _activity_path(root, directory)
     return [
         {
             **_parameter_summary(json_file),
             "activity_id": directory.name,
+            "activity_path": activity_path,
             "directory": directory,
             "root": root,
             "web_base": web_base,
@@ -123,11 +128,15 @@ def _collect_activity(root, directory, web_base, ref):
     ]
 
 
+def _activity_path(root, directory):
+    """Return the dotted activity path of an output directory (record path or common prefix)."""
+    relative = directory.relative_to(root / "output")
+    return ".".join(relative.parts[1:-1])
+
+
 def _workflow_applications(root, directory):
     """Return the application names of the workflow configuration (empty if not found)."""
-    config_file = (
-        root / "input" / directory.parent.parent.name / directory.parent.name / directory.name
-    ) / "config.yml"
+    config_file = root / "input" / directory.relative_to(root / "output") / "config.yml"
     if not config_file.is_file():
         return []
     config = ascii_handler.collect_data_from_file(config_file)
@@ -177,7 +186,8 @@ def production_changes(results):
     Returns
     -------
     dict
-        ``{instrument: {parameter: {"version": ..., "activity_id": ...}}}``
+        ``{instrument: {parameter: {"version": ..., "activity_id": ...}}}``; ``activity_path``
+        is added when the activity output is not stored at the record path.
 
     Raises
     ------
@@ -187,6 +197,8 @@ def production_changes(results):
     changes = {}
     for result in results:
         entry = {"version": result["version"], "activity_id": result["activity_id"]}
+        if result["activity_path"] != result["parameter"]:
+            entry["activity_path"] = result["activity_path"]
         previous = changes.setdefault(result["instrument"], {}).setdefault(
             result["parameter"], entry
         )
@@ -354,48 +366,28 @@ def _is_flow_style(line, indent, key):
     return value.startswith(("{", "["))
 
 
-def _flow_parameter_lines(line, parameter, entry):
-    """Return block-style lines for a flow-style parameter entry, updated to ``entry``.
-
-    ``value`` and ``unit`` are dropped (as for block-style entries); other keys are kept.
-    """
-    data = yaml.safe_load(line.strip())[parameter]
-    if not isinstance(data, dict):
-        raise ValueError(f"Parameter '{parameter}' in info.yml is not a mapping: {line.strip()}")
-    data = {k: v for k, v in data.items() if k not in ("value", "unit")}
-    data["version"] = entry["version"]
-    data["activity_id"] = entry["activity_id"]
-    block = yaml.safe_dump({parameter: data}, sort_keys=False, default_flow_style=False)
-    return [f"    {text}" for text in block.splitlines()]
+def _entry_lines(entry):
+    """Return the managed key lines (version, activity_id, activity_path) of an entry."""
+    lines = {"version": f'      version: "{entry["version"]}"'}
+    lines["activity_id"] = f"      activity_id: {entry['activity_id']}"
+    if _ACTIVITY_PATH_KEY in entry:
+        lines[_ACTIVITY_PATH_KEY] = f"      {_ACTIVITY_PATH_KEY}: {entry[_ACTIVITY_PATH_KEY]}"
+    return lines
 
 
 def _merge_parameter(lines, start, entry):
-    """Set version and activity_id of a parameter entry; drop ``value``/``unit``."""
+    """Replace the block of a block-style parameter entry by its managed keys.
+
+    The entry keeps only version, activity_id and activity_path (other keys, values and units
+    are dropped; comments inside the entry are not kept).
+    """
     end = _block_end(lines, start, 4)
-    new_lines = {"version": f'      version: "{entry["version"]}"', "activity_id": None}
-    new_lines["activity_id"] = f"      activity_id: {entry['activity_id']}"
-    kept = []
-    seen = set()
-    for line in lines[start + 1 : end]:
-        key = line.strip().split(":", 1)[0] if _indent(line) == 6 else None
-        if key in new_lines:
-            kept.append(new_lines[key])
-            seen.add(key)
-        elif key in ("value", "unit"):
-            continue
-        else:
-            kept.append(line)
-    kept[0:0] = [new_lines[k] for k in ("version", "activity_id") if k not in seen]
-    lines[start + 1 : end] = kept
+    lines[start + 1 : end] = list(_entry_lines(entry).values())
 
 
 def _parameter_lines(parameter, entry):
     """Return the text lines of a new parameter entry."""
-    return [
-        f"    {parameter}:",
-        f'      version: "{entry["version"]}"',
-        f"      activity_id: {entry['activity_id']}",
-    ]
+    return [f"    {parameter}:", *_entry_lines(entry).values()]
 
 
 def update_production_info(info_file, changes):
@@ -463,16 +455,14 @@ def _update_parameter_lines(lines, start, instrument, parameter, entry, before):
         lines[instrument_end:instrument_end] = _parameter_lines(parameter, entry)
         return f"{instrument} {parameter}: added"
     current = before.get(instrument, {}).get(parameter, {})
-    if (
+    if set(current) == set(_entry_lines(entry)) and (
         str(current.get("version")) == entry["version"]
         and str(current.get("activity_id")) == entry["activity_id"]
-        and "value" not in current
+        and current.get(_ACTIVITY_PATH_KEY) == entry.get(_ACTIVITY_PATH_KEY)
     ):
         return f"{instrument} {parameter}: unchanged"
     if _is_flow_style(lines[parameter_line], 4, parameter):
-        lines[parameter_line : parameter_line + 1] = _flow_parameter_lines(
-            lines[parameter_line], parameter, entry
-        )
+        lines[parameter_line : parameter_line + 1] = _parameter_lines(parameter, entry)
     else:
         _merge_parameter(lines, parameter_line, entry)
     return f"{instrument} {parameter}: updated"
@@ -486,6 +476,7 @@ def _check_production_changes(written, changes, info_file):
             if (
                 str(written_entry.get("version")) != entry["version"]
                 or str(written_entry.get("activity_id")) != entry["activity_id"]
+                or written_entry.get(_ACTIVITY_PATH_KEY) != entry.get(_ACTIVITY_PATH_KEY)
                 or "value" in written_entry
             ):
                 raise ValueError(

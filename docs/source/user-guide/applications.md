@@ -101,6 +101,7 @@ simtools-generate-test-resources <applications/simtools-generate-test-resources>
 simtools-get-array-layout <applications/simtools-get-array-layout>
 simtools-get-model-parameter <applications/simtools-get-model-parameter>
 simtools-inspect-file <applications/simtools-inspect-file>
+simtools-maintain-simulation-model-add-production <applications/simtools-maintain-simulation-model-add-production>
 simtools-maintain-simulation-model-write-array-element-positions <applications/simtools-maintain-simulation-model-write-array-element-positions>
 simtools-plot-array-layout <applications/simtools-plot-array-layout>
 simtools-plot-camera <applications/simtools-plot-camera>
