@@ -451,9 +451,8 @@ def _convert_obscuration(bundle, out):
             bundle,
             "telescope.optics.obscuration.structure.geometry",
         )
-    elif selected == "parametrised" and bundle.has(
-        "telescope.optics.obscuration.parametrised.transmission"
-    ):
+    # sim_telarray has no structure model: always write the parametrised transmission if present
+    if bundle.has("telescope.optics.obscuration.parametrised.transmission"):
         path = "telescope.optics.obscuration.parametrised.transmission"
         node = bundle.value(path)
         if node["function"] == "constant":

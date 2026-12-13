@@ -463,11 +463,18 @@ def test_write_tel_config_file_orders_generated_parameters_and_metadata(
 
     lines = config_file.read_text(encoding="utf-8").splitlines()
     parameter_lines = [line for line in lines if " = " in line and not line.startswith("%")]
-    assert parameter_lines[:3] == [
+    model_lines = [
+        line
+        for line in parameter_lines
+        if line.split(" = ")[0] in {"camera_config_file", "discriminator_pulse_shape"}
+        or line.startswith("fadc_pulse_shape")
+    ]
+    assert model_lines == [
         "camera_config_file = camera-MSTS-03.dat",
         "discriminator_pulse_shape = pulse.dat",
         "fadc_pulse_shape = pulse.dat",
     ]
+    assert "multiplicity_offset = -0.5" in parameter_lines
     assert "metaparam telescope add camera_config_file" in lines
     assert "metaparam telescope add fadc_pulse_shape" in lines
 
@@ -581,7 +588,7 @@ def test_convert_model_parameters_to_simtel_format(
         content = f.read()
         assert "Trigger 1 of 1" in content
         assert "hardstereo" in content
-        assert "minsep 40" in content
+        assert "minsep 4000" in content
         assert "width 10" in content
 
 
@@ -611,7 +618,7 @@ def test_convert_model_parameters_to_simtel_format_hard_stereo_false(
         content = f.read()
         assert "Trigger 1 of 1" in content
         assert "hardstereo" not in content
-        assert "minsep 40" in content
+        assert "minsep 4000" in content
         assert "width 10" in content
 
 
@@ -885,17 +892,17 @@ def test_write_array_triggers_file_different_parameters(simtel_config_writer, tm
 
     # Check that MSTs have their own line (different parameters)
     mst_line = next(line for line in lines if "3, 4" in line and "width 300.0" in line)
-    assert "Trigger 2 of 3, 4 width 300.0 minsep 25.0" in mst_line
+    assert "Trigger 2 of 3, 4 width 300.0 minsep 2500.0" in mst_line
 
     # Check that SSTs have their own line (different parameters)
     sst_line = next(
         line for line in lines if "5, 6" in line and "width 400.0" in line and "30" in line
     )
-    assert "Trigger 2 of 5, 6 width 400.0 minsep 30.0" in sst_line
+    assert "Trigger 2 of 5, 6 width 400.0 minsep 3000.0" in sst_line
 
     # Check that there's a combined line with all non-hardstereo telescopes using shortest values
     combined_line = next(line for line in lines if "3, 4, 5, 6" in line)
-    assert "Trigger 2 of 3, 4, 5, 6 width 300.0 minsep 25.0" in combined_line  # shortest values
+    assert "Trigger 2 of 3, 4, 5, 6 width 300.0 minsep 2500.0" in combined_line  # shortest values
 
 
 def test_trigger_line(simtel_config_writer):
@@ -1093,13 +1100,21 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory):
         {"fadc_pulse_shape": {"value": "fadc_pulse_shape-3.0.0.ecsv"}},
         Path(tmp_test_directory) / "LSTN-01.cfg",
     )
-    assert result == {
+    assert {
+        name: value
+        for name, value in result.items()
+        if name in {"fadc_hg_response_table", "fadc_lg_response_table"}
+        or name.endswith("pulse_shape")
+        or name == "stars"
+    } == {
         "fadc_hg_response_table": "fadc_hg_response_table-LSTN-01.dat",
         "fadc_lg_response_table": "fadc_lg_response_table-LSTN-01.dat",
         "fadc_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
         "discriminator_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
         "stars": None,
     }
+    assert result["multiplicity_offset"] == pytest.approx(-0.5)
+    assert "fadc_lg_noise" not in result
     assert (Path(tmp_test_directory) / result["fadc_pulse_shape"]).read_text().splitlines() == [
         "0 1 2",
         "1 0.5 1",

@@ -42,6 +42,58 @@ _LIGHTGUIDE_KEYS = (
     ("lightguide_angle_parameter", "lightguide_angle_file"),
     ("lightguide_wavelength_parameter", "lightguide_wavelength_file"),
 )
+# sim_telarray defaults (hess/cta_defaults.h) of parameters the model does not define
+# (parameters of trigger types a camera does not use, low-gain channel, unused mirror options).
+_SIM_TELARRAY_DEFAULTS = {
+    "asum_clipping": 0.0,
+    "asum_offset": 0.0,
+    "asum_shaping_file": None,
+    "asum_threshold": 0.0,
+    "disc_ac_coupled": 1,
+    "discriminator_amplitude": 1.0,
+    "discriminator_fall_time": 1.0,
+    "discriminator_gate_length": 2.0,
+    "discriminator_hysteresis": 0.0,
+    "discriminator_output_amplitude": 42.0,
+    "discriminator_output_var_percent": 10.0,
+    "discriminator_rise_time": 1.0,
+    "discriminator_scale_threshold": 1.0,
+    "discriminator_sigsum_over_threshold": 0.0,
+    "discriminator_threshold": 4.0,
+    "discriminator_time_over_threshold": 1.5,
+    "discriminator_var_gate_length": 0.1,
+    "discriminator_var_sigsum_over_threshold": 0.0,
+    "discriminator_var_threshold": 0.2,
+    "discriminator_var_time_over_threshold": 0.1,
+    "dsum_clipping": 0,
+    "dsum_ignore_below": 0,
+    "dsum_offset": 0.0,
+    "dsum_pedsub": 1,
+    "dsum_pre_clipping": 0,
+    "dsum_prescale": [0, 0],
+    "dsum_presum_max": 0,
+    "dsum_presum_shift": 0,
+    "dsum_shaping_file": None,
+    "dsum_shaping_renormalize": 0,
+    "dsum_threshold": 0,
+    "dsum_zero_clip": 0,
+    "fadc_lg_amplitude": 1.0,
+    "fadc_lg_compensate_pedestal": -1,
+    "fadc_lg_err_compensate_pedestal": -1.0,
+    "fadc_lg_err_pedestal": -1.0,
+    "fadc_lg_max_signal": -1,
+    "fadc_lg_noise": 1.3,
+    "fadc_lg_pedestal": -1.0,
+    "fadc_lg_sensitivity": -1.0,
+    "fadc_lg_sysvar_pedestal": -1.0,
+    "fadc_lg_var_pedestal": -1.0,
+    "fadc_lg_var_sensitivity": -1.0,
+    "mirror_align_random_horizontal": [0.0035, 28.0, 0.023, 0.0],
+    "mirror_align_random_vertical": [0.0034, 28.0, 0.010, 0.0],
+    "multiplicity_offset": -0.5,
+    "parabolic_dish": 0,
+}
+_SIM_TELARRAY_SITE_DEFAULTS = {"nsb_sky_map": None, "stars": None}
 _SKIPPED_PARAMETERS = (
     *_CAMERA_COMPONENT_PARAMETERS,
     "camera_config_file",
@@ -302,6 +354,10 @@ class SimtelConfigWriter:
         """Add parameters sim_telarray requires although the model does not define them."""
         if "stars" not in parameters:  # sim_telarray requires 'stars' to be set
             simtel_par["stars"] = None
+        for name, default in _SIM_TELARRAY_DEFAULTS.items():
+            if name.startswith("fadc_lg_") and "fadc_lg_response_table" in simtel_par:
+                continue  # low-gain channel defined by the response table
+            simtel_par.setdefault(name, default)
         if _is_dual_mirror(parameters):
             # explicit 'none': else the mirror list of the default (dummy) telescope is inherited
             simtel_par["mirror_list"] = None
@@ -848,6 +904,9 @@ class SimtelConfigWriter:
             if simtel_name is not None:
                 self._validate_config_text(simtel_value)
                 file.write(f"{self.TAB}{simtel_name} = {simtel_value}\n")
+        for name, default in _SIM_TELARRAY_SITE_DEFAULTS.items():
+            if name not in site_parameters:
+                file.write(f"{self.TAB}{name} = {default}\n")
         for meta in self._get_sim_telarray_metadata(
             "site", site_parameters, None, additional_metadata
         ):
@@ -941,7 +1000,7 @@ class SimtelConfigWriter:
             sep = trigger["min_separation"]
             minsep = None
             if all(sep[key] is not None for key in ["value", "unit"]):
-                minsep = sep["value"] * u.Unit(sep["unit"]).to("m")
+                minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
             multiplicity = trigger["multiplicity"]["value"]  # Store for later use
             if trigger.get("hard_stereo", {}).get("value"):
                 lines.append(self._trigger_line(multiplicity, tel_list, width, minsep, True))

@@ -64,6 +64,7 @@ _FACET_COLUMNS = [
     "mirror_z",
     "mirror_panel_id",
 ]
+_GROUP_COLUMNS = ["group_id", "group_order", "kind", "use_default_multiplicity", "multiplicity"]
 _MEMBER_COLUMNS = ["group_id", "member_order", "pixel_order", "pixel_id", "required"]
 
 
@@ -191,8 +192,10 @@ def _write_ecsv(table):
 
 
 def facets_table(text):
-    """Canonical facets to sim_telarray mirror list (shape codes, source row order, no facet_id)."""
+    """Mirror list: pass a table with the sim_telarray columns through, convert a facet table."""
     table = _read_ecsv(text)
+    if list(table.colnames) == _FACET_COLUMNS:
+        return text
     out = Table()
     for name in ("mirror_x", "mirror_y", "mirror_diameter", "focal_length"):
         out[name] = table[name]
@@ -203,47 +206,25 @@ def facets_table(text):
     out["shape_type"] = Column(codes, name="shape_type", dtype="int64")
     out["mirror_z"] = table["mirror_z"]
     out["mirror_panel_id"] = table["mirror_panel_id"]
-    if list(out.colnames) != _FACET_COLUMNS:
-        raise ModelExportError(f"facet columns {out.colnames} do not match the sim_telarray list")
     return _write_ecsv(out)
+
+
+def _checked_table(text, columns, what):
+    """Return the ECSV text of a model table that already has the sim_telarray columns."""
+    table = _read_ecsv(text)
+    if list(table.colnames) != columns:
+        raise ModelExportError(f"{what} columns {table.colnames} do not match {columns}")
+    return text
 
 
 def trigger_groups_table(text):
-    """Canonical groups to sim_telarray groups with explicit multiplicity (use_default = 0)."""
-    table = _read_ecsv(text)
-    group_ids = [int(value) for value in table["group_id"]]
-    out = Table()
-    out["group_id"] = Column(group_ids, dtype="int64")
-    out["group_order"] = Column(group_ids, dtype="int64")
-    out["kind"] = Column([str(kind) for kind in table["kind"]], dtype=str)
-    out["use_default_multiplicity"] = Column([0] * len(group_ids), dtype="int64")
-    out["multiplicity"] = Column([int(value) for value in table["multiplicity"]], dtype="int64")
-    return _write_ecsv(out)
+    """Trigger groups: the model table has the sim_telarray columns."""
+    return _checked_table(text, _GROUP_COLUMNS, "trigger group")
 
 
 def trigger_members_table(text):
-    """Canonical members (head and presummed roles) to sim_telarray member_order/pixel_order."""
-    table = _read_ecsv(text)
-    rows = [
-        (int(g), int(m), str(role), int(p), bool(req))
-        for g, m, role, p, req in zip(
-            table["group_id"],
-            table["member_id"],
-            table["role"],
-            table["pixel_id"],
-            table["required"],
-        )
-    ]
-    rows.sort(key=lambda row: (row[0], row[1], row[2] != "head", row[3]))
-    pixel_order: dict[tuple[int, int], int] = {}
-    out_rows = []
-    for group_id, member_id, role, pixel_id, required in rows:
-        key = (group_id, member_id)
-        order = 0 if role == "head" else pixel_order.get(key, 0) + 1
-        pixel_order[key] = order
-        out_rows.append((group_id, member_id, order, pixel_id, int(required and role == "head")))
-    out = Table(rows=out_rows, names=_MEMBER_COLUMNS, dtype=["int64"] * 5)
-    return _write_ecsv(out)
+    """Trigger members: the model table has the sim_telarray columns."""
+    return _checked_table(text, _MEMBER_COLUMNS, "trigger member")
 
 
 # ----------------------------------------------------------------------------
