@@ -19,6 +19,13 @@ their reports.
    :members:
 ```
 
+## axes
+
+```{eval-rst}
+.. automodule:: science_tests.axes
+   :members:
+```
+
 ## bias_curve_comparison
 
 ```{eval-rst}
@@ -82,75 +89,5 @@ components, camera response, and night-sky-background rates.
 
 ```{eval-rst}
 .. automodule:: science_tests.telescope_throughput
-   :members:
-```
-
-## axes
-
-```{eval-rst}
-.. automodule:: science_tests.axes
-   :members:
-```
-
-## seeds
-
-```{eval-rst}
-.. automodule:: science_tests.seeds
-   :members:
-```
-
-## equivalence
-
-```{eval-rst}
-.. automodule:: science_tests.equivalence
-   :members:
-```
-
-## equivalence_report
-
-```{eval-rst}
-.. automodule:: science_tests.equivalence_report
-   :members:
-```
-
-## flasher_compare
-
-```{eval-rst}
-.. automodule:: science_tests.flasher_compare
-   :members:
-```
-
-## throughput_comparison
-
-```{eval-rst}
-.. automodule:: simtools.science_tests.throughput_comparison
-   :members:
-```
-
-## bias_comparison_report
-
-```{eval-rst}
-.. automodule:: simtools.science_tests.bias_comparison_report
-   :members:
-```
-
-## flasher_comparison_report
-
-```{eval-rst}
-.. automodule:: simtools.science_tests.flasher_comparison_report
-   :members:
-```
-
-## equivalence_comparison_report
-
-```{eval-rst}
-.. automodule:: simtools.science_tests.equivalence_comparison_report
-   :members:
-```
-
-## comparison_io
-
-```{eval-rst}
-.. automodule:: simtools.science_tests.comparison_io
    :members:
 ```
