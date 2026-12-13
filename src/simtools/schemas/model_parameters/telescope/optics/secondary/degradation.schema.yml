@@ -2,10 +2,40 @@
 schema_version: 1.0.0
 parameter: telescope.optics.secondary.degradation
 description: >-
-  Secondary-mirror degradation factor and optional wavelength-dependent map.
+  Secondary-mirror degradation factor and optional map of its position dependence. The map is a
+  rectangular grid of positions in the given frame with the relative reflectivity (0 to 1) at
+  each position.
+legacy_context: |-
+  Former name: secondary_mirror_degraded_map
+  Former description: Position-dependent map of degradation factors for the secondary mirror. This
+    degradation gets applied on top of secondary_mirror_degraded_reflection. Note that the impact of
+    it on the nightsky background is not automatically accounted for and must be evaluated
+    separately and included in the configured NSB pixel p.e. rates. It is recommended to use a map
+    with an average efficiency of 1.0 and use secondary_mirror_degraded_reflection for the overall
+    degradation. Tables with equidistant spacing in both x and y are highly recommended because the
+    interpolation is faster.
+
+  Former name: secondary_mirror_degraded_reflection
+  Former description: Mirror degradation factor for the secondary mirror (wavelength independent).
+    Strictly interpreted as being for reflection on the secondary mirror of a dual-mirror telescope,
+    and still gets applied in simulations where only the reflection on the primary mirror is
+    bypassed (for example a flat-fielding light source illuminating the camera via reflection on the
+    secondary).
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_degradation
 optional: true
+tables:
+  map.table:
+    columns:
+    - name: x
+      unit: cm
+      datatype: float64
+    - name: y
+      unit: cm
+      datatype: float64
+    - name: reflectivity
+      unit: null
+      datatype: float64
 applies_to:
   telescope.optics.type:
   - dual_mirror

@@ -14,6 +14,8 @@ table:
   - name: transmittance
     unit: null
     datatype: float64
+legacy_context: |-
+  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

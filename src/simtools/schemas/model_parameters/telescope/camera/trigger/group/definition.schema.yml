@@ -1,8 +1,11 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.camera.trigger.groups
+parameter: telescope.camera.trigger.group.definition
 description: >-
   Trigger groups of the camera: identifier, kind and required multiplicity of each group.
+legacy_context: |-
+  Former name: camera_trigger_groups
+  Former description: Trigger group definitions used to generate a sim_telarray camera file.
 value_schema:
   type: object
   additionalProperties: false

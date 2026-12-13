@@ -3,6 +3,9 @@ schema_version: 1.0.0
 parameter: software.corsika.cherenkov_photon_bunch_size
 description: >-
   Maximum number of Cherenkov photons treated together as one bunch; zero selects an automatic size.
+legacy_context: |-
+  Former name: corsika_cherenkov_photon_bunch_size
+  Former description: Cherenkov bunch size definition.
 value_schema:
   type: object
   additionalProperties: false

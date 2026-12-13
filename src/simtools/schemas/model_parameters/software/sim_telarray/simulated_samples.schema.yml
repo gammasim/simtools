@@ -3,6 +3,11 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.simulated_samples
 description: >-
   Number of time samples simulated per pixel.
+legacy_context: |-
+  Former name: fadc_bins
+  Former description: Number of FADC bins to be simulated. The median of all Cherenkov light photo-
+    electrons will be near 40\% of the interval length determined by fadc_bins, unless shifted by
+    photon_delay. If photon_delay is set to zero, this will be the number of FADC bins read out.
 value_schema:
   type: object
   additionalProperties: false

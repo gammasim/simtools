@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: telescope.optics.secondary.diameter
 description: >-
   Secondary-mirror diameter.
+legacy_context: |-
+  Former name: secondary_mirror_diameter
+  Former description: The outer diameter of the secondary reflector. Used only in case mirror_list
+    is not defined (i.e., mirror_list=none).
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

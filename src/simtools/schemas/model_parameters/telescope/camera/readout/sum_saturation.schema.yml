@@ -4,6 +4,16 @@ parameter: telescope.camera.readout.sum_saturation
 description: >-
   Maximum digitiser sum per named gain channel. A channel value of null applies no additional sum
   limit.
+legacy_context: |-
+  Former name: fadc_lg_max_sum
+  Former description: The maximum value of a pulse sum produced by hardware pulse summation, in sum
+    mode rather than recording pulse samples (low-gain channels). Typical limitations are 15 or 16
+    bits, i.e. 32767 or 65535.
+
+  Former name: fadc_max_sum
+  Former description: The maximum value of a pulse sum produced by hardware pulse summation, in sum
+    mode rather than recording pulse samples (for high-gain channel for dual-gain readout). Typical
+    limitations are 15 or 16 bits, i.e. 32767 or 65535.
 value_schema:
   type: object
   additionalProperties: false

@@ -3,6 +3,9 @@ schema_version: 1.0.0
 parameter: telescope.optics.properties
 description: >-
   Optical properties table.
+legacy_context: |-
+  Former name: optics_properties
+  Former description: Derived properties of the telescope optics.
 value_schema:
   type: object
   additionalProperties: false

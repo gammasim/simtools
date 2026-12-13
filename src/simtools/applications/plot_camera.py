@@ -18,8 +18,8 @@ from simtools.visualization.plot_camera import (
 from simtools.visualization.visualize import save_figure
 
 _TRIGGER_SELECTION = "trigger selection"
-_TRIGGER_GROUPS = "telescope.camera.trigger.groups"
-_TRIGGER_MEMBERS = "telescope.camera.trigger.members"
+_TRIGGER_GROUPS = "telescope.camera.trigger.group.definition"
+_TRIGGER_MEMBERS = "telescope.camera.trigger.group.members"
 _MAX_PIXEL_ID = (1 << 63) - 1
 
 _ARGUMENTS = (

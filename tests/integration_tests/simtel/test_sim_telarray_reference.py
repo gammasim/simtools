@@ -229,7 +229,7 @@ def _compare_tables(reference_dir, generated_dir, classes, default_multiplicity)
 
 def _default_multiplicity(telescope_model):
     """Return the trigger-pixel multiplicity that reference default groups refer to."""
-    path = "telescope.camera.trigger.default_multiplicity"
+    path = "telescope.camera.trigger.group.default_multiplicity"
     return telescope_model.value(path)["value"] if telescope_model.has(path) else None
 
 

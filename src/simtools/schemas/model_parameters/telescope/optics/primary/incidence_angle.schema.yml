@@ -3,6 +3,9 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.incidence_angle
 description: >-
   Primary-mirror incidence-angle response table.
+legacy_context: |-
+  Former name: primary_mirror_incidence_angle
+  Former description: Distribution of incidence angle on the SST primary mirror.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
 table:

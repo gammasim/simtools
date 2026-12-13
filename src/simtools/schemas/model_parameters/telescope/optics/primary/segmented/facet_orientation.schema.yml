@@ -3,6 +3,24 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.facet_orientation
 description: >-
   Facet alignment variation by horizontal and vertical direction.
+legacy_context: |-
+  Former name: mirror_align_random_horizontal
+  Former description: Fluctuations of the mirror alignment angle with respect to nominal alignment
+    in the horizontal component (in azimuth or y direction in dish coordinates). The three terms are
+    added up as independent (i.e., by squares; therefore he square of the horizontal mirror
+    alignment error is $\sigma^2 = \sigma_0^2 + \sigma_c^2 + \sigma_s^2$). The values here are
+    usually derived from fits to the measured point spread functions, with the single mirror point-
+    spread function adapted beforehand. Note that, since this affects the angles of the mirrors, the
+    impact on the combined spot size is twice as large.
+
+  Former name: mirror_align_random_vertical
+  Former description: Fluctuations of the mirror alignment angle with respect to nominal alignment
+    in the vertical component (in altitude or $x$ direction in dish coordinates). The three terms
+    are added up as independent (i.e., by squares; therefore he square of the vertical mirror
+    alignment error is $\sigma^2 = \sigma_0^2 + \sigma_c^2 + \sigma_s^2$). The values here are
+    usually derived from fits to the measured point spread functions, with the single mirror point-
+    spread function adapted beforehand. Note that, since this affects the angles of the mirrors, the
+    impact on the combined spot size is twice as large.
 value_schema:
   type: object
   additionalProperties: false

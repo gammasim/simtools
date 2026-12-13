@@ -1,8 +1,18 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.camera.trigger.pixel_signal
+parameter: telescope.camera.trigger.pixel.signal
 description: >-
   Pixel signal settings of the camera trigger.
+legacy_context: |-
+  Former name: disc_ac_coupled
+  Former description: Discriminators/comparator are AC coupled (if true).
+
+  Former name: discriminator_amplitude
+  Former description: Signal amplitude after amplifier per mean p.e. at the input of the
+    discriminators/comparators.
+
+  Former name: discriminator_pulse_shape
+  Former description: Pulse shape at the discriminator/comparator of an individual pixel.
 value_schema:
   type: object
   additionalProperties: false
@@ -50,7 +60,7 @@ plot_configuration:
   ytitle: Amplitude [a.u.]
   no_markers: true
   tables:
-  - parameter: telescope.camera.trigger.pixel_signal
+  - parameter: telescope.camera.trigger.pixel.signal
     column_x: time
     column_y: amplitude
     field: pulse_shape.table
@@ -60,7 +70,7 @@ plot_configuration:
   ytitle: Amplitude [a.u.]
   no_markers: true
   tables:
-  - parameter: telescope.camera.trigger.pixel_signal
+  - parameter: telescope.camera.trigger.pixel.signal
     column_x: time
     column_y: amplitude (low gain)
     field: pulse_shape.table
@@ -70,11 +80,11 @@ plot_configuration:
   ytitle: Amplitude [a.u.]
   no_markers: true
   tables:
-  - parameter: telescope.camera.trigger.pixel_signal
+  - parameter: telescope.camera.trigger.pixel.signal
     column_x: time
     column_y: amplitude
     field: pulse_shape.table
-  - parameter: telescope.camera.trigger.pixel_signal
+  - parameter: telescope.camera.trigger.pixel.signal
     column_x: time
     column_y: amplitude (low gain)
     field: pulse_shape.table

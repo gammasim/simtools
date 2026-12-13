@@ -22,6 +22,11 @@
       "type": "string",
       "minLength": 1
     },
+    "legacy_context": {
+      "description": "Former parameter names and descriptions from before the model refactoring, for developers in the transition period.",
+      "type": "string",
+      "minLength": 1
+    },
     "value_schema": {
       "$ref": "https://json-schema.org/draft/2020-12/schema"
     },

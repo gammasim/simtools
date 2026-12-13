@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+from astropy.table import Table
+
 from simtools.model.export_common import (
     TRIGGER_TYPE_NAMES,
     ZERO_CLIPPING_CODES,
@@ -460,19 +462,19 @@ def _convert_trigger(bundle, out):
             bundle,
             "telescope.camera.trigger.algorithm",
         )
-    if bundle.has("telescope.camera.trigger.default_multiplicity"):
+    if bundle.has("telescope.camera.trigger.group.default_multiplicity"):
         out.put(
             "trigger_pixels",
-            bundle.value("telescope.camera.trigger.default_multiplicity")["value"],
+            bundle.value("telescope.camera.trigger.group.default_multiplicity")["value"],
             bundle,
-            "telescope.camera.trigger.default_multiplicity",
+            "telescope.camera.trigger.group.default_multiplicity",
         )
-    if bundle.has("telescope.camera.trigger.current_limit"):
+    if bundle.has("telescope.camera.trigger.pixel.current_limit"):
         out.put(
             "trigger_current_limit",
-            quantity_value(bundle.value("telescope.camera.trigger.current_limit"), "uA"),
+            quantity_value(bundle.value("telescope.camera.trigger.pixel.current_limit"), "uA"),
             bundle,
-            "telescope.camera.trigger.current_limit",
+            "telescope.camera.trigger.pixel.current_limit",
         )
     if bundle.has("telescope.camera.trigger.delay_compensation"):
         path = "telescope.camera.trigger.delay_compensation"
@@ -488,12 +490,12 @@ def _convert_trigger(bundle, out):
             bundle,
             path,
         )
-    if bundle.has("telescope.camera.trigger.pixel_time_step"):
+    if bundle.has("telescope.camera.trigger.pixel.time_step"):
         out.put(
             "pixeltrg_time_step",
-            quantity_value(bundle.value("telescope.camera.trigger.pixel_time_step"), "ns"),
+            quantity_value(bundle.value("telescope.camera.trigger.pixel.time_step"), "ns"),
             bundle,
-            "telescope.camera.trigger.pixel_time_step",
+            "telescope.camera.trigger.pixel.time_step",
         )
     _convert_trigger_sector_output(bundle, out)
     _convert_trigger_stereo(bundle, out)
@@ -538,19 +540,23 @@ def _convert_trigger_stereo(bundle, out):
 
 def _convert_trigger_groups(bundle, out):
     """sim_telarray entries of one section of the model record."""
-    if bundle.has("telescope.camera.trigger.groups"):
+    if bundle.has("telescope.camera.trigger.group.definition"):
         out.put_file(
             "camera_trigger_groups",
-            trigger_groups_table(bundle_table_text(bundle, "telescope.camera.trigger.groups")),
+            trigger_groups_table(
+                bundle_table_text(bundle, "telescope.camera.trigger.group.definition")
+            ),
             bundle,
-            "telescope.camera.trigger.groups",
+            "telescope.camera.trigger.group.definition",
         )
-    if bundle.has("telescope.camera.trigger.members"):
+    if bundle.has("telescope.camera.trigger.group.members"):
         out.put_file(
             "camera_trigger_members",
-            trigger_members_table(bundle_table_text(bundle, "telescope.camera.trigger.members")),
+            trigger_members_table(
+                bundle_table_text(bundle, "telescope.camera.trigger.group.members")
+            ),
             bundle,
-            "telescope.camera.trigger.members",
+            "telescope.camera.trigger.group.members",
         )
 
     _convert_trigger_analog_sum(bundle, out)
@@ -654,7 +660,7 @@ def _convert_trigger_majority(bundle, out):
 
 def _convert_trigger_pixel_signal(bundle, out):
     """Pixel-trigger inputs (not used by digital-sum triggers)."""
-    path = "telescope.camera.trigger.pixel_signal"
+    path = "telescope.camera.trigger.pixel.signal"
     if not bundle.has(path):
         return
     node = bundle.value(path)
@@ -843,9 +849,10 @@ def _convert_timing(bundle, out):
 def _convert_night_sky(bundle, out):
     if bundle.has("telescope.camera.night_sky.pixel_rate"):
         path = "telescope.camera.night_sky.pixel_rate"
-        rate = bundle.value(path)
-        pixels = bundle.value("telescope.camera.pixels.count")["value"]
-        out.put("nsb_pixel_rate", [quantity_value(rate, "GHz")] * int(pixels), bundle, path)
+        table = Table.read(bundle_table_text(bundle, path).splitlines(), format="ascii.ecsv")
+        table.sort("pixel_id")
+        rates = [float(rate) for rate in table["pixel_rate"].to("GHz").value]
+        out.put("nsb_pixel_rate", rates, bundle, path)
     if bundle.has("telescope.camera.night_sky.off_axis_response"):
         path = "telescope.camera.night_sky.off_axis_response"
         response = bundle.value(path)

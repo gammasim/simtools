@@ -2,8 +2,18 @@
 schema_version: 1.0.0
 parameter: telescope.camera.night_sky.off_axis_response
 description: >-
-  Off-axis night-sky background response: none, or a radial falloff with amplitude, reference radius
-  and power exponents (dimensionless).
+  Scaling of the night-sky background (NSB) pixel rates as a function of the radial distance from
+  the camera centre: none (no scaling), or a radial falloff with amplitude, reference radius and
+  power exponents.
+legacy_context: |-
+  Former name: nsb_offaxis
+  Former description: Fall-off of NSB with off-axis angle due to change of effective optical area
+    across the field of view (partly covered by par:telescope-transmission). The first parameter is
+    the function number. Function zero is a constant (all following parameters ignored), function
+    one is $f = 1/(1 + p_1 * (r/p_2)^{p_3})$ if $p_4=0$ or missing and $f = 1/(1 + p_1 *
+    (r/p_2)^{p_3})^{p_4}$ if $p_4\ne0$ where $r$ is the ($x$/$y$ projected) pixel off-axis radius
+    and $p_1$ to $p_4$ are the second to fifth parameter, with $p_2$ understood as a camera
+    reference radius for the purpose of this function.
 value_schema:
   oneOf:
   - type: object

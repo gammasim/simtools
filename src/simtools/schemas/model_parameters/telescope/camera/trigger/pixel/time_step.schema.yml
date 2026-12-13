@@ -1,0 +1,15 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.pixel.time_step
+description: >-
+  If non-zero, time step in which the time between the telescope trigger and the firing of each
+  pixel comparator is recorded.
+legacy_context: |-
+  Former name: pixeltrg_time_step
+  Former description: If non-zero, the time between the telescope trigger and the time when the
+    pixel discriminator/comparator fired is recorded under the telescope event in the given time
+    steps (negative for pixels fired before the telescope trigger; possible delays involved in a
+    real instrument are not accounted for).
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+optional: false

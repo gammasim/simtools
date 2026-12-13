@@ -3,6 +3,11 @@ schema_version: 1.0.0
 parameter: conditions.night_sky.reference_brightness
 description: >-
   Reference night-sky brightness as photon rate per unit area and solid angle.
+legacy_context: |-
+  Former name: nsb_reference_value
+  Former description: Reference value for night-sky background flux in the wavelength range from
+    300-650 nm (corresponding approximately to the extragalactic night sky background level during
+    astronomical darkness)
 value_schema:
   allOf:
   - $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity

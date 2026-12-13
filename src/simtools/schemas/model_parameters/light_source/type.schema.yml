@@ -5,6 +5,9 @@ description: >-
   Physical type of the standalone light-source device: flat_fielding (flasher in front of the
   camera), illuminator (external device emitting towards the telescope) or led (light injected
   directly at the pixels).
+legacy_context: |-
+  Former name: flasher_type
+  Former description: Type of flasher device.
 value_schema:
   type: object
   additionalProperties: false

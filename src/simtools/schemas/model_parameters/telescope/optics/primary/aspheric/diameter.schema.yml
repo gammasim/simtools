@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.aspheric.diameter
 description: >-
   Primary aspheric mirror diameter.
+legacy_context: |-
+  Former name: primary_mirror_diameter
+  Former description: The outer diameter of the primary reflector. Used only in case mirror_list is
+    not defined (i.e., mirror_list=none).
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

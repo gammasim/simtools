@@ -4,6 +4,12 @@ parameter: conditions.night_sky.reference_spectrum
 description: >-
   Reference night-sky spectrum: differential photon rate and spectral flux density versus
   wavelength.
+legacy_context: |-
+  Former name: nsb_reference_spectrum
+  Former description: Nightsky spectrum from Benn & Ellison (astro-ph/9909153), in original units
+    and converted to photons per wavelength interval, time, area, and solid angle. More details can
+    be found within the file. This reference spectrum is expected to be replaced in the future with
+    measured or predicted spectra per observation.
 value_schema:
   type: object
   additionalProperties: false

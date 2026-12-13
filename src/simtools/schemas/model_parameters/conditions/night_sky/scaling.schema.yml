@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: conditions.night_sky.scaling
 description: >-
   Global scaling factor applied to the night-sky background.
+legacy_context: |-
+  Former name: nsb_scaling_factor
+  Former description: Common scaling of the NSB in all pixels of all telescopes against reference
+    setting.
 value_schema:
   type: object
   additionalProperties: false

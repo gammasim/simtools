@@ -1,8 +1,11 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.camera.trigger.current_limit
+parameter: telescope.camera.trigger.pixel.current_limit
 description: >-
   Pixel current above which a pixel is excluded from the trigger.
+legacy_context: |-
+  Former name: trigger_current_limit
+  Former description: Pixels above this limit are excluded from the trigger.
 value_schema:
   type: object
   additionalProperties: false

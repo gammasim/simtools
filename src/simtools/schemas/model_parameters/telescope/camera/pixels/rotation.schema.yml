@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: telescope.camera.pixels.rotation
 description: >-
   Rotation of the pixel layout about the camera axis.
+legacy_context: |-
+  Former name: camera_rotate
+  Former description: Camera rotation angle, rotating the whole camera with all the pixels by the
+    given angle.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
 optional: false

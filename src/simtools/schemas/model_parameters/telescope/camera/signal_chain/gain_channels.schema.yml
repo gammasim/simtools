@@ -3,6 +3,9 @@ schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.gain_channels
 description: >-
   Stable identifiers of the gain channels used by gain-valued camera records.
+legacy_context: |-
+  Former name: num_gains
+  Former description: Number of different gains the input signal gets digitized.
 value_schema:
   type: array
   minItems: 1

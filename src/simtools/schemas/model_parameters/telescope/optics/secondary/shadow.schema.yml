@@ -3,6 +3,17 @@ schema_version: 1.0.0
 parameter: telescope.optics.secondary.shadow
 description: >-
   Secondary-mirror shadow diameter and offset.
+legacy_context: |-
+  Former name: secondary_mirror_shadow_diameter
+  Former description: The diameter of any non-reflective but not transparent (black) central part of
+    the secondary mirror in a dual-mirror telescope. A value of $-1$ indicates that the same value
+    as for the reflective diameter of the secondary (par:secondary-diameter) is to be used.
+
+  Former name: secondary_mirror_shadow_offset
+  Former description: The secondary mirror shadowing element is normally assumed at the level of the
+    edge of the secondary. If this parameter is non-zero, it can be set at any position above the
+    center of the primary mirror. Even if placed in front of the secondary, it will not be used for
+    photons reflected from the secondary.
 value_schema:
   type: object
   additionalProperties: false

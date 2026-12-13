@@ -3,6 +3,9 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.minimum_photons
 description: >-
   Minimum number of photons reaching a telescope required before it is simulated in full.
+legacy_context: |-
+  Former name: min_photons
+  Former description: Minimum number of photons required before doing simulation.
 value_schema:
   type: object
   additionalProperties: false

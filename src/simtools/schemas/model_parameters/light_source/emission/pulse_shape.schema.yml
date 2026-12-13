@@ -5,6 +5,47 @@ description: >-
   Time profile of the emitted light pulse. Type top_hat: width is the full width. Type gaussian:
   width is the rms. Type exponential: exponential_decay is the decay time. Type
   gaussian_exponential: width and exponential_decay combined.
+legacy_context: |-
+  Former name: flasher_pulse_exp_decay
+  Former description: Exponential decay time of the flasher pulse shape.
+
+  Former name: flasher_pulse_shape
+  Former description: Flasher pulse shape.
+
+  Former name: flasher_pulse_width
+  Former description: Flasher pulse shape characteristic width. For 'TopHat', this is the pulse
+    width, for 'Gauss' the rms.
+
+  Former name: laser_pulse_exptime
+  Former description: To be used (non-zero) if the pulse shape of the light emitted from the flat-
+    fielding \ or single-p.e. calibration unit follows an exponential, e.g. as used in early HESS
+    calibration \ units with a UV laser illuminating a scintillator and exciting it to emit light
+    with a decay time of 2.5 ns.
+
+  Former name: laser_pulse_offset
+  Former description: The flat-fielding and single-p.e. calibration units are assumed to operate
+    with an external trigger.\ Thus the position of the signal in the read-out window can be shifted
+    \ (negative number: earlier, positive numbers: later).
+
+  Former name: laser_pulse_sigtime
+  Former description: To be used (non-zero) if the pulse shape of the light emitted from the flat-
+    fielding \ or single-p.e. calibration unit follows a Gaussian, with the given number standing
+    for the sigma of the Gaussian.
+
+  Former name: laser_pulse_twidth
+  Former description: To be used (non-zero) if the pulse shape of the light emitted from the flat-
+    fielding \ or single-p.e. calibration unit follows a top-hat (Heavyside) function, with the
+    given number standing for the full width.
+
+  Former name: led_pulse_offset
+  Former description: The flat-fielding and single-p.e. calibration units are assumed to operate
+    with an external trigger.\ Thus the position of the signal in the read-out window can be shifted
+    \ (negative number: earlier, positive numbers: later).
+
+  Former name: led_pulse_sigtime
+  Former description: To be used (non-zero) if the pulse shape of the light emitted from the flat-
+    fielding \ or single-p.e. calibration unit follows a Gaussian, with the given number standing
+    for the sigma of the Gaussian.
 value_schema:
   oneOf:
   - type: object

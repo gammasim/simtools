@@ -3,6 +3,11 @@ schema_version: 1.0.0
 parameter: telescope.optics.secondary.segmentation
 description: >-
   Secondary-mirror segmentation description.
+legacy_context: |-
+  Former name: secondary_mirror_segmentation
+  Former description: Definition of segments or segment groups of the secondary reflector. If not
+    active (value "none") then the secondary is assumed to be of one circular piece, with an
+    optional central hole. The inner and outer diameters still apply, even in case of segmentation.
 value_schema:
   oneOf:
   - type: object

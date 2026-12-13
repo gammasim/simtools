@@ -4,6 +4,9 @@ parameter: physics.particle_kinetic_energy_cutoff
 description: >-
   Low-energy cut-offs of the particle kinetic energy below which particles are no longer followed,
   separately for hadrons, muons, electrons and photons.
+legacy_context: |-
+  Former name: corsika_particle_kinetic_energy_cutoff
+  Former description: Kinetic energy cutoffs for different particle types.
 value_schema:
   type: object
   additionalProperties: false

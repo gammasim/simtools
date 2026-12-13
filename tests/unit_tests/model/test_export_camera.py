@@ -290,7 +290,7 @@ def test_nested_trigger_tables_export_as_sim_telarray_files(tmp_test_directory, 
 def test_majority_and_pixel_signal_records_export_sim_telarray_entries(tmp_test_directory, bundles):
     _, site, global_dir = bundles
     owner = "LSTN-design"
-    pulse_path = f"assets/{owner}/telescope.camera.trigger.pixel_signal/pulse_shape.ecsv"
+    pulse_path = f"assets/{owner}/telescope.camera.trigger.pixel.signal/pulse_shape.ecsv"
     buffer = io.StringIO()
     Table({"time": [0.0, 1.0], "amplitude": [0.0, 1.0]}).write(buffer, format="ascii.ecsv")
 
@@ -335,7 +335,7 @@ def test_majority_and_pixel_signal_records_export_sim_telarray_entries(tmp_test_
             "multiplicity_offset": {"value": -0.5},
         },
     )
-    parameters_in["telescope.camera.trigger.pixel_signal"] = record(
+    parameters_in["telescope.camera.trigger.pixel.signal"] = record(
         owner,
         {
             "amplitude": {"unit": "mV", "value": 6.5},

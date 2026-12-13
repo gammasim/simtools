@@ -5,6 +5,11 @@ description: >-
   Framed reference position of a light-source element, either in ground coordinates, UTM
   coordinates or both (with both, authoritative names the set that defines the position), or
   relative to the primary mirror frame.
+legacy_context: |-
+  Former name: flasher_position
+  Former description: Geometrical position of flasher device mounted on the telescopes (devices like
+    illuminator use the `array_element_position` to determine their positions). Reference frame
+    depend on the type of flasher device.
 value_schema:
   oneOf:
   - $ref: urn:simtools:model:definitions:1.0.0#/$defs/framed_ground_utm_position

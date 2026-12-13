@@ -3,6 +3,12 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.focal_length_variation
 description: >-
   Distribution widths for random facet focal-length variation.
+legacy_context: |-
+  Former name: random_focal_length
+  Former description: The spread of random fluctuations in mirror panel focal lengths. These
+    parameters get only applied if the focal lengths in the mirror list file (par:mirror_list) are
+    zero (automatic) or negative (individual with error). For positive focal lengths in that list
+    (definite values) the random focal length value does not get applied.
 value_schema:
   type: object
   additionalProperties: false

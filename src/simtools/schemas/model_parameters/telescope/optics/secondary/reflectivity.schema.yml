@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: telescope.optics.secondary.reflectivity
 description: >-
   Secondary-mirror reflectivity table.
+legacy_context: |-
+  Former name: secondary_mirror_reflectivity
+  Former description: Secondary mirror reflectivity measured directly on the facet as function of
+    wavelength.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
 table:

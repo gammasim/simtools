@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: telescope.camera.pixels.lightguide_response.incidence_angle
 description: >-
   Light-guide efficiency as a function of the photon incidence angle at the pixel entrance.
+legacy_context: |-
+  Former name: lightguide_efficiency_vs_incidence_angle
+  Former description: Lightguide efficiency as a function of incidence angle. The wavelength
+    dependence is averaged over, weighting by the Cherenkov spectrum on the ground.
 value_schema:
   type: object
   additionalProperties: false

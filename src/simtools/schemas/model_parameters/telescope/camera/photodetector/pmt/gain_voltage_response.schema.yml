@@ -4,6 +4,10 @@ parameter: telescope.camera.photodetector.pmt.gain_voltage_response
 description: >-
   Power-law index of the PMT gain versus high voltage (gain rises with the voltage to this power);
   zero means no voltage variation.
+legacy_context: |-
+  Former name: pm_gain_index
+  Former description: PMT gain g and voltage U are assumed to be related by the PMT gain index p
+    through $g \propto U^{p}$. Used only for PMT timing.
 value_schema:
   type: object
   additionalProperties: false

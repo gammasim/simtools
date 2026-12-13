@@ -3,6 +3,8 @@ schema_version: 1.0.0
 parameter: telescope.optics.obscuration.type
 description: >-
   Representation selected for telescope obscuration.
+legacy_context: |-
+  No former parameter: introduced with the model refactoring.
 value_schema:
   oneOf:
   - type: object

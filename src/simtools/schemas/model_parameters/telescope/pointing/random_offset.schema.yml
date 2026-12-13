@@ -3,6 +3,11 @@ schema_version: 1.0.0
 parameter: telescope.pointing.random_offset
 description: >-
   Random pointing offset applied to the telescope direction.
+legacy_context: |-
+  Former name: telescope_random_angle
+  Former description: Random (known) misalignment of the telescope in each axis (Gaussian r.m.s.).
+    The resulting telescope pointing including this misalignment are saved as telescope azimuth and
+    altitude pointing directions.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
 optional: false

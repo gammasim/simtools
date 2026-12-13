@@ -13,9 +13,32 @@ def record(owner, value, path_version="1.0.0"):
     }
 
 
+PIXEL_RATE_TABLE = (
+    "assets/LSTN-design/telescope.camera.night_sky.pixel_rate/nsb_pixel_rate-1.0.0.ecsv"
+)
+
+
+def pixel_rate_ecsv(rate=0.2, pixels=1855):
+    """Return the ECSV text of a night-sky pixel rate table with a common rate."""
+    lines = [
+        "# %ECSV 1.0",
+        "# ---",
+        "# datatype:",
+        "# - {name: pixel_id, datatype: int64}",
+        "# - {name: pixel_rate, unit: GHz, datatype: float64}",
+        "# schema: astropy-2.0",
+        "pixel_id pixel_rate",
+    ]
+    lines.extend(f"{pixel} {rate}" for pixel in range(pixels))
+    return "\n".join(lines) + "\n"
+
+
 def write_bundle(directory: Path, instrument, parameters, assets=None):
     """Write a resolved bundle with ``model.json`` and optional ECSV assets."""
     directory.mkdir(parents=True, exist_ok=True)
+    assets = dict(assets or {})
+    if "telescope.camera.night_sky.pixel_rate" in parameters:
+        assets.setdefault(PIXEL_RATE_TABLE, pixel_rate_ecsv())
     model = {
         "format": "ctao.simulation-model.resolved",
         "format_version": "1.0.0",
@@ -25,7 +48,7 @@ def write_bundle(directory: Path, instrument, parameters, assets=None):
         "absent": [],
     }
     (directory / "model.json").write_text(json.dumps(model, indent=2, sort_keys=True) + "\n")
-    for relative, text in (assets or {}).items():
+    for relative, text in assets.items():
         target = directory / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
@@ -61,9 +84,7 @@ def telescope_parameters():
         ),
         "telescope.camera.entrance.window.type": record(owner, {"selected": "filter"}),
         "telescope.camera.photodetector.equalisation": record(owner, {"flatfielding": True}),
-        "telescope.camera.night_sky.pixel_rate": record(
-            owner, {"value": 0.2, "unit": "GHz", "applies_to": "all_pixels"}
-        ),
+        "telescope.camera.night_sky.pixel_rate": record(owner, {"table": PIXEL_RATE_TABLE}),
         "telescope.optics.obscuration.type": record(owner, {"selected": "parametrised"}),
         "telescope.optics.obscuration.parametrised.transmission": record(
             owner, {"function": "constant", "on_axis": {"value": 0.969}}

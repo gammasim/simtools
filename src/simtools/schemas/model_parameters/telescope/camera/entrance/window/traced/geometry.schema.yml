@@ -6,6 +6,8 @@ description: >-
   shell, convex towards the mirror), radius of curvature of the outer surface (sphere only), uniform
   thickness, diameter of the clear aperture, outer diameter (photons between aperture and outer
   diameter are absorbed) and distance of the flange plane in front of the focal plane.
+legacy_context: |-
+  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

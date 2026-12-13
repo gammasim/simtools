@@ -4,6 +4,9 @@ parameter: conditions.night_sky.spectrum
 description: >-
   Night-sky background spectrum: differential photon rate per wavelength, area and solid angle
   versus wavelength.
+legacy_context: |-
+  Former name: nsb_spectrum
+  Former description: Spectrum of night sky background (NSB) as a function of wavelength.
 value_schema:
   type: object
   additionalProperties: false

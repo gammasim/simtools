@@ -88,8 +88,8 @@ def resolve_camera_components(model):
         "rotate": model.value("telescope.camera.pixels.rotation")["value"],
         "pixel_types": deepcopy(model.value("telescope.camera.pixels.types")["value"]),
         "pixels": _table_records(model, "telescope.camera.pixels.layout"),
-        "triggers": _table_records(model, "telescope.camera.trigger.groups"),
-        "trigger_members": _table_records(model, "telescope.camera.trigger.members"),
+        "triggers": _table_records(model, "telescope.camera.trigger.group.definition"),
+        "trigger_members": _table_records(model, "telescope.camera.trigger.group.members"),
     }
 
 

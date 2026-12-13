@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.sampled_output
 description: >-
   If true, sampled (digitiser-trace) data are written instead of integrated sums.
+legacy_context: |-
+  Former name: sampled_output
+  Former description: Select a specific output format (if several available). A value of 0 means to
+    write ADC sums, a value of 1 to write ADC samples.
 value_schema:
   type: object
   additionalProperties: false

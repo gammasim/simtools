@@ -3,6 +3,11 @@ schema_version: 1.0.0
 parameter: telescope.camera.photodetector.collection_efficiency
 description: >-
   Fraction of photoelectrons collected by the first amplification stage of the photodetector.
+legacy_context: |-
+  Former name: pm_collection_efficiency
+  Former description: Photoelectron collection efficiency at the first stage of the photo detector.
+    The default value is 1.0 since in most cases the non-amplified photo-electrons are included in
+    the amplitude distribution of the single-p.e. spectrum.
 value_schema:
   type: object
   additionalProperties: false

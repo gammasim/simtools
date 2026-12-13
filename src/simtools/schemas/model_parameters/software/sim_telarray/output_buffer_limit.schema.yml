@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.output_buffer_limit
 description: >-
   Limit on the size of the output data buffer.
+legacy_context: |-
+  Former name: iobuf_output_maximum
+  Former description: The maximum size of the I/O buffer for output data, including raw data for all
+    telescopes.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/data_size_quantity
 optional: false

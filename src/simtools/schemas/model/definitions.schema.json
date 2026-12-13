@@ -701,6 +701,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "frame": {
+          "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/frame"
+        },
         "factor": {
           "type": "object",
           "additionalProperties": false,

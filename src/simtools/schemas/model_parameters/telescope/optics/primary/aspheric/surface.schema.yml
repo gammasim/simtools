@@ -3,6 +3,19 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.aspheric.surface
 description: >-
   Primary aspheric mirror surface as a normalised even polynomial.
+legacy_context: |-
+  Former name: primary_mirror_parameters
+  Former description: Defines the position of the primary mirror along the optical axis and its
+    shape. The first parameter ($p_0$) is the offset of the mirror with respect to the common
+    reference point defined by par:mirror-offset, with positive values indicating that the centre of
+    the primary (assuming it has no central hole) is above the reference point. The secondary mirror
+    looks the other way, i.e. $p_0$ will usually be negative since in the coordinate frame of the
+    secondary, it is below the common reference point. Apart from that, a parameter $p_i$ adds a
+    term $p_i r^{2i}$ to the height of the mirror at radial offset $r$. A parabolic mirror will have
+    the second parameter ($p_1$) at a positive value and all further parameters at 0. A concave
+    secondary, reducing the focal length if placed between the primary and its focus, will have $p_1
+    > 0.$. A convex mirror (e.g.~for Cassegrain or Ritchey-Chr\'etien optics), enlarging the focal
+    length, will have $p_1 < 0$.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/normalised_even_polynomial_surface
 optional: false

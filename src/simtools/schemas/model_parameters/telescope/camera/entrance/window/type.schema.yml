@@ -5,6 +5,8 @@ description: >-
   Representation of the camera entrance window. Either its wavelength-dependent transmission is
   given as a filter table (filter), or the window is traced with its geometry and material (traced).
   A traced window replaces the filter table; both are never described together.
+legacy_context: |-
+  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

@@ -3,6 +3,10 @@ schema_version: 1.0.0
 parameter: array.trigger.coincidence_window
 description: >-
   Time window within which telescope triggers must coincide to form an array trigger.
+legacy_context: |-
+  Former name: array_window
+  Former description: Length of a coincidence window of the default stereo trigger, after correction
+    of fixed (cable length, focal length, etc.) and variable (view direction) delays.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
 optional: false

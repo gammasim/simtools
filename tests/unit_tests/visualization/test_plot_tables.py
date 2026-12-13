@@ -306,7 +306,7 @@ def test_generate_plot_configurations_reads_nested_tables_by_field(tmp_test_dire
         return Table({"time": [0.0, 1.0], "amplitude": [0.0, 1.0]})
 
     plot_configs, output_files = plot_tables.generate_plot_configurations(
-        parameter="telescope.camera.trigger.pixel_signal",
+        parameter="telescope.camera.trigger.pixel.signal",
         site="North",
         telescope="LSTN-01",
         output_path=tmp_test_directory,
@@ -317,7 +317,7 @@ def test_generate_plot_configurations_reads_nested_tables_by_field(tmp_test_dire
 
     assert requested == [
         {
-            "parameter": "telescope.camera.trigger.pixel_signal",
+            "parameter": "telescope.camera.trigger.pixel.signal",
             "field": "pulse_shape.table",
             "site": "North",
             "telescope": "LSTN-01",

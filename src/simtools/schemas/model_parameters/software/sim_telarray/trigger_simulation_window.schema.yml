@@ -3,6 +3,15 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.trigger_simulation_window
 description: >-
   Time samples used in the trigger simulation: first sample and number of samples.
+legacy_context: |-
+  Former name: disc_bins
+  Former description: Number of time bins used for the discriminator or comparator simulation. This
+    trigger simulation might cover a larger time window than the FADC signals.
+
+  Former name: disc_start
+  Former description: Number of time bins by which the discriminator or comparator simulation is
+    ahead of the FADC readout. That is mainly relevant if different time windows are simulated for
+    comparator inputs and digitized ADC values.
 value_schema:
   type: object
   additionalProperties: false
