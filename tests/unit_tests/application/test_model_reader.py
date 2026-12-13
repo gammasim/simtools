@@ -76,6 +76,18 @@ def test_create_model_reader_selects_git_source(mocker, tmp_test_directory):
     from_git.assert_called_once_with(git_path, "v1")
 
 
+def test_create_model_reader_uses_passed_revision_with_environment_git_path(monkeypatch, mocker):
+    """A passed revision takes precedence over the environment revision."""
+    from_git = mocker.patch.object(ModelRepository, "from_git", return_value="repository")
+    monkeypatch.delenv(source.MODELS_PATH, raising=False)
+    monkeypatch.setenv(source.MODELS_GIT_PATH, "/models.git")
+    monkeypatch.setenv(source.MODELS_GIT_REVISION, "environment-revision")
+
+    assert create_model_reader(simulation_models_git_revision="a" * 40) == "repository"
+
+    from_git.assert_called_once_with("/models.git", "a" * 40)
+
+
 def test_create_model_reader_uses_catalog_git_revision(mocker, tmp_test_directory):
     """Without a revision the model-repository catalog revision is used."""
     git_path = Path(tmp_test_directory) / "models.git"

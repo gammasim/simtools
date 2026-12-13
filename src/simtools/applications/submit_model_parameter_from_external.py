@@ -17,7 +17,7 @@ _ARGUMENTS = (
         "parameter", type=str, required=True, help="Parameter for simulation model"
     ),
     cli.ArgumentDefinition("instrument", type=instrument, required=True, help="Instrument name"),
-    cli.SITE(required=True),
+    cli.SITES(required=True),
     cli.ArgumentDefinition("parameter_version", type=str, required=True, help="Parameter version"),
     cli.ArgumentDefinition(
         _VALUE_ARGUMENT,

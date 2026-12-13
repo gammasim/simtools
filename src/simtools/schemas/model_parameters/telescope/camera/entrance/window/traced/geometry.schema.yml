@@ -4,8 +4,9 @@ parameter: telescope.camera.entrance.window.traced.geometry
 description: >-
   Geometry of the camera window traced in front of the focal plane: shape (flat plate or spherical
   shell, convex towards the mirror), radius of curvature of the outer surface (sphere only), uniform
-  thickness, diameter of the clear aperture, outer diameter (photons between aperture and outer
-  diameter are absorbed) and distance of the flange plane in front of the focal plane.
+  thickness, diameter of the clear aperture, outer diameter and distance of the flange plane in
+  front of the focal plane. The optional opaque_rim states whether the rim between the aperture and
+  the outer diameter blocks photons (absent: the rim behaviour of the ray tracer).
 legacy_context: |-
   No former parameter: introduced with the model refactoring.
 value_schema:
@@ -18,6 +19,8 @@ value_schema:
   - outer_diameter
   - flange_offset
   properties:
+    opaque_rim:
+      type: boolean
     shape:
       type: string
       enum:

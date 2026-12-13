@@ -931,3 +931,21 @@ def test_moved_and_removed_descriptors():
         "light_source.emission.photons_per_pulse_emitted",
     ):
         assert path not in descriptors
+
+
+@pytest.mark.parametrize(("opaque_rim", "valid"), [(True, True), (False, True), (1, False)])
+def test_traced_window_geometry_accepts_boolean_opaque_rim(opaque_rim, valid):
+    path = "telescope.camera.entrance.window.traced.geometry"
+    value = {
+        "shape": "flat",
+        "thickness": {"value": 0.01, "unit": "m"},
+        "aperture_diameter": {"value": 1.0, "unit": "m"},
+        "outer_diameter": {"value": 1.1, "unit": "m"},
+        "flange_offset": {"value": 0.0, "unit": "m"},
+        "opaque_rim": opaque_rim,
+    }
+    if valid:
+        validate_value(path, value)
+    else:
+        with pytest.raises(ValueError, match="invalid value"):
+            validate_value(path, value)

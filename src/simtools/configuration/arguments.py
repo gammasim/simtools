@@ -528,6 +528,17 @@ SITE = _argument(
     type=helpers.site,
 )
 
+SITES = _argument(
+    "site",
+    _SIMULATION_MODEL_GROUP,
+    help=(
+        "Observatory site(s) (e.g., North, South). Give one or more sites, as a list in "
+        "configuration files. Use --show_options site."
+    ),
+    type=helpers.site,
+    nargs="+",
+)
+
 TELESCOPE = _argument(
     "telescope",
     _SIMULATION_MODEL_GROUP,

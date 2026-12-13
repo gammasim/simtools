@@ -11,6 +11,7 @@ import pytest
 from astropy.table import QTable
 from obdeect.ray_tracing import DETECTED  # pylint: disable=no-name-in-module
 
+from simtools.model_repository.bundle import BUNDLE_FORMAT, BUNDLE_FORMAT_VERSION
 from simtools.ray_tracing.backends import obdeect as obdeect_backend
 from simtools.ray_tracing.backends.interface import LightSourceRequest, StarImageRequest
 from simtools.ray_tracing.backends.obdeect import (
@@ -52,6 +53,9 @@ def bundles(tmp_test_directory, mocker):
         "schema_version": "1.0.0",
     }
     document = {
+        "format": BUNDLE_FORMAT,
+        "format_version": BUNDLE_FORMAT_VERSION,
+        "model_version": "8.0.0",
         "instrument": "LSTN-01",
         "parameters": {"telescope.optics.bounding_sphere": record},
     }
@@ -238,3 +242,31 @@ def test_light_source_tracing_uses_the_compiled_model(telescope, bundles):
     assert len(pulses) == 2
     assert model.trace_emitter_blocks.call_args.kwargs["frame"] == "camera"
     assert model.trace_emitter_blocks.call_args.kwargs["direct"] is True
+
+
+def test_light_source_first_pulse_continues_pulse_seeds(telescope, bundles):
+    model = bundles.compile.side_effect(None, None)
+    model.focal_surface_z_m = 8.5
+    model.trace_emitter_blocks.return_value = iter([])
+    bundles.compile.side_effect = lambda *args, **kwargs: model
+    tracer = ObdeectRayTracer(telescope)
+
+    list(tracer.trace_light_source(_light_source(photons_per_pulse=(1, 2, 3))))
+    full = [call.kwargs["seed"] for call in model.trace_emitter_blocks.call_args_list]
+    model.trace_emitter_blocks.reset_mock()
+    list(tracer.trace_light_source(_light_source(photons_per_pulse=(2, 3), first_pulse=1)))
+    later = [call.kwargs["seed"] for call in model.trace_emitter_blocks.call_args_list]
+
+    assert later == full[1:]
+    assert len(set(full)) == 3
+
+
+def test_light_source_passes_the_spectral_width(telescope, bundles):
+    model = bundles.compile.side_effect(None, None)
+    model.focal_surface_z_m = 8.5
+    model.trace_emitter_blocks.return_value = iter([])
+    bundles.compile.side_effect = lambda *args, **kwargs: model
+
+    list(ObdeectRayTracer(telescope).trace_light_source(_light_source(wavelength_fwhm_nm=10.0)))
+
+    assert model.trace_emitter_blocks.call_args.kwargs["wavelength_fwhm_nm"] == pytest.approx(10.0)

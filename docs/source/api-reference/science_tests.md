@@ -33,6 +33,13 @@ their reports.
    :members:
 ```
 
+## flasher_dc
+
+```{eval-rst}
+.. automodule:: science_tests.flasher_dc
+   :members:
+```
+
 ## flasher_scan
 
 ```{eval-rst}

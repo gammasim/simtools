@@ -7,7 +7,7 @@ import shutil
 import astropy.units as u
 
 from simtools.job_execution.process_accounting import build_accounting_command
-from simtools.model.calibration_model import emission_wavelength
+from simtools.model.calibration_model import emission_wavelength, emission_wavelength_fwhm
 from simtools.simtel import simtel_file_writer
 from simtools.utils.geometry import fiducial_radius_from_shape
 from simtools.utils.value_conversion import normalize_model_enum
@@ -185,6 +185,12 @@ class LightEmissionConfigWriter:
 
     def get_light_source_command(self):
         """Return light-source specific command options."""
+        calibration_model = self.simulation.calibration_model
+        if emission_wavelength_fwhm(calibration_model).value != 0:
+            self._logger.warning(
+                "The spectral width (fwhm) of the emission spectrum is ignored by sim_telarray "
+                "LightEmission; photons are generated at the peak wavelength."
+            )
         if self.simulation.light_emission_config["light_source_type"] == "flat_fielding":
             return self.add_flasher_command_options()
         if self.simulation.light_emission_config["light_source_type"] == "illuminator":

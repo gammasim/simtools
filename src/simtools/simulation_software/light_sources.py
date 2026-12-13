@@ -7,7 +7,7 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 
-from simtools.model.calibration_model import emission_wavelength
+from simtools.model.calibration_model import emission_wavelength, emission_wavelength_fwhm
 from simtools.model.flasher_geometry import flasher_distance_m
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
@@ -70,6 +70,8 @@ class FlasherRequest:
         Photons emitted into 4 pi per pulse, one value per photon level.
     wavelength_nm : float
         Wavelength [nm].
+    wavelength_fwhm_nm : float
+        Gaussian spectral full width at half maximum [nm]; zero is monochromatic.
     angular : AngularDistribution
         Angular emission profile.
     pulse : PulseShape
@@ -104,6 +106,7 @@ class FlasherRequest:
     seed: int = 1
     instrument_seed: int = 1
     emission_altitude_m: float | None = None
+    wavelength_fwhm_nm: float = 0.0
 
     @property
     def photons_per_pulse(self):
@@ -399,6 +402,7 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
     return FlasherRequest(
         position_m=(x_m, y_m, z_m - mirror_offset_m),
         camera_radius_m=camera_radius_m,
+        wavelength_fwhm_nm=float(emission_wavelength_fwhm(calibration_model).to_value(u.nm)),
         events=events,
         photons=photons,
         telescope=str(config.get("telescope") or ""),

@@ -86,10 +86,12 @@ def _obdeect_has_bundle_api():
 
 OBDEECT_BUNDLE_API = _obdeect_has_bundle_api()
 OBDEECT_BUNDLE_MODULES = (
+    "applications/test_derive_flasher_dc_relative_photons.py",
     "camera/backends/obdeect/test_backend.py",
     "camera/backends/test_interface.py",
     "ray_tracing/backends/test_obdeect.py",
     "runners/test_camera_stage.py",
+    "runners/test_flasher_dc_photons.py",
     "simulation_software/test_flasher_stream.py",
 )
 OBDEECT_SKIP_REASON = "installed obdeect lacks the model-bundle API (obdeect.camera.bundle)"

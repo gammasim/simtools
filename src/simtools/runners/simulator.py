@@ -7,7 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import MappingProxyType
 
+import astropy.units as u
 import numpy as np
+from astropy.table import Table
 from eventio import SimTelFile
 
 from simtools.corsika import output_validation as corsika_output_validation
@@ -18,6 +20,7 @@ from simtools.job_execution import execution, runner_services
 from simtools.job_execution.execution import execute_jobs, options_from_args, submit_jobs
 from simtools.job_execution.job import JobSpec
 from simtools.model.array_model import ArrayModel
+from simtools.model.calibration_model import dc_pixel_rate, dc_relative_photons
 from simtools.model_repository.reader import resolve_model_reader
 from simtools.runners import chain_spec
 from simtools.runners.camera_stage import ObdeectCameraStage
@@ -32,13 +35,37 @@ from simtools.sim_events.hdf5_output_validation import validate_sim_events
 from simtools.sim_events.metadata import build_simulation_metadata, build_standard_metadata
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simtel import output_validation as simtel_output_validation
+from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
+from simtools.simtel.simulator_array import add_dc_flasher_rate
 from simtools.simulation.configuration import get_model_writer, get_shower_configuration
+from simtools.simulation.nsb import NsbSettings, nsb_rate_factor, site_nsb_factor
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils import general, value_conversion
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
 PHOTONS_PER_PULSE_PATH = "light_source.emission.photons_per_pulse"
+NSB_PIXEL_RATE_PATH = "telescope.camera.night_sky.pixel_rate"
+CAMERA_PIXELS_PATH = "telescope.camera.pixels.count"
+#: sim_telarray parameters that scale the NSB rate but not the light of a DC flasher.
+_DC_NSB_EFFICIENCY_PARAMETERS = (
+    "mirror_degraded_reflection",
+    "secondary_mirror_degraded_reflection",
+    "camera_degraded_efficiency",
+    "pm_collection_efficiency",
+)
+
+
+def _nsb_pixel_rates_ghz(telescope_model, camera_pixels):
+    """Return the NSB pixel rates (GHz) of a telescope model, ordered by pixel ID."""
+    table = telescope_model.table(NSB_PIXEL_RATE_PATH)
+    table.sort("pixel_id")
+    if list(table["pixel_id"]) != list(range(camera_pixels)):
+        raise ValueError(
+            f"The NSB pixel-rate table of {telescope_model.name} must list pixels 0 to "
+            f"{camera_pixels - 1}."
+        )
+    return table["pixel_rate"].quantity.to_value(u.GHz)
 
 
 def _write_reduced_event_list_batch(job_spec, context=None):
@@ -46,8 +73,13 @@ def _write_reduced_event_list_batch(job_spec, context=None):
     input_files, output_file = job_spec[:2]
     metadata_args = job_spec[2] if len(job_spec) > 2 else {}
     model_exports = job_spec[3] if len(job_spec) > 3 else []
+    writer_options = {}
+    if metadata_args.get("file_info_overrides"):
+        writer_options["file_info_overrides"] = metadata_args["file_info_overrides"]
     generator = writer.EventDataWriter(
-        input_files, file_format=metadata_args.get("simulation_file_format", "eventio")
+        input_files,
+        file_format=metadata_args.get("simulation_file_format", "eventio"),
+        **writer_options,
     )
     table_handler.write_table_chunks(
         table_chunks=generator.iter_table_chunks(),
@@ -185,6 +217,7 @@ class Simulator:
 
         self.array_models, self.corsika_configurations = self._initialize_array_models()
         self._overwrite_flasher_photons_for_direct_injection()
+        self._apply_flasher_dc_pixel_rate()
         self._simulation_runner = self._initialize_simulation_runner()
         self.runner_service = runner_services.RunnerServices(
             self.simulation_parameters[0],
@@ -425,20 +458,70 @@ class Simulator:
         """
         Save reduced event lists with event data on simulated and triggered events.
 
-        The files are saved using the configured simulation file list entries.
+        The sim_telarray chain reads its sim_telarray output and writes the file-list entries
+        of the reduced event data. The obdeect chain (without sim_telarray) reads the telescope
+        events of its camera stage; the reduced event data is written next to each camera file
+        and registered in the file list.
         """
-        if not self.chain.runs(SimTelArrayStage):
+        if self.chain.runs(SimTelArrayStage):
+            input_files = self._files("sim_telarray_output")
+            output_files = self._files("sim_telarray_event_data")
+        elif self.chain.runs(ObdeectCameraStage):
+            input_files = self._files("obdeect_camera_output")
+            output_files = [
+                Simulator._build_output_file_for_input_batch(None, [file]) for file in input_files
+            ]
+            self.file_list["sim_telarray_event_data"] = output_files
+        else:
             self.logger.warning(
-                "Reduced event lists can only be saved for sim_telarray simulations."
+                "Reduced event lists can only be saved for sim_telarray or obdeect camera "
+                "simulations."
             )
             return
 
         Simulator.write_reduced_event_lists(
-            input_files=self._files("sim_telarray_output"),
-            output_files=self._files("sim_telarray_event_data"),
+            input_files=input_files,
+            output_files=output_files,
             array_models=self.array_models,
-            context=self.context,
+            context=self._reduced_event_context(),
         )
+
+    def _reduced_event_context(self):
+        """Return the run context of the reduced event lists, with the FILE_INFO overrides."""
+        overrides = None if self.chain.runs(SimTelArrayStage) else self._corsika_file_info()
+        if not overrides:
+            return self.context
+        return self.context.replace(args={**self.context.args, "file_info_overrides": overrides})
+
+    def _corsika_file_info(self):
+        """
+        Return the run-level FILE_INFO values from the CORSIKA configuration of the chain.
+
+        The MC run header of the obdeect camera output carries the number of showers and the range
+        of the simulated energies only: the spectral index, the core-scatter and the viewcone
+        ranges are zero, and the energy range is that of the stored events. The values are the
+        ones CORSIKA was configured with (energies in TeV, core scatter radius in m). Chains
+        without a CORSIKA configuration (light sources) keep the values of the file.
+        """
+        corsika_configs = [
+            config
+            for config in value_conversion.ensure_list(self.corsika_configurations)
+            if config is not None
+        ]
+        if not corsika_configs:
+            return None
+        corsika_config = corsika_configs[0]
+        energy_min, energy_max = corsika_config.get_config_parameter("ERANGE")
+        viewcone_min, viewcone_max = corsika_config.get_config_parameter("VIEWCONE")
+        return {
+            "spectral_index": float(corsika_config.get_config_parameter("ESLOPE")),
+            "energy_min": energy_min / 1.0e3,
+            "energy_max": energy_max / 1.0e3,
+            "viewcone_min": viewcone_min,
+            "viewcone_max": viewcone_max,
+            "core_scatter_min": 0.0,
+            "core_scatter_max": corsika_config.get_config_parameter("CSCAT")[1] / 1.0e2,
+        }
 
     @staticmethod
     def write_reduced_event_lists(
@@ -488,7 +571,9 @@ class Simulator:
         wait_for_completion : bool, optional
             Wait for all backend jobs; submit-only mode suits asynchronous backends.
         context : RunContext, optional
-            Run context; its arguments build the embedded standard metadata.
+            Run context; its arguments build the embedded standard metadata. The argument
+            ``file_info_overrides`` (dict) replaces run-level FILE_INFO values (energy range,
+            spectral index, core scatter, viewcone) read from the input files.
 
         Returns
         -------
@@ -720,7 +805,11 @@ class Simulator:
     @staticmethod
     def _get_calibration_device_types(run_mode):
         """Return the calibration device types for a run mode."""
-        return ["flat_fielding"] if run_mode == "direct_injection" else []
+        if run_mode == "direct_injection":
+            return ["flat_fielding"]
+        if run_mode == "pedestals_flasher_dc":
+            return ["flat_fielding_dc"]
+        return []
 
     def _overwrite_flasher_photons_for_direct_injection(self):
         """Overwrite direct-injection photons per pixel in calibration models."""
@@ -735,6 +824,116 @@ class Simulator:
                     calibration_model.override(
                         path, {**calibration_model.value(path), "at_pixel": int(flasher_photons)}
                     )
+
+    def _apply_flasher_dc_pixel_rate(self):
+        """Add the DC flasher rate to the NSB pixel rate of each telescope model."""
+        if self.run_mode != "pedestals_flasher_dc":
+            return
+
+        dc_rate_override = self.context.args.get("flasher_dc_pixel_rate")
+        for array_model, parameters in zip(
+            value_conversion.ensure_list(self.array_models), self.simulation_parameters
+        ):
+            for telescope_name, telescope_model in array_model.telescope_models.items():
+                calibration_model = self._get_dc_calibration_model(
+                    array_model, telescope_name, telescope_model
+                )
+                nsb_factor = self._nsb_factor_not_applying_to_dc_light(
+                    array_model, telescope_model, parameters.zenith_angle
+                )
+                self._add_dc_rate_to_telescope(
+                    telescope_name,
+                    telescope_model,
+                    calibration_model,
+                    dc_rate_override,
+                    nsb_factor,
+                )
+
+    def _nsb_factor_not_applying_to_dc_light(self, array_model, telescope_model, zenith_angle):
+        """
+        Return the sim_telarray NSB factors that do not apply to DC flasher light.
+
+        The factors are taken from the sim_telarray parameters of the telescope model: the
+        NSB scaling, mirror and camera degradation, and collection efficiency divide the DC
+        contribution. The relative pixel detection efficiency is still applied by sim_telarray.
+        """
+        simtel_parameters, _ = telescope_model.sim_telarray_parameters()
+        offaxis = simtel_parameters.get("nsb_offaxis", {}).get("value")
+        if offaxis and not np.isclose(offaxis[0], 0.0, rtol=0, atol=0):
+            raise ValueError(
+                "DC flasher simulation requires a constant NSB off-axis response "
+                f"(telescope.camera.night_sky.off_axis_response); found function {offaxis[0]}."
+            )
+        settings = NsbSettings(
+            zenith_angle=zenith_angle,
+            manual_factor=self.context.args.get("nsb_scaling_factor"),
+            autoscale=not self.context.args.get("disable_nsb_autoscaling", False),
+        )
+        factor = nsb_rate_factor(
+            simtel_parameters,
+            settings,
+            site_nsb_factor(get_simtel_site_parameters(array_model.site_model)),
+        )
+        for parameter in _DC_NSB_EFFICIENCY_PARAMETERS:
+            if parameter in simtel_parameters:
+                factor *= float(simtel_parameters[parameter]["value"])
+        return factor
+
+    @staticmethod
+    def _get_dc_calibration_model(array_model, telescope_name, telescope_model):
+        """Return the flat_fielding_dc calibration model of a telescope (raise if missing)."""
+        device_name = telescope_model.get_calibration_device_name("flat_fielding_dc")
+        calibration_model = array_model.calibration_models.get(telescope_name, {}).get(device_name)
+        if calibration_model is None:
+            raise ValueError(
+                f"Telescope {telescope_name} has no 'flat_fielding_dc' calibration device "
+                "(DC flasher model named after its flat-fielding device with the suffix '-DC')."
+            )
+        return calibration_model
+
+    def _add_dc_rate_to_telescope(
+        self, telescope_name, telescope_model, calibration_model, dc_rate_override, nsb_factor
+    ):
+        """Replace the NSB pixel-rate table of a telescope by one with the DC rate added."""
+        dc_rate_ghz = (
+            dc_rate_override
+            if dc_rate_override is not None
+            else float(dc_pixel_rate(calibration_model).to_value(u.GHz))
+        )
+        relative_rate = dc_relative_photons(calibration_model)
+        camera_pixels = int(telescope_model.value(CAMERA_PIXELS_PATH)["value"])
+        if len(relative_rate) != camera_pixels:
+            raise ValueError(
+                f"DC relative photon map has {len(relative_rate)} pixels, but the camera has "
+                f"{camera_pixels}."
+            )
+        if not np.all(np.isfinite(relative_rate)) or np.any(relative_rate < 0):
+            raise ValueError("DC relative pixel rates must be finite and non-negative.")
+        used = relative_rate > 0
+        if not np.any(used) or not np.isclose(np.mean(relative_rate[used]), 1.0):
+            raise ValueError(
+                "DC relative pixel rates must have a mean of 1 over pixels with photons."
+            )
+        nsb_new = add_dc_flasher_rate(
+            _nsb_pixel_rates_ghz(telescope_model, camera_pixels),
+            dc_rate_ghz,
+            relative_rate,
+            nsb_factor,
+        )
+        table_file = Path(telescope_model.config_file_directory) / (
+            f"nsb_pixel_rate_flasher_dc-{telescope_name}.ecsv"
+        )
+        Table(
+            {
+                "pixel_id": np.arange(camera_pixels, dtype=np.int64),
+                "pixel_rate": u.Quantity(nsb_new, u.GHz),
+            }
+        ).write(table_file, format="ascii.ecsv", overwrite=True)
+        telescope_model.override(NSB_PIXEL_RATE_PATH, {"table": str(table_file)})
+        self.logger.info(
+            f"Telescope {telescope_name}: DC flasher rate {dc_rate_ghz} GHz added to NSB pixel "
+            f"rate (divided by sim_telarray NSB factor {nsb_factor:.4f})"
+        )
 
     def _allowed_metadata_changes(self):
         """Model parameters that sim_telarray may read differently from the model (-C options)."""

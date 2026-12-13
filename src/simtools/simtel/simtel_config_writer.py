@@ -266,8 +266,7 @@ class SimtelConfigWriter:
                 "#endif\n\n"
             )
             for simtel_name, simtel_value in simtel_par.items():
-                self._validate_config_text(simtel_name)
-                file.write(f"{simtel_name} = {self._get_value_string_for_simtel(simtel_value)}\n")
+                self._write_telescope_parameter(file, simtel_name, simtel_value)
             metadata = self._get_sim_telarray_metadata(
                 "telescope",
                 parameters,
@@ -297,6 +296,18 @@ class SimtelConfigWriter:
         """Return the sim_telarray serialization contract matching the table of a parameter."""
         table = self._read_parameter_table(parameter_data, destination)
         return sim_telarray_registry.table_contract(parameter_name, list(table.colnames))
+
+    def _write_telescope_parameter(self, file, name, value):
+        """Write a telescope parameter, including per-pixel background rates."""
+        self._validate_config_text(name)
+        if name == "nightsky_background" and isinstance(value, list | np.ndarray):
+            if len(value) and all(rate == value[0] for rate in value):
+                file.write(f"{name} = all: {value[0]}\n")
+                return
+            for pixel, rate in enumerate(value):
+                file.write(f"{name} = ({pixel}-{pixel}): {rate}\n")
+            return
+        file.write(f"{name} = {self._get_value_string_for_simtel(value)}\n")
 
     def _get_parameters_for_sim_telarray(self, parameters, config_file_path, telescope_name=None):
         """Convert model parameters to sim_telarray names and values."""

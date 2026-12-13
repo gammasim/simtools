@@ -885,7 +885,7 @@ def test_write_array_triggers_file_different_parameters(simtel_config_writer, tm
 
     # Check that SSTs have their own line (different parameters)
     sst_line = next(
-        line for line in lines if "5, 6" in line and "width 400.0" in line and "30" in line
+        line for line in lines if "5, 6" in line and "width 400.0" in line and "3000" in line
     )
     assert "Trigger 2 of 5, 6 width 400.0 minsep 3000.0" in sst_line
 
@@ -1272,3 +1272,41 @@ def test_dummy_camera_file_references_written_funnel_file(simtel_config_writer, 
     funnel_file = camera_text.split('"')[1]
     assert funnel_file == "Dummy_funnel.dat"
     assert (Path(tmp_test_directory) / funnel_file).is_file()
+
+
+def test_write_telescope_config_serializes_nonuniform_nsb_by_pixel(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    config_path = Path(tmp_test_directory) / "telescope.cfg"
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_parameters_for_sim_telarray",
+        return_value={"nightsky_background": [0.25, 0.3, 0.35]},
+    )
+    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
+
+    simtel_config_writer.write_telescope_config_file(config_path, {})
+
+    lines = config_path.read_text().splitlines()
+    assert [line for line in lines if line.startswith("nightsky_background")] == [
+        "nightsky_background = (0-0): 0.25",
+        "nightsky_background = (1-1): 0.3",
+        "nightsky_background = (2-2): 0.35",
+    ]
+
+
+@pytest.mark.parametrize("rates", [[0.2], [0.2, 0.2, 0.2]])
+def test_write_telescope_config_serializes_uniform_nsb_for_all_pixels(
+    simtel_config_writer, tmp_test_directory, mocker, rates
+):
+    config_path = Path(tmp_test_directory) / "telescope.cfg"
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_parameters_for_sim_telarray",
+        return_value={"nightsky_background": rates},
+    )
+    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
+
+    simtel_config_writer.write_telescope_config_file(config_path, {})
+
+    assert "nightsky_background = all: 0.2\n" in config_path.read_text()

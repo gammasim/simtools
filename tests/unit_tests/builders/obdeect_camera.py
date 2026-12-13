@@ -19,6 +19,7 @@ def file_entry(name):
         "unit": None,
         "instrument": "LSTN-01",
         "parameter_version": "1.0.0",
+        "file": True,
     }
 
 

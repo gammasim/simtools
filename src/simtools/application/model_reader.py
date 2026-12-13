@@ -9,6 +9,8 @@ Source selection, in order:
    ``SIMTOOLS_SIMULATION_MODELS_GIT_PATH`` (see ``simtools.model_repository.source``).
 """
 
+import os
+
 from simtools.model_repository import dependency_versions, source
 from simtools.model_repository.repository import ModelRepository
 
@@ -56,6 +58,14 @@ def create_model_reader(
         if not revision:
             raise ValueError("A Git simulation-model revision is required.")
         return ModelRepository.from_git(simulation_models_git_path, revision)
+
+    environment_git_path = os.getenv(source.MODELS_GIT_PATH)
+    if (
+        simulation_models_git_revision
+        and environment_git_path
+        and not os.getenv(source.MODELS_PATH)
+    ):
+        return ModelRepository.from_git(environment_git_path, simulation_models_git_revision)
 
     return source.repository_from_environment()
 

@@ -1,6 +1,8 @@
 """Camera stage of the obdeect chain: response, trigger and readout (``obdeect camera run``)."""
 
+import hashlib
 import importlib
+import importlib.metadata
 import json
 import shlex
 from pathlib import Path
@@ -9,6 +11,7 @@ from tempfile import TemporaryDirectory
 from simtools.camera.backends.interface import CameraModelRequest, get_backend
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
+from simtools.model_repository.bundle import TABLE_KEY
 from simtools.model_repository.obdeect_bundles import write_telescope_bundles
 from simtools.runners.atmosphere_stage import run_seed
 from simtools.runners.optics_stage import guarded_command
@@ -18,14 +21,18 @@ from simtools.runners.stages import (
     files_of_run,
     stage_file,
 )
+from simtools.runtime import dependencies
 from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
 from simtools.simulation_software.programs import STDIO, program_command
+from simtools.version import __version__ as simtools_version
 
 COMMAND_PROGRAM = "obdeect"
 #: Telescope id of the light-source stream (the flasher stream writes its telescope as 1).
 LIGHT_SOURCE_TELESCOPE_ID = 1
 #: Fields of the camera model that name the telescope and not the camera.
 _TELESCOPE_FIELDS = ("name", "provenance")
+#: Parameter path of the telescope position, which the camera model does not use.
+_POSITION_PATH = "telescope.position"
 
 
 class ObdeectCameraStage(CatalogStage):
@@ -53,6 +60,9 @@ class ObdeectCameraStage(CatalogStage):
         Simulation model version.
     in_run_directory : bool
         Whether the output files are in the run directory (not for light-source outputs).
+    metadata : dict, optional
+        Simulation metadata written to the EventIO output as sim_telarray history
+        (``{"global": {...}, "telescopes": {telescope id: {...}}}``).
     """
 
     streams = True
@@ -67,6 +77,7 @@ class ObdeectCameraStage(CatalogStage):
         seed,
         model_version,
         in_run_directory=True,
+        metadata=None,
     ):
         """Initialize ObdeectCameraStage."""
         self.run_files = run_files
@@ -79,6 +90,7 @@ class ObdeectCameraStage(CatalogStage):
         self.array_config = None
         self.model_version = model_version
         self.in_run_directory = in_run_directory
+        self.metadata = metadata
         self.file_list = None
 
     @classmethod
@@ -90,6 +102,8 @@ class ObdeectCameraStage(CatalogStage):
         seeds = array_model.run_seeds
         tracing_seed = seeds.simulation
         light_source = inputs.calibration is not None
+        telescope_ids = _stream_telescope_ids(array_model, light_source)
+        exported = {}
         exports = {
             stream_id: _export_camera(
                 name,
@@ -99,8 +113,9 @@ class ObdeectCameraStage(CatalogStage):
                 nsb_factor=inputs.args.get("nsb_scaling_factor"),
                 nsb_autoscale=not inputs.args.get("disable_nsb_autoscaling", False),
                 model=array_model.telescope_models.get(name),
+                exported=exported,
             )
-            for name, stream_id in _stream_telescope_ids(array_model, light_source).items()
+            for name, stream_id in telescope_ids.items()
         }
         cameras, telescope_cameras = _camera_groups(exports)
         stage = cls(
@@ -113,6 +128,9 @@ class ObdeectCameraStage(CatalogStage):
             model_version=array_model.model_version,
             # light-source outputs are not in a run directory (as for sim_telarray)
             in_run_directory=not light_source,
+            metadata=_simulation_metadata(
+                array_model, telescope_ids, context=getattr(inputs, "context", None)
+            ),
         )
         if not light_source:
             stage.array_config = _export_array_trigger(array_model)
@@ -176,6 +194,14 @@ class ObdeectCameraStage(CatalogStage):
             )
             array_file.write_text(json.dumps(self.array_config, indent=2) + "\n", encoding="utf-8")
             command += ["--array-config", str(array_file)]
+        if self.metadata is not None:
+            metadata_file = self.camera_model_file(run_number, 0).with_name(
+                self.camera_model_file(run_number, 0).name.replace(
+                    ".camera0.camera.json", ".metadata.json"
+                )
+            )
+            metadata_file.write_text(json.dumps(self.metadata, indent=2) + "\n", encoding="utf-8")
+            command += ["--metadata", str(metadata_file)]
         for telescope_id, index in sorted(self.telescope_cameras.items()):
             command += ["--telescope-model", f"{telescope_id}={model_files[index]}"]
         resources_file = stage_file(self, "resources", self._directory_run(run_number))
@@ -253,25 +279,81 @@ def _export_camera(
     nsb_factor=None,
     nsb_autoscale=True,
     model=None,
+    exported=None,
 ):
     """Return the camera model of one telescope (obdeect camera configuration).
 
     The camera is built by obdeect from the canonical bundles of the telescope. ``nsb_factor``
     replaces the site night-sky rate factor (None: site value); ``nsb_autoscale`` enables the
     zenith airmass scaling of the night-sky rates. ``model`` is the telescope model of the run;
-    its bundles (with overrides) are used when given.
+    its bundles (with overrides) are used when given. ``exported`` (optional dict) caches the
+    camera models by their inputs: telescopes with the same camera parameters are exported once,
+    and the others get a copy with their own name (the provenance keeps the parameter sources of
+    the first telescope).
     """
+    settings = {
+        "analog_step_ns": analog_step_ns,
+        "trace_start_ns": trace_start_ns,
+        "nsb_factor": nsb_factor,
+        "nsb_autoscale": nsb_autoscale,
+    }
+    if exported is None or model is None:
+        return _camera_export(telescope_name, model_version, settings, model)
+    key = _camera_key(model, model_version, settings)
+    if key not in exported:
+        exported[key] = _camera_export(telescope_name, model_version, settings, model)
+    camera = exported[key]
+    return {
+        **camera,
+        "name": telescope_name,
+        "provenance": {**camera["provenance"], "telescope": telescope_name},
+    }
+
+
+def _camera_key(model, model_version, settings):
+    """Return the key of the camera model inputs of a telescope, without its identity.
+
+    The key holds the resolved record values (apart from the telescope position) and the
+    content digest (SHA-256) of every referenced table, so that telescopes with equal camera
+    inputs share one export.
+    """
+    records = {}
+    for path in model.paths():
+        if path == _POSITION_PATH or path.startswith(f"{_POSITION_PATH}."):
+            continue
+        value = model.value(path)
+        tables = {
+            field: hashlib.sha256(model.table_text(path, field).encode("utf-8")).hexdigest()
+            for field in _table_fields(value)
+        }
+        records[path] = [value, tables]
+    return json.dumps([model.site, records, model_version, settings], sort_keys=True, default=str)
+
+
+def _table_fields(node, prefix=""):
+    """Return the dotted fields of the table references of a record value."""
+    fields = []
+    if isinstance(node, dict):
+        for key, item in node.items():
+            dotted = f"{prefix}.{key}" if prefix else key
+            if key == TABLE_KEY and isinstance(item, str):
+                fields.append(dotted)
+            else:
+                fields.extend(_table_fields(item, dotted))
+    elif isinstance(node, list):
+        for item in node:
+            fields.extend(_table_fields(item, prefix))
+    return fields
+
+
+def _camera_export(telescope_name, model_version, settings, model):
+    """Return the camera model of one telescope built by the obdeect backend."""
     request = CameraModelRequest(
         parameters={},
         read_table=None,
         telescope_name=telescope_name,
         model_version=model_version,
-        settings={
-            "analog_step_ns": analog_step_ns,
-            "trace_start_ns": trace_start_ns,
-            "nsb_factor": nsb_factor,
-            "nsb_autoscale": nsb_autoscale,
-        },
+        settings=settings,
         model=model,
     )
     return get_backend("obdeect")().export(request)
@@ -300,6 +382,58 @@ def _camera_groups(exports):
 def _camera_fields(model):
     """Return the camera model without the telescope name and provenance."""
     return {key: value for key, value in model.items() if key not in _TELESCOPE_FIELDS}
+
+
+def _simulation_metadata(array_model, telescope_ids, context=None):
+    """
+    Return the simulation metadata written to the obdeect EventIO output.
+
+    The values are those sim_telarray records in its history for the same simulation (array
+    and site, versions, NSB flux) and, per telescope id of the stream, the telescope name as
+    optics and camera configuration variant. Telescope values are left out when the stream
+    ids are not unique (light-source runs, where all telescopes share one id).
+
+    Parameters
+    ----------
+    array_model : ArrayModel
+        Array model of the simulation.
+    telescope_ids : dict
+        Stream telescope id of each telescope name.
+    context : object, optional
+        Software context for the dependency provenance (none: left out).
+
+    Returns
+    -------
+    dict
+        ``{"global": {...}, "telescopes": {telescope id: {...}}}``.
+    """
+    global_values = {
+        # a light-source run (LightArray) has no array layout; null values are left out by obdeect
+        "array_config_name": getattr(array_model, "layout_name", None),
+        "array_config_version": array_model.model_version,
+        "site_config_name": array_model.site_model.site,
+        "simtools_version": simtools_version,
+        "simtools_model_production_version": array_model.model_version,
+        "nsb_integrated_flux": array_model.site_model.get_nsb_integrated_flux(),
+        "simtools_obdeect_version": _installed_version("obdeect-camera"),
+    }
+    if context is not None:
+        global_values.update(dependencies.get_dependency_metadata(context=context))
+    telescopes = {}
+    if len(set(telescope_ids.values())) == len(telescope_ids):
+        telescopes = {
+            stream_id: {"optics_config_variant": name, "camera_config_variant": name}
+            for name, stream_id in telescope_ids.items()
+        }
+    return {"global": global_values, "telescopes": telescopes}
+
+
+def _installed_version(distribution):
+    """Return the installed version of a distribution (None if not installed)."""
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def _export_array_trigger(array_model):

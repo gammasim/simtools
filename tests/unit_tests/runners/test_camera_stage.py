@@ -13,6 +13,7 @@ from simtools.runners import camera_stage
 from simtools.runners.camera_stage import (
     LIGHT_SOURCE_TELESCOPE_ID,
     ObdeectCameraStage,
+    _camera_fields,
     _camera_groups,
     _export_camera,
 )
@@ -206,9 +207,51 @@ def canonical_bundles(mocker):
     )
 
 
-def _telescope(name):
-    """Telescope model (the stage reads its name only; the camera comes from the bundles)."""
-    return SimpleNamespace(name=name, model_version="7.0.0", model_files_exported=True)
+class _FakeBundle:
+    """Bundle stand-in: writes a minimal model.json."""
+
+    def __init__(self, instrument, parameters=None):
+        self.instrument = instrument
+        self.parameters = parameters or {}
+
+    def write(self, directory):
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "model.json").write_text(
+            json.dumps({"instrument": self.instrument, "parameters": self.parameters}),
+            encoding="utf-8",
+        )
+        return directory
+
+
+def _telescope(name, values=None, tables=None):
+    """Telescope model stand-in: resolved values, tables and bundles of one telescope.
+
+    LSTN-02 has a different camera (see ``_fake_camera_model``) and so a different camera input.
+    """
+    if values is None:
+        values = {
+            "telescope.camera.digitiser": {"rate": 2.0 if name == "LSTN-02" else 1.0},
+            "telescope.camera.night_sky.pixel_rate": {"table": "nsb.ecsv"},
+            "telescope.position": {"ground": {"x": int(name[-2:])}},
+        }
+    tables = tables or {"telescope.camera.night_sky.pixel_rate": "pixel_id pixel_rate\n0 0.2\n"}
+    return SimpleNamespace(
+        name=name,
+        model_version="7.0.0",
+        model_files_exported=True,
+        site="North",
+        bundles={
+            "instrument": _FakeBundle(name),
+            "site": _FakeBundle(
+                "OBS-North", {"conditions.night_sky.scaling": {"value": {"value": 1.0}}}
+            ),
+            "global": _FakeBundle("global"),
+        },
+        paths=lambda: sorted(values),
+        value=lambda path: values[path],
+        table_text=lambda path, field="table": tables[path],
+    )
 
 
 @pytest.fixture
@@ -220,7 +263,7 @@ def run_files(tmp_test_directory):
 def array_model():
     return SimpleNamespace(
         telescope_models={"LSTN-01": _telescope("LSTN-01"), "LSTN-02": _telescope("LSTN-02")},
-        site_model=SimpleNamespace(),
+        site_model=SimpleNamespace(site="North", get_nsb_integrated_flux=lambda: 0.2),
         layout_name="test",
         model_version="7.0.0",
         run_seeds=RunSeeds(11, 22),
@@ -446,3 +489,102 @@ def test_camera_model_uses_nsb_factor_and_autoscale_setting():
     kwargs = obdeect_backend.camera_model_from_bundle.call_args.kwargs
     assert kwargs["night_sky_scaling"] == pytest.approx(2.0)
     assert kwargs["nsb_autoscale"] is False
+
+
+def test_export_camera_exports_identical_telescopes_once():
+    identical = _telescope("LSTN-03")
+    identical.value = _telescope("LSTN-01").value
+    other = _telescope("LSTN-02")
+    exported = {}
+    cameras = [
+        _export_camera(model.name, "7.0.0", 0.5, 0.0, model=model, exported=exported)
+        for model in (_telescope("LSTN-01"), identical, other)
+    ]
+    assert obdeect_backend.camera_model_from_bundle.call_count == 2
+    assert len(exported) == 2
+    assert [camera["name"] for camera in cameras] == ["LSTN-01", "LSTN-03", "LSTN-02"]
+    assert [camera["provenance"]["telescope"] for camera in cameras] == [
+        "LSTN-01",
+        "LSTN-03",
+        "LSTN-02",
+    ]
+    assert _camera_fields(cameras[0]) == _camera_fields(cameras[1])
+
+
+def test_camera_key_ignores_the_position_and_compares_table_content():
+    first = _telescope("LSTN-01")
+    moved = _telescope("LSTN-03")
+    moved.value = lambda path: (
+        {"ground": {"x": 99}} if path == "telescope.position" else first.value(path)
+    )
+    settings = {"analog_step_ns": 0.5}
+    assert camera_stage._camera_key(first, "7.0.0", settings) == camera_stage._camera_key(
+        moved, "7.0.0", settings
+    )
+    other_table = _telescope(
+        "LSTN-01",
+        tables={"telescope.camera.night_sky.pixel_rate": "pixel_id pixel_rate\n0 0.3\n"},
+    )
+    assert camera_stage._camera_key(first, "7.0.0", settings) != camera_stage._camera_key(
+        other_table, "7.0.0", settings
+    )
+    assert camera_stage._camera_key(first, "7.0.0", settings) != camera_stage._camera_key(
+        first, "7.0.0", {"analog_step_ns": 0.25}
+    )
+
+
+def test_table_fields_of_nested_record_values():
+    value = {"table": "a.ecsv", "shaping": {"table": "b.ecsv"}, "items": [{"table": "c.ecsv"}]}
+    assert camera_stage._table_fields(value) == ["table", "shaping.table", "items.table"]
+
+
+def test_simulation_metadata_names_array_site_and_telescopes(array_model):
+    metadata = camera_stage._simulation_metadata(array_model, {"LSTN-01": 1, "LSTN-02": 2})
+    assert metadata["global"]["array_config_name"] == "test"
+    assert metadata["global"]["array_config_version"] == "7.0.0"
+    assert metadata["global"]["site_config_name"] == "North"
+    assert metadata["global"]["nsb_integrated_flux"] == pytest.approx(0.2)
+    assert metadata["global"]["simtools_version"]
+    assert metadata["telescopes"] == {
+        1: {"optics_config_variant": "LSTN-01", "camera_config_variant": "LSTN-01"},
+        2: {"optics_config_variant": "LSTN-02", "camera_config_variant": "LSTN-02"},
+    }
+
+
+def test_simulation_metadata_without_telescope_names_for_shared_ids(array_model):
+    """Light-source runs give all telescopes one stream id: no per-telescope names."""
+    metadata = camera_stage._simulation_metadata(array_model, {"LSTN-01": 1, "LSTN-02": 1})
+    assert metadata["telescopes"] == {}
+
+
+def test_simulation_metadata_of_light_array_without_layout(array_model):
+    """The array model of a light-source run (LightArray) has no layout name."""
+    del array_model.layout_name
+    metadata = camera_stage._simulation_metadata(array_model, {"MSTS-04": 1})
+    assert metadata["global"]["array_config_name"] is None
+
+
+def test_simulation_metadata_adds_dependency_provenance(array_model, mocker):
+    mocker.patch.object(
+        camera_stage.dependencies,
+        "get_dependency_metadata",
+        return_value={"simtools_git_revision": "abc123"},
+    )
+    metadata = camera_stage._simulation_metadata(array_model, {"LSTN-01": 1}, context="context")
+    assert metadata["global"]["simtools_git_revision"] == "abc123"
+
+
+def test_installed_version_of_missing_distribution():
+    assert camera_stage._installed_version("simtools-no-such-distribution") is None
+
+
+def test_prepare_writes_metadata_file_for_eventio_output(stage):
+    (line,) = stage.prepare(None, input_file="run000001.photon_stream.pst")
+    (metadata_path,) = _option(_command_tokens(line), "--metadata")
+    metadata_file = Path(metadata_path)
+    assert metadata_file.name.endswith(".metadata.json")
+    assert json.loads(metadata_file.read_text(encoding="utf-8")) == json.loads(
+        json.dumps(stage.metadata)
+    )
+    # The stage fixture is a light-source run (one stream id for all telescopes): no names.
+    assert stage.metadata["telescopes"] == {}

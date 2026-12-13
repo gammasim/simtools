@@ -41,10 +41,11 @@ activity output directory. No additional execution or provenance directories are
 
 Each new workflow receives a `runtime.yml` based on the repository's `runtime.default.yml`
 (or on `--workflow_runtime_file`, if given). When the default leaves the image or model revision
-empty, workflow creation selects the latest stable simtools or simulation-models release and
-records its image digest or Git commit. This lookup requires network access. Explicit values are
-preserved, and an explicitly supplied runtime file must contain concrete values. The generated
-file holds the resolved runtime.
+explicitly empty, workflow creation selects the latest stable simtools or simulation-models
+release and records its image digest or Git commit. This lookup requires network access. Explicit
+values are preserved. Omit `image` to run with the locally installed simtools package; in that
+case, provide an exact 40-character simulation-models commit. An explicitly supplied runtime file
+must contain the required revisions. The generated file holds the resolved runtime.
 
 The image lookup uses the release's first production combination and its generic CPU variant.
 The latest releases are selected independently; specify a tested pair in the default when needed.

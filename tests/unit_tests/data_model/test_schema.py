@@ -18,6 +18,15 @@ _INTEGRATION_CONFIG_FILES = sorted(
 )
 
 
+def test_common_instrument_name_pattern_accepts_flashcam_dc():
+    """The DC calibration device is a valid model instrument name."""
+    definitions = yaml.safe_load((SCHEMA_PATH / "common_definitions.schema.yml").read_text())
+    name_schema = definitions["$defs"]["telescope_name_pattern"]
+    jsonschema.Draft6Validator(name_schema).validate("MSFx-FlashCam-DC")
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.Draft6Validator(name_schema).validate("MSFx-FlashCam-unknown")
+
+
 def test_validate_dict_using_schema(tmp_test_directory, caplog):
     with caplog.at_level(logging.WARNING):
         schema.validate_dict_using_schema(None, None)

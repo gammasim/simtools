@@ -2,7 +2,7 @@
 name: unit-testing
 description: >-
   Add or improve simtools unit tests by using the repo conventions
-  plus an annotated coverage workflow. Use for tests under tests/unit_tests,
+  and coverage guidance. Use for tests under tests/unit_tests,
   fixture work in tests/unit_tests/conftest.py, and coverage-driven testing of
   library code under src/simtools.
 ---
@@ -31,21 +31,7 @@ reused across unit-test modules. Generic repository fixtures live in
 Coverage is a diagnostic tool; prioritize semantic coverage of branches and
 edge cases.
 
-Run focused annotated coverage first:
-
-```bash
-pytest tests/unit_tests/path/to/test_module.py \
-  --cov=simtools.path.to.module --cov-report=annotate:cov_annotate
-```
-
-If the change affects shared behavior, run broader coverage:
-
-```bash
-pytest --cov=simtools --cov-report=term-missing
-```
-
-Open the matching file in `cov_annotate/`. Lines starting with `!` are not
-covered and should drive the next tests you add.
+Follow the coverage workflow in `docs/source/developer-guide/testing_unit.md`.
 
 ## Workflow
 
@@ -70,9 +56,10 @@ covered and should drive the next tests you add.
 6. Do not make ordinary unit tests depend on checked-in, downloaded, or
    external files. Generate the smallest valid input in `tmp_test_directory`
    when file parsing or writing is the behavior under test.
-7. Mock external dependencies such as model sources, network calls, file I/O,
-   and installed simulation software.
-8. Use `pytest.approx()` for floats and
+7. Mock only external programs, network access, model sources, and
+   time/uuid/randomness, as described in `AGENTS.md`.
+8. Use `pytest.approx()` for floats; use `math.isclose()` or `numpy.isclose()`
+   when an operand is a float literal or a variable assigned one. Use
    `astropy.tests.helper.assert_quantity_allclose` for quantities.
 9. Keep tests fast and readable.
 
