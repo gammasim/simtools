@@ -33,6 +33,21 @@ threshold range and reports the maximum relative deviation for `NSB rate (Hz)` a
 `Proton rate (Hz)`. Tolerances use those exact metric names; they are advisory. Missing curves,
 invalid tables, or curves without a shared threshold range make the comparison `incomplete`.
 
+Use `--comparison_type flasher_response` for flasher response summaries. Each input is a directory
+with one subdirectory per telescope holding `flasher_response_summary.ecsv`. Telescopes present in
+both directories are compared; `--telescopes` restricts the comparison. For each telescope, the
+mean charge, the charge dispersion (standard deviation relative to the mean), and the saturation
+onset are compared per gain channel; the worst case over gains is reported. The saturation
+reference of a channel is the lowest intensity whose mean charge exceeds 5 standard errors; the
+onset is the lowest intensity above it where the charge per photon falls below
+`--saturation_fraction` (default 0.95) of its reference value. Channels without a reference on
+either side are listed under `skipped_channels`. `science-comparison.json` keeps the per-telescope
+results under `comparisons`, adds `summary` (`n_telescopes`, `n_skipped_channels` and the maxima
+`max_mean_charge_relative_difference`, `max_charge_rms_relative_difference`, and
+`max_saturation_onset_relative_difference` when available) and lists telescopes present in only
+one input under `unpaired_telescopes`. The report is a table page with one row per telescope.
+Unpaired telescopes do not make the comparison `incomplete`.
+
 ```console
 simtools-compare-science-results \
     --comparison_type bias_curves \
@@ -40,6 +55,16 @@ simtools-compare-science-results \
     --candidate_path /data/candidate/bias_curves \
     --tolerance 'NSB rate (Hz)=0.05' \
     --tolerance 'Proton rate (Hz)=0.10' \
+    --output_path comparison
+```
+
+```console
+simtools-compare-science-results \
+    --comparison_type flasher_response \
+    --baseline_path /data/baseline/flasher_response \
+    --candidate_path /data/candidate/flasher_response \
+    --telescopes LSTN-01 \
+    --saturation_fraction 0.95 \
     --output_path comparison
 ```
 
@@ -66,4 +91,9 @@ simtools-compare-science-results \
 ```{eval-rst}
 .. simtools-integration-example::
    :file: compare_science_results_telescope_throughput.yml
+```
+
+```{eval-rst}
+.. simtools-integration-example::
+   :file: compare_science_results_flasher_response.yml
 ```

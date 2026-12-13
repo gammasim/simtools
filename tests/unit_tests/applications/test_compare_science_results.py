@@ -13,6 +13,8 @@ from simtools.runtime.context import Activity
 CANNOT_COMPARE_EFFICIENCY_COMPONENTS_REF = "Cannot compare efficiency components: 'ref'"
 CAM_EFF = "cam_eff"
 COMPARE = "compare"
+FLASHER = "flasher_response"
+LSTN_NORTH = "LSTN-01"
 INCOMPLETE = "incomplete"
 SHOWER = "shower"
 UTF_8 = "utf-8"
@@ -47,6 +49,7 @@ def run_main(mocker, output, **overrides):
         "compare_by": [],
         "tolerance": [["cam_eff=0.1"]],
         "require_wavelength_tables": False,
+        "saturation_fraction": 0.95,
     } | overrides
     context = mocker.Mock(args=args, activity=Activity.from_arguments(args))
     context.paths.get_output_directory.return_value = output
@@ -184,3 +187,87 @@ def test_main_reports_selected_bias_curve_missing_from_both_inputs(tmp_test_dire
         "Missing baseline or candidate bias curve."
     ]
     assert any(item.startswith("MSTN-01:") for item in result[DIAGNOSTICS])
+
+
+def _flasher_summary(scale=1.0):
+    levels = [1.0e4, 1.0e5, 1.0e6, 1.0e7]
+    rows = []
+    for level in levels:
+        charge = level * 1.0e-2 * scale
+        rows.append(
+            {
+                "illumination": level,
+                "gain": "HG",
+                "adc_sum": charge,
+                "adc_sum_std": 0.1 * charge,
+                "event_count": 50,
+            }
+        )
+    return Table(rows=rows)
+
+
+def write_flasher(root, telescope, scale=1.0):
+    path = root / telescope
+    path.mkdir(parents=True, exist_ok=True)
+    _flasher_summary(scale).write(path / "flasher_response_summary.ecsv", format="ascii.ecsv")
+    return root
+
+
+def test_main_compares_flasher_response(tmp_test_directory, mocker):
+    root = Path(tmp_test_directory) / FLASHER
+    baseline = write_flasher(root / "baseline", LSTN_NORTH)
+    candidate = write_flasher(root / "candidate", LSTN_NORTH, scale=1.02)
+    write_flasher(candidate, "LSTN-02")
+
+    result = run_main(
+        mocker,
+        root / "comparison",
+        baseline_path=baseline,
+        candidate_path=candidate,
+        comparison_type=FLASHER,
+    )
+
+    assert result[STATUS] == "complete"
+    assert result[DIAGNOSTICS] == []
+    telescope = result[COMPARISONS][LSTN_NORTH]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.02)
+    assert result["summary"]["n_telescopes"] == 1
+    assert result["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.02)
+    assert result["unpaired_telescopes"] == [{"telescope": "LSTN-02", "present_in": "candidate"}]
+    assert (root / "comparison" / "report.pdf").stat().st_size > 0
+    sidecar = yaml.safe_load(
+        (root / "comparison" / "science-comparison.meta.yml").read_text(encoding=UTF_8)
+    )
+    assert product_checksum.verify_sha256(
+        root / "comparison" / RESULT_FILE, expected=sidecar["ctao"]["product"]["sha256"]
+    )
+
+
+def test_main_flasher_response_telescope_selection_and_errors(tmp_test_directory, mocker):
+    root = Path(tmp_test_directory) / FLASHER
+    baseline = write_flasher(root / "baseline", LSTN_NORTH)
+    candidate = write_flasher(root / "candidate", LSTN_NORTH)
+    write_flasher(candidate, "LSTN-02")
+
+    selected = run_main(
+        mocker,
+        root / "selected",
+        baseline_path=baseline,
+        candidate_path=candidate,
+        comparison_type=FLASHER,
+        telescopes=[LSTN_NORTH],
+    )
+    assert selected[STATUS] == "complete"
+    assert list(selected[COMPARISONS]) == [LSTN_NORTH]
+    assert selected["unpaired_telescopes"] == []
+
+    missing = run_main(
+        mocker,
+        root / "missing",
+        baseline_path=root / "does-not-exist",
+        candidate_path=candidate,
+        comparison_type=FLASHER,
+    )
+    assert missing[STATUS] == INCOMPLETE
+    assert missing[COMPARISONS] == {}
+    assert any("does not exist" in item for item in missing[DIAGNOSTICS])
