@@ -421,7 +421,7 @@ def _test_bundle(name, parameters, design=None, assets=None):
 
 _TEST_SITE_PARAMETERS = {
     "OBS-North": {
-        "site.location": {
+        "array.location": {
             "coordinate_system": {"value": "EPSG:32628"},
             "frame": "site",
             "observation_level": _quantity(2156.0, "m"),
@@ -436,7 +436,7 @@ _TEST_SITE_PARAMETERS = {
         },
     },
     "OBS-South": {
-        "site.location": {
+        "array.location": {
             "coordinate_system": {"value": "EPSG:32719"},
             "frame": "site",
             "observation_level": _quantity(2200.0, "m"),
@@ -449,7 +449,7 @@ _TEST_SITE_PARAMETERS = {
                 "utm_north": _quantity(7135000.0, "m"),
             },
         },
-        "site.geomagnetic_field": {
+        "conditions.geomagnetic_field": {
             "frame": "site",
             "horizontal": _quantity(20.0, "uT"),
             "vertical": _quantity(-23.0, "uT"),
@@ -459,18 +459,18 @@ _TEST_SITE_PARAMETERS = {
 }
 
 _TEST_GLOBAL_PARAMETERS = {
-    "physics.corsika.cherenkov_photon_wavelength_range": {
+    "physics.cherenkov_photon_wavelength_range": {
         "minimum": _quantity(240.0, "nm"),
         "maximum": _quantity(1000.0, "nm"),
     },
-    "physics.corsika.first_interaction_height": _quantity(0.0, "cm"),
-    "physics.corsika.particle_kinetic_energy_cutoff": {
+    "physics.first_interaction_height": _quantity(0.0, "cm"),
+    "physics.particle_kinetic_energy_cutoff": {
         "hadrons": _quantity(0.3, "GeV"),
         "muons": _quantity(0.1, "GeV"),
         "electrons": _quantity(0.020, "GeV"),
         "photons": _quantity(0.020, "GeV"),
     },
-    "physics.corsika.starting_grammage": _quantity(0.0, "g/cm2"),
+    "physics.starting_grammage": _quantity(0.0, "g/cm2"),
     "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
     "software.corsika.iact_io_buffer": _quantity(800, "MB"),
     "software.corsika.iact_max_bunches": {"value": 1000000, "unit": None},

@@ -2,8 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.optics.pose_offsets
 description: >-
-  Rigid-body pose offsets of the optical elements (translation in m, active xyz rotation in deg,
-  about each element vertex, telescope frame).
+  Rigid-body pose offsets of the optical elements: translation and active xyz rotation about each
+  element vertex, in the telescope frame.
 value_schema:
   type: object
   additionalProperties: false

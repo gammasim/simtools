@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.pixels.layout
 description: >-
-  Layout for the camera model.
+  Table with one row per pixel: identifier, pixel type, position in the camera plane, readout
+  assignment (module, board, channel), enabled flag and relative efficiency and gain.
 value_schema:
   type: object
   additionalProperties: false

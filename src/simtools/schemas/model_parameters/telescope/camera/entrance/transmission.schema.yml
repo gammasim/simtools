@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.entrance.transmission
 description: >-
-  Transmission for the camera model.
+  Global, wavelength-independent transmission of the camera entrance, including any window.
 value_schema:
   type: object
   additionalProperties: false

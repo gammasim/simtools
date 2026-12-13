@@ -66,7 +66,11 @@ def _optics_records():
         ),
         parameter_changes.FACET_FOCAL_LENGTH: {"value": 2800.0, "unit": "cm"},
         parameter_changes.ALIGNMENT_DISTANCE: {"value": 1.0, "unit": "cm"},
-        parameter_changes.CAMERA_BODY_DIAMETER: {"value": 3.0, "unit": "m"},
+        parameter_changes.CAMERA_BODY: {
+            "shape": {"type": "circle"},
+            "diameter": {"value": 3.0, "unit": "m"},
+            "depth": {"value": 0.0, "unit": "m"},
+        },
         parameter_changes.OBSCURATION_TYPE: {"selected": "structure"},
     }
 

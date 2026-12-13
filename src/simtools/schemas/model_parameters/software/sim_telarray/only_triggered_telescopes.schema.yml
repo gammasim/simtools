@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.only_triggered_telescopes
 description: >-
-  Whether sim_telarray limits output to triggered telescopes.
+  If true, only triggered telescopes are read out.
 value_schema:
   type: object
   additionalProperties: false

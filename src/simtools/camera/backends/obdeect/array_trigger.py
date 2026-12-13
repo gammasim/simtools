@@ -17,7 +17,7 @@ from obdeect.camera import cli as camera_cli  # pylint: disable=no-name-in-modul
 
 from simtools.utils import names
 
-SITE_LOCATION = "site.location"
+SITE_LOCATION = "array.location"
 SITE_PROFILE = "conditions.atmosphere.profile"
 SITE_ARRAY_TRIGGERS = "array.trigger.configuration"
 TELESCOPE_POSITION = "telescope.position"
@@ -131,7 +131,9 @@ def telescope_from_bundle(telescope_bundle):
             "focus_offset has zenith-dependent bending terms (cosine_scale, sine_scale); the fixed "
             "telescope delay would depend on the pointing, which the export does not support"
         )
-    ground = _value(parameters, TELESCOPE_POSITION)["ground"]
+    ground = _value(parameters, TELESCOPE_POSITION).get("ground")
+    if ground is None:
+        raise ValueError(f"{document['instrument']}: telescope.position has no ground coordinates")
     if _value(parameters, PRIMARY_TYPE)["selected"] == "segmented":
         mirror_offset = _value(parameters, DISH)["vertex_offset"]
     else:

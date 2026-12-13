@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.readout.window
 description: >-
-  Window for the camera model.
+  Readout window: number of summed time bins and offset, the number of bins before the trigger time
+  at which the window starts.
 value_schema:
   type: object
   additionalProperties: false

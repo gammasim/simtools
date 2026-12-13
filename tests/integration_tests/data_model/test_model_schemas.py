@@ -37,16 +37,12 @@ requires_bundles = pytest.mark.skipif(
     not BUNDLE_PATH, reason=f"{BUNDLE_PATH_ENV} not set (resolved bundles)"
 )
 
-KNOWN_DATA_DEFECTS = {
-    "SSTS-design/telescope/camera/photodetector/gain/gain-1.0.0.json": (
-        "gain record has channel variations but no mean value (audit: intended SiPM gain "
-        "quantity and its explicit value are unresolved)"
-    ),
-}
+# The descriptor makes the SiPM gain value optional, so no record contradicts a descriptor now.
+KNOWN_DATA_DEFECTS: dict[str, str] = {}
 
 # Parameter paths whose records in the installed model contradict the descriptor (see
 # KNOWN_DATA_DEFECTS). Their bundle copies inherit the same defect.
-KNOWN_BUNDLE_DEFECT_PATHS = {"telescope.camera.photodetector.gain"}
+KNOWN_BUNDLE_DEFECT_PATHS: set[str] = set()
 
 
 def _model_root():
@@ -125,6 +121,7 @@ def _record_errors(record_file, descriptors, record_schema):
     return errors
 
 
+TABLE_ALTERNATIVES_NOT_RECORDED = {"light_source.emission.spectrum"}
 TABLE_DEFINITION_REFS = ("#/$defs/table_file", "#/$defs/table_reference")
 
 
@@ -174,6 +171,8 @@ def test_descriptor_table_sections_match_table_valued_records(descriptors):
         for path, descriptor in descriptors.items()
         if "table" in descriptor or "tables" in descriptor
     }
+    # the emission spectrum may be a table; the installed records are monochromatic
+    with_section -= TABLE_ALTERNATIVES_NOT_RECORDED
     assert with_section - unrecorded == table_paths
     for path in table_paths:
         assert _declares_table(descriptors[path]["value_schema"]), path

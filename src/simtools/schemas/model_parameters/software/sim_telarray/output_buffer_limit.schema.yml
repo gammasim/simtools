@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.output_buffer_limit
 description: >-
-  sim_telarray output buffer limit.
+  Limit on the size of the output data buffer.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/data_size_quantity
 optional: false

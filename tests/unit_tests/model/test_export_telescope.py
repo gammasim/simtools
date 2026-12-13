@@ -21,7 +21,7 @@ def test_telescope_bundle_maps_to_sim_telarray_entries(bundles):
     assert diameter["owner"] == "LSTN-design"
     assert diameter["file"] is False
     assert set(diameter) == {"file", "owner", "parameter_version", "path", "type", "unit", "value"}
-    assert diameter["path"] == "telescope.camera.body.diameter"
+    assert diameter["path"] == "telescope.camera.body"
     assert parameters["fadc_mhz"]["value"] == pytest.approx(1024.0)
     assert parameters["camera_pixels"]["value"] == 1855
     assert parameters["default_trigger"]["value"] == "AnalogSum"

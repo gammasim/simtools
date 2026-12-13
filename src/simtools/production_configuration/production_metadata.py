@@ -37,7 +37,7 @@ USE_CURVED_ATMOSPHERE = "use_curved_atmosphere"
 SITE_METADATA_PATHS = (
     "conditions.atmosphere.profile",
     "conditions.atmosphere.transmission",
-    "site.location",
+    "array.location",
 )
 _AZIMUTH_ANGLE = "azimuth_angle"
 _ZENITH_ANGLE = "zenith_angle"

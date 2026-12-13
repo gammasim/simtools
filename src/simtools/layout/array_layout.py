@@ -106,7 +106,7 @@ class ArrayLayout:
         except RuntimeError as e:
             raise ValueError("No simulation model source configured") from e
         self._corsika_observation_level = self.site_model.quantity(
-            "site.location", "observation_level"
+            "array.location", "observation_level"
         )
         self._reference_position_dict = self.site_model.get_reference_point()
         self._logger.debug(f"Reference point: {self._reference_position_dict}")
@@ -379,7 +379,8 @@ class ArrayLayout:
         """
         Read a telescope position record (``telescope.position``) and return it as a table.
 
-        The coordinates of the authoritative coordinate system of the record are used.
+        The coordinates of the authoritative coordinate system of the record are used (the one
+        present if the record has only ground or only UTM coordinates).
 
         Parameters
         ----------
@@ -395,11 +396,13 @@ class ArrayLayout:
             data = json.load(file)
 
         value = data["value"]
-        self.site = value["ground"]["site"]
+        # ground, UTM or both coordinate sets (``authoritative`` is only given with both)
+        self.site = (value.get("ground") or value["utm"])["site"]
 
         table = QTable()
         table["telescope_name"] = [data["instrument"]]
-        if value["authoritative"] == "utm":
+        authoritative = value.get("authoritative") or ("ground" if "ground" in value else "utm")
+        if authoritative == "utm":
             table["utm_east"] = [value["utm"]["x"]["value"]] * u.m
             table["utm_north"] = [value["utm"]["y"]["value"]] * u.m
             table["altitude"] = [value["utm"]["z"]["value"]] * u.m

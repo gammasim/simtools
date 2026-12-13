@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: light_source.position
 description: >-
-  Framed reference position of a light-source element, either in the grouped ground and UTM form or
+  Framed reference position of a light-source element, either in ground coordinates, UTM
+  coordinates or both (with both, authoritative names the set that defines the position), or
   relative to the primary mirror frame.
 value_schema:
   oneOf:

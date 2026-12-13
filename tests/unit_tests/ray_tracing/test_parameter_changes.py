@@ -21,6 +21,11 @@ class _MirrorModelStub:
             "vertex_offset": {"value": 0.0, "unit": "cm"},
             "frame": "primary_mirror",
         },
+        parameter_changes.CAMERA_BODY: {
+            "shape": {"type": "circle"},
+            "diameter": {"value": 3.48, "unit": "m"},
+            "depth": {"value": 0.0, "unit": "m"},
+        },
         parameter_changes.FACET_ORIENTATION: parameter_changes.facet_orientation_record(
             [0.0, 28.0, 0.0, 0.0], [0.0, 28.0, 0.0, 0.0]
         ),
@@ -54,6 +59,9 @@ def test_single_mirror():
     assert changes[parameter_changes.DISH]["shape"] == "spherical"
     assert changes[parameter_changes.DISH]["shape_length"] == {"value": 1600.0, "unit": "cm"}
     assert changes[parameter_changes.OBSCURATION_TYPE] == {"selected": "parametrised"}
+    body = changes[parameter_changes.CAMERA_BODY]
+    assert body["diameter"] == {"value": 0.0, "unit": "m"}
+    assert body["shape"] == {"type": "circle"}
 
 
 def test_sim_telarray_options_empty_changes(telescope_model_mst):

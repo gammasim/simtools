@@ -71,7 +71,7 @@ def _synthetic_model_files():
         design="LSTN-design",
     )
     _add_table(files, "OBS-North", {"conditions": {"atmosphere": {"profile": "1.0.0"}}})
-    _add_table(files, "global", {"physics": {"corsika": {"starting_grammage": "1.0.0"}}})
+    _add_table(files, "global", {"physics": {"starting_grammage": "1.0.0"}})
     _add_record(
         files,
         "LSTN-design",
@@ -104,7 +104,7 @@ def _synthetic_model_files():
         {"ground": {"site": "North", "x": {"unit": "m", "value": -70.9}}},
     )
     _add_record(files, "OBS-North", "conditions.atmosphere.profile", "1.0.0", {"value": 1})
-    _add_record(files, "global", "physics.corsika.starting_grammage", "1.0.0", {"value": 0.0})
+    _add_record(files, "global", "physics.starting_grammage", "1.0.0", {"value": 0.0})
     return files
 
 
@@ -479,7 +479,7 @@ def test_unknown_ground_site_raises(tmp_test_directory):
     _add_record(files, "LSTX-01", "telescope.position", "1.0.0", {"ground": {"site": "Mars"}})
     repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "mars", files))
 
-    with pytest.raises(ModelRepositoryError, match=r"unknown telescope\.position ground\.site"):
+    with pytest.raises(ModelRepositoryError, match=r"unknown telescope\.position site"):
         repository.write_telescope_bundles(MODEL_VERSION, "LSTX-01", Path(tmp_test_directory) / "o")
 
 

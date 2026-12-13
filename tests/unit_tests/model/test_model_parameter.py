@@ -64,7 +64,7 @@ class _FakeRepository:
 
     def __init__(self):
         lst_records = {
-            "telescope.camera.body.diameter": _record({"unit": "m", "value": 3.48}),
+            "telescope.optics.bounding_sphere": _record({"unit": "m", "value": 3.48}),
             "telescope.camera.digitiser.sampling_rate": _record({"unit": "GHz", "value": 1.024}),
             "telescope.camera.pixels.layout": _record({"table": PIXEL_LAYOUT_REF}),
             "telescope.camera.signal_chain.pulse_shape": _record(
@@ -214,7 +214,7 @@ def test_model_requires_a_repository(monkeypatch, model_version, run_context):
 
 
 def test_value_of_element_record(lst_model):
-    assert lst_model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+    assert lst_model.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
 
 
 def test_value_of_inherited_design_record(lst_model):
@@ -245,7 +245,7 @@ def test_value_of_unresolved_path_raises(lst_model):
 
 
 def test_has_reports_resolved_paths_of_every_scope(lst_model):
-    assert lst_model.has("telescope.camera.body.diameter")
+    assert lst_model.has("telescope.optics.bounding_sphere")
     assert lst_model.has("conditions.night_sky.scaling")
     assert lst_model.has("software.corsika.iact_max_bunches")
     assert not lst_model.has("telescope.no.such.path")
@@ -253,7 +253,7 @@ def test_has_reports_resolved_paths_of_every_scope(lst_model):
 
 def test_has_for_site_model(site_model):
     assert site_model.has("conditions.night_sky.scaling")
-    assert not site_model.has("telescope.camera.body.diameter")
+    assert not site_model.has("telescope.optics.bounding_sphere")
 
 
 def test_parameter_version(lst_model):
@@ -267,7 +267,7 @@ def test_parameter_version_of_unresolved_path_raises(lst_model):
 
 
 def test_quantity_with_unit(lst_model):
-    quantity = lst_model.quantity("telescope.camera.body.diameter")
+    quantity = lst_model.quantity("telescope.optics.bounding_sphere")
 
     assert_quantity_allclose(quantity, 3.48 * u.m)
 
@@ -292,7 +292,7 @@ def test_quantity_rejects_value_without_quantity_node(lst_model):
 
 def test_quantity_rejects_unknown_field(lst_model):
     with pytest.raises(KeyError, match="nope"):
-        lst_model.quantity("telescope.camera.body.diameter", "nope")
+        lst_model.quantity("telescope.optics.bounding_sphere", "nope")
 
 
 def test_table_returns_astropy_table(lst_model):
@@ -311,29 +311,29 @@ def test_table_text_is_ecsv(lst_model):
 
 def test_table_of_value_without_table_reference_raises(lst_model):
     with pytest.raises(KeyError, match="does not reference a table in field 'table'"):
-        lst_model.table("telescope.camera.body.diameter")
+        lst_model.table("telescope.optics.bounding_sphere")
 
 
 def test_paths_include_element_site_and_global_records(lst_model):
     paths = lst_model.paths()
 
     assert paths == sorted(paths)
-    assert "telescope.camera.body.diameter" in paths
+    assert "telescope.optics.bounding_sphere" in paths
     assert "conditions.night_sky.scaling" in paths
     assert "software.corsika.iact_max_bunches" in paths
 
 
 def test_override_replaces_value_in_memory(lst_model):
-    lst_model.override("telescope.camera.body.diameter", {"value": 3.0, "unit": "m"})
+    lst_model.override("telescope.optics.bounding_sphere", {"value": 3.0, "unit": "m"})
 
-    assert lst_model.value("telescope.camera.body.diameter") == {"value": 3.0, "unit": "m"}
-    assert_quantity_allclose(lst_model.quantity("telescope.camera.body.diameter"), 3.0 * u.m)
+    assert lst_model.value("telescope.optics.bounding_sphere") == {"value": 3.0, "unit": "m"}
+    assert_quantity_allclose(lst_model.quantity("telescope.optics.bounding_sphere"), 3.0 * u.m)
 
 
 def test_override_resets_exported_flag(lst_model):
     lst_model.model_files_exported = True
 
-    lst_model.override("telescope.camera.body.diameter", {"value": 3.0, "unit": "m"})
+    lst_model.override("telescope.optics.bounding_sphere", {"value": 3.0, "unit": "m"})
 
     assert lst_model.model_files_exported is False
 
@@ -353,9 +353,9 @@ def test_override_keeps_parameter_version(lst_model):
 )
 def test_override_rejects_invalid_values(lst_model, value, match):
     with pytest.raises(ValueError, match=match):
-        lst_model.override("telescope.camera.body.diameter", value)
+        lst_model.override("telescope.optics.bounding_sphere", value)
 
-    assert lst_model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+    assert lst_model.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
 
 
 def test_override_rejects_unknown_path(lst_model):
@@ -458,17 +458,17 @@ def test_overrides_are_isolated_between_models(model_version, run_context):
     first = ModelParameter(model_version, array_element_name="LSTN-01", context=run_context)
     second = ModelParameter(model_version, array_element_name="LSTN-01", context=run_context)
 
-    first.override("telescope.camera.body.diameter", {"value": 5.0, "unit": "m"})
+    first.override("telescope.optics.bounding_sphere", {"value": 5.0, "unit": "m"})
 
-    assert first.value("telescope.camera.body.diameter") == {"value": 5.0, "unit": "m"}
-    assert second.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+    assert first.value("telescope.optics.bounding_sphere") == {"value": 5.0, "unit": "m"}
+    assert second.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
 
 
 def test_override_does_not_change_the_repository(lst_model, model_repository, model_version):
-    lst_model.override("telescope.camera.body.diameter", {"value": 5.0, "unit": "m"})
+    lst_model.override("telescope.optics.bounding_sphere", {"value": 5.0, "unit": "m"})
 
     assert model_repository.bundle(model_version, "LSTN-01").value(
-        "telescope.camera.body.diameter"
+        "telescope.optics.bounding_sphere"
     ) == {"unit": "m", "value": 3.48}
 
 
@@ -478,11 +478,11 @@ def test_overwrite_by_element_name(model_version, run_context):
         array_element_name="LSTN-01",
         context=run_context,
         overwrite_model_parameter_dict={
-            "LSTN-01": {"telescope.camera.body.diameter": {"value": 4.0, "unit": "m"}}
+            "LSTN-01": {"telescope.optics.bounding_sphere": {"value": 4.0, "unit": "m"}}
         },
     )
 
-    assert model.value("telescope.camera.body.diameter") == {"value": 4.0, "unit": "m"}
+    assert model.value("telescope.optics.bounding_sphere") == {"value": 4.0, "unit": "m"}
 
 
 def test_overwrite_by_design_name(model_version, run_context):
@@ -491,11 +491,11 @@ def test_overwrite_by_design_name(model_version, run_context):
         array_element_name="LSTN-01",
         context=run_context,
         overwrite_model_parameter_dict={
-            "LSTN-design": {"telescope.camera.body.diameter": {"value": 4.5, "unit": "m"}}
+            "LSTN-design": {"telescope.optics.bounding_sphere": {"value": 4.5, "unit": "m"}}
         },
     )
 
-    assert model.value("telescope.camera.body.diameter") == {"value": 4.5, "unit": "m"}
+    assert model.value("telescope.optics.bounding_sphere") == {"value": 4.5, "unit": "m"}
 
 
 def test_overwrite_by_site_name(model_version, run_context):
@@ -530,12 +530,12 @@ def test_overwrite_ignores_other_elements(model_version, run_context):
         array_element_name="LSTN-01",
         context=run_context,
         overwrite_model_parameter_dict={
-            "MSTx-FlashCam": {"telescope.camera.body.diameter": {"value": 9.0, "unit": "m"}},
+            "MSTx-FlashCam": {"telescope.optics.bounding_sphere": {"value": 9.0, "unit": "m"}},
             "OBS-South": {"conditions.night_sky.scaling": {"value": 9.0}},
         },
     )
 
-    assert model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+    assert model.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
     assert model.value("conditions.night_sky.scaling") == {"value": 1.0}
 
 
@@ -560,7 +560,7 @@ def test_overwrite_with_element_not_in_production_raises(model_version, run_cont
             model_version,
             array_element_name="LSTN-01",
             context=run_context,
-            overwrite_model_parameter_dict={"LSTN-99": {"telescope.camera.body.diameter": None}},
+            overwrite_model_parameter_dict={"LSTN-99": {"telescope.optics.bounding_sphere": None}},
         )
 
 
@@ -575,13 +575,13 @@ def test_overwrite_of_other_element_with_unknown_path_raises(model_version, run_
 
 
 def test_overwrite_of_other_element_with_invalid_value_raises(model_version, run_context):
-    with pytest.raises(ValueError, match=r"telescope\.camera\.body\.diameter"):
+    with pytest.raises(ValueError, match=r"telescope\.optics\.bounding_sphere"):
         ModelParameter(
             model_version,
             array_element_name="LSTN-01",
             context=run_context,
             overwrite_model_parameter_dict={
-                "MSTx-FlashCam": {"telescope.camera.body.diameter": {"value": "x", "unit": "m"}}
+                "MSTx-FlashCam": {"telescope.optics.bounding_sphere": {"value": "x", "unit": "m"}}
             },
         )
 
@@ -594,17 +594,17 @@ def test_overwrite_without_values_is_a_no_op(model_version, run_context):
         overwrite_model_parameter_dict={"LSTN-01": None},
     )
 
-    assert model.value("telescope.camera.body.diameter") == {"unit": "m", "value": 3.48}
+    assert model.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
 
 
 def test_overwrite_with_invalid_value_fails_at_construction(model_version, run_context):
-    with pytest.raises(ValueError, match=r"telescope\.camera\.body\.diameter"):
+    with pytest.raises(ValueError, match=r"telescope\.optics\.bounding_sphere"):
         ModelParameter(
             model_version,
             array_element_name="LSTN-01",
             context=run_context,
             overwrite_model_parameter_dict={
-                "LSTN-01": {"telescope.camera.body.diameter": {"value": "x", "unit": "m"}}
+                "LSTN-01": {"telescope.optics.bounding_sphere": {"value": "x", "unit": "m"}}
             },
         )
 

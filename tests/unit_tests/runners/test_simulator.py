@@ -62,7 +62,7 @@ class _InlineModelReader:
         if element.startswith("OBS-"):
             return _InlineBundle(
                 {
-                    "site.location": {
+                    "array.location": {
                         "value": {
                             "observation_level": _q(2147.0),
                             "reference_point": {
@@ -790,12 +790,19 @@ def test_overwrite_flasher_photons_for_direct_injection(mocker, run_context):
     simulator.array_models = [array_model]
 
     for calib in (calib_1, calib_2):
-        calib.value.return_value = {"value": 100000, "unit": None}
+        calib.value.return_value = {
+            "at_pixel": 100000,
+            "emitted": 5,
+            "variations": [{"relative": True}],
+        }
 
     simulator._overwrite_flasher_photons_for_direct_injection()
 
     expected_calls = [
-        call(simulator_module.PHOTONS_AT_PIXEL_PATH, {"value": 1234567, "unit": None})
+        call(
+            simulator_module.PHOTONS_PER_PULSE_PATH,
+            {"emitted": 5, "variations": [{"relative": True}], "at_pixel": 1234567},
+        )
     ]
     assert calib_1.override.call_args_list == expected_calls
     assert calib_2.override.call_args_list == expected_calls

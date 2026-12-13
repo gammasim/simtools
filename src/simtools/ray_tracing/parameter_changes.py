@@ -26,7 +26,7 @@ FACET_FOCAL_LENGTH = "telescope.optics.primary.segmented.facet_focal_length"
 FACETS = "telescope.optics.primary.segmented.facets"
 DISH = "telescope.optics.primary.segmented.dish"
 FOCAL_SURFACE = "telescope.optics.focal_surface"
-CAMERA_BODY_DIAMETER = "telescope.camera.body.diameter"
+CAMERA_BODY = "telescope.camera.body"
 OBSCURATION_TYPE = "telescope.optics.obscuration.type"
 FACET_AXES = ("horizontal", "vertical")
 
@@ -181,7 +181,7 @@ def single_mirror(model, mirror_list, mirror_focal_length, camera_distance):
         FACET_ORIENTATION: facet_orientation,
         FOCAL_SURFACE: focal_surface,
         DISH: dish,
-        CAMERA_BODY_DIAMETER: _quantity(0.0, "m"),
+        CAMERA_BODY: {**model.value(CAMERA_BODY), "diameter": _quantity(0.0, "m")},
         OBSCURATION_TYPE: {"selected": "parametrised"},
     }
 

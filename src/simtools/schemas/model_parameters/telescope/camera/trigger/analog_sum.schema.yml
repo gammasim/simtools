@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.analog_sum
 description: >-
-  Analog-sum trigger settings of the camera model.
+  Analog-sum trigger: clipping level, offset, pulse shaping and threshold.
 value_schema:
   type: object
   additionalProperties: false

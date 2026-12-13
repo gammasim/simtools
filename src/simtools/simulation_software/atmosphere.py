@@ -33,7 +33,7 @@ PROFILE_FILE_NAME = "atmosphere-profile.dat"
 PROFILE_PARAMETER = "atmospheric_profile"
 TRANSMISSION_PARAMETER = "atmospheric_transmission"
 FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
-SITE_LOCATION_PATH = "site.location"
+SITE_LOCATION_PATH = "array.location"
 #: obdeect reads transmission wavelengths that are integers below this value [nm].
 OBDEECT_MAX_WAVELENGTH_NM = 1000
 

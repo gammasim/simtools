@@ -21,7 +21,7 @@ def test_site_and_global_records_use_sim_telarray_names(bundles):
     assert parameters["iobuf_maximum"]["value"] == 1000000000
     assert parameters["corsika_first_interaction_height"]["value"] == pytest.approx(0.0)
     assert parameters["corsika_first_interaction_height"]["unit"] == "cm"
-    assert parameters["epsg_code"]["path"] == "site.location"
+    assert parameters["epsg_code"]["path"] == "array.location"
     assert parameters["iobuf_maximum"]["path"] == "software.sim_telarray.input_buffer_limit"
 
 
@@ -70,10 +70,10 @@ def _light_source_parameters(**overrides):
         "light_source.emission.spectrum": record(
             owner, {"type": "monochromatic", "wavelength": {"unit": "nm", "value": 300}}
         ),
-        "light_source.emission.photons_per_pulse_emitted": record(
+        "light_source.emission.photons_per_pulse": record(
             owner,
             {
-                "value": 10000000000,
+                "emitted": 10000000000,
                 "variations": [
                     {
                         "distribution": {"sigma": 0.05, "type": "gaussian"},
@@ -220,18 +220,18 @@ def test_flat_fielding_flasher_position_is_written_in_cm(tmp_test_directory, bun
         ),
         (
             {
-                "light_source.emission.photons_per_pulse_emitted": record(
-                    "ILLN-design", {"value": 1, "variations": []}
+                "light_source.emission.photons_per_pulse": record(
+                    "ILLN-design", {"emitted": 1, "variations": []}
                 )
             },
             "exactly one variation",
         ),
         (
             {
-                "light_source.emission.photons_per_pulse_emitted": record(
+                "light_source.emission.photons_per_pulse": record(
                     "ILLN-design",
                     {
-                        "value": 1,
+                        "emitted": 1,
                         "variations": [
                             {
                                 "distribution": {"sigma": 0.1, "type": "gaussian"},
@@ -308,3 +308,76 @@ def test_scopes_with_the_same_sim_telarray_name_cannot_be_merged(bundles):
     second.put("camera_pixels", 1855, bundle, "telescope.camera.pixels.count")
     with pytest.raises(export_common.ModelExportError, match="produced in two scopes"):
         export_common.merge_outputs([first, second])
+
+
+def _spectrum_ecsv(wavelengths):
+    rows = "\n".join(f"{wavelength} 1.0" for wavelength in wavelengths)
+    return (
+        "# %ECSV 1.0\n# ---\n# datatype:\n"
+        "# - {name: wavelength, unit: nm, datatype: float64}\n"
+        "# - {name: relative_intensity, datatype: float64}\n"
+        f"wavelength relative_intensity\n{rows}\n"
+    )
+
+
+def _table_spectrum_bundle(directory, wavelengths):
+    reference = "assets/ILLN-design/light_source.emission.spectrum/spectrum-1.0.0.ecsv"
+    write_bundle(
+        directory,
+        "ILLN-01",
+        _light_source_parameters(
+            **{
+                "light_source.emission.spectrum": record("ILLN-design", {"table": reference}),
+            }
+        ),
+        assets={reference: _spectrum_ecsv(wavelengths)},
+    )
+    return directory
+
+
+def test_table_spectrum_with_one_wavelength_maps_to_the_flasher_wavelength(
+    tmp_test_directory, bundles
+):
+    _, site, global_dir = bundles
+    directory = _table_spectrum_bundle(Path(tmp_test_directory) / "ILLN-table", [355.0])
+    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["flasher_wavelength"]["value"] == pytest.approx(355.0)
+
+
+def test_table_spectrum_with_several_wavelengths_is_rejected(tmp_test_directory, bundles):
+    _, site, global_dir = bundles
+    directory = _table_spectrum_bundle(Path(tmp_test_directory) / "ILLN-table", [300.0, 400.0])
+    with pytest.raises(export_common.ModelExportError, match="table of 2 wavelengths"):
+        model_export.to_sim_telarray_parameters(directory, site, global_dir)
+
+
+@pytest.mark.parametrize("both", [False, True])
+def test_photons_at_pixel_map_to_the_at_pixel_entries(tmp_test_directory, bundles, both):
+    _, site, global_dir = bundles
+    parameters_in = _light_source_parameters(
+        **{
+            "light_source.emission.photons_per_pulse": record(
+                "ILLN-design",
+                {
+                    "at_pixel": 245,
+                    **({"emitted": 7} if both else {}),
+                    "variations": [
+                        {
+                            "distribution": {"sigma": 0.0, "type": "gaussian"},
+                            "relative": True,
+                            "scope": "pulse",
+                        }
+                    ],
+                },
+            )
+        }
+    )
+    directory = Path(tmp_test_directory) / "ILLN-at-pixel"
+    write_bundle(directory, "ILLN-01", parameters_in)
+    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["flasher_photons_at_pixel"]["value"] == 245
+    assert parameters["flasher_var_photons_at_pixel"]["value"] == pytest.approx(0.0)
+    if both:
+        assert parameters["flasher_photons"]["value"] == 7
+    else:
+        assert "flasher_photons" not in parameters

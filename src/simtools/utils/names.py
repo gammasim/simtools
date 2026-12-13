@@ -369,6 +369,33 @@ def get_array_element_kind(array_element_name):
     return array_elements()[get_array_element_type_from_name(validated_name)]["kind"]
 
 
+def get_flat_fielding_device_name(telescope_name):
+    """
+    Get the name of the flat-fielding device paired with a telescope (design) name.
+
+    The device of a telescope type shares the type letters except for the third one, which is
+    ``F`` instead of ``T`` (e.g. LSTN-design -> LSFN-design, MSTx-NectarCam -> MSFx-NectarCam),
+    and the design suffix.
+
+    Parameters
+    ----------
+    telescope_name: str
+        Telescope design name (e.g., LSTN-design, MSTx-FlashCam).
+
+    Returns
+    -------
+    str or None
+        Device name, None if the telescope type has no flat-fielding device type.
+    """
+    element_type, separator, suffix = str(telescope_name).partition("-")
+    if len(element_type) != 4 or element_type[2] != "T" or not suffix:
+        return None
+    device_type = f"{element_type[:2]}F{element_type[3]}"
+    if array_elements().get(device_type, {}).get("kind") != "flat_fielding_device":
+        return None
+    return f"{device_type}{separator}{suffix}"
+
+
 def get_array_element_id_from_name(array_element_name):
     """
     Get array element ID from array element name, (e.g. "01" from "MSTN-01").

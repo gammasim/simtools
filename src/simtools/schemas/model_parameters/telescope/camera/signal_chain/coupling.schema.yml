@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.coupling
 description: >-
-  Coupling for the camera model.
+  Whether the digitiser input is AC coupled; if true, a change of night-sky background changes only
+  the pedestal noise, not the mean pedestal.
 value_schema:
   type: object
   additionalProperties: false

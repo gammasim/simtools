@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: conditions.night_sky.scaling
 description: >-
-  Global scaling applied to night-sky brightness.
+  Global scaling factor applied to the night-sky background.
 value_schema:
   type: object
   additionalProperties: false

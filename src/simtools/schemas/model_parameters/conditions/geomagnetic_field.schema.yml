@@ -1,8 +1,8 @@
 ---
 schema_version: 1.0.0
-parameter: site.geomagnetic_field
+parameter: conditions.geomagnetic_field
 description: >-
-  Horizontal and vertical geomagnetic components and direction at the site.
+  Horizontal and vertical geomagnetic components and direction at the array location.
 value_schema:
   type: object
   additionalProperties: false

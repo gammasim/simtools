@@ -357,7 +357,7 @@ def test_get_nsb_pixel_rate_before_calculation_raises(camera_efficiency_lst):
 def test_get_x_max_for_efficiency_type_muon(camera_efficiency_lst, caplog):
     camera_efficiency_lst.efficiency_type = "muon"
     profile = camera_efficiency_lst.site_model.table("conditions.atmosphere.profile")
-    altitude = camera_efficiency_lst.site_model.quantity("site.location", "observation_level")
+    altitude = camera_efficiency_lst.site_model.quantity("array.location", "observation_level")
     expected = np.interp(
         (altitude + 0.1 * u.km).to_value(u.km),
         np.asarray(profile["altitude"], dtype=float),

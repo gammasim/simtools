@@ -5,7 +5,7 @@
 The simulation model describes the CTAO instruments and sites with hierarchical parameter
 paths. A path is a dotted name built from lowercase segments, for example
 `telescope.optics.primary.segmented.facets` or `conditions.night_sky.scaling`. Its roots are
-`site`, `array`, `telescope`, `light_source`, `software`, `physics` and `conditions`.
+`array`, `telescope`, `light_source`, `software`, `physics` and `conditions`.
 
 Three kinds of files define the model. The shared schema documents and the parameter
 descriptors are packaged with simtools; the records and production tables are in the
@@ -47,7 +47,11 @@ optional: false
 - `parameter` equals the dotted path; the file is `<path as directories>.schema.yml`.
 - `value_schema` is a Draft 2020-12 JSON schema of the record value. Quantities are
   `{"value", "unit"}` nodes; the unit is fixed or constrained by the schema.
-- `optional: true` allows an explicit `null` in a production table that clears the path.
+- `optional: true` allows an explicit `null` in a production table, set as the whole value of the
+  path, that clears the value inherited from the design (the parameter is then absent for that
+  element). `optional: false` means a value is required whenever the path applies and `null` is
+  rejected. The flag does not decide whether a design provides the path; `selector` and
+  `applies_to` do.
 - `selector` and `applies_to` describe alternative branches of a value, for example the
   photodetector type. `table` lists the required columns of a table.
 

@@ -52,10 +52,10 @@ def _io_buffer(value, unit):
 
 #: CORSIKA input format of each model parameter path.
 CORSIKA_INPUT_FORMATS = {
-    "physics.corsika.cherenkov_photon_wavelength_range": "converter:wavelength_range",
-    "physics.corsika.first_interaction_height": "converter:first_interaction_height",
-    "physics.corsika.particle_kinetic_energy_cutoff": "converter:energy_cutoffs",
-    "physics.corsika.starting_grammage": "converter:starting_grammage",
+    "physics.cherenkov_photon_wavelength_range": "converter:wavelength_range",
+    "physics.first_interaction_height": "converter:first_interaction_height",
+    "physics.particle_kinetic_energy_cutoff": "converter:energy_cutoffs",
+    "physics.starting_grammage": "converter:starting_grammage",
     "software.corsika.iact_io_buffer": "converter:io_buffer",
     "software.corsika.longitudinal_shower_development": "converter:longitudinal_step",
 }

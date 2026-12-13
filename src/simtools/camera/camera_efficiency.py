@@ -29,7 +29,7 @@ _PIXEL_COUNT = "telescope.camera.pixels.count"
 _TELESCOPE_TRANSMISSION = "telescope.optics.obscuration.parametrised.transmission"
 _NSB_REFERENCE_BRIGHTNESS = "conditions.night_sky.reference_brightness"
 _NSB_REFERENCE_UNIT = u.Unit("1 / (sr ns cm2)")
-_SITE_LOCATION = "site.location"
+_SITE_LOCATION = "array.location"
 _ATMOSPHERIC_PROFILE = "conditions.atmosphere.profile"
 _NSB_PIXEL_RATE = "telescope.camera.night_sky.pixel_rate"
 

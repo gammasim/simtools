@@ -34,7 +34,14 @@ def write_bundle(directory: Path, instrument, parameters, assets=None):
 def telescope_parameters():
     owner = "LSTN-design"
     return {
-        "telescope.camera.body.diameter": record(owner, {"value": 3.48, "unit": "m"}),
+        "telescope.camera.body": record(
+            owner,
+            {
+                "shape": {"type": "circle"},
+                "diameter": {"value": 3.48, "unit": "m"},
+                "depth": {"value": 0.0, "unit": "m"},
+            },
+        ),
         "telescope.camera.digitiser.sampling_rate": record(owner, {"value": 1.024, "unit": "GHz"}),
         "telescope.camera.pixels.count": record(owner, {"value": 1855}),
         "telescope.camera.trigger.algorithm": record(owner, {"selected": "analog_sum"}),
@@ -79,7 +86,7 @@ def telescope_parameters():
 def site_parameters():
     owner = "OBS-North"
     return {
-        "site.location": record(
+        "array.location": record(
             owner,
             {
                 "frame": "site",
@@ -104,5 +111,5 @@ def global_parameters():
         "software.sim_telarray.input_buffer_limit": record(
             "global", {"unit": "byte", "value": 1000000000}
         ),
-        "physics.corsika.first_interaction_height": record("global", {"unit": "m", "value": 0.0}),
+        "physics.first_interaction_height": record("global", {"unit": "m", "value": 0.0}),
     }

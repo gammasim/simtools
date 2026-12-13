@@ -9,7 +9,7 @@ applications:
     input_meta: null
     instrument: OBS-North
     output_path: simtools-output
-    parameter: site.location
+    parameter: array.location
     parameter_version: 0.1.0
     site: North
     value: '{"coordinate_system": {"value": "EPSG:32628"}, "frame": "site", "observation_level": {"unit": "m", "value": 2156.0},

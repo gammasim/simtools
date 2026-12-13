@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.trigger_simulation_window
 description: >-
-  sim_telarray trigger simulation sample window.
+  Time samples used in the trigger simulation: first sample and number of samples.
 value_schema:
   type: object
   additionalProperties: false

@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.simulated_samples
 description: >-
-  Number of samples simulated by sim_telarray.
+  Number of time samples simulated per pixel.
 value_schema:
   type: object
   additionalProperties: false

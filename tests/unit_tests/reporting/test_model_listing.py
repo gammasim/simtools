@@ -21,7 +21,7 @@ def test_table_reference_and_node_value():
 
 def test_parameter_description_and_section():
     assert ml.parameter_description("telescope.camera.pixels.rotation") == (
-        "Rotation for the camera model."
+        "Rotation of the pixel layout about the camera axis."
     )
     assert ml.parameter_description("no.such.path") is None
     assert ml.parameter_section("telescope.camera.pixels.layout") == "camera"

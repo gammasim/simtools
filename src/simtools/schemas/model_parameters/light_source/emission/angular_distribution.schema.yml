@@ -2,16 +2,36 @@
 schema_version: 1.0.0
 parameter: light_source.emission.angular_distribution
 description: >-
-  Angular distribution of emitted photons.
+  Angular distribution of the emitted light around the source axis. type isotropic, rayleigh and
+  parallel need no width. Gauss: width is the rms of the Gaussian in angle. FilledCone: light
+  uniform in solid angle up to the half-opening angle width. Cone: all light on a cone of half-
+  opening angle width. Lambertian: cosine law up to the maximum angle width.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     type:
-      type: string
-      minLength: 1
+      enum:
+      - isotropic
+      - Gauss
+      - Cone
+      - FilledCone
+      - Lambertian
+      - Rayleigh
+      - Parallel
     width:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
   required:
   - type
+  if:
+    properties:
+      type:
+        enum:
+        - Gauss
+        - Cone
+        - FilledCone
+        - Lambertian
+  then:
+    required:
+    - width
 optional: false

@@ -7,6 +7,7 @@ import shutil
 import astropy.units as u
 
 from simtools.job_execution.process_accounting import build_accounting_command
+from simtools.model.calibration_model import emission_wavelength
 from simtools.simtel import simtel_file_writer
 from simtools.utils.geometry import fiducial_radius_from_shape
 from simtools.utils.value_conversion import normalize_model_enum
@@ -126,7 +127,7 @@ class LightEmissionConfigWriter:
             The commands to run the Light Emission package
         """
         config_directory = self.simulation.telescope_model.config_file_directory
-        obs_level = self.simulation.site_model.quantity("site.location", "observation_level")
+        obs_level = self.simulation.site_model.quantity("array.location", "observation_level")
 
         app = self.get_light_emission_application_name()
         cmd = [
@@ -196,15 +197,13 @@ class LightEmissionConfigWriter:
         events, photons = self.simulation.build_flasher_event_and_photon_sequences()
         flasher_xyz = _flasher_position(self.simulation.calibration_model)
         camera_diam_cm = (
-            self.simulation.telescope_model.quantity("telescope.camera.body.diameter")
+            self.simulation.telescope_model.quantity("telescope.camera.body", "diameter")
             .to(u.cm)
             .value
         )
         camera_shape = _sim_telarray_value(self.simulation.telescope_model, "camera_body_shape")
         camera_radius = fiducial_radius_from_shape(camera_diam_cm, camera_shape)
-        flasher_wavelength = self.simulation.calibration_model.quantity(
-            "light_source.emission.spectrum", "wavelength"
-        )
+        flasher_wavelength = emission_wavelength(self.simulation.calibration_model)
         distance = self.simulation.calculate_distance_focal_plane_calibration_device()
         dist_cm = distance.to(u.cm).value
         angular_distribution = self.get_angular_distribution_string_for_sim_telarray()
@@ -231,9 +230,7 @@ class LightEmissionConfigWriter:
         pos = self.simulation.get_illuminator_position()
         x_cal, y_cal, z_cal = pos
         pointing_vector = self.simulation.get_illuminator_pointing_vector(pos)
-        flasher_wavelength = self.simulation.calibration_model.quantity(
-            "light_source.emission.spectrum", "wavelength"
-        )
+        flasher_wavelength = emission_wavelength(self.simulation.calibration_model)
         angular_distribution = self.get_angular_distribution_string_for_sim_telarray()
 
         pulse_arg = self.get_pulse_shape_argument_for_sim_telarray()

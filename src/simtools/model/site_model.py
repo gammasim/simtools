@@ -9,8 +9,8 @@ from astropy import units as u
 from simtools.model.model_parameter import ModelParameter
 from simtools.utils import names
 
-SITE_LOCATION_PATH = "site.location"
-GEOMAGNETIC_FIELD_PATH = "site.geomagnetic_field"
+SITE_LOCATION_PATH = "array.location"
+GEOMAGNETIC_FIELD_PATH = "conditions.geomagnetic_field"
 ARRAY_LAYOUT_PATH = "array.layout"
 NSB_SPECTRUM_PATH = "conditions.night_sky.spectrum"
 

@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.collection_efficiency
 description: >-
-  Collection efficiency for the camera model.
+  Fraction of photoelectrons collected by the first amplification stage of the photodetector.
 value_schema:
   type: object
   additionalProperties: false

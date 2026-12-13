@@ -2,7 +2,9 @@
 schema_version: 1.0.0
 parameter: conditions.atmosphere.profile
 description: >-
-  Atmospheric density profile table.
+  Atmospheric profile table versus altitude: density, vertical column density (thickness),
+  refractive index, temperature, pressure and water-vapour partial pressure. Used for air-shower
+  development and the refractive index of the air.
 value_schema:
   type: object
   additionalProperties: false

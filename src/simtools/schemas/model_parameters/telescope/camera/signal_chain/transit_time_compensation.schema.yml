@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.transit_time_compensation
 description: >-
-  Transit time compensation for the camera model.
+  Pixel transit-time compensation: step size of the compensation and residual error (rms) in
+  determining the number of steps.
 value_schema:
   type: object
   additionalProperties: false

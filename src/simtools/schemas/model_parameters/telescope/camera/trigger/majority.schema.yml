@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.majority
 description: >-
-  Majority trigger settings of the camera model.
+  Majority trigger: pulse rise and fall times, gate length, hysteresis, thresholds and time-over-
+  threshold settings.
 value_schema:
   type: object
   additionalProperties: false

@@ -117,7 +117,7 @@ class SimulatorArray(SimtelRunner):
         """Build sim_telarray command for calibration simulations."""
         cfg = self.context.args
         altitude = self.array_model.site_model.quantity(
-            "site.location", "observation_level"
+            "array.location", "observation_level"
         ).to_value("m")
 
         options = {"Altitude": altitude}

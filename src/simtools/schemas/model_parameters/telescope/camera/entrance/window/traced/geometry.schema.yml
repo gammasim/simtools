@@ -5,8 +5,7 @@ description: >-
   Geometry of the camera window traced in front of the focal plane: shape (flat plate or spherical
   shell, convex towards the mirror), radius of curvature of the outer surface (sphere only), uniform
   thickness, diameter of the clear aperture, outer diameter (photons between aperture and outer
-  diameter are absorbed) and distance of the flange plane in front of the focal plane. Lengths are
-  in m.
+  diameter are absorbed) and distance of the flange plane in front of the focal plane.
 value_schema:
   type: object
   additionalProperties: false

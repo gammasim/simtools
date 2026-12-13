@@ -1,0 +1,41 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.body
+description: >-
+  Camera body used to compute the shadowing of the incoming light: outline (circle, or square or
+  hexagon with its rotation), diameter (flat-to-flat for square and hexagonal outlines) and depth
+  behind the front face (zero for a flat body).
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - shape
+  - diameter
+  - depth
+  properties:
+    shape:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - type
+        properties:
+          type:
+            const: circle
+      - type: object
+        additionalProperties: false
+        required:
+        - type
+        - rotation
+        properties:
+          type:
+            enum:
+            - square
+            - hexagon
+          rotation:
+            $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+    diameter:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+    depth:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+optional: false

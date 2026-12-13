@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: conditions.night_sky.spectrum
 description: >-
-  Night-sky spectrum table.
+  Night-sky background spectrum: differential photon rate per wavelength, area and solid angle
+  versus wavelength.
 value_schema:
   type: object
   additionalProperties: false

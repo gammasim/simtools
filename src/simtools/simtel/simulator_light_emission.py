@@ -11,7 +11,7 @@ from eventio import SimTelFile
 from simtools.job_execution import execution, runner_services
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.job_execution.runner_services import RunnerBase
-from simtools.model.calibration_model import CalibrationModel
+from simtools.model.calibration_model import CalibrationModel, emission_wavelength
 from simtools.model.flasher_geometry import (
     flasher_distance_m,
     flasher_z_m,
@@ -42,7 +42,7 @@ AXES_OFFSETS = "telescope.positioner.axes_offsets"
 ELEVATION_TO_OPTICAL = "elevation_to_optical"
 LIGHT_SOURCE_OUTPUT_TELESCOPE_ID = 1
 FLASHER_PHOTONS = "flasher_photons"
-FLASHER_PHOTONS_PATH = "light_source.emission.photons_per_pulse_emitted"
+FLASHER_PHOTONS_PATH = "light_source.emission.photons_per_pulse"
 FLASHER_WAVELENGTH_PATH = "light_source.emission.spectrum"
 FLAT_FIELDING = "flat_fielding"
 LIGHT_SOURCE_TYPE = "light_source_type"
@@ -135,7 +135,7 @@ class SimulatorLightEmission(RunnerBase):
             context=context,
         )
 
-        wavelengths = calibration_model.quantity(FLASHER_WAVELENGTH_PATH, "wavelength")
+        wavelengths = emission_wavelength(calibration_model)
         return value_conversion.ensure_list(wavelengths)
 
     def __init__(
@@ -209,15 +209,17 @@ class SimulatorLightEmission(RunnerBase):
         )
 
     def _override_flasher_photons(self, photons):
-        """Set the number of photons per pulse of the calibration device (in memory)."""
+        """Set the emitted photons per pulse of the calibration device (in memory)."""
         record = dict(self.calibration_model.value(FLASHER_PHOTONS_PATH))
-        record["value"] = int(photons)
+        record["emitted"] = int(photons)
         self.calibration_model.override(FLASHER_PHOTONS_PATH, record)
 
     def _override_flasher_wavelength(self, wavelength):
         """Set the wavelength of the calibration device spectrum (in memory)."""
-        record = dict(self.calibration_model.value(FLASHER_WAVELENGTH_PATH))
-        record["wavelength"] = {"value": wavelength.to_value(u.nm), "unit": "nm"}
+        record = {
+            "type": "monochromatic",
+            "wavelength": {"value": wavelength.to_value(u.nm), "unit": "nm"},
+        }
         self.calibration_model.override(FLASHER_WAVELENGTH_PATH, record)
 
     def _initialize_light_emission_configuration(self, config):
@@ -226,8 +228,8 @@ class SimulatorLightEmission(RunnerBase):
             raise ValueError(
                 f"No calibration device for telescope {self.telescope!r}, "
                 f"type {config.get(LIGHT_SOURCE_TYPE)!r}, model version "
-                f"{config.get('model_version')!r}. Check calibration_devices in the selected "
-                "simulation model source or select a light source explicitly."
+                f"{config.get('model_version')!r}. Check that the model version has a "
+                "flat-fielding device for the telescope or select a light source explicitly."
             )
         flasher_type = self.calibration_model.value("light_source.type")["selected"]
         if flasher_type:
@@ -236,7 +238,14 @@ class SimulatorLightEmission(RunnerBase):
                 config["run_mode"] = config[LIGHT_SOURCE_TYPE]
 
         if config.get(FLASHER_PHOTONS) is None:
-            config[FLASHER_PHOTONS] = self.calibration_model.value(FLASHER_PHOTONS_PATH)["value"]
+            config[FLASHER_PHOTONS] = self.calibration_model.value(FLASHER_PHOTONS_PATH).get(
+                "emitted"
+            )
+            if config[FLASHER_PHOTONS] is None:
+                raise ValueError(
+                    "The calibration device model has no emitted photons per pulse: set "
+                    "flasher_photons."
+                )
         else:
             photons = value_conversion.parse_typed_sequence(config[FLASHER_PHOTONS], int)
             if len(photons) == 1:
@@ -248,9 +257,7 @@ class SimulatorLightEmission(RunnerBase):
             requested = config["wavelength"].to(u.nm)
             allowed = [
                 wl.to(u.nm)
-                for wl in value_conversion.ensure_list(
-                    self.calibration_model.quantity(FLASHER_WAVELENGTH_PATH, "wavelength")
-                )
+                for wl in value_conversion.ensure_list(emission_wavelength(self.calibration_model))
             ]
             # Small tolerance for floating point comparison
             if not any(abs(requested - wl) < 0.5 * u.nm for wl in allowed):
@@ -628,7 +635,7 @@ class SimulatorLightEmission(RunnerBase):
             "-DNUM_TELESCOPES=1",
         ]
 
-        altitude = self.site_model.quantity("site.location", "observation_level").to(u.m).value
+        altitude = self.site_model.quantity("array.location", "observation_level").to(u.m).value
         site_parameters, _ = self.site_model.sim_telarray_parameters()
         parameter_data = site_parameters.get("atmospheric_transmission", {})
         atmosphere = parameter_data.get("value")

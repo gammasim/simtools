@@ -513,11 +513,11 @@ def test_empty_table_columns_validate_units_without_value_ranges(required_range)
 def test_validate_model_parameter_checks_canonical_descriptor():
     """Model parameter records are validated against the descriptor of their path."""
     record = {
-        "parameter": "physics.corsika.first_interaction_height",
+        "parameter": "physics.first_interaction_height",
         "value": {"unit": "m", "value": 0.0},
     }
     assert validate_data.DataValidator.validate_model_parameter(record) is record
 
     record["value"]["value"] = "not a number"
-    with pytest.raises(ValueError, match=r"physics\.corsika\.first_interaction_height"):
+    with pytest.raises(ValueError, match=r"physics\.first_interaction_height"):
         validate_data.DataValidator.validate_model_parameter(record)

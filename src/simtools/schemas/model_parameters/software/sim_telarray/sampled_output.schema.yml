@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.sampled_output
 description: >-
-  Whether sim_telarray writes sampled output.
+  If true, sampled (digitiser-trace) data are written instead of integrated sums.
 value_schema:
   type: object
   additionalProperties: false

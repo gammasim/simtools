@@ -20,10 +20,10 @@ from simtools.utils.random import seeds
 
 #: Model paths of the CORSIKA software and physics parameters read from the model repository.
 CORSIKA_PARAMETER_PATHS = (
-    "physics.corsika.cherenkov_photon_wavelength_range",
-    "physics.corsika.first_interaction_height",
-    "physics.corsika.particle_kinetic_energy_cutoff",
-    "physics.corsika.starting_grammage",
+    "physics.cherenkov_photon_wavelength_range",
+    "physics.first_interaction_height",
+    "physics.particle_kinetic_energy_cutoff",
+    "physics.starting_grammage",
     "software.corsika.cherenkov_photon_bunch_size",
     "software.corsika.iact_io_buffer",
     "software.corsika.iact_max_bunches",
@@ -348,7 +348,7 @@ class CorsikaConfig:
     def _check_altitude_and_site(self, observation_height):
         """Check that observation height from CORSIKA file matches site model."""
         site_altitude = self.array_model.site_model.quantity(
-            "site.location", "observation_level"
+            "array.location", "observation_level"
         ).to_value(u.m)
         if not np.isclose(observation_height / 1.0e2, site_altitude, atol=1.0):
             raise ValueError(
@@ -370,14 +370,14 @@ class CorsikaConfig:
     def _corsika_configuration_interaction_flags(self, parameters_from_repository):
         """Return CORSIKA interaction flags and parameters."""
         parameters = {}
-        if "physics.corsika.first_interaction_height" in parameters_from_repository:
+        if "physics.first_interaction_height" in parameters_from_repository:
             parameters["FIXHEI"] = _format_repository_entry(
-                parameters_from_repository, "physics.corsika.first_interaction_height"
+                parameters_from_repository, "physics.first_interaction_height"
             )
-        grammage = parameters_from_repository["physics.corsika.starting_grammage"]
+        grammage = parameters_from_repository["physics.starting_grammage"]
         parameters["FIXCHI"] = [
             format_parameter(
-                "physics.corsika.starting_grammage",
+                "physics.starting_grammage",
                 self._get_starting_grammage_value(grammage["value"]),
                 grammage["unit"],
             )
@@ -385,8 +385,8 @@ class CorsikaConfig:
         if not self.use_curved_atmosphere:
             parameters["TSTART"] = ["T"]
         parameters["ECUTS"] = format_parameter(
-            "physics.corsika.particle_kinetic_energy_cutoff",
-            parameters_from_repository["physics.corsika.particle_kinetic_energy_cutoff"],
+            "physics.particle_kinetic_energy_cutoff",
+            parameters_from_repository["physics.particle_kinetic_energy_cutoff"],
         )
         parameters["MUADDI"] = ["F"]
         parameters["MUMULT"] = ["T"]
@@ -450,8 +450,8 @@ class CorsikaConfig:
             ],
             "CERFIL": "0",
             "CWAVLG": format_parameter(
-                "physics.corsika.cherenkov_photon_wavelength_range",
-                parameters_from_repository["physics.corsika.cherenkov_photon_wavelength_range"],
+                "physics.cherenkov_photon_wavelength_range",
+                parameters_from_repository["physics.cherenkov_photon_wavelength_range"],
             ),
         }
         self._logger.debug(f"Cherenkov parameters: {parameters}")
@@ -487,7 +487,7 @@ class CorsikaConfig:
         b_field_declination = 0
         if correct_for_geomagnetic_field_alignment:
             b_field_declination = self.array_model.site_model.quantity(
-                "site.geomagnetic_field", "direction"
+                "conditions.geomagnetic_field", "direction"
             ).to_value(u.deg)
         return (geographic_to_corsika_azimuth(az) + b_field_declination) % 360.0 % 360.0
 
@@ -678,7 +678,7 @@ def get_site_config_parameters(site_model, model_directory=None):
     """
     model_directory = model_directory or Path()
     return {
-        "OBSLEV": [site_model.quantity("site.location", "observation_level").to_value("cm")],
+        "OBSLEV": [site_model.quantity("array.location", "observation_level").to_value("cm")],
         # We always use a custom profile by filename, so this has to be set to 99
         "ATMOSPHERE": [99, "Y"],
         "IACT ATMOFILE": [
@@ -688,10 +688,12 @@ def get_site_config_parameters(site_model, model_directory=None):
             ).get_atmospheric_profile_file_name()
         ],
         "MAGNET": [
-            site_model.quantity("site.geomagnetic_field", "horizontal").to_value("uT"),
-            site_model.quantity("site.geomagnetic_field", "vertical").to_value("uT"),
+            site_model.quantity("conditions.geomagnetic_field", "horizontal").to_value("uT"),
+            site_model.quantity("conditions.geomagnetic_field", "vertical").to_value("uT"),
         ],
-        "ARRANG": [site_model.quantity("site.geomagnetic_field", "direction").to_value("deg")],
+        "ARRANG": [
+            site_model.quantity("conditions.geomagnetic_field", "direction").to_value("deg")
+        ],
     }
 
 

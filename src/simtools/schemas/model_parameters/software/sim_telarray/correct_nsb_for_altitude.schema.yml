@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.correct_nsb_for_altitude
 description: >-
-  sim_telarray altitude-correction table for night-sky spectra.
+  Altitude-correction table for night-sky spectra: extinction as a function of wavelength and
+  altitude.
 value_schema:
   type: object
   additionalProperties: false

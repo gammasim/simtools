@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.pixels.count
 description: >-
-  Count for the camera model.
+  Number of pixels of the camera.
 value_schema:
   type: object
   additionalProperties: false

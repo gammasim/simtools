@@ -22,28 +22,12 @@ from simtools.model.export_common import (
 def convert_camera(bundle, out):
     """Inverse of camera.py for the telescope camera."""
     # Body and entrance optics.
-    if bundle.has("telescope.camera.body.diameter"):
-        out.put(
-            "camera_body_diameter",
-            quantity_value(bundle.value("telescope.camera.body.diameter"), "cm"),
-            bundle,
-            "telescope.camera.body.diameter",
-        )
-    if bundle.has("telescope.camera.body.shape"):
-        shape = bundle.value("telescope.camera.body.shape")
-        out.put(
-            "camera_body_shape",
-            shape_code_from_node(shape),
-            bundle,
-            "telescope.camera.body.shape",
-        )
-    if bundle.has("telescope.camera.body.depth"):
-        out.put(
-            "camera_depth",
-            quantity_value(bundle.value("telescope.camera.body.depth"), "cm"),
-            bundle,
-            "telescope.camera.body.depth",
-        )
+    if bundle.has("telescope.camera.body"):
+        path = "telescope.camera.body"
+        body = bundle.value(path)
+        out.put("camera_body_diameter", quantity_value(body["diameter"], "cm"), bundle, path)
+        out.put("camera_body_shape", shape_code_from_node(body["shape"]), bundle, path)
+        out.put("camera_depth", quantity_value(body["depth"], "cm"), bundle, path)
     _convert_camera_window(bundle, out)
     if bundle.has("telescope.camera.entrance.transmission"):
         out.put(

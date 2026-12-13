@@ -82,8 +82,10 @@ def _telescope_records(
         "telescope.optics.focal_surface": focal_surface,
         "telescope.optics.primary.type": {"selected": "segmented"},
         "telescope.optics.primary.segmented.dish": {"vertex_offset": _node(mirror_offset_cm, "cm")},
-        "telescope.camera.body.diameter": _node(camera_diameter_cm, "cm"),
-        "telescope.camera.body.shape": {"type": camera_shape},
+        "telescope.camera.body": {
+            "diameter": _node(camera_diameter_cm, "cm"),
+            "shape": {"type": camera_shape},
+        },
         "telescope.position": {
             "ground": {
                 "x": _node(ground_m[0], "m"),
@@ -113,7 +115,7 @@ def _flasher_records(position_cm=(2.0, 0.0, 0.0), photons=1_000_000, bunch=1):
             "type": "monochromatic",
             "wavelength": _node(355.0, "nm"),
         },
-        "light_source.emission.photons_per_pulse_emitted": {"value": photons},
+        "light_source.emission.photons_per_pulse": {"emitted": photons},
         "light_source.emission.angular_distribution": {
             "type": "FilledCone",
             "width": _node(2.5, "deg"),
@@ -129,7 +131,7 @@ def _flasher_records(position_cm=(2.0, 0.0, 0.0), photons=1_000_000, bunch=1):
 
 
 def _site_records(observation_level_m=2158.0):
-    return {"site.location": {"observation_level": _node(observation_level_m, "m")}}
+    return {"array.location": {"observation_level": _node(observation_level_m, "m")}}
 
 
 @pytest.fixture
@@ -169,7 +171,7 @@ def illuminator_model():
                 "z": _node(5.0, "m"),
             },
             "light_source.type": {"selected": "illuminator"},
-            "light_source.emission.photons_per_pulse_emitted": {"value": 10_000_000_000},
+            "light_source.emission.photons_per_pulse": {"emitted": 10_000_000_000},
             "light_source.emission.angular_distribution": {
                 "type": "Lambertian",
                 "width": _node(20.0, "deg"),

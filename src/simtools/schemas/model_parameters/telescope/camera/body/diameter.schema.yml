@@ -1,8 +1,0 @@
----
-schema_version: 1.0.0
-parameter: telescope.camera.body.diameter
-description: >-
-  Diameter for the camera model.
-value_schema:
-  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-optional: false

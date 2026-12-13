@@ -40,10 +40,6 @@ def convert_telescope(bundle: Bundle, site_bundle: Bundle, out: Output, config_o
     _convert_sim_telarray(bundle, out, config_out)
     _convert_airmass(site_bundle, out)
 
-    if bundle.has("telescope.calibration.devices"):
-        path = "telescope.calibration.devices"
-        out.put("calibration_devices", bundle.value(path)["value"], bundle, path)
-
 
 def _convert_position(bundle, out):
     for field, name in (

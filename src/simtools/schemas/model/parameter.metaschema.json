@@ -16,7 +16,7 @@
     },
     "parameter": {
       "type": "string",
-      "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+      "pattern": "^(array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
     },
     "description": {
       "type": "string",
@@ -26,6 +26,7 @@
       "$ref": "https://json-schema.org/draft/2020-12/schema"
     },
     "optional": {
+      "description": "true: a production table may set the whole value of this path to an explicit null, which clears the value inherited from the design (the parameter is then absent for that element). false: a value is always required once the path applies and null is rejected. It does not make the path optional in a design; applicability is given by selector and applies_to.",
       "type": "boolean"
     },
     "selector": {
@@ -51,7 +52,7 @@
       "minProperties": 1,
       "propertyNames": {
         "type": "string",
-        "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+        "pattern": "^(array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
       },
       "additionalProperties": {
         "type": "array",

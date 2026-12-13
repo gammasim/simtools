@@ -1,0 +1,144 @@
+---
+schema_version: 1.0.0
+parameter: physics.particle_kinetic_energy_cutoff
+description: >-
+  Low-energy cut-offs of the particle kinetic energy below which particles are no longer followed,
+  separately for hadrons, muons, electrons and photons.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - hadrons
+  - muons
+  - electrons
+  - photons
+  properties:
+    hadrons:
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      - type: object
+        properties:
+          value:
+            type: number
+      - if:
+          properties:
+            unit:
+              const: MeV
+        then:
+          properties:
+            value:
+              minimum: 50
+      - if:
+          properties:
+            unit:
+              const: GeV
+        then:
+          properties:
+            value:
+              minimum: 0.05
+      - if:
+          properties:
+            unit:
+              const: TeV
+        then:
+          properties:
+            value:
+              minimum: 0.00005
+      unevaluatedProperties: false
+    muons:
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      - type: object
+        properties:
+          value:
+            type: number
+      - if:
+          properties:
+            unit:
+              const: MeV
+        then:
+          properties:
+            value:
+              minimum: 10
+      - if:
+          properties:
+            unit:
+              const: GeV
+        then:
+          properties:
+            value:
+              minimum: 0.01
+      - if:
+          properties:
+            unit:
+              const: TeV
+        then:
+          properties:
+            value:
+              minimum: 0.00001
+      unevaluatedProperties: false
+    electrons:
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      - type: object
+        properties:
+          value:
+            type: number
+      - if:
+          properties:
+            unit:
+              const: MeV
+        then:
+          properties:
+            value:
+              minimum: 0.05
+      - if:
+          properties:
+            unit:
+              const: GeV
+        then:
+          properties:
+            value:
+              minimum: 0.00005
+      - if:
+          properties:
+            unit:
+              const: TeV
+        then:
+          properties:
+            value:
+              minimum: 0.00000005
+      unevaluatedProperties: false
+    photons:
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      - type: object
+        properties:
+          value:
+            type: number
+      - if:
+          properties:
+            unit:
+              const: MeV
+        then:
+          properties:
+            value:
+              minimum: 0.05
+      - if:
+          properties:
+            unit:
+              const: GeV
+        then:
+          properties:
+            value:
+              minimum: 0.00005
+      - if:
+          properties:
+            unit:
+              const: TeV
+        then:
+          properties:
+            value:
+              minimum: 0.00000005
+      unevaluatedProperties: false
+optional: false

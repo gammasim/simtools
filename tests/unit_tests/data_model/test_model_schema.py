@@ -18,6 +18,7 @@ from simtools.data_model.model_schema import (
     _validate_resolved_model,
     _validate_table_columns,
     all_descriptors,
+    validate_value,
 )
 from simtools.utils import names
 
@@ -490,7 +491,6 @@ def _model_schema(name):
 def test_packaged_descriptors_use_model_paths(packaged_descriptors):
     roots = {path.split(".")[0] for path in packaged_descriptors}
     assert roots == {
-        "site",
         "array",
         "telescope",
         "light_source",
@@ -499,7 +499,7 @@ def test_packaged_descriptors_use_model_paths(packaged_descriptors):
         "conditions",
     }
     assert "telescope.camera.signal_chain.coupling" in packaged_descriptors
-    assert "physics.corsika.starting_grammage" in packaged_descriptors
+    assert "physics.starting_grammage" in packaged_descriptors
     assert "telescope.camera.coupling" not in packaged_descriptors
     assert not [
         path for path in packaged_descriptors if path.startswith(("observatory", "configuration"))
@@ -561,7 +561,7 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     record["unexpected"] = True
     with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
         jsonschema.validate(record, record_schema)
-    record_path = {**record, "parameter": "observatory.site.location"}
+    record_path = {**record, "parameter": "observatory.array.location"}
     del record_path["unexpected"]
     with pytest.raises(jsonschema.ValidationError, match="does not match"):
         jsonschema.validate(record_path, record_schema)
@@ -856,3 +856,78 @@ def test_packaged_camera_window_geometry_shape_rules(packaged_descriptors):
             geometry | {"thickness": {"value": 0.5, "unit": "ns"}},
             packaged_descriptors[path],
         )
+
+
+def _position_set(system):
+    return {
+        "frame": system,
+        "site": "North",
+        "x": {"value": 1.0, "unit": "m"},
+        "y": {"value": 2.0, "unit": "m"},
+        "z": {"value": 3.0, "unit": "m"},
+        **({"reference_point": "ground_level"} if system == "utm" else {}),
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "valid"),
+    [
+        ({"ground": _position_set("ground")}, True),
+        ({"utm": _position_set("utm")}, True),
+        ({"authoritative": "ground", "ground": _position_set("ground")}, True),
+        ({"authoritative": "utm", "utm": _position_set("utm")}, True),
+        ({"authoritative": "utm", "ground": _position_set("ground")}, False),
+        (
+            {
+                "authoritative": "utm",
+                "ground": _position_set("ground"),
+                "utm": _position_set("utm"),
+            },
+            True,
+        ),
+        ({"ground": _position_set("ground"), "utm": _position_set("utm")}, False),
+        ({"authoritative": "utm"}, False),
+    ],
+)
+def test_telescope_position_allows_ground_utm_or_both(value, valid):
+    if valid:
+        validate_value("telescope.position", value)
+    else:
+        with pytest.raises(ValueError, match=r"telescope\.position"):
+            validate_value("telescope.position", value)
+
+
+def test_photons_per_pulse_has_at_least_one_of_at_pixel_and_emitted():
+    validate_value("light_source.emission.photons_per_pulse", {"at_pixel": 245})
+    validate_value("light_source.emission.photons_per_pulse", {"emitted": 10**10})
+    validate_value("light_source.emission.photons_per_pulse", {"at_pixel": 1, "emitted": 2})
+    for value in ({}, {"variations": []}):
+        with pytest.raises(ValueError, match="photons_per_pulse"):
+            validate_value("light_source.emission.photons_per_pulse", value)
+
+
+def test_camera_body_groups_shape_diameter_and_depth():
+    body = {
+        "shape": {"type": "square", "rotation": {"value": 0.0, "unit": "deg"}},
+        "diameter": {"value": 2.9, "unit": "m"},
+        "depth": {"value": 0.0, "unit": "m"},
+    }
+    validate_value("telescope.camera.body", body)
+    with pytest.raises(ValueError, match=r"telescope\.camera\.body"):
+        validate_value("telescope.camera.body", {k: v for k, v in body.items() if k != "depth"})
+
+
+def test_moved_and_removed_descriptors():
+    descriptors = all_descriptors()
+    for path in ("array.location", "conditions.geomagnetic_field", "physics.starting_grammage"):
+        assert path in descriptors
+    for path in (
+        "site.location",
+        "site.geomagnetic_field",
+        "physics.corsika.starting_grammage",
+        "telescope.calibration.devices",
+        "telescope.camera.body.shape",
+        "light_source.emission.photons_per_pulse_at_pixel",
+        "light_source.emission.photons_per_pulse_emitted",
+    ):
+        assert path not in descriptors

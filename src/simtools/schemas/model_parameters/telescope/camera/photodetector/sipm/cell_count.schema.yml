@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.sipm.cell_count
 description: >-
-  Cell count for the camera model.
+  Number of cells per SiPM pixel; limits the pixel saturation, as each cell fires at most once per
+  pulse.
 value_schema:
   type: object
   additionalProperties: false

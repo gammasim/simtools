@@ -7,6 +7,7 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 
+from simtools.model.calibration_model import emission_wavelength
 from simtools.model.flasher_geometry import flasher_distance_m
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
@@ -16,18 +17,17 @@ WAVELENGTH_TOLERANCE_NM = 0.5
 SPECTRUM_PATH = "light_source.emission.spectrum"
 ANGULAR_DISTRIBUTION_PATH = "light_source.emission.angular_distribution"
 PULSE_SHAPE_PATH = "light_source.emission.pulse_shape"
-PHOTONS_PATH = "light_source.emission.photons_per_pulse_emitted"
+PHOTONS_PATH = "light_source.emission.photons_per_pulse"
 LIGHT_SOURCE_POSITION_PATH = "light_source.position"
 EMISSION_POINT_PATH = "light_source.positioner.emission_point"
 PHOTON_BUNCH_SIZE_PATH = "software.simtools.photon_bunch_size"
-SITE_LOCATION_PATH = "site.location"
+SITE_LOCATION_PATH = "array.location"
 TELESCOPE_POSITION_PATH = "telescope.position"
 TELESCOPE_SPHERE_PATH = "telescope.optics.bounding_sphere"
 PRIMARY_TYPE_PATH = "telescope.optics.primary.type"
 ASPHERIC_VERTEX_OFFSET_PATH = "telescope.optics.primary.aspheric.vertex_offset"
 SEGMENTED_VERTEX_OFFSET_PATH = "telescope.optics.primary.segmented.dish"
-CAMERA_BODY_DIAMETER_PATH = "telescope.camera.body.diameter"
-CAMERA_BODY_SHAPE_PATH = "telescope.camera.body.shape"
+CAMERA_BODY_PATH = "telescope.camera.body"
 AXES_OFFSETS_PATH = "telescope.positioner.axes_offsets"
 #: Codes of the camera body shapes as used by ``fiducial_radius_from_shape``.
 CAMERA_SHAPE_CODES = {"circle": 0, "hexagon": 1, "square": 2}
@@ -262,7 +262,7 @@ def select_wavelength(calibration_model, requested=None):
     float
         Wavelength of the model closest to the requested wavelength [nm].
     """
-    allowed = [float(calibration_model.quantity(SPECTRUM_PATH, "wavelength").to_value(u.nm))]
+    allowed = [float(emission_wavelength(calibration_model).to_value(u.nm))]
     if requested is None:
         return allowed[0]
     requested_nm = float(requested.to_value(u.nm))
@@ -299,7 +299,11 @@ def _photon_settings(calibration_model, config):
     """Return (events, photons) per photon level, the configuration overriding the model."""
     photons = config.get("flasher_photons")
     if photons is None:
-        photons = calibration_model.value(PHOTONS_PATH)["value"]
+        photons = calibration_model.value(PHOTONS_PATH).get("emitted")
+    if photons is None:
+        raise ValueError(
+            "No emitted photons per pulse in the calibration device model: set flasher_photons."
+        )
     return event_photon_sequences(config.get("number_of_events", 1), photons)
 
 
@@ -347,7 +351,7 @@ def _mirror_offset(telescope_model):
 
 def _camera_shape_code(telescope_model):
     """Return the camera body shape code of the telescope model."""
-    return CAMERA_SHAPE_CODES[telescope_model.value(CAMERA_BODY_SHAPE_PATH)["type"]]
+    return CAMERA_SHAPE_CODES[telescope_model.value(CAMERA_BODY_PATH)["shape"]["type"]]
 
 
 def _ground_position(model, path):
@@ -387,7 +391,7 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
     )
     mirror_offset_m = _meters(_mirror_offset(telescope_model))
     camera_radius_m = fiducial_radius_from_shape(
-        _meters(telescope_model.quantity(CAMERA_BODY_DIAMETER_PATH)),
+        _meters(telescope_model.quantity(CAMERA_BODY_PATH, "diameter")),
         _camera_shape_code(telescope_model),
     )
     events, photons = _photon_settings(calibration_model, config)

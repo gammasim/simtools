@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.pixels.lightguide_response.incidence_angle
 description: >-
-  Incidence angle for the camera model.
+  Light-guide efficiency as a function of the photon incidence angle at the pixel entrance.
 value_schema:
   type: object
   additionalProperties: false

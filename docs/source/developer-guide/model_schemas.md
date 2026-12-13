@@ -13,7 +13,7 @@ versions.
 - `schemas/model_parameters/<path as directories>/<leaf>.schema.yml`: one descriptor per
   parameter path, for example `telescope/camera/signal_chain/pedestal.schema.yml`. The
   `parameter` field equals the dotted path of the file.
-- Parameter roots are `site`, `array`, `telescope`, `light_source`, `software`, `physics`
+- Parameter roots are `array`, `telescope`, `light_source`, `software`, `physics`
   and `conditions`.
 - `resources/sim_telarray_parameters.yml` is the sim_telarray registry: the sim_telarray type,
   unit and file flag of each exported parameter, its configuration name, metadata mode and

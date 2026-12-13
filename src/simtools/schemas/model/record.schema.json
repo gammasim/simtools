@@ -13,7 +13,7 @@
   "properties": {
     "parameter": {
       "type": "string",
-      "pattern": "^(site|array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
+      "pattern": "^(array|telescope|light_source|software|physics|conditions)(\\.[a-z][a-z0-9_]*)+$"
     },
     "instrument": {
       "type": "string",

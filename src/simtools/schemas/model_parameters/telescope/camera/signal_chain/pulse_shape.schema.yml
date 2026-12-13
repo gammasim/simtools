@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.pulse_shape
 description: >-
-  Pulse shape for the camera model.
+  Normalised single-photoelectron pulse shape at the digitiser input versus time.
 value_schema:
   type: object
   additionalProperties: false

@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.corsika.iact_max_bunches
 description: >-
-  Maximum CORSIKA IACT bunch count.
+  Maximum number of Cherenkov photon bunches handled per event by the IACT interface.
 value_schema:
   type: object
   additionalProperties: false

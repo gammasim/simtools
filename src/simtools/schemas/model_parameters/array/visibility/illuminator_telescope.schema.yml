@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: array.visibility.illuminator_telescope
 description: >-
-  Visibility relation between illuminators and telescopes.
+  Table stating for each illuminator and telescope pair whether the illuminator is visible to (can
+  illuminate) the telescope.
 value_schema:
   type: object
   additionalProperties: false

@@ -365,13 +365,15 @@ class ModelRepository:
     def _site_for_telescope(telescope, resolved):
         """Return the site production table of a telescope (see write_telescope_bundles)."""
         position = resolved.parameters.get("telescope.position", {}).get("value")
-        ground = position.get("ground") if isinstance(position, dict) else None
+        ground = None
+        if isinstance(position, dict):
+            ground = position.get("ground") or position.get("utm")
         ground_site = ground.get("site") if isinstance(ground, dict) else None
         from_position = None
         if ground_site is not None:
             if ground_site not in _SITE_BY_POSITION:
                 raise ModelRepositoryError(
-                    f"{telescope}: unknown telescope.position ground.site {ground_site!r}"
+                    f"{telescope}: unknown telescope.position site {ground_site!r}"
                 )
             from_position = _SITE_BY_POSITION[ground_site]
         match = _NAME_SITE.match(telescope)

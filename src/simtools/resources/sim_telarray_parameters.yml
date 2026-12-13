@@ -132,8 +132,6 @@ axes_offsets:
   config_name: axes_offsets
   type: float64
   unit: cm
-calibration_devices:
-  type: dict
 camera_body_diameter:
   config_name: camera_body_diameter
   type: float64

@@ -1,8 +1,8 @@
 ---
 schema_version: 1.0.0
-parameter: site.location
+parameter: array.location
 description: >-
-  Site location: coordinate system, observation level and reference point in geographic and UTM
+  Array location: coordinate system, observation level and reference point in geographic and UTM
   coordinates.
 value_schema:
   type: object

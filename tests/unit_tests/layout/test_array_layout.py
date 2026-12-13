@@ -131,7 +131,7 @@ class _InlineModelReader:
             },
             "coordinate_system": {"value": reference["epsg"]},
         }
-        return _InlineBundle({"site.location": {"value": location, "parameter_version": "1.0.0"}})
+        return _InlineBundle({"array.location": {"value": location, "parameter_version": "1.0.0"}})
 
 
 @pytest.fixture

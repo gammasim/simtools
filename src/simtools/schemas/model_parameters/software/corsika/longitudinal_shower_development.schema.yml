@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.corsika.longitudinal_shower_development
 description: >-
-  CORSIKA longitudinal shower-development setting.
+  Step size in vertical depth of the sampled longitudinal shower development.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/grammage_quantity
 optional: false

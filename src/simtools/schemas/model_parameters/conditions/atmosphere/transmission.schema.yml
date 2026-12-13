@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: conditions.atmosphere.transmission
 description: >-
-  Atmospheric transmission table.
+  Atmospheric extinction table as a function of wavelength and altitude, used for the transmission
+  of Cherenkov light to the telescope.
 value_schema:
   type: object
   additionalProperties: false

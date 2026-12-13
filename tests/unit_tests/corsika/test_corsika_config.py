@@ -38,8 +38,8 @@ def create_mock_array_model(mocker, geomag_rotation=0):
     mock_array_model = mocker.MagicMock()
     mock_site_model = mocker.MagicMock()
     site_quantities = {
-        ("site.geomagnetic_field", "direction"): geomag_rotation * u.deg,
-        ("site.location", "observation_level"): 2147.0 * u.m,
+        ("conditions.geomagnetic_field", "direction"): geomag_rotation * u.deg,
+        ("array.location", "observation_level"): 2147.0 * u.m,
     }
     mock_site_model.quantity.side_effect = lambda path, field=None: site_quantities[(path, field)]
     mock_array_model.site_model = mock_site_model
@@ -53,12 +53,12 @@ def get_standard_corsika_parameters():
     return {
         "software.corsika.iact_max_bunches": {"value": 1000000, "unit": None},
         "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
-        "physics.corsika.cherenkov_photon_wavelength_range": {
+        "physics.cherenkov_photon_wavelength_range": {
             "minimum": {"value": 240.0, "unit": "nm"},
             "maximum": {"value": 1000.0, "unit": "nm"},
         },
-        "physics.corsika.first_interaction_height": {"value": 0.0, "unit": "cm"},
-        "physics.corsika.particle_kinetic_energy_cutoff": {
+        "physics.first_interaction_height": {"value": 0.0, "unit": "cm"},
+        "physics.particle_kinetic_energy_cutoff": {
             "hadrons": {"value": 0.3, "unit": "GeV"},
             "muons": {"value": 0.1, "unit": "GeV"},
             "electrons": {"value": 0.020, "unit": "GeV"},
@@ -66,7 +66,7 @@ def get_standard_corsika_parameters():
         },
         "software.corsika.longitudinal_shower_development": {"value": 20.0, "unit": G_CM2},
         "software.corsika.iact_split_auto": {"value": 15000000, "unit": None},
-        "physics.corsika.starting_grammage": {"value": 0.0, "unit": G_CM2},
+        "physics.starting_grammage": {"value": 0.0, "unit": G_CM2},
         "software.corsika.iact_io_buffer": {"value": 800, "unit": "MB"},
     }
 
@@ -91,7 +91,7 @@ def corsika_config_no_array_model(mocker, run_context):
 def get_standard_corsika_parameters_muon_grammage(get_standard_corsika_parameters):
     """Fixture for CORSIKA configuration parameters with muon grammage."""
     params = get_standard_corsika_parameters.copy()
-    params["physics.corsika.starting_grammage"] = {
+    params["physics.starting_grammage"] = {
         "value": [
             {
                 "primary_particle": MUON_PLUS_PARTICLE,
@@ -111,7 +111,7 @@ def get_standard_corsika_parameters_muon_grammage(get_standard_corsika_parameter
 def get_standard_corsika_parameters_teltype_grammage(get_standard_corsika_parameters):
     """Fixture for CORSIKA configuration parameters with muon grammage."""
     params = get_standard_corsika_parameters.copy()
-    params["physics.corsika.starting_grammage"] = {
+    params["physics.starting_grammage"] = {
         "value": [
             {
                 "instrument": "LSTS-design",
@@ -224,7 +224,7 @@ def test_corsika_configuration_without_first_interaction_height(
 ):
     """Test interaction flags with a model that deprecated FIXHEI."""
     parameters_from_repository = get_standard_corsika_parameters.copy()
-    del parameters_from_repository["physics.corsika.first_interaction_height"]
+    del parameters_from_repository["physics.first_interaction_height"]
 
     interaction_flags = corsika_config_mock_array_model._corsika_configuration_interaction_flags(
         parameters_from_repository
@@ -798,19 +798,19 @@ def test_corsika_card_matches_previous_parameter_formatting(
     previous = copy.deepcopy(config.config)
     repository = corsika_software_parameters(config.array_model.site_model)
     interaction = previous["INTERACTION_FLAGS"]
-    first_height = repository["physics.corsika.first_interaction_height"]
+    first_height = repository["physics.first_interaction_height"]
     interaction["FIXHEI"] = [
         f"{first_height['value'] * u.Unit(first_height['unit']).to('cm'):.2f}",
         "0",
     ]
-    starting = repository["physics.corsika.starting_grammage"]
+    starting = repository["physics.starting_grammage"]
     interaction["FIXCHI"] = [
         str(
             config._get_starting_grammage_value(starting["value"])
             * u.Unit(starting["unit"]).to("g/cm2")
         )
     ]
-    cutoffs = repository["physics.corsika.particle_kinetic_energy_cutoff"]
+    cutoffs = repository["physics.particle_kinetic_energy_cutoff"]
     interaction["ECUTS"] = [
         " ".join(
             str(cutoffs[name]["value"] * u.Unit(cutoffs[name]["unit"]).to("GeV"))
@@ -824,7 +824,7 @@ def test_corsika_card_matches_previous_parameter_formatting(
         "F",
         "F",
     ]
-    wavelength = repository["physics.corsika.cherenkov_photon_wavelength_range"]
+    wavelength = repository["physics.cherenkov_photon_wavelength_range"]
     previous["CHERENKOV_EMISSION_PARAMETERS"]["CWAVLG"] = [
         f"{wavelength[name]['value'] * u.Unit(wavelength[name]['unit']).to('nm')}"
         for name in ("minimum", "maximum")

@@ -6,7 +6,7 @@ from simtools.corsika.input_writer import format_parameter, format_value
 
 
 def test_schema_declared_converter_preserves_corsika_format():
-    assert format_parameter("physics.corsika.first_interaction_height", 1.2345, "km") == [
+    assert format_parameter("physics.first_interaction_height", 1.2345, "km") == [
         "123450.00",
         "0",
     ]
@@ -29,4 +29,4 @@ def test_unknown_format_and_converter_fail():
 
 def test_format_requires_declared_input_format():
     with pytest.raises(ValueError, match="No CORSIKA input format is declared"):
-        format_parameter("site.location", 1)
+        format_parameter("array.location", 1)

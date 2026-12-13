@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.store_photoelectrons
 description: >-
-  sim_telarray photoelectron storage setting.
+  Photoelectron data of a camera are stored if it registers at least this number of photoelectrons.
 value_schema:
   type: object
   additionalProperties: false

@@ -221,15 +221,16 @@ def _latest_model_version(model_versions):
 
 
 def _get_flasher_readout_models(model_reader, site, model_version, calibration_device):
-    """Find telescope designs that assign this calibration device and readout window."""
+    """Find telescope designs paired with this calibration device and their readout window."""
     readout_models = []
     for telescope_model in ml.element_names(model_reader, model_version, "telescopes"):
         if not _is_design_for_site(telescope_model, site):
             continue
         records = ml.resolved_parameters(model_reader, model_version, telescope_model, site=site)
-        devices = ml.node_value(records.get(ml.CALIBRATION_DEVICES, {}).get("value")) or {}
         fadc_bins = _readout_bins(records.get(ml.CAMERA_READOUT_WINDOW))
-        if calibration_device in devices.values() and fadc_bins is not None:
+        if names.get_flat_fielding_device_name(telescope_model) == calibration_device and (
+            fadc_bins is not None
+        ):
             readout_models.append((telescope_model, fadc_bins))
     return readout_models
 

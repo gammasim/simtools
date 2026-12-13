@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.gain_correlation
 description: >-
-  Gain correlation for the camera model.
+  Pixel-to-pixel variation of the ratio of high-gain to low-gain amplitudes.
 value_schema:
   type: object
   additionalProperties: false

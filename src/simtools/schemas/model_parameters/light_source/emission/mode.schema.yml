@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: light_source.emission.mode
 description: >-
-  Selected physical emission mode.
+  Kind of emission: flasher (pulsed source illuminating the camera), laser (pulsed laser beam) or
+  led (LEDs injecting light directly at the pixels).
 value_schema:
   type: object
   additionalProperties: false

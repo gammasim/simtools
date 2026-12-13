@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: conditions.night_sky.reference_spectrum
 description: >-
-  Reference night-sky spectrum table.
+  Reference night-sky spectrum: differential photon rate and spectral flux density versus
+  wavelength.
 value_schema:
   type: object
   additionalProperties: false

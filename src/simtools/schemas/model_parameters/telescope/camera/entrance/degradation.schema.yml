@@ -2,7 +2,9 @@
 schema_version: 1.0.0
 parameter: telescope.camera.entrance.degradation
 description: >-
-  Degradation for the camera model.
+  Degradation of the optical efficiency at the camera entrance (e.g. window and filter ageing or
+  dust): a global efficiency factor between 0 and 1, and an optional map of its position dependence
+  on the focal surface.
 value_schema:
   type: object
   additionalProperties: false
@@ -12,6 +14,7 @@ value_schema:
     factor:
       type: number
       minimum: 0
+      maximum: 1
     map:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
 optional: false

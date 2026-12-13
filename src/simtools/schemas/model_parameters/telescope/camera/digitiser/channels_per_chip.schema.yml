@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.digitiser.channels_per_chip
 description: >-
-  Channels per chip for the camera model.
+  Number of readout channels per digitiser chip. Only used to number the chip and channel of each
+  pixel in the event data; it does not affect the simulation.
 value_schema:
   type: object
   additionalProperties: false

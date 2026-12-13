@@ -8,12 +8,12 @@ import numpy as np
 from simtools.model.camera import Camera
 from simtools.model.mirrors import Mirrors
 from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
+from simtools.utils import names
 from simtools.utils.value_conversion import normalize_model_enum
 
 CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixels.layout"
 CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixels.types"
 CAMERA_ROTATION_PATH = "telescope.camera.pixels.rotation"
-CALIBRATION_DEVICES_PATH = "telescope.calibration.devices"
 EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.optics.effective_focal_length"
 FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
 FACETS_PATH = "telescope.optics.primary.segmented.facets"
@@ -170,6 +170,10 @@ class TelescopeModel(ModelParameter):
         """
         if coordinate_system not in COORDINATE_SYSTEMS:
             raise InvalidModelParameterError(f"Coordinate system {coordinate_system} not found.")
+        if coordinate_system not in self.value(TELESCOPE_POSITION_PATH):
+            raise InvalidModelParameterError(
+                f"{TELESCOPE_POSITION_PATH} of {self.name} has no {coordinate_system} coordinates."
+            )
         return [
             self.quantity(TELESCOPE_POSITION_PATH, f"{coordinate_system}.{axis}")
             for axis in ("x", "y", "z")
@@ -177,18 +181,25 @@ class TelescopeModel(ModelParameter):
 
     def get_calibration_device_name(self, device_type):
         """
-        Get the calibration device name for this telescope.
+        Get the calibration device name of this telescope.
+
+        The device is the flat-fielding device of the telescope design (see
+        :func:`simtools.utils.names.get_flat_fielding_device_name`), if the model version
+        has a production table for it.
 
         Parameters
         ----------
         device_type: str
-            Type of the calibration device (e.g., 'flasher', 'illuminator')
+            Type of the calibration device (only 'flat_fielding' is paired with telescopes).
 
         Returns
         -------
         str or None
-            Calibration device name or None if not defined.
+            Calibration device name or None if there is none.
         """
-        if not self.has(CALIBRATION_DEVICES_PATH):
+        if device_type != "flat_fielding":
             return None
-        return self.value(CALIBRATION_DEVICES_PATH)["value"].get(device_type)
+        device_name = names.get_flat_fielding_device_name(self.design_model)
+        if device_name not in self.model_reader.production_table_names(self.model_version):
+            return None
+        return device_name

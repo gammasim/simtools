@@ -2,7 +2,11 @@
 
 import logging
 
-from simtools.model.model_parameter import ModelParameter
+import astropy.units as u
+
+from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
+
+SPECTRUM_PATH = "light_source.emission.spectrum"
 
 
 class CalibrationModel(ModelParameter):
@@ -52,3 +56,37 @@ class CalibrationModel(ModelParameter):
         )
 
         self._logger = logging.getLogger(__name__)
+
+
+def emission_wavelength(model):
+    """
+    Return the emission wavelength of a light-source model.
+
+    The emission spectrum is monochromatic or a table of relative intensity versus wavelength;
+    a table is accepted only if it has a single wavelength (the light-emission simulations use
+    one fixed wavelength).
+
+    Parameters
+    ----------
+    model: ModelParameter
+        Light-source (calibration device) model.
+
+    Returns
+    -------
+    astropy.units.Quantity
+        Emission wavelength.
+
+    Raises
+    ------
+    InvalidModelParameterError
+        If the spectrum is a table with several wavelengths.
+    """
+    if "wavelength" in model.value(SPECTRUM_PATH):
+        return model.quantity(SPECTRUM_PATH, "wavelength")
+    wavelengths = model.table(SPECTRUM_PATH)["wavelength"]
+    if len(wavelengths) != 1:
+        raise InvalidModelParameterError(
+            f"{model.name}: the tabulated emission spectrum has {len(wavelengths)} wavelengths; "
+            "only a monochromatic spectrum is supported for light-emission simulations."
+        )
+    return u.Quantity(wavelengths[0], wavelengths.unit)

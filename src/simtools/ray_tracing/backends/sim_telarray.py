@@ -252,7 +252,7 @@ class SimtelBackend:
             "random_seed": f"{instrument_seed},{simulation_seed}",
             "IMAGING_LIST": photons_file,
             "stars": stars_file,
-            "altitude": self.site_model.quantity("site.location", "observation_level").to_value(
+            "altitude": self.site_model.quantity("array.location", "observation_level").to_value(
                 u.m
             ),
             "telescope_theta": theta,

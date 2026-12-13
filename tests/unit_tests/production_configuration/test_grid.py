@@ -356,7 +356,7 @@ def test_build_observing_location_uses_site_model(mocker, run_context):
     assert_quantity_allclose(location.lat, 28.76 * u.deg)
     assert_quantity_allclose(location.lon, -17.89 * u.deg)
     assert_quantity_allclose(location.height, 2200 * u.m, atol=1e-6 * u.m)
-    site_model.quantity.assert_any_call("site.location", "reference_point.latitude")
+    site_model.quantity.assert_any_call("array.location", "reference_point.latitude")
 
 
 @patch("simtools.production_configuration.grid.SiteModel")

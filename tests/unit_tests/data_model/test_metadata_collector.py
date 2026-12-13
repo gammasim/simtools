@@ -517,7 +517,7 @@ def test_get_data_model_schema_file_name():
     assert schema_file is None
 
     # from data model_name
-    _collector.model_parameter_name = "physics.corsika.first_interaction_height"
+    _collector.model_parameter_name = "physics.first_interaction_height"
     schema_file = _collector.get_data_model_schema_file_name()
     assert Path(schema_file) == model_schema.get_descriptor_file(_collector.model_parameter_name)
 
@@ -617,17 +617,17 @@ def test_fill_product_meta_without_data_model_has_no_placeholders():
 def test_fill_product_meta_from_model_parameter_schema():
     collector = metadata_collector.MetadataCollector(
         args_dict={"label": "test", "output_file": "location-1.0.0.json"},
-        model_parameter_name="site.location",
+        model_parameter_name="array.location",
     )
     product = collector.get_top_level_metadata()["ctao"]["product"]
     assert product["data"]["division"] == "Service"
-    assert product["data"]["model"]["name"] == "site.location"
+    assert product["data"]["model"]["name"] == "array.location"
     assert (
         product["data"]["model"]["version"]
-        == model_schema.get_descriptor("site.location")["schema_version"]
+        == model_schema.get_descriptor("array.location")["schema_version"]
     )
     assert product["data"]["model"]["url"].startswith("https://")
-    assert product["data"]["model"]["url"].endswith("/model_parameters/site/location.schema.yml")
+    assert product["data"]["model"]["url"].endswith("/model_parameters/array/location.schema.yml")
     assert product["filename"] == "location-1.0.0.json"
     assert product["format"] == "json"
 
@@ -637,8 +637,9 @@ def test_fill_product_meta_from_model_parameter_schema():
     [
         ("telescope.optics.primary.type", "Telescope"),
         ("telescope.camera.trigger.analog_sum.threshold", "Telescope"),
-        ("site.location", "Site"),
-        ("physics.corsika.first_interaction_height", None),
+        ("array.location", "Site"),
+        ("conditions.geomagnetic_field", "Site"),
+        ("physics.first_interaction_height", None),
         ("software.sim_telarray.minimum_photons", None),
     ],
 )
@@ -719,10 +720,10 @@ def test_written_metadata_without_site_is_valid_input(tmp_test_directory):
     [
         (
             {"_application_description": "Submit a model parameter."},
-            "site.location",
+            "array.location",
             "Submit a model",
         ),
-        ({}, "site.location", "Site location: coordinate system"),
+        ({}, "array.location", "Array location: coordinate system"),
         ({}, None, None),
     ],
 )

@@ -246,6 +246,10 @@ def test_chain_options_reject_invalid_mode():
 class _CalibrationModel:
     """Calibration device model with one monochromatic wavelength (flasher_wavelength)."""
 
+    def value(self, path):
+        assert path == "light_source.emission.spectrum"
+        return {"type": "monochromatic", "wavelength": {"value": 300.0, "unit": "nm"}}
+
     def quantity(self, path, field=None):
         assert (path, field) == ("light_source.emission.spectrum", "wavelength")
         return 300.0 * u.nm

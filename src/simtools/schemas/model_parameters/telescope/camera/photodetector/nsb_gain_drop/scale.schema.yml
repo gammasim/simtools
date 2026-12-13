@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.nsb_gain_drop.scale
 description: >-
-  Scale for the camera model.
+  Pixel photoelectron rate at which the gain drops to half its nominal value because of bias
+  resistance and cell capacitance (SiPM); zero disables the drop.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
 optional: false

@@ -38,7 +38,7 @@ from simtools.utils import general, value_conversion
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
-PHOTONS_AT_PIXEL_PATH = "light_source.emission.photons_per_pulse_at_pixel"
+PHOTONS_PER_PULSE_PATH = "light_source.emission.photons_per_pulse"
 
 
 def _write_reduced_event_list_batch(job_spec, context=None):
@@ -723,7 +723,7 @@ class Simulator:
         return ["flat_fielding"] if run_mode == "direct_injection" else []
 
     def _overwrite_flasher_photons_for_direct_injection(self):
-        """Overwrite direct-injection photons-per-pixel in calibration models."""
+        """Overwrite direct-injection photons per pixel in calibration models."""
         flasher_photons = self.context.args.get("flasher_photons")
         if self.run_mode != "direct_injection" or flasher_photons is None:
             return
@@ -731,9 +731,9 @@ class Simulator:
         for array_model in value_conversion.ensure_list(self.array_models):
             for calibration_models in array_model.calibration_models.values():
                 for calibration_model in calibration_models.values():
-                    path = PHOTONS_AT_PIXEL_PATH
+                    path = PHOTONS_PER_PULSE_PATH
                     calibration_model.override(
-                        path, {**calibration_model.value(path), "value": flasher_photons}
+                        path, {**calibration_model.value(path), "at_pixel": int(flasher_photons)}
                     )
 
     def _allowed_metadata_changes(self):

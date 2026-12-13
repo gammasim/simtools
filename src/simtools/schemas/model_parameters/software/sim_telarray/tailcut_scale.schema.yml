@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.sim_telarray.tailcut_scale
 description: >-
-  sim_telarray image-cleaning tailcut scale.
+  Common scale factor applied to all thresholds of the multi-level image-cleaning scheme.
 value_schema:
   type: object
   additionalProperties: false

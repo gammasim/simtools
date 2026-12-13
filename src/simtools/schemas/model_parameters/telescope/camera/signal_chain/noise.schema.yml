@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.noise
 description: >-
-  Noise for the camera model.
+  Gaussian white noise (rms) per time bin of the digitisation, per gain channel, in digitiser
+  counts.
 value_schema:
   type: object
   additionalProperties: false

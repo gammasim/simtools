@@ -74,7 +74,7 @@ def site_bundle(tmp_test_directory):
     )
     profile["altitude"].unit = "km"
     parameters = {
-        "site.location": {"value": {"observation_level": _quantity(2156.0, "m")}},
+        "array.location": {"value": {"observation_level": _quantity(2156.0, "m")}},
         "conditions.atmosphere.profile": {"value": {"table": "atmosphere.ecsv"}},
         "array.trigger.configuration": {"value": {"value": NORTH_TRIGGERS}},
     }

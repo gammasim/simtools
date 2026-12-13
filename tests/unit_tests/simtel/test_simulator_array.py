@@ -23,7 +23,7 @@ def simtel_runner(corsika_config_mock_array_model, run_context):
 def observation_level_m(simtel_runner):
     """Return the observation level of the array's site in meters (as written in the command)."""
     return simtel_runner.array_model.site_model.quantity(
-        "site.location", "observation_level"
+        "array.location", "observation_level"
     ).to_value("m")
 
 

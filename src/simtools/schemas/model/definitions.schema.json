@@ -37,7 +37,9 @@
         "MB",
         "g/cm2",
         "GeV",
-        "1/(sr*ns*cm**2)"
+        "1/(sr*ns*cm**2)",
+        "MeV",
+        "TeV"
       ]
     },
     "quantity": {
@@ -848,12 +850,73 @@
       ]
     },
     "framed_ground_utm_position": {
+      "description": "Position in ground (CORSIKA) and/or UTM coordinates: both (the duplication eases communication; authoritative names the set that defines the position) or only one of them (at least one is required).",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "authoritative",
-        "ground",
-        "utm"
+      "anyOf": [
+        {
+          "required": [
+            "ground"
+          ]
+        },
+        {
+          "required": [
+            "utm"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "ground",
+              "utm"
+            ]
+          },
+          "then": {
+            "required": [
+              "authoritative"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "ground"
+            ],
+            "not": {
+              "required": [
+                "utm"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "authoritative": {
+                "const": "ground"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "utm"
+            ],
+            "not": {
+              "required": [
+                "ground"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "authoritative": {
+                "const": "utm"
+              }
+            }
+          }
+        }
       ],
       "properties": {
         "authoritative": {
@@ -1007,6 +1070,26 @@
           }
         }
       }
+    },
+    "energy_quantity": {
+      "$ref": "#/$defs/quantity",
+      "required": [
+        "value",
+        "unit"
+      ],
+      "allOf": [
+        {
+          "properties": {
+            "unit": {
+              "enum": [
+                "MeV",
+                "GeV",
+                "TeV"
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

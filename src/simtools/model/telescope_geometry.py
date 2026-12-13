@@ -28,9 +28,7 @@ SECONDARY_HOLE_DIAMETER_PATH = "telescope.optics.secondary.hole_diameter"
 SECONDARY_BAFFLE_PATH = "telescope.optics.secondary.baffle"
 SECONDARY_SHADOW_PATH = "telescope.optics.secondary.shadow"
 FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
-CAMERA_BODY_DIAMETER_PATH = "telescope.camera.body.diameter"
-CAMERA_BODY_DEPTH_PATH = "telescope.camera.body.depth"
-CAMERA_BODY_SHAPE_PATH = "telescope.camera.body.shape"
+CAMERA_BODY_PATH = "telescope.camera.body"
 STRUCTURE_PATH = "telescope.optics.obscuration.structure.geometry"
 
 #: Placement corrections of the segmented dish (none in the model: zero).
@@ -385,13 +383,13 @@ def _secondary_shadow(model, overall):
 
 def _camera_housing(model, front, dual):
     """Camera body: the front plate, and the back plate of its depth."""
-    diameter = length(model, CAMERA_BODY_DIAMETER_PATH, default=0.0)
+    diameter = length(model, CAMERA_BODY_PATH, "diameter", default=0.0)
     if not diameter:
         return []
-    body_shape = model.value(CAMERA_BODY_SHAPE_PATH)
+    body_shape = model.value(CAMERA_BODY_PATH)["shape"]
     rotation = body_shape["rotation"]["value"] if "rotation" in body_shape else 0.0
     shape = SHAPES[shape_code(body_shape["type"], rotation)]
-    depth = length(model, CAMERA_BODY_DEPTH_PATH, default=0.0) or 0.0
+    depth = length(model, CAMERA_BODY_PATH, "depth", default=0.0) or 0.0
     # The body extends from the front plate towards the mirrors for dual-mirror
     # telescopes (sim_telarray's camera body), and away from them otherwise.
     heights = [front - depth, front] if dual and depth > 0 else [front, front + depth]

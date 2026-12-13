@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: software.corsika.iact_split_auto
 description: >-
-  Automatic CORSIKA IACT event-splitting setting.
+  Number of bunches in the whole array above which the IACT interface splits an event automatically.
 value_schema:
   type: object
   additionalProperties: false

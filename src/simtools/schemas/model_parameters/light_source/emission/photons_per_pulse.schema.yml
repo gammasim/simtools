@@ -1,0 +1,29 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.photons_per_pulse
+description: >-
+  Mean number of photons per pulse: the photons arriving at the reference pixel (at_pixel; used by
+  direct injection) and/or the photons emitted, counted as for isotropic emission into the full
+  solid angle (emitted; used by the full light-emission simulation). At least one is given, both
+  may be set. The variations apply to the given counts.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    at_pixel:
+      type: integer
+      minimum: 0
+    emitted:
+      type: integer
+      minimum: 0
+    variations:
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+      minItems: 1
+  anyOf:
+  - required:
+    - at_pixel
+  - required:
+    - emitted
+optional: false

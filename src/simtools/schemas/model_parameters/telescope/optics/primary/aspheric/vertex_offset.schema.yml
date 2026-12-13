@@ -2,8 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.optics.primary.aspheric.vertex_offset
 description: >-
-  Overall optics offset of a dual-mirror aspheric telescope (sim_telarray mirror_offset). May be
-  negative.
+  Overall optics offset of a dual-mirror aspheric telescope; may be negative.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

@@ -174,7 +174,7 @@ class SimulatorRayTracing(SimtelRunner):
             "random_state": "none",
             "IMAGING_LIST": str(self._photons_file),
             "stars": str(self._stars_file),
-            "altitude": self.site_model.quantity("site.location", "observation_level").to_value(
+            "altitude": self.site_model.quantity("array.location", "observation_level").to_value(
                 "m"
             ),
             "telescope_theta": telescope_theta,

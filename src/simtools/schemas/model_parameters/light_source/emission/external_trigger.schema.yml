@@ -2,7 +2,11 @@
 schema_version: 1.0.0
 parameter: light_source.emission.external_trigger
 description: >-
-  Whether emission is synchronized to an external trigger.
+  Whether the readout is triggered externally, in synchrony with the light pulse. If true, every
+  light pulse is simulated and recorded whether or not the camera trigger would fire, and the pulse
+  sits in the readout window at its time offset (suited to faint light, e.g. single-photoelectron
+  calibration). If false, an event is recorded only if the telescope trigger fires (suited to bright
+  flat-field light).
 value_schema:
   type: object
   additionalProperties: false

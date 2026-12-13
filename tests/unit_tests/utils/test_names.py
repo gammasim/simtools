@@ -376,3 +376,21 @@ def test_model_schema_descriptor_of_parameter_path():
 def test_model_schema_rejects_unknown_parameter_path():
     with pytest.raises(KeyError, match=r"Unknown model parameter path: Not_a_parameter"):
         model_schema.get_descriptor("Not_a_parameter")
+
+
+@pytest.mark.parametrize(
+    ("telescope", "device"),
+    [
+        ("LSTN-design", "LSFN-design"),
+        ("LSTS-design", "LSFS-design"),
+        ("MSTx-FlashCam", "MSFx-FlashCam"),
+        ("MSTx-NectarCam", "MSFx-NectarCam"),
+        ("SSTS-design", "SSFS-design"),
+        ("SCTS-design", "SCFS-design"),
+        ("MSTN-design", None),
+        ("ILLN-design", None),
+        ("LSTN", None),
+    ],
+)
+def test_get_flat_fielding_device_name(telescope, device):
+    assert names.get_flat_fielding_device_name(telescope) == device

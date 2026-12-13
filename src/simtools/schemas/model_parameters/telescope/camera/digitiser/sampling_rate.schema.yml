@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.digitiser.sampling_rate
 description: >-
-  Sampling rate for the camera model.
+  Sampling rate of the digitiser.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
 optional: false

@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: conditions.night_sky.reference_brightness
 description: >-
-  Reference night-sky brightness.
+  Reference night-sky brightness as photon rate per unit area and solid angle.
 value_schema:
   allOf:
   - $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity

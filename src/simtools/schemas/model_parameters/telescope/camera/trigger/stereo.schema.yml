@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.stereo
 description: >-
-  Stereo trigger settings of the camera model.
+  Camera-level settings related to the stereo trigger: muon threshold and random mono-event
+  fraction.
 value_schema:
   type: object
   additionalProperties: false

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import astropy.units as u
+
 from simtools.model.export_common import (
     SITE_NAMES,
     ModelExportError,
@@ -49,24 +51,18 @@ def _relative_gaussian_sigma(node, path):
 
 
 def _convert_photon_counts(bundle, out):
-    """Photons per pulse (emitted and at pixel) with their relative variations."""
-    for path, name, variation_name in (
-        (
-            "light_source.emission.photons_per_pulse_emitted",
-            "flasher_photons",
-            "flasher_var_photons",
-        ),
-        (
-            "light_source.emission.photons_per_pulse_at_pixel",
-            "flasher_photons_at_pixel",
-            "flasher_var_photons_at_pixel",
-        ),
+    """Photons per pulse (emitted or at pixel, exactly one) with their relative variation."""
+    path = "light_source.emission.photons_per_pulse"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
+    for kind, name, variation_name in (
+        ("emitted", "flasher_photons", "flasher_var_photons"),
+        ("at_pixel", "flasher_photons_at_pixel", "flasher_var_photons_at_pixel"),
     ):
-        if not bundle.has(path):
-            continue
-        node = bundle.value(path)
-        out.put(name, node["value"], bundle, path)
-        out.put(variation_name, _relative_gaussian_sigma(node, path), bundle, path)
+        if kind in node:
+            out.put(name, node[kind], bundle, path)
+            out.put(variation_name, _relative_gaussian_sigma(node, path), bundle, path)
 
 
 def _convert_light_position(bundle, out):
@@ -123,9 +119,21 @@ def _convert_emission(bundle, out):
     )
     path = "light_source.emission.spectrum"
     spectrum = bundle.value(path)
-    if spectrum["type"] != "monochromatic":
-        raise ModelExportError(f"{path} type {spectrum['type']!r} has no sim_telarray wavelength")
-    out.put("flasher_wavelength", quantity_value(spectrum["wavelength"], "nm"), bundle, path)
+    if "table" in spectrum:
+        wavelengths = bundle.table(path)["wavelength"]
+        if len(wavelengths) != 1:
+            raise ModelExportError(
+                f"{path} is a table of {len(wavelengths)} wavelengths; sim_telarray takes one "
+                "emission wavelength (use a monochromatic spectrum)"
+            )
+        wavelength_nm = float(u.Quantity(wavelengths[0], wavelengths.unit).to_value(u.nm))
+    elif spectrum.get("type") == "monochromatic":
+        wavelength_nm = quantity_value(spectrum["wavelength"], "nm")
+    else:
+        raise ModelExportError(
+            f"{path} type {spectrum.get('type')!r} has no sim_telarray wavelength"
+        )
+    out.put("flasher_wavelength", wavelength_nm, bundle, path)
     path = "light_source.emission.external_trigger"
     out.put("flasher_external_trigger", bundle.value(path)["value"], bundle, path)
     _convert_pulse_shape(bundle, out)
@@ -185,10 +193,10 @@ def _convert_instrument(bundle: Bundle, site_bundle: Bundle, out: Output, config
 
 def _convert_location(bundle, out):
     """Write the reference point, coordinate system and observation level of a site."""
-    if not bundle.has("site.location"):
+    if not bundle.has("array.location"):
         return
-    location = bundle.value("site.location")
-    path = "site.location"
+    location = bundle.value("array.location")
+    path = "array.location"
     reference = location.get("reference_point", {})
     for field, name, target in (
         ("altitude", "reference_point_altitude", "m"),
@@ -220,10 +228,10 @@ def _convert_location(bundle, out):
 
 def _convert_geomagnetic_field(bundle, out):
     """Geomagnetic field of a site."""
-    if not bundle.has("site.geomagnetic_field"):
+    if not bundle.has("conditions.geomagnetic_field"):
         return
-    field = bundle.value("site.geomagnetic_field")
-    path = "site.geomagnetic_field"
+    field = bundle.value("conditions.geomagnetic_field")
+    path = "conditions.geomagnetic_field"
     out.put("geomag_horizontal", quantity_value(field["horizontal"], "uT"), bundle, path)
     out.put("geomag_vertical", quantity_value(field["vertical"], "uT"), bundle, path)
     out.put("geomag_rotation", quantity_value(field["direction"], "deg"), bundle, path)
@@ -303,11 +311,11 @@ def _convert_site(bundle: Bundle, out: Output):
 
 # CORSIKA ranges and cutoffs: named model fields in the order of the sim_telarray list.
 _GROUPED_GLOBAL = {
-    "physics.corsika.cherenkov_photon_wavelength_range": (
+    "physics.cherenkov_photon_wavelength_range": (
         "corsika_cherenkov_photon_wavelength_range",
         ("minimum", "maximum"),
     ),
-    "physics.corsika.particle_kinetic_energy_cutoff": (
+    "physics.particle_kinetic_energy_cutoff": (
         "corsika_particle_kinetic_energy_cutoff",
         ("hadrons", "muons", "electrons", "photons"),
     ),
@@ -333,8 +341,8 @@ def _convert_global(bundle: Bundle, out: Output):
         "software.corsika.longitudinal_shower_development": (
             "corsika_longitudinal_shower_development"
         ),
-        "physics.corsika.first_interaction_height": "corsika_first_interaction_height",
-        "physics.corsika.starting_grammage": "corsika_starting_grammage",
+        "physics.first_interaction_height": "corsika_first_interaction_height",
+        "physics.starting_grammage": "corsika_starting_grammage",
     }
     for path, name in mapping.items():
         if not bundle.has(path):
