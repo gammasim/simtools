@@ -68,6 +68,13 @@ their reports.
    :members:
 ```
 
+## seeds
+
+```{eval-rst}
+.. automodule:: science_tests.seeds
+   :members:
+```
+
 ## reports
 
 ```{eval-rst}

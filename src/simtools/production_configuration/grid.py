@@ -4,7 +4,9 @@ Combines grids (from ProductionGridEngine or explicit axes) with primaries, inte
 model versions, energy ranges, and run counts into a complete job parameter set.
 """
 
+import hashlib
 import itertools
+import json
 import logging
 import shlex
 from dataclasses import dataclass
@@ -1048,6 +1050,59 @@ def _compute_per_point_runs(run_allocation, zenith_angle, selected_showers_per_r
     return per_point_number_of_runs, selected_showers_per_run
 
 
+# Job-row keys defining a grid point's simulation (see ``grid_point_id``).
+_GRID_POINT_IDENTITY_KEYS = (
+    "site",
+    "array_layout_name",
+    "primary",
+    "azimuth_angle",
+    "zenith_angle",
+    "ha",
+    "dec",
+    "corsika_le_interaction",
+    "corsika_he_interaction",
+    "corsika_hadronic_transition_energy",
+    "cores_per_shower",
+    "configured_core_scatter_max",
+    "configured_view_cone_min",
+    "configured_view_cone_max",
+)
+GRID_POINT_ID_LENGTH = 16
+
+
+def grid_point_id(point_identity, configured_energy_range):
+    """
+    Return a deterministic identifier of one simulation grid point.
+
+    The identifier is the first ``GRID_POINT_ID_LENGTH`` hexadecimal characters of the SHA-256
+    digest of the canonical JSON of ``_GRID_POINT_IDENTITY_KEYS`` (values formatted with
+    ``str``, missing or None keys skipped) and the configured energy range (before clipping).
+    Model version, lookup-clipped limits, showers per run and labels are excluded, so the
+    same point can be paired across model versions and adding points does not change
+    existing identifiers.
+
+    Parameters
+    ----------
+    point_identity : dict
+        Job-row values.
+    configured_energy_range : tuple
+        Configured ``(energy_min, energy_max)`` pair of the point.
+
+    Returns
+    -------
+    str
+        Grid point identifier of length ``GRID_POINT_ID_LENGTH``.
+    """
+    fields = {
+        key: str(point_identity[key])
+        for key in _GRID_POINT_IDENTITY_KEYS
+        if point_identity.get(key) is not None
+    }
+    fields["configured_energy_range"] = [str(value) for value in configured_energy_range]
+    canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()[:GRID_POINT_ID_LENGTH]
+
+
 def _build_rows_for_point(
     point_base,
     energy_ranges,
@@ -1059,6 +1114,7 @@ def _build_rows_for_point(
     run_allocation,
     showers_per_run_scaling="fixed",
     energy_max_scaling=None,
+    site=None,
 ):
     """Build all simulation-run rows for a single grid point across all energy ranges."""
     rows = []
@@ -1091,6 +1147,7 @@ def _build_rows_for_point(
                 run_allocation, zenith_angle, selected_showers_per_run
             )
 
+        point_identifier = grid_point_id({**point_base, "site": site}, tuple(energy_range_pair))
         rows.extend(
             {
                 **point_base,
@@ -1102,6 +1159,8 @@ def _build_rows_for_point(
                 "energy_max": selected_energy_range[1],
                 "showers_per_run": selected_showers_per_run,
                 "run_number": run_number + i,
+                "run_index": i,
+                "grid_point_id": point_identifier,
             }
             for i in range(per_point_number_of_runs)
         )
@@ -1369,6 +1428,7 @@ def build_simulation_jobs(args_dict, context=None):
                     run_number=run_number,
                     run_allocation=run_allocation,
                     energy_max_scaling=energy_max_scaling,
+                    site=args_dict.get("site"),
                 )
             )
     _log_generated_row_summary(rows)
