@@ -675,21 +675,34 @@ class CameraEfficiency:
         )
 
     def dump_nsb_pixel_rate(self):
-        """Write NSB pixel rate parameter file."""
+        """Write the NSB pixel rate table (one rate per pixel) and its model record."""
         cfg = self.context.args
-
-        rate_ghz = self.get_nsb_pixel_rate(
-            reference_conditions=self.context.args.get(
-                "write_reference_nsb_rate_as_parameter", False
-            )
-        )[0].to_value(u.GHz)
+        version = cfg.get("parameter_version") or "0.0.0"
+        rates = self.get_nsb_pixel_rate(
+            reference_conditions=cfg.get("write_reference_nsb_rate_as_parameter", False)
+        ).to_value(u.GHz)
+        output_path = self.output_dir / cfg.get("telescope") / "pixel_rate"
+        table_file = f"nsb_pixel_rate-{version}{ECSV_SUFFIX}"
+        table = Table(
+            {
+                "pixel_id": np.arange(len(rates), dtype=np.int64),
+                "pixel_rate": np.asarray(rates, dtype=np.float64),
+            }
+        )
+        table["pixel_rate"].unit = u.GHz
+        writer.ModelDataWriter.write_product_data(
+            output_file=output_path / table_file,
+            product_data=table,
+            metadata=MetadataCollector(args_dict=cfg, context=self.context),
+            context=self.context,
+        )
         writer.ModelDataWriter.write_model_record(
             parameter=_NSB_PIXEL_RATE,
-            value={"value": float(rate_ghz), "unit": "GHz", "applies_to": "all_pixels"},
+            value={"table": table_file},
             instrument=cfg.get("telescope"),
-            parameter_version=cfg.get("parameter_version") or "0.0.0",
-            output_file=Path(f"nsb_pixel_rate-{cfg.get('parameter_version', '0.0.0')}.json"),
-            output_path=self.output_dir / cfg.get("telescope") / "nsb_pixel_rate",
+            parameter_version=version,
+            output_file=Path(f"pixel_rate-{version}.json"),
+            output_path=output_path,
             context=self.context,
         )
 

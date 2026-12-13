@@ -8,6 +8,7 @@ import astropy.units as u
 import numpy as np
 import pytest
 from astropy.table import Table
+from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.camera.camera_efficiency import CameraEfficiency
 from simtools.camera.camera_efficiency_calculator import CameraEfficiencyCalculator
@@ -379,15 +380,24 @@ def test_dump_nsb_pixel_rate(camera_efficiency_lst, mocker, caplog, run_context)
     mock_dump = mocker.patch(
         "simtools.data_model.model_data_writer.ModelDataWriter.write_model_record"
     )
+    mock_table = mocker.patch(
+        "simtools.data_model.model_data_writer.ModelDataWriter.write_product_data"
+    )
     camera_efficiency_lst.context = run_context.replace(
         args={"telescope": "LSTN-01", "parameter_version": "1.0.0"}
     )
     with caplog.at_level(logging.INFO):
         camera_efficiency_lst.dump_nsb_pixel_rate()
+    table_kwargs = mock_table.call_args[1]
+    assert table_kwargs["output_file"].name == "nsb_pixel_rate-1.0.0.ecsv"
+    table = table_kwargs["product_data"]
+    assert list(table["pixel_id"]) == list(range(10))
+    assert_quantity_allclose(table["pixel_rate"].quantity, np.full(10, 5.0) * u.GHz)
     mock_dump.assert_called_once()
     call_kwargs = mock_dump.call_args[1]
     assert call_kwargs["parameter"] == "telescope.camera.night_sky.pixel_rate"
-    assert call_kwargs["value"] == {"value": 5.0, "unit": "GHz", "applies_to": "all_pixels"}
+    assert call_kwargs["value"] == {"table": "nsb_pixel_rate-1.0.0.ecsv"}
+    assert call_kwargs["output_file"].name == "pixel_rate-1.0.0.json"
     assert call_kwargs["instrument"] == "LSTN-01"
     assert call_kwargs["parameter_version"] == "1.0.0"
 
