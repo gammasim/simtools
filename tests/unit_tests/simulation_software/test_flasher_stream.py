@@ -181,6 +181,27 @@ def test_stream_chunks(toy_telescope, tmp_path, monkeypatch):
     assert [r["first_index"] for r in photons[:2]] == [0, len(photons[0]["columns"]["x"])]
 
 
+def test_dual_mirror_stream_filters_photon_directions(toy_telescope, tmp_test_directory, mocker):
+    toy_telescope.parameters["mirror_class"]["value"] = 2
+    block = {
+        "position_m": np.zeros((3, 3)),
+        "direction": np.array([[0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),
+        "time_ns": np.array([1.0, 2.0, 3.0]),
+        "weight": np.ones(3),
+        "wavelength_nm": np.full(3, 385.0),
+    }
+    tracer = mocker.Mock(telescope_model=toy_telescope)
+    tracer.trace_light_source.return_value = [[block]]
+    output = tmp_test_directory / "dual-mirror.pst"
+
+    total = flasher_stream.write_flasher_stream(tracer, _request(), output)
+
+    _, _, columns = _read(output)
+    assert total == 2
+    np.testing.assert_array_equal(columns["cz"], [-1.0, -1.0])
+    np.testing.assert_array_equal(columns["t"], [1.0, 3.0])
+
+
 def test_main_writes_stream(toy_telescope, tmp_path):
     request_file = request_to_json(_request(), tmp_path / "request.json")
     output = tmp_path / "out.pst"
