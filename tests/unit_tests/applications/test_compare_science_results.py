@@ -13,6 +13,7 @@ from simtools.runtime.context import Activity
 CANNOT_COMPARE_EFFICIENCY_COMPONENTS_REF = "Cannot compare efficiency components: 'ref'"
 CAM_EFF = "cam_eff"
 COMPARE = "compare"
+EQUIVALENCE = "equivalence"
 FLASHER = "flasher_response"
 LSTN_NORTH = "LSTN-01"
 INCOMPLETE = "incomplete"
@@ -271,3 +272,120 @@ def test_main_flasher_response_telescope_selection_and_errors(tmp_test_directory
     assert missing[STATUS] == INCOMPLETE
     assert missing[COMPARISONS] == {}
     assert any("does not exist" in item for item in missing[DIAGNOSTICS])
+
+
+def test_main_compares_equivalence_samples(tmp_test_directory, mocker):
+    root = Path(tmp_test_directory) / EQUIVALENCE
+    root.mkdir(parents=True)
+    reference = {
+        "North": {"pass_test": [1.0, 1.0, 1.0, 1.0], "missing_test": [1.0, 1.0]},
+        "South": {"no_margin": [1.0, 1.0, 1.0], "mismatch": [1.0, 1.0]},
+    }
+    candidate = {
+        "North": {"pass_test": [1.001, 1.0, 0.999, 1.0], "missing_test": []},
+        "South": {"no_margin": [1.5, 1.5, 1.5], "mismatch": [1.0, 1.0, 1.0]},
+    }
+    (root / "reference.yml").write_text(yaml.safe_dump(reference), encoding=UTF_8)
+    (root / "candidate.yml").write_text(yaml.safe_dump(candidate), encoding=UTF_8)
+
+    result = run_main(
+        mocker,
+        root / "comparison",
+        baseline_path=root / "reference.yml",
+        candidate_path=root / "candidate.yml",
+        comparison_type=EQUIVALENCE,
+        tolerance=[["pass_test=0.05", "missing_test=0.05", "mismatch=0.05"]],
+    )
+
+    assert result[STATUS] == "complete"
+    north = result[COMPARISONS]["North"]
+    assert north["pass_test"]["verdict"] == "PASS"
+    assert north["pass_test"]["margin"] == pytest.approx(0.05)
+    assert north["missing_test"]["verdict"] == "MISSING"
+    assert result[COMPARISONS]["South"]["no_margin"]["verdict"] == "MISSING"
+    assert result[COMPARISONS]["South"]["mismatch"]["verdict"] == "MISSING"
+    assert "South no_margin: no equivalence margin given." in result[DIAGNOSTICS]
+    assert result["summary"]["non_pass_count"] == 6
+    assert result["summary"]["sites"] == {
+        "North": {"non_pass_count": 2},
+        "South": {"non_pass_count": 4},
+    }
+    assert (root / "comparison" / "report.pdf").stat().st_size > 0
+
+
+@pytest.mark.parametrize(
+    ("samples", "tolerance", "diagnostic"),
+    [
+        ("- just a list", "test=0.05", "must map site names"),
+        ("North: {test: 1.0}", "test=0.05", "must map site names"),
+        ("North: {test: 0}", "test=0.05", "must map site names"),
+        ("North: {}", "absent=0", "Equivalence margin for absent must be finite and positive"),
+        ("{}", "absent=0", "Equivalence margin for absent must be finite and positive"),
+    ],
+)
+def test_main_equivalence_reports_invalid_inputs(
+    tmp_test_directory, mocker, samples, tolerance, diagnostic
+):
+    root = Path(tmp_test_directory) / EQUIVALENCE
+    root.mkdir(parents=True)
+    (root / "reference.yml").write_text(samples, encoding=UTF_8)
+    (root / "candidate.yml").write_text(samples, encoding=UTF_8)
+
+    result = run_main(
+        mocker,
+        root / "comparison",
+        baseline_path=root / "reference.yml",
+        candidate_path=root / "candidate.yml",
+        comparison_type=EQUIVALENCE,
+        tolerance=[[tolerance]],
+    )
+
+    assert result[STATUS] == INCOMPLETE
+    assert result[COMPARISONS] == {}
+    assert any(diagnostic in item for item in result[DIAGNOSTICS])
+
+
+def test_main_equivalence_configured_margin_absent_from_samples_is_missing(
+    tmp_test_directory, mocker
+):
+    root = Path(tmp_test_directory) / EQUIVALENCE
+    root.mkdir(parents=True)
+    samples = {"North": {"pass_test": [1.0, 1.0, 1.0, 1.0]}}
+    (root / "reference.yml").write_text(yaml.safe_dump(samples), encoding=UTF_8)
+    (root / "candidate.yml").write_text(yaml.safe_dump(samples), encoding=UTF_8)
+
+    result = run_main(
+        mocker,
+        root / "comparison",
+        baseline_path=root / "reference.yml",
+        candidate_path=root / "candidate.yml",
+        comparison_type=EQUIVALENCE,
+        tolerance=[["pass_test=0.05", "absent_test=0.05"]],
+    )
+
+    assert result[STATUS] == "complete"
+    assert result[COMPARISONS]["North"]["pass_test"]["verdict"] == "PASS"
+    assert result[COMPARISONS]["North"]["absent_test"]["verdict"] == "MISSING"
+    assert result["summary"]["non_pass_count"] == 1
+    assert result["summary"]["sites"] == {"North": {"non_pass_count": 1}}
+    assert "North absent_test: candidate or reference samples are missing." in result[DIAGNOSTICS]
+
+
+def test_main_equivalence_margins_without_sites_is_incomplete(tmp_test_directory, mocker):
+    root = Path(tmp_test_directory) / EQUIVALENCE
+    root.mkdir(parents=True)
+    (root / "reference.yml").write_text("{}\n", encoding=UTF_8)
+    (root / "candidate.yml").write_text("{}\n", encoding=UTF_8)
+
+    result = run_main(
+        mocker,
+        root / "comparison",
+        baseline_path=root / "reference.yml",
+        candidate_path=root / "candidate.yml",
+        comparison_type=EQUIVALENCE,
+        tolerance=[["pass_test=0.05"]],
+    )
+
+    assert result[STATUS] == INCOMPLETE
+    assert result[COMPARISONS] == {}
+    assert any("No sites" in item for item in result[DIAGNOSTICS])

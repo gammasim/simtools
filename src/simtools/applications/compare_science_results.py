@@ -8,6 +8,9 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``bias_curves``: derived bias-curve ECSV tables, telescope by telescope.
 - ``flasher_response``: directories with one subdirectory per telescope holding
   ``flasher_response_summary.ecsv``.
+- ``equivalence``: YAML or JSON files with samples ``{site: {test: [floats]}}``. The baseline
+  file holds the reference samples, the candidate file the candidate samples, paired by index.
+  ``--tolerance TEST=MARGIN`` gives the relative equivalence margin of each test.
 """
 
 from simtools.application.definition import ApplicationDefinition
@@ -16,6 +19,7 @@ from simtools.data_model.metadata_collector import MetadataCollector, write_side
 from simtools.science_tests import (
     bias_comparison_report,
     comparison_io,
+    equivalence_comparison_report,
     flasher_compare,
     flasher_comparison_report,
     throughput_comparison,
@@ -36,11 +40,12 @@ _APPEND = "append"
 _PATH_HELP = (
     "Summary or result file, telescope result directory, or directory of telescope results "
     "(telescope_throughput, bias_curves); directory of telescope flasher summaries "
-    "(flasher_response)"
+    "(flasher_response); YAML or JSON samples (equivalence)"
 )
 _TELESCOPE_THROUGHPUT = "telescope_throughput"
 _BIAS_CURVES = "bias_curves"
 _FLASHER_RESPONSE = "flasher_response"
+_EQUIVALENCE = "equivalence"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
 _STATUS = "status"
@@ -58,7 +63,7 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.ArgumentDefinition(
             _COMPARISON_TYPE,
             type=str,
-            choices=(_TELESCOPE_THROUGHPUT, _BIAS_CURVES, _FLASHER_RESPONSE),
+            choices=(_TELESCOPE_THROUGHPUT, _BIAS_CURVES, _FLASHER_RESPONSE, _EQUIVALENCE),
             default=_TELESCOPE_THROUGHPUT,
             help="Type of science results to compare.",
         ),
@@ -67,7 +72,7 @@ APPLICATION = ApplicationDefinition.for_module(
             type=str,
             nargs="+",
             default=[],
-            help="Restrict the comparison to these telescopes.",
+            help="Restrict the comparison to these telescopes (not used by equivalence).",
         ),
         cli.ArgumentDefinition(
             _COMPARE_BY,
@@ -80,7 +85,10 @@ APPLICATION = ApplicationDefinition.for_module(
             action=_APPEND,
             nargs="+",
             default=[],
-            help="Advisory relative tolerances as METRIC=VALUE.",
+            help=(
+                "Advisory relative tolerances as METRIC=VALUE; for equivalence the relative "
+                "margin of each test as TEST=MARGIN."
+            ),
         ),
         cli.ArgumentDefinition(
             _REQUIRE_TABLES,
@@ -138,6 +146,7 @@ _COMPARISON_HANDLERS = {
     _TELESCOPE_THROUGHPUT: throughput_comparison.compare,
     _BIAS_CURVES: bias_comparison_report.compare,
     _FLASHER_RESPONSE: flasher_comparison_report.compare,
+    _EQUIVALENCE: equivalence_comparison_report.compare,
 }
 
 

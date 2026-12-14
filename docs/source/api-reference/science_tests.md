@@ -85,6 +85,20 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
+## equivalence
+
+```{eval-rst}
+.. automodule:: science_tests.equivalence
+   :members:
+```
+
+## equivalence_report
+
+```{eval-rst}
+.. automodule:: science_tests.equivalence_report
+   :members:
+```
+
 ## flasher_compare
 
 ```{eval-rst}
@@ -110,6 +124,13 @@ components, camera response, and night-sky-background rates.
 
 ```{eval-rst}
 .. automodule:: simtools.science_tests.flasher_comparison_report
+   :members:
+```
+
+## equivalence_comparison_report
+
+```{eval-rst}
+.. automodule:: simtools.science_tests.equivalence_comparison_report
    :members:
 ```
 
