@@ -219,6 +219,18 @@ SIMULATION_SEED = _argument(
 
 SEED_ARGUMENTS = (INSTRUMENT_SEED, RANDOM_INSTRUMENT_INSTANCES, SIMULATION_SEED)
 
+BASE_SEED = _argument(
+    "base_seed",
+    _SIMULATION_CONFIGURATION_GROUP,
+    help=(
+        "Base seed from which instrument, simulation and CORSIKA seeds are derived per job-grid "
+        "row (requires '--job_grid_file'; rows need 'grid_point_id' and 'run_index'). "
+        "Default: random seeds."
+    ),
+    type=int,
+    default=None,
+)
+
 CORSIKA_PATH_ARGUMENTS = (CORSIKA_PATH, CORSIKA_INTERACTION_TABLE_PATH)
 
 OUTPUT_FILE = _argument(
@@ -526,6 +538,17 @@ SITE = _argument(
     _SIMULATION_MODEL_GROUP,
     help="Observatory site (e.g., North, South). Use --show_options site.",
     type=helpers.site,
+)
+
+SITES = _argument(
+    "site",
+    _SIMULATION_MODEL_GROUP,
+    help=(
+        "Observatory site(s) (e.g., North, South). Give one or more sites, as a list in "
+        "configuration files. Use --show_options site."
+    ),
+    type=helpers.site,
+    nargs="+",
 )
 
 TELESCOPE = _argument(

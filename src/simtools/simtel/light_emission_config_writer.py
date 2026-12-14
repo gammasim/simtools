@@ -148,6 +148,15 @@ class LightEmissionConfigWriter:
 
     def get_light_source_command(self):
         """Return light-source specific command options."""
+        calibration_model = self.simulation.calibration_model
+        if (
+            "flasher_wavelength_fwhm" in calibration_model.parameters
+            and calibration_model.get_parameter_value("flasher_wavelength_fwhm") != 0
+        ):
+            self._logger.warning(
+                "flasher_wavelength_fwhm is ignored by sim_telarray LightEmission; "
+                "photons are generated at the fixed flasher_wavelength."
+            )
         if self.simulation.light_emission_config["light_source_type"] == "flat_fielding":
             return self.add_flasher_command_options()
         if self.simulation.light_emission_config["light_source_type"] == "illuminator":

@@ -95,6 +95,8 @@ class LightSourceRequest:
         Emission times [ns] and relative rates; None: instantaneous.
     wavelength_nm: float
         Wavelength [nm].
+    wavelength_fwhm_nm: float
+        Gaussian spectral full width at half maximum [nm]; zero is monochromatic.
     photons_per_pulse: tuple of float
         Photons emitted into 4 pi in each pulse.
     telescope_zenith: float
@@ -107,6 +109,10 @@ class LightSourceRequest:
     camera_radius_m: float or None
         Radius of the camera [m]; the light of a source inside the telescope
         is made only on its way to the camera.
+    first_pulse: int
+        Pulse number of the first entry of ``photons_per_pulse`` (default 0). The
+        simulation seed of a pulse is set by its pulse number, so a request covering
+        pulses ``first_pulse`` onwards reproduces the same photons as the full request.
     """
 
     position_m: tuple
@@ -119,6 +125,8 @@ class LightSourceRequest:
     seeds: tuple
     inside_telescope: bool = False
     camera_radius_m: float | None = None
+    first_pulse: int = 0
+    wavelength_fwhm_nm: float = 0.0
 
 
 def image_file_name(backend, request, file_type, suffix):

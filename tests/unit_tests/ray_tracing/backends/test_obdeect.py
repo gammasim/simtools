@@ -287,3 +287,12 @@ def test_flasher_above_camera_points_towards_plane(backend):
     )
     assert len(photons["weight"]) > 0
     assert np.all(photons["direction"][:, 2] < 0.0)
+
+
+def test_flasher_first_pulse_continues_pulse_numbering(backend):
+    full = _pulses(backend, _light_source(photons_per_pulse=(2e4, 2e4, 2e4)))
+    later = _pulses(backend, _light_source(photons_per_pulse=(2e4, 2e4), first_pulse=1))
+    for expected, actual in zip(full[1:], later, strict=True):
+        assert np.array_equal(actual["position_m"], expected["position_m"])
+        assert np.array_equal(actual["direction"], expected["direction"])
+    assert not np.array_equal(later[0]["position_m"][:100], full[0]["position_m"][:100])

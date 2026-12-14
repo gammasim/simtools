@@ -1,0 +1,31 @@
+%YAML 1.2
+---
+title: Schema for flasher_wavelength_fwhm model parameter
+schema_version: 0.1.0
+meta_schema: simpipe-schema
+meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
+meta_schema_version: 0.1.0
+name: flasher_wavelength_fwhm
+description: |-
+  Full width at half maximum of the flasher emission spectrum. A Gaussian
+  spectrum is assumed; zero denotes monochromatic emission.
+short_description: |-
+  Full width at half maximum of the flasher emission spectrum.
+data:
+  - type: float64
+    unit: nm
+    default: 0
+    allowed_range:
+      min: 0
+instrument:
+  class: Calibration
+activity:
+  setting:
+    - SetParameterFromExternal
+  validation:
+    - ValidateParameterByExpert
+source:
+  - Initial instrument setup
+simulation_software:
+  - name: simtools
+    version: ">=0.21.0"

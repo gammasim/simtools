@@ -31,6 +31,12 @@ _ARGUMENTS = (
         metavar="KEY=VALUE",
         help="Replace one workflow placeholder. May be repeated.",
     ),
+    cli.ArgumentDefinition(
+        "skip_provenance",
+        action="store_true",
+        default=False,
+        help="Do not write provenance/resolved-workflow.yml to the output path.",
+    ),
 )
 
 

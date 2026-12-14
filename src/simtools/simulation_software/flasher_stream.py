@@ -44,6 +44,7 @@ def light_source_request(request):
         angular_profile=angular_profile(request.angular.shape, request.angular.width_deg),
         pulse=pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns),
         wavelength_nm=request.wavelength_nm,
+        wavelength_fwhm_nm=request.wavelength_fwhm_nm,
         photons_per_pulse=request.photons_per_pulse,
         telescope_zenith=0.0,
         seeds=(request.instrument_seed, request.seed),
@@ -208,14 +209,15 @@ def write_flasher_stream(tracer, request, output):
             u.m
         )
     )
+    spectral_half_range = 6 * request.wavelength_fwhm_nm / (2 * math.sqrt(2 * math.log(2)))
     with obdeect.stream.Writer(sink, PRODUCER) as writer:
         writer.write(
             "run",
             {
                 "run_number": request.run_number,
                 "observation_level_m": request.observation_level_m,
-                "wavelength_min_nm": request.wavelength_nm,
-                "wavelength_max_nm": request.wavelength_nm,
+                "wavelength_min_nm": request.wavelength_nm - spectral_half_range,
+                "wavelength_max_nm": request.wavelength_nm + spectral_half_range,
                 "n_telescopes": 1,
                 "refraction_applied": 0,
                 **telescope_run_fields(tracer.telescope_model),

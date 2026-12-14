@@ -29,10 +29,10 @@ applications:
 - application: simtools-analyze-flasher-response
   configuration: &analysis
     simtel_files:
-    - __OUTPUT__/simulation/sim_telarray/run000100/direct_injection_run000100_za20deg_azm000deg_North_8.0.0_saturation.simtel.zst
-    - __OUTPUT__/simulation/sim_telarray/run000101/direct_injection_run000101_za20deg_azm000deg_North_8.0.0_saturation.simtel.zst
-    - __OUTPUT__/simulation/sim_telarray/run000102/direct_injection_run000102_za20deg_azm000deg_North_8.0.0_saturation.simtel.zst
-    - __OUTPUT__/simulation/sim_telarray/run000103/direct_injection_run000103_za20deg_azm000deg_North_8.0.0_saturation.simtel.zst
+    - __OUTPUT__/simulation/sim_telarray/run000100/direct_injection_run000100_za20deg_azm000deg_North_LSTN-01_8.0.0_saturation.simtel.zst
+    - __OUTPUT__/simulation/sim_telarray/run000101/direct_injection_run000101_za20deg_azm000deg_North_LSTN-01_8.0.0_saturation.simtel.zst
+    - __OUTPUT__/simulation/sim_telarray/run000102/direct_injection_run000102_za20deg_azm000deg_North_LSTN-01_8.0.0_saturation.simtel.zst
+    - __OUTPUT__/simulation/sim_telarray/run000103/direct_injection_run000103_za20deg_azm000deg_North_LSTN-01_8.0.0_saturation.simtel.zst
     illumination:
     - 100
     - 500
@@ -83,10 +83,10 @@ applications:
   configuration:
     <<: *analysis
     simtel_files:
-    - __OUTPUT__/linear_simulation/sim_telarray/run000100/direct_injection_run000100_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    - __OUTPUT__/linear_simulation/sim_telarray/run000101/direct_injection_run000101_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    - __OUTPUT__/linear_simulation/sim_telarray/run000102/direct_injection_run000102_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
-    - __OUTPUT__/linear_simulation/sim_telarray/run000103/direct_injection_run000103_za20deg_azm000deg_North_8.0.0_linear.simtel.zst
+    - __OUTPUT__/linear_simulation/sim_telarray/run000100/direct_injection_run000100_za20deg_azm000deg_North_LSTN-01_8.0.0_linear.simtel.zst
+    - __OUTPUT__/linear_simulation/sim_telarray/run000101/direct_injection_run000101_za20deg_azm000deg_North_LSTN-01_8.0.0_linear.simtel.zst
+    - __OUTPUT__/linear_simulation/sim_telarray/run000102/direct_injection_run000102_za20deg_azm000deg_North_LSTN-01_8.0.0_linear.simtel.zst
+    - __OUTPUT__/linear_simulation/sim_telarray/run000103/direct_injection_run000103_za20deg_azm000deg_North_LSTN-01_8.0.0_linear.simtel.zst
     output_path: __OUTPUT__/linear
   test_name: analyze_linear_control
   integration_tests: *response_checks

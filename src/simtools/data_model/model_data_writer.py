@@ -22,6 +22,23 @@ _RUN_CONTEXT_METADATA_KEYS = (
 )
 
 
+def _resolve_sites(instrument, site):
+    """
+    Return the site(s) of a parameter.
+
+    The site is inferred from the instrument if not given. Given sites must belong to the
+    instrument, e.g. both North and South for instruments shared between sites.
+    """
+    inferred = names.get_site_from_array_element_name(instrument)
+    if site is None:
+        return inferred
+    allowed = value_conversion.ensure_list(inferred)
+    unknown = [name for name in value_conversion.ensure_list(site) if name not in allowed]
+    if unknown:
+        raise ValueError(f"Site(s) {unknown} do not belong to instrument {instrument}: {allowed}")
+    return names.site_value(site)
+
+
 class ModelDataWriter:
     """
     Writer for simulation model data and metadata.
@@ -131,6 +148,7 @@ class ModelDataWriter:
         check_for_existing_parameter=True,
         model_reader=None,
         context=None,
+        site=None,
     ):
         """
         Generate model repository-style model parameter dict and write it to json file.
@@ -159,6 +177,8 @@ class ModelDataWriter:
             If True, check whether the parameter version exists before writing.
         model_reader: object, optional
             Reader used for the existing-parameter check.
+        site: str or list of str, optional
+            Site(s) of the parameter. Inferred from the instrument if None.
 
         Returns
         -------
@@ -209,6 +229,7 @@ class ModelDataWriter:
             unique_id,
             model_parameter_schema_version=model_parameter_schema_version,
             unit=unit,
+            site=site,
         )
         output_file = writer.write_model_parameter_dict_json(output_file, _json_dict)
         metadata.set_product_checksum(product_checksum.sha256_of_file(output_file))
@@ -262,6 +283,7 @@ class ModelDataWriter:
         schema_version=None,
         unit=None,
         model_parameter_schema_version=None,
+        site=None,
     ):
         """
         Get validated parameter dictionary.
@@ -284,6 +306,8 @@ class ModelDataWriter:
             Unit of the parameter value (if applicable and value is not an astropy Quantity).
         model_parameter_schema_version: str, None
             Version of the model parameter schema (if None, use schema version from schema dict).
+        site: str or list of str, optional
+            Site(s) of the parameter. Inferred from the instrument if None.
 
         Returns
         -------
@@ -303,7 +327,7 @@ class ModelDataWriter:
             "schema_version": schema.get_model_parameter_schema_version(schema_version),
             "parameter": parameter_name,
             "instrument": instrument,
-            "site": names.get_site_from_array_element_name(instrument),
+            "site": _resolve_sites(instrument, site),
             "parameter_version": parameter_version,
             "unique_id": unique_id,
             "value": value,

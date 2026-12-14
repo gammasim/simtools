@@ -545,6 +545,7 @@ def test_download_model_parameter_from_workflow_keeps_existing_file(
     )
     target.parent.mkdir(parents=True)
     target.write_text('{"type": "file"}', encoding="utf-8")
+    mock_collect_data.return_value = {"parameter_version": "2.0.1", "value": 25}
 
     maintenance._download_model_parameter_from_workflow(
         telescope="LSTN-design",
@@ -553,9 +554,47 @@ def test_download_model_parameter_from_workflow_keeps_existing_file(
         simulation_models_path=tmp_test_directory,
     )
 
-    mock_collect_data.assert_not_called()
+    mock_collect_data.assert_called_once()
     mock_write_json.assert_not_called()
     assert target.read_text(encoding="utf-8") == '{"type": "file"}'
+
+
+@patch("simtools.model_repository.maintenance.ascii_handler.collect_data_from_git")
+def test_existing_parameter_rejects_missing_workflow_output(mock_collect_data, tmp_test_directory):
+    target = maintenance.get_model_parameter_file_path(
+        tmp_test_directory, "LSTN-design", "fadc_pulse_shape", "2.0.1"
+    )
+    target.parent.mkdir(parents=True)
+    target.write_text('{"parameter_version": "2.0.1"}', encoding="utf-8")
+    mock_collect_data.side_effect = FileNotFoundError("workflow output not found")
+
+    with pytest.raises(FileNotFoundError, match="workflow output not found"):
+        maintenance._download_model_parameter_from_workflow(
+            "LSTN-design",
+            "fadc_pulse_shape",
+            {"version": "2.0.1", "activity_id": "missing"},
+            tmp_test_directory,
+        )
+
+
+@patch("simtools.model_repository.maintenance.ascii_handler.collect_data_from_git")
+def test_existing_parameter_rejects_workflow_version_mismatch(
+    mock_collect_data, tmp_test_directory
+):
+    target = maintenance.get_model_parameter_file_path(
+        tmp_test_directory, "LSTN-design", "fadc_pulse_shape", "2.0.1"
+    )
+    target.parent.mkdir(parents=True)
+    target.write_text('{"parameter_version": "2.0.1"}', encoding="utf-8")
+    mock_collect_data.return_value = {"parameter_version": "2.0.0"}
+
+    with pytest.raises(ValueError, match="Version mismatch"):
+        maintenance._download_model_parameter_from_workflow(
+            "LSTN-design",
+            "fadc_pulse_shape",
+            {"version": "2.0.1", "activity_id": "activity-id"},
+            tmp_test_directory,
+        )
 
 
 @patch("simtools.model_repository.maintenance.ascii_handler.collect_data_from_git")

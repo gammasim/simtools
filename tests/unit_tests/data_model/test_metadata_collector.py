@@ -598,6 +598,17 @@ def test_fill_instrument_meta(args, expected):
     assert instrument.keys() == {"class", "id", "site", "type"}
 
 
+def test_fill_instrument_meta_multiple_sites_without_instrument():
+    with pytest.raises(ValueError, match="Multiple sites"):
+        metadata_collector.MetadataCollector(
+            args_dict={"label": "test", "site": ["North", "South"]}
+        )
+    collector = metadata_collector.MetadataCollector(
+        args_dict={"label": "test", "site": ["North", "South"], "instrument": "FlashCam"}
+    )
+    assert collector.top_level_meta["ctao"]["instrument"]["site"] == ["North", "South"]
+
+
 def test_fill_product_meta_without_data_model_has_no_placeholders():
     collector = metadata_collector.MetadataCollector(
         args_dict={"label": "test", "output_file": None}
@@ -746,3 +757,16 @@ def test_write_sidecar_metadata_writes_checksum_and_cta_block(tmp_test_directory
     assert metadata["product"]["description"] == "Summarize a test."
     assert metadata["product"]["sha256"] == product_checksum.sha256_of_file(data_file)
     assert product_checksum.verify_sha256(data_file, expected=metadata["product"]["sha256"])
+
+
+@pytest.mark.parametrize(
+    ("site", "expected"),
+    [(["North", "South"], ["North", "South"]), (["North"], "North")],
+)
+def test_instrument_site_list_in_metadata(args_dict_site, site, expected):
+    args = {**args_dict_site, "site": site, "instrument": "MSTx-FlashCam"}
+    collector = metadata_collector.MetadataCollector(args_dict=args)
+    assert collector.get_site() == expected
+    instrument = collector.get_top_level_metadata()["ctao"]["instrument"]
+    assert instrument["site"] == expected
+    assert instrument["id"] == "MSTx-FlashCam"

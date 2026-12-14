@@ -183,8 +183,7 @@ class SimtelConfigWriter:
                 "#endif\n\n"
             )
             for simtel_name, simtel_value in simtel_par.items():
-                self._validate_config_text(simtel_name)
-                file.write(f"{simtel_name} = {self._get_value_string_for_simtel(simtel_value)}\n")
+                self._write_telescope_parameter(file, simtel_name, simtel_value)
             metadata = self._get_sim_telarray_metadata(
                 "telescope",
                 parameters,
@@ -209,6 +208,18 @@ class SimtelConfigWriter:
                     global_lines.append(f"metaparam global set {key}={value}")
             sim_telarray_metadata.validate_metadata(global_lines)
             file.write("".join(f"{meta}\n" for meta in [*metadata, *global_lines]))
+
+    def _write_telescope_parameter(self, file, name, value):
+        """Write a telescope parameter, including per-pixel background rates."""
+        self._validate_config_text(name)
+        if name == "nightsky_background" and isinstance(value, list | np.ndarray):
+            if len(value) and all(rate == value[0] for rate in value):
+                file.write(f"{name} = all: {value[0]}\n")
+                return
+            for pixel, rate in enumerate(value):
+                file.write(f"{name} = ({pixel}-{pixel}): {rate}\n")
+            return
+        file.write(f"{name} = {self._get_value_string_for_simtel(value)}\n")
 
     @staticmethod
     def _uses_unified_fadc_schema(parameter_name, parameter_data):

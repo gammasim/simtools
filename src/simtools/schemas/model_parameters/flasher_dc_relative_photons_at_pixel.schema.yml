@@ -1,0 +1,35 @@
+%YAML 1.2
+---
+title: Schema for flasher_dc_relative_photons_at_pixel model parameter
+schema_version: 0.1.0
+meta_schema: simpipe-schema
+meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/model_parameter_and_data_schema.metaschema.yml
+meta_schema_version: 0.1.0
+name: flasher_dc_relative_photons_at_pixel
+description: |-
+  Relative number of photons per pixel of the DC flasher (MSFx-FlashCam-DC), one value per
+  pixel with pixel ID = index. The photons are counted before the light cones (at the
+  camera plane, the light-cone entrance), from obdeect ray tracing of a Lambertian source
+  at 365 nm. Each photon is counted with its obdeect weight in [0, 1]. Values are relative: the
+  mean over existing pixels with photons is 1, and nonexistent, disabled and empty pixels are 0.
+  The error of each value is sqrt(sum of squared weights) / mean (sqrt(N) / mean for unit weights). No quantum efficiency, no light-cone
+  angular acceptance and no shadowing by the camera body or structures are included yet.
+  Used as weights w_i in the per-pixel DC rate flasher_dc_pixel_rate * w_i.
+short_description: Relative DC flasher photons per pixel, before the light cones.
+data:
+  - type: float64
+    unit: dimensionless
+    allowed_range:
+      min: 0.
+instrument:
+  class: Calibration
+activity:
+  setting:
+    - SetParameterFromExternal
+  validation:
+    - ValidateParameterByExpert
+source:
+  - Calibration
+simulation_software:
+  - name: simtools
+    version: ">0.27.1"
