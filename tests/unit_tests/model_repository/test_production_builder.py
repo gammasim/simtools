@@ -517,7 +517,7 @@ def test_check_reports_all_differences(simulation_models, setting_repository):
     changes["LSTN-01"]["telescope.optics.primary"] = {"version": "1.0.0"}
     _write_info(simulation_models, _info(changes))
 
-    with pytest.raises(ValueError, match=re.escape("differs from info.yml")) as exc_info:
+    with pytest.raises(ValueError, match="check failed") as exc_info:
         builder.check_production(simulation_models, MODEL_VERSION)
 
     message = str(exc_info.value)
@@ -532,6 +532,36 @@ def test_check_reports_missing_tables(simulation_models, setting_repository):
     _write_info(simulation_models, _info({}))
 
     with pytest.raises(ValueError, match="missing production table: LSTN-01"):
+        builder.check_production(simulation_models, MODEL_VERSION)
+
+
+def test_check_reports_broken_reference(simulation_models, setting_repository):
+    _write_info(simulation_models, _info(_full_changes()))
+    _build(simulation_models, setting_repository)
+    production = builder.production_directory(simulation_models, MODEL_VERSION)
+    table_file = production / "LSTN-01.json"
+    table = _load(table_file)
+    table["parameters"]["telescope"]["position"] = "9.9.9"
+    _write_json(table_file, table)
+
+    with pytest.raises(ValueError, match="cannot resolve production table LSTN-01"):
+        builder.check_production(simulation_models, MODEL_VERSION)
+
+
+def test_check_without_base_still_resolves(simulation_models, setting_repository):
+    _write_info(simulation_models, _info(_full_changes()))
+    _build(simulation_models, setting_repository)
+    info = _info(_full_changes())
+    info["model_version_history"] = []
+    _write_info(simulation_models, info)
+
+    builder.check_production(simulation_models, MODEL_VERSION)
+
+    production = builder.production_directory(simulation_models, MODEL_VERSION)
+    table = _load(production / "LSTN-01.json")
+    table["parameters"]["telescope"]["position"] = "9.9.9"
+    _write_json(production / "LSTN-01.json", table)
+    with pytest.raises(ValueError, match="cannot resolve production table LSTN-01"):
         builder.check_production(simulation_models, MODEL_VERSION)
 
 

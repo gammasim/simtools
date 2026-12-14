@@ -38,8 +38,11 @@ simtools-maintain-simulation-model-add-production \
   --model_version 8.0.1 --setting_repository_path /path/to/parameter-setting
 ```
 
-With `--check`, nothing is written. The stored production tables and the records referenced by
-`info.yml` are compared with the expected content, and all differences are reported.
+With `--check`, nothing is written. Every production table is resolved through the model reader
+with descriptor validation, and all missing or invalid records are reported (any production). If
+`info.yml` lists a `model_version_history` base, the stored production tables and the records
+referenced by `info.yml` are also compared with the rebuilt content and all differences are
+reported; productions without a base skip only this comparison.
 
 ## Command line arguments
 

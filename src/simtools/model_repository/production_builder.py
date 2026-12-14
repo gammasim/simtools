@@ -592,25 +592,45 @@ def _validate_model(simulation_models_path, model_version, tables):
 
 def check_production(simulation_models_path, model_version):
     """
-    Verify the stored production version against its ``info.yml`` (no files are written).
+    Verify the stored production version (no files are written).
+
+    Every production table is resolved through the model reader with descriptor validation;
+    all missing or invalid records are reported. If ``info.yml`` has a ``model_version_history``
+    base, the stored tables and records are also compared with the rebuilt ones. Productions
+    without a base (e.g. 5.0.0, 6.0.0) skip only this comparison.
 
     Raises
     ------
     ValueError
-        If the stored production tables or model records differ from ``info.yml``; the message
-        lists all differences.
+        If a table cannot be resolved or differs from ``info.yml``; the message lists all
+        problems.
     """
     model_root = Path(simulation_models_path) / MODEL_ROOT
+    problems = _resolve_problems(simulation_models_path, model_version)
     info = load_info(simulation_models_path, model_version)
-    base_tables = _read_base_tables(model_root, base_model_version(info))
-    tables = build_tables(info, base_tables, model_version)
-    problems = _table_differences(model_root, model_version, tables)
-    problems += _record_differences(simulation_models_path, info)
+    if info.get("model_version_history"):
+        base_tables = _read_base_tables(model_root, base_model_version(info))
+        tables = build_tables(info, base_tables, model_version)
+        problems += _table_differences(model_root, model_version, tables)
+        problems += _record_differences(simulation_models_path, info)
+    else:
+        _logger.info(f"Production {model_version} has no base; skipping {INFO_FILE_NAME} rebuild.")
     if problems:
-        raise ValueError(
-            f"Production {model_version} differs from {INFO_FILE_NAME}:\n" + "\n".join(problems)
-        )
-    _logger.info(f"Production {model_version} matches {INFO_FILE_NAME}.")
+        raise ValueError(f"Production {model_version} check failed:\n" + "\n".join(problems))
+    _logger.info(f"Production {model_version} passed all checks.")
+
+
+def _resolve_problems(simulation_models_path, model_version):
+    """Resolve every stored production table (validated); return one message per failure."""
+    folder = production_directory(simulation_models_path, model_version)
+    repository = ModelRepository.from_files(simulation_models_path, validate=True)
+    problems = []
+    for file_path in sorted(folder.glob("*.json")):
+        try:
+            repository.resolve(model_version, file_path.stem)
+        except (ValueError, OSError, KeyError) as exc:
+            problems.append(f"cannot resolve production table {file_path.stem}: {exc}")
+    return problems
 
 
 def _table_differences(model_root, model_version, tables):
