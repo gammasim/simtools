@@ -35,7 +35,7 @@ dependencies = [
   "jsonschema",
   "matplotlib",
   "numpy",
-  "obdeect>=0.13",
+  "obdeect>=0.16.2",
   "packaging",
   "particle",
   "pillow",
@@ -74,6 +74,7 @@ optional-dependencies.tests = [
 urls."bug tracker" = "https://github.com/gammasim/simtools/issues"
 urls.documentation = "https://gammasim.github.io/simtools/"
 urls.repository = "https://github.com/gammasim/simtools"
+scripts.simtools-analyze-flasher-dc = "simtools.applications.analyze_flasher_dc:main"
 scripts.simtools-analyze-flasher-response = "simtools.applications.analyze_flasher_response:main"
 scripts.simtools-compare-atmospheres = "simtools.applications.compare_atmospheres:main"
 scripts.simtools-compare-productions = "simtools.applications.compare_productions:main"
@@ -86,6 +87,7 @@ scripts.simtools-dependency-manifest = "simtools.applications.dependency_manifes
 scripts.simtools-dependency-versions = "simtools.applications.dependency_versions:main"
 scripts.simtools-derive-bias-curves = "simtools.applications.derive_bias_curves:main"
 scripts.simtools-derive-ctao-array-layouts = "simtools.applications.derive_ctao_array_layouts:main"
+scripts.simtools-derive-flasher-dc-relative-photons = "simtools.applications.derive_flasher_dc_relative_photons:main"
 scripts.simtools-derive-incident-angle = "simtools.applications.derive_incident_angle:main"
 scripts.simtools-derive-mirror-rnda = "simtools.applications.derive_mirror_rnda:main"
 scripts.simtools-derive-photon-electron-spectrum = "simtools.applications.derive_photon_electron_spectrum:main"
@@ -129,6 +131,7 @@ scripts.simtools-plot-simulated-event-distributions = "simtools.applications.plo
 scripts.simtools-plot-tabular-data = "simtools.applications.plot_tabular_data:main"
 scripts.simtools-plot-telescope-structure = "simtools.applications.plot_telescope_structure:main"
 scripts.simtools-plot-trigger-patches = "simtools.applications.plot_trigger_patches:main"
+scripts.simtools-prepare-setting-review = "simtools.applications.prepare_setting_review:main"
 scripts.simtools-production-derive-corsika-limits = "simtools.applications.production_derive_corsika_limits:main"
 scripts.simtools-production-derive-monte-carlo-statistics = """\
   simtools.applications.production_derive_monte_carlo_statistics:main\

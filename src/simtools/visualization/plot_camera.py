@@ -175,9 +175,11 @@ def plot_pixel_layout_with_image(
         sm.set_array([])
         cbar = fig.colorbar(sm, ax=ax, fraction=0.02, pad=0.05)
         cbar.set_label(color_bar_label, fontsize=10)
-    setup_camera_axis_properties(ax, camera, grid=True, grid_alpha=0.3, padding=0.1)
-    ax.set_xlabel("x [m]", fontsize=12)
-    ax.set_ylabel("y [m]", fontsize=12)
+    # Pixel centres define the extent; pad by one pixel so that edge pixels are not cut off.
+    padding = float(np.max(camera.pixels["pixel_diameter"]))
+    setup_camera_axis_properties(ax, camera, grid=True, grid_alpha=0.3, padding=padding)
+    ax.set_xlabel("x [cm]", fontsize=12)
+    ax.set_ylabel("y [cm]", fontsize=12)
     return fig
 
 

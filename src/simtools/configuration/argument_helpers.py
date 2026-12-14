@@ -83,8 +83,8 @@ def normalize_argument_aliases(config, parser):
 
 def validate_site_telescope_consistency(config, parser):
     """Reject telescope selections that belong to a different configured site."""
-    selected_site = config.get("site")
-    if selected_site is None:
+    selected_sites = value_conversion.ensure_list(config.get("site"))
+    if not selected_sites:
         return
     elements = list(config.get("telescopes") or [])
     elements.extend(
@@ -100,10 +100,10 @@ def validate_site_telescope_consistency(config, parser):
             element_sites = names.get_site_from_array_element_name(element)
         except ValueError as exc:
             parser.error(str(exc))
-        if selected_site not in value_conversion.ensure_list(element_sites):
+        if not set(selected_sites) & set(value_conversion.ensure_list(element_sites)):
             parser.error(
                 f"array element {element} belongs to site {element_sites}, "
-                f"but site {selected_site} was selected"
+                f"but site {names.site_value(selected_sites)} was selected"
             )
 
 

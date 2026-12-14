@@ -137,3 +137,26 @@ def test_apply_telescope_specific_pixel_transform(
     assert np.allclose(camera.pixels["y"], expected_y)
     assert np.isclose(camera.pixels["plot_rotate_angle"], rot)
     assert camera.pixels["orientation"] == pytest.approx(expected_orientation)
+
+
+def test_display_pixel_positions_single_mirror_flips_and_rotates():
+    # Single-mirror: y is flipped, then rotated by -90 deg, so (x, y) -> (-y, -x).
+    x_disp, y_disp = plot_pixels.display_pixel_positions([1.0, 0.0], [0.0, 2.0], "MSTS-04")
+    assert x_disp == pytest.approx([0.0, -2.0], abs=1e-12)
+    assert y_disp == pytest.approx([-1.0, 0.0], abs=1e-12)
+
+
+def test_display_pixel_positions_two_mirror_rotates_only():
+    # Two-mirror: no flip, rotation by +90 deg, so (x, y) -> (-y, x).
+    x_disp, y_disp = plot_pixels.display_pixel_positions([1.0, 0.0], [0.0, 2.0], "SCTS-01")
+    assert x_disp == pytest.approx([0.0, -2.0], abs=1e-12)
+    assert y_disp == pytest.approx([1.0, 0.0], abs=1e-12)
+
+
+def test_display_pixel_positions_applies_extra_rotation():
+    # An extra 90 deg camera rotation undoes the single-mirror -90 deg turn: (x, y) -> (x, -y).
+    x_disp, y_disp = plot_pixels.display_pixel_positions(
+        [1.0], [2.0], "MSTS-04", rotate_angle=-90 * u.deg
+    )
+    assert x_disp == pytest.approx([1.0], abs=1e-12)
+    assert y_disp == pytest.approx([-2.0], abs=1e-12)
