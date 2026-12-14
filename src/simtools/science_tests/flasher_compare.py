@@ -11,7 +11,8 @@ its summary ``astropy.table.Table`` with the columns:
 - ``event_count`` : number of events; rows with no events are ignored
 - ``pixel`` : optional pixel ID; without this column all rows belong to pixel 0
 
-Rows with a non-finite charge or dispersion are ignored as well and count as unpaired.
+Rows with a non-finite charge or dispersion are excluded and reported as unpaired.
+Unpaired entries identify each side where the intensity was recorded.
 Intensities are paired per pixel and gain; a pixel present in only one table is unpaired.
 """
 

@@ -34,11 +34,17 @@ def _read_samples(path):
     """Return ``{site: {test: [floats]}}`` from a YAML or JSON file."""
     samples = ascii_handler.collect_data_from_file(path)
     if not isinstance(samples, dict) or not all(
-        isinstance(tests, dict) and all(isinstance(values, list) for values in tests.values())
-        for tests in samples.values()
+        isinstance(tests, dict) for tests in samples.values()
     ):
         raise ValueError(f"Samples in {path} must map site names to {{test: [floats]}} mappings.")
-    return {
-        site: {test: [float(value) for value in values] for test, values in tests.items()}
-        for site, tests in samples.items()
-    }
+    result = {}
+    for site, tests in samples.items():
+        result[site] = {}
+        for test, values in tests.items():
+            if values is not None and not isinstance(values, list):
+                raise ValueError(f"Samples in {path} for {site} {test} must be a list.")
+            try:
+                result[site][test] = [float(value) for value in values or []]
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Samples in {path} for {site} {test} must be numeric.") from exc
+    return result
