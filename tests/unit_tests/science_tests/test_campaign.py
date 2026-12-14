@@ -248,3 +248,97 @@ def test_labeled_run_uses_and_signs_release_workflow_override(campaign, successf
 def test_run_rejects_invalid_label(campaign, label):
     with pytest.raises(ValueError, match=r"run_label.*filename-safe"):
         campaign_runner.run_release(**campaign, dry_run=True, application_args={"run_label": label})
+
+
+PROVENANCE = {
+    "simulation_models_git_revision": MODEL_REVISION,
+    "model_version": "8.0.0",
+    "interaction_model": "qgs3",
+    "configuration_overrides": {
+        "production.gamma.grid": {"simulation_software": ["corsika", "sim_telarray"]}
+    },
+}
+
+
+def _write_baseline_release(campaign, **changes):
+    """Write the baseline release.yml next to the candidate release (sibling version)."""
+    baseline_dir = campaign[RELEASE_DIR].parent.parent / "v1" / SCIENCE_TESTS
+    write_files(
+        baseline_dir.parent.parent,
+        {
+            f"v1/{SCIENCE_TESTS}/{defs.RELEASE_FILE}": yaml.safe_dump(
+                {
+                    "release_label": "v1",
+                    "required_sites": [NORTH, SOUTH],
+                    "simtools_version": "1.0.0",
+                }
+                | PROVENANCE
+                | changes
+            )
+        },
+    )
+
+
+def _set_candidate_release(campaign, **changes):
+    release_path = campaign[RELEASE_DIR] / defs.RELEASE_FILE
+    release = yaml.safe_load(release_path.read_text(encoding=ENCODING))
+    release_path.write_text(
+        yaml.safe_dump(release | {"simtools_version": "1.0.0"} | PROVENANCE | changes),
+        encoding=ENCODING,
+    )
+
+
+def test_declared_axis_passes_when_only_declared_axis_differs(campaign):
+    _write_baseline_release(campaign)
+    _set_candidate_release(campaign, declared_axis="simtools", simtools_version="2.0.0")
+
+    summary = campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+    assert results_by_id(summary)["derive.north"][STATUS] == "planned"
+
+
+def test_declared_axis_rejects_additional_differing_axis(campaign):
+    _write_baseline_release(campaign)
+    _set_candidate_release(
+        campaign, declared_axis="simtools", simtools_version="2.0.0", model_version="8.1.0"
+    )
+
+    with pytest.raises(ValueError, match="model_version"):
+        campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+
+
+def test_declared_axis_checked_against_baseline_chain(campaign):
+    chain = ["corsika", "corsika_to_stream", "obdeect_camera"]
+    _write_baseline_release(campaign)
+    _set_candidate_release(
+        campaign,
+        declared_axis="simulation_software",
+        configuration_overrides={"production.gamma.grid": {"simulation_software": chain}},
+    )
+
+    summary = campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+    assert summary[RESULTS]
+
+
+def test_declared_axis_requires_baseline_release_file(campaign):
+    _set_candidate_release(campaign, declared_axis="simtools", simtools_version="2.0.0")
+
+    with pytest.raises(FileNotFoundError, match=r"v1.*release\.yml"):
+        campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+
+
+def test_declared_axis_requires_baseline_label(campaign):
+    release_path = campaign[RELEASE_DIR] / defs.RELEASE_FILE
+    release = yaml.safe_load(release_path.read_text(encoding=ENCODING))
+    release.pop("baseline")
+    release["declared_axis"] = "simtools"
+    release_path.write_text(yaml.safe_dump(release), encoding=ENCODING)
+
+    with pytest.raises(ValueError, match="requires a baseline release"):
+        campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+
+
+def test_release_without_declared_axis_skips_baseline_check(campaign):
+    _set_candidate_release(campaign, model_version="8.1.0")
+
+    summary = campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+    assert summary[RESULTS]

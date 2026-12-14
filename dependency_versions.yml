@@ -26,7 +26,7 @@ simtools-tests:
   repository: gammasim/simtools-tests
   source-url: https://github.com/gammasim/simtools-tests.git
   ref: main
-  resource-version: v0.40.0
+  resource-version: v0.41.0
 production-combinations:
 - corsika: v7.8050
   sim_telarray: v2025-11-30-rc
@@ -35,4 +35,4 @@ corsika:
 sim_telarray:
 - source-ref: v2025-11-30-rc
 obdeect:
-  version: 0.17.0
+  version: 0.18.0

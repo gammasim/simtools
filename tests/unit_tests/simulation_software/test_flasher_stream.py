@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from simtools.model import mirrors
 from simtools.ray_tracing.backends.obdeect import ObdeectRayTracer
 from simtools.simulation_software import flasher_stream
 from simtools.simulation_software.light_sources import (
@@ -134,6 +135,28 @@ def test_stream_chunks(canonical_telescope, tmp_path, monkeypatch):
     assert [r["first_index"] for r in photons[:2]] == [0, len(photons[0]["columns"]["x"])]
 
 
+def test_dual_mirror_stream_filters_photon_directions(tmp_test_directory, mocker):
+    telescope_model = mocker.Mock()
+    telescope_model.value.return_value = {"selected": mirrors.DUAL_MIRROR_SELECTION}
+    block = {
+        "position_m": np.zeros((3, 3)),
+        "direction": np.array([[0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),
+        "time_ns": np.array([1.0, 2.0, 3.0]),
+        "weight": np.ones(3),
+        "wavelength_nm": np.full(3, 385.0),
+    }
+    tracer = mocker.Mock(telescope_model=telescope_model, sphere_radius_m=10.0)
+    tracer.trace_light_source.return_value = [[block]]
+    output = tmp_test_directory / "dual-mirror.pst"
+
+    total = flasher_stream.write_flasher_stream(tracer, _request(), output)
+
+    _, _, columns = _read(output)
+    assert total == 2
+    np.testing.assert_array_equal(columns["cz"], [-1.0, -1.0])
+    np.testing.assert_array_equal(columns["t"], [1.0, 3.0])
+
+
 def test_main_writes_stream(canonical_telescope, tmp_path):
     request_file = request_to_json(_request(), tmp_path / "request.json")
     output = tmp_path / "out.pst"
@@ -252,4 +275,15 @@ def test_sample_photons_drops_photons_moving_away_from_the_camera():
     block = {"weight": weight, "direction": direction, "time_ns": np.arange(2000, dtype=float)}
     sampled = flasher_stream.sample_photons(block, np.random.default_rng(1))
     assert np.all(sampled["direction"][:, 2] > 0.0)
+    assert len(sampled["time_ns"]) == 1000
+
+
+def test_sample_photons_dual_mirror_keeps_photons_with_negative_cz():
+    # Camera frame of a dual mirror: light travels towards the camera along -z.
+    weight = np.ones(2000)
+    direction = np.zeros((2000, 3))
+    direction[:, 2] = np.where(np.arange(2000) % 2 == 0, 1.0, -1.0)
+    block = {"weight": weight, "direction": direction, "time_ns": np.arange(2000, dtype=float)}
+    sampled = flasher_stream.sample_photons(block, np.random.default_rng(1), dual_mirror=True)
+    assert np.all(sampled["direction"][:, 2] < 0.0)
     assert len(sampled["time_ns"]) == 1000

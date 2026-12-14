@@ -1,0 +1,26 @@
+---
+applications:
+- application: simtools-compare-science-results
+  docs:
+    title: Equivalence verdicts of science samples
+    summary: >-
+      Evaluate candidate and reference samples for North and South, including one test
+      without candidate samples and one test without a margin.
+  configuration:
+    comparison_type: equivalence
+    baseline_path: ${static:science_tests/science_equivalence_baseline.yml}
+    candidate_path: ${static:science_tests/science_equivalence_candidate.yml}
+    baseline_label: reference
+    candidate_label: candidate
+    tolerance:
+    - triggered_count_ratio=0.05
+    - trigger_probability=0.05
+    - proton_bias_rate=0.10
+    output_path: science-comparison-equivalence
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: science-comparison.json
+  test_name: equivalence_north_south
+schema_name: application_workflow.metaschema
+schema_version: 0.6.0
