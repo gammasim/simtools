@@ -290,3 +290,14 @@ def test_sample_photons_drops_photons_moving_away_from_the_camera():
     sampled = flasher_stream.sample_photons(block, np.random.default_rng(1))
     assert np.all(sampled["direction"][:, 2] > 0.0)
     assert len(sampled["time_ns"]) == 1000
+
+
+def test_sample_photons_dual_mirror_keeps_photons_with_negative_cz():
+    # Camera frame of a dual mirror: light travels towards the camera along -z.
+    weight = np.ones(2000)
+    direction = np.zeros((2000, 3))
+    direction[:, 2] = np.where(np.arange(2000) % 2 == 0, 1.0, -1.0)
+    block = {"weight": weight, "direction": direction, "time_ns": np.arange(2000, dtype=float)}
+    sampled = flasher_stream.sample_photons(block, np.random.default_rng(1), dual_mirror=True)
+    assert np.all(sampled["direction"][:, 2] < 0.0)
+    assert len(sampled["time_ns"]) == 1000
