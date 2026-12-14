@@ -313,11 +313,23 @@ def test_main_compares_equivalence_samples(tmp_test_directory, mocker):
     assert (root / "comparison" / "report.pdf").stat().st_size > 0
 
 
-def test_main_equivalence_reports_unreadable_samples(tmp_test_directory, mocker):
+@pytest.mark.parametrize(
+    ("samples", "tolerance", "diagnostic"),
+    [
+        ("- just a list", "test=0.05", "must map site names"),
+        ("North: {test: 1.0}", "test=0.05", "must map site names"),
+        ("North: {test: 0}", "test=0.05", "must map site names"),
+        ("North: {}", "absent=0", "Equivalence margin for absent must be finite and positive"),
+        ("{}", "absent=0", "Equivalence margin for absent must be finite and positive"),
+    ],
+)
+def test_main_equivalence_reports_invalid_inputs(
+    tmp_test_directory, mocker, samples, tolerance, diagnostic
+):
     root = Path(tmp_test_directory) / EQUIVALENCE
     root.mkdir(parents=True)
-    (root / "reference.yml").write_text("- just a list\n", encoding=UTF_8)
-    (root / "candidate.yml").write_text("North: {}\n", encoding=UTF_8)
+    (root / "reference.yml").write_text(samples, encoding=UTF_8)
+    (root / "candidate.yml").write_text(samples, encoding=UTF_8)
 
     result = run_main(
         mocker,
@@ -325,11 +337,12 @@ def test_main_equivalence_reports_unreadable_samples(tmp_test_directory, mocker)
         baseline_path=root / "reference.yml",
         candidate_path=root / "candidate.yml",
         comparison_type=EQUIVALENCE,
+        tolerance=[[tolerance]],
     )
 
     assert result[STATUS] == INCOMPLETE
     assert result[COMPARISONS] == {}
-    assert any("must map site names" in item for item in result[DIAGNOSTICS])
+    assert any(diagnostic in item for item in result[DIAGNOSTICS])
 
 
 def test_main_equivalence_configured_margin_absent_from_samples_is_missing(

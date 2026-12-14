@@ -42,6 +42,10 @@ def build_equivalence_comparison(reference, candidate, margins, power_factor=DEF
         holds ``non_pass_count`` in total and per site under ``sites``. Non-finite numbers are
         written as None.
     """
+    for test_name, margin in margins.items():
+        if not math.isfinite(margin) or margin <= 0:
+            raise ValueError(f"Equivalence margin for {test_name} must be finite and positive.")
+
     sites = sorted(set(reference) | set(candidate))
     diagnostics = []
     if not sites and margins:
