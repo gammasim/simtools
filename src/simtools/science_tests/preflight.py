@@ -79,7 +79,7 @@ def provenance_from_release(release):
     Returns
     -------
     dict
-        Provenance keyed by :data:`simtools.science_tests.axes.AXES`. The simulation software
+        Provenance keyed by ``simtools.science_tests.axes.AXES``. The simulation software
         defaults to the air-shower chain unless the gamma grid overrides it; axes not set in
         the release are ``None`` (unknown).
     """
