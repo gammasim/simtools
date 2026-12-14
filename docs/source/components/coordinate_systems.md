@@ -26,7 +26,7 @@ The CORSIKA observation level must be below all telescopes (positive `position_z
 | Quantity | Used in | Reference | Positive sense | Meaning | CTAO CRS | Conversion |
 | --- | --- | --- | --- | --- | --- | --- |
 | Azimuth $A$ | simtools input; sim_telarray pointing; obdeect telescope pointing (`--pointing-azimuth-deg`, run keys `telescope_pointing_*_rad`) | geographic N | N -> E (clockwise) | direction **from** which the primary arrives (pointing: where the telescope points) | Horizontal CRS (4.2) | none |
-| Altitude / zenith angle | simtools, sim_telarray (altitude); CORSIKA `THETAP` (zenith); obdeect (zenith) | horizon / zenith | up | - | altitude (4.2) | zenith = 90 deg - altitude |
+| Altitude / zenith angle | simtools, sim_telarray (altitude); CORSIKA `THETAP` (zenith); obdeect (zenith) | horizon / vertical | altitude: up; zenith: away from vertical | - | altitude (4.2) | zenith = 90 deg - altitude |
 | CORSIKA `PHIP` $\phi$ | CORSIKA input | N<sub>mag</sub> | N -> W (counter-clockwise) | direction **towards** which the primary propagates | none | $\phi = \mathrm{ARRANG} + 180^\circ - A$ (see below) |
 | obdeect shower `azimuth_deg` | obdeect shower | geographic N | N -> W (counter-clockwise) | direction the primary travels **towards** (as `PHIP`, but geographic N) | none | $\phi = 180^\circ - A$ |
 | obdeect source presets (`--zenith`, `--azimuth`, ...) | obdeect sources | vertical; geographic N | N -> E (clockwise) | sky sources: direction the light comes **from**; beams (`laser-beam`, `lidar`, `beam-scan`): direction the beam **points to** | Horizontal CRS (4.2) | none |
