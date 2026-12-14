@@ -31,6 +31,7 @@ jobs:
       - name: Select companion simulation models branch  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
         run: |
           echo "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=202612-simulation-models-refactoring" >> "$GITHUB_ENV"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+          echo "SIM_MODELS_REPO=https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models-dev.git" >> "$GITHUB_ENV"  # TEMPORARY (simulation-models-refactoring): branch lives in simulation-models-dev; revert before merge
       - name: Clone simulation models repository
         env:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}

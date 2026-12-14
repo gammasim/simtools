@@ -113,3 +113,38 @@ The array of imaging atmospheric Cherenkov telescopes is abstracted in the simul
 .. automodule:: model.telescope_geometry
    :members:
 ```
+
+## model_export
+
+```{eval-rst}
+.. automodule:: model.model_export
+   :members:
+```
+
+## export_common
+
+```{eval-rst}
+.. automodule:: model.export_common
+   :members:
+```
+
+## export_camera
+
+```{eval-rst}
+.. automodule:: model.export_camera
+   :members:
+```
+
+## export_telescope
+
+```{eval-rst}
+.. automodule:: model.export_telescope
+   :members:
+```
+
+## sim_telarray_registry
+
+```{eval-rst}
+.. automodule:: model.sim_telarray_registry
+   :members:
+```

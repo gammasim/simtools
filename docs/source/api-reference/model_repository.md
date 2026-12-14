@@ -54,3 +54,17 @@ selected and used.
 .. automodule:: model_repository.asset_names
    :members:
 ```
+
+## obdeect_bundles
+
+```{eval-rst}
+.. automodule:: model_repository.obdeect_bundles
+   :members:
+```
+
+## production_builder
+
+```{eval-rst}
+.. automodule:: model_repository.production_builder
+   :members:
+```

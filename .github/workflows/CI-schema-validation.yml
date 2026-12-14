@@ -44,7 +44,7 @@ jobs:
       - name: Installation
         run: |
           bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
-          bash .github/scripts/install_python_dependencies.sh -e .
+          bash .github/scripts/install_python_dependencies.sh -e . pytest
 
       - name: Check for files without the suffix *.schema.yml
         run: |

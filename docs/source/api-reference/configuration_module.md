@@ -57,3 +57,10 @@ Reference documentation for the configuration of simtools applications.
 .. automodule:: simtools.configuration.defaults
    :members:
 ```
+
+## model_reader
+
+```{eval-rst}
+.. automodule:: simtools.application.model_reader
+   :members:
+```
