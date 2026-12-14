@@ -1,6 +1,7 @@
+import astropy.units as u
 import numpy as np
 import pytest
-from astropy.table import Table, vstack
+from astropy.table import QTable, Table, vstack
 
 from simtools.science_tests.flasher_compare import (
     compare_flasher_response,
@@ -89,6 +90,38 @@ def test_unpaired_intensities_are_reported_and_excluded():
         {"gain": "HG", "illumination": 2.0e6, "present_in": "candidate"}
     ]
     assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+
+
+@pytest.mark.parametrize("table_type", [Table, QTable])
+def test_count_units(table_type):
+    candidate = table_type(_curve(LEVELS, scale=1.02))
+    for column in ("adc_sum", "adc_sum_std"):
+        candidate[column] = candidate[column] * u.ct
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    assert result["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.02)
+    assert result["summary"]["max_charge_rms_relative_difference"] == pytest.approx(0, abs=1e-12)
+
+
+def test_nonfinite_rows_are_unpaired_on_each_present_side():
+    candidate = _pixel_summary({3: _curve(LEVELS)})
+    baseline = _pixel_summary({3: _curve(LEVELS[1:])})
+    candidate["adc_sum"][:2] = np.nan
+    baseline["adc_sum_std"][:2] = np.inf
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    expected = [
+        {"illumination": LEVELS[0], "pixel": 3, "present_in": "candidate"},
+        *[
+            {"illumination": level, "pixel": 3, "present_in": side}
+            for level in LEVELS[1:3]
+            for side in ("baseline", "candidate")
+        ],
+    ]
+    assert telescope["unpaired_intensities"] == [{"gain": "HG", **row} for row in expected]
+    channel = telescope["channels"]["HG"]
+    assert channel["unpaired_intensities"] == expected
+    assert channel["saturation_reference_baseline"] == pytest.approx(LEVELS[3])
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0, abs=1e-12)
 
 
 def test_invalid_and_unrecorded_rows_are_ignored():

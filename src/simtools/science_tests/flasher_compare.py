@@ -17,6 +17,7 @@ Intensities are paired per pixel and gain; a pixel present in only one table is 
 
 from collections import namedtuple
 
+import astropy.units as u
 import numpy as np
 
 GAINS = ("HG", "LG")
@@ -36,6 +37,7 @@ _WORST_CASE_KEYS = (
     "saturation_onset_relative_difference",
 )
 
+_Channels = namedtuple("_Channels", "levels samples")
 _Sample = namedtuple("_Sample", "mean std count")
 
 # Summary key -> per-telescope metric it is the maximum of.
@@ -47,29 +49,33 @@ SUMMARY_METRICS = (
 
 
 def _channel_values(table, name):
-    """Return ``{(gain, pixel): {illumination: _Sample}}`` for valid rows of one table."""
+    """Index recorded levels and finite samples separately by gain and pixel."""
     missing = [column for column in REQUIRED_COLUMNS if column not in table.colnames]
     if missing:
         raise ValueError(f"Flasher summary for {name} lacks column(s): {', '.join(missing)}.")
     has_pixels = PIXEL in table.colnames
-    values = {}
-    for row in table:
+    levels = {}
+    samples = {}
+    charges = u.Quantity(table[CHARGE], u.ct).value
+    dispersions = u.Quantity(table[CHARGE_STD], u.ct).value
+    for row, mean, std in zip(table, charges, dispersions, strict=True):
         gain = str(row[GAIN])
-        mean = float(row[CHARGE])
-        std = float(row[CHARGE_STD])
         count = int(row[EVENT_COUNT])
-        if gain not in GAINS or count <= 0 or not (np.isfinite(mean) and np.isfinite(std)):
+        if gain not in GAINS or count <= 0:
             continue
         level = float(row[ILLUMINATION])
         pixel = int(row[PIXEL]) if has_pixels else _DEFAULT_PIXEL
-        channel = values.setdefault((gain, pixel), {})
-        if level in channel:
+        key = (gain, pixel)
+        recorded = levels.setdefault(key, set())
+        if level in recorded:
             where = f" pixel {pixel}" if has_pixels else ""
             raise ValueError(
                 f"Duplicate {gain}{where} rows at {level} photons in summary for {name}."
             )
-        channel[level] = _Sample(mean, std, count)
-    return values
+        recorded.add(level)
+        if np.isfinite(mean) and np.isfinite(std):
+            samples.setdefault(key, {})[level] = _Sample(float(mean), float(std), count)
+    return _Channels(levels, samples)
 
 
 def _relative_difference(candidate, baseline, quantity, label):
@@ -112,10 +118,10 @@ def _onset_for(channel, fraction):
     return None, reference
 
 
-def _one_sided(candidate, baseline, field):
-    """List values present in only one of two sets, sorted by value and then by side."""
-    entries = [{field: value, "present_in": "candidate"} for value in candidate - baseline]
-    entries += [{field: value, "present_in": "baseline"} for value in baseline - candidate]
+def _unpaired(candidate, baseline, field, paired):
+    """List unpaired values from each side, sorted by value and then by side."""
+    entries = [{field: value, "present_in": "candidate"} for value in candidate - paired]
+    entries += [{field: value, "present_in": "baseline"} for value in baseline - paired]
     return sorted(entries, key=lambda item: (item[field], item["present_in"]))
 
 
@@ -231,14 +237,18 @@ def _summary(telescopes):
     return summary
 
 
-def _unpaired_by_channel(cand_values, base_values, keys, has_pixels):
+def _unpaired_by_channel(cand_values, base_values, paired_levels, has_pixels):
     """Return ``(unpaired, unpaired_by_gain)`` for all (gain, pixel) keys of one telescope."""
     unpaired = []
     unpaired_by_gain = {}
-    for gain, pixel in keys:
-        cand_levels = set(cand_values.get((gain, pixel), {}))
-        base_levels = set(base_values.get((gain, pixel), {}))
-        for entry in _one_sided(cand_levels, base_levels, ILLUMINATION):
+    for key, paired in paired_levels.items():
+        gain, pixel = key
+        for entry in _unpaired(
+            cand_values.levels.get(key, set()),
+            base_values.levels.get(key, set()),
+            ILLUMINATION,
+            paired,
+        ):
             if has_pixels:
                 entry["pixel"] = pixel
             unpaired_by_gain.setdefault(gain, []).append(entry)
@@ -270,17 +280,23 @@ def _compare_telescope(name, candidate_table, baseline_table, fraction):
     has_pixels = PIXEL in candidate_table.colnames or PIXEL in baseline_table.colnames
     cand_values = _channel_values(candidate_table, f"candidate {name}")
     base_values = _channel_values(baseline_table, f"baseline {name}")
-    keys = sorted(set(cand_values) | set(base_values))
-    paired = [key for key in keys if set(cand_values.get(key, {})) & set(base_values.get(key, {}))]
+    keys = sorted(set(cand_values.levels) | set(base_values.levels))
+    paired_levels = {
+        key: cand_values.samples.get(key, {}).keys() & base_values.samples.get(key, {}).keys()
+        for key in keys
+    }
+    paired = [key for key, levels in paired_levels.items() if levels]
     if not paired:
         raise ValueError(f"No paired flasher intensities for telescope {name}.")
 
-    unpaired, unpaired_by_gain = _unpaired_by_channel(cand_values, base_values, keys, has_pixels)
+    unpaired, unpaired_by_gain = _unpaired_by_channel(
+        cand_values, base_values, paired_levels, has_pixels
+    )
     per_pixel = {}
     for gain, pixel in paired:
         label = f"{name} {gain} pixel {pixel}" if has_pixels else f"{name} {gain}"
         per_pixel.setdefault(gain, {})[pixel] = _compare_channel(
-            cand_values[(gain, pixel)], base_values[(gain, pixel)], fraction, label
+            cand_values.samples[(gain, pixel)], base_values.samples[(gain, pixel)], fraction, label
         )
     channels, skipped = _assemble_channels(per_pixel, unpaired_by_gain, has_pixels)
 
@@ -367,6 +383,8 @@ def compare_flasher_response(
     }
     return {
         "telescopes": telescopes,
-        "unpaired_telescopes": _one_sided(set(candidate_tables), set(baseline_tables), "telescope"),
+        "unpaired_telescopes": _unpaired(
+            set(candidate_tables), set(baseline_tables), "telescope", set(common)
+        ),
         "summary": _summary(telescopes),
     }
