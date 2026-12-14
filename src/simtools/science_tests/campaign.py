@@ -9,7 +9,12 @@ import yaml
 
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.execution import execute_tests, log_planned, prepare_test
-from simtools.science_tests.preflight import run_worker_canary, validate_context_paths
+from simtools.science_tests.preflight import (
+    DECLARED_AXIS_KEY,
+    check_declared_axis,
+    run_worker_canary,
+    validate_context_paths,
+)
 from simtools.science_tests.reports import REPORTS_DIRECTORY, release_summary, write_summary
 from simtools.utils.general import get_uuid
 
@@ -98,6 +103,7 @@ def run_release(
     defs.validate_context(
         bundle, any(defs.test_definition(bundle, test_id)["uses_baseline"] for _, test_id in pairs)
     )
+    _check_declared_axis(bundle)
     preflight_bundle = bundle
     bundle = _apply_run_label(bundle, (application_args or {}).get("run_label"))
     application_args = defs.model_source_arguments(application_args, bundle)
@@ -132,6 +138,22 @@ def run_release(
         )
         raise RuntimeError(f"Science tests failed: {details}")
     return summary
+
+
+def _check_declared_axis(bundle):
+    """Check a release that declares ``declared_axis`` against its baseline release.
+
+    The baseline ``release.yml`` is read from the sibling version directory of the release,
+    ``<versions>/<baseline>/<release directory name>/release.yml``.
+    """
+    if bundle.release.get(DECLARED_AXIS_KEY) is None:
+        return
+    baseline_dir = defs.baseline_release_dir(bundle)
+    if baseline_dir is None:
+        raise ValueError(f"A release with {DECLARED_AXIS_KEY} requires a baseline release.")
+    baseline = defs.load_yaml(baseline_dir / defs.RELEASE_FILE)
+    defs.validate_config(baseline, "release.schema.yml")
+    check_declared_axis(bundle.release, baseline)
 
 
 def _apply_run_label(bundle, label):
