@@ -1266,6 +1266,21 @@ def _identity_point(**overrides):
 _ENERGY_RANGE = (30 * u.GeV, 10 * u.TeV)
 
 
+def test_grid_point_id_is_independent_of_quantity_units():
+    reference = _identity_point(corsika_hadronic_transition_energy=80 * u.GeV)
+    equivalent = _identity_point(
+        azimuth_angle=-0.0 * u.rad,
+        zenith_angle=np.deg2rad(20) * u.rad,
+        configured_core_scatter_max=0.2 * u.km,
+        configured_view_cone_max=300 * u.arcmin,
+        corsika_hadronic_transition_energy=0.08 * u.TeV,
+    )
+
+    assert grid_point_id(reference, _ENERGY_RANGE) == grid_point_id(
+        equivalent, (0.03 * u.TeV, 10000 * u.GeV)
+    )
+
+
 def test_grid_point_id_is_repeatable_and_ignores_run_number():
     first = _build_rows_for_point(
         point_base=_identity_point(),

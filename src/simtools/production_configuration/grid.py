@@ -1070,13 +1070,22 @@ _GRID_POINT_IDENTITY_KEYS = (
 GRID_POINT_ID_LENGTH = 16
 
 
+def _grid_identity_value(value):
+    if isinstance(value, Quantity):
+        # Limit conversion roundoff and give signed zeros the same representation.
+        quantity = value.si
+        return f"{quantity.value + 0.0:.15g} {quantity.unit}"
+    return str(value)
+
+
 def grid_point_id(point_identity, configured_energy_range):
     """
     Return a deterministic identifier of one simulation grid point.
 
     The identifier is the first ``GRID_POINT_ID_LENGTH`` hexadecimal characters of the SHA-256
-    digest of the canonical JSON of ``_GRID_POINT_IDENTITY_KEYS`` (values formatted with
-    ``str``, missing or None keys skipped) and the configured energy range (before clipping).
+    digest of the canonical JSON of the simulation fields and configured energy range
+    before clipping. Missing and None fields are skipped. Quantities are expressed in
+    SI units with 15 significant digits. Other values use their string representation.
     Model version, lookup-clipped limits, showers per run and labels are excluded, so the
     same point can be paired across model versions and adding points does not change
     existing identifiers.
@@ -1094,11 +1103,13 @@ def grid_point_id(point_identity, configured_energy_range):
         Grid point identifier of length ``GRID_POINT_ID_LENGTH``.
     """
     fields = {
-        key: str(point_identity[key])
+        key: _grid_identity_value(point_identity[key])
         for key in _GRID_POINT_IDENTITY_KEYS
         if point_identity.get(key) is not None
     }
-    fields["configured_energy_range"] = [str(value) for value in configured_energy_range]
+    fields["configured_energy_range"] = [
+        _grid_identity_value(value) for value in configured_energy_range
+    ]
     canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()[:GRID_POINT_ID_LENGTH]
 
