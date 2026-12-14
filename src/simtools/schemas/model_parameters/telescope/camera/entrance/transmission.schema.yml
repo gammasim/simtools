@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.entrance.transmission
 description: >-
   Global, wavelength-independent transmission of the camera entrance, including any window.
-legacy_context: |-
-  Former name: camera_transmission
-  Former description: Global wavelength-independent transmission factor of the camera, including any
-    plexiglas window (note that transmission might be included in the par:camera-filter file).
 value_schema:
   type: object
   additionalProperties: false

@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.positioner.elevation_axis_height
 description: >-
   Elevation-axis height above the telescope reference level.
-legacy_context: |-
-  Former name: telescope_axis_height
-  Former description: Height of telescope elevation axis above ground level.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

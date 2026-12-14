@@ -4,9 +4,6 @@ parameter: conditions.atmosphere.transmission
 description: >-
   Atmospheric extinction table as a function of wavelength and altitude, used for the transmission
   of Cherenkov light to the telescope.
-legacy_context: |-
-  Former name: atmospheric_transmission
-  Former description: Optical thickness as a function of photon emission altitude and wavelength.
 value_schema:
   type: object
   additionalProperties: false

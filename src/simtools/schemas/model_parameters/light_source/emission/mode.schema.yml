@@ -4,8 +4,6 @@ parameter: light_source.emission.mode
 description: >-
   Kind of emission: flasher (pulsed source illuminating the camera), laser (pulsed laser beam) or
   led (LEDs injecting light directly at the pixels).
-legacy_context: |-
-  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

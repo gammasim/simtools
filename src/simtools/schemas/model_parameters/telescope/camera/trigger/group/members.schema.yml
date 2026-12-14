@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.group.members
 description: >-
   Pixels forming each trigger group, with their order in the group and whether the pixel is required.
-legacy_context: |-
-  Former name: camera_trigger_members
-  Former description: Normalized trigger membership used to generate a sim_telarray camera file.
 value_schema:
   type: object
   additionalProperties: false

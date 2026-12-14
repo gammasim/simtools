@@ -6,10 +6,6 @@ description: >-
   common multiplicative gain adjustment (adjust_gain, dimensionless). If flatfielding is enabled,
   gains are adjusted so that the same illumination gives the same signal (gain times quantum
   efficiency). If disabled, only the gains are adjusted to equal single-p.e. amplitudes.
-legacy_context: |-
-  Former name: adjust_gain
-  Former description: Multiplicative adjustment for FADC and discriminator/comparator amplitude and
-    PMT gain.
 
   Former name: flatfielding
   Former description: If enabled, the gains in pixels are adjusted to achieve the same signal from

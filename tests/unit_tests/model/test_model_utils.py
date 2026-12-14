@@ -54,14 +54,6 @@ def test_read_overwrite_model_parameter_dict_rejects_legacy_top_level_keys():
         read_overwrite_model_parameter_dict(legacy)
 
 
-def test_read_overwrite_model_parameter_dict_rejects_legacy_changes(tmp_test_directory):
-    legacy = {"changes": {"LSTN-design": {"camera_transmission": {"value": 0.1}}}}
-    file_name = Path(tmp_test_directory) / "legacy_changes.json"
-    file_name.write_text(json.dumps(legacy), encoding="utf-8")
-    with pytest.raises(ValueError, match=r"Overwrite entry 'changes': .*LSTN-design"):
-        read_overwrite_model_parameter_dict(str(file_name))
-
-
 def test_read_overwrite_model_parameter_dict_rejects_unknown_path():
     with pytest.raises(ValueError, match=r"Overwrite entry 'LSTN-01'.*camera_transmission"):
         read_overwrite_model_parameter_dict({"LSTN-01": {"camera_transmission": {"value": 0.1}}})

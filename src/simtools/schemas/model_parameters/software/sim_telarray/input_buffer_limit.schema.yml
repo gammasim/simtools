@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.input_buffer_limit
 description: >-
   Limit on the size of the input data buffer.
-legacy_context: |-
-  Former name: iobuf_maximum
-  Former description: Buffer limits for input and output of eventio data.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/data_size_quantity
 optional: false

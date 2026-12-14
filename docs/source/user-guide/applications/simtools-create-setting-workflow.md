@@ -9,13 +9,13 @@
 Prepare a simple model-parameter setting from a value, version, instrument, and scientific
 description. Run from the parameter-setting repository, or select its root with `--output_path`.
 
-For parameters with multiple typed values, pass a bracketed list and include units for unitful
-values. For example:
+The value is a JSON record value in the shape given by the parameter descriptor, with units
+for unitful fields. For example:
 
 ```console
 simtools-create-setting-workflow \
-  --instrument ILLN-design --parameter light_source.emission.pulse_shape \
-  --value '["Gauss-Exponential", "0.4 ns", "1.59 ns"]' \
+  --instrument LSFN-design --parameter light_source.emission.pulse_shape \
+  --value '{"type": "gaussian_exponential", "exponential_decay": {"value": 0.4, "unit": "ns"}, "width": {"value": 1.59, "unit": "ns"}}' \
   --parameter_version 1.0.1 \
   --description "Set pulse shape, width, and decay time"
 ```
@@ -23,7 +23,7 @@ simtools-create-setting-workflow \
 ```console
 simtools-create-setting-workflow \
   --instrument LSTN-design --parameter software.sim_telarray.minimum_photons \
-  --value 121 --parameter_version 2.0.1 \
+  --value '{"value": 121}' --parameter_version 2.0.1 \
   --description "Updated photon threshold" --run
 ```
 

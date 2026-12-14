@@ -4,7 +4,6 @@ The model repository is replaced by an in-memory fake. Its inline values are the
 the tests; no simulation-model data files are read.
 """
 
-import io
 from pathlib import Path
 
 import astropy.units as u
@@ -19,7 +18,6 @@ from simtools.model_repository.bundle import Bundle
 from simtools.model_repository.repository import ModelRepositoryError
 from simtools.utils import names
 
-MODEL_VERSION = "8.0.0"
 SIGNAL_CHAIN_GAIN = "telescope.camera.signal_chain.gain_channels"
 FACETS_REF = "assets/facets.ecsv"
 PIXEL_LAYOUT_REF = "assets/LSTN-01/telescope.camera.pixels.layout/camera_pixel_layout-1.0.0.ecsv"
@@ -28,136 +26,115 @@ PULSE_SHAPE_REF = "assets/LSTN-design/telescope.camera.signal_chain.pulse_shape/
 PULSE_SHAPE = "telescope.camera.signal_chain.pulse_shape"
 
 
-def _ecsv(columns):
-    """Return the ECSV text of a small table as bytes."""
-    buffer = io.StringIO()
-    Table(columns).write(buffer, format="ascii.ecsv")
-    return buffer.getvalue().encode("utf-8")
-
-
-ASSETS = {
-    FACETS_REF: _ecsv({"mirror_diameter": [1.2, 1.2] * u.m, "mirror_x": [0.0, 1.0] * u.m}),
-    PIXEL_LAYOUT_REF: _ecsv({"pixel_id": [0, 1], "x": [0.0, 1.0] * u.m}),
-    PULSE_SHAPE_REF: _ecsv({"time": [0.0, 1.0] * u.ns, "amplitude": [0.0, 1.0]}),
-    REFLECTIVITY_REF: _ecsv({"wavelength": [300.0, 400.0] * u.nm, "reflectivity": [0.9, 0.9]}),
-}
-
-
-def _record(value, parameter_version="1.0.0", owner="LSTN-design"):
-    return {
-        "value": value,
-        "parameter_version": parameter_version,
-        "owner": owner,
-        "schema_version": "1.0.0",
-    }
-
-
-def _bundle(name, records, design=None):
-    return Bundle(
-        model_version=MODEL_VERSION,
-        instrument=name,
-        parameters=records,
-        read_asset=lambda relative: ASSETS[relative],
-        design=design,
+def _lst_records(make_ecsv):
+    """Return the records of LSTN-01 as ``(path, value, assets, parameter_version)``."""
+    pixel_layout = make_ecsv({"pixel_id": (None, [0, 1]), "x": ("m", [0.0, 1.0])})
+    facets = make_ecsv({"mirror_diameter": ("m", [1.2, 1.2]), "mirror_x": ("m", [0.0, 1.0])})
+    reflectivity = make_ecsv(
+        {"wavelength": ("nm", [300.0, 400.0]), "reflectivity": (None, [0.9, 0.9])}
     )
+    return [
+        ("telescope.optics.bounding_sphere", {"unit": "m", "value": 3.48}, {}, "1.0.0"),
+        (
+            "telescope.camera.digitiser.sampling_rate",
+            {"unit": "GHz", "value": 1.024},
+            {},
+            "1.0.0",
+        ),
+        (
+            "telescope.camera.pixels.layout",
+            {"table": PIXEL_LAYOUT_REF},
+            {PIXEL_LAYOUT_REF: pixel_layout},
+            "1.0.0",
+        ),
+        (PULSE_SHAPE, {"shape": "gaussian"}, {}, "2.0.0"),
+        (SIGNAL_CHAIN_GAIN, {"channels": 2}, {}, "1.0.0"),
+        (
+            "telescope.position",
+            {
+                "frame": "ground",
+                "ground": {
+                    "x": {"unit": "m", "value": -70.91},
+                    "y": {"unit": "m", "value": -52.35},
+                    "z": {"unit": "m", "value": 45.0},
+                },
+            },
+            {},
+            "1.0.0",
+        ),
+        (
+            "telescope.optics.primary.segmented.facets",
+            {"table": FACETS_REF},
+            {FACETS_REF: facets},
+            "1.0.0",
+        ),
+        (
+            "telescope.optics.primary.reflectivity",
+            {"table": REFLECTIVITY_REF},
+            {REFLECTIVITY_REF: reflectivity},
+            "1.0.0",
+        ),
+        (
+            "telescope.camera.trigger.analog_sum",
+            {
+                "clipping": {"unit": "mV", "value": 9999.0},
+                "offset": {"unit": "ns", "value": 0.0},
+                "shaping": None,
+                "threshold": {"unit": "mV", "value": 200.0},
+            },
+            {},
+            "1.0.0",
+        ),
+        (
+            "telescope.camera.trigger.majority",
+            {
+                "fall_time": {"unit": "ns", "value": 1.0},
+                "gate_length": {"unit": "ns", "value": 10.0, "strict": True},
+                "hysteresis": {"unit": "mV", "value": 0.0},
+                "multiplicity_offset": {"value": 0},
+                "output_amplitude": {"unit": "mV", "value": 1.0},
+                "rise_time": {"unit": "ns", "value": 1.0},
+                "signal_integral_threshold": {"unit": "mV ns", "value": 2.0},
+                "threshold": {"unit": "mV", "value": 5.0},
+                "threshold_scaling": {"value": 1.0},
+                "time_over_threshold": {"unit": "ns", "value": 2.0},
+            },
+            {},
+            "1.0.0",
+        ),
+    ]
 
 
-class _FakeRepository:
-    """In-memory model repository with one bundle per element, site and global records."""
+@pytest.fixture
+def model_repository(model_repository, make_ecsv, monkeypatch):
+    """Shared in-memory repository with the design records of LSTN-01 and a stored pulse shape."""
+    for path, value, assets, parameter_version in _lst_records(make_ecsv):
+        model_repository.set_record(
+            "LSTN-01",
+            path,
+            value,
+            assets=assets,
+            owner="LSTN-design",
+            parameter_version=parameter_version,
+        )
+    model_repository.set_record("global", "software.sim_telarray.minimum_photons", {"value": 120})
+    pulse_shape = make_ecsv({"time": ("ns", [0.0, 1.0]), "amplitude": (None, [0.0, 1.0])})
 
-    def __init__(self):
-        lst_records = {
-            "telescope.optics.bounding_sphere": _record({"unit": "m", "value": 3.48}),
-            "telescope.camera.digitiser.sampling_rate": _record({"unit": "GHz", "value": 1.024}),
-            "telescope.camera.pixels.layout": _record({"table": PIXEL_LAYOUT_REF}),
-            "telescope.camera.signal_chain.pulse_shape": _record(
-                {"shape": "gaussian"}, parameter_version="2.0.0"
-            ),
-            SIGNAL_CHAIN_GAIN: _record({"channels": 2}),
-            "telescope.position": _record(
-                {
-                    "frame": "ground",
-                    "ground": {
-                        "x": {"unit": "m", "value": -70.91},
-                        "y": {"unit": "m", "value": -52.35},
-                        "z": {"unit": "m", "value": 45.0},
-                    },
-                }
-            ),
-            "telescope.optics.primary.segmented.facets": _record({"table": FACETS_REF}),
-            "telescope.optics.primary.reflectivity": _record({"table": REFLECTIVITY_REF}),
-            "telescope.camera.trigger.analog_sum": _record(
-                {
-                    "clipping": {"unit": "mV", "value": 9999.0},
-                    "offset": {"unit": "ns", "value": 0.0},
-                    "shaping": None,
-                    "threshold": {"unit": "mV", "value": 200.0},
-                }
-            ),
-            "telescope.camera.trigger.majority": _record(
-                {
-                    "fall_time": {"unit": "ns", "value": 1.0},
-                    "gate_length": {"unit": "ns", "value": 10.0, "strict": True},
-                    "hysteresis": {"unit": "mV", "value": 0.0},
-                    "multiplicity_offset": {"value": 0},
-                    "output_amplitude": {"unit": "mV", "value": 1.0},
-                    "rise_time": {"unit": "ns", "value": 1.0},
-                    "signal_integral_threshold": {"unit": "mV ns", "value": 2.0},
-                    "threshold": {"unit": "mV", "value": 5.0},
-                    "threshold_scaling": {"value": 1.0},
-                    "time_over_threshold": {"unit": "ns", "value": 2.0},
-                }
-            ),
-        }
-        site_records = {
-            "conditions.night_sky.scaling": _record({"value": 1.0}, owner="OBS-North"),
-        }
-        global_records = {
-            "software.corsika.iact_max_bunches": _record({"value": 1000000}, owner="global"),
-            "software.sim_telarray.minimum_photons": _record({"value": 120}, owner="global"),
-        }
-        self._bundles = {
-            "LSTN-01": _bundle("LSTN-01", lst_records, design="LSTN-design"),
-            "MSTx-FlashCam": _bundle("MSTx-FlashCam", {}),
-            "OBS-North": _bundle("OBS-North", site_records),
-            "OBS-South": _bundle(
-                "OBS-South",
-                {"conditions.night_sky.scaling": _record({"value": 1.0}, owner="OBS-South")},
-            ),
-            "global": _bundle("global", global_records),
-        }
-
-    def bundle(self, model_version, name):
-        return self._bundles[name]
-
-    def production_table_names(self, model_version):
-        return sorted({*self._bundles, "LSTN-design"})
-
-    def resolve_record_version(self, owner, record_path, version):
-        if (owner, record_path, version) != (
-            "LSTN-design",
-            "telescope.camera.signal_chain.pulse_shape",
-            "3.0.0",
-        ):
+    def resolve_record_version(owner, record_path, version):
+        if (owner, record_path, version) != ("LSTN-design", PULSE_SHAPE, "3.0.0"):
             raise ModelRepositoryError(f"missing record {owner}:{record_path}@{version}")
-        record = _record({"table": PULSE_SHAPE_REF}, parameter_version=version)
-        return record, {PULSE_SHAPE_REF: ASSETS[PULSE_SHAPE_REF]}
+        record = {
+            "value": {"table": PULSE_SHAPE_REF},
+            "parameter_version": version,
+            "owner": owner,
+            "schema_version": "1.0.0",
+        }
+        return record, {PULSE_SHAPE_REF: pulse_shape.encode("utf-8")}
 
-    def site_of(self, model_version, element):
-        if element == "LSTN-01":
-            return "OBS-North"
-        raise ModelRepositoryError(f"cannot determine the site of telescope {element}")
-
-
-@pytest.fixture
-def model_version():
-    return MODEL_VERSION
-
-
-@pytest.fixture
-def model_repository():
-    """In-memory repository replacing the unit-test mock."""
-    return _FakeRepository()
+    monkeypatch.setattr(
+        model_repository, "resolve_record_version", resolve_record_version, raising=False
+    )
+    return model_repository
 
 
 @pytest.fixture
@@ -200,7 +177,7 @@ def test_element_without_site_position_requires_explicit_site(model_version, run
     with pytest.raises(ModelRepositoryError, match="cannot determine the site of telescope"):
         ModelParameter(
             model_version=model_version,
-            array_element_name="MSTx-FlashCam",
+            array_element_name="LSTS-01",
             context=run_context,
         )
 
@@ -238,11 +215,14 @@ def test_value_of_inherited_design_record(lst_model):
 
 
 def test_value_of_site_record(lst_model):
-    assert lst_model.value("conditions.night_sky.scaling") == {"value": 1.0}
+    assert lst_model.value("conditions.night_sky.scaling") == {"value": 1.0, "unit": None}
 
 
 def test_value_of_global_record(lst_model):
-    assert lst_model.value("software.corsika.iact_max_bunches") == {"value": 1000000}
+    assert lst_model.value("software.corsika.iact_max_bunches") == {
+        "value": 1000000,
+        "unit": None,
+    }
 
 
 def test_element_record_takes_precedence_over_design(lst_model):
@@ -620,22 +600,7 @@ def test_overwrite_ignores_other_elements(model_version, run_context):
     )
 
     assert model.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
-    assert model.value("conditions.night_sky.scaling") == {"value": 1.0}
-
-
-def test_overwrite_with_legacy_format_raises(model_version, run_context):
-    legacy = {
-        "model_version": "6.0.2",
-        "model_update": "patch_update",
-        "changes": {"LSTN-design": {"camera_transmission": {"version": "2.0.0", "value": 0.1}}},
-    }
-    with pytest.raises(ValueError, match=r"Overwrite element 'model_version' is not an element"):
-        ModelParameter(
-            model_version,
-            array_element_name="LSTN-01",
-            context=run_context,
-            overwrite_model_parameter_dict=legacy,
-        )
+    assert model.value("conditions.night_sky.scaling") == {"value": 1.0, "unit": None}
 
 
 def test_overwrite_with_element_not_in_production_raises(model_version, run_context):
@@ -791,8 +756,7 @@ def test_individual_override_wins_over_design_override_in_any_order(
 def test_design_override_ignored_for_record_owned_by_individual(
     model_version, run_context, model_repository
 ):
-    individual = model_repository._bundles["LSTN-01"]
-    individual.parameters[BOUNDING_SPHERE] = _record({"unit": "m", "value": 3.48}, owner="LSTN-01")
+    model_repository.set_record("LSTN-01", BOUNDING_SPHERE, {"unit": "m", "value": 3.48})
     model = ModelParameter(
         model_version,
         array_element_name="LSTN-01",

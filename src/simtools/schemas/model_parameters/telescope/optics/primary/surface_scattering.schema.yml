@@ -3,12 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.surface_scattering
 description: >-
   Primary-mirror surface-scattering response.
-legacy_context: |-
-  Former name: mirror_reflection_random_angle
-  Former description: Gaussian random fluctuations of reflection angles, due to small-scale surface
-    deviations, with one or two components. For two components, the random reflection angle is
-    applied separately to each projection, in the coordinate system of the mirror surface, with the
-    same r.m.s. in both projections.
 value_schema:
   type: object
   additionalProperties: false

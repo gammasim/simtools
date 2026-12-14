@@ -1,5 +1,7 @@
 """Tests for contract-driven sim_telarray table serializers."""
 
+from pathlib import Path
+
 import astropy.units as u
 import pytest
 from astropy.table import QTable
@@ -38,6 +40,19 @@ def test_write_simtel_table_sorts_plain_rows(tmp_test_directory):
         "1.0 0.1",
         "2.0 0.2",
     ]
+
+
+def test_write_simtel_table_is_independent_of_input_layout(tmp_test_directory):
+    table = QTable({"time": [1.0, 2.0, 3.0], "amplitude": [0.1, 0.2, 0.3]})
+    contract = _contract("plain", ["time", "amplitude"], row_sort_keys=["time"])
+    permuted = QTable(table[table.colnames[::-1]][::-1], copy=True)
+
+    write_simtel_table(table, tmp_test_directory, contract, "first.dat")
+    write_simtel_table(permuted, tmp_test_directory, contract, "second.dat")
+
+    first = Path(tmp_test_directory) / "first.dat"
+    second = Path(tmp_test_directory) / "second.dat"
+    assert first.read_bytes() == second.read_bytes()
 
 
 def test_raw_values_unwraps_quantity_columns_without_iterating():

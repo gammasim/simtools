@@ -71,51 +71,40 @@ def test_write_telescope_bundles_returns_telescope_and_site(tmp_test_directory, 
     assert site == site_dir
 
 
-def _model_bundle(instrument, parameters):
-    return Bundle(
-        model_version="7.0.0",
-        instrument=instrument,
-        parameters=parameters,
-        read_asset=lambda relative: b"",
-    )
-
-
-def _record(value, owner):
-    return {"value": value, "parameter_version": "1.0.0", "owner": owner, "schema_version": "1.0.0"}
-
-
-def _telescope_model(tmp_test_directory, name="LSTN-01"):
+def _telescope_model(model_repository, model_version, tmp_test_directory, name="LSTN-01"):
     """Return a model stub whose in-memory bundles include an overridden table."""
     table_file = Path(tmp_test_directory) / "override.ecsv"
     table_file.write_text("# %ECSV 1.0\n", encoding="utf-8")
-    telescope = _model_bundle(
-        name,
-        {
-            "telescope.optics.bounding_sphere": _record({"value": 4.0, "unit": "m"}, name),
-            "telescope.camera.pixels.layout": _record({"table": str(table_file)}, name),
-        },
+    model_repository.set_record(
+        name, "telescope.optics.bounding_sphere", {"value": 4.0, "unit": "m"}
     )
+    model_repository.set_record(name, "telescope.camera.pixels.layout", {"table": str(table_file)})
     return SimpleNamespace(
         name=name,
-        model_version="7.0.0",
+        model_version=model_version,
         bundles={
-            "instrument": telescope,
-            "site": _model_bundle("OBS-North", {}),
-            "global": _model_bundle("global", {}),
+            key: model_repository.bundle(model_version, bundle_name)
+            for key, bundle_name in (
+                ("instrument", name),
+                ("site", "OBS-North"),
+                ("global", "global"),
+            )
         },
     )
 
 
-def test_write_telescope_bundles_writes_bundles_of_the_model(tmp_test_directory, mocker):
+def test_write_telescope_bundles_writes_bundles_of_the_model(
+    model_repository, model_version, tmp_test_directory, mocker
+):
     mocker.patch.object(
         bundles.source,
         "repository_from_environment",
         side_effect=AssertionError("the environment repository must not be used"),
     )
-    model = _telescope_model(tmp_test_directory)
+    model = _telescope_model(model_repository, model_version, tmp_test_directory)
 
     telescope, site = bundles.write_telescope_bundles(
-        "7.0.0", "LSTN-01", Path(tmp_test_directory) / "out", model=model
+        model_version, "LSTN-01", Path(tmp_test_directory) / "out", model=model
     )
 
     assert telescope.name == "LSTN-01"
@@ -127,10 +116,12 @@ def test_write_telescope_bundles_writes_bundles_of_the_model(tmp_test_directory,
     )
 
 
-def test_write_telescope_bundles_rejects_model_of_other_telescope(tmp_test_directory):
-    model = _telescope_model(tmp_test_directory, name="LSTN-02")
+def test_write_telescope_bundles_rejects_model_of_other_telescope(
+    model_repository, model_version, tmp_test_directory
+):
+    model = _telescope_model(model_repository, model_version, tmp_test_directory, name="LSTN-02")
 
     with pytest.raises(ValueError, match="does not match the requested telescope LSTN-01"):
         bundles.write_telescope_bundles(
-            "7.0.0", "LSTN-01", Path(tmp_test_directory) / "out", model=model
+            model_version, "LSTN-01", Path(tmp_test_directory) / "out", model=model
         )

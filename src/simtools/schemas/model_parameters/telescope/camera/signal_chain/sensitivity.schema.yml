@@ -3,11 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.sensitivity
 description: >-
   Digitiser counts per millivolt for each gain channel, with optional channel variation.
-legacy_context: |-
-  Former name: fadc_lg_sensitivity
-  Former description: FADC counts per mV voltage (or whatever unit is used for par:fadc-amplitude;
-    for low-gain channels). The definition of '1.0' means that ADC amplitudes have to be given
-    directly in units of the average amplitude of a single photo-electron.
 
   Former name: fadc_lg_var_sensitivity
   Former description: Relative variations in sensitivity (even for FADCs of the same channel; low-

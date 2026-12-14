@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.entrance.window.filter.incidence_angle
 description: >-
   Incidence-angle distribution at the camera filter, used with the 2-D filter transmission table.
-legacy_context: |-
-  Former name: camera_filter_photon_incident_angle
-  Former description: Distribution of photon incident angles at the camera filter.
 value_schema:
   type: object
   additionalProperties: false

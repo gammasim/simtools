@@ -3,15 +3,6 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.store_photoelectrons
 description: >-
   Photoelectron data of a camera are stored if it registers at least this number of photoelectrons.
-legacy_context: |-
-  Former name: store_photoelectrons
-  Former description: While the save_photons=2 configuration option will save photo-electron data
-    for all events, this parameter allows to set a lower limit on the number of photo-electrons
-    which must get registered before deciding to store them. Setting it to a value of zero or bigger
-    (default: -1) will automatically enable the corresponding save_photons bit. It should be cross-
-    checked that the min_photons parameter is unlikely to result in fewer than the given number of
-    photo-electrons, as no attempt is made to trace photons through the telescope and produce any
-    photo-electrons if there are too few photons in the first place.
 value_schema:
   type: object
   additionalProperties: false

@@ -7,9 +7,6 @@ description: >-
   efficiency. relative_photons_at_pixel gives the relative photon illumination w of each pixel
   (before the light cones; mean 1 over illuminated pixels, 0 for nonexistent, disabled and empty
   pixels). The rate of a pixel is approximately pixel_rate * w * relative detection efficiency.
-legacy_context: |-
-  Former name: flasher_dc_pixel_rate
-  Former description: Nominal additional photo-electron rate per pixel of the DC flasher.
 
   Former name: flasher_dc_relative_photons_at_pixel
   Former description: Relative number of photons per pixel of the DC flasher, one value per pixel

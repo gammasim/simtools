@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.pixel.signal
 description: >-
   Pixel signal settings of the camera trigger.
-legacy_context: |-
-  Former name: disc_ac_coupled
-  Former description: Discriminators/comparator are AC coupled (if true).
 
   Former name: discriminator_amplitude
   Former description: Signal amplitude after amplifier per mean p.e. at the input of the

@@ -26,3 +26,15 @@ def resolve_model_reader(model_reader=None, context=None):
     if source_config is None:
         return None
     return source.repository_from_source_config(source_config)
+
+
+def with_resolved_model_reader(context):
+    """Return a context that carries the resolved model reader.
+
+    An environment-configured source is attached to the context, so that serialized
+    job specifications can rebuild the same reader in worker processes.
+    """
+    reader = resolve_model_reader(context=context)
+    if reader is None or reader is context.model_reader:
+        return context
+    return context.replace(model_reader=reader)

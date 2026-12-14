@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: software.corsika.iact_io_buffer
 description: >-
   Size of the output buffer of the IACT interface; it must hold all photon bunches of one array.
-legacy_context: |-
-  Former name: corsika_iact_io_buffer
-  Former description: Maximum size of data blocks written by the CORSIKA IACT module.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/data_size_quantity
 optional: false

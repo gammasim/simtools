@@ -3,11 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.reflectivity
 description: >-
   Primary-mirror reflectivity table.
-legacy_context: |-
-  Former name: mirror_reflectivity
-  Former description: Mirror reflectivity measured directly on the facet as function of wavelength.
-    For dual mirror telescopes without explicit reflectivity table given for the secondary, this
-    reflectivity given here is applied twice.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
 table:

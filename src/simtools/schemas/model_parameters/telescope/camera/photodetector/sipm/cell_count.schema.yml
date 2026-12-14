@@ -4,12 +4,6 @@ parameter: telescope.camera.photodetector.sipm.cell_count
 description: >-
   Number of cells per SiPM pixel; limits the pixel saturation, as each cell fires at most once per
   pulse.
-legacy_context: |-
-  Former name: pixel_cells
-  Former description: Modeling of pixel saturation. Value corresponds to the limited number of cells
-    in a pixel (of SiPM type) which each can only fire once during the typical arrival time spread
-    of Cherenkov photons. The presence of a non-zero value does not imply any microscopic model of
-    the pixel structure.
 value_schema:
   type: object
   additionalProperties: false

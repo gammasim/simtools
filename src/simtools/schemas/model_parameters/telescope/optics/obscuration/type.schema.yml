@@ -4,8 +4,6 @@ parameter: telescope.optics.obscuration.type
 description: >-
   Representation selected for telescope obscuration (used by obdeect; sim_telarray always uses the
   parametrised transmission).
-legacy_context: |-
-  No former parameter: introduced with the model refactoring.
 value_schema:
   oneOf:
   - type: object

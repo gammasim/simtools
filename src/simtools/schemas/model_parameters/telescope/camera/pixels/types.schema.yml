@@ -4,9 +4,6 @@ parameter: telescope.camera.pixels.types
 description: >-
   Camera pixel-type definitions: cathode and funnel shapes and dimensions, and the
   lightguide-response reference of each pixel type.
-legacy_context: |-
-  Former name: camera_pixel_types
-  Former description: Pixel and lightguide type definitions for a camera.
 value_schema:
   type: object
   additionalProperties: false

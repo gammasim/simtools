@@ -3,8 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.photodetector.type
 description: >-
   Photodetector technology selected for this camera.
-legacy_context: |-
-  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

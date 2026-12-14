@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.gain_correlation
 description: >-
   Pixel-to-pixel variation of the ratio of high-gain to low-gain amplitudes.
-legacy_context: |-
-  Former name: hg_lg_variation
-  Former description: Relative pixel-to-pixel variation of the ratio of high-gain to low-gain
-    amplitudes.
 value_schema:
   type: object
   additionalProperties: false

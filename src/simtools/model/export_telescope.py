@@ -24,10 +24,6 @@ from simtools.model_repository.bundle import Bundle
 # ----------------------------------------------------------------------------
 
 
-def _set(out, name, value, bundle, path):
-    out.put(name, value, bundle, path)
-
-
 def convert_telescope(bundle: Bundle, site_bundle: Bundle, out: Output, config_out):
     """Add the telescope-scope sim_telarray entries of a telescope bundle.
 

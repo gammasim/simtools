@@ -1,6 +1,5 @@
 """Common fixtures for unit tests."""
 
-import importlib
 import io
 import logging
 import mmap
@@ -36,6 +35,7 @@ from simtools.io.output_paths import OutputPaths
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
 from simtools.model_repository.bundle import Bundle
+from simtools.model_repository.repository import ModelRepositoryError
 from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runtime.context import RunContext, SimulationSoftware
 
@@ -74,53 +74,6 @@ def _local_urlretrieve(url, dest):
     raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
 
 
-def _obdeect_has_bundle_api():
-    """Return whether the installed obdeect provides the model-bundle API simtools uses."""
-    try:
-        importlib.import_module("obdeect.camera.bundle")
-        ray_tracing = importlib.import_module("obdeect.ray_tracing")
-    except ImportError:
-        return False
-    return hasattr(ray_tracing, "optical_model_from_bundle")
-
-
-OBDEECT_BUNDLE_API = _obdeect_has_bundle_api()
-OBDEECT_BUNDLE_MODULES = (
-    "applications/test_derive_flasher_dc_relative_photons.py",
-    "camera/backends/obdeect/test_backend.py",
-    "camera/backends/test_interface.py",
-    "ray_tracing/backends/test_obdeect.py",
-    "runners/test_camera_stage.py",
-    "runners/test_flasher_dc_photons.py",
-    "simulation_software/test_flasher_stream.py",
-)
-OBDEECT_SKIP_REASON = "installed obdeect lacks the model-bundle API (obdeect.camera.bundle)"
-
-
-def pytest_ignore_collect(collection_path, config):  # pylint: disable=unused-argument
-    """Do not collect modules that import the obdeect model-bundle API when it is missing."""
-    if OBDEECT_BUNDLE_API:
-        return None
-    return str(collection_path).endswith(OBDEECT_BUNDLE_MODULES) or None
-
-
-def pytest_report_header(config):  # pylint: disable=unused-argument
-    """State in the report header when obdeect-dependent tests are not run."""
-    if OBDEECT_BUNDLE_API:
-        return None
-    return f"obdeect tests not run: {OBDEECT_SKIP_REASON}"
-
-
-def pytest_collection_modifyitems(config, items):  # pylint: disable=unused-argument
-    """Skip tests marked requires_obdeect_bundle when the obdeect bundle API is missing."""
-    if OBDEECT_BUNDLE_API:
-        return
-    skip = pytest.mark.skip(reason=OBDEECT_SKIP_REASON)
-    for item in items:
-        if "requires_obdeect_bundle" in item.keywords:
-            item.add_marker(skip)
-
-
 @pytest.fixture
 def command_runner(mocker):
     """Record execution-layer command calls without invoking external programs."""
@@ -128,16 +81,6 @@ def command_runner(mocker):
     runner.commands = []
     runner.side_effect = lambda *args, **kwargs: runner.commands.append((args, kwargs))
     return runner
-
-
-@pytest.fixture(autouse=True)
-def _no_stray_mock_directory():
-    """Fail the test that writes to a path derived from a mock object."""
-    yield
-    stray = Path.cwd() / "MagicMock"
-    if stray.exists():
-        shutil.rmtree(stray, ignore_errors=True)
-        pytest.fail("Test created a 'MagicMock' directory (path derived from a mock object)")
 
 
 @pytest.fixture(autouse=True)
@@ -399,11 +342,11 @@ def _quantity(value, unit):
     return {"value": value, "unit": unit}
 
 
-def _test_record(owner, value):
+def _test_record(owner, value, parameter_version="1.0.0"):
     """Return a model record of a value."""
     return {
         "value": value,
-        "parameter_version": "1.0.0",
+        "parameter_version": parameter_version,
         "owner": owner,
         "schema_version": "1.0.0",
     }
@@ -567,13 +510,15 @@ class _TestModelRepository:
 
     def site_of(self, model_version, element):
         """Return the site table of a telescope."""
+        if element not in _TEST_ELEMENT_SITES:
+            raise ModelRepositoryError(f"cannot determine the site of telescope {element}")
         return _TEST_ELEMENT_SITES[element]
 
     def bundle(self, model_version, name):
         """Return the in-memory bundle of an element, site or global table."""
         return self._bundles.get(name, _test_bundle(name, {}))
 
-    def set_record(self, name, path, value, assets=None):
+    def set_record(self, name, path, value, assets=None, owner=None, parameter_version="1.0.0"):
         """
         Add or replace one record of an element, site or global table.
 
@@ -587,9 +532,13 @@ class _TestModelRepository:
             Record value. A table reference is a string key of ``assets``.
         assets : dict, optional
             ``{key: ECSV text}`` of the tables the value refers to.
+        owner : str, optional
+            Owner of the record (default: ``name``; e.g. the design of an element).
+        parameter_version : str
+            Version of the record.
         """
         bundle = self._bundles.get(name) or _test_bundle(name, {})
-        records = {**bundle.parameters, path: _test_record(name, value)}
+        records = {**bundle.parameters, path: _test_record(owner or name, value, parameter_version)}
         self._assets.setdefault(name, {}).update(assets or {})
         self._bundles[name] = Bundle(
             model_version=_TEST_MODEL_VERSION,

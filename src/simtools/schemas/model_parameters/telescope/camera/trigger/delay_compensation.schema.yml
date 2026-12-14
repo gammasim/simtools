@@ -3,11 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.delay_compensation
 description: >-
   Trigger delay compensation per trigger type (majority, analog sum, digital sum).
-legacy_context: |-
-  Former name: trigger_delay_compensation
-  Former description: The majority trigger, analog sum trigger, and digital sum trigger decisions
-    result in different times of the trigger decision. To compensate for this, a delay is applied
-    for array-level coincidences of triggers from telescopes with different trigger types.
 value_schema:
   type: object
   additionalProperties: false

@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.segmentation
 description: >-
   Primary-mirror segment layout description.
-legacy_context: |-
-  Former name: primary_mirror_segmentation
-  Former description: Definition of segments or segment groups of the primary reflector.
 value_schema:
   type: object
   additionalProperties: false

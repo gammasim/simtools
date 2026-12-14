@@ -4,9 +4,6 @@ parameter: telescope.position
 description: >-
   Framed reference position of a telescope element, in ground (CORSIKA) coordinates, UTM
   coordinates or both; with both, authoritative names the set that defines the position.
-legacy_context: |-
-  Former name: array_element_position_ground
-  Former description: Position of an array element (e.g., a telescope) in ground coordinates.
 
   Former name: array_element_position_utm
   Former description: Position and altitude of an array element (e.g., a telescope) in UTM

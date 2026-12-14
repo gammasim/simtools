@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: array.layout
 description: >-
   Named array layouts and their telescope elements.
-legacy_context: |-
-  Former name: array_layouts
-  Former description: Array layout definitions.
 value_schema:
   type: object
   additionalProperties: false

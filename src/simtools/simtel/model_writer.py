@@ -35,7 +35,7 @@ SIMTEL_SOFTWARE = "sim_telarray"
 
 
 def get_model_writer(model, simulation_software="sim_telarray", context=None):
-    """Return a new model configuration writer for the selected software.
+    """Return the selected model configuration writer, retaining its table cache.
 
     Parameters
     ----------
@@ -60,7 +60,9 @@ def get_model_writer(model, simulation_software="sim_telarray", context=None):
         factory = _WRITERS[simulation_software]
     except KeyError as exc:
         raise ValueError(f"Unknown model configuration writer '{simulation_software}'.") from exc
-    return factory(model, context=context)
+    if simulation_software not in model.configuration_writers:
+        model.configuration_writers[simulation_software] = factory(model, context=context)
+    return model.configuration_writers[simulation_software]
 
 
 class SimtelModelWriter:

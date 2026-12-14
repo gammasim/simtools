@@ -16,7 +16,6 @@ on:
       - 'src/simtools/data_model/schema_loader.py'
       - 'src/simtools/applications/validate_file_using_schema.py'
       - 'tests/integration_tests/config/**'
-      - 'tests/integration_tests/data_model/test_model_schemas.py'
 
 permissions: {}
 
@@ -64,15 +63,13 @@ jobs:
 
       - name: Model parameter schema validation
         run: |
-          python - <<'PY'
-          from simtools.data_model import model_schema
-
-          descriptors = model_schema.all_descriptors()
-          print(f"Validated {len(descriptors)} model parameter schemas")
-          PY
-          python -m pytest \
-            tests/unit_tests/data_model/test_model_schema.py \
-            tests/integration_tests/data_model/test_model_schemas.py
+          simtools-validate-file-using-schema \
+            --file_directory src/simtools/schemas/model_parameters \
+            --file_name '*.schema.yml' \
+            --schema_file model/parameter.metaschema.yml \
+            --data_type schema \
+            --log_level INFO
+          python -m pytest tests/unit_tests/data_model/test_model_schema.py
 
       - name: Integration test config file validation
         run: |

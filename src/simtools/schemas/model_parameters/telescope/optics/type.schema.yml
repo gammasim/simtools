@@ -3,12 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.type
 description: >-
   Optical train type.
-legacy_context: |-
-  Former name: mirror_class
-  Former description: Parameter to control the type of mirror used. Includes segmented primary
-    mirror optics with spherical mirror tiles (0), parabolic primary made of a single piece (1), and
-    a a secondary mirror optics (2), with primary and secondary each made of a single piece. Class 3
-    represents a simple Fresnel lens implementation.
 value_schema:
   type: object
   additionalProperties: false

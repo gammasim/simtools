@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.photodetector.single_pe_response
 description: >-
   Single-photoelectron charge response.
-legacy_context: |-
-  Former name: pm_photoelectron_spectrum
-  Former description: Single photoelectron (p.e.) response distribution (takes into account
-    afterpulsing and the photoelectron collection efficiency for PMT cameras).
 value_schema:
   type: object
   additionalProperties: false

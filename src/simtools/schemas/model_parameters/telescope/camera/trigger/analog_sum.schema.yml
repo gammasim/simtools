@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.analog_sum
 description: >-
   Analog-sum trigger: clipping level, offset, pulse shaping and threshold.
-legacy_context: |-
-  Former name: asum_clipping
-  Former description: The amplitude level at which the signal from each pixel (after optional
-    shaping) is clipped for its contribution to the analog sum trigger.
 
   Former name: asum_offset
   Former description: Offset in time where shaping convolution is done.

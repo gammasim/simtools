@@ -7,8 +7,6 @@ description: >-
   thickness, diameter of the clear aperture, outer diameter and distance of the flange plane in
   front of the focal plane. The optional opaque_rim states whether the rim between the aperture and
   the outer diameter blocks photons (absent: the rim behaviour of the ray tracer).
-legacy_context: |-
-  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

@@ -4,9 +4,6 @@ parameter: telescope.camera.photodetector.pmt.transit_time
 description: >-
   PMT transit-time response: nominal transit time with cathode-to-first-dynode time and voltage
   dependence, and the relative voltage variation.
-legacy_context: |-
-  Former name: pm_transit_time
-  Former description: Total transit time of the photodetector at the average voltage.
 
   Former name: pm_voltage_variation
   Former description: Fractional high voltage variation, used to adjust the transit time variations

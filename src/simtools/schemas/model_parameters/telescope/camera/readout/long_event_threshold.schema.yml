@@ -4,11 +4,6 @@ parameter: telescope.camera.readout.long_event_threshold
 description: >-
   Threshold in triggered groups for the long-event readout; enabled false disables the long-event
   readout.
-legacy_context: |-
-  Former name: fadc_long_event_threshold
-  Former description: Number of trigger groups to enable long FADC readout mode. In this case the
-    length of the readout trace is given by fadc_long_sum_bins instead of fadc_sum_bins and the
-    starting point as fadc_long_sum_offset instead of fadc_sum_offset before the trigger time.
 value_schema:
   oneOf:
   - type: object

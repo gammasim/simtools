@@ -91,6 +91,8 @@ class ModelParameter:
         self.overwrite_model_parameter_dict = overwrite_model_parameter_dict or {}
         self._apply_overrides(self.overwrite_model_parameter_dict)
 
+        self.configuration_writers = {}
+
     def _resolve_site(self, site):
         """
         Return the site name, from the argument or from the element's position.

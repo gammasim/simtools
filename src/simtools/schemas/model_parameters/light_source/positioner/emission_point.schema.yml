@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: light_source.positioner.emission_point
 description: >-
   Emission point relative to the device base.
-legacy_context: |-
-  Former name: illuminator_tower_height
-  Former description: Height of the illuminator emission point above the ground position.
 value_schema:
   type: object
   additionalProperties: false

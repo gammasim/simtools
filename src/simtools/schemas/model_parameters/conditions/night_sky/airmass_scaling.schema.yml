@@ -4,10 +4,6 @@ parameter: conditions.night_sky.airmass_scaling
 description: >-
   Night-sky background airmass scaling (Garstang 1989): airglow fraction and extinction coefficient,
   both dimensionless.
-legacy_context: |-
-  Former name: nsb_autoscale_airmass
-  Former description: NSB scaling as function of airmass (zenith angle). This only takes effect if
-    nsb_scaling_factor is exactly 1.0
 value_schema:
   type: object
   additionalProperties: false

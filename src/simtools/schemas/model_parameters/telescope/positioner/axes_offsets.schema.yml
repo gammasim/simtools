@@ -3,12 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.positioner.axes_offsets
 description: >-
   Offsets between the azimuth, elevation, and optical axes.
-legacy_context: |-
-  Former name: axes_offsets
-  Former description: Geometric offsets to be used in case that the azimuth, altitude, and optical
-    axes do not intersect at the reference point (the center of the fiducial sphere in CORSIKA
-    simulations). If both values are non-zero but equal, the optical axis coincides with the azimuth
-    axis for vertical pointing.
 value_schema:
   type: object
   additionalProperties: false

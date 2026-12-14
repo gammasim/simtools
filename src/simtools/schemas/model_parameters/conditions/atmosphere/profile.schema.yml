@@ -5,9 +5,6 @@ description: >-
   Atmospheric profile table versus altitude: density, vertical column density (thickness),
   refractive index, temperature, pressure and water-vapour partial pressure. Used for air-shower
   development and the refractive index of the air.
-legacy_context: |-
-  Former name: atmospheric_profile
-  Former description: Density, thickness, and index of refraction as function of altitude.
 value_schema:
   type: object
   additionalProperties: false

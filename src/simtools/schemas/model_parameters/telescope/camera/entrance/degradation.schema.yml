@@ -6,12 +6,6 @@ description: >-
   dust): a global efficiency factor between 0 and 1, and an optional map of its position dependence
   on the focal surface. The map is a rectangular grid of positions in the given frame with the
   relative efficiency (0 to 1) at each position.
-legacy_context: |-
-  Former name: camera_degraded_efficiency
-  Former description: Camera efficiency degradation factor (wavelength independent). What matters
-    typically is the overall product of the efficiencies. Breaking it down into mirror(s) and/or
-    camera degradation only matters where BYPASS_OPTICS becomes involved. Then this parameter is
-    still applied to the camera efficiency.
 
   Former name: camera_degraded_map
   Former description: Position-dependent map of degradation factors for the camera efficiency. The

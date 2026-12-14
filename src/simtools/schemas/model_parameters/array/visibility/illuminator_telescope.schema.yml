@@ -4,12 +4,6 @@ parameter: array.visibility.illuminator_telescope
 description: >-
   Table stating for each illuminator and telescope pair whether the illuminator is visible to (can
   illuminate) the telescope.
-legacy_context: |-
-  Former name: illuminator_telescope_visibility
-  Former description: Illumination status table for telescope-illuminator pairs. Defines which
-    telescopes can be illuminated by each illuminator at a site, accounting for shadowing, blocking,
-    topography, and distance constraints. Each row represents one illuminator-telescope combination
-    with a boolean visibility flag.
 value_schema:
   type: object
   additionalProperties: false

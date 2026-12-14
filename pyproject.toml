@@ -333,7 +333,6 @@ ini_options.markers = [
   real_processes: unit test that needs real multiprocessing worker processes (skipped when a ProcessPool cannot be \
   created, e.g. in restricted sandboxes).\
   """,
-  "requires_obdeect_bundle: unit test needs the obdeect model-bundle API (skipped when missing).",
   "uses_model_repository: test reads simulation-model repository data.",
   "verifies_requirement(name): integration test verifies a requirement.",
   "verifies_usecase(name): integration test verifies a use case.",

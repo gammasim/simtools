@@ -3,13 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.dish
 description: >-
   Dish geometry for a segmented primary mirror.
-legacy_context: |-
-  Former name: dish_shape_length
-  Former description: Dish curvature length, best equal to focal length. For a Davies-Cotton dish,
-    this is the radius of the sphere on which the mirror tiles are positioned. For a parabolic dish,
-    this is the focal length of the paraboloid on which the mirrors are placed. This parameter is
-    only needed when variations to the standard shapes are tried out, e.g. intermediate shapes
-    between parabolic and Davies-Cotton.
 
   Former name: mirror_offset
   Former description: Offset of mirror back plane from fixed point of telescope mount (if axes

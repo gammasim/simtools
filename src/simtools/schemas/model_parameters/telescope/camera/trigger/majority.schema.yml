@@ -4,10 +4,6 @@ parameter: telescope.camera.trigger.majority
 description: >-
   Majority trigger: pulse rise and fall times, gate length, hysteresis, thresholds and time-over-
   threshold settings.
-legacy_context: |-
-  Former name: discriminator_fall_time
-  Former description: Fall time of discriminator/comparator output after the logical output is reset
-    to false.
 
   Former name: discriminator_gate_length
   Former description: Effective discriminator gate length. To achieve a comparator-type response

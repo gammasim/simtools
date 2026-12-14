@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: software.sim_telarray.only_triggered_telescopes
 description: >-
   If true, only triggered telescopes are read out.
-legacy_context: |-
-  Former name: only_triggered_telescopes
-  Former description: Triggered telescopes are read out only (if true), otherwise non-triggered
-    telescopes are also read out.
 value_schema:
   type: object
   additionalProperties: false

@@ -3,12 +3,6 @@ schema_version: 1.0.0
 parameter: software.corsika.iact_split_auto
 description: >-
   Number of bunches in the whole array above which the IACT interface splits an event automatically.
-legacy_context: |-
-  Former name: corsika_iact_split_auto
-  Former description: Maximum number of bunches before splitting into several blocks (per
-    telescope). If the full data block for the entire array would exceed the given number of
-    bunches, it gets split up into separate blocks per individual telescope, in order to avoid
-    exceeding the hard I/O buffer size limit.
 value_schema:
   type: object
   additionalProperties: false

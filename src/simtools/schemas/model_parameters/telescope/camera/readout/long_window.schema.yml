@@ -4,13 +4,6 @@ parameter: telescope.camera.readout.long_window
 description: >-
   Long-window readout: number of summed bins and their offset; enabled false disables the
   long-window readout.
-legacy_context: |-
-  Former name: fadc_long_sum_bins
-  Former description: Number of bins summed up in ADC sum data or read out in sampled data in case
-    long FADC readout mode is enabled. This number corresponds to the experimental length of the
-    readout window. The start of the readout window starts fadc_long_sum_offset bins before the
-    calculated time of the trigger, as long as the readout window fits fully in the simulated
-    window. With peak sensing readout, the same interval is used for searching the peak signal.
 
   Former name: fadc_long_sum_offset
   Former description: Number of bins before telescope trigger where summing or reading of sampled

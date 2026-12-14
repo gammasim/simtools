@@ -4,10 +4,6 @@ parameter: array.location
 description: >-
   Array location: coordinate system, observation level and reference point in geographic and UTM
   coordinates.
-legacy_context: |-
-  Former name: altitude
-  Former description: Altitude above sea level of site centre. Telescope z-positions are defined
-    relative to this level (taking `telescope_axes_height` into account).
 
   Former name: array_coordinates
   Former description: Array element positions (e.g., telescope positions) in ground coordinates.

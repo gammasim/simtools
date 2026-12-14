@@ -3,13 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.facet_focal_length
 description: >-
   Nominal focal length of primary mirror facets.
-legacy_context: |-
-  Former name: mirror_focal_length
-  Former description: Standard focal length of mirror tiles. This parameter is only used if the
-    focal lengths of the mirror tiles in the par:mirror_list are zero. For a parabolic dish any non-
-    zero value will then force all mirror tiles to have the same focal lengths (which should then
-    match the average distance of the parabolic dish from the focus, not exactly the overall focal
-    length).
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

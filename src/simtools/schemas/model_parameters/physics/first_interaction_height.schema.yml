@@ -5,11 +5,6 @@ description: >-
   Fixed height above sea level of the first interaction of the primary particle in the atmosphere,
   the same for all showers of a run. Zero lets the height vary randomly according to the interaction
   length.
-legacy_context: |-
-  Former name: corsika_first_interaction_height
-  Former description: Starting altitude of primary particles in altitude above observation level.
-    This parameter should be set to values other than '0.' for specialized studies only. See CORSIKA
-    manual for details.
 value_schema:
   allOf:
   - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity

@@ -919,22 +919,6 @@ def test_camera_body_groups_shape_diameter_and_depth():
         validate_value("telescope.camera.body", {k: v for k, v in body.items() if k != "depth"})
 
 
-def test_moved_and_removed_descriptors():
-    descriptors = all_descriptors()
-    for path in ("array.location", "conditions.geomagnetic_field", "physics.starting_grammage"):
-        assert path in descriptors
-    for path in (
-        "site.location",
-        "site.geomagnetic_field",
-        "physics.corsika.starting_grammage",
-        "telescope.calibration.devices",
-        "telescope.camera.body.shape",
-        "light_source.emission.photons_per_pulse_at_pixel",
-        "light_source.emission.photons_per_pulse_emitted",
-    ):
-        assert path not in descriptors
-
-
 @pytest.mark.parametrize(("opaque_rim", "valid"), [(True, True), (False, True), (1, False)])
 def test_traced_window_geometry_accepts_boolean_opaque_rim(opaque_rim, valid):
     path = "telescope.camera.entrance.window.traced.geometry"

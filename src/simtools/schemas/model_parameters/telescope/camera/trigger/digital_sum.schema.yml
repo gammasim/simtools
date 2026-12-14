@@ -4,11 +4,6 @@ parameter: telescope.camera.trigger.digital_sum
 description: >-
   Digital-sum trigger: clipping, thresholds, pedestal subtraction, prescaling, pre-summation and
   pulse shaping.
-legacy_context: |-
-  Former name: dsum_clipping
-  Former description: The amplitude level (in ADC counts above pedestal) at which the digitized
-    signal from each pixel (after optional shaping) is clipped for its contribution to the digital
-    sum trigger.
 
   Former name: dsum_ignore_below
   Former description: FADC signals (pedestal subtracted and/or shaped) below this value, i.e. in the

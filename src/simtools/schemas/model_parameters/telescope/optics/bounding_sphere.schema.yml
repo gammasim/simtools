@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.bounding_sphere
 description: >-
   Bounding-sphere radius for the telescope optical system.
-legacy_context: |-
-  Former name: telescope_sphere_radius
-  Former description: Radius of fiducial sphere within which all telescope optical elements are
-    fully contained.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

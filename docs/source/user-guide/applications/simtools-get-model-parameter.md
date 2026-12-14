@@ -12,8 +12,8 @@ The application reads one model parameter record by its dotted parameter path (f
 The record holds the parameter version, the schema version and the value.
 
 The output is either printed (default) or written to a JSON file with ``--output_file``.
-Table-valued parameters keep their table reference in the value; the table itself is not
-exported.
+Table-valued parameters keep their table reference in the value; use
+``--export_model_file_as_table`` to write the referenced ECSV table instead of the record.
 
 **Command line arguments**
 
@@ -33,7 +33,11 @@ telescope (str, optional)
     Telescope name (for example LSTN-01). Without a telescope the observatory record is read.
 
 output_file (str, optional)
-    Output file name for the record (JSON); a metadata sidecar is written next to it.
+    Output file name for the record (JSON), or for the table with export_model_file_as_table;
+    a metadata sidecar is written next to it.
+
+export_model_file_as_table (bool, optional)
+    Write the ECSV table referenced by the record to output_file instead of the record.
 
 **Raises**
 
@@ -41,22 +45,31 @@ ValueError if the parameter is not defined for the element or the version does n
 
 **Example**
 
-Print the ground and UTM position record of MSTN-09 for a model version.
+Print the mirror list (facet table reference) of LSTN-01 for a model version.
+
+.. code-block:: console
+
+    simtools-get-model-parameter --parameter telescope.optics.primary.segmented.facets \\
+            --site North --telescope LSTN-01 \\
+            --model_version 8.0.0
+
+Write the record of a parameter to a JSON file.
 
 .. code-block:: console
 
     simtools-get-model-parameter --parameter telescope.position \\
-            --site North --telescope MSTN-09 \\
-            --model_version 8.0.0
+            --site North --telescope LSTN-01 \\
+            --model_version 8.0.0 \\
+            --output_file telescope_position.json
 
-Write the record of the observatory array layouts to a JSON file.
+Write the facet table referenced by the record as ECSV.
 
 .. code-block:: console
 
-    simtools-get-model-parameter --parameter array.layout \\
-            --site North \\
+    simtools-get-model-parameter --parameter telescope.optics.primary.segmented.facets \\
+            --site North --telescope LSTN-01 \\
             --model_version 8.0.0 \\
-            --output_file array_layout.json
+            --export_model_file_as_table --output_file facets.ecsv
 ```
 
 ## Command line arguments

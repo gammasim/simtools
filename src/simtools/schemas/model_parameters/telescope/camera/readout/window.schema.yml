@@ -4,13 +4,6 @@ parameter: telescope.camera.readout.window
 description: >-
   Readout window: number of summed time bins and offset, the number of bins before the trigger time
   at which the window starts.
-legacy_context: |-
-  Former name: fadc_sum_bins
-  Former description: Number of bins summed up in ADC sum data or read out in sampled data. This
-    number corresponds to the experimental length of the readout window. The start of the readout
-    window starts fadc_sum_offset bins before the calculated time of the trigger, as long as the
-    readout window fits fully in the simulated window. With peak sensing readout, the same interval
-    is used for searching the peak signal.
 
   Former name: fadc_sum_offset
   Former description: Number of bins before telescope trigger where summing or reading of sampled

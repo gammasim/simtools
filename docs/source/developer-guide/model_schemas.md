@@ -67,20 +67,19 @@ the record. The descriptor declares the required columns in a `table` section; e
 `name`, `unit` (astropy unit string, or `null` for a dimensionless column) and `datatype`
 (`int64`, `float64`, `bool` or `string`). Columns that are not listed may be present.
 
-## Validation tests
+## Validation
 
-`tests/integration_tests/data_model/test_model_schemas.py` validates an installed model. The tests
-are skipped unless these environment variables are set:
+The packaged descriptors are validated against `model/parameter.metaschema.yml` with
+`simtools-validate-file-using-schema` (CI workflow `CI-schema-validation`):
 
-- `SIMTOOLS_MODEL_VALIDATION_PATH`: the `simulation-models` directory. Every record (envelope,
-  value and table columns) is checked against its descriptor; descriptors must match the
-  installed paths; production tables are checked against `production.schema.yml` and reference
-  installed versions. A descriptor of a selector alternative may have no records when no installed
-  selector record selects one of its `applies_to` values (for example the traced camera window
-  while all installed window types are `filter`).
-- `SIMTOOLS_MODEL_BUNDLE_PATH`: directory of one model version, with one subdirectory per
-  instrument that contains `model.json` (the layout written by simtools). Each bundle is checked
-  against `resolved_bundle.schema.yml` and its values against their descriptors.
+```console
+simtools-validate-file-using-schema \
+    --file_directory src/simtools/schemas/model_parameters --file_name '*.schema.yml' \
+    --schema_file model/parameter.metaschema.yml --data_type schema
+```
 
-Records that contradict the documented conventions are listed in the test module and are not
-accepted by loosening the schemas; the tests fail when a listed record is fixed.
+Model records are validated against their descriptors with `--data_type model_parameter`.
+A model repository checkout is validated with `simtools-maintain-simulation-model-add-production
+--check`, which compares the production tables and records of a model version with its `info.yml`
+and validates every resolved table (integration test configuration
+`maintain_simulation_model_add_production_check.yml`).

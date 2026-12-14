@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.primary.aspheric.hole_diameter
 description: >-
   Central hole diameter of the primary aspheric mirror.
-legacy_context: |-
-  Former name: primary_mirror_hole_diameter
-  Former description: The diameter of any non-reflective part of the primary mirror.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

@@ -3,11 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.sector_output
 description: >-
   Sector output settings of the camera trigger.
-legacy_context: |-
-  Former name: teltrig_min_sigsum
-  Former description: Minimum signal sum at sector trigger over threshold. Note that both the
-    minimum time over threshold and the minimum signal sum have to be satisfied before a trigger is
-    obtained. Normally, either of these values being non-zero should be sufficient.
 
   Former name: teltrig_min_time
   Former description: Minimum time of sector trigger over threshold.

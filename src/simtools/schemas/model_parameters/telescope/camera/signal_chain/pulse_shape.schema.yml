@@ -3,11 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.signal_chain.pulse_shape
 description: >-
   Normalised single-photoelectron pulse shape at the digitiser input versus time.
-legacy_context: |-
-  Former name: fadc_pulse_shape
-  Former description: (F)ADC pulse shape (amplitude vs time) for low and high gain readout chain.
-    The pulse amplitude scale is ignored and the pulses are re-scaled to peak values of par:fadc-
-    amplitude times par:fadc-sensitivity.
 value_schema:
   type: object
   additionalProperties: false

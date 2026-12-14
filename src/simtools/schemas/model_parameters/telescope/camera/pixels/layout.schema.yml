@@ -4,9 +4,6 @@ parameter: telescope.camera.pixels.layout
 description: >-
   Table with one row per pixel: identifier, pixel type, position in the camera plane, readout
   assignment (module, board, channel), enabled flag and relative efficiency and gain.
-legacy_context: |-
-  Former name: camera_pixel_layout
-  Former description: Validated pixel layout used to generate a sim_telarray camera file.
 value_schema:
   type: object
   additionalProperties: false

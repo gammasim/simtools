@@ -4,8 +4,6 @@ parameter: telescope.optics.pose_offsets
 description: >-
   Rigid-body pose offsets of the optical elements: translation and active xyz rotation about each
   element vertex, in the telescope frame.
-legacy_context: |-
-  No former parameter: introduced with the model refactoring.
 value_schema:
   type: object
   additionalProperties: false

@@ -6,9 +6,6 @@ description: >-
   direct injection) and/or the photons emitted, counted as for isotropic emission into the full
   solid angle (emitted; used by the full light-emission simulation). At least one is given, both
   may be set. The variations apply to the given counts.
-legacy_context: |-
-  Former name: flasher_photons
-  Former description: Number of photons emitted by the flasher device.
 
   Former name: flasher_photons_at_pixel
   Former description: Number of flasher photons at each photodetector.

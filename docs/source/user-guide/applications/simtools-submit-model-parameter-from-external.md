@@ -18,27 +18,27 @@ parameter (str)
 value (str)
     Record value as JSON, in the shape given by the parameter descriptor.
 instrument (str)
-    Instrument name.
+    instrument name.
 site (str)
-    Site location.
+    site location.
 parameter_version (str)
     Parameter version.
 input_meta (str, optional)
-    Input metadata file(s) (yml format).
+    input meta data file (yml format)
 
 **Example**
 
-Submit the elevation-axis height of an LST (a quantity record):
+Submit the number of gains for the LSTN-design readout chain:
 
 .. code-block:: console
 
     simtools-submit-model-parameter-from-external \\
-        --parameter telescope.positioner.elevation_axis_height \\
-        --value '{"value": 2.5, "unit": "m"}' \\
-        --instrument LSTN-01 \\
+        --parameter telescope.camera.signal_chain.gain_channels \\
+        --value '["high_gain", "low_gain"]' \\
+        --instrument LSTN-design \\
         --site North \\
-        --parameter_version 1.0.0 \\
-        --input_meta elevation_axis_height.metadata.yml
+        --parameter_version 0.1.0 \\
+        --input_meta num_gains.metadata.yml
 ```
 
 ## Command line arguments

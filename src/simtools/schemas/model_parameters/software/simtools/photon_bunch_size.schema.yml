@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: software.simtools.photon_bunch_size
 description: >-
   simtools photon bunch size for light-source generation.
-legacy_context: |-
-  Former name: flasher_bunch_size
-  Former description: Photons per bunch for flasher.
 value_schema:
   type: object
   additionalProperties: false

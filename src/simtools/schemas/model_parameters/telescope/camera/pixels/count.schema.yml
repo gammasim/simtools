@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.pixels.count
 description: >-
   Number of pixels of the camera.
-legacy_context: |-
-  Former name: camera_pixels
-  Former description: Number of pixels in the camera.
 value_schema:
   type: object
   additionalProperties: false

@@ -3,11 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.secondary.hole_diameter
 description: >-
   Central hole diameter of the secondary mirror.
-legacy_context: |-
-  Former name: secondary_mirror_hole_diameter
-  Former description: The diameter of any non-reflective part of the secondary mirror. For the
-    secondary, this should not be a hole. With a segments defined, it effectively clips the inner
-    edge of the segments
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
 optional: false

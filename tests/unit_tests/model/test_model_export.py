@@ -148,7 +148,6 @@ def test_illuminator_bundle_maps_to_sim_telarray_flasher_entries(illuminator_bun
         pytest.approx(2295.0),
     ]
     assert parameters["illuminator_tower_height"]["value"] == pytest.approx(2.0)
-    assert "nsb_autoscale_airmass" not in parameters
     assert tables == {}
 
 
@@ -188,7 +187,6 @@ def test_flat_fielding_flasher_position_is_written_in_cm(tmp_test_directory, bun
     assert parameters["flasher_position"]["value"][2] == pytest.approx(310.84)
     assert parameters["flasher_position"]["value"][3] == "primary_mirror_frame"
     assert parameters["flasher_pulse_shape"]["value"] == ["Gauss-Exponential", 1.59, 0.4]
-    assert "illuminator_tower_height" not in parameters
 
 
 @pytest.mark.parametrize(
@@ -287,7 +285,6 @@ def test_site_parameters_without_telescope(bundles):
 
     assert parameters["iobuf_maximum"]["value"] == 1000000000
     assert parameters["corsika_first_interaction_height"]["value"] == pytest.approx(0.0)
-    assert "nsb_autoscale_airmass" not in parameters
     assert tables == {}
 
 

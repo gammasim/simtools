@@ -7,10 +7,6 @@ description: >-
   distance between triggering telescopes (omitted if not applied). multiplicity: minimum number of
   triggering telescopes. hard_stereo: if true, the trigger forms its own group, not merged with the
   other telescope types.
-legacy_context: |-
-  Former name: array_triggers
-  Former description: Array trigger definition. Includes specific coincidence gate widths and
-    telescope multiplicities.
 value_schema:
   type: object
   additionalProperties: false

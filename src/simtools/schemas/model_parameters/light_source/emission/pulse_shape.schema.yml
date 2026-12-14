@@ -5,9 +5,6 @@ description: >-
   Time profile of the emitted light pulse. Type top_hat: width is the full width. Type gaussian:
   width is the rms. Type exponential: exponential_decay is the decay time. Type
   gaussian_exponential: width and exponential_decay combined.
-legacy_context: |-
-  Former name: flasher_pulse_exp_decay
-  Former description: Exponential decay time of the flasher pulse shape.
 
   Former name: flasher_pulse_shape
   Former description: Flasher pulse shape.

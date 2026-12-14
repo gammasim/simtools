@@ -36,7 +36,6 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.MODEL_VERSION,
         cli.PARAMETER_VERSION,
         cli.UPDATED_PARAMETER_VERSION,
-        cli.IGNORE_EXISTING_PARAMETER_VERSION,
         cli.SITE,
         *cli.OUTPUT_PATH_ARGUMENTS,
         *cli.OUTPUT_ARGUMENTS,
