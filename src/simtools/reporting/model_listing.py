@@ -112,6 +112,17 @@ def table_reference(value):
     return None
 
 
+def calibration_elements_with_designs(model_reader, model_version):
+    """Return the calibration devices of a model version and their design models (no duplicates)."""
+    elements = element_names(model_reader, model_version, "calibration_devices")
+    designs = []
+    for element in elements:
+        design = design_model(model_reader, model_version, element)
+        if design and design not in elements and design not in designs:
+            designs.append(design)
+    return [*elements, *designs]
+
+
 def node_value(value):
     """Return the payload of a ``{"value": ...}`` node (other values are returned unchanged)."""
     if isinstance(value, dict) and "value" in value and set(value) <= {"value", "unit"}:
@@ -145,7 +156,10 @@ def export_table_files(model_reader, model_version, records, destination):
         reference = table_reference(record["value"])
         if reference is None:
             continue
-        target = destination / Path(reference).name
+        name = Path(reference).name
+        if name != reference or name in {"", ".", ".."}:
+            raise ValueError(f"Table reference must be a bare file name: {reference!r}")
+        target = destination / name
         target.write_bytes(
             model_reader.bundle(model_version, record["owner"]).table_bytes(reference)
         )

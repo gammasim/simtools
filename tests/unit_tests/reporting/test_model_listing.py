@@ -39,3 +39,42 @@ def test_parameter_description_and_section():
 def test_table_heading(path, heading):
     assert ml.table_heading(path) == heading
     assert ml.anchor(heading) == heading.lower().replace(" ", "-")
+
+
+class _StubReader:
+    """Minimal model reader: production tables and their design models."""
+
+    def __init__(self, tables, designs):
+        self._tables = tables
+        self._designs = designs
+
+    def production_table_names(self, model_version):
+        return self._tables
+
+    def production_table(self, model_version, element):
+        return {"design": self._designs.get(element)}
+
+
+def test_calibration_elements_with_designs_adds_missing_design_once():
+    reader = _StubReader(
+        ["ILLN-01", "ILLN-02"], {"ILLN-01": "ILLN-design", "ILLN-02": "ILLN-design"}
+    )
+    assert ml.calibration_elements_with_designs(reader, "1.0.0") == [
+        "ILLN-01",
+        "ILLN-02",
+        "ILLN-design",
+    ]
+
+
+def test_calibration_elements_with_designs_keeps_listed_design():
+    reader = _StubReader(["ILLN-01", "ILLN-design"], {"ILLN-01": "ILLN-design"})
+    assert ml.calibration_elements_with_designs(reader, "1.0.0") == ["ILLN-01", "ILLN-design"]
+
+
+@pytest.mark.parametrize("reference", ["../escape.ecsv", "sub/table.ecsv", ".."])
+def test_export_table_files_rejects_references_that_are_not_file_names(
+    reference, tmp_test_directory
+):
+    records = {"some.path": {"value": {"table": reference}, "owner": "LSTN-design"}}
+    with pytest.raises(ValueError, match="bare file name"):
+        ml.export_table_files(None, "7.0.0", records, tmp_test_directory)

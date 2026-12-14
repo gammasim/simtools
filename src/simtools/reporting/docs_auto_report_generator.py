@@ -271,11 +271,7 @@ class ReportGenerator:
 
     def _process_calibration_devices_for_version(self, version):
         """Process calibration devices for a specific model version."""
-        array_elements = ml.element_names(self.model_reader, version, "calibration_devices")
-        for element in list(array_elements):
-            design = ml.design_model(self.model_reader, version, element)
-            if design and design not in array_elements:
-                array_elements.append(design)
+        array_elements = ml.calibration_elements_with_designs(self.model_reader, version)
         if not array_elements:
             return
 

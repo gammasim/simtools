@@ -757,12 +757,7 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
 
     def _collect_calibration_array_elements(self):
         """Return the calibration devices of the model version, including design models."""
-        elements = ml.element_names(self.model_reader, self.model_version, "calibration_devices")
-        for element in list(elements):
-            design = ml.design_model(self.model_reader, self.model_version, element)
-            if design and design not in elements:
-                elements.append(design)
-        return elements
+        return ml.calibration_elements_with_designs(self.model_reader, self.model_version)
 
     def _write_single_calibration_report(
         self, output_filename, calibration_device, data, design_model, dict_tables=None
