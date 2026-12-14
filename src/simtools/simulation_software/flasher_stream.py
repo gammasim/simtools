@@ -13,6 +13,7 @@ import astropy.units as u
 import numpy as np
 
 from simtools.io.output_paths import OutputPaths
+from simtools.model import mirrors
 from simtools.model.model_utils import read_overwrite_model_parameter_dict
 from simtools.model.telescope_model import TelescopeModel
 from simtools.model_repository.reader import (
@@ -74,7 +75,7 @@ def stream_columns(block, emission_altitude_m):
     return {name: np.ascontiguousarray(values[name], dtype=np.float32) for name in _STREAM_COLUMNS}
 
 
-def sample_photons(block, rng):
+def sample_photons(block, rng, dual_mirror=False):
     """
     Return the photons of a block that are detected, each with weight 1.
 
@@ -82,12 +83,18 @@ def sample_photons(block, rng):
     ``emitter_photons``). Keeping each photon with the probability of its weight gives the photons
     that cross the disk as unit photons, as sim_telarray processes them one by one.
 
+    In the obdeect camera frame (the telescope frame translated along z) light travels towards
+    the camera with cz > 0 for a single-mirror and cz < 0 for a dual-mirror telescope. Photons
+    with the other sign move away from the camera and are dropped.
+
     Parameters
     ----------
     block : dict
         Traced photons of a block (per-photon arrays, including ``weight``).
     rng : numpy.random.Generator
         Random generator of the pulse.
+    dual_mirror : bool
+        Dual-mirror telescope.
 
     Returns
     -------
@@ -95,8 +102,9 @@ def sample_photons(block, rng):
         The kept photons with unit weights.
     """
     weight = np.asarray(block["weight"], dtype=float)
-    # photons moving away from the camera (cz <= 0) do not reach it: the camera rejects them
-    towards = np.asarray(block["direction"])[:, 2] > 0.0
+    # photons moving away from the camera do not reach it: the camera rejects them
+    cz = np.asarray(block["direction"])[:, 2]
+    towards = cz < 0.0 if dual_mirror else cz > 0.0
     keep = (rng.random(weight.size) < weight) & towards
     sampled = {
         name: np.asarray(value)[keep]
@@ -115,7 +123,9 @@ LIGHT_SOURCE_PRIMARY_ID = 1
 LIGHT_SOURCE_ENERGY_GEV = 1e-9
 
 
-def _write_pulse(writer, event_number, blocks, emission_altitude_m, rng, radius_m, zenith_rad):
+def _write_pulse(
+    writer, event_number, blocks, emission_altitude_m, rng, radius_m, zenith_rad, dual_mirror
+):
     """Write one pulse as an event with one telescope; the detected photons have unit weight."""
     writer.write(
         "event",
@@ -146,7 +156,7 @@ def _write_pulse(writer, event_number, blocks, emission_altitude_m, rng, radius_
     first_index = 0
     weight = 0.0
     for block in blocks:
-        columns = stream_columns(sample_photons(block, rng), emission_altitude_m)
+        columns = stream_columns(sample_photons(block, rng, dual_mirror), emission_altitude_m)
         for start in range(0, len(columns["x"]), MAX_ROWS):
             chunk = {name: values[start : start + MAX_ROWS] for name, values in columns.items()}
             writer.write_photons(TELESCOPE_ID, "camera", first_index + start, chunk)
@@ -209,6 +219,7 @@ def write_flasher_stream(tracer, request, output):
             u.m
         )
     )
+    dual_mirror = mirrors.is_dual_mirror(tracer.telescope_model)
     spectral_half_range = 6 * request.wavelength_fwhm_nm / (2 * math.sqrt(2 * math.log(2)))
     with obdeect.stream.Writer(sink, PRODUCER) as writer:
         writer.write(
@@ -226,7 +237,7 @@ def write_flasher_stream(tracer, request, output):
         for event_number, blocks in enumerate(pulses, start=1):
             rng = np.random.default_rng(np.random.SeedSequence((request.seed, event_number)))
             total += _write_pulse(
-                writer, event_number, blocks, altitude_m, rng, radius_m, zenith_rad
+                writer, event_number, blocks, altitude_m, rng, radius_m, zenith_rad, dual_mirror
             )
         writer.write("run_end", {})
     return total
