@@ -48,6 +48,21 @@ results under `comparisons`, adds `summary` (`n_telescopes`, `n_skipped_channels
 one input under `unpaired_telescopes`. The report is a table page with one row per telescope.
 Unpaired telescopes do not make the comparison `incomplete`.
 
+Use `--comparison_type equivalence` to test candidate samples against reference samples per site
+and test. Both inputs are YAML or JSON files with the structure `{site: {test_name: [floats]}}`;
+`--baseline_path` holds the reference samples and `--candidate_path` the candidate samples,
+paired by index within each test. Each test needs a relative margin given as
+`--tolerance TEST=MARGIN`. The comparison uses the paired relative difference `candidate /
+reference - 1`, its standard error and an equivalence (TOST) verdict with a power factor of 4:
+`PASS`, `FAIL`, or `UNDERPOWERED`. Every configured margin applies to every site: a test with a margin that has no samples in
+either file also gets verdict `MISSING`, so a requested comparison that did not run is counted in
+`non_pass_count`. A test without a margin, without samples on one side, or with
+different numbers of candidate and reference samples gets verdict `MISSING` and a diagnostic. The
+comparison is `complete` when it runs; verdicts and diagnostics are recorded in the output. The
+JSON file holds `comparisons[site][test]` (value, se, margin, lower, upper, verdict) and `summary`
+with `non_pass_count` in total and per site under `sites`. The report is a table page with one row
+per site and test.
+
 ```console
 simtools-compare-science-results \
     --comparison_type bias_curves \
@@ -65,6 +80,16 @@ simtools-compare-science-results \
     --candidate_path /data/candidate/flasher_response \
     --telescopes LSTN-01 \
     --saturation_fraction 0.95 \
+    --output_path comparison
+```
+
+```console
+simtools-compare-science-results \
+    --comparison_type equivalence \
+    --baseline_path /data/reference/equivalence_samples.yml \
+    --candidate_path /data/candidate/equivalence_samples.yml \
+    --tolerance triggered_count_ratio=0.05 \
+    --tolerance trigger_probability=0.05 \
     --output_path comparison
 ```
 
@@ -96,4 +121,9 @@ simtools-compare-science-results \
 ```{eval-rst}
 .. simtools-integration-example::
    :file: compare_science_results_flasher_response.yml
+```
+
+```{eval-rst}
+.. simtools-integration-example::
+   :file: compare_science_results_equivalence.yml
 ```

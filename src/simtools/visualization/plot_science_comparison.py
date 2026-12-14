@@ -277,6 +277,40 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
     _add_table_page(title, columns, rows, pdf_pages)
 
 
+def plot_verdict_table(comparison, labels, pdf_pages):
+    """Add a table page with the equivalence verdict of each site and test.
+
+    Parameters
+    ----------
+    comparison : dict
+        Output of ``equivalence_report.build_equivalence_comparison``.
+    labels : tuple of str
+        Baseline (reference) and candidate labels.
+    pdf_pages : _PdfReport
+        Report receiving the page.
+    """
+    rows = [
+        [
+            site,
+            test_name,
+            _format_value(result["value"]),
+            _format_value(result["se"]),
+            _format_value(result["margin"]),
+            _format_value(result["lower"]),
+            _format_value(result["upper"]),
+            result["verdict"],
+        ]
+        for site, tests in sorted(comparison["comparisons"].items())
+        for test_name, result in sorted(tests.items())
+    ]
+    title = (
+        f"Equivalence of {labels[1]} with {labels[0]} "
+        f"(non-pass verdicts: {comparison['summary']['non_pass_count']})"
+    )
+    columns = ["Site", "Test", "Value", "Standard error", "Margin", "Lower", "Upper", "Verdict"]
+    _add_table_page(title, columns, rows, pdf_pages)
+
+
 def _format_value(value):
     """Return a compact text form of a number, or '-' for a missing value."""
     return "-" if value is None else f"{value:.4g}"
