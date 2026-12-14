@@ -5,13 +5,13 @@ telescope: a combined YAML summary with the case metadata (``meta``) and scalar 
 plus one ECSV wavelength table per efficiency channel (for example shower, muon, nsb).
 """
 
-import json
 import math
 from pathlib import Path
 
 import astropy.units as u
 
 from simtools.io import ascii_handler
+from simtools.science_tests import comparison_io
 
 SUMMARY_PATTERN = "*_summary_*.yml"
 TABLE_PATTERN = "*.ecsv"
@@ -145,33 +145,13 @@ def compare_results(baseline, candidate, tolerances=None, compare_by=None):
 
 
 def parse_tolerances(values):
-    """Parse ``METRIC=VALUE`` advisory relative tolerances.
-
-    Parameters
-    ----------
-    values : iterable of str or list of str
-        Tolerance strings, possibly nested by repeated command-line options.
-
-    Returns
-    -------
-    dict
-        Non-negative relative tolerances by metric name.
-    """
-    tolerances = {}
-    for item in _flatten(values):
-        name, separator, raw_value = item.partition("=")
-        value = float(raw_value) if separator else math.nan
-        if not name or not math.isfinite(value) or value < 0:
-            raise ValueError(f"Invalid tolerance {item!r}; expected METRIC=VALUE with VALUE >= 0.")
-        tolerances[name] = value
-    return tolerances
+    """Parse advisory relative tolerances as metric-value pairs."""
+    return comparison_io.parse_tolerances(values)
 
 
 def write_json(path, value):
     """Write a JSON document, creating its parent directory."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, default=str) + "\n", encoding="utf-8")
+    return comparison_io.write_json(path, value)
 
 
 def _metric_change(before, after, tolerance):
@@ -212,11 +192,3 @@ def _quantity(item):
     if not quantity.isscalar or not math.isfinite(quantity.value):
         raise ValueError(f"Metric value must be a finite scalar: {item!r}")
     return quantity
-
-
-def _flatten(values):
-    for value in values or []:
-        if isinstance(value, list | tuple):
-            yield from _flatten(value)
-        else:
-            yield value
