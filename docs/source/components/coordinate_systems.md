@@ -9,7 +9,7 @@ For details see the CORSIKA, sim_telarray and obdeect manuals.
 
 | System | Used in | x | y | z | Origin | CTAO CRS | Conversion to CTAO |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| WGS84 (EPSG:4326) | simtools site and array reference point | latitude | longitude | height | Earth | WGS84 (5.1, 5.2) | none (CTAO also lists latitude first) |
+| WGS84 geographic (EPSG:4326; height stored separately) | simtools site and array reference point | latitude | longitude | height | Earth | WGS84 (5.1, 5.2) | none (CTAO also lists latitude first) |
 | UTM (EPSG:32628 North, EPSG:32719 South) | simtools (`utm_east`, `utm_north`, `altitude`) | easting | northing | altitude a.s.l. | UTM zone | CTAO-N/S projected CRS (5.4) | none |
 | `ground` (Local Transverse Mercator, `axis=nwu`) | simtools array layout; sim_telarray telescope positions; CORSIKA `TELESCOPE` input; obdeect sky frame (code 0) and EventIO telescope positions | **N** | **W** | up | array reference point (obdeect sky: array centre on the observation level) | Ground CRS (8.5.5); *differs from* array CRS (6.1: x = E, y = N) | x<sub>CTAO</sub> = -y<sub>ground</sub>, y<sub>CTAO</sub> = x<sub>ground</sub> |
 | obdeect ground G (code 1) | obdeect CORSIKA import, sources, propagation, ray tracing (input) | N | W | up (sphere runs); plane runs: plane z = 0 | telescope sphere centre | as `ground` | positions relative to the telescope |
