@@ -19,6 +19,13 @@ their reports.
    :members:
 ```
 
+## axes
+
+```{eval-rst}
+.. automodule:: science_tests.axes
+   :members:
+```
+
 ## bias_curve_comparison
 
 ```{eval-rst}
