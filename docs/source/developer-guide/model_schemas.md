@@ -7,9 +7,9 @@ versions.
 
 ## Layout
 
-- `schemas/model/`: shared documents (`parameter.metaschema.json`,
-  `definitions.schema.json`, `record.schema.json`, `production.schema.json`,
-  `resolved_bundle.schema.json`).
+- `schemas/model/`: shared documents (`parameter.metaschema.yml`,
+  `definitions.schema.yml`, `record.schema.yml`, `production.schema.yml`,
+  `resolved_bundle.schema.yml`).
 - `schemas/model_parameters/<path as directories>/<leaf>.schema.yml`: one descriptor per
   parameter path, for example `telescope/camera/signal_chain/pedestal.schema.yml`. The
   `parameter` field equals the dotted path of the file.
@@ -21,16 +21,16 @@ versions.
 
 ## Validation layers
 
-- `parameter.metaschema.json` checks descriptors. Each descriptor declares its path, schema
+- `parameter.metaschema.yml` checks descriptors. Each descriptor declares its path, schema
   version, description and a Draft 2020-12 `value_schema`.
-- `record.schema.json` checks the record envelope (parameter, instrument, parameter version,
+- `record.schema.yml` checks the record envelope (parameter, instrument, parameter version,
   schema version and value). The value is checked against the matching descriptor.
-- `production.schema.json` checks selection trees and design references. Namespace nodes group
+- `production.schema.yml` checks selection trees and design references. Namespace nodes group
   paths; leaves select a parameter version or clear it with `null`.
-- `definitions.schema.json` defines shared quantities, distributions, variations and table-file
+- `definitions.schema.yml` defines shared quantities, distributions, variations and table-file
   references. Shared references resolve through local registry resources; nothing is
   retrieved from the network.
-- `resolved_bundle.schema.json` checks bundle files (`model.json`).
+- `resolved_bundle.schema.yml` checks bundle files (`model.json`).
 
 Schemas describe allowed values, units and representations. Unknown object fields, invalid
 units and negative Gaussian widths are rejected. Array-valued quantities and mixed-column units
@@ -74,13 +74,13 @@ are skipped unless these environment variables are set:
 
 - `SIMTOOLS_MODEL_VALIDATION_PATH`: the `simulation-models` directory. Every record (envelope,
   value and table columns) is checked against its descriptor; descriptors must match the
-  installed paths; production tables are checked against `production.schema.json` and reference
+  installed paths; production tables are checked against `production.schema.yml` and reference
   installed versions. A descriptor of a selector alternative may have no records when no installed
   selector record selects one of its `applies_to` values (for example the traced camera window
   while all installed window types are `filter`).
 - `SIMTOOLS_MODEL_BUNDLE_PATH`: directory of one model version, with one subdirectory per
   instrument that contains `model.json` (the layout written by simtools). Each bundle is checked
-  against `resolved_bundle.schema.json` and its values against their descriptors.
+  against `resolved_bundle.schema.yml` and its values against their descriptors.
 
 Records that contradict the documented conventions are listed in the test module and are not
 accepted by loosening the schemas; the tests fail when a listed record is fixed.

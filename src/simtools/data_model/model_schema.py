@@ -21,8 +21,8 @@ from simtools.io import ascii_handler
 from simtools.utils import names
 
 _STANDARD_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema"
-_DEFINITIONS_FILE = "definitions.schema.json"
-_PARAMETER_METASCHEMA_FILE = "parameter.metaschema.json"
+_DEFINITIONS_FILE = "definitions.schema.yml"
+_PARAMETER_METASCHEMA_FILE = "parameter.metaschema.yml"
 _TABLE_FIELD = "table"
 _TABLE_DATATYPES = {"i": "int64", "u": "int64", "f": "float64", "b": "bool", "U": "string"}
 

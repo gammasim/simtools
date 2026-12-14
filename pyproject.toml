@@ -161,7 +161,7 @@ package-data.simtools = [
   "resources/*.yml",
   "schemas/*.yml",
   "schemas/input/*.yml",
-  "schemas/model/*.json",
+  "schemas/model/*.yml",
   "schemas/model_parameters/**/*.yml",
   "schemas/science_tests/*.yml",
 ]

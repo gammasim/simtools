@@ -5,6 +5,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+import yaml
 from astropy import units as u
 from astropy.table import Table
 from jsonschema import Draft202012Validator
@@ -41,7 +42,7 @@ def _write_descriptor(root, path, descriptor):
 def _write_common_schemas(root):
     root = Path(root)
     schema_dir = root
-    definitions = schema_dir / "definitions.schema.json"
+    definitions = schema_dir / "definitions.schema.yml"
     if not definitions.exists():
         definitions.write_text(
             json.dumps(
@@ -66,7 +67,7 @@ def _write_common_schemas(root):
             ),
             encoding="utf-8",
         )
-    metaschema = schema_dir / "parameter.metaschema.json"
+    metaschema = schema_dir / "parameter.metaschema.yml"
     if not metaschema.exists():
         metaschema.write_text(
             json.dumps(
@@ -228,7 +229,7 @@ def test_load_descriptors_rejects_unknown_descriptor_fields(tmp_test_directory):
 
 def test_load_descriptors_rejects_non_object_common_schema(tmp_test_directory):
     _write_common_schemas(tmp_test_directory)
-    (Path(tmp_test_directory) / "definitions.schema.json").write_text("[]", encoding="utf-8")
+    (Path(tmp_test_directory) / "definitions.schema.yml").write_text("[]", encoding="utf-8")
 
     with pytest.raises(ValueError, match="must be an object"):
         _load(tmp_test_directory)
@@ -236,7 +237,7 @@ def test_load_descriptors_rejects_non_object_common_schema(tmp_test_directory):
 
 def test_load_descriptors_requires_definitions_identifier(tmp_test_directory):
     _write_common_schemas(tmp_test_directory)
-    definitions = Path(tmp_test_directory) / "definitions.schema.json"
+    definitions = Path(tmp_test_directory) / "definitions.schema.yml"
     definitions.write_text(json.dumps({"$defs": {}}), encoding="utf-8")
 
     with pytest.raises(ValueError, match=r"must declare a non-empty \$id"):
@@ -486,7 +487,7 @@ def packaged_descriptors():
 
 
 def _model_schema(name):
-    return json.loads((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
+    return yaml.safe_load((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
 
 
 def test_packaged_descriptors_use_model_paths(packaged_descriptors):
@@ -538,11 +539,11 @@ def test_packaged_parameter_units_and_optionality(packaged_descriptors):
 
 def test_packaged_common_schemas_are_draft_2020_12():
     for name in (
-        "definitions.schema.json",
-        "record.schema.json",
-        "production.schema.json",
-        "parameter.metaschema.json",
-        "resolved_bundle.schema.json",
+        "definitions.schema.yml",
+        "record.schema.yml",
+        "production.schema.yml",
+        "parameter.metaschema.yml",
+        "resolved_bundle.schema.yml",
     ):
         schema = _model_schema(name)
         assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
@@ -557,7 +558,7 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
         "schema_version": "1.0.0",
         "value": {"threshold": {"value": 200.0, "unit": "mV"}},
     }
-    record_schema = _model_schema("record.schema.json")
+    record_schema = _model_schema("record.schema.yml")
     jsonschema.validate(record, record_schema)
     record["unexpected"] = True
     with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
@@ -566,7 +567,7 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     del record_path["unexpected"]
     with pytest.raises(jsonschema.ValidationError, match="does not match"):
         jsonschema.validate(record_path, record_schema)
-    production_schema = _model_schema("production.schema.json")
+    production_schema = _model_schema("production.schema.yml")
     production = {
         "production_table_name": "TEST-design",
         "model_version": "8.0.0",
@@ -588,13 +589,13 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     ],
 )
 def test_packaged_table_files_require_local_relative_references(table_file):
-    definitions = _model_schema("definitions.schema.json")
+    definitions = _model_schema("definitions.schema.yml")
     with pytest.raises(jsonschema.ValidationError, match="does not match"):
         jsonschema.validate(table_file, definitions["$defs"]["table_file"])
 
 
 def _definition_validator(name):
-    definitions = _model_schema("definitions.schema.json")
+    definitions = _model_schema("definitions.schema.yml")
     registry = Registry().with_resource(
         definitions["$id"], Resource.from_contents(definitions, DRAFT202012)
     )
@@ -628,14 +629,14 @@ def test_packaged_typed_quantities(name, value, valid):
 
 
 def test_nullable_length_units_match_length_units():
-    definitions = _model_schema("definitions.schema.json")["$defs"]
+    definitions = _model_schema("definitions.schema.yml")["$defs"]
     length_units = definitions["length_quantity"]["allOf"][0]["properties"]["unit"]["enum"]
     null_branch = definitions["nullable_length_quantity"]["oneOf"][1]
     assert null_branch["properties"]["unit"]["enum"] == length_units
 
 
 def test_packaged_variations_reject_negative_widths_and_unknown_fields():
-    definitions = _model_schema("definitions.schema.json")
+    definitions = _model_schema("definitions.schema.yml")
     schema = {"$ref": "#/$defs/variation", "$defs": definitions["$defs"]}
     variation = {
         "scope": "channel",
@@ -653,7 +654,7 @@ def test_packaged_variations_reject_negative_widths_and_unknown_fields():
 
 
 def test_resolved_bundle_schema_requires_sorted_fields_and_known_format():
-    schema = _model_schema("resolved_bundle.schema.json")
+    schema = _model_schema("resolved_bundle.schema.yml")
     bundle = {
         "format": "ctao.simulation-model.resolved",
         "format_version": "1.0.0",

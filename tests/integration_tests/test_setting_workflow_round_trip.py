@@ -112,7 +112,7 @@ def test_setting_workflow_round_trip(
     assert output["parameter_version"] == "99.0.1"
     jsonschema.validate(
         {key: item for key, item in output.items() if key != "unique_id"},
-        json.loads((SCHEMA_PATH / "model" / "record.schema.json").read_text(encoding="utf-8")),
+        ascii_handler.collect_data_from_file(SCHEMA_PATH / "model" / "record.schema.yml"),
     )
     output_metadata = ascii_handler.collect_data_from_file(parameter_file.with_suffix(".meta.yml"))
     schema.validate_dict_using_schema(

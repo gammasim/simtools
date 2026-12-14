@@ -1,0 +1,27 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:simtools:model:record:1.0.0
+type: object
+additionalProperties: false
+required:
+- parameter
+- instrument
+- parameter_version
+- schema_version
+- value
+properties:
+  parameter:
+    type: string
+    pattern: ^(array|telescope|light_source|software|physics|conditions)(\.[a-z][a-z0-9_]*)+$
+  instrument:
+    type: string
+    minLength: 1
+  parameter_version:
+    type: string
+    pattern: ^\d+\.\d+\.\d+$
+  schema_version:
+    type: string
+    pattern: ^\d+\.\d+\.\d+$
+  value: {}
+  provenance:
+    type: object

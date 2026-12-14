@@ -129,7 +129,7 @@ is written as a directory:
 Each entry of `parameters` has `value`, `parameter_version`, `owner` (the table that defines
 the record) and `schema_version`. `absent` lists the paths cleared by `null`. Table references in
 `value` are bundle-relative paths under `assets/`. The layout is described by
-`resolved_bundle.schema.json`.
+`resolved_bundle.schema.yml`.
 
 ## Overrides
 

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+import yaml
 
 from simtools.constants import MODEL_SCHEMA_PATH
 from simtools.data_model.model_schema import (
@@ -89,7 +90,7 @@ def _relative(path):
 
 
 def _shared_schema(name):
-    return json.loads((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
+    return yaml.safe_load((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -178,7 +179,7 @@ def test_descriptor_table_sections_match_table_valued_records(descriptors):
 
 @requires_model
 def test_every_installed_record_validates(descriptors):
-    record_schema = _shared_schema("record.schema.json")
+    record_schema = _shared_schema("record.schema.yml")
     failures = {}
     for record_file in _record_files():
         errors = _record_errors(record_file, descriptors, record_schema)
@@ -210,7 +211,7 @@ def _production_versions():
 @requires_model
 @pytest.mark.parametrize("production_version", _production_versions())
 def test_production_tables_validate_and_reference_installed_records(production_version):
-    production_schema = _shared_schema("production.schema.json")
+    production_schema = _shared_schema("production.schema.yml")
     installed = {}
     for record_file in _record_files():
         record = json.loads(record_file.read_text(encoding="utf-8"))
@@ -239,7 +240,7 @@ def _production_leaves(node, prefix=""):
 
 @requires_bundles
 def test_resolved_bundles_validate(descriptors):
-    bundle_schema = _shared_schema("resolved_bundle.schema.json")
+    bundle_schema = _shared_schema("resolved_bundle.schema.yml")
     bundle_files = sorted(Path(BUNDLE_PATH).glob("*/model.json"))
     assert bundle_files, f"no <instrument>/model.json bundles found in {BUNDLE_PATH}"
     failures = {}
