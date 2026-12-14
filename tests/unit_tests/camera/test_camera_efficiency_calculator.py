@@ -407,12 +407,15 @@ class _OpticsModel(_InMemoryTelescopeModel):
         return self._focal_length_m
 
 
+_SHAPE_CODES = {"circle": 0.0, "square": 2.0, "hexagon": 3.0}
+
+
 def _facets(shape=("circle", "square", "hexagon"), with_z=False):
     columns = {
         "mirror_x": [0.0, 100.0, 0.0] * u.cm,
         "mirror_y": [0.0, 0.0, 200.0] * u.cm,
         "mirror_diameter": [120.0, 120.0, 120.0] * u.cm,
-        "shape": list(shape),
+        "shape_type": [_SHAPE_CODES[name] for name in shape],
     }
     if with_z:
         columns["mirror_z"] = [0.0, 1.0, 2.0] * u.cm
@@ -476,7 +479,7 @@ def test_mirror_geometry_single_mirror_at_centre_has_unit_funnel():
             "mirror_x": [0.0] * u.cm,
             "mirror_y": [0.0] * u.cm,
             "mirror_diameter": [100.0] * u.cm,
-            "shape": ["circle"],
+            "shape_type": [0.0],
         }
     )
     _, funnel, _ = CameraEfficiencyCalculator(model, None)._mirror_geometry(

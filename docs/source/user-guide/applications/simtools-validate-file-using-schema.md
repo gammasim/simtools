@@ -58,11 +58,6 @@ checks where appropriate.
 
 ```{eval-rst}
 .. simtools-integration-example::
-    :file: validate_file_using_schema_json_validate_data.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
     :file: validate_file_using_schema_json_validate_data_schema_from_meta.yml
 ```
 
@@ -84,21 +79,6 @@ checks where appropriate.
 ```
 
 ### Schemas
-
-```{eval-rst}
-.. simtools-integration-example::
-    :file: validate_file_using_schema_json_validate_schema-0.2.0.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
-    :file: validate_file_using_schema_json_validate_schema-0.3.0.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
-    :file: validate_file_using_schema_yml_validate_schema.yml
-```
 
 ```{eval-rst}
 .. simtools-integration-example::

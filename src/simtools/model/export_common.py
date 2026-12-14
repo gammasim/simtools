@@ -1,11 +1,11 @@
 """Convert the resolved model of an instrument, its site and the global records into sim_telarray.
 
-Input are bundles (:class:`simtools.model_repository.bundle.Bundle`, or bundle directories)
+Input are bundles (:class:`model_repository.bundle.Bundle`, or bundle directories)
 of the instrument, its site and the global records. Output are sim_telarray parameter
 entries and the ECSV tables that file parameters reference. Each entry carries its sim_telarray
 value, unit, type and file flag, and its provenance (model path, parameter version, owner).
 sim_telarray names, types, units and table contracts come from
-:mod:`simtools.model.sim_telarray_registry`.
+:mod:`model.sim_telarray_registry`.
 
 Conventions:
 
@@ -65,7 +65,7 @@ class ModelExportError(ValueError):
 
 
 def load_bundle(source):
-    """Return a bundle from a :class:`Bundle` or a bundle directory."""
+    """Return a bundle from a :class:`model_repository.bundle.Bundle` or a bundle directory."""
     return source if isinstance(source, Bundle) else Bundle.from_directory(source)
 
 

@@ -15,12 +15,6 @@ applications:
   docs:
     title: Create and run a simple parameter-setting workflow
     summary: Generate the input configuration and metadata, then submit a photon threshold.
-  integration_tests:
-  - test_outputs:
-    - file: input/LSTN-design/software/sim_telarray/minimum_photons
-      path_descriptor: output_path
-    - file: output/LSTN-design/software/sim_telarray/minimum_photons
-      path_descriptor: output_path
   test_name: create_and_run
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

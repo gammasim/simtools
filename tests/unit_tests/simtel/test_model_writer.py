@@ -140,6 +140,7 @@ def test_add_additional_models_merges_single_and_nested_models(
 
     writer._add_additional_models({"site": site_model_north}, parameters)
     assert "reference_point_latitude" in parameters
+    assert "array_triggers" not in parameters
     assert (
         Path(telescope_model_lst.config_file_directory) / "night_sky_spectrum-OBS-North.ecsv"
     ).is_file()

@@ -104,7 +104,8 @@ def test_setting_workflow_round_trip(
         offline=True,
     )
     subprocess.run([*command, "--run"], capture_output=True, text=True, check=True, env=environment)
-    (parameter_file,) = (root / "output").rglob(f"{parameter}-99.0.1.json")
+    output_file_name = f"{parameter.rsplit('.', 1)[-1]}-99.0.1.json"
+    (parameter_file,) = (root / "output").rglob(output_file_name)
     output = json.loads(parameter_file.read_text(encoding="utf-8"))
     record_value = output["value"] if field is None else output["value"][field]
     assert record_value["value"] == pytest.approx(expected)
@@ -129,7 +130,7 @@ def test_setting_workflow_round_trip(
     original_output.pop("unique_id", None)
     retried_output.pop("unique_id", None)
     assert retried_output == original_output
-    assert len(list((root / "output").rglob(f"{parameter}-99.0.1.json"))) == 1
+    assert len(list((root / "output").rglob(output_file_name))) == 1
     assert (config_file.read_bytes(), metadata_file.read_bytes()) == original_inputs
     changed = list(command)
     changed[changed.index("--value") + 1] = changed_value

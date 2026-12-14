@@ -147,6 +147,8 @@ class SimtelModelWriter:
         additional_parameters, additional_tables = instrument_and_global_parameters(
             additional_models
         )
+        # Array triggers describe the whole array and are written with the array configuration.
+        additional_parameters.pop("array_triggers", None)
         parameters.update(additional_parameters)
         write_table_files(additional_tables, self.model.config_file_directory)
 

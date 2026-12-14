@@ -575,7 +575,7 @@ class CameraEfficiencyCalculator:
         x = _column_values(table, "mirror_x", u.cm) * 1e-2
         y = _column_values(table, "mirror_y", u.cm) * 1e-2
         diameter = _column_values(table, "mirror_diameter", u.cm)
-        shape = np.asarray(table["shape"]).astype(str)
+        shape = _column_values(table, "shape_type")
         z = (
             _column_values(table, "mirror_z", u.cm) * 1e-2
             if "mirror_z" in table.colnames
@@ -592,9 +592,9 @@ class CameraEfficiencyCalculator:
         theta = 0.5 * np.arctan2(radius, focal_length - z)
         area = (
             np.where(
-                shape == "circle",
+                shape == 0,
                 np.pi / 4.0 * diameter**2,
-                np.where(shape == "square", diameter**2, 0.5 * np.sqrt(3.0) * diameter**2),
+                np.where(shape == 2, diameter**2, 0.5 * np.sqrt(3.0) * diameter**2),
             )
             * np.cos(theta)
             * 1e-4

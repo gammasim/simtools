@@ -186,7 +186,7 @@ class TelescopeModel(ModelParameter):
         Get the calibration device name of this telescope.
 
         The ``flat_fielding`` device is the flat-fielding device of the telescope design (see
-        :func:`simtools.utils.names.get_flat_fielding_device_name`); the ``flat_fielding_dc``
+        :func:`utils.names.get_flat_fielding_device_name`); the ``flat_fielding_dc``
         device (continuous illumination) has the same name with the suffix ``-DC``. A device
         exists if the model version has a production table for it.
 

@@ -1,17 +1,21 @@
 """Element, parameter and table access for model reports.
 
-Reports read the model through :class:`simtools.model_repository.repository.ModelRepository`:
+Reports read the model through :class:`model_repository.repository.ModelRepository`:
 production tables give the elements of a model version, bundles give the resolved parameter
 records (value, parameter version, owning production table) and descriptors give the
 parameter descriptions.
 """
 
+import re
 from pathlib import Path
 
 from simtools.data_model import model_schema
 from simtools.utils import names
 
 TABLE_FIELD = "table"
+# Bundle-relative table path: directories and a file name made of plain names. Each name starts
+# with a word character, which rules out absolute paths and "." or ".." segments.
+TABLE_REFERENCE = re.compile(r"(?:\w[\w.-]*/)*(\w[\w.-]*)")
 GLOBAL_TABLE = "global"
 SITE_PREFIX = "OBS-"
 
@@ -156,10 +160,12 @@ def export_table_files(model_reader, model_version, records, destination):
         reference = table_reference(record["value"])
         if reference is None:
             continue
-        name = Path(reference).name
-        if name != reference or name in {"", ".", ".."}:
-            raise ValueError(f"Table reference must be a bare file name: {reference!r}")
-        target = destination / name
+        match = TABLE_REFERENCE.fullmatch(reference)
+        if match is None:
+            raise ValueError(
+                f"Table reference must be a relative path of plain names: {reference!r}"
+            )
+        target = destination / match.group(1)
         target.write_bytes(
             model_reader.bundle(model_version, record["owner"]).table_bytes(reference)
         )

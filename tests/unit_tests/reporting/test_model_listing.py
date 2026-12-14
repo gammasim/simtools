@@ -71,10 +71,40 @@ def test_calibration_elements_with_designs_keeps_listed_design():
     assert ml.calibration_elements_with_designs(reader, "1.0.0") == ["ILLN-01", "ILLN-design"]
 
 
-@pytest.mark.parametrize("reference", ["../escape.ecsv", "sub/table.ecsv", ".."])
-def test_export_table_files_rejects_references_that_are_not_file_names(
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "../escape.ecsv",
+        "sub/../table.ecsv",
+        "/abs/table.ecsv",
+        "sub//table.ecsv",
+        "..",
+        ".",
+        ".hidden.ecsv",
+        "table name.ecsv",
+    ],
+)
+def test_export_table_files_rejects_references_that_are_not_relative_paths(
     reference, tmp_test_directory
 ):
     records = {"some.path": {"value": {"table": reference}, "owner": "LSTN-design"}}
-    with pytest.raises(ValueError, match="bare file name"):
+    with pytest.raises(ValueError, match="relative path of plain names"):
         ml.export_table_files(None, "7.0.0", records, tmp_test_directory)
+
+
+def test_export_table_files_writes_table_under_its_file_name(tmp_test_directory):
+    class _Bundle:
+        @staticmethod
+        def table_bytes(reference):
+            return f"table {reference}".encode()
+
+    class _Reader:
+        @staticmethod
+        def bundle(model_version, table):
+            return _Bundle()
+
+    reference = "assets/OBS-North/LST-1_table.v2.ecsv"
+    records = {"some.path": {"value": {"table": reference}, "owner": "LSTN-design"}}
+    exported = ml.export_table_files(_Reader(), "7.0.0", records, tmp_test_directory)
+    assert exported["some.path"].name == "LST-1_table.v2.ecsv"
+    assert exported["some.path"].read_bytes() == f"table {reference}".encode()

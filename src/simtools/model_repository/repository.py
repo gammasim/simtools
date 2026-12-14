@@ -332,7 +332,7 @@ class ModelRepository:
         """Return the resolved parameters of a production table as an in-memory bundle.
 
         Bundles are cached per repository; callers that modify a bundle must copy it first
-        (see :func:`copy.deepcopy`).
+        (see ``copy.deepcopy``).
         """
         key = (str(model_version), str(name))
         if key not in self._bundles:
