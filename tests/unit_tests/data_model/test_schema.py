@@ -149,6 +149,15 @@ def test_validate_dict_using_schema(tmp_test_directory, caplog):
             "flange_offset_cm": 2.0,
         },
         {
+            "shape": "sphere",
+            "radius_of_curvature_cm": 350.0,
+            "thickness_cm": 0.5,
+            "aperture_diameter_cm": 235.15,
+            "outer_diameter_cm": 250.34,
+            "flange_offset_cm": 2.0,
+            "flat_rim": True,
+        },
+        {
             "shape": "flat",
             "thickness_cm": 0.5,
             "aperture_diameter_cm": 235.15,
@@ -199,6 +208,30 @@ def test_camera_window_parameters_schema_accepts_valid_shapes(window_parameters)
                 "flange_offset_cm": 2.0,
             },
             "not valid under any",
+        ),
+        (
+            {
+                "shape": "flat",
+                "thickness_cm": 0.5,
+                "aperture_diameter_cm": 235.15,
+                "outer_diameter_cm": 250.34,
+                "flange_offset_cm": 2.0,
+                "flat_rim": True,
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "sphere",
+                "radius_of_curvature_cm": 350.0,
+                "thickness_cm": 0.5,
+                "aperture_diameter_cm": 235.15,
+                "outer_diameter_cm": 250.34,
+                "flange_offset_cm": 2.0,
+                "flat_rim": True,
+                "opaque_rim": True,
+            },
+            "should not be valid under",
         ),
     ],
 )

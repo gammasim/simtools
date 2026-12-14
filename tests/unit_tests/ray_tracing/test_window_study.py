@@ -127,6 +127,8 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
     assert telescope.parameters["camera_window_parameters"]["value"]["opaque_rim"] is True
     optics = {name: model.document["optics"] for name, model in models.items()}
     assert optics["spherical"]["camera_window"]["opaque_rim"] is False
+    assert optics["spherical"]["camera_window"]["flat_rim"] is True
+    assert "flat_rim" not in optics["flat"]["camera_window"]
     assert optics["spherical"]["camera_window"]["shape"] == "sphere"
     assert optics["flat"]["camera_window"]["shape"] == "flat"
     assert optics["flat"]["camera_window"]["thickness_m"] == pytest.approx(0.005)
@@ -178,6 +180,7 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
     assert "ray_angle_max_deg" in results.colnames
     assert len(results.meta["panel_ray_angle_range_deg"]) == 2
     assert results.meta["opaque_rim"] is False
+    assert results.meta["flat_rim"] is True
     summary = Table.read(directory / "camera_window_centroid_summary.ecsv")
     assert len(summary) == len(results) // 3
     assert np.allclose(

@@ -60,7 +60,9 @@ def _compile_models(telescope, zenith_deg, instrument_seed):
     window = records["camera_window_parameters"]["value"]
     if window.get("shape") != "sphere":
         raise ValueError("The camera-window comparison requires spherical input geometry")
+    # The ring between aperture and outer diameter is transparent: flat for the dome.
     window["opaque_rim"] = False
+    window["flat_rim"] = True
     directory = Path(telescope.config_file_directory)
 
     def read_file(name):
@@ -81,6 +83,7 @@ def _compile_models(telescope, zenith_deg, instrument_seed):
         if shape == "flat":
             parameters["shape"] = "flat"
             parameters.pop("radius_of_curvature_cm", None)
+            parameters.pop("flat_rim", None)
         traced[name] = optical_model_from_records(
             window_records, read_file, camera_window="sphere", **options
         )
@@ -330,6 +333,7 @@ def evaluate_window_study(telescope, args, destination):
         instrument_seed=int(args["instrument_seed"]),
         simulation_seed=int(args["simulation_seed"]),
         opaque_rim=False,
+        flat_rim=True,
         source="star at infinity",
         angular_conversion="focal-plane displacement / effective focal length",
         reference_filter_version=telescope.parameters["camera_filter"].get("parameter_version"),

@@ -15,8 +15,9 @@ description: >-
   plane to the flange plane. The dome apex then lies further out by the sag of the cap, which
   is calculated from the radius of curvature and the outer diameter and is not stored.
   The material is described by camera_window_refractive_index and
-  camera_window_transmittance. opaque_rim selects how the ring between aperture and
-  outer diameter is treated. When the window is traced, camera_filter must not include the
+  camera_window_transmittance. opaque_rim and flat_rim select how the ring between aperture
+  and outer diameter is treated; for the LST windows the ring is a transparent flat plate
+  (flat_rim true). When the window is traced, camera_filter must not include the
   window transmission, otherwise it is counted twice.
 short_description: Geometry of the camera window in front of the focal plane.
 data:
@@ -48,28 +49,50 @@ data:
           type: number
           exclusiveMinimum: 0
         outer_diameter_cm:
-          description: 'Diameter of the whole window including the transition and the flange ring. The ring between aperture_diameter_cm and this diameter is handled according to opaque_rim.'
+          description: 'Diameter of the whole window including the transition and the flange ring. The ring between aperture_diameter_cm and this diameter is handled according to flat_rim and opaque_rim.'
           type: number
           exclusiveMinimum: 0
         opaque_rim:
-          description: 'true (default): photons hitting the ring between aperture and outer diameter are lost. false: the specified surface is extended to the outer diameter, which approximates the transition and flange as transparent.'
+          description: 'true (default): photons hitting the ring between aperture and outer diameter are lost. false: the specified surface is extended to the outer diameter, which approximates the transition and flange as transparent. Must not be true together with flat_rim.'
           type: boolean
           default: true
+        flat_rim:
+          description: 'true: the transparent ring between aperture and outer diameter is a flat plate
+            perpendicular to the optical axis whose faces meet the faces of the clear cap at its edge,
+            so the window has no step (the plate is thicker than thickness_cm by the difference of the
+            sags of the two spheres, 0.3 mm for the LST window). It stands for the real flange; the
+            fillet between cap and flange is not modelled. Implies opaque_rim false. Only for shape
+            sphere. The flange plane (flange_offset_cm) is then the plane of this ring. false (default):
+            see opaque_rim.'
+          type: boolean
+          default: false
         flange_offset_cm:
           description: 'Distance along the optical axis from the focal plane to the flange plane,
             in the direction of the mirror. The flange plane is where the outer surface reaches
-            the outer diameter. For a flat window this is the outer face; the inner face is
+            the outer diameter (with flat_rim: the plane of the flat ring, at the height of the
+            cap edge). For a flat window this is the outer face; the inner face is
             thickness_cm closer to the focal plane. For a dome the apex is further from the
-            focal plane by the sag of the cap. Zero puts the flange plane at the focal plane.'
+            focal plane by the sag of the cap (at the aperture radius for flat_rim, otherwise at
+            the outer radius). Zero puts the flange plane at the focal plane.'
           type: number
           minimum: 0
       oneOf:
         - properties:
             shape: {const: flat}
-          not: {required: [radius_of_curvature_cm]}
+          not:
+            anyOf:
+              - required: [radius_of_curvature_cm]
+              - required: [flat_rim]
+                properties:
+                  flat_rim: {const: true}
         - properties:
             shape: {const: sphere}
           required: [radius_of_curvature_cm]
+      not:
+        required: [flat_rim, opaque_rim]
+        properties:
+          flat_rim: {const: true}
+          opaque_rim: {const: true}
 instrument: {class: Camera}
 activity:
   setting: [SetParameterFromExternal]
