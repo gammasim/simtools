@@ -74,6 +74,7 @@ class ArrayLayout:
         self.geo_coordinates = GeoCoordinates()
 
         self._telescope_list = []
+        self._authoritative_crs = None
         self._corsika_observation_level = None
         self._reference_position_dict = {}
         self._array_center = None
@@ -402,6 +403,7 @@ class ArrayLayout:
         table = QTable()
         table["telescope_name"] = [data["instrument"]]
         authoritative = value.get("authoritative") or ("ground" if "ground" in value else "utm")
+        self._authoritative_crs = authoritative
         if authoritative == "utm":
             table["utm_east"] = [value["utm"]["x"]["value"]] * u.m
             table["utm_north"] = [value["utm"]["y"]["value"]] * u.m
@@ -559,13 +561,14 @@ class ArrayLayout:
         """
         Return the position of one telescope as a ``telescope.position`` model record.
 
-        The record holds the ground and UTM positions; ``crs_name`` is its authoritative
-        coordinate system.
+        The record holds the ground and UTM positions. Its authoritative coordinate system is
+        the one of the input record when the layout was read from JSON; otherwise it is
+        ``crs_name``.
 
         Parameters
         ----------
         crs_name: str
-            Authoritative coordinate system (ground or utm).
+            Coordinate system of the export (ground or utm).
         parameter_version: str, optional
             Parameter version of the record.
 
@@ -591,7 +594,7 @@ class ArrayLayout:
         instrument = str(table["telescope_name"][0])
         site = names.get_site_from_array_element_name(instrument)
         value = {
-            "authoritative": crs_name,
+            "authoritative": self._authoritative_crs or crs_name,
             "ground": _framed_position(
                 "ground",
                 site,

@@ -484,6 +484,20 @@ def test_export_one_telescope_as_json(model_version, tmp_test_directory, run_con
         layout_two.export_one_telescope_as_json(crs_name="ground")
 
 
+def test_export_one_telescope_as_json_keeps_authoritative_system_of_json_input(
+    model_version, tmp_test_directory, run_context
+):
+    utm_file = _write_position_json(tmp_test_directory, "utm-input.json", "utm", "MSTS-01")
+    layout = ArrayLayout(
+        context=run_context,
+        site="South",
+        model_version=model_version,
+        telescope_list_file=utm_file,
+    )
+    record = layout.export_one_telescope_as_json(crs_name="ground", parameter_version="2.0.0")
+    assert record["value"]["authoritative"] == "utm"
+
+
 def test_read_table_from_json_file(model_version, tmp_test_directory, run_context):
     ground_table_file = _write_position_json(tmp_test_directory, "ground.json", "ground", "MSTS-01")
     layout = ArrayLayout(
