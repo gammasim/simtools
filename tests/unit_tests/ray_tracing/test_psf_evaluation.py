@@ -60,8 +60,14 @@ def test_dispatch_cleanup_removes_all_evaluation_files(
 
 @pytest.mark.parametrize("source_key", [None, "path", "repository"])
 def test_dispatch_mounts_external_model_and_output_roots(
-    tmp_test_directory, mocker, source_key, run_context
+    tmp_test_directory, mocker, source_key, run_context, monkeypatch
 ):
+    for name in (
+        "SIMTOOLS_SIMULATION_MODELS_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION",
+    ):
+        monkeypatch.delenv(name, raising=False)
     root = Path(tmp_test_directory).resolve()
     output = root / "external-output"
     model = root / "external-model"

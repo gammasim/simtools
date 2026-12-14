@@ -210,7 +210,13 @@ def test_map_ordered_returns_input_order():
     assert map_ordered(abs, [-9, -1, -4], max_workers=1) == [9, 1, 4]
 
 
-def test_map_ordered_serializes_runtime_for_remote_jobs(mocker, run_context):
+def test_map_ordered_serializes_runtime_for_remote_jobs(mocker, run_context, monkeypatch):
+    for name in (
+        "SIMTOOLS_SIMULATION_MODELS_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION",
+    ):
+        monkeypatch.delenv(name, raising=False)
     execute = mocker.patch("simtools.job_execution.execution.execute_jobs", return_value=[])
     args = {"output_path": "output", "sim_telarray_path": "simtel"}
     context = RunContext.from_arguments(args)

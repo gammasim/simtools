@@ -7,7 +7,7 @@
 ```
 
 ```{eval-rst}
-This includes parameters mirror_align_random_horizontal and mirror_align_random_vertical.
+This includes the horizontal and vertical fields of telescope.optics.primary.segmented.facet_orientation.
 
 The measured cumulative PSF should be provided by using the command line argument data. \
 A file name is expected, in which the file should contain 3 columns: radial distance in mm, \

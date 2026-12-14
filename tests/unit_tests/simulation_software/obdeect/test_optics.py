@@ -1,6 +1,5 @@
 """Tests for the optical model file and the command line of the obdeect ray tracing."""
 
-import os
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -12,22 +11,6 @@ import pytest
 from simtools.simulation_software.obdeect import optics
 from simtools.simulation_software.optics import OpticsRequest
 from simtools.simulation_software.programs import program_command
-
-CANONICAL_ENV = "SIMTOOLS_CANONICAL_MODEL_PATH"
-
-
-@pytest.fixture
-def canonical_telescope(tmp_test_directory):
-    """LSTN-01 of model version 7.0.0 from the canonical model (optical models are compiled)."""
-    if not (os.environ.get(CANONICAL_ENV) or os.environ.get("SIMTOOLS_CANONICAL_MODEL_GIT_PATH")):
-        pytest.skip(f"requires {CANONICAL_ENV} (canonical simulation model)")
-    directory = Path(tmp_test_directory) / "model"
-    return SimpleNamespace(
-        name="LSTN-01",
-        model_version="7.0.0",
-        site="North",
-        config_file_directory=directory,
-    )
 
 
 @pytest.fixture

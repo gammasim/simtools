@@ -25,12 +25,12 @@ TABLE_FILE = "nsb_pixel_rate-4.0.0.ecsv"
 
 
 def _dotted(parameter):
-    """Return the nested directory of a dotted record path."""
+    """Return the nested directory of a dotted record path (record files inside an activity)."""
     return Path(*parameter.split("."))
 
 
 def _write_scalar(root, activity_id, version, value):
-    directory = root / "output" / INSTRUMENT / _dotted(SCALAR) / activity_id / _dotted(SCALAR)
+    directory = root / "output" / INSTRUMENT / SCALAR / activity_id / _dotted(SCALAR)
     directory.mkdir(parents=True)
     ascii_handler.write_data_to_file(
         {
@@ -50,7 +50,7 @@ def repo_root(tmp_test_directory):
     root.mkdir()
     subprocess.run(["git", "init", "-b", REVIEW_BRANCH, str(root)], check=True)
     subprocess.run(["git", "-C", str(root), "remote", "add", "origin", REMOTE], check=True)
-    derived = root / "output" / INSTRUMENT / _dotted(TABLE_PARAMETER) / DERIVED_ACTIVITY
+    derived = root / "output" / INSTRUMENT / TABLE_PARAMETER / DERIVED_ACTIVITY
     parameter_dir = derived / _dotted(TABLE_PARAMETER)
     parameter_dir.mkdir(parents=True)
     (parameter_dir / TABLE_FILE).write_bytes(ECSV_BYTES)
@@ -65,7 +65,7 @@ def repo_root(tmp_test_directory):
         parameter_dir / f"{TABLE_PARAMETER}-4.0.0.json",
     )
     (derived / "nsb_plot.png").write_bytes(PNG_BYTES)
-    config_dir = root / "input" / INSTRUMENT / _dotted(TABLE_PARAMETER) / DERIVED_ACTIVITY
+    config_dir = root / "input" / INSTRUMENT / TABLE_PARAMETER / DERIVED_ACTIVITY
     config_dir.mkdir(parents=True)
     ascii_handler.write_data_to_file(
         {
@@ -107,12 +107,7 @@ def test_collect_setting_results_finds_plots(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     plots = results[0]["plots"]
     assert plots == [
-        repo_root
-        / "output"
-        / INSTRUMENT
-        / _dotted(TABLE_PARAMETER)
-        / DERIVED_ACTIVITY
-        / "nsb_plot.png"
+        repo_root / "output" / INSTRUMENT / TABLE_PARAMETER / DERIVED_ACTIVITY / "nsb_plot.png"
     ]
 
 
@@ -200,7 +195,7 @@ def test_review_markdown_image_link(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     markdown = setting_review.review_markdown(results)
     assert (
-        f"![nsb_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/telescope/camera/night_sky/pixel_rate/"
+        f"![nsb_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/telescope.camera.night_sky.pixel_rate/"
         f"{DERIVED_ACTIVITY}/nsb_plot.png?ref_type=heads)"
     ) in markdown
 
@@ -357,7 +352,7 @@ def test_review_markdown_data_file_is_link(repo_root):
     markdown = setting_review.review_markdown(results)
     assert (
         f"[{TABLE_FILE}]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/"
-        f"telescope/camera/night_sky/pixel_rate/{DERIVED_ACTIVITY}/telescope/camera/night_sky/pixel_rate/{TABLE_FILE}"
+        f"telescope.camera.night_sky.pixel_rate/{DERIVED_ACTIVITY}/telescope/camera/night_sky/pixel_rate/{TABLE_FILE}"
         "?ref_type=heads)"
     ) in markdown
     assert "bytes" not in markdown

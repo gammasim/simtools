@@ -60,7 +60,7 @@ def create_setting_workflow(args, context=None):
     runtime = _runtime_configuration(args)
     metadata = _input_metadata(args, context)
     root = Path(args.get("output_path") or Path.cwd()).resolve()
-    directory = root / "input" / args["instrument"] / Path(*args["parameter"].split("."))
+    directory = root / "input" / args["instrument"] / args["parameter"]
     existing = _existing_setting(directory, args)
     if existing is not None:
         _check_matching_inputs(existing, config, metadata, runtime, writer, parameter)

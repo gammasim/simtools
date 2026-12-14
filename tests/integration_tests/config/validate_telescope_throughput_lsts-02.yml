@@ -17,8 +17,8 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      output_sub_path: LSTS-02/nsb_pixel_rate
-      file: nsb_pixel_rate-0.0.99.json
+      output_sub_path: LSTS-02/pixel_rate
+      file: pixel_rate-0.0.99.json
       validations:
       - type: model_parameter
         reference_parameter_name: telescope.camera.night_sky.pixel_rate

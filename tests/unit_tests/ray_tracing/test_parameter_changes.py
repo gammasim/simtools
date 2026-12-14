@@ -76,16 +76,15 @@ def test_option_text_writes_unset_value_as_none():
     assert parameter_changes._option_text({"value": [1.0, 2.5]}) == "1.0,2.5"
 
 
-def test_facets_with_descriptor_columns_convert_shape_codes_to_float():
+def test_facets_with_descriptor_columns_cast_shape_codes_to_float():
     table = Table(
         {
             "mirror_x": [0.0],
             "mirror_y": [0.0],
-            "mirror_z": [0.0],
             "mirror_diameter": [120.0],
             "focal_length": [0.0],
-            "shape": ["hexagon"],
-            "shape_rotation": [0.0],
+            "shape_type": [3],
+            "mirror_z": [0.0],
             "mirror_panel_id": [1],
         }
     )

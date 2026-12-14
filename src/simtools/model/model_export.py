@@ -88,11 +88,9 @@ def _convert_pulse_shape(bundle, out):
     """Pulse shape as sim_telarray ``[shape, width, exponential decay]`` (ns).
 
     The model ``width`` (top-hat full width or Gaussian rms) and ``exponential_decay`` are
-    the second and third sim_telarray fields . Missing fields take the
-    sim_telarray default 0 (``flasher_pulse_shape`` schema). The sim_telarray writer reads this list
-    (``simtel/light_emission_config_writer.py``) and ``simtel/simtel_config_writer.py`` takes
-    the width and decay from it, ignoring the deprecated ``flasher_pulse_width`` and
-    ``flasher_pulse_exp_decay``.
+    the second and third sim_telarray fields. Missing fields take the sim_telarray default 0.
+    The sim_telarray writers (``simtel/light_emission_config_writer.py`` and
+    ``simtel/simtel_config_writer.py``) read the width and decay from this list.
     """
     path = "light_source.emission.pulse_shape"
     node = bundle.value(path)

@@ -25,13 +25,11 @@ def _facet_table_text():
     """Return the ECSV text of a two-facet table (one facet per mirror panel)."""
     table = Table(
         {
-            "facet_id": [0, 1],
             "mirror_x": [-620.8, -558.72] * u.cm,
             "mirror_y": [0.0, 107.53] * u.cm,
             "mirror_diameter": [120.0, 120.0] * u.cm,
             "focal_length": [0.0, 0.0] * u.cm,
-            "shape": ["hexagon", "hexagon"],
-            "shape_rotation": [30.0, 30.0] * u.deg,
+            "shape_type": [1.0, 1.0],
             "mirror_z": [0.0, 0.0] * u.cm,
             "mirror_panel_id": [0, 1],
         }

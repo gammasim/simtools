@@ -37,7 +37,6 @@ _CAMERA_COMPONENT_PARAMETERS = (
     "camera_trigger_groups",
     "camera_trigger_members",
 )
-_FLASHER_LEGACY_PARAMETERS = ("flasher_pulse_width", "flasher_pulse_exp_decay")
 _LIGHTGUIDE_KEYS = (
     ("lightguide_angle_parameter", "lightguide_angle_file"),
     ("lightguide_wavelength_parameter", "lightguide_wavelength_file"),
@@ -97,7 +96,6 @@ _SIM_TELARRAY_SITE_DEFAULTS = {"nsb_sky_map": None, "stars": None}
 _SKIPPED_PARAMETERS = (
     *_CAMERA_COMPONENT_PARAMETERS,
     "camera_config_file",
-    *_FLASHER_LEGACY_PARAMETERS,
 )
 # NSB settings without any scaling (factor 1.0, no airmass autoscaling)
 _NEUTRAL_NSB = NsbSettings(zenith_angle=0.0, manual_factor=1.0, autoscale=False)
@@ -579,18 +577,8 @@ class SimtelConfigWriter:
             "tophat": "laser_pulse_twidth",
             "gauss-exponential": "laser_pulse_sigtime",
         }
-        shape_value = self._parameter_value(parameters, "flasher_pulse_shape")
-        if isinstance(shape_value, str):
-            shape = shape_value.lower()
-            width = self._parameter_value(parameters, "flasher_pulse_width")
-            width = 0.0 if width is None else width
-            exp_decay = self._parameter_value(parameters, "flasher_pulse_exp_decay")
-            exp_decay = 0.0 if exp_decay is None else exp_decay
-        else:
-            shape, width, exp_decay = shape_value
-            shape = shape.lower()
-        simtel_par.pop("flasher_pulse_width", None)
-        simtel_par.pop("flasher_pulse_exp_decay", None)
+        shape, width, exp_decay = self._parameter_value(parameters, "flasher_pulse_shape")
+        shape = shape.lower()
         simtel_par["laser_pulse_exptime"] = exp_decay if ("exponential" in shape) else 0.0
         simtel_par.update(dict.fromkeys(mapping.values(), 0.0))
         if shape in mapping:

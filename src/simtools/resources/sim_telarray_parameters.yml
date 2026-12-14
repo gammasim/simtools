@@ -1,6 +1,8 @@
 # sim_telarray parameter registry: sim_telarray type, unit and file flag of each exported
 # parameter, its sim_telarray configuration name, metadata mode and table serialization
 # contracts (the first contract whose columns match a table is used).
+# The camera_* entries (pixel layout, types, rotation, trigger groups and members) are file-only:
+# they are components of the camera configuration file, not sim_telarray configuration names.
 ---
 adjust_gain:
   config_name: adjust_gain
@@ -776,8 +778,6 @@ flasher_position:
     - cm
     - cm
     - null
-flasher_pulse_exp_decay:
-  config_name: flasher_pulse_exp_decay
 flasher_pulse_offset:
   config_name: laser_pulse_offset
   type: float64
@@ -788,8 +788,6 @@ flasher_pulse_shape:
     - null
     - ns
     - ns
-flasher_pulse_width:
-  config_name: flasher_pulse_width
 flasher_type:
   type: string
 flasher_var_photons:
@@ -1212,8 +1210,6 @@ photon_delay:
   config_name: photon_delay
   type: float64
   unit: ns
-photons_per_run:
-  config_name: photons_per_run
 pixel_cells:
   config_name: pixel_cells
   type: int64

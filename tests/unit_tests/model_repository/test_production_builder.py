@@ -133,10 +133,7 @@ def setting_repository(tmp_test_directory, pulse_shape_table):
         root
         / "output"
         / "LSTN-01"
-        / "telescope"
-        / "camera"
-        / "signal_chain"
-        / "pulse_shape"
+        / "telescope.camera.signal_chain.pulse_shape"
         / ACTIVITY_ID
         / "telescope"
         / "camera"
@@ -152,8 +149,7 @@ def setting_repository(tmp_test_directory, pulse_shape_table):
         root
         / "output"
         / "LSTN-01"
-        / "telescope"
-        / "position"
+        / "telescope.position"
         / OTHER_ACTIVITY_ID
         / "telescope"
         / "position"
@@ -312,8 +308,7 @@ def test_build_existing_different_record_requires_ignore_flag(
         setting_repository
         / "output"
         / "LSTN-01"
-        / "telescope"
-        / "position"
+        / "telescope.position"
         / OTHER_ACTIVITY_ID
         / "telescope"
         / "position"
@@ -403,8 +398,7 @@ def test_build_rejects_activity_with_other_activity_id(simulation_models, settin
         setting_repository
         / "output"
         / "LSTN-01"
-        / "telescope"
-        / "position"
+        / "telescope.position"
         / ACTIVITY_ID
         / "telescope"
         / "position"
@@ -414,23 +408,7 @@ def test_build_rejects_activity_with_other_activity_id(simulation_models, settin
         _record("LSTN-01", POSITION_PATH, "2.0.0", POSITION_V2, OTHER_ACTIVITY_ID),
     )
 
-    with pytest.raises(ValueError, match="provenance activity_id"):
-        _build(simulation_models, setting_repository)
-
-
-def test_build_rejects_activity_path_that_is_not_a_prefix(simulation_models, setting_repository):
-    changes = {
-        "LSTN-01": {
-            POSITION_PATH: {
-                "version": "2.0.0",
-                "activity_id": OTHER_ACTIVITY_ID,
-                "activity_path": "light_source",
-            }
-        }
-    }
-    _write_info(simulation_models, _info(changes))
-
-    with pytest.raises(ValueError, match="is not a prefix"):
+    with pytest.raises(ValueError, match="record activity_id differs"):
         _build(simulation_models, setting_repository)
 
 
@@ -775,8 +753,7 @@ def test_build_rejects_setting_record_with_other_version(simulation_models, sett
         setting_repository
         / "output"
         / "LSTN-01"
-        / "telescope"
-        / "position"
+        / "telescope.position"
         / OTHER_ACTIVITY_ID
         / "telescope"
         / "position"
@@ -802,8 +779,7 @@ def test_build_rejects_setting_record_without_value_or_schema_version(
         setting_repository
         / "output"
         / "LSTN-01"
-        / "telescope"
-        / "position"
+        / "telescope.position"
         / OTHER_ACTIVITY_ID
         / "telescope"
         / "position"

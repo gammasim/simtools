@@ -14,7 +14,7 @@ values. For example:
 
 ```console
 simtools-create-setting-workflow \
-  --instrument LSFN-design --parameter flasher_pulse_shape \
+  --instrument ILLN-design --parameter light_source.emission.pulse_shape \
   --value '["Gauss-Exponential", "0.4 ns", "1.59 ns"]' \
   --parameter_version 1.0.1 \
   --description "Set pulse shape, width, and decay time"
@@ -22,7 +22,7 @@ simtools-create-setting-workflow \
 
 ```console
 simtools-create-setting-workflow \
-  --instrument LSTN-design --parameter min_photons \
+  --instrument LSTN-design --parameter software.sim_telarray.minimum_photons \
   --value 121 --parameter_version 2.0.1 \
   --description "Updated photon threshold" --run
 ```

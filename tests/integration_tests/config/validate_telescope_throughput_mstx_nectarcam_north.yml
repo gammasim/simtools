@@ -29,8 +29,8 @@ applications:
     - path_descriptor: output_path
       file: validate_telescope_throughput_MSTx-NectarCam_shower.pdf
     - path_descriptor: output_path
-      output_sub_path: MSTx-NectarCam/nsb_pixel_rate
-      file: nsb_pixel_rate-0.0.99.json
+      output_sub_path: MSTx-NectarCam/pixel_rate
+      file: pixel_rate-0.0.99.json
       validations:
       - type: model_parameter
         reference_parameter_name: telescope.camera.night_sky.pixel_rate

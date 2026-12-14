@@ -100,28 +100,6 @@ def test_output_put_rejects_duplicate_and_unknown_names(bundles):
         output.put("not_a_sim_telarray_name", 1, bundle, "light_source.type")
 
 
-def test_facets_table_converts_facet_tables_to_shape_codes():
-    text = export_common._write_ecsv(
-        Table(
-            {
-                "facet_id": [2, 1],
-                "mirror_x": [1.0, 6.0],
-                "mirror_y": [2.0, 7.0],
-                "mirror_diameter": [3.0, 8.0],
-                "focal_length": [4.0, 9.0],
-                "shape": ["hexagon", "circle"],
-                "shape_rotation": [30.0, 0.0],
-                "mirror_z": [5.0, 10.0],
-                "mirror_panel_id": [2, 1],
-            }
-        )
-    )
-    converted = Table.read(export_common.facets_table(text).splitlines(), format="ascii.ecsv")
-    assert list(converted.colnames) == export_common._FACET_COLUMNS
-    assert list(converted["shape_type"]) == [1, 0]
-    assert list(converted["mirror_panel_id"]) == [2, 1]
-
-
 def test_convert_rejects_physical_value_without_declared_sim_telarray_unit():
     with pytest.raises(export_common.ModelExportError, match="no sim_telarray unit declared"):
         export_common.convert_unit(1.0, "cm", None)

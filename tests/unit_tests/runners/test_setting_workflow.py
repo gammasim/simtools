@@ -242,9 +242,7 @@ def test_prepared_workflow_directory_follows_record_path(setting_args, run_conte
     activity_id = config_file.parent.name
     assert relative.parts == (
         "LSTN-design",
-        "software",
-        "sim_telarray",
-        "minimum_photons",
+        "software.sim_telarray.minimum_photons",
         activity_id,
         "config.yml",
     )
@@ -270,9 +268,7 @@ def test_run_writes_output_to_matching_activity_directory(setting_args, run_cont
         root
         / "output"
         / "LSTN-design"
-        / "software"
-        / "sim_telarray"
-        / "minimum_photons"
+        / "software.sim_telarray.minimum_photons"
         / config_file.parent.name
     )
     assert output == expected

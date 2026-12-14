@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 import astropy.units as u
-from astropy.table import Column, Table
+from astropy.table import Table
 
 from simtools.model import sim_telarray_registry
 from simtools.model_repository.bundle import Bundle, field_value
@@ -210,21 +210,8 @@ def _write_ecsv(table):
 
 
 def facets_table(text):
-    """Mirror list: pass a table with the sim_telarray columns through, convert a facet table."""
-    table = _read_ecsv(text)
-    if list(table.colnames) == _FACET_COLUMNS:
-        return text
-    out = Table()
-    for name in ("mirror_x", "mirror_y", "mirror_diameter", "focal_length"):
-        out[name] = table[name]
-    codes = [
-        _shape_code(str(shape), rotation)
-        for shape, rotation in zip(table["shape"], table["shape_rotation"])
-    ]
-    out["shape_type"] = Column(codes, name="shape_type", dtype="int64")
-    out["mirror_z"] = table["mirror_z"]
-    out["mirror_panel_id"] = table["mirror_panel_id"]
-    return _write_ecsv(out)
+    """Return the mirror list (facet table with the sim_telarray columns) unchanged."""
+    return _checked_table(text, _FACET_COLUMNS, "facets")
 
 
 def _checked_table(text, columns, what):

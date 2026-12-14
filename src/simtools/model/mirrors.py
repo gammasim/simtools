@@ -23,9 +23,11 @@ REQUIRED_MIRROR_COLUMNS = (
     "mirror_y",
     "mirror_diameter",
     "focal_length",
-    "shape",
-    "shape_rotation",
+    "shape_type",
 )
+
+#: Facet geometry codes (sim_telarray): circle, hexagon flat to x, square, hexagon flat to y.
+FACET_SHAPE_CODES = (0, 1, 2, 3)
 
 
 class InvalidMirrorListFileError(Exception):
@@ -115,10 +117,12 @@ class Mirrors:
             raise InvalidMirrorListFileError(f"Mirror list misses required columns {missing}.")
         if len(table) == 0:
             raise InvalidMirrorListFileError("Mirror list contains no mirrors.")
-        table["shape_code"] = [
-            shape_code(shape, rotation)
-            for shape, rotation in zip(table["shape"], table["shape_rotation"], strict=True)
-        ]
+        codes = np.asarray(table["shape_type"], dtype=float)
+        if not np.all(np.isin(codes, FACET_SHAPE_CODES)):
+            raise InvalidMirrorListFileError(
+                f"Mirror list has shape_type codes outside {FACET_SHAPE_CODES}."
+            )
+        table["shape_code"] = codes.astype(int)
         return table
 
     def get_single_mirror_parameters(self, number: int) -> tuple:

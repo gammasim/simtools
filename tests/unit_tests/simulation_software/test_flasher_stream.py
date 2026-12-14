@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,23 +16,6 @@ from simtools.simulation_software.light_sources import (
 )
 
 obdeect_stream = pytest.importorskip("obdeect.stream")
-
-CANONICAL_ENV = "SIMTOOLS_CANONICAL_MODEL_PATH"
-
-
-@pytest.fixture
-def canonical_telescope(tmp_test_directory):
-    """LSTN-01 of model version 7.0.0 from the canonical model (the optical model is compiled)."""
-    if not (os.environ.get(CANONICAL_ENV) or os.environ.get("SIMTOOLS_CANONICAL_MODEL_GIT_PATH")):
-        pytest.skip(f"requires {CANONICAL_ENV} (canonical simulation model)")
-    directory = Path(tmp_test_directory) / "model"
-    directory.mkdir(exist_ok=True)
-    return SimpleNamespace(
-        name="LSTN-01",
-        model_version="7.0.0",
-        site="North",
-        config_file_directory=directory,
-    )
 
 
 def _request(**options):

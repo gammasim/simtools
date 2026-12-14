@@ -31,8 +31,8 @@ applications:
     - path_descriptor: output_path
       file: telescope_throughput_South_MSTx-FlashCam_za0.0deg_azm000deg_shower.ecsv
     - path_descriptor: output_path
-      output_sub_path: MSTx-FlashCam/nsb_pixel_rate
-      file: nsb_pixel_rate-0.0.99.json
+      output_sub_path: MSTx-FlashCam/pixel_rate
+      file: pixel_rate-0.0.99.json
       validations:
       - type: model_parameter
         reference_parameter_name: telescope.camera.night_sky.pixel_rate

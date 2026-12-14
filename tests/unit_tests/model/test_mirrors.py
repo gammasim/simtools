@@ -15,17 +15,15 @@ from simtools.model.mirrors import (
 )
 
 
-def _facet_table(shapes=("hexagon", "hexagon"), rotations=(30.0, 30.0)):
+def _facet_table(codes=(1.0, 1.0)):
     """Return a facet table with the columns of telescope.optics.primary.segmented.facets."""
     return Table(
         {
-            "facet_id": [0, 1],
             "mirror_x": [-620.8, -558.72] * u.cm,
             "mirror_y": [0.0, 107.53] * u.cm,
             "mirror_diameter": [120.0, 120.0] * u.cm,
             "focal_length": [0.0, 0.0] * u.cm,
-            "shape": list(shapes),
-            "shape_rotation": list(rotations) * u.deg,
+            "shape_type": list(codes),
             "mirror_z": [0.0, 0.0] * u.cm,
             "mirror_panel_id": [0, 1],
         }
@@ -45,7 +43,7 @@ def test_shape_code():
 
 
 def test_mirrors_from_table(tmp_test_directory):
-    mirrors = Mirrors(_facet_table(shapes=("hexagon", "circle"), rotations=(30.0, 0.0)))
+    mirrors = Mirrors(_facet_table(codes=(1.0, 0.0)))
     assert mirrors.number_of_mirrors == 2
     assert mirrors.mirror_diameter.to_value(u.cm) == pytest.approx(120.0)
     assert mirrors.shape_type == 1
@@ -68,9 +66,23 @@ def test_mirrors_rejects_non_ecsv_file(tmp_test_directory):
 
 def test_mirrors_missing_columns(tmp_test_directory):
     table = _facet_table()
-    table.remove_column("shape")
-    with pytest.raises(InvalidMirrorListFileError, match=r"misses required columns \['shape'\]"):
+    table.remove_column("shape_type")
+    with pytest.raises(
+        InvalidMirrorListFileError, match=r"misses required columns \['shape_type'\]"
+    ):
         Mirrors(table)
+
+
+def test_mirrors_unknown_shape_code():
+    with pytest.raises(InvalidMirrorListFileError, match=r"shape_type codes outside"):
+        Mirrors(_facet_table(codes=(1.0, 7.0)))
+
+
+def test_mirrors_reads_shape_codes_of_the_model_table(tmp_test_directory):
+    """The model table has float shape codes: 0 circle, 1/3 hexagon, 2 square."""
+    mirrors = Mirrors(_facet_table(codes=(3.0, 2.0)))
+    assert mirrors.shape_type == 3
+    assert list(mirrors.mirror_table["shape_code"]) == [3, 2]
 
 
 def test_mirrors_empty_table():
@@ -79,7 +91,7 @@ def test_mirrors_empty_table():
 
 
 def test_get_single_mirror_parameters():
-    mirrors = Mirrors(_facet_table(shapes=("hexagon", "circle"), rotations=(30.0, 0.0)))
+    mirrors = Mirrors(_facet_table(codes=(1.0, 0.0)))
     x, y, diameter, focal_length, code = mirrors.get_single_mirror_parameters(1)
     assert x.to_value(u.cm) == pytest.approx(-558.72)
     assert y.to_value(u.cm) == pytest.approx(107.53)

@@ -394,11 +394,9 @@ def _activity_record(source, simulation_models_path, element, path, entry):
     version = entry["version"]
     activity_id = entry[_ACTIVITY_ID_KEY]
     activity_path = entry.get(_ACTIVITY_PATH_KEY, path)
-    if path != activity_path and not path.startswith(f"{activity_path}."):
-        raise ValueError(f"{element} {path}: activity_path {activity_path} is not a prefix.")
     leaf = path.split(".")[-1]
     record_directory = PurePosixPath(
-        SETTING_OUTPUT_DIRECTORY, element, *activity_path.split("."), activity_id
+        SETTING_OUTPUT_DIRECTORY, element, activity_path, activity_id
     ) / Path(*path.split("."))
     record_relative = record_directory / f"{leaf}-{version}.json"
     record = source.read_json(record_relative.as_posix())
@@ -431,11 +429,10 @@ def _check_activity_record(record, element, path, version, activity_id):
                 f"{element} {path}: setting output has {key}={record.get(key)!r}, "
                 f"expected {expected!r}."
             )
-    provenance_activity = (record.get("provenance") or {}).get("activity_id")
-    if provenance_activity != activity_id:
+    problems = _activity_problems(record, activity_id, f"{element} {path} {version}")
+    if problems:
         raise ValueError(
-            f"{element} {path}: setting output has provenance activity_id "
-            f"{provenance_activity!r}, expected {activity_id!r}."
+            f"{element} {path}: setting output {problems[0]}, expected {activity_id!r}."
         )
     if _VALUE_KEY not in record:
         raise ValueError(f"{element} {path}: setting output has no value.")

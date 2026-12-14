@@ -65,7 +65,7 @@ def main():
     else:
         metadata = MetadataCollector(
             args_dict=app_context.args,
-            model_parameter_name="array_coordinates",
+            model_parameter_name="telescope.position",
             context=app_context,
         )
         site = metadata.get_site(from_input_meta=True) or app_context.args.get("site")
