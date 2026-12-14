@@ -106,11 +106,11 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
             "camera_window_parameters": record(
                 {
                     "shape": "sphere",
-                    "radius_of_curvature_cm": 350,
-                    "thickness_cm": 0.5,
-                    "aperture_diameter_cm": 100,
-                    "outer_diameter_cm": 120,
-                    "flange_offset_cm": 2.0,
+                    "radius_of_curvature": {"value": 350, "unit": "cm"},
+                    "thickness": {"value": 0.5, "unit": "cm"},
+                    "aperture_diameter": {"value": 100, "unit": "cm"},
+                    "outer_diameter": {"value": 120, "unit": "cm"},
+                    "flange_offset": {"value": 2.0, "unit": "cm"},
                     "opaque_rim": True,
                 }
             ),

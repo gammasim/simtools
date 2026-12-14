@@ -137,6 +137,24 @@ Input processing in form of sorting, removing of duplicates, etc. can be specifi
 The `data_table` field is not yet implemented in the simtools schema and parameter files.
 :::
 
+Units are data, not part of names. Give the unit in the `unit` field of the parameter or table
+column, and do not add unit suffixes such as `_cm` or `_deg` to parameter, column or key names.
+Parameters of type `dict` describe each physical value inside the dictionary as an explicit
+quantity object with `value` and `unit` keys, using the definitions in
+[common_definitions.schema.yml](https://github.com/gammasim/simtools/blob/main/src/simtools/schemas/common_definitions.schema.yml)
+(e.g., `length_quantity`, `angle_quantity`):
+
+```yaml
+properties:
+  thickness:
+    allOf:
+      - $ref: 'common_definitions.schema.yml#/$defs/length_quantity'
+      - properties:
+          value: {exclusiveMinimum: 0}
+```
+
+The corresponding parameter value is `"thickness": {"value": 0.5, "unit": "cm"}`.
+
 ### Instrument description
 
 - `class`: Instrument class. Allow values are *Camera*, *Site*, *Structure*, *Telescope*

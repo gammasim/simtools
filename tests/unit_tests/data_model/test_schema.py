@@ -142,27 +142,35 @@ def test_validate_dict_using_schema(tmp_test_directory, caplog):
     [
         {
             "shape": "sphere",
-            "radius_of_curvature_cm": 350.0,
-            "thickness_cm": 0.5,
-            "aperture_diameter_cm": 235.15,
-            "outer_diameter_cm": 250.34,
-            "flange_offset_cm": 2.0,
+            "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 2.0, "unit": "cm"},
         },
         {
             "shape": "sphere",
-            "radius_of_curvature_cm": 350.0,
-            "thickness_cm": 0.5,
-            "aperture_diameter_cm": 235.15,
-            "outer_diameter_cm": 250.34,
-            "flange_offset_cm": 2.0,
+            "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 2.0, "unit": "cm"},
             "flat_rim": True,
         },
         {
             "shape": "flat",
-            "thickness_cm": 0.5,
-            "aperture_diameter_cm": 235.15,
-            "outer_diameter_cm": 250.34,
-            "flange_offset_cm": 2.0,
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 0.0, "unit": "cm"},
+        },
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 3.5, "unit": "m"},
+            "thickness": {"value": 5.0, "unit": "mm"},
+            "aperture_diameter": {"value": 2351.5, "unit": "mm"},
+            "outer_diameter": {"value": 2.5034, "unit": "m"},
+            "flange_offset": {"value": 20.0, "unit": "mm"},
         },
     ],
 )
@@ -181,41 +189,41 @@ def test_camera_window_parameters_schema_accepts_valid_shapes(window_parameters)
         (
             {
                 "shape": "dome",
-                "thickness_cm": 0.5,
-                "aperture_diameter_cm": 235.15,
-                "outer_diameter_cm": 250.34,
-                "flange_offset_cm": 2.0,
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
             },
             "not valid under any|not one of",
         ),
         (
             {
                 "shape": "sphere",
-                "thickness_cm": 0.5,
-                "aperture_diameter_cm": 235.15,
-                "outer_diameter_cm": 250.34,
-                "flange_offset_cm": 2.0,
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
             },
-            "radius_of_curvature_cm",
+            "radius_of_curvature",
         ),
         (
             {
                 "shape": "flat",
-                "radius_of_curvature_cm": 350.0,
-                "thickness_cm": 0.5,
-                "aperture_diameter_cm": 235.15,
-                "outer_diameter_cm": 250.34,
-                "flange_offset_cm": 2.0,
+                "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
             },
             "not valid under any",
         ),
         (
             {
                 "shape": "flat",
-                "thickness_cm": 0.5,
-                "aperture_diameter_cm": 235.15,
-                "outer_diameter_cm": 250.34,
-                "flange_offset_cm": 2.0,
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
                 "flat_rim": True,
             },
             "not valid under any",
@@ -223,11 +231,11 @@ def test_camera_window_parameters_schema_accepts_valid_shapes(window_parameters)
         (
             {
                 "shape": "sphere",
-                "radius_of_curvature_cm": 350.0,
-                "thickness_cm": 0.5,
-                "aperture_diameter_cm": 235.15,
-                "outer_diameter_cm": 250.34,
-                "flange_offset_cm": 2.0,
+                "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
                 "flat_rim": True,
                 "opaque_rim": True,
             },
@@ -237,6 +245,35 @@ def test_camera_window_parameters_schema_accepts_valid_shapes(window_parameters)
 )
 def test_camera_window_parameters_schema_rejects_invalid_shapes(window_parameters, error):
     parameter_schema = schema.get_model_parameter_schema("camera_window_parameters", "0.1.0")
+    with pytest.raises(jsonschema.ValidationError, match=error):
+        schema.validate_dict_using_schema(
+            window_parameters,
+            json_schema=parameter_schema["data"][0]["json_schema"],
+            offline=True,
+        )
+
+
+@pytest.mark.parametrize(
+    ("thickness", "flange_offset", "error"),
+    [
+        (0.5, {"value": 2.0, "unit": "cm"}, "is not of type 'object'"),
+        ({"value": 0.5}, {"value": 2.0, "unit": "cm"}, "'unit' is a required property"),
+        ({"value": 0.5, "unit": "deg"}, {"value": 2.0, "unit": "cm"}, "'deg' is not one of"),
+        ({"value": 0.0, "unit": "cm"}, {"value": 2.0, "unit": "cm"}, "less than or equal to"),
+        ({"value": 0.5, "unit": "cm"}, {"value": -1.0, "unit": "cm"}, "less than the minimum"),
+    ],
+)
+def test_camera_window_parameters_schema_requires_length_quantities(
+    thickness, flange_offset, error
+):
+    parameter_schema = schema.get_model_parameter_schema("camera_window_parameters", "0.1.0")
+    window_parameters = {
+        "shape": "flat",
+        "thickness": thickness,
+        "aperture_diameter": {"value": 235.15, "unit": "cm"},
+        "outer_diameter": {"value": 250.34, "unit": "cm"},
+        "flange_offset": flange_offset,
+    }
     with pytest.raises(jsonschema.ValidationError, match=error):
         schema.validate_dict_using_schema(
             window_parameters,

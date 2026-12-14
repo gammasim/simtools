@@ -82,7 +82,7 @@ def _compile_models(telescope, zenith_deg, instrument_seed):
         parameters = window_records["camera_window_parameters"]["value"]
         if shape == "flat":
             parameters["shape"] = "flat"
-            parameters.pop("radius_of_curvature_cm", None)
+            parameters.pop("radius_of_curvature", None)
             parameters.pop("flat_rim", None)
         traced[name] = optical_model_from_records(
             window_records, read_file, camera_window="sphere", **options
