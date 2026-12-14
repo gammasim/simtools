@@ -4,6 +4,8 @@ import argparse
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from integration_tests.array_config_comparison import compare_configs
@@ -94,6 +96,7 @@ def _generate(checkout, destination, case):
 def _compare_case(args, case):
     """Keep failures local to one production and site for the final report."""
     version, site, _ = case
+    print(f"Comparing {version} {site} on main and head", flush=True)
     root = args.output.resolve() / version / site
     for side, checkout in (("main", args.base), ("head", args.head)):
         try:
@@ -121,10 +124,10 @@ def main():
     ]
     details = []
     failures = 0
-    for case in cases:
-        version, site, layout = case
-        print(f"Comparing {version} {site} {layout}", flush=True)
-        differences = _compare_case(args, case)
+    # Each worker runs one generator subprocess at a time. Preserve manifest order in the report.
+    with ThreadPoolExecutor(max_workers=min(4, os.process_cpu_count() or 1)) as workers:
+        results = list(workers.map(partial(_compare_case, args), cases))
+    for (version, site, layout), differences in zip(cases, results, strict=True):
         if differences:
             failures += 1
             details.extend(["", f"## {version} {site} ({layout})", "", *differences])
