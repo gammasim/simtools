@@ -6,7 +6,10 @@ import numpy as np
 from astropy import units as u
 from astropy.table import Table
 
-from simtools.data_model import validate_data
+from simtools.data_model import model_schema, validate_data
+
+_MODEL_PARAMETER_SCHEMA_DIRECTORY = "model_parameters/"
+_SCHEMA_SUFFIX = ".schema.yml"
 
 
 def read_table(path):
@@ -36,8 +39,26 @@ def has_path(value, dotted_path):
 
 
 def validate_data_schema(path, schema_file):
-    """Validate a table against a simtools data-product schema."""
+    """Validate a table against a simtools data-product or model-parameter descriptor.
+
+    A schema ``model_parameters/<path with />.schema.yml`` is a model-parameter descriptor; the
+    table must provide the columns (datatype, unit) of its ``table`` section.
+    """
     table = read_table(path)
+    schema_name = str(schema_file)
+    if schema_name.startswith(_MODEL_PARAMETER_SCHEMA_DIRECTORY) and schema_name.endswith(
+        _SCHEMA_SUFFIX
+    ):
+        parameter = schema_name.removeprefix(_MODEL_PARAMETER_SCHEMA_DIRECTORY).removesuffix(
+            _SCHEMA_SUFFIX
+        )
+        try:
+            model_schema.validate_table(parameter.replace("/", "."), table)
+        except Exception as exc:
+            raise AssertionError(
+                f"Output '{path}' failed model-parameter schema '{schema_file}': {exc}"
+            ) from exc
+        return
     try:
         validate_data.DataValidator(
             schema_file=schema_file,

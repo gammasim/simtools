@@ -19,8 +19,19 @@ ARGUMENTS = (
     ),
     cli.ArgumentDefinition(
         "output_file",
-        help="Output file name for the model record (JSON). If omitted, the record is printed.",
+        help=(
+            "Output file name for the model record (JSON), or for the table with "
+            "--export_model_file_as_table. If omitted, the record is printed."
+        ),
         type=str,
+    ),
+    cli.ArgumentDefinition(
+        "export_model_file_as_table",
+        help=(
+            "Write the ECSV table referenced by the 'table' field of the record to "
+            "--output_file instead of the record."
+        ),
+        action="store_true",
     ),
 )
 
@@ -47,11 +58,17 @@ def _production_table_name(args):
     return f"OBS-{args['site']}"
 
 
+def _bundle(app_context):
+    """Return the resolved bundle of the requested instrument."""
+    args = app_context.args
+    return app_context.model_reader.bundle(args["model_version"], _production_table_name(args))
+
+
 def _record(app_context):
     """Return the model record of the requested parameter path."""
     args = app_context.args
     name = _production_table_name(args)
-    bundle = app_context.model_reader.bundle(args["model_version"], name)
+    bundle = _bundle(app_context)
     path = args["parameter"]
     if path not in bundle.parameters:
         raise ValueError(f"Parameter {path!r} is not defined for {name} ({args['model_version']}).")
@@ -85,8 +102,23 @@ def _write_record_sidecar(output_file, app_context):
     metadata.write(output_file)
 
 
+def _export_table(app_context):
+    """Write the table referenced by the record as ECSV (unchanged ECSV text) to output_file."""
+    _record(app_context)  # checks path and version
+    if app_context.args["output_file"] is None:
+        raise ValueError("--export_model_file_as_table requires --output_file.")
+    text = _bundle(app_context).table_text(app_context.args["parameter"])
+    output_file = app_context.paths.get_output_file(app_context.args["output_file"])
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    output_file.write_text(text, encoding="utf-8")
+    _write_record_sidecar(output_file, app_context)
+
+
 def run(app_context):
     """Run the model-parameter retrieval using an initialized application context."""
+    if app_context.args.get("export_model_file_as_table"):
+        _export_table(app_context)
+        return
     record = _record(app_context)
     if app_context.args["output_file"] is not None:
         output_file = app_context.paths.get_output_file(app_context.args["output_file"])

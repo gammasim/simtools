@@ -119,3 +119,28 @@ def test_run_writes_record_file_with_sidecar_metadata(tmp_test_directory, positi
     assert product_checksum.verify_sha256(
         record_file, expected=sidecar["ctao"]["product"]["sha256"]
     )
+
+
+def test_run_exports_referenced_table(tmp_test_directory, position_reader):
+    output_path = Path(tmp_test_directory)
+    ecsv = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: a, datatype: float64}\na\n1.0\n"
+    position_reader.bundle.return_value.parameters[_POSITION]["value"] = {"table": "t.ecsv"}
+    position_reader.bundle.return_value.table_text = lambda path: ecsv
+    context = RunContext.from_arguments(
+        _args(output_file="table.ecsv", export_model_file_as_table=True),
+        model_reader=position_reader,
+        paths=OutputPaths(output_path=output_path),
+    )
+
+    application.run(context)
+
+    assert (output_path / "table.ecsv").read_text(encoding="utf-8") == ecsv
+
+
+def test_export_table_requires_output_file(position_reader):
+    context = SimpleNamespace(
+        args=_args(export_model_file_as_table=True), model_reader=position_reader
+    )
+
+    with pytest.raises(ValueError, match="requires --output_file"):
+        application._export_table(context)
