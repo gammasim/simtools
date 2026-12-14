@@ -44,7 +44,7 @@ The CORSIKA observation level must be below all telescopes (positive `position_z
 | Pixel coordinates | sim_telarray camera file (cm), before `Rotate` | x -> N, y -> W, z from dish to camera | Focal plane CRS (6.6: x right, y up for an observer at the dish looking at the camera; z towards the dish) | see camera coordinates |
 | Camera coordinates | simtools `model.camera.Camera` | pixel coordinates rotated by `Rotate` + 90 deg | as above | rotation only; for a single-mirror telescope $x_{cam}$ points down and $y_{cam}$ left in the default plot (observer facing the camera) |
 | obdeect camera frame C (code 3) | obdeect ray tracing (output), camera, dish flashers | camera plane z = 0, optics at z < 0, z along the optical axis towards the sky; photons travel with cz > 0. Single mirror: camera-file x, y. Dual mirror: camera-file frame rotated by 180 deg about x (y, z flip) | as pixel coordinates | `obdeect stream to-simtel` converts to the sim_telarray `Bypass_Optics` input: single mirror (x, y) -> (x, -y); dual mirror undoes the 180 deg rotation and applies the camera rotation |
-| Shower frame | sim_telarray; simtools `project_ground_to_corsika_shower_coordinates` | `ground` tilted so that z follows the shower direction | Tilted ground CRS (8.5.6) | as for `ground` |
+| Shower frame | sim_telarray; simtools `project_ground_to_corsika_shower_coordinates` | for ground points, x/y projected for the shower direction; the simtools helper leaves z unchanged | Tilted ground CRS (8.5.6) | as for `ground` |
 
 For a camera rotation angle $\phi$ (`Rotate`) simtools applies
 $x_{cam} = x_{pix}\cos\phi - y_{pix}\sin\phi$ and $y_{cam} = x_{pix}\sin\phi + y_{pix}\cos\phi$
