@@ -273,3 +273,13 @@ Review every reported difference to determine whether it changes an expected
 scientific product. Add the `expected-output-change` pull-request label when
 the output change is intentional; the report remains available in the job
 summary and artifact. The job is informational and is not a required check.
+
+The separate **Compare array configurations** job runs
+`simtools-generate-array-config` on the pull-request head and the tip of
+`main`. Both use the same simulation-models snapshot and simtools version
+string. For every production in that snapshot, the job generates the North
+and South Alpha layouts and compares the relative paths and exact contents
+of all generated `.cfg` files. Generation failures, missing configurations
+and differences fail the job even with `expected-output-change`. See
+`array_report.md` in the `differential-array-config-report` artifact for
+the affected productions, sites and file differences.
