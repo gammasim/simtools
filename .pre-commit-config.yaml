@@ -63,6 +63,14 @@ repos:
   - id: docstr-coverage
     language_version: python3.14
     args: ["--verbose", "2", "--fail-under", "70.", "src/simtools"]
+# Non-ASCII characters (lines mentioning "latin" are exempt)
+- repo: local
+  hooks:
+  - id: check-non-ascii
+    name: check for non-ASCII characters
+    entry: '(?i)^(?!.*latin).*[^\x00-\x7F]'
+    language: pygrep
+    types_or: [python, rst, yaml, toml]
 # Github action
 - repo: https://github.com/rhysd/actionlint
   rev: v1.7.12
