@@ -5,6 +5,7 @@ import pytest
 from astropy.table import Table
 from astropy.tests.helper import assert_quantity_allclose
 
+from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.model.telescope_model import TelescopeModel, trigger_threshold_parameter
 
 
@@ -58,3 +59,138 @@ def test_get_calibration_device_name_without_device_type():
     model.model_version = "8.0.0"
     model.model_reader = _Reader(["SCTS-design"])
     assert model.get_calibration_device_name("flat_fielding_dc") is None
+
+
+def _set_optics(model_repository, make_ecsv, effective_focal_length=2800.0):
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.optics.effective_focal_length",
+        {"mean": {"value": effective_focal_length, "unit": "cm"}},
+    )
+    model_repository.set_record(
+        "LSTN-01", "telescope.optics.focal_surface", {"focal_length": {"value": 28.0, "unit": "m"}}
+    )
+    facets = make_ecsv(
+        {
+            "mirror_x": ("cm", [0.0, 100.0]),
+            "mirror_y": ("cm", [0.0, 0.0]),
+            "mirror_diameter": ("cm", [120.0, 120.0]),
+            "focal_length": ("cm", [2800.0, 2800.0]),
+            "shape_type": (None, [1, 1]),
+            "mirror_z": ("cm", [0.0, 0.0]),
+            "mirror_panel_id": (None, [1, 2]),
+        }
+    )
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.optics.primary.segmented.facets",
+        {"table": "facets.ecsv"},
+        assets={"facets.ecsv": facets},
+    )
+
+
+@pytest.fixture
+def lst_model(model_version, run_context, model_repository, make_ecsv):
+    _set_optics(model_repository, make_ecsv)
+    return TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        model_reader=model_repository,
+        context=run_context,
+    )
+
+
+def test_mirrors_are_loaded_once_from_facet_table(lst_model):
+    mirrors = lst_model.mirrors
+    assert mirrors.number_of_mirrors == 2
+    assert lst_model.mirrors is mirrors
+
+
+def test_effective_focal_length_in_requested_unit(lst_model):
+    assert lst_model.get_telescope_effective_focal_length("m") == pytest.approx(28.0)
+    assert lst_model.get_telescope_effective_focal_length("cm") == pytest.approx(2800.0)
+
+
+def test_effective_focal_length_falls_back_to_focal_length(
+    model_version, run_context, model_repository, make_ecsv, caplog
+):
+    _set_optics(model_repository, make_ecsv, effective_focal_length=0.0)
+    model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        model_reader=model_repository,
+        context=run_context,
+    )
+    assert model.get_telescope_effective_focal_length("m") == pytest.approx(0.0)
+    with caplog.at_level("WARNING"):
+        assert model.get_telescope_effective_focal_length("m", True) == pytest.approx(28.0)
+    assert "Using focal_length" in caplog.text
+
+
+def test_camera_is_built_from_model_parameters(lst_model, model_repository, make_ecsv):
+    model_repository.set_record(
+        "LSTN-01", "telescope.camera.pixels.rotation", {"value": 90.0, "unit": "deg"}
+    )
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.camera.pixels.types",
+        {
+            "value": [
+                {
+                    "funnel_shape": {"type": "hexagon"},
+                    "funnel_diameter": {"value": 5.0, "unit": "cm"},
+                }
+            ]
+        },
+    )
+    layout = make_ecsv(
+        {
+            "pixel_id": (None, [0, 1]),
+            "x_cm": ("cm", [0.0, 5.0]),
+            "y_cm": ("cm", [0.0, 0.0]),
+            "enabled": (None, [True, True]),
+        }
+    )
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.camera.pixels.layout",
+        {"table": "layout.ecsv"},
+        assets={"layout.ecsv": layout},
+    )
+    model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=lst_model.model_version,
+        model_reader=model_repository,
+        context=lst_model.context,
+    )
+    camera = model.camera
+    assert camera.pixels["pix_id"] == [0, 1]
+    assert camera.focal_length == pytest.approx(2800.0)
+    assert model.camera is camera
+
+
+@pytest.mark.parametrize("system", ["ground", "utm", "unknown"])
+def test_position_coordinate_systems(lst_model, model_repository, system):
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.position",
+        {
+            "frame": "ground",
+            "ground": {key: {"unit": "m", "value": 1.0} for key in "xyz"},
+        },
+    )
+    model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=lst_model.model_version,
+        model_reader=model_repository,
+        context=lst_model.context,
+    )
+    if system == "ground":
+        assert [v.to_value(u.m) for v in model.position()] == pytest.approx([1.0, 1.0, 1.0])
+    else:
+        with pytest.raises(InvalidModelParameterError, match=system):
+            model.position(system)

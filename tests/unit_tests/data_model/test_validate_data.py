@@ -4,6 +4,7 @@ import logging
 import sys
 from pathlib import Path
 
+import jsonschema
 import numpy as np
 import pytest
 from astropy import units as u
@@ -521,3 +522,317 @@ def test_validate_model_parameter_checks_canonical_descriptor():
     record["value"]["value"] = "not a number"
     with pytest.raises(ValueError, match=r"physics\.first_interaction_height"):
         validate_data.DataValidator.validate_model_parameter(record)
+
+
+def _write_schema(tmp_test_directory, entries, name="data.schema.yml"):
+    """Write a data schema with the given column / value definitions."""
+    path = Path(tmp_test_directory) / name
+    ascii_handler.write_data_to_file({"schema_version": "0.1.0", "data": entries}, path)
+    return path
+
+
+def _dict_validator(tmp_test_directory, entries, data, **kwargs):
+    return validate_data.DataValidator(
+        schema_file=_write_schema(tmp_test_directory, entries), data_dict=data, **kwargs
+    )
+
+
+def test_validate_dict_converts_units(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "length", "type": "float64", "unit": "m"}],
+        {"value": 150.0, "unit": "m"},
+    )
+    validator.data_dict["value"] = u.Quantity(150.0, "cm").to_string()
+    result = validator.validate_and_transform()
+    assert result["value"] == pytest.approx(1.5)
+    assert result["unit"] == "m"
+
+
+def test_validate_dict_wrong_type_raises(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "n", "type": "int64", "unit": "dimensionless"}],
+        {"value": 1.5, "unit": "dimensionless"},
+    )
+    with pytest.raises(TypeError, match="Error validating dictionary"):
+        validator.validate_and_transform()
+
+
+def test_validate_dict_out_of_range_raises(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "x", "type": "float64", "unit": "m", "allowed_range": {"min": 0.0, "max": 1.0}}],
+        {"value": 5.0, "unit": "m"},
+    )
+    with pytest.raises(ValueError, match="out of range"):
+        validator.validate_and_transform()
+
+
+def test_validate_dict_invalid_version_raises(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "x", "type": "float64", "unit": "m"}],
+        {"value": 1.0, "unit": "m", "version": "not-a-version"},
+    )
+    with pytest.raises(ValueError, match="Invalid version string"):
+        validator.validate_and_transform()
+
+
+def test_validate_dict_list_as_strings(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "x", "type": "float64", "unit": "m"}],
+        {"value": [1.0, 2.0], "unit": ["m", "m"]},
+    )
+    result = validator.validate_and_transform(lists_as_strings=True)
+    assert result["value"] == "1.0 2.0"
+    assert result["unit"] == "m m"
+
+
+def test_validate_dict_site_and_instrument(tmp_test_directory):
+    entries = [{"name": "x", "type": "float64", "unit": "m"}]
+    ok = {"value": 1.0, "unit": "m", "instrument": "LSTN-01", "site": "North"}
+    assert _dict_validator(tmp_test_directory, entries, dict(ok)).validate_and_transform()
+    site_parameter = {"value": 1.0, "unit": "m", "instrument": "North", "site": "North"}
+    assert _dict_validator(tmp_test_directory, entries, site_parameter).validate_and_transform()
+    wrong = {"value": 1.0, "unit": "m", "instrument": "LSTN-01", "site": "South"}
+    with pytest.raises(ValueError, match="inconsistent"):
+        _dict_validator(tmp_test_directory, entries, wrong).validate_and_transform()
+
+
+def test_validate_model_parameter_list_from_strings(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "x", "type": "float64", "unit": "m"}],
+        {"value": "1.0 2.0 3.0", "unit": "m"},
+    )
+    result = validator.validate_and_transform(is_model_parameter=True)
+    assert result["value"] == [1.0, 2.0, 3.0]
+
+
+def test_validate_model_parameter_heterogeneous_list(tmp_test_directory):
+    entries = [
+        {"name": "a", "type": "float64", "unit": "m"},
+        {"name": "b", "type": "int64", "unit": "dimensionless"},
+    ]
+    good = _dict_validator(
+        tmp_test_directory, entries, {"value": [1.5, 2], "unit": ["m", "dimensionless"]}
+    )
+    assert good.validate_and_transform(is_model_parameter=True)["value"] == [1.5, 2]
+
+    wrong_type = _dict_validator(
+        tmp_test_directory, entries, {"value": [1.5, 2.5], "unit": ["m", "dimensionless"]}
+    )
+    with pytest.raises(TypeError, match="heterogeneous list"):
+        wrong_type.validate_and_transform(is_model_parameter=True)
+
+    wrong_length = _dict_validator(
+        tmp_test_directory, entries, {"value": [1.5, 2, 3], "unit": ["m", "dimensionless", None]}
+    )
+    with pytest.raises(TypeError, match="heterogeneous list"):
+        wrong_length.validate_and_transform(is_model_parameter=True)
+
+
+def test_validate_model_parameter_homogeneous_list_type_mismatch(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "n", "type": "int64", "unit": "dimensionless"}],
+        {"value": [1, 2.5], "unit": ["dimensionless", "dimensionless"]},
+    )
+    with pytest.raises(TypeError, match="Error validating"):
+        validator.validate_and_transform(is_model_parameter=True)
+
+
+def test_validate_model_parameter_type_list_in_data(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "a", "type": "float64", "unit": "m"}, {"name": "b", "type": "float64"}],
+        {"value": [1.0, 2.0], "unit": ["m", None], "type": ["float64", "float64"]},
+    )
+    assert validator._uses_per_element_type_validation(True) is False
+    validator._data_description = validator._read_validation_schema(validator.schema_file_name)
+    assert validator._uses_per_element_type_validation(True) is True
+    assert validator._uses_per_element_type_validation(False) is False
+
+
+def test_validate_dict_value_with_json_schema(tmp_test_directory):
+    entries = [
+        {
+            "name": "settings",
+            "type": "dict",
+            "json_schema": {"type": "object", "required": ["a"]},
+        }
+    ]
+    valid = {"value": {"a": 1}, "unit": None}
+    assert _dict_validator(tmp_test_directory, entries, valid).validate_and_transform(
+        is_model_parameter=True
+    )["value"] == {"a": 1}
+    with pytest.raises(jsonschema.ValidationError, match="required"):
+        _dict_validator(
+            tmp_test_directory, entries, {"value": {"b": 1}, "unit": None}
+        ).validate_and_transform(is_model_parameter=True)
+
+
+def test_validate_dict_json_array_stays_list(tmp_test_directory):
+    entries = [{"name": "rows", "type": "dict", "json_schema": {"type": "array"}}]
+    validator = _dict_validator(
+        tmp_test_directory, entries, {"value": [{"a": 1}, {"a": 2}], "unit": None}
+    )
+    validator._data_description = validator._read_validation_schema(validator.schema_file_name)
+    validator._assign_validated_values([{"a": 1}, {"a": 2}], [None, None])
+    assert validator.data_dict["value"] == [{"a": 1}, {"a": 2}]
+
+
+def test_get_value_and_units_unconvertible_value(tmp_test_directory):
+    validator = _dict_validator(
+        tmp_test_directory,
+        [{"name": "x", "type": "float64", "unit": "m"}],
+        {"value": None, "unit": "m"},
+    )
+    assert validator._get_value_and_units_as_lists() == ([None], ["m"])
+
+
+def test_read_validation_schema_errors(tmp_test_directory):
+    validator = validate_data.DataValidator()
+    with pytest.raises(TypeError, match="No validation schema file"):
+        validator._read_validation_schema(None)
+    schema_file = _write_schema(tmp_test_directory, [{"name": "x", "type": "float64"}])
+    with pytest.raises(ValueError, match=r"Schema version 9\.9\.9 not found"):
+        validator._read_validation_schema(schema_file, "9.9.9")
+    no_data = Path(tmp_test_directory) / "no_data.schema.yml"
+    ascii_handler.write_data_to_file({"schema_version": "0.1.0", "other": 1}, no_data)
+    with pytest.raises(KeyError, match="Error reading validation schema"):
+        validator._read_validation_schema(no_data)
+
+
+def test_validate_table_from_schema_columns(tmp_test_directory):
+    schema_file = _write_schema(
+        tmp_test_directory,
+        [
+            {
+                "table_columns": [
+                    {"name": "x", "required": True, "unit": "m", "type": "float64"},
+                    {"name": "y", "unit": "m", "type": "float64"},
+                ]
+            }
+        ],
+    )
+    table = Table({"x": [3.0, 1.0] * u.cm, "y": [1.0, 2.0] * u.m, "extra": ["a", "b"]})
+    result = validate_data.DataValidator(
+        schema_file=schema_file, data_table=table, check_exact_data_type=False
+    ).validate_and_transform()
+    assert result["x"].unit == u.m
+    assert result["x"][0] == pytest.approx(0.03)
+
+    with pytest.raises(KeyError, match="Missing required column x"):
+        validate_data.DataValidator(
+            schema_file=schema_file, data_table=Table({"y": [1.0]}), check_exact_data_type=False
+        ).validate_and_transform()
+
+
+def test_validate_table_without_table_columns_is_unchanged(tmp_test_directory):
+    schema_file = _write_schema(tmp_test_directory, [{"name": "x"}])
+    table = Table({"x": [1.0]})
+    result = validate_data.DataValidator(schema_file=schema_file, data_table=table)
+    assert result.validate_and_transform() is table
+
+
+def test_validate_table_with_empty_schema_raises(tmp_test_directory, caplog):
+    schema_file = _write_schema(tmp_test_directory, [])
+    validator = validate_data.DataValidator(schema_file=schema_file, data_table=Table({"x": [1]}))
+    with caplog.at_level(logging.ERROR), pytest.raises(IndexError):
+        validator.validate_and_transform()
+    assert "Error reading validation schema" in caplog.text
+
+
+def test_validate_data_files_without_input_does_nothing():
+    assert validate_data.DataValidator.validate_data_files() is None
+
+
+def test_validate_data_files_with_schema_file(tmp_test_directory, caplog):
+    schema_file = _write_schema(tmp_test_directory, [{"name": "x", "type": "float64", "unit": "m"}])
+    data_file = Path(tmp_test_directory) / "values.json"
+    ascii_handler.write_data_to_file({"value": 1.0, "unit": "m"}, data_file)
+    with caplog.at_level(logging.INFO):
+        validate_data.DataValidator.validate_data_files(
+            file_name=data_file,
+            is_model_parameter=False,
+            schema_file=schema_file,
+            check_exact_data_type=False,
+        )
+    assert f"Validated data file {data_file}" in caplog.text
+
+
+def test_validate_data_files_canonical_model_parameter(tmp_test_directory, caplog):
+    data_file = Path(tmp_test_directory) / "physics.first_interaction_height-1.0.0.json"
+    ascii_handler.write_data_to_file(
+        {
+            "parameter": "physics.first_interaction_height",
+            "parameter_version": "1.0.0",
+            "value": {"value": 0.0, "unit": "m"},
+        },
+        data_file,
+    )
+    with caplog.at_level(logging.INFO):
+        validate_data.DataValidator.validate_data_files(
+            file_name=data_file, is_model_parameter=True
+        )
+    assert "for parameter physics.first_interaction_height" in caplog.text
+
+
+def test_validate_parameter_and_file_name_warns_without_version(tmp_test_directory, caplog):
+    data_file = Path(tmp_test_directory) / "physics.first_interaction_height.json"
+    ascii_handler.write_data_to_file({"parameter": "physics.first_interaction_height"}, data_file)
+    validator = validate_data.DataValidator(data_file=data_file)
+    with caplog.at_level(logging.WARNING):
+        validator.validate_data_file(is_model_parameter=True)
+    assert "has no parameter version" in caplog.text
+
+    ascii_handler.write_data_to_file(
+        {"parameter": "physics.first_interaction_height", "parameter_version": "2.0.0"}, data_file
+    )
+    with pytest.raises(ValueError, match="Mismatch: version"):
+        validate_data.DataValidator(data_file=data_file).validate_data_file(is_model_parameter=True)
+
+
+def test_sort_data_without_table_raises(caplog):
+    validator = validate_data.DataValidator()
+    validator._data_description = [{"name": "x", "input_processing": ["reversesort"]}]
+    with caplog.at_level(logging.ERROR), pytest.raises(AttributeError):
+        validator._sort_data()
+    assert "No data table defined for sorting" in caplog.text
+
+
+def test_get_data_description_column_name_missing(caplog):
+    validator = validate_data.DataValidator()
+    validator._data_description = [{"name": "a"}, {"name": "b"}]
+    assert validator._get_data_description("col1") == {"name": "b"}
+    assert validator._get_data_description(5, status_test=True) is False
+    with caplog.at_level(logging.ERROR), pytest.raises(IndexError, match="not found"):
+        validator._get_data_description("missing")
+    assert "not found in reference column definition" in caplog.text
+
+
+def test_check_site_and_instrument_consistency_with_lists():
+    validator = validate_data.DataValidator()
+    validator._check_site_and_array_element_consistency(None, "North")
+    validator._check_site_and_array_element_consistency("OBS-North", "South")
+    validator._check_site_and_array_element_consistency(["LSTN-01", "MSTN-01"], ["North"])
+    with pytest.raises(ValueError, match="inconsistent"):
+        validator._check_site_and_array_element_consistency(["LSTN-01"], ["South"])
+
+
+def test_check_data_type_mismatch_logs_error(caplog):
+    validator = validate_data.DataValidator()
+    validator._data_description = [{"name": "x", "type": "int64"}]
+    with caplog.at_level(logging.ERROR), pytest.raises(TypeError):
+        validator._check_data_type(np.dtype("float64"), "x")
+    assert "Invalid data type in column 'x'" in caplog.text
+
+
+def test_schema_type_list_without_description():
+    validator = validate_data.DataValidator(data_dict={"type": ["float64"]})
+    validator._data_description = []
+    assert validator._get_schema_type_list() == []
+    assert validator._uses_per_element_type_validation(True) is True

@@ -4,12 +4,15 @@
 
 import math
 
+import astropy.units as u
 import numpy as np
 import pytest
 
 from simtools.model import telescope_sphere
 from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_TYPE_PATH
 from simtools.model.telescope_geometry import (
+    DISH_PATH,
+    FOCAL_SURFACE_PATH,
     PRIMARY_DIAMETER_PATH,
     PRIMARY_SURFACE_PATH,
     SECONDARY_DIAMETER_PATH,
@@ -124,3 +127,228 @@ def test_dual_mirror_sphere_requires_axes_offsets(model_version, run_context, mo
 
     with pytest.raises(ValueError, match=r"Axes offsets are required to derive the sphere\."):
         telescope_sphere.derive_telescope_sphere_radius(telescope)
+
+
+def _set_single_mirror(
+    model_repository,
+    make_ecsv,
+    *,
+    x=1.0,
+    z=0.0,
+    panel_focal_length=5.0,
+    diameter=1.0,
+    shape="parabolic",
+    dish_length=5.0,
+    facet_focal_length=None,
+):
+    """Set a single-mirror telescope with one facet and the optional dish records."""
+    columns = {
+        "mirror_panel_id": (None, [0]),
+        "mirror_x": ("m", [x]),
+        "mirror_y": ("m", [0.0]),
+        "mirror_diameter": ("m", [diameter]),
+        "mirror_z": ("m", [z]),
+        "focal_length": ("m", [panel_focal_length]),
+        "shape_type": (None, [1]),
+    }
+    model_repository.set_record(TELESCOPE, OPTICS_TYPE_PATH, {"selected": "single_mirror"})
+    model_repository.set_record(
+        TELESCOPE,
+        telescope_sphere.FACETS_PATH,
+        {"table": "facets.ecsv"},
+        assets={"facets.ecsv": make_ecsv(columns)},
+    )
+    model_repository.set_record(
+        TELESCOPE, FOCAL_SURFACE_PATH, {"focal_length": {"value": 5.0, "unit": "m"}}
+    )
+    model_repository.set_record(
+        TELESCOPE,
+        DISH_PATH,
+        {
+            "shape": shape,
+            "shape_length": {"value": dish_length, "unit": "m"},
+            "vertex_offset": {"value": 0.0, "unit": "m"},
+        },
+    )
+    if facet_focal_length is not None:
+        model_repository.set_record(
+            TELESCOPE,
+            telescope_sphere.FACET_FOCAL_LENGTH_PATH,
+            {"value": facet_focal_length, "unit": "m"},
+        )
+    model_repository.set_record(
+        TELESCOPE,
+        telescope_sphere.AXES_OFFSETS_PATH,
+        {
+            "azimuth_to_elevation": {"value": 0.0, "unit": "m"},
+            "elevation_to_optical": {"value": 0.0, "unit": "m"},
+        },
+    )
+
+
+def _radius(model_version, run_context, model_repository, **kwargs):
+    telescope = _telescope(model_version, run_context, model_repository)
+    return telescope_sphere.derive_telescope_sphere_radius(telescope, **kwargs)
+
+
+def test_panel_heights_parabolic_dish(model_version, run_context, model_repository, make_ecsv):
+    _set_single_mirror(model_repository, make_ecsv)
+    telescope = _telescope(model_version, run_context, model_repository)
+
+    heights = telescope_sphere._panel_heights(telescope, np.array([2.0]), np.array([0.0]))
+
+    assert heights[0] == pytest.approx(2.0**2 / (4 * 5.0))
+
+
+def test_panel_heights_spherical_dish_keeps_listed_height(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, shape="spherical", dish_length=5.0)
+    telescope = _telescope(model_version, run_context, model_repository)
+
+    heights = telescope_sphere._panel_heights(telescope, np.array([3.0, 4.0]), np.array([0.0, 0.7]))
+
+    assert heights == pytest.approx([5.0 - math.sqrt(25.0 - 9.0), 0.7])
+
+
+def test_panel_heights_reject_short_dish(model_version, run_context, model_repository, make_ecsv):
+    _set_single_mirror(model_repository, make_ecsv, shape="spherical", dish_length=0.5)
+    telescope = _telescope(model_version, run_context, model_repository)
+
+    with pytest.raises(ValueError, match="Davies-Cotton dish length must exceed"):
+        telescope_sphere._panel_heights(telescope, np.array([1.0]), np.array([0.0]))
+
+
+def test_panel_heights_reject_negative_dish_length(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, dish_length=-1.0)
+    telescope = _telescope(model_version, run_context, model_repository)
+
+    with pytest.raises(ValueError, match="Dish shape length must be positive and finite"):
+        telescope_sphere._panel_heights(telescope, np.array([1.0]), np.array([0.0]))
+
+
+def test_single_mirror_sphere_encloses_facet(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, x=1.0, diameter=1.0)
+
+    radius = _radius(model_version, run_context, model_repository)
+
+    # Facet centre at 1 m plus the fiducial panel radius; the sphere must enclose both.
+    assert radius.to_value("m") > 1.0
+    assert radius.to_value("m") < 3.0
+
+
+def test_single_mirror_sphere_grows_with_margin(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv)
+    plain = _radius(model_version, run_context, model_repository)
+    margin = _radius(model_version, run_context, model_repository, margin=1 * u.m)
+
+    assert margin.to_value("m") == pytest.approx(plain.to_value("m") + 1.0)
+
+
+def test_single_mirror_sphere_uses_facet_focal_length_default(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, panel_focal_length=0.0, facet_focal_length=5.0)
+    with_default = _radius(model_version, run_context, model_repository)
+    _set_single_mirror(model_repository, make_ecsv, panel_focal_length=5.0)
+
+    assert with_default.to_value("m") == pytest.approx(
+        _radius(model_version, run_context, model_repository).to_value("m")
+    )
+
+
+def test_single_mirror_sphere_falls_back_to_nominal_focal_length(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, panel_focal_length=0.0)
+    with_fallback = _radius(model_version, run_context, model_repository)
+    _set_single_mirror(model_repository, make_ecsv, panel_focal_length=5.0)
+
+    assert with_fallback.to_value("m") == pytest.approx(
+        _radius(model_version, run_context, model_repository).to_value("m")
+    )
+
+
+def test_single_mirror_sphere_rejects_short_panel_focal_length(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, panel_focal_length=0.1)
+
+    with pytest.raises(ValueError, match="panel focal lengths must exceed half the panel radius"):
+        _radius(model_version, run_context, model_repository)
+
+
+def test_single_mirror_sphere_rejects_panel_at_focus(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, x=0.0, z=5.0)
+
+    with pytest.raises(ValueError, match="distance to focus must be positive"):
+        _radius(model_version, run_context, model_repository)
+
+
+def test_single_mirror_sphere_rejects_non_finite_positions(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, x=math.nan)
+
+    with pytest.raises(ValueError, match="Facet positions and positive panel diameters"):
+        _radius(model_version, run_context, model_repository)
+
+
+def test_single_mirror_sphere_rejects_non_finite_focal_lengths(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv, panel_focal_length=math.nan)
+
+    with pytest.raises(ValueError, match="Mirror panel focal lengths must be finite"):
+        _radius(model_version, run_context, model_repository)
+
+
+def test_single_mirror_sphere_requires_complete_facet_table(
+    model_version, run_context, model_repository, make_ecsv
+):
+    _set_single_mirror(model_repository, make_ecsv)
+    model_repository.set_record(
+        TELESCOPE,
+        telescope_sphere.FACETS_PATH,
+        {"table": "short.ecsv"},
+        assets={
+            "short.ecsv": make_ecsv(
+                {
+                    "mirror_panel_id": (None, [0]),
+                    "mirror_x": ("m", [1.0]),
+                    "mirror_y": ("m", [0.0]),
+                    "mirror_diameter": ("m", [1.0]),
+                    "focal_length": ("m", [5.0]),
+                    "shape_type": (None, [1]),
+                }
+            )
+        },
+    )
+
+    with pytest.raises(ValueError, match="The facet table needs positions"):
+        _radius(model_version, run_context, model_repository)
+
+
+def test_dual_mirror_sphere_encloses_both_mirrors(model_version, run_context, model_repository):
+    _set_dual_mirror(model_repository)
+    model_repository.set_record(
+        TELESCOPE,
+        telescope_sphere.AXES_OFFSETS_PATH,
+        {
+            "azimuth_to_elevation": {"value": 0.0, "unit": "m"},
+            "elevation_to_optical": {"value": 0.0, "unit": "m"},
+        },
+    )
+
+    radius = _radius(model_version, run_context, model_repository)
+
+    # Primary rim radius 2 m dominates the secondary (0.5 m); sag is below 1 m.
+    assert 2.0 <= radius.to_value("m") < 3.0

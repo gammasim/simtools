@@ -522,3 +522,98 @@ def test_summary_distinguishes_zero_and_partial_recorded_levels():
     assert summary["expected_event_count"].tolist() == [20, 20]
     assert np.isnan(summary["peak_adc"][0])
     assert summary["peak_adc"][1] == pytest.approx(1.0)
+
+
+class _ScanStream:
+    """Event stream of a scan file with one time slice per sample."""
+
+    telescope_descriptions = {1: {"pixel_settings": {"time_slice": 1}}}
+
+    def __init__(self, events):
+        self._events = events
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return None
+
+    def __iter__(self):
+        return iter(self._events)
+
+
+def _scan_event(telescope_event=True):
+    telescope_events = {1: {"adc_samples": np.array([[[10, 12, 10]]])}} if telescope_event else {}
+    return {
+        "event_id": 1,
+        "telescope_events": telescope_events,
+        "camera_monitorings": {1: {"pedestal": [[20]], "n_ped_slices": 2}},
+    }
+
+
+def _read_scan(events, telescope=TELESCOPE, expected=(0,)):
+    return list(
+        pulse_response._read_scan_file(
+            SCAN_FILE,
+            telescope,
+            [0],
+            np.asarray([100]),
+            np.asarray(expected),
+            {pulse_response.WIDTH_FRACTION: 0.95, pulse_response.THRESHOLD_ADC: None},
+            None,
+            stream_factory=lambda *_args, **_kwargs: _ScanStream(events),
+            mapping_reader=lambda _file: {1: TELESCOPE},
+        )
+    )
+
+
+def test_scan_rejects_unknown_telescope():
+    with pytest.raises(ValueError, match="is missing from"):
+        _read_scan([_scan_event()], telescope="MSTx-NectarCam")
+
+
+def test_scan_rejects_event_without_telescope_data():
+    with pytest.raises(ValueError, match="Missing telescope event"):
+        _read_scan([_scan_event(telescope_event=False)])
+
+
+def test_scan_rejects_more_events_than_declared():
+    with pytest.raises(ValueError, match="exceeds the declared scan"):
+        _read_scan([_scan_event(), _scan_event()])
+
+
+def test_scan_rejects_invalid_gain_channels_or_pixels():
+    event = _scan_event()
+    event["telescope_events"][1]["adc_samples"] = np.zeros((3, 1, 3))
+    with pytest.raises(ValueError, match="raw gain channels"):
+        _read_scan([event])
+
+
+@pytest.mark.parametrize("monitoring", [{}, {"pedestal": [[20]], "n_ped_slices": 0}])
+def test_scan_requires_valid_monitoring_pedestals(monitoring):
+    event = _scan_event()
+    event["camera_monitorings"] = {1: monitoring}
+    with pytest.raises(ValueError, match="edestal"):
+        _read_scan([event])
+
+
+def test_scan_explicit_pedestal_must_be_finite():
+    with pytest.raises(ValueError, match="pedestal must be finite"):
+        pulse_response._pedestals(_scan_event(), 1, (1, 1), np.nan)
+    assert pulse_response._pedestals(_scan_event(), 1, (1, 1), 3.0) == pytest.approx(3.0)
+
+
+def test_finite_rejects_non_finite_values():
+    with pytest.raises(ValueError, match="finite value for width"):
+        pulse_response._finite(np.inf, "width")
+    assert pulse_response._finite("2.5", "width") == pytest.approx(2.5)
+
+
+def test_accumulate_waveform_rejects_inconsistent_sampling():
+    sums = {}
+    pulse_response._accumulate_waveform(sums, "key", np.ones(3), 1.0)
+    pulse_response._accumulate_waveform(sums, "key", np.ones(3), 1.0)
+    assert sums["key"][0].tolist() == [2.0, 2.0, 2.0]
+    assert sums["key"][1] == 2
+    with pytest.raises(ValueError, match="Inconsistent waveform sampling"):
+        pulse_response._accumulate_waveform(sums, "key", np.ones(4), 1.0)

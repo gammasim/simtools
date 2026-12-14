@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -10,12 +11,16 @@ import pytest
 from simtools.model.array_model import ArrayModel
 from simtools.simtel.model_writer import get_model_writer
 from simtools.simtel.output_validation import (
+    _assert_sim_telarray_seed,
+    _extract_parameter_value,
     _read_sim_telarray_items,
+    _resolve_file_parameter_value,
     assert_events_of_type,
     assert_expected_sim_telarray_metadata,
     assert_expected_sim_telarray_output_and_event_type,
     assert_n_showers_and_energy_range,
     assert_sim_telarray_metadata,
+    is_equal,
     validate_sim_telarray,
     validate_sim_telarray_event_numbers,
     validate_sim_telarray_logs,
@@ -488,3 +493,70 @@ def test_validate_sim_telarray_logs_rejects_nsb_scaling_messages(tmp_test_direct
 
     with pytest.raises(ValueError, match="validation failed"):
         validate_sim_telarray_logs([log_file])
+
+
+@pytest.mark.parametrize(
+    ("value", "parameter_type", "expected"),
+    [
+        ("12", "string", 12),
+        ("text", "file", "text"),
+        (True, "boolean", True),
+        ("all: 1.5", "float64", 1.5),
+        ("1.0, 2.0", "float64", [1.0, 2.0]),
+        ("1 2 3", "int64", [1, 2, 3]),
+        ("none", "float64", None),
+        (3, "int64", 3),
+        ("1", "bool", True),
+        ("0 1", "bool", [False, True]),
+    ],
+)
+def test_extract_parameter_value(value, parameter_type, expected):
+    result = _extract_parameter_value({"x": value}, "x", parameter_type)
+    if expected is None:
+        assert result is None
+    else:
+        assert np.all(result == np.array(expected))
+
+
+@pytest.mark.parametrize(
+    ("value1", "value2", "value_type", "expected"),
+    [
+        (None, "none", "float64", True),
+        ("none", None, "string", True),
+        ("a ", "a", "string", True),
+        ("a", "b", "file", False),
+        ({"a": 1}, {"a": 1}, "dict", True),
+        (1, True, "boolean", True),
+        ((2.0, "x"), 2.0, "float64", True),
+        (1.0, 1.0 + 1e-12, "float64", True),
+        (1.0, 1.1, "float64", False),
+        ([1.0, 2.0], np.array([1.0, 2.0]), "float64", True),
+        ([2.0, 2.0], 2.0, "float64", True),
+        (2.0, [2.0, 2.0], "float64", True),
+    ],
+)
+def test_is_equal(value1, value2, value_type, expected):
+    assert is_equal(value1, value2, value_type) is expected
+
+
+def test_resolve_file_parameter_value_passes_other_values():
+    assert _resolve_file_parameter_value("file.dat", {}) == "file.dat"
+    assert _resolve_file_parameter_value(None, {}) is None
+
+
+def test_assert_sim_telarray_seed_without_inputs():
+    seeds = SimpleNamespace(instrument_seed=7)
+    assert _assert_sim_telarray_seed({}, None) is None
+    assert _assert_sim_telarray_seed({"instrument_seed": 7}, seeds) is None
+    metadata = {"instrument_seed": 7, "instrument_instances": 2}
+    assert _assert_sim_telarray_seed(metadata, seeds) is None
+    message = _assert_sim_telarray_seed({**metadata, "instrument_seed": 8}, seeds)
+    assert "instrument_seed mismatch" in message
+
+
+def test_assert_sim_telarray_seed_checks_rng_select_seed(monkeypatch):
+    seeds = SimpleNamespace(instrument_seed=7)
+    metadata = {"instrument_seed": 7, "instrument_instances": 2, "rng_select_seed": 1}
+    monkeypatch.setattr("simtools.simtel.output_validation.get_corsika_run_number", lambda _file: 1)
+    message = _assert_sim_telarray_seed(metadata, seeds, "run.simtel.zst")
+    assert "rng_select_seed mismatch" in message

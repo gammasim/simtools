@@ -5,6 +5,7 @@ import math
 import pytest
 
 from simtools.model.flasher_geometry import (
+    _vertical_focus_offset_m,
     flasher_distance_m,
     flasher_z_m,
     focal_plane_height_m,
@@ -118,3 +119,7 @@ def test_flasher_distance_is_signed_for_single_mirror():
 
 def test_flasher_distance_is_absolute_for_dual_mirror():
     assert flasher_distance_m(_flasher(z=3.0), _dual_mirror(p0=2.0)) == pytest.approx(1.0)
+
+
+def test_vertical_focus_offset_is_zero_without_focal_surface():
+    assert _vertical_focus_offset_m(_Model()) == pytest.approx(0.0)

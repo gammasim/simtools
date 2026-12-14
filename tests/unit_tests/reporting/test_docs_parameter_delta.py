@@ -2,17 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from simtools.reporting.docs_read_parameters import ReadParameters
-
 
 @pytest.fixture
-def reader(model_repository, run_context, tmp_test_directory):
-    return ReadParameters(
-        {"telescope": "LSTN-01", "site": "North", "model_version": "8.0.0"},
-        Path(tmp_test_directory) / "delta" / "8.0.0",
-        model_reader=model_repository,
-        context=run_context,
-    )
+def reader(make_reader):
+    return make_reader(output="delta/8.0.0")
 
 
 def _record(value, version="1.0.0", owner="LSTN-01"):
@@ -76,3 +69,98 @@ def test_produce_delta_report_returns_false_without_base_version(reader, model_r
     assert base_version not in model_repository.model_versions()
 
     assert reader._produce_delta_report(base_version, "LSTN-01", "title") is False
+
+
+def test_values_equal_compares_dicts_and_other_values(reader):
+    assert reader._values_equal({"a": [1.0, 2.0]}, {"a": [1.0, 2.0]})
+    assert not reader._values_equal({"a": 1}, {"b": 1})
+    assert not reader._values_equal({"a": 1}, {"a": 2})
+    assert reader._values_equal("x", "x")
+    assert not reader._values_equal("x", "y")
+
+
+@pytest.fixture
+def delta_repository(report_repository, place_telescope):
+    for version, rotation, parameter_version in (("7.0.0", 0.0, "1.0.0"), ("8.0.0", 90.0, "2.0.0")):
+        for element in ("LSTN-design", "LSTN-01"):
+            report_repository.set_record(
+                version,
+                element,
+                "telescope.camera.pixels.rotation",
+                {"value": rotation, "unit": "deg"},
+                parameter_version,
+                owner="LSTN-design",
+                design="LSTN-design",
+            )
+    return report_repository
+
+
+def _text(reader, element):
+    return (Path(reader.output_path) / f"{element}.md").read_text(encoding="utf-8")
+
+
+def test_delta_report_of_changed_array_element(delta_repository, reader):
+    assert reader._produce_array_element_delta_report("7.0.0")
+
+    text = _text(reader, "LSTN-01")
+    assert "# LSTN-01" in text
+    assert "relative to **7.0.0**" in text
+    assert "Full base report: [7.0.0](../7.0.0/LSTN-01.md)" in text
+    assert "based on the design model [LSTN-design](LSTN-design.md)" in text
+    assert "| 1.0.0 | 2.0.0 | 0.0 deg | 90.0 deg |" in text
+
+
+def test_delta_report_without_changes(delta_repository, reader):
+    delta_repository.set_record(
+        "8.0.0",
+        "LSTN-01",
+        "telescope.camera.pixels.rotation",
+        {"value": 0.0, "unit": "deg"},
+        "1.0.0",
+        owner="LSTN-design",
+    )
+
+    assert reader._produce_array_element_delta_report("7.0.0")
+
+    assert "No parameter changes detected." in _text(reader, "LSTN-01")
+
+
+def test_delta_report_of_design_has_no_design_note(delta_repository, reader):
+    reader.array_element = "LSTN-design"
+
+    assert reader._produce_array_element_delta_report("7.0.0")
+
+    assert "based on the design model" not in _text(reader, "LSTN-design")
+
+
+def test_delta_report_is_skipped_without_base_element(delta_repository, reader):
+    assert not reader._produce_delta_report("7.0.0", "LSTN-02", "title")
+    assert not reader._produce_delta_report("7.0.0", "SSTS-design", "title")
+
+
+def test_observatory_delta_report_lists_changed_tables(delta_repository, reader):
+    rows = {"value": [{"a": 1}, {"a": 2}]}
+    delta_repository.set_record("7.0.0", "OBS-North", "array.fake_rows", {"value": [{"a": 1}]})
+    delta_repository.set_record("8.0.0", "OBS-North", "array.fake_rows", rows)
+    delta_repository.set_record("7.0.0", "OBS-North", "array.same", [{"a": 1}])
+    delta_repository.set_record("8.0.0", "OBS-North", "array.same", [{"a": 1}])
+    delta_repository.set_record("8.0.0", "OBS-North", "array.scalar", {"value": 1.0, "unit": "m"})
+
+    assert reader._produce_observatory_delta_report("7.0.0")
+
+    text = _text(reader, "OBS-North")
+    assert "Observatory Parameters - North Site (delta report)" in text
+    assert "| 1 rows | 2 rows |" in text
+    assert "## Fake Rows" in text
+    assert "## Same" not in text
+    assert "## Scalar" not in text
+    assert "| - | 1.0.0 | - | 1.0 m |" in text
+
+
+def test_format_value_for_delta_of_table_reference(reader):
+    record = _record({"table": "angles.ecsv"}, owner="LSTN-design")
+
+    text = reader._format_value_for_delta("p", record)
+
+    assert text.startswith("[angles.ecsv](")
+    assert "model_parameters/LSTN-design/p/angles.ecsv" in text
