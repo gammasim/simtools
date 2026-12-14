@@ -72,6 +72,17 @@ def test_write_test_report_publishes_products_and_deviations(report_dirs):
     assert not (report_root / ACCEPTANCE_MD).exists()
 
 
+def test_submitted_report_replaces_previous_products(report_dirs):
+    work, report_root, release = report_dirs
+    reports.write_test_report(work, report_root, release, result())
+    (work / REPORT_PDF).unlink()
+    record = result("submitted")
+    reports.write_test_report(work, report_root, release, record)
+    assert record[REPORT] == REPORTS_NORTH_TEST
+    assert (report_root / NESTED / DATA_JSON).is_file()
+    assert not (report_root / REPORT_PDF).exists()
+
+
 def test_write_test_report_publishes_failures_with_deviations(report_dirs):
     work, report_root, release = report_dirs
     record = result(

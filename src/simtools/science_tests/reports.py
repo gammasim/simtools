@@ -27,7 +27,7 @@ _QUALIFIED = "qualified"
 _RESULTS = "results"
 _HISTORY = "production_history"
 _UNKNOWN = "unknown"
-_PUBLISHED = {"pass", "warn", "fail"}
+_PUBLISHED = {"pass", "warn", "fail", "submitted"}
 _ENCODING = "utf-8"
 # Work-directory files kept with the execution record but not published.
 _UNPUBLISHED_FILES = {

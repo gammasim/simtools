@@ -310,7 +310,8 @@ def baseline_release_dir(bundle):
     baseline = bundle.release.get("baseline")
     if not baseline:
         return None
-    return bundle.release_dir.parent.parent / baseline / bundle.release_dir.name
+    release_dir = bundle.workflow_release_dir or bundle.release_dir
+    return release_dir.parent.parent / baseline / release_dir.name
 
 
 def site_replacements(bundle, site, report_path):

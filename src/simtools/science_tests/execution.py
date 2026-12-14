@@ -134,6 +134,10 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
     }
     workflow = _resolve_workflow(bundle, site, test_id, definition, replacements, args)
     runtime = None if args[_IGNORE_RUNTIME] else workflow.get(_RUNTIME_ENVIRONMENT)
+    image = runtime.get(_IMAGE) if runtime else None
+    selected = args
+    if definition.get(_PRODUCES_PRODUCTION) or definition.get(_COLLECT_PRODUCTION):
+        selected, image = _production_inputs(workflow, args, replacements, image)
     output_paths = [app[_CONFIGURATION].get("output_path") for app in workflow[_APPLICATIONS]]
     result = {
         "id": f"{test_id}.{site}",
@@ -150,15 +154,15 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
             "simtools": __version__,
             "simulation_models": args.get(defs.MODELS_GIT_REVISION),
         },
-        "provenance": _provenance(args, runtime),
+        "provenance": _provenance(args, image),
         _OUTPUT_PATHS: list(dict.fromkeys(filter(None, output_paths)))
         or [replacements[defs.CANDIDATE_SITE_PATH]],
         _EXECUTION: _PLANNED,
         STATUS: _PLANNED,
     }
     if definition.get(_PRODUCES_PRODUCTION):
-        result["dependency_compatibility"] = _preview_production(
-            workflow, args, replacements, runtime
+        result["dependency_compatibility"] = preview(
+            selected, image or replacements.get("__SCIENCE_CONTAINER_IMAGE_PATH__")
         )
     return PreparedTest(
         site=site,
@@ -380,15 +384,12 @@ def _runtime_description(runtime):
     return f"{runtime.get('container_engine', 'docker')} (image: {runtime.get(_IMAGE)})"
 
 
-def _provenance(args, runtime):
+def _provenance(args, image):
     """Return the simtools, simulation-model and container inputs of a test."""
-    image = runtime.get(_IMAGE) if runtime else None
     digest, digest_reason = _image_digest(image)
     return {
         "simtools": {"version": __version__, "commit": _simtools_commit()},
-        "simulation_models": _simulation_models_provenance(
-            args.get(defs.MODELS_GIT_PATH), args.get(defs.MODELS_GIT_REVISION)
-        ),
+        "simulation_models": _simulation_models_provenance(args),
         "container_image": {"path": image, "sha256": digest, "reason": digest_reason},
     }
 
@@ -414,18 +415,22 @@ def _installed_direct_url_commit():
     return commit if is_valid_revision(commit) else None
 
 
-def _simulation_models_provenance(path, configured_revision):
+def _simulation_models_provenance(args):
     """Return the simulation-model revision a run reads, resolved to a commit in its checkout."""
+    filesystem = args.get(defs.MODELS_PATH)
+    path = filesystem or args.get(defs.MODELS_GIT_PATH)
     provenance = {
-        "path": path,
+        "path": str(path) if path else None,
         "requested_revision": None,
         "resolved_commit": None,
         "checkout_head_matches": None,
         "reason": None,
     }
+    if filesystem:
+        return provenance | {"reason": "Filesystem model source has no Git revision."}
     if not path:
         return provenance | {"reason": "No simulation_models_git_path configured."}
-    requested = configured_revision or dependency_versions.model_repository_revision(
+    requested = args.get(defs.MODELS_GIT_REVISION) or dependency_versions.model_repository_revision(
         dependency_versions.load_dependency_catalog()
     )
     if not requested:
@@ -495,18 +500,17 @@ def _image_digest(image):
     return digest.hexdigest(), None
 
 
-def _preview_production(workflow, args, replacements, runtime):
-    """Check dependency compatibility of the production application and its image."""
+def _production_inputs(workflow, args, replacements, image):
+    """Resolve the production configuration and image for provenance and preview."""
     applications = copy.deepcopy(workflow[_APPLICATIONS][:1])
     resolve_nested_configuration_files(applications, replacements)
     selected = dict(args)
-    image = runtime.get(_IMAGE) if runtime else None
     for application in applications:
         selected.update(application.get(_CONFIGURATION, {}))
         backend = selected.get("backend_config")
         if isinstance(backend, dict) and backend.get(_CONTAINER_IMAGE):
             image = backend[_CONTAINER_IMAGE]
-    return preview(selected, image or replacements.get("__SCIENCE_CONTAINER_IMAGE_PATH__"))
+    return selected, image
 
 
 def _reusable_derived_product(test):

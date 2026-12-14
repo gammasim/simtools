@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import subprocess
 from importlib import metadata
@@ -182,6 +183,7 @@ def test_prepare_test_adds_shared_runtime_and_production_preview(bundle, mocker)
 
     assert test.result["dependency_compatibility"] == {"ok": True}
     assert preview.call_args.args[1] == PRODUCTION_SIF
+    assert test.result["provenance"]["container_image"]["path"] == PRODUCTION_SIF
     assert RUNTIME_ENVIRONMENT not in test.workflow
 
 
@@ -499,17 +501,46 @@ def _write_runtime(bundle, image):
     )
 
 
-def test_prepare_test_records_resolved_provenance(bundle, tmp_path):
+def test_collection_records_backend_image(bundle, tmp_test_directory):
+    image = Path(tmp_test_directory) / "collection.sif"
+    image.write_bytes(b"collection")
+    bundle.catalogue[DERIVE][COLLECT_PRODUCTION] = True
+    write_workflow(
+        bundle,
+        WORKFLOW_YML,
+        {
+            APPLICATION: "simtools-simulate-prod",
+            CONFIGURATION: {"backend_config": {"container_image": str(image)}},
+        },
+    )
+    record = prepare(bundle).result["provenance"]["container_image"]
+    assert record["path"] == str(image)
+    assert record["sha256"] == hashlib.sha256(b"collection").hexdigest()
+
+
+def test_filesystem_model_provenance(bundle, tmp_test_directory):
+    record = prepare(bundle, args={defs.MODELS_PATH: Path(tmp_test_directory)}).result
+    models = json.loads(json.dumps(record))["provenance"]["simulation_models"]
+    assert models["path"] == str(tmp_test_directory)
+    assert models["requested_revision"] is None
+    assert models["resolved_commit"] is None
+    assert models["checkout_head_matches"] is None
+    assert "Filesystem" in models["reason"]
+
+
+def test_prepare_test_records_resolved_provenance(bundle, tmp_test_directory):
     catalogue_ref = dependency_versions.model_repository_revision(
         dependency_versions.load_dependency_catalog()
     )
-    models = _git_repository(tmp_path / "models")
+    models = _git_repository(Path(tmp_test_directory) / "models")
     _git(models, "tag", catalogue_ref)
-    image = tmp_path / "production.sif"
+    image = Path(tmp_test_directory) / "production.sif"
     image.write_bytes(b"sif image bytes")
     _write_runtime(bundle, str(image))
 
-    provenance = prepare(bundle, args={defs.MODELS_GIT_PATH: str(models)}).result["provenance"]
+    record = prepare(bundle, args={defs.MODELS_GIT_PATH: models}).result
+    provenance = json.loads(json.dumps(record))["provenance"]
+    assert provenance["simulation_models"]["path"] == str(models)
 
     assert provenance["simtools"]["version"] == execution.__version__
     assert provenance["simulation_models"]["resolved_commit"] == _head(models)

@@ -203,6 +203,12 @@ def test_report_directories_of_candidate_and_baseline(bundle):
     assert replacements[defs.BASELINE_REPORTS_PATH] == str(expected)
     assert defs.baseline_release_dir(bundle) == expected.parent.parent
 
+    bundle.workflow_release_dir = bundle.release_dir
+    bundle.release_dir = bundle.release_dir / "variants" / "scan"
+    labeled = defs.site_replacements(bundle, NORTH, Path(WORK))
+    assert labeled[defs.BASELINE_REPORTS_PATH] == str(expected)
+    assert labeled[defs.CANDIDATE_REPORTS_PATH] == str(bundle.release_dir / "reports" / NORTH)
+
 
 def test_baseline_report_directory_absent_without_baseline(bundle):
     del bundle.release["baseline"]
