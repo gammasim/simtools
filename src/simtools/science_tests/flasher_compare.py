@@ -292,6 +292,12 @@ def _compare_telescope(name, candidate_table, baseline_table, fraction):
     }
 
 
+def _validate_saturation_fraction(fraction):
+    """Require a threshold strictly inside the physical range."""
+    if not 0 < fraction < 1:
+        raise ValueError("saturation_fraction must be between 0 and 1 (exclusive).")
+
+
 def compare_flasher_response(
     candidate_tables, baseline_tables, saturation_fraction=DEFAULT_SATURATION_FRACTION
 ):
@@ -354,8 +360,7 @@ def compare_flasher_response(
         summary lacks required columns, or a telescope has no paired intensity in any gain
         and pixel.
     """
-    if not np.isfinite(saturation_fraction) or saturation_fraction <= 0 or saturation_fraction >= 1:
-        raise ValueError("saturation_fraction must be between 0 and 1 (exclusive).")
+    _validate_saturation_fraction(saturation_fraction)
     common = sorted(set(candidate_tables) & set(baseline_tables))
     if not common:
         raise ValueError("No telescope is present in both candidate and baseline summaries.")
