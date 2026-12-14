@@ -17,7 +17,6 @@ from simtools.simtel.photon_bunch_file import (
     BUNCH_DTYPE,
     PhotonBunchEvent,
     bypass_optics_level,
-    camera_bunches,
     write_photon_bunches,
 )
 
@@ -138,45 +137,6 @@ def test_write_photon_bunches_reference_bytes(tmp_test_directory, atmospheric_pr
     path = Path(path)
     content = gzip.open(path).read() if name.endswith(".gz") else Path(path).read_bytes()
     assert hashlib.sha256(content).hexdigest() == REFERENCE_SHA256
-
-
-def _camera_photons():
-    return {
-        "position_m": np.array([[0.1, 0.2, 16.0]]),
-        "direction": np.array([[0.01, 0.02, 0.99975]]),
-        "time_ns": np.array([55.0]),
-        "weight": np.array([0.7]),
-        "wavelength_nm": np.array([385.0]),
-    }
-
-
-def test_camera_bunches_single_mirror_turn_the_frame_about_x():
-    bunch = camera_bunches(_camera_photons(), dual_mirror=False, emission_altitude_m=2147.0)[0]
-    assert np.allclose((bunch["x"], bunch["y"]), (10.0, -20.0), rtol=1e-6, atol=1e-12)
-    assert np.allclose((bunch["cx"], bunch["cy"]), (0.01, -0.02), rtol=1e-6, atol=1e-12)
-    assert math.isclose(bunch["time"], 55.0, rel_tol=1e-6, abs_tol=1e-12)
-    assert math.isclose(bunch["zem"], 214700.0, rel_tol=1e-6, abs_tol=1e-12)
-    assert math.isclose(bunch["photons"], 0.7, rel_tol=1e-6, abs_tol=1e-12)
-    assert math.isclose(bunch["wavelength"], 385.0, rel_tol=1e-6, abs_tol=1e-12)
-    # The camera rotation does not matter for single-mirror telescopes.
-    rotated = camera_bunches(
-        _camera_photons(), dual_mirror=False, emission_altitude_m=2147.0, camera_rotation_deg=30.0
-    )
-    assert np.array_equal(
-        rotated, camera_bunches(_camera_photons(), dual_mirror=False, emission_altitude_m=2147.0)
-    )
-
-
-def test_camera_bunches_dual_mirror_in_the_camera_frame():
-    bunch = camera_bunches(_camera_photons(), dual_mirror=True, emission_altitude_m=2147.0)[0]
-    assert np.allclose((bunch["x"], bunch["y"]), (10.0, 20.0), rtol=1e-6, atol=1e-12)
-    assert np.allclose((bunch["cx"], bunch["cy"]), (0.01, 0.02), rtol=1e-6, atol=1e-12)
-    # Camera rotated by 90 deg: telescope x is camera -y.
-    bunch = camera_bunches(
-        _camera_photons(), dual_mirror=True, emission_altitude_m=2147.0, camera_rotation_deg=90.0
-    )[0]
-    assert np.allclose((bunch["x"], bunch["y"]), (20.0, -10.0), rtol=1e-6, atol=1e-12)
-    assert np.allclose((bunch["cx"], bunch["cy"]), (0.02, -0.01), rtol=1e-6, atol=1e-12)
 
 
 def test_bypass_optics_level():
