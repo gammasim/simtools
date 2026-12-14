@@ -94,6 +94,13 @@ Unresolved paths raise `InvalidModelParameterError`.
 Overrides are passed as `overwrite_model_parameter_dict={element: {path: value}}`. The element
 key is the model's element name, its design, `OBS-<site>` or `global`; other keys are ignored.
 
+A value is the whole record value, or a field of it (`"<path>.<field>"`). A value with a
+`version` key selects a stored version of the record instead: for example
+`{"LSTN-01": {"telescope.camera.signal_chain.pulse_shape": {"version": "2.0.0"}}}` uses record
+version 2.0.0 (with its table) of the element that holds the record, as a production table would.
+Further keys replace fields of that record value. The selected record is validated against the
+descriptor; an unknown version raises `ValueError`.
+
 ## sim_telarray export
 
 sim_telarray needs its own parameter names and table file names. The mapping from model paths

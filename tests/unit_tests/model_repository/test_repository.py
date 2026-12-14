@@ -209,6 +209,27 @@ def test_resolve_rewrites_table_references_to_owner_assets(repository):
     }
 
 
+def test_resolve_record_version_returns_stored_record_and_assets(repository):
+    record, assets = repository.resolve_record_version(
+        "LSTN-design", "telescope.camera.pixels.layout", "1.0.0"
+    )
+
+    assert record == {
+        "value": {"table": "assets/LSTN-design/telescope.camera.pixels.layout/layout.ecsv"},
+        "parameter_version": "1.0.0",
+        "owner": "LSTN-design",
+        "schema_version": "1.0.0",
+    }
+    assert assets == {"assets/LSTN-design/telescope.camera.pixels.layout/layout.ecsv": ECSV_BYTES}
+
+
+def test_resolve_record_version_of_unknown_version_raises(repository):
+    with pytest.raises(ModelRepositoryError, match="missing record"):
+        repository.resolve_record_version(
+            "LSTN-design", "telescope.camera.digitiser.sampling_rate", "9.9.9"
+        )
+
+
 def test_resolve_rewrites_nested_table_references_to_owner_assets(tmp_test_directory):
     dsum = "telescope.camera.trigger.digital_sum"
     files = {}

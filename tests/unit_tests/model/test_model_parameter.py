@@ -24,6 +24,8 @@ SIGNAL_CHAIN_GAIN = "telescope.camera.signal_chain.gain_channels"
 FACETS_REF = "assets/facets.ecsv"
 PIXEL_LAYOUT_REF = "assets/LSTN-01/telescope.camera.pixels.layout/camera_pixel_layout-1.0.0.ecsv"
 REFLECTIVITY_REF = "assets/reflectivity.ecsv"
+PULSE_SHAPE_REF = "assets/LSTN-design/telescope.camera.signal_chain.pulse_shape/pulse-3.0.0.ecsv"
+PULSE_SHAPE = "telescope.camera.signal_chain.pulse_shape"
 
 
 def _ecsv(columns):
@@ -36,6 +38,7 @@ def _ecsv(columns):
 ASSETS = {
     FACETS_REF: _ecsv({"mirror_diameter": [1.2, 1.2] * u.m, "mirror_x": [0.0, 1.0] * u.m}),
     PIXEL_LAYOUT_REF: _ecsv({"pixel_id": [0, 1], "x": [0.0, 1.0] * u.m}),
+    PULSE_SHAPE_REF: _ecsv({"time": [0.0, 1.0] * u.ns, "amplitude": [0.0, 1.0]}),
     REFLECTIVITY_REF: _ecsv({"wavelength": [300.0, 400.0] * u.nm, "reflectivity": [0.9, 0.9]}),
 }
 
@@ -129,6 +132,16 @@ class _FakeRepository:
 
     def production_table_names(self, model_version):
         return sorted({*self._bundles, "LSTN-design"})
+
+    def resolve_record_version(self, owner, record_path, version):
+        if (owner, record_path, version) != (
+            "LSTN-design",
+            "telescope.camera.signal_chain.pulse_shape",
+            "3.0.0",
+        ):
+            raise ModelRepositoryError(f"missing record {owner}:{record_path}@{version}")
+        record = _record({"table": PULSE_SHAPE_REF}, parameter_version=version)
+        return record, {PULSE_SHAPE_REF: ASSETS[PULSE_SHAPE_REF]}
 
     def site_of(self, model_version, element):
         if element == "LSTN-01":
@@ -483,6 +496,77 @@ def test_overwrite_by_element_name(model_version, run_context):
     )
 
     assert model.value("telescope.optics.bounding_sphere") == {"value": 4.0, "unit": "m"}
+
+
+def test_overwrite_selects_stored_record_version(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={"LSTN-01": {PULSE_SHAPE: {"version": "3.0.0"}}},
+    )
+
+    assert model.parameter_version(PULSE_SHAPE) == "3.0.0"
+    assert model.value(PULSE_SHAPE) == {"table": PULSE_SHAPE_REF}
+    assert model.table(PULSE_SHAPE).colnames == ["time", "amplitude"]
+    assert model.bundles["instrument"].record(PULSE_SHAPE)["owner"] == "LSTN-01"
+    assert model.model_files_exported is False
+
+
+def test_overwrite_version_selection_survives_bundle_write(model_version, run_context, tmp_path):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={"LSTN-01": {PULSE_SHAPE: {"version": "3.0.0"}}},
+    )
+
+    written = Bundle.from_directory(model.bundles["instrument"].write(tmp_path / "bundle"))
+
+    assert written.table(PULSE_SHAPE).colnames == ["time", "amplitude"]
+
+
+def test_overwrite_version_with_field_override(model_version, run_context):
+    model = ModelParameter(
+        model_version,
+        array_element_name="LSTN-01",
+        context=run_context,
+        overwrite_model_parameter_dict={
+            "LSTN-01": {PULSE_SHAPE: {"version": "3.0.0", "table": PULSE_SHAPE_REF}}
+        },
+    )
+
+    assert model.parameter_version(PULSE_SHAPE) == "3.0.0"
+    assert model.value(PULSE_SHAPE) == {"table": PULSE_SHAPE_REF}
+
+
+def test_overwrite_version_with_invalid_field_override_raises(model_version, run_context):
+    with pytest.raises(ValueError, match="table"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={
+                "LSTN-01": {PULSE_SHAPE: {"version": "3.0.0", "table": 5}}
+            },
+        )
+
+
+def test_overwrite_unknown_record_version_raises(model_version, run_context):
+    with pytest.raises(ValueError, match=r"Cannot select version 9.9.9 of .*pulse_shape"):
+        ModelParameter(
+            model_version,
+            array_element_name="LSTN-01",
+            context=run_context,
+            overwrite_model_parameter_dict={"LSTN-01": {PULSE_SHAPE: {"version": "9.9.9"}}},
+        )
+
+
+def test_overwrite_version_selection_rejects_field_path_and_empty_version(lst_model):
+    with pytest.raises(ValueError, match="record path"):
+        lst_model.override(f"{PULSE_SHAPE}.table", {"version": "3.0.0"})
+    with pytest.raises(ValueError, match="non-empty string"):
+        lst_model.override(PULSE_SHAPE, {"version": ""})
 
 
 def test_overwrite_by_design_name(model_version, run_context):

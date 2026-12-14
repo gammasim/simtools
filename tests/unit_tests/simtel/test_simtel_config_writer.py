@@ -513,6 +513,36 @@ def test_write_tel_config_adds_response_table_metadata(simtel_config_writer, tmp
     assert "metaparam telescope add fadc_lg_response_table" in lines
 
 
+def test_write_tel_config_writes_legacy_pulse_shape_layout(
+    simtel_config_writer, tmp_test_directory
+):
+    """Legacy tables (time, amplitude, amplitude_low_gain) are written as pulse tables."""
+    QTable(
+        {
+            "time": [0.0, 1.0, 2.0] * u.ns,
+            "amplitude": [0.0, 1.0, 0.5],
+            "amplitude_low_gain": [0.0, 0.8, 0.4],
+        }
+    ).write(Path(tmp_test_directory) / "fadc_pulse_shape-2.0.0.ecsv", format="ascii.ecsv")
+    config_file = Path(tmp_test_directory) / "CTAO-LSTN-01.cfg"
+
+    simtel_config_writer.write_telescope_config_file(
+        config_file,
+        {"fadc_pulse_shape": {"value": "fadc_pulse_shape-2.0.0.ecsv", "owner": "LSTN-01"}},
+        telescope_name="LSTN-01",
+    )
+
+    lines = config_file.read_text(encoding="utf-8").splitlines()
+    assert "fadc_pulse_shape = fadc_pulse_shape-2.0.0-LSTN-01.dat" in lines
+    assert not any(line.startswith("fadc_hg_response_table") for line in lines)
+    written = (Path(tmp_test_directory) / "fadc_pulse_shape-2.0.0-LSTN-01.dat").read_text()
+    assert [row.split() for row in written.splitlines()] == [
+        ["0", "0", "0"],
+        ["1", "1", "0.8"],
+        ["2", "0.5", "0.4"],
+    ]
+
+
 def test_write_dummy_telescope_configuration_includes_camera_file(
     simtel_config_writer, tmp_test_directory
 ):

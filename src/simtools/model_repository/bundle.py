@@ -57,6 +57,7 @@ class Bundle:
         self.parameters = parameters
         self.absent = list(absent)
         self._read_asset = read_asset
+        self._extra_assets = {}
 
     @classmethod
     def from_directory(cls, directory):
@@ -115,6 +116,8 @@ class Bundle:
         """Return the bytes of a table reference (bundle-relative or absolute path)."""
         if Path(reference).is_absolute():
             return Path(reference).read_bytes()
+        if reference in self._extra_assets:
+            return self._extra_assets[reference]
         return self._read_asset(reference)
 
     def table_text(self, path, field=TABLE_KEY):
@@ -144,6 +147,15 @@ class Bundle:
         if owner is not None:
             record["owner"] = owner
         self.parameters = {**self.parameters, path: record}
+
+    def select_record(self, path, record, assets):
+        """Replace the resolved record of a path by another stored record version.
+
+        ``record`` has ``value``, ``parameter_version``, ``owner`` and ``schema_version``;
+        ``assets`` holds the bytes of its bundle-relative table references.
+        """
+        self.parameters = {**self.parameters, path: dict(record)}
+        self._extra_assets = {**self._extra_assets, **assets}
 
     def write(self, directory):
         """

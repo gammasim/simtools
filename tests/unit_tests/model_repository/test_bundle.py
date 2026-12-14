@@ -317,3 +317,19 @@ def test_repository_bundle_rejects_unknown_asset(model_path):
 
     with pytest.raises(ModelRepositoryError, match="unknown asset"):
         bundle.table_bytes("assets/unknown.ecsv")
+
+
+def test_select_record_replaces_record_and_serves_its_assets():
+    bundle = Bundle(
+        model_version="8.0.0",
+        instrument="LSTN-01",
+        parameters={"a.b": {"value": {"table": "assets/old.ecsv"}, "owner": "LSTN-01"}},
+        read_asset=lambda relative: ECSV_TEXT.encode(),
+    )
+    selected = {"value": {"table": "assets/new.ecsv"}, "owner": "LSTN-01"}
+
+    bundle.select_record("a.b", selected, {"assets/new.ecsv": b"new"})
+
+    assert bundle.value("a.b") == {"table": "assets/new.ecsv"}
+    assert bundle.table_bytes("assets/new.ecsv") == b"new"
+    assert bundle.table_bytes("assets/old.ecsv") == ECSV_TEXT.encode()

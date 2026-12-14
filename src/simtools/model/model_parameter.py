@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 
 import astropy.units as u
+from astropy.table import Table
 
 from simtools.data_model import model_schema
 from simtools.data_model.model_schema import validate_table_columns
@@ -217,12 +218,49 @@ class ModelParameter:
     def _write_override(self, bundle, path, value, owner=None):
         """Validate and store an override of ``path`` in ``bundle`` (``owner``: new owner)."""
         record, field = split_record_path(path)
+        if _selects_version(value):
+            self._select_record_version(bundle, record, field, value, owner)
+            return
         record_value = _record_value_with(record, bundle.value(record), field, value)
         bundle.set_value(
             record,
             _validated_tables(record, _with_absolute_tables(record_value)),
             owner=owner,
         )
+        self.model_files_exported = False
+
+    def _select_record_version(self, bundle, record, field, value, owner=None):
+        """
+        Select a stored record version of the owner of ``record`` (``{"version": ...}``).
+
+        The record version is read from the model repository exactly as a production table
+        selects it (tables resolved to their stored files) and validated against the
+        descriptor. Further keys of ``value`` replace the fields of that record value.
+        """
+        if field is not None:
+            raise ValueError(
+                f"A version selection applies to a record path, not to a field: {record}.{field}"
+            )
+        version = value["version"]
+        if not isinstance(version, str) or not version:
+            raise ValueError(f"Version of {record} must be a non-empty string: {version!r}")
+        current = bundle.record(record)
+        try:
+            selected, assets = self.model_reader.resolve_record_version(
+                current["owner"], record, version
+            )
+        except ModelRepositoryError as exc:
+            raise ValueError(
+                f"Cannot select version {version} of {record} for {current['owner']} "
+                f"(model version {self.model_version}): {exc}"
+            ) from exc
+        for key, item in value.items():
+            if key != "version":
+                selected["value"] = replace_record_field(selected["value"], key, item)
+        model_schema.validate_value(record, _with_table_file_names(selected["value"]))
+        _validate_selected_tables(record, selected["value"], assets)
+        selected["owner"] = owner or current["owner"]
+        bundle.select_record(record, selected, assets)
         self.model_files_exported = False
 
     def _apply_overrides(self, overrides):
@@ -273,7 +311,8 @@ class ModelParameter:
         record, field = split_record_path(path)
         if bundle.record(record)["owner"] == self.name:
             self._logger.debug("Design override %s ignored: %s owns %s", element, self.name, path)
-            _record_value_with(record, bundle.value(record), field, value)
+            if not _selects_version(value):
+                _record_value_with(record, bundle.value(record), field, value)
             return
         self._write_override(bundle, path, value)
 
@@ -399,6 +438,20 @@ def _validated_tables(record, value):
     return value
 
 
+def _selects_version(value):
+    """Return whether an override value selects a stored record version."""
+    return isinstance(value, dict) and "version" in value
+
+
+def _validate_selected_tables(record, value, assets):
+    """Validate the columns of the stored tables of a selected record version."""
+    for field, reference in _table_references(value):
+        text = assets[reference].decode("utf-8")
+        model_schema.validate_table(
+            record, Table.read(text.splitlines(), format="ascii.ecsv"), field
+        )
+
+
 def _validate_other_element_override(model_reader, model_version, element, path, value):
     """
     Validate an override of a production element that is not overridden for this model.
@@ -407,6 +460,8 @@ def _validate_other_element_override(model_reader, model_version, element, path,
     element holds the record.
     """
     record, field = split_record_path(path)
+    if _selects_version(value):
+        return  # selected where the element holds the record
     if field is None:
         model_schema.validate_value(record, _with_table_file_names(value))
         return

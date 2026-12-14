@@ -266,20 +266,7 @@ class ModelRepository:
             if version is None:
                 absent.append(dotted)
                 continue
-            record_path = self._record_path(owner, path, version)
-            record = self._record(record_path)
-            if "value" not in record or "schema_version" not in record:
-                raise ModelRepositoryError(
-                    f"{record_path}: record is missing schema_version or value"
-                )
-            copies: dict[str, str] = {}
-            value = _rewrite(record["value"], owner, dotted, posixpath.dirname(record_path), copies)
-            parameters[dotted] = {
-                "value": value,
-                "parameter_version": version,
-                "owner": owner,
-                "schema_version": record["schema_version"],
-            }
+            parameters[dotted], copies = self._load_record(owner, path, version)
             assets.update(copies)
         if self._validate:
             model_schema.validate_resolved_model(
@@ -294,6 +281,52 @@ class ModelRepository:
             absent=sorted(absent),
             assets=assets,
         )
+
+    def resolve_record_version(self, owner, record_path, version):
+        """Return one stored record version of an element, as the production would select it.
+
+        Parameters
+        ----------
+        owner : str
+            Element holding the record (``LSTN-01``, ``LSTN-design``, ``OBS-North``, ...).
+        record_path : str
+            Dotted record path (e.g. ``telescope.camera.signal_chain.pulse_shape``).
+        version : str
+            Stored parameter version (e.g. ``2.0.0``).
+
+        Returns
+        -------
+        tuple[dict, dict]
+            The resolved record (``value``, ``parameter_version``, ``owner``,
+            ``schema_version``; table references are bundle-relative) and the bytes of its
+            table assets by bundle-relative path.
+
+        Raises
+        ------
+        ModelRepositoryError
+            If the record version is not stored for the owner or is invalid.
+        """
+        record, copies = self._load_record(owner, tuple(record_path.split(".")), str(version))
+        return record, {
+            relative: self._storage.read_bytes(source) for relative, source in copies.items()
+        }
+
+    def _load_record(self, owner, path, version):
+        """Return ``(resolved record, {asset path: repository path})`` of a stored record."""
+        record_path = self._record_path(owner, path, version)
+        record = self._record(record_path)
+        if "value" not in record or "schema_version" not in record:
+            raise ModelRepositoryError(f"{record_path}: record is missing schema_version or value")
+        copies: dict[str, str] = {}
+        value = _rewrite(
+            record["value"], owner, ".".join(path), posixpath.dirname(record_path), copies
+        )
+        return {
+            "value": value,
+            "parameter_version": version,
+            "owner": owner,
+            "schema_version": record["schema_version"],
+        }, copies
 
     def bundle(self, model_version, name):
         """Return the resolved parameters of a production table as an in-memory bundle.
