@@ -9,7 +9,7 @@ For details see the CORSIKA, sim_telarray and obdeect manuals.
 
 | System | Used in | x | y | z | Origin | CTAO CRS | Conversion to CTAO |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| WGS84 (EPSG:4326) | simtools site and array reference point | latitude | longitude | height | Earth | WGS84 (5.1, 5.2) | none (CTAO also lists latitude first) |
+| WGS84 geographic (EPSG:4326; height stored separately) | simtools site and array reference point | latitude | longitude | height | Earth | WGS84 (5.1, 5.2) | none (CTAO also lists latitude first) |
 | UTM (EPSG:32628 North, EPSG:32719 South) | simtools (`utm_east`, `utm_north`, `altitude`) | easting | northing | altitude a.s.l. | UTM zone | CTAO-N/S projected CRS (5.4) | none |
 | `ground` (Local Transverse Mercator, `axis=nwu`) | simtools array layout; sim_telarray telescope positions; CORSIKA `TELESCOPE` input; obdeect sky frame (code 0) and EventIO telescope positions | **N** | **W** | up | array reference point (obdeect sky: array centre on the observation level) | Ground CRS (8.5.5); *differs from* array CRS (6.1: x = E, y = N) | x<sub>CTAO</sub> = -y<sub>ground</sub>, y<sub>CTAO</sub> = x<sub>ground</sub> |
 | obdeect ground G (code 1) | obdeect CORSIKA import, sources, propagation, ray tracing (input) | N | W | up (sphere runs); plane runs: plane z = 0 | telescope sphere centre | as `ground` | positions relative to the telescope |
@@ -26,7 +26,7 @@ The CORSIKA observation level must be below all telescopes (positive `position_z
 | Quantity | Used in | Reference | Positive sense | Meaning | CTAO CRS | Conversion |
 | --- | --- | --- | --- | --- | --- | --- |
 | Azimuth $A$ | simtools input; sim_telarray pointing; obdeect telescope pointing (`--pointing-azimuth-deg`, run keys `telescope_pointing_*_rad`) | geographic N | N -> E (clockwise) | direction **from** which the primary arrives (pointing: where the telescope points) | Horizontal CRS (4.2) | none |
-| Altitude / zenith angle | simtools, sim_telarray (altitude); CORSIKA `THETAP` (zenith); obdeect (zenith) | horizon / zenith | up | - | altitude (4.2) | zenith = 90 deg - altitude |
+| Altitude / zenith angle | simtools, sim_telarray (altitude); CORSIKA `THETAP` (zenith); obdeect (zenith) | horizon / vertical | altitude: up; zenith: away from vertical | - | altitude (4.2) | zenith = 90 deg - altitude |
 | CORSIKA `PHIP` $\phi$ | CORSIKA input | N<sub>mag</sub> | N -> W (counter-clockwise) | direction **towards** which the primary propagates | none | $\phi = \mathrm{ARRANG} + 180^\circ - A$ (see below) |
 | obdeect shower `azimuth_deg` | obdeect shower | geographic N | N -> W (counter-clockwise) | direction the primary travels **towards** (as `PHIP`, but geographic N) | none | $\phi = 180^\circ - A$ |
 | obdeect source presets (`--zenith`, `--azimuth`, ...) | obdeect sources | vertical; geographic N | N -> E (clockwise) | sky sources: direction the light comes **from**; beams (`laser-beam`, `lidar`, `beam-scan`): direction the beam **points to** | Horizontal CRS (4.2) | none |
@@ -44,7 +44,7 @@ The CORSIKA observation level must be below all telescopes (positive `position_z
 | Pixel coordinates | sim_telarray camera file (cm), before `Rotate` | x -> N, y -> W, z from dish to camera | Focal plane CRS (6.6: x right, y up for an observer at the dish looking at the camera; z towards the dish) | see camera coordinates |
 | Camera coordinates | simtools `model.camera.Camera` | pixel coordinates rotated by `Rotate` + 90 deg | as above | rotation only; for a single-mirror telescope $x_{cam}$ points down and $y_{cam}$ left in the default plot (observer facing the camera) |
 | obdeect camera frame C (code 3) | obdeect ray tracing (output), camera, dish flashers | the telescope frame translated along z (no rotation, both mirror classes): camera plane z = 0, z along the optical axis towards the sky, optics at z < 0 (single mirror) or z > 0 (dual mirror). Pixel coordinates rotated by `Rotate` (the camera coordinates above). Photons travel with cz > 0 for a single mirror and cz < 0 for a dual mirror; `obdeect` rejects the other sign | as pixel coordinates | `obdeect stream to-simtel` converts to the sim_telarray `Bypass_Optics` input: single mirror (x, y) -> (x, -y); dual mirror applies the camera rotation |
-| Shower frame | sim_telarray; simtools `project_ground_to_corsika_shower_coordinates` | `ground` tilted so that z follows the shower direction | Tilted ground CRS (8.5.6) | as for `ground` |
+| Shower frame | sim_telarray; simtools `project_ground_to_corsika_shower_coordinates` | for ground points, x/y projected for the shower direction; the simtools helper leaves z unchanged | Tilted ground CRS (8.5.6) | as for `ground` |
 
 For a camera rotation angle $\phi$ (`Rotate`) simtools applies
 $x_{cam} = x_{pix}\cos\phi - y_{pix}\sin\phi$ and $y_{cam} = x_{pix}\sin\phi + y_{pix}\cos\phi$
