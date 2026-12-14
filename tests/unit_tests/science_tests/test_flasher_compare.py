@@ -224,10 +224,11 @@ def test_zero_baseline_charge_raises():
         compare_flasher_response({"T": _curve(LEVELS)}, {"T": baseline})
 
 
-def test_invalid_saturation_fraction_raises():
+@pytest.mark.parametrize("fraction", [0.0, 1.0, np.nan, np.inf])
+def test_invalid_saturation_fraction_raises(fraction):
     table = _curve(LEVELS)
     with pytest.raises(ValueError, match="saturation_fraction must be between 0 and 1"):
-        compare_flasher_response({"T": table}, {"T": table}, saturation_fraction=1.0)
+        compare_flasher_response({"T": table}, {"T": table}, saturation_fraction=fraction)
 
 
 def _pixel_summary(per_pixel):
