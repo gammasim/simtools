@@ -89,7 +89,7 @@ def surface_scattering_values(node):
     return [node["sigma_1"]["value"], node["fraction_2"]["value"], node["sigma_2"]["value"]]
 
 
-def facet_orientation_record(horizontal, vertical, frame="primary_mirror"):
+def facet_orientation_record(horizontal, vertical, frame="primary_mirror_frame"):
     """
     Return the facet-orientation record with the given horizontal and vertical axes.
 

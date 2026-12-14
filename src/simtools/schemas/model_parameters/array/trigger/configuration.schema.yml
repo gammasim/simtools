@@ -4,7 +4,7 @@ parameter: array.trigger.configuration
 description: >-
   Array trigger configurations, one entry per named trigger. name: trigger name (telescope type plus
   _single_telescope or _array). width: coincidence window of the trigger. min_separation: minimum
-  distance between triggering telescopes (null if not applied). multiplicity: minimum number of
+  distance between triggering telescopes (omitted if not applied). multiplicity: minimum number of
   triggering telescopes. hard_stereo: if true, the trigger forms its own group, not merged with the
   other telescope types.
 legacy_context: |-
@@ -26,7 +26,6 @@ value_schema:
         required:
         - name
         - width
-        - min_separation
         - multiplicity
         - hard_stereo
         properties:
@@ -43,7 +42,7 @@ value_schema:
             unevaluatedProperties: false
           min_separation:
             allOf:
-            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/nullable_length_quantity
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             - type: object
               properties:
                 value:

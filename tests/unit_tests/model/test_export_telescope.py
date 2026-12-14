@@ -83,3 +83,37 @@ def test_aspheric_primary_writes_no_mirror_list_and_reads_no_facets():
 
 def test_primary_selection_is_read_from_model():
     assert export_telescope.primary_selection(_PrimaryStub("aspheric")) == "aspheric"
+
+
+class _SecondaryStub:
+    """Bundle stub with the given records present."""
+
+    def __init__(self, values):
+        self._values = values
+
+    def has(self, path):
+        return path in self._values
+
+    def value(self, path, default=None):
+        return self._values.get(path, default)
+
+    def record(self, path):
+        return {"owner": "SSTS-design", "parameter_version": "1.0.0"}
+
+
+def test_dual_mirror_without_secondary_segmentation_writes_none():
+    out = export_common.Output()
+    bundle = _SecondaryStub({"telescope.optics.type": {"selected": "dual_mirror"}})
+
+    export_telescope._convert_secondary(bundle, out)
+
+    assert out.parameters["secondary_mirror_segmentation"]["value"] is None
+
+
+def test_single_mirror_without_secondary_segmentation_writes_no_segmentation():
+    out = export_common.Output()
+    bundle = _SecondaryStub({"telescope.optics.type": {"selected": "single_mirror"}})
+
+    export_telescope._convert_secondary(bundle, out)
+
+    assert "secondary_mirror_segmentation" not in out.parameters

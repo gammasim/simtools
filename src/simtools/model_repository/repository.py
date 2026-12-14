@@ -22,6 +22,7 @@ from typing import Any
 
 from packaging.version import Version
 
+from simtools.data_model import model_schema
 from simtools.model_repository.bundle import (
     BUNDLE_FORMAT,
     BUNDLE_FORMAT_VERSION,
@@ -135,12 +136,15 @@ def _encode(data: dict[str, Any]) -> bytes:
 class ModelRepository:
     """Read-only access to the simulation model through a storage implementation."""
 
-    def __init__(self, storage, source_config=None):
+    def __init__(self, storage, source_config=None, validate=True):
         """Create a repository from storage whose root contains ``simulation-models/``.
 
         ``source_config`` is the serializable source selection (for worker processes).
+        ``validate`` enforces the descriptors (selection rules, required parameters) on every
+        resolved model.
         """
         self._storage = storage
+        self._validate = validate
         self.source_config = source_config
         self._tables: dict[tuple[str, str], dict[str, Any]] = {}
         self._records: dict[str, dict[str, Any]] = {}
@@ -148,7 +152,7 @@ class ModelRepository:
         self._bundles: dict[tuple[str, str], Bundle] = {}
 
     @classmethod
-    def from_files(cls, path):
+    def from_files(cls, path, validate=True):
         """Create a repository from a checkout directory or the ``simulation-models`` directory.
 
         Parameters
@@ -156,6 +160,8 @@ class ModelRepository:
         path : str or Path
             Either the directory containing ``simulation-models/`` or the
             ``simulation-models`` directory itself.
+        validate : bool
+            Enforce the descriptors on every resolved model.
         """
         root = Path(path).expanduser().resolve()
         if _is_model_directory(root / MODEL_ROOT):
@@ -167,14 +173,15 @@ class ModelRepository:
                 f"No simulation model found at {root} "
                 f"(expected {MODEL_ROOT}/productions and {MODEL_ROOT}/model_parameters)"
             )
-        return cls(storage, {"path": str(root)})
+        return cls(storage, {"path": str(root)}, validate)
 
     @classmethod
-    def from_git(cls, repository_path, revision, object_store=None):
+    def from_git(cls, repository_path, revision, object_store=None, validate=True):
         """Create a repository from one immutable revision of a local Git checkout."""
         return cls(
             GitStorage(repository_path, revision, object_store=object_store),
             {"repository": str(repository_path), "revision": revision},
+            validate,
         )
 
     @property
@@ -243,6 +250,11 @@ class ModelRepository:
         Returns
         -------
         ResolvedModel
+
+        Raises
+        ------
+        ValueError
+            If the resolved values violate the descriptors (selection rules, required parameters).
         """
         model_version, name = str(model_version), str(name)
         table = self._table(model_version, name)
@@ -269,6 +281,10 @@ class ModelRepository:
                 "schema_version": record["schema_version"],
             }
             assets.update(copies)
+        if self._validate:
+            model_schema.validate_resolved_model(
+                {path: record["value"] for path, record in parameters.items()}
+            )
         # Sorted as strings (tuple order differs for names with '-').
         return ResolvedModel(
             model_version=model_version,

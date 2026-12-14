@@ -101,6 +101,13 @@ $defs:
         type: string
         pattern: '^(?!design$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$'
       value: {}
+      legacy:
+        const: true
+        description: >-
+          History only: the activity belongs to a parameter that is not part of the model
+          (kept in the setting repository). Requires activity_id; not built or checked.
+    dependencies:
+      legacy: [activity_id]
     required:
       - version
     oneOf:

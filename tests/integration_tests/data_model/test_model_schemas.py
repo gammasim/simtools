@@ -121,7 +121,6 @@ def _record_errors(record_file, descriptors, record_schema):
     return errors
 
 
-TABLE_ALTERNATIVES_NOT_RECORDED = {"light_source.emission.spectrum"}
 TABLE_DEFINITION_REFS = ("#/$defs/table_file", "#/$defs/table_reference")
 
 
@@ -165,15 +164,14 @@ def test_descriptors_cover_exactly_the_installed_parameter_paths(descriptors):
 def test_descriptor_table_sections_match_table_valued_records(descriptors):
     records = _installed_records()
     table_paths = {record["parameter"] for record in records if _table_references(record["value"])}
-    unrecorded = _unrecorded_selector_alternatives(descriptors, records)
+    # Optional table sections without records (e.g. degradation maps) are allowed; every
+    # table-valued record must have a descriptor section that declares a table.
     with_section = {
         path
         for path, descriptor in descriptors.items()
         if "table" in descriptor or "tables" in descriptor
     }
-    # the emission spectrum may be a table; the installed records are monochromatic
-    with_section -= TABLE_ALTERNATIVES_NOT_RECORDED
-    assert with_section - unrecorded == table_paths
+    assert table_paths <= with_section, sorted(table_paths - with_section)
     for path in table_paths:
         assert _declares_table(descriptors[path]["value_schema"]), path
 

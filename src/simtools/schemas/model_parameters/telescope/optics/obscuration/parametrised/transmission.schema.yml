@@ -3,7 +3,8 @@ schema_version: 1.0.0
 parameter: telescope.optics.obscuration.parametrised.transmission
 description: >-
   Parametrised obscuration transmission: constant on-axis transmission, or an angular falloff with
-  amplitude, angular scale and exponents.
+  amplitude, angular scale and exponents. Also required for ``structure``: sim_telarray cannot use
+  the structure and always takes this transmission; only obdeect uses the structure.
 legacy_context: |-
   Former name: telescope_transmission
   Former description: Off-axis angle-dependent transmission, accounting for absorption and shadowing
@@ -99,3 +100,4 @@ optional: false
 applies_to:
   telescope.optics.obscuration.type:
   - parametrised
+  - structure

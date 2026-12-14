@@ -718,37 +718,20 @@
           ]
         },
         "map": {
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "table": {
-                  "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/table_file"
-                }
-              },
-              "required": [
-                "table"
-              ]
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "null"
-                }
-              },
-              "required": [
-                "value"
-              ]
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "table": {
+              "$ref": "urn:simtools:model:definitions:1.0.0#/$defs/table_file"
             }
+          },
+          "required": [
+            "table"
           ]
         }
       },
       "required": [
-        "factor",
-        "map"
+        "factor"
       ]
     },
     "mirror_segment_ring": {

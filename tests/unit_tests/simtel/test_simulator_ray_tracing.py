@@ -57,7 +57,7 @@ def _optics_records():
             "shape": "parabolic",
             "shape_length": {"value": 1200.0, "unit": "cm"},
             "vertex_offset": {"value": 0.0, "unit": "cm"},
-            "frame": "primary_mirror",
+            "frame": "primary_mirror_frame",
         },
         parameter_changes.FACET_ORIENTATION: parameter_changes.facet_orientation_record(
             [0.0, 28.0, 0.0, 0.0], [0.0, 28.0, 0.0, 0.0]

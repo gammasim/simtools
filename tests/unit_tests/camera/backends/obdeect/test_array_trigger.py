@@ -15,17 +15,16 @@ LIGHT_SPEED = 0.299792458 / 1.0001922
 
 
 def _trigger(name, multiplicity=1, width=120.0, separation=None, hard_stereo=False):
-    """Return an array_triggers entry in the model format."""
-    return {
+    """Return an array_triggers entry in the model format (min_separation omitted if None)."""
+    entry = {
         "name": name,
         "multiplicity": {"value": multiplicity, "unit": None},
         "width": {"value": width, "unit": "ns"},
-        "min_separation": {
-            "value": separation,
-            "unit": "m" if separation is not None else None,
-        },
         "hard_stereo": {"value": hard_stereo, "unit": None},
     }
+    if separation is not None:
+        entry["min_separation"] = {"value": separation, "unit": "m"}
+    return entry
 
 
 NORTH_TRIGGERS = [

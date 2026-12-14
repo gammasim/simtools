@@ -137,14 +137,15 @@ def create_trigger_dict(
     hard_stereo=True,
 ):
     """Create a standardized trigger dictionary for testing."""
-    minsep_unit_value = minsep_unit if min_separation else None
-    return {
+    entry = {
         "name": name,
         "multiplicity": {"value": multiplicity},
         "width": {"value": width, "unit": width_unit},
-        "min_separation": {"value": min_separation, "unit": minsep_unit_value},
         "hard_stereo": {"value": hard_stereo},
     }
+    if min_separation is not None:
+        entry["min_separation"] = {"value": min_separation, "unit": minsep_unit}
+    return entry
 
 
 def create_mock_telescope_model():
@@ -174,7 +175,6 @@ def create_lsts_mock_trigger():
     return {
         "multiplicity": {"value": 2},
         "width": {"value": 120.0, "unit": "ns"},
-        "min_separation": {"value": None, "unit": None},
         "hard_stereo": {"value": True},
     }
 
@@ -950,7 +950,6 @@ def test_write_array_triggers_file_without_minsep(simtel_config_writer, tmp_test
             "name": name,
             "multiplicity": {"value": 3},
             "width": {"value": width, "unit": "ns"},
-            "min_separation": {"value": None, "unit": None},
             "hard_stereo": {"value": False},
         }
 
@@ -1168,15 +1167,14 @@ def test_dual_mirror_telescope_without_mirror_list_writes_no_mirror_list(
 
 def _trigger_entry(multiplicity, width, min_separation=None, hard_stereo=False):
     """Return one array trigger entry with model units (widths in ns, separations in m)."""
-    return {
+    entry = {
         "multiplicity": {"value": multiplicity},
         "width": {"value": width, "unit": "ns"},
-        "min_separation": {
-            "value": min_separation,
-            "unit": None if min_separation is None else "m",
-        },
         "hard_stereo": {"value": hard_stereo},
     }
+    if min_separation is not None:
+        entry["min_separation"] = {"value": min_separation, "unit": "m"}
+    return entry
 
 
 def test_write_array_triggers_file_uses_multiplicity_of_each_group(

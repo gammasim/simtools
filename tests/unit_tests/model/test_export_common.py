@@ -135,7 +135,7 @@ class _RecordStub:
 
 def test_degradation_map_without_table_exports_none():
     out = export_common.Output()
-    bundle = _RecordStub({"factor": {"value": 1.0}, "map": {"value": None}})
+    bundle = _RecordStub({"factor": {"value": 1.0}})
 
     export_common.put_degradation_map(
         out, bundle, "telescope.camera.entrance.degradation", "camera_degraded_map"

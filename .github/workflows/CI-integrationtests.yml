@@ -23,12 +23,12 @@ on:
         description: 'Simulation model branch'
         required: false
         type: string
-        default: ''
+        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       simtools_tests_branch:
         description: 'simtools-tests branch'
         required: false
         type: string
-        default: 'main'
+        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
   workflow_call:
     inputs:
       simulation_model_repository:
@@ -40,12 +40,12 @@ on:
         description: 'Simulation model branch'
         required: false
         type: string
-        default: ''
+        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       simtools_tests_branch:
         description: 'simtools-tests branch'
         required: false
         type: string
-        default: 'main'
+        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       container_image:
         description: 'Container image to use for tests'
         required: false
@@ -311,9 +311,9 @@ jobs:
                 ( "$EVENT_NAME" == pull_request && "$PR_TITLE" == v*-rc* ) ]]; then
             BRANCH="$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"
           elif [[ "$EVENT_NAME" == pull_request ]]; then
-            BRANCH=main
+            BRANCH=202612-simulation-models-refactoring  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           fi
-          BRANCH="${BRANCH:-main}"
+          BRANCH="${BRANCH:-202612-simulation-models-refactoring}"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           git check-ref-format --branch "$BRANCH"
           echo "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=$BRANCH" >> "$GITHUB_ENV"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
@@ -484,9 +484,10 @@ jobs:
       - name: Set test resource checkout
         id: test_resources
         env:
+          # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           BRANCH: >-
             ${{ inputs.simtools_tests_branch ||
-            'main' }}
+            '202612-simulation-models-refactoring' }}
         run: |
           git check-ref-format --branch "$BRANCH"
           test -n "$SIMTOOLS_TESTS_RESOURCE_VERSION"
@@ -619,7 +620,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/simtools-test-env"
           echo "$RUNNER_TEMP/simtools-test-env/bin" >> "$GITHUB_PATH"
           source "$RUNNER_TEMP/simtools-test-env/bin/activate"
-          REQUIREMENTS=(-e '.[tests]' "obdeect==$OBDEECT_VERSION")
+          bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+          REQUIREMENTS=(-e '.[tests]')  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           if [[ "$BENCHMARK" == true ]]; then
             REQUIREMENTS+=(-e '.[benchmark]')
           else
@@ -772,8 +774,9 @@ jobs:
                 printf "SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH=%s\\n" "$SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH"
               } > .env
               export SIMTOOLS_TESTS_PATH SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH
+              bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
               bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
-                -e ".[tests]" "obdeect==$OBDEECT_VERSION" pytest-retry
+                -e ".[tests]" pytest-retry  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
               command -v obdeect
               obdeect --help >/dev/null
               MODEL_VERSION_ARGS=()

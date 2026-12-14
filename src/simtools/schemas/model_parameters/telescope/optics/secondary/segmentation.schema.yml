@@ -9,24 +9,16 @@ legacy_context: |-
     active (value "none") then the secondary is assumed to be of one circular piece, with an
     optional central hole. The inner and outer diameters still apply, even in case of segmentation.
 value_schema:
-  oneOf:
-  - type: object
-    additionalProperties: false
-    properties:
-      value:
-        type: 'null'
-    required:
-    - value
-  - type: object
-    additionalProperties: false
-    properties:
-      value:
-        type: array
-        items:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_segment_ring
-        minItems: 1
-    required:
-    - value
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_segment_ring
+      minItems: 1
+  required:
+  - value
 optional: true
 applies_to:
   telescope.optics.type:

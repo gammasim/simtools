@@ -978,9 +978,9 @@ class SimtelConfigWriter:
         for tel_type, tel_list in trigger_per_telescope_type.items():
             trigger = self._array_trigger_entry(array_triggers, tel_type, len(tel_list))
             width = trigger["width"]["value"] * u.Unit(trigger["width"]["unit"]).to("ns")
-            sep = trigger["min_separation"]
+            sep = trigger.get("min_separation")
             minsep = None
-            if all(sep[key] is not None for key in ["value", "unit"]):
+            if sep is not None:
                 minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
             multiplicity = trigger["multiplicity"]["value"]
             if trigger.get("hard_stereo", {}).get("value"):

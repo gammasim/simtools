@@ -28,6 +28,9 @@ jobs:
           python src/simtools/applications/dependency_versions.py --format env >> "$GITHUB_ENV"
           python src/simtools/applications/dependency_versions.py --format github-output \
             | sed -n 's/^model_repository=/SIM_MODELS_REPO=/p' >> "$GITHUB_ENV"
+      - name: Select companion simulation models branch  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+        run: |
+          echo "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=202612-simulation-models-refactoring" >> "$GITHUB_ENV"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       - name: Clone simulation models repository
         env:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
@@ -188,6 +191,7 @@ jobs:
           base_commit="$(git merge-base "origin/$BASE_REF" HEAD)"
           git worktree add ../base "$base_commit"
           cp ../base-runtime.env ../base/.env
+          bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
           # The merge base runs from source and may require dependencies the head dropped.
           mapfile -t base_dependencies < <(python -c \

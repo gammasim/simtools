@@ -363,13 +363,7 @@ def _convert_secondary(bundle, out):
             bundle,
             f"{optics}.incidence_angle",
         )
-    if bundle.has(f"{optics}.segmentation"):
-        out.put(
-            "secondary_mirror_segmentation",
-            _segmentation_rows(bundle.value(f"{optics}.segmentation")),
-            bundle,
-            f"{optics}.segmentation",
-        )
+    _convert_secondary_segmentation(bundle, out)
     if bundle.has(f"{optics}.baffle"):
         baffle = bundle.value(f"{optics}.baffle")
         if baffle.get("enabled"):
@@ -423,6 +417,20 @@ def _convert_secondary(bundle, out):
             bundle,
             path,
         )
+
+
+def _convert_secondary_segmentation(bundle, out):
+    """Secondary segmentation rows; a dual-mirror telescope without segmentation writes none."""
+    optics = "telescope.optics.secondary"
+    if bundle.has(f"{optics}.segmentation"):
+        out.put(
+            "secondary_mirror_segmentation",
+            _segmentation_rows(bundle.value(f"{optics}.segmentation")),
+            bundle,
+            f"{optics}.segmentation",
+        )
+    elif bundle.value("telescope.optics.type", {}).get("selected") == "dual_mirror":
+        out.put("secondary_mirror_segmentation", None, bundle, "telescope.optics.type")
 
 
 def _segmentation_rows(node):

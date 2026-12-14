@@ -602,8 +602,11 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
             mult = f"{config['multiplicity']['value']} {config['multiplicity'].get('unit') or ''}"
             width = f"{config['width']['value']} {config['width'].get('unit') or ''}"
             stereo = "Yes" if config["hard_stereo"]["value"] else "No"
+            separation = config.get("min_separation")
             min_sep = (
-                f"{config['min_separation']['value']} {config['min_separation'].get('unit') or '-'}"
+                "-"
+                if separation is None
+                else f"{separation['value']} {separation.get('unit') or '-'}"
             )
             file.write(
                 f"| {config['name']} | {mult.strip()} | {width.strip()} | {stereo} "

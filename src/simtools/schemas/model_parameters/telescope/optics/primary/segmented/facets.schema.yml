@@ -2,7 +2,8 @@
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.facets
 description: >-
-  Primary-mirror facet layout table.
+  Primary-mirror facet layout table (also kept for aspheric primaries as test data; not written
+  to sim_telarray for them).
 legacy_context: |-
   Former name: mirror_list
   Former description: List of mirror positions, diameters, focal lengths, and shape codes.
@@ -41,3 +42,4 @@ optional: false
 applies_to:
   telescope.optics.primary.type:
   - segmented
+  - aspheric

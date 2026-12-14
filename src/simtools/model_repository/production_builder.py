@@ -8,7 +8,8 @@ Its production tables are copied from the base version (the last entry of
   (output of a setting activity) into ``model_parameters``;
 - ``{version, value}``: the record is written from the value;
 - ``{version}``: the record must already exist in the model;
-- ``{version: null}``: the record is removed from the production table.
+- ``{version: null}``: the record is removed from the production table;
+- ``{version, activity_id, legacy: true}``: history only (parameter not in the model); skipped.
 
 Records are written as JSON with sorted keys, two-space indentation and a trailing newline.
 """
@@ -43,6 +44,7 @@ _DESIGN_KEY = "design"
 _ACTIVITY_ID_KEY = "activity_id"
 _ACTIVITY_PATH_KEY = "activity_path"
 _VALUE_KEY = "value"
+_LEGACY_KEY = "legacy"
 _WORKFLOW_ASSET_TIMEOUT_SECONDS = 30
 
 
@@ -300,8 +302,12 @@ def _element_table(tables, element, design):
 
 
 def _record_changes(changes):
-    """Return ``{record path: entry}`` of an element's changes (without the design key)."""
-    return {path: entry for path, entry in changes.items() if path != _DESIGN_KEY}
+    """Return ``{record path: entry}`` of an element's changes (no design or legacy keys)."""
+    return {
+        path: entry
+        for path, entry in changes.items()
+        if path != _DESIGN_KEY and not entry.get(_LEGACY_KEY)
+    }
 
 
 def _apply_change(tables, table, path, entry):

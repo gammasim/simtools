@@ -12,6 +12,15 @@ MODEL_VERSION = "1.0.0"
 ECSV_BYTES = b"# %ECSV 1.0\n"
 
 
+def _from_files(path):
+    """Open synthetic test data (records are not complete descriptor values)."""
+    return ModelRepository.from_files(path, validate=False)
+
+
+def _from_git(root, commit):
+    return ModelRepository.from_git(root, commit, validate=False)
+
+
 def _json_bytes(data):
     return json.dumps(data, indent=2).encode("utf-8")
 
@@ -126,7 +135,7 @@ def model_root(tmp_test_directory):
 @pytest.fixture
 def repository(model_root):
     """Return a repository read from the synthetic checkout directory."""
-    return ModelRepository.from_files(model_root)
+    return _from_files(model_root)
 
 
 def test_model_versions_and_table_names(repository):
@@ -154,9 +163,7 @@ def test_production_table_identity_mismatch_raises(tmp_test_directory):
     files[key] = _json_bytes(
         {"production_table_name": "Other", "model_version": MODEL_VERSION, "parameters": {}}
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "identity", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "identity", files))
     with pytest.raises(ModelRepositoryError, match="identity/version mismatch"):
         repository.production_table(MODEL_VERSION, "WrongName")
 
@@ -216,7 +223,7 @@ def test_resolve_rewrites_nested_table_references_to_owner_assets(tmp_test_direc
     files[f"simulation-models/model_parameters/LSTN-01/{dsum.replace('.', '/')}/shaping.ecsv"] = (
         ECSV_BYTES
     )
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "nested", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "nested", files))
 
     resolved = repository.resolve(MODEL_VERSION, "LSTN-01")
 
@@ -276,9 +283,7 @@ def test_write_telescope_bundles_rejects_site_mismatch(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "LSTS-01", {"telescope": {"position": "1.0.0"}})
     _add_record(files, "LSTS-01", "telescope.position", "1.0.0", {"ground": {"site": "North"}})
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "mismatch", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "mismatch", files))
     with pytest.raises(
         ModelRepositoryError, match=r"sites disagree between telescope\.position and the name"
     ):
@@ -291,7 +296,7 @@ def test_design_cycle_raises(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "CycleA", {}, design="CycleB")
     _add_table(files, "CycleB", {}, design="CycleA")
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "cycle", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "cycle", files))
     with pytest.raises(ModelRepositoryError, match="design inheritance cycle"):
         repository.resolve(MODEL_VERSION, "CycleA")
 
@@ -299,9 +304,7 @@ def test_design_cycle_raises(tmp_test_directory):
 def test_leaf_conflicting_with_inherited_namespace_raises(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "ConflictTel", {"telescope": {"camera": "1.0.0"}}, design="LSTN-design")
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "conflict", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "conflict", files))
     with pytest.raises(ModelRepositoryError, match="parameter path conflicts"):
         repository.resolve(MODEL_VERSION, "ConflictTel")
 
@@ -311,9 +314,7 @@ def test_missing_record_raises(tmp_test_directory):
     _add_table(
         files, "MissingTel", {"telescope": {"camera": {"digitiser": {"sampling_rate": "9.9.9"}}}}
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "missing", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "missing", files))
     with pytest.raises(ModelRepositoryError, match="missing record"):
         repository.resolve(MODEL_VERSION, "MissingTel")
 
@@ -324,14 +325,14 @@ def test_unsafe_asset_name_raises(tmp_test_directory):
     _add_record(
         files, "UnsafeTel", "telescope.camera.pixels.layout", "1.0.0", {"table": "../x.ecsv"}
     )
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "unsafe", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "unsafe", files))
     with pytest.raises(ModelRepositoryError, match="unsafe asset name"):
         repository.resolve(MODEL_VERSION, "UnsafeTel")
 
 
 def test_from_files_accepts_checkout_and_models_directory(model_root):
-    from_checkout = ModelRepository.from_files(model_root)
-    from_models = ModelRepository.from_files(model_root / "simulation-models")
+    from_checkout = _from_files(model_root)
+    from_models = _from_files(model_root / "simulation-models")
 
     assert from_models.model_versions() == from_checkout.model_versions()
     assert from_models.resolve(MODEL_VERSION, "LSTN-01") == from_checkout.resolve(
@@ -343,17 +344,15 @@ def test_from_files_rejects_missing_model(tmp_test_directory):
     empty = Path(tmp_test_directory) / "empty"
     empty.mkdir()
     with pytest.raises(FileNotFoundError, match="No simulation model found"):
-        ModelRepository.from_files(empty)
+        _from_files(empty)
 
 
 def test_git_source_resolves_like_directory(tmp_test_directory, make_git_repository):
     files = _synthetic_model_files()
     root, commit = make_git_repository(Path(tmp_test_directory) / "git-model", files)
 
-    from_git = ModelRepository.from_git(root, commit)
-    from_directory = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "same-directory", files)
-    )
+    from_git = _from_git(root, commit)
+    from_directory = _from_files(_write_tree(Path(tmp_test_directory) / "same-directory", files))
 
     assert from_git.model_versions() == [MODEL_VERSION]
     assert from_git.resolve(MODEL_VERSION, "LSTN-01") == from_directory.resolve(
@@ -362,7 +361,7 @@ def test_git_source_resolves_like_directory(tmp_test_directory, make_git_reposit
 
 
 def test_storage_constructor_accepts_directory_storage(model_root, tmp_test_directory):
-    repository = ModelRepository(DirectoryStorage(model_root))
+    repository = ModelRepository(DirectoryStorage(model_root), validate=False)
     output = Path(tmp_test_directory) / "from-storage"
     repository.write_bundle(MODEL_VERSION, "global", output)
     assert (output / "model.json").is_file()
@@ -383,7 +382,7 @@ def test_release_info_reads_the_release_record(model_root):
         "description": "Synthetic release.\n",
     }
     _write_release(model_root, MODEL_VERSION, json.dumps(record))
-    repository = ModelRepository.from_files(model_root)
+    repository = _from_files(model_root)
 
     assert repository.release_info(MODEL_VERSION) == record
     assert repository.release_info("2.0.0") is None
@@ -402,7 +401,7 @@ def test_release_info_without_release_directory_is_absent(repository):
 )
 def test_release_info_rejects_invalid_records(model_root, content, match):
     _write_release(model_root, MODEL_VERSION, content)
-    repository = ModelRepository.from_files(model_root)
+    repository = _from_files(model_root)
 
     with pytest.raises(ModelRepositoryError, match=match):
         repository.release_info(MODEL_VERSION)
@@ -426,7 +425,7 @@ def test_unknown_model_version_has_no_production_tables(repository):
 def test_invalid_parameter_path_component_raises(repository, model_root):
     files = _synthetic_model_files()
     _add_table(files, "BadPathTel", {"telescope": {"camera/x": "1.0.0"}})
-    repository = ModelRepository.from_files(_write_tree(model_root.parent / "bad-path", files))
+    repository = _from_files(_write_tree(model_root.parent / "bad-path", files))
 
     with pytest.raises(ModelRepositoryError, match="invalid path component below telescope"):
         repository.resolve(MODEL_VERSION, "BadPathTel")
@@ -435,7 +434,7 @@ def test_invalid_parameter_path_component_raises(repository, model_root):
 def test_selection_must_be_version_null_or_namespace(model_root, tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "BadLeafTel", {"telescope": {"camera": 1}})
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "bad", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "bad", files))
 
     with pytest.raises(ModelRepositoryError, match="must be a version string, null, or namespace"):
         repository.resolve(MODEL_VERSION, "BadLeafTel")
@@ -448,9 +447,7 @@ def test_record_without_value_or_schema_version_raises(tmp_test_directory):
     files[f"{record_folder}/gain/gain-1.0.0.json"] = _json_bytes(
         {"parameter": "telescope.camera.digitiser.gain"}
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "novalue", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "novalue", files))
 
     with pytest.raises(ModelRepositoryError, match="record is missing schema_version or value"):
         repository.resolve(MODEL_VERSION, "NoValueTel")
@@ -459,7 +456,7 @@ def test_record_without_value_or_schema_version_raises(tmp_test_directory):
 def test_write_bundle_detects_missing_asset(tmp_test_directory):
     files = _synthetic_model_files()
     root = _write_tree(Path(tmp_test_directory) / "missing-asset", files)
-    repository = ModelRepository.from_files(root)
+    repository = _from_files(root)
     asset = "simulation-models/model_parameters/LSTN-design/telescope/camera/pixels/layout"
     (root / asset / "layout.ecsv").unlink()
 
@@ -479,7 +476,7 @@ def test_unknown_ground_site_raises(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "LSTX-01", {"telescope": {"position": "1.0.0"}})
     _add_record(files, "LSTX-01", "telescope.position", "1.0.0", {"ground": {"site": "Mars"}})
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "mars", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "mars", files))
 
     with pytest.raises(ModelRepositoryError, match=r"unknown telescope\.position ground site"):
         repository.write_telescope_bundles(MODEL_VERSION, "LSTX-01", Path(tmp_test_directory) / "o")
@@ -488,7 +485,7 @@ def test_unknown_ground_site_raises(tmp_test_directory):
 def test_site_is_taken_from_name_without_position(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "LSTS-02", {})
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "name", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "name", files))
 
     assert repository.site_of(MODEL_VERSION, "LSTS-02") == "OBS-South"
 
@@ -496,7 +493,7 @@ def test_site_is_taken_from_name_without_position(tmp_test_directory):
 def test_site_is_undetermined_without_position_or_name(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "PlainName", {})
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "plain", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "plain", files))
 
     with pytest.raises(ModelRepositoryError, match="cannot determine the site"):
         repository.site_of(MODEL_VERSION, "PlainName")
@@ -521,7 +518,7 @@ def test_table_parameters_must_be_an_object(tmp_test_directory):
     files[f"simulation-models/productions/{MODEL_VERSION}/BrokenTel.json"] = _json_bytes(
         {"production_table_name": "BrokenTel", "model_version": MODEL_VERSION, "parameters": []}
     )
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "broken", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "broken", files))
 
     with pytest.raises(ModelRepositoryError, match="parameters must be an object"):
         repository.production_table(MODEL_VERSION, "BrokenTel")
@@ -530,7 +527,7 @@ def test_table_parameters_must_be_an_object(tmp_test_directory):
 def test_unsafe_design_name_is_rejected(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "UnsafeDesignTel", {}, design="../LSTN-design")
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "design", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "design", files))
 
     with pytest.raises(ModelRepositoryError, match="design must name one production table"):
         repository.resolve(MODEL_VERSION, "UnsafeDesignTel")
@@ -543,9 +540,7 @@ def test_unsafe_record_version_is_rejected(tmp_test_directory):
         "UnsafeVersionTel",
         {"telescope": {"camera": {"digitiser": {"sampling_rate": "../1"}}}},
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "version", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "version", files))
 
     with pytest.raises(ModelRepositoryError, match="unsafe record"):
         repository.resolve(MODEL_VERSION, "UnsafeVersionTel")
@@ -562,9 +557,7 @@ def test_record_file_must_be_named_after_its_leaf_and_version(tmp_test_directory
     files[f"{folder}/rate-3.0.0.json"] = _json_bytes(
         {"schema_version": "1.0.0", "value": {"value": 3}}
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "altname", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "altname", files))
 
     with pytest.raises(ModelRepositoryError, match=r"missing record AltNameTel:.*@3\.0\.0"):
         repository.resolve(MODEL_VERSION, "AltNameTel")
@@ -581,9 +574,7 @@ def test_record_with_leaf_and_version_file_name_is_found(tmp_test_directory):
     files[f"{folder}/sampling_rate-3.0.0.json"] = _json_bytes(
         {"schema_version": "1.0.0", "value": {"value": 3}}
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "leafname", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "leafname", files))
 
     assert repository.resolve(MODEL_VERSION, "LeafNameTel").parameters[
         "telescope.camera.digitiser.sampling_rate"
@@ -599,9 +590,7 @@ def test_unreadable_record_json_raises(tmp_test_directory):
         "simulation-models/model_parameters/BadJsonTel/telescope/camera/digitiser/sampling_rate"
     )
     files[f"{folder}/sampling_rate-4.0.0.json"] = b"not json"
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "badjson", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "badjson", files))
 
     with pytest.raises(ModelRepositoryError, match="cannot read"):
         repository.resolve(MODEL_VERSION, "BadJsonTel")
@@ -614,7 +603,7 @@ def test_record_that_is_not_an_object_raises(tmp_test_directory):
     )
     folder = "simulation-models/model_parameters/ListTel/telescope/camera/digitiser/sampling_rate"
     files[f"{folder}/sampling_rate-5.0.0.json"] = b"[1, 2]"
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "list", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "list", files))
 
     with pytest.raises(ModelRepositoryError, match="must contain a JSON object"):
         repository.resolve(MODEL_VERSION, "ListTel")
@@ -631,7 +620,7 @@ def test_site_from_position_sites_agreeing_with_name(tmp_test_directory, telesco
     files = _synthetic_model_files()
     _add_table(files, telescope, {"telescope": {"position": "1.0.0"}})
     _add_record(files, telescope, "telescope.position", "1.0.0", position)
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "agree", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "agree", files))
 
     assert repository.site_of(MODEL_VERSION, telescope) == site
 
@@ -646,9 +635,7 @@ def test_ground_and_utm_sites_must_agree(tmp_test_directory):
         "1.0.0",
         {"ground": {"site": "North"}, "utm": {"site": "South"}},
     )
-    repository = ModelRepository.from_files(
-        _write_tree(Path(tmp_test_directory) / "ground-utm", files)
-    )
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "ground-utm", files))
 
     with pytest.raises(ModelRepositoryError, match=r"sites disagree between telescope\.position"):
         repository.site_of(MODEL_VERSION, "LSTN-07")
@@ -658,7 +645,14 @@ def test_utm_site_must_agree_with_name(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(files, "LSTN-07", {"telescope": {"position": "1.0.0"}})
     _add_record(files, "LSTN-07", "telescope.position", "1.0.0", {"utm": {"site": "South"}})
-    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "utm", files))
+    repository = _from_files(_write_tree(Path(tmp_test_directory) / "utm", files))
 
     with pytest.raises(ModelRepositoryError, match=r"sites disagree between telescope\.position"):
         repository.site_of(MODEL_VERSION, "LSTN-07")
+
+
+def test_resolve_enforces_descriptors_by_default(tmp_test_directory):
+    files = _synthetic_model_files()
+    repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "enf", files))
+    with pytest.raises(ValueError, match="Unknown model parameter path"):
+        repository.resolve(MODEL_VERSION, "LSTN-design")

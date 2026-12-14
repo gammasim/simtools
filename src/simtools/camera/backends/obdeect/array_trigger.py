@@ -208,8 +208,8 @@ def _width_ns(trigger):
 
 def _min_separation_m(trigger):
     """Minimum separation of an array trigger in m, or None when not set."""
-    separation = trigger["min_separation"]
-    if separation.get("value") is None or separation.get("unit") is None:
+    separation = trigger.get("min_separation")
+    if separation is None:
         return None
     return float(separation["value"]) * u.Unit(separation["unit"]).to("m")
 

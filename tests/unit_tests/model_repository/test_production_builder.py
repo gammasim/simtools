@@ -866,3 +866,12 @@ def test_check_rejects_provenance_without_matching_activity(simulation_models, s
 
     with pytest.raises(ValueError, match=re.escape("record activity_id differs")):
         builder.check_production(simulation_models, MODEL_VERSION)
+
+
+def test_record_changes_skip_design_and_legacy_entries():
+    changes = {
+        "design": "LSTN-design",
+        POSITION_PATH: {"version": "1.0.0", "activity_id": ACTIVITY_ID},
+        "calibration_devices": {"version": "2.0.0", "activity_id": ACTIVITY_ID, "legacy": True},
+    }
+    assert list(builder._record_changes(changes)) == [POSITION_PATH]

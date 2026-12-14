@@ -21,7 +21,7 @@ class _MirrorModelStub:
             "shape": "parabolic",
             "shape_length": {"value": 1200.0, "unit": "cm"},
             "vertex_offset": {"value": 0.0, "unit": "cm"},
-            "frame": "primary_mirror",
+            "frame": "primary_mirror_frame",
         },
         parameter_changes.CAMERA_BODY: {
             "shape": {"type": "circle"},
