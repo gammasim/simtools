@@ -1,0 +1,142 @@
+"""Compare array and telescope configurations for every simulation production."""
+
+import argparse
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from pathlib import Path
+
+from integration_tests.array_config_comparison import compare_configs
+
+from simtools.model_repository.reader import SimulationModelReader
+from simtools.version import __version__, resolve_by_version
+
+# Invoke the same entry point as the installed command, checking its source before use.
+_GENERATE = """
+import os
+import sys
+from pathlib import Path
+from simtools.applications import generate_array_config
+
+source = Path(os.environ["PYTHONPATH"]).resolve()
+if not Path(generate_array_config.__file__).resolve().is_relative_to(source):
+    raise RuntimeError(f"Expected application from {source}, got {generate_array_config.__file__}")
+sys.exit(generate_array_config.main())
+"""
+
+
+def _cases(versions):
+    """Select both Alpha layouts for every production, including patch versions."""
+    if not versions:
+        raise ValueError("No production versions found")
+    cases = []
+    for version in versions:
+        for site in ("North", "South"):
+            layouts = {"<7.0.0": "alpha", ">=7.0.0": f"CTAO-{site}-Alpha"}
+            layout = resolve_by_version({"layout": {"by_version": layouts}}, version)["layout"]
+            cases.append((version, site, layout))
+    return cases
+
+
+def _productions():
+    """Check that the model reader covers the complete Git production tree."""
+    repository = os.environ["SIMTOOLS_SIMULATION_MODELS_GIT_PATH"]
+    revision = os.environ["SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"]
+    tree = subprocess.run(
+        [
+            "git",
+            "-C",
+            repository,
+            "ls-tree",
+            "-d",
+            "--name-only",
+            f"{revision}:simulation-models/productions",
+        ],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    versions = SimulationModelReader.from_git(repository, revision).get_model_versions()
+    if set(versions) != set(tree.stdout.splitlines()):
+        raise ValueError("Model reader versions differ from the production directories")
+    return versions
+
+
+def _generate(checkout, destination, case):
+    """Run in a fresh directory so a previous run cannot supply missing files."""
+    version, site, layout = case
+    destination.mkdir(parents=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _GENERATE,
+            "--model_version",
+            version,
+            "--site",
+            site,
+            "--array_layout_name",
+            layout,
+            "--output_path",
+            str(destination),
+        ],
+        # Keep release metadata identical even when setuptools_scm reads the two Git trees.
+        env={
+            **os.environ,
+            "PYTHONPATH": str(checkout.resolve() / "src"),
+            "SETUPTOOLS_SCM_PRETEND_VERSION": __version__,
+        },
+        cwd=destination,
+        check=True,
+    )
+
+
+def _compare_case(args, case):
+    """Keep failures local to one production and site for the final report."""
+    version, site, _ = case
+    print(f"Comparing {version} {site} on main and head", flush=True)
+    root = args.output.resolve() / version / site
+    for side, checkout in (("main", args.base), ("head", args.head)):
+        try:
+            _generate(checkout, root / side, case)
+        except subprocess.CalledProcessError as exc:
+            return [f"Generation failed on {side} (exit {exc.returncode}). See job log."]
+    try:
+        return compare_configs(root / "main", root / "head")
+    except ValueError as exc:
+        return [str(exc)]
+
+
+def main():
+    """Write the complete case inventory and fail on any difference or missing output."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("base", "head", "output", "report"):
+        parser.add_argument(f"--{option}", type=Path, required=True)
+    args = parser.parse_args()
+    cases = _cases(_productions())
+    report = [
+        "# Array configuration comparison",
+        "",
+        "| Production | Site | Result |",
+        "|---|---|---|",
+    ]
+    details = []
+    failures = 0
+    # Each worker runs one generator subprocess at a time. Preserve manifest order in the report.
+    with ThreadPoolExecutor(max_workers=min(4, os.process_cpu_count() or 1)) as workers:
+        results = list(workers.map(partial(_compare_case, args), cases))
+    for (version, site, layout), differences in zip(cases, results, strict=True):
+        if differences:
+            failures += 1
+            details.extend(["", f"## {version} {site} ({layout})", "", *differences])
+        status = "Failed" if differences else "Identical"
+        report.append(f"| {version} | {site} | {status} |")
+    report.extend(["", f"{failures} of {len(cases)} cases failed.", *details])
+    args.report.write_text("\n".join(report) + "\n", encoding="utf-8")
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
