@@ -28,4 +28,3 @@ table:
   - name: multiplicity
     unit: null
     datatype: int64
-optional: false

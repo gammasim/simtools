@@ -13,7 +13,6 @@ table:
   - name: reflectivity
     unit: null
     datatype: float64
-optional: false
 plot_configuration:
 - type: mirror_reflectivity
   title: Mirror reflectivity

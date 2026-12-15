@@ -19,7 +19,6 @@ table:
   - name: fraction
     unit: null
     datatype: float64
-optional: false
 applies_to:
   telescope.camera.entrance.window.type:
   - filter

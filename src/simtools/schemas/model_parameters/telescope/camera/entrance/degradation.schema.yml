@@ -26,7 +26,6 @@ value_schema:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
     map:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
-optional: false
 tables:
   map:
     columns:

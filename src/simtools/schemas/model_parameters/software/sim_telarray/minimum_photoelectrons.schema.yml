@@ -13,4 +13,3 @@ value_schema:
       minimum: 0
   required:
   - value
-optional: false

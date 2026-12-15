@@ -14,4 +14,3 @@ value_schema:
       type: number
     unit:
       const: uA
-optional: false

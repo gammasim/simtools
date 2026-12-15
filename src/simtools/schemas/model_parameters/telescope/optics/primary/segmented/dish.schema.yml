@@ -35,7 +35,6 @@ value_schema:
   - shape_length
   - vertex_offset
   - frame
-optional: false
 applies_to:
   telescope.optics.primary.type:
   - segmented

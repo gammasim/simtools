@@ -38,7 +38,6 @@ value_schema:
             $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
     threshold:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
-optional: false
 applies_to:
   telescope.camera.trigger.algorithm:
   - analog_sum

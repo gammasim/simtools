@@ -12,4 +12,3 @@ value_schema:
     value:
       type: integer
       minimum: 1
-optional: false

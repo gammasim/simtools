@@ -97,7 +97,6 @@ table:
   - name: z8
     unit: m
     datatype: float64
-optional: false
 applies_to:
   telescope.optics.obscuration.type:
   - structure

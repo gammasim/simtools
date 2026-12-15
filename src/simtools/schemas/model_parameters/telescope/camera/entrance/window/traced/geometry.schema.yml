@@ -76,7 +76,6 @@ value_schema:
         const: sphere
     required:
     - radius_of_curvature
-optional: false
 applies_to:
   telescope.camera.entrance.window.type:
   - traced

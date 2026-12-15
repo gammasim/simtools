@@ -14,7 +14,6 @@ value_schema:
       - analog_sum
       - majority
       - digital_sum
-optional: false
 selector:
   values:
   - analog_sum

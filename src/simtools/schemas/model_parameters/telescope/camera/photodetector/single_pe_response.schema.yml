@@ -22,7 +22,6 @@ table:
   - name: response_with_ap
     unit: null
     datatype: float64
-optional: false
 applies_to:
   telescope.camera.photodetector.type:
   - pmt

@@ -35,7 +35,6 @@ table:
   - name: mirror_panel_id
     unit: null
     datatype: int64
-optional: false
 applies_to:
   telescope.optics.primary.type:
   - segmented

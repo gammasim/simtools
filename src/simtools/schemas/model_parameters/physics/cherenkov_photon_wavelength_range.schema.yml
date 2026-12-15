@@ -99,4 +99,3 @@ value_schema:
               minimum: 0.0000001
               maximum: 0.000002
       unevaluatedProperties: false
-optional: false

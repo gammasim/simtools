@@ -28,4 +28,3 @@ table:
   - name: required
     unit: null
     datatype: int64
-optional: false

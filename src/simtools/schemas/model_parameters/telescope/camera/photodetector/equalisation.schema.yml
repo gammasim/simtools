@@ -20,4 +20,3 @@ value_schema:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
     flatfielding:
       type: boolean
-optional: false

@@ -131,4 +131,3 @@ value_schema:
                   $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
                 z:
                   $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
-optional: false

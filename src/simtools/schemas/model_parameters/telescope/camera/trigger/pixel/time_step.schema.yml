@@ -6,4 +6,3 @@ description: >-
   pixel comparator is recorded.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
-optional: false

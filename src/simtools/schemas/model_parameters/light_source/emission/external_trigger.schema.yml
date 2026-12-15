@@ -20,4 +20,3 @@ value_schema:
       type: boolean
   required:
   - value
-optional: false

@@ -41,7 +41,6 @@ value_schema:
       type: number
     unit:
       const: GHz
-optional: false
 ```
 
 - `parameter` equals the dotted path; the file is `<path as directories>.schema.yml`.
@@ -49,7 +48,7 @@ optional: false
   `{"value", "unit"}` nodes; the unit is fixed or constrained by the schema.
 - `optional: true` allows an explicit `null` in a production table, set as the whole value of the
   path, that clears the value inherited from the design (the parameter is then absent for that
-  element). `optional: false` means a value is required whenever the path applies and `null` is
+  element). Without the key, a value is required whenever the path applies and `null` is
   rejected. The flag does not decide whether a design provides the path; `selector` and
   `applies_to` do.
 - `selector` and `applies_to` describe alternative branches of a value, for example the

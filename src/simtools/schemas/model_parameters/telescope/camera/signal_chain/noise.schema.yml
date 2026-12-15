@@ -31,4 +31,3 @@ value_schema:
             minimum: 0
           unit:
             const: count
-optional: false

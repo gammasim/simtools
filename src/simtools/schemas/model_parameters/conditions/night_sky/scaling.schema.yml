@@ -11,4 +11,3 @@ value_schema:
       type: number
   required:
   - value
-optional: false

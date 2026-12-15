@@ -22,10 +22,11 @@ properties:
     $ref: https://json-schema.org/draft/2020-12/schema
   optional:
     description: 'true: a production table may set the whole value of this path to an explicit null, which
-      clears the value inherited from the design (the parameter is then absent for that element). false:
-      a value is always required once the path applies and null is rejected. It does not make the path
-      optional in a design; applicability is given by selector and applies_to.'
+      clears the value inherited from the design (the parameter is then absent for that element). false
+      (default, key omitted): a value is always required once the path applies and null is rejected. It
+      does not make the path optional in a design; applicability is given by selector and applies_to.'
     type: boolean
+    default: false
   selector:
     type: object
     additionalProperties: false

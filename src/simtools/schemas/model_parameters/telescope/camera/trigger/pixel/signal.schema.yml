@@ -36,7 +36,6 @@ value_schema:
       properties:
         table:
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
-optional: false
 applies_to:
   telescope.camera.trigger.algorithm:
   - analog_sum

@@ -18,7 +18,6 @@ value_schema:
       type: array
       items:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
-optional: false
 applies_to:
   telescope.camera.photodetector.type:
   - pmt

@@ -13,4 +13,3 @@ value_schema:
       value:
         minimum: 0
   unevaluatedProperties: false
-optional: false

@@ -32,4 +32,3 @@ value_schema:
             type: number
           unit:
             const: count
-optional: false

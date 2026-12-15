@@ -28,7 +28,6 @@ table:
   - name: eff_flen
     unit: cm
     datatype: float64
-optional: false
 plot_configuration:
 - type: optics_d80_cm_vs_off_axis_angle
   title: D80 versus off-axis angle
