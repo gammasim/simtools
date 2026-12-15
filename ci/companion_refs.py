@@ -40,7 +40,6 @@ PLACEHOLDER_CLONE_ROOT = Path("<tmpdir>") / "obdeect"
 REF_PATTERN = re.compile(r"[A-Za-z\d._/-]+")
 LS_REMOTE_TIMEOUT = 60  # seconds
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
-TAG_PATTERN = re.compile(r"v\d.*")
 
 
 def load_yaml(path):
@@ -132,7 +131,11 @@ def branch_exists(url, branch):
     warning and returns False, so the caller falls back to the default ref. Git never prompts
     for credentials.
     """
-    command = ["git", "ls-remote", "--exit-code", "--heads", url, f"refs/heads/{branch}"]
+    return _remote_refs(url, "--heads", f"refs/heads/{branch}") is not None
+
+
+def _remote_refs(url, option, *patterns):
+    command = ["git", "ls-remote", "--exit-code", option, url, *patterns]
     try:
         result = subprocess.run(
             command,
@@ -144,23 +147,22 @@ def branch_exists(url, branch):
         )
     except subprocess.TimeoutExpired:
         print(
-            f"warning: git ls-remote for {url} timed out after {LS_REMOTE_TIMEOUT} s, "
-            "using default",
+            f"warning: git ls-remote for {url} timed out after {LS_REMOTE_TIMEOUT} s",
             file=sys.stderr,
         )
-        return False
+        return None
     except OSError as exc:
         print(f"warning: cannot run git ls-remote for {url}: {exc}", file=sys.stderr)
-        return False
+        return None
     if result.returncode == 0:
-        return True
+        return result.stdout.splitlines()
     if result.returncode != 2:
         print(
             f"warning: git ls-remote failed for {url} (exit {result.returncode}), "
-            f"using default: {result.stderr.strip()}",
+            f"Git error: {result.stderr.strip()}",
             file=sys.stderr,
         )
-    return False
+    return None
 
 
 def resolve_ref(key, default, environ=os.environ):
@@ -267,11 +269,16 @@ def parse_defaults(items):
     return defaults
 
 
-def is_development_ref(ref, reason):
-    """Return True for an override or companion branch that is not a SHA or a tag."""
-    if reason not in ("override", "companion branch"):
+def _is_development_ref(key, ref, reason):
+    if reason == "companion branch":
+        return True
+    if reason != "override" or SHA_PATTERN.fullmatch(ref):
         return False
-    return not SHA_PATTERN.fullmatch(ref) and not TAG_PATTERN.fullmatch(ref)
+
+    # Exempt only confirmed tags with no matching branch.
+    tag = f"refs/tags/{ref}"
+    lines = _remote_refs(repository_urls()[key], "--refs", f"refs/heads/{ref}", tag)
+    return not lines or [line.partition("\t")[2] for line in lines] != [tag]
 
 
 def env_lines(rows):
@@ -316,7 +323,7 @@ def command_report(args):
     development = [
         (key, ref, reason)
         for key, ref, reason in rows
-        if ref is not None and is_development_ref(ref, reason)
+        if ref is not None and _is_development_ref(key, ref, reason)
     ]
     for key, ref, reason in development:
         print(

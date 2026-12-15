@@ -29,6 +29,7 @@ class FakeRun:
 
     def __init__(self, ls_remote_returncode=0, ls_remote_stderr=""):
         self.calls = []
+        self.ls_remote_stdout = ""
         self.ls_remote_returncode = ls_remote_returncode
         self.ls_remote_stderr = ls_remote_stderr
 
@@ -36,7 +37,7 @@ class FakeRun:
         self.calls.append(command)
         if command[:2] == ["git", "ls-remote"]:
             return subprocess.CompletedProcess(
-                command, self.ls_remote_returncode, "", self.ls_remote_stderr
+                command, self.ls_remote_returncode, self.ls_remote_stdout, self.ls_remote_stderr
             )
         if command[:2] == ["git", "clone"]:
             clone_root = Path(command[-1])
@@ -183,9 +184,8 @@ def test_git_missing_warns_and_uses_default(monkeypatch, capsys):
     assert "cannot run git ls-remote" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "environment",
-    [
+@pytest.fixture(
+    params=[
         {"CI_COMMIT_TAG": "v1.2.3", "COMPANION_BRANCH": "feature"},
         {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v1.2.3", "COMPANION_BRANCH": "feature"},
         {"COMPANION_BRANCH": "main"},
@@ -194,11 +194,32 @@ def test_git_missing_warns_and_uses_default(monkeypatch, capsys):
         {"COMPANION_BRANCH": "feature", "COMPANION_REFS": "off"},
     ],
 )
-def test_excluded_pipelines_use_default_without_lookup(monkeypatch, fake_run, environment):
-    for name, value in environment.items():
+def excluded_pipeline(request, monkeypatch):
+    for name, value in request.param.items():
         monkeypatch.setenv(name, value)
+
+
+@pytest.mark.usefixtures("excluded_pipeline")
+def test_excluded_pipelines_use_default_without_lookup(fake_run):
     assert companion_refs.resolve_ref("simtools", "main") == ("main", "default")
     assert fake_run.ls_remote_calls() == []
+
+
+@pytest.mark.usefixtures("excluded_pipeline")
+def test_bootstrap_skips_lookup_on_excluded_pipeline():
+    script = """
+        git() { exit 42; }
+        mktemp() { echo unused; }
+        python() { :; }
+        . "$1"
+    """
+    result = subprocess.run(
+        ["sh", "-c", script, "bootstrap", str(SCRIPT_PATH.with_suffix(".sh"))],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.stderr == "companion_refs.py from simtools@main\n"
 
 
 def test_default_none_without_companion(fake_run):
@@ -400,8 +421,9 @@ def test_report_writes_env_file_and_warns(monkeypatch, fake_run, tmp_path, capsy
     assert "warning: simtools uses development ref 'feature'" in captured.err
 
 
-def test_report_strict_fails_on_development_ref(monkeypatch, fake_run):
-    monkeypatch.setenv("COMPANION_BRANCH", "feature")
+@pytest.mark.parametrize("branch", ["feature", "v2-development", "a" * 40])
+def test_report_strict_fails_on_development_ref(monkeypatch, fake_run, branch):
+    monkeypatch.setenv("COMPANION_BRANCH", branch)
     assert companion_refs.main(["report", "--repos", "simtools", "--strict"]) == 1
 
 
@@ -409,17 +431,28 @@ def test_report_strict_passes_without_development_ref(fake_run):
     assert companion_refs.main(["report", "--repos", "simtools", "--strict"]) == 0
 
 
-@pytest.mark.parametrize("ref", ["v1.2.3", "a" * 40])
+@pytest.mark.parametrize("ref", ["v1.2.3", "release", "a" * 40])
 def test_report_tag_and_sha_overrides_are_not_development(monkeypatch, fake_run, capsys, ref):
+    fake_run.ls_remote_stdout = f"abc\trefs/tags/{ref}\n"
     monkeypatch.setenv("COMPANION_SIMTOOLS_REF", ref)
     assert companion_refs.main(["report", "--repos", "simtools", "--strict"]) == 0
     assert "warning" not in capsys.readouterr().err
 
 
-def test_report_override_branch_is_development(monkeypatch, fake_run, capsys):
-    monkeypatch.setenv("COMPANION_SIMTOOLS_REF", "main")
+@pytest.mark.parametrize("ref", ["main", "v1.0-fixes"])
+def test_report_override_branch_is_development(monkeypatch, fake_run, capsys, ref):
+    fake_run.ls_remote_stdout = f"abc\trefs/heads/{ref}\n"
+    monkeypatch.setenv("COMPANION_SIMTOOLS_REF", ref)
     assert companion_refs.main(["report", "--repos", "simtools", "--strict"]) == 1
     assert "override" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("returncode", [0, 2, 128])
+def test_report_strict_rejects_ambiguous_or_unverified_tag(monkeypatch, fake_run, returncode):
+    monkeypatch.setenv("COMPANION_SIMTOOLS_REF", "v1")
+    fake_run.ls_remote_returncode = returncode
+    fake_run.ls_remote_stdout = "abc\trefs/tags/v1\ndef\trefs/heads/v1\n"
+    assert companion_refs.main(["report", "--repos", "simtools", "--strict"]) == 1
 
 
 def test_report_github_annotation_and_outputs(monkeypatch, fake_run, tmp_path, capsys):
