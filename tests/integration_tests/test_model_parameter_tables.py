@@ -77,10 +77,10 @@ def test_production_model_parameters_are_valid(request, simtools_root_path):
             bundle = reader.bundle(model_version, table_name)
             resolved = {path: record["value"] for path, record in bundle.parameters.items()}
             model_schema.validate_resolved_model(resolved)
-            _validate_bundle_tables(bundle, resolved, checked_tables)
+            _validate_bundle_tables(bundle, resolved, checked_tables, model_version)
 
 
-def _validate_bundle_tables(bundle, resolved, checked_tables):
+def _validate_bundle_tables(bundle, resolved, checked_tables, model_version):
     for path, value in resolved.items():
         descriptor = model_schema.get_descriptor(path)
         fields = set(descriptor.get("tables", {}))
@@ -88,12 +88,15 @@ def _validate_bundle_tables(bundle, resolved, checked_tables):
             fields.add("table")
         for field in fields:
             reference = field_value(value, field)
-            if reference is None or (path, field, reference) in checked_tables:
+            if (
+                reference is None
+                or (model_version, bundle.instrument, path, field, reference) in checked_tables
+            ):
                 continue
             table = bundle.table(path, field)
             assert len(table) > 0, f"{bundle.instrument} {path} {field} has no rows"
             model_schema.validate_table(path, table, field)
-            checked_tables.add((path, field, reference))
+            checked_tables.add((model_version, bundle.instrument, path, field, reference))
 
 
 def test_fadc_template_assets_are_deterministic(request, simtools_root_path, tmp_test_directory):
