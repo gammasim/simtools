@@ -10,10 +10,10 @@ on:
         type: string
         default: ''
       simtools_tests_branch:
-        description: 'simtools-tests branch'
+        description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
-        default: 'main'
+        default: ''
       model_versions:
         description: 'JSON list of model versions for integration benchmarks'
         required: false
@@ -50,7 +50,7 @@ jobs:
         uses: ./.github/actions/setup-simtools-tests
         with:
           simulation-model-branch: ${{ inputs.simulation_model_branch || vars.SIMULATION_MODEL_BRANCH || '' }}
-          simtools-tests-branch: ${{ inputs.simtools_tests_branch || vars.SIMTOOLS_TESTS_BRANCH || 'main' }}
+          simtools-tests-branch: ${{ inputs.simtools_tests_branch || vars.SIMTOOLS_TESTS_BRANCH || '' }}
           extras: tests,benchmark
 
       - name: Run unit resource benchmark
@@ -77,7 +77,7 @@ jobs:
     with:
       benchmark: true
       simulation_model_branch: ${{ inputs.simulation_model_branch || vars.SIMULATION_MODEL_BRANCH || '' }}
-      simtools_tests_branch: ${{ inputs.simtools_tests_branch || vars.SIMTOOLS_TESTS_BRANCH || 'main' }}
+      simtools_tests_branch: ${{ inputs.simtools_tests_branch || vars.SIMTOOLS_TESTS_BRANCH || '' }}
       benchmark_min_wall_time: ${{ fromJSON(inputs.integration_min_wall_time || '5.0') }}
       model_versions: ${{ inputs.model_versions || '["7.0.0"]' }}
       runner_labels: '["ubuntu-26.04"]'

@@ -73,6 +73,11 @@ jobs:
         run: |
           SKIP=no-commit-to-branch pre-commit run --all-files
 
+      - name: Report companion development branches
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: python ci/companion_refs.py report --repos simulation-models simulation-models-dev simtools-tests obdeect
+
       - name: Save pre-commit cache
         if: >-
           success()
