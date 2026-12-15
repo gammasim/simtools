@@ -14,131 +14,23 @@ value_schema:
   - photons
   properties:
     hadrons:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
-      - type: object
-        properties:
-          value:
-            type: number
-      - if:
-          properties:
-            unit:
-              const: MeV
-        then:
-          properties:
-            value:
-              minimum: 50
-      - if:
-          properties:
-            unit:
-              const: GeV
-        then:
-          properties:
-            value:
-              minimum: 0.05
-      - if:
-          properties:
-            unit:
-              const: TeV
-        then:
-          properties:
-            value:
-              minimum: 0.00005
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 50
     muons:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
-      - type: object
-        properties:
-          value:
-            type: number
-      - if:
-          properties:
-            unit:
-              const: MeV
-        then:
-          properties:
-            value:
-              minimum: 10
-      - if:
-          properties:
-            unit:
-              const: GeV
-        then:
-          properties:
-            value:
-              minimum: 0.01
-      - if:
-          properties:
-            unit:
-              const: TeV
-        then:
-          properties:
-            value:
-              minimum: 0.00001
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 10
     electrons:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
-      - type: object
-        properties:
-          value:
-            type: number
-      - if:
-          properties:
-            unit:
-              const: MeV
-        then:
-          properties:
-            value:
-              minimum: 0.05
-      - if:
-          properties:
-            unit:
-              const: GeV
-        then:
-          properties:
-            value:
-              minimum: 0.00005
-      - if:
-          properties:
-            unit:
-              const: TeV
-        then:
-          properties:
-            value:
-              minimum: 0.00000005
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 0.05
     photons:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
-      - type: object
-        properties:
-          value:
-            type: number
-      - if:
-          properties:
-            unit:
-              const: MeV
-        then:
-          properties:
-            value:
-              minimum: 0.05
-      - if:
-          properties:
-            unit:
-              const: GeV
-        then:
-          properties:
-            value:
-              minimum: 0.00005
-      - if:
-          properties:
-            unit:
-              const: TeV
-        then:
-          properties:
-            value:
-              minimum: 0.00000005
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 0.05
 optional: false

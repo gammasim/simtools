@@ -36,6 +36,10 @@ class _LoadedDescriptor(dict):
         super().__init__(descriptor)
         self.registry = registry
 
+    def field_errors(self, schema: dict[str, Any], value: Any) -> list[str]:
+        """Validate one field using the same keywords and definitions as the whole record."""
+        return _schema_errors(value, schema, self.registry)
+
 
 def _read_schema_document(path: Path) -> dict[str, Any]:
     try:
@@ -63,8 +67,38 @@ def _array_element_kind_keyword(_validator, kind, instance, _schema):
         yield ValidationError(message)
 
 
+def _quantity_range_keyword(_validator, bounds, instance, _schema):
+    """Check a quantity or absolute distribution width in the declared reference unit."""
+    if not isinstance(instance, dict):
+        return
+    value = instance.get("value", instance.get("sigma"))
+    if not isinstance(value, int | float):
+        return
+    unit = bounds["unit"]
+    source = instance.get("unit", unit)
+    try:
+        converted = u.Unit(source).to(unit, value)
+    except (TypeError, ValueError) as exc:
+        yield ValidationError(f"Cannot convert {source!r} to {unit}: {exc}")
+        return
+    if not math.isfinite(converted):
+        yield ValidationError(f"Expected a finite quantity in {unit}")
+        return
+    lower = bounds.get("minimum", -math.inf)
+    upper = bounds.get("maximum", math.inf)
+    # Converting exact endpoints between units can shift them by a few floating-point steps.
+    if converted < lower and not math.isclose(converted, lower, rel_tol=1e-15):
+        yield ValidationError(f"{value} {source} is below the minimum of {lower} {unit}")
+    if converted > upper and not math.isclose(converted, upper, rel_tol=1e-15):
+        yield ValidationError(f"{value} {source} exceeds the maximum of {upper} {unit}")
+
+
 _ModelSchemaValidator = validators.extend(
-    Draft202012Validator, {"array_element_kind": _array_element_kind_keyword}
+    Draft202012Validator,
+    {
+        "array_element_kind": _array_element_kind_keyword,
+        "quantity_range": _quantity_range_keyword,
+    },
 )
 
 

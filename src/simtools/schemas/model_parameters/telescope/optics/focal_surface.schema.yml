@@ -13,26 +13,11 @@ value_schema:
   - frame
   properties:
     focal_length:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-      - type: object
-        properties:
-          value:
-            exclusiveMinimum: 0
-      - oneOf:
-        - properties:
-            unit: {const: m}
-            value: {minimum: 0.1, maximum: 100}
-        - properties:
-            unit: {const: cm}
-            value: {minimum: 10, maximum: 10000}
-        - properties:
-            unit: {const: mm}
-            value: {minimum: 100, maximum: 100000}
-        - properties:
-            unit: {const: nm}
-            value: {minimum: 100000000, maximum: 100000000000}
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      quantity_range:
+        unit: m
+        minimum: 0.1
+        maximum: 100
     focus_offset:
       type: object
       additionalProperties: false

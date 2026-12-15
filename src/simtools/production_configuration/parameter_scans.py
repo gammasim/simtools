@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 from astropy.table import Table
-from jsonschema import Draft202012Validator
 
 from simtools.data_model import model_schema, product_checksum, schema
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
@@ -173,10 +172,9 @@ def _validate_record_value(path, value):
         field_schema = field_schema.get("properties", {}).get(key)
         if field_schema is None:
             raise ValueError(f"{path}: '{field}' is not a field of parameter {record}.")
-    validator = Draft202012Validator(field_schema, registry=descriptor.registry)
-    errors = list(validator.iter_errors(value))
+    errors = descriptor.field_errors(field_schema, value)
     if errors:
-        raise ValueError(f"{path}: invalid value: {'; '.join(error.message for error in errors)}")
+        raise ValueError(f"{path}: invalid value: {'; '.join(errors)}")
 
 
 def _validate_overwrite(overwrite):

@@ -48,41 +48,17 @@ value_schema:
         frame:
           const: site
         latitude:
-          allOf:
-          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
-          - if:
-              properties:
-                unit:
-                  const: rad
-            then:
-              properties:
-                value:
-                  minimum: -1.5707963267948966
-                  maximum: 1.5707963267948966
-            else:
-              properties:
-                value:
-                  minimum: -90
-                  maximum: 90
-          unevaluatedProperties: false
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+          quantity_range:
+            unit: deg
+            minimum: -90
+            maximum: 90
         longitude:
-          allOf:
-          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
-          - if:
-              properties:
-                unit:
-                  const: rad
-            then:
-              properties:
-                value:
-                  minimum: -3.141592653589793
-                  maximum: 3.141592653589793
-            else:
-              properties:
-                value:
-                  minimum: -180
-                  maximum: 180
-          unevaluatedProperties: false
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+          quantity_range:
+            unit: deg
+            minimum: -180
+            maximum: 180
         utm_east:
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         utm_north:

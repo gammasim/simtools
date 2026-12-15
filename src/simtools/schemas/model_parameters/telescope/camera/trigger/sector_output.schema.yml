@@ -23,43 +23,9 @@ value_schema:
         unit:
           const: mV ns
     minimum_time:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
-      - type: object
-        properties:
-          value:
-            minimum: 0
-      - if:
-          properties:
-            unit:
-              const: ns
-        then:
-          properties:
-            value:
-              maximum: 10
-      - if:
-          properties:
-            unit:
-              const: us
-        then:
-          properties:
-            value:
-              maximum: 0.01
-      - if:
-          properties:
-            unit:
-              const: ms
-        then:
-          properties:
-            value:
-              maximum: 0.00001
-      - if:
-          properties:
-            unit:
-              const: s
-        then:
-          properties:
-            value:
-              maximum: 0.00000001
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      quantity_range:
+        unit: ns
+        minimum: 0
+        maximum: 10
 optional: false

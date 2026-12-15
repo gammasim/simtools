@@ -721,58 +721,27 @@ $defs:
           - MeV
           - GeV
           - TeV
-  trigger_time:
-    $ref: '#/$defs/time_quantity'
-    properties:
-      value:
-        minimum: 0
-    oneOf:
-    - properties:
-        unit:
-          const: ns
-        value:
-          maximum: 100
-    - properties:
-        unit:
-          const: us
-        value:
-          maximum: 0.1
-    - properties:
-        unit:
-          const: ms
-        value:
-          maximum: 0.0001
-    - properties:
-        unit:
-          const: s
-        value:
-          maximum: 0.0000001
+  cherenkov_wavelength:
+    $ref: '#/$defs/length_quantity'
+    quantity_range:
+      unit: nm
+      minimum: 100
+      maximum: 2000
   effective_focal_length:
     $ref: '#/$defs/length_quantity'
-    properties:
-      value:
-        minimum: 0
-    oneOf:
-    - properties:
-        unit:
-          const: m
-        value:
-          maximum: 100
-    - properties:
-        unit:
-          const: cm
-        value:
-          maximum: 10000
-    - properties:
-        unit:
-          const: mm
-        value:
-          maximum: 100000
-    - properties:
-        unit:
-          const: nm
-        value:
-          maximum: 100000000000
+    quantity_range:
+      unit: m
+      minimum: 0
+      maximum: 100
+  trigger_time_range:
+    quantity_range:
+      unit: ns
+      minimum: 0
+      maximum: 100
+  trigger_time:
+    allOf:
+    - $ref: '#/$defs/time_quantity'
+    - $ref: '#/$defs/trigger_time_range'
   trigger_time_variation:
     $ref: '#/$defs/variation'
     if:
@@ -782,30 +751,11 @@ $defs:
     then:
       properties:
         distribution:
-          oneOf:
-          - properties:
-              unit:
-                const: ns
-              sigma:
-                maximum: 100
-          - required:
-            - unit
-            properties:
-              unit:
-                const: us
-              sigma:
-                maximum: 0.1
-          - required:
-            - unit
-            properties:
-              unit:
-                const: ms
-              sigma:
-                maximum: 0.0001
-          - required:
-            - unit
-            properties:
-              unit:
-                const: s
-              sigma:
-                maximum: 0.0000001
+          $ref: '#/$defs/trigger_time_range'
+          properties:
+            unit:
+              enum:
+              - ns
+              - us
+              - ms
+              - s

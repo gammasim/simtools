@@ -1090,10 +1090,48 @@ def test_traced_window_material_tables(column, descriptor, valid, invalid):
 def test_trigger_times_in_equivalent_units(unit, upper):
     descriptor = all_descriptors()["telescope.camera.trigger.majority"]
     schema = descriptor["value_schema"]["properties"]["rise_time"]
-    validator = Draft202012Validator(schema, registry=descriptor.registry)
-    validator.validate({"value": upper, "unit": unit})
-    with pytest.raises(jsonschema.ValidationError, match="not valid"):
-        validator.validate({"value": 2 * upper, "unit": unit})
+    assert not descriptor.field_errors(schema, {"value": upper, "unit": unit})
+    errors = descriptor.field_errors(schema, {"value": 2 * upper, "unit": unit})
+    assert any("maximum of 100 ns" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    ("unit", "lower", "upper"),
+    [("nm", 100, 2000), ("mm", 0.0001, 0.002), ("cm", 0.00001, 0.0002), ("m", 1e-7, 2e-6)],
+)
+def test_wavelength_limits_preserve_supplied_units(unit, lower, upper):
+    path = "physics.cherenkov_photon_wavelength_range"
+    band = {"minimum": {"value": lower, "unit": unit}, "maximum": {"value": upper, "unit": unit}}
+    original = json.dumps(band)
+    validate_value(path, band)
+    assert json.dumps(band) == original
+    band["minimum"]["value"] = lower / 2
+    with pytest.raises(ValueError, match="minimum of 100 nm"):
+        validate_value(path, band)
+
+
+def test_energy_cutoffs_in_mixed_units():
+    path = "physics.particle_kinetic_energy_cutoff"
+    cutoffs = {
+        "hadrons": {"value": 0.05, "unit": "GeV"},
+        "muons": {"value": 10, "unit": "MeV"},
+        "electrons": {"value": 5e-8, "unit": "TeV"},
+        "photons": {"value": 0.05, "unit": "MeV"},
+    }
+    validate_value(path, cutoffs)
+    cutoffs["electrons"]["value"] = 4e-8
+    with pytest.raises(ValueError, match=r"minimum of 0\.05 MeV"):
+        validate_value(path, cutoffs)
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [None, {"value": "bad"}, {"value": 1, "unit": "m"}, {"value": math.nan, "unit": "ns"}],
+)
+def test_range_does_not_mask_invalid_quantities(invalid):
+    descriptor = all_descriptors()["telescope.camera.trigger.majority"]
+    schema = descriptor["value_schema"]["properties"]["rise_time"]
+    assert descriptor.field_errors(schema, invalid)
 
 
 @pytest.mark.parametrize(

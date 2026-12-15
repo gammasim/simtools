@@ -22,6 +22,7 @@ value_schema:
     fall_time:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time
     gate_length:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_range
       type: object
       additionalProperties: false
       required:
@@ -31,8 +32,6 @@ value_schema:
       properties:
         value:
           type: number
-          minimum: 0
-          maximum: 100
         unit:
           const: ns
         strict:
@@ -128,6 +127,7 @@ value_schema:
           minimum: 0.5
           maximum: 2
     time_over_threshold:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_range
       type: object
       additionalProperties: false
       required:
@@ -136,8 +136,6 @@ value_schema:
       properties:
         value:
           type: number
-          minimum: 0
-          maximum: 100
         unit:
           const: ns
         variations:
