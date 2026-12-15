@@ -9,6 +9,12 @@ env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 30
   RETRY_SLEEP_SECONDS: 60
+  # Companion-ref overrides from repository variables (ci/README.md); empty when unset.
+  COMPANION_REFS: ${{ vars.COMPANION_REFS }}
+  COMPANION_SIMULATION_MODELS_REF: ${{ vars.COMPANION_SIMULATION_MODELS_REF }}
+  COMPANION_SIMULATION_MODELS_DEV_REF: ${{ vars.COMPANION_SIMULATION_MODELS_DEV_REF }}
+  COMPANION_SIMTOOLS_TESTS_REF: ${{ vars.COMPANION_SIMTOOLS_TESTS_REF }}
+  COMPANION_OBDEECT_REF: ${{ vars.COMPANION_OBDEECT_REF }}
 
 on:
   workflow_dispatch:
@@ -25,7 +31,7 @@ on:
         type: string
         default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       simtools_tests_branch:
-        description: 'simtools-tests branch'
+        description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
         default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
@@ -42,7 +48,7 @@ on:
         type: string
         default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       simtools_tests_branch:
-        description: 'simtools-tests branch'
+        description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
         default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
@@ -306,12 +312,19 @@ jobs:
           BRANCH: ${{ inputs.simulation_model_branch || '' }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          FLAVOR: ${{ steps.simulation_model_repository.outputs.flavor }}
         run: |
           if [[ "$EVENT_NAME" == release ||
                 ( "$EVENT_NAME" == pull_request && "$PR_TITLE" == v*-rc* ) ]]; then
             BRANCH="$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"
           elif [[ "$EVENT_NAME" == pull_request ]]; then
             BRANCH=202612-simulation-models-refactoring  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+          elif [[ -z "$BRANCH" ]]; then
+            REPO_KEY=simulation-models
+            if [[ "$FLAVOR" == development ]]; then
+              REPO_KEY=simulation-models-dev
+            fi
+            BRANCH=$(python ci/companion_refs.py resolve "$REPO_KEY" --default main)
           fi
           BRANCH="${BRANCH:-202612-simulation-models-refactoring}"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           git check-ref-format --branch "$BRANCH"
@@ -489,6 +502,9 @@ jobs:
             ${{ inputs.simtools_tests_branch ||
             '202612-simulation-models-refactoring' }}
         run: |
+          if [[ -z "$BRANCH" ]]; then
+            BRANCH=$(python ci/companion_refs.py resolve simtools-tests --default main)
+          fi
           git check-ref-format --branch "$BRANCH"
           test -n "$SIMTOOLS_TESTS_RESOURCE_VERSION"
           test -n "$SIMTOOLS_TESTS_REPOSITORY"
@@ -628,6 +644,7 @@ jobs:
             REQUIREMENTS+=(pytest-retry)
           fi
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${REQUIREMENTS[@]}"
+          python ci/companion_refs.py install --obdeect-only
           command -v obdeect
           obdeect --help >/dev/null
 
@@ -757,6 +774,8 @@ jobs:
           docker run --rm --user 0 \
             --volume "$GITHUB_WORKSPACE:/workdir/external/simtools" \
             --env MODEL_VERSION --env REFERENCE_MODEL_VERSION --env OBDEECT_VERSION --env FULL_SUITE \
+            --env GITHUB_HEAD_REF --env GITHUB_REF_NAME --env GITHUB_REF_TYPE \
+            --env COMPANION_REFS --env COMPANION_BRANCH --env COMPANION_OBDEECT_REF \
             --workdir /workdir/external/simtools \
             "simtools-integration:$CORSIKA_BUILD_ID" \
             bash -lc '

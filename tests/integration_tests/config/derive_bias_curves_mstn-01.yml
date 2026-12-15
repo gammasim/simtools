@@ -26,11 +26,18 @@ applications:
       file: bias_curve.ecsv
       validations:
       - type: table
-        minimum_rows: 1
+        minimum_rows: 2
         columns:
           threshold:
+            allowed_values: [24, 26]
+          NSB rate (Hz):
             range:
-              minimum: 0
+              minimum: 40000
+              maximum: 150000
+          Proton rate (Hz):
+            range:
+              minimum: 6900
+              maximum: 7400
     - path_descriptor: figure_file
       file: nsb_table.ecsv
       validations:

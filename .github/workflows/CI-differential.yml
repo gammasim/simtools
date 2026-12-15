@@ -127,6 +127,102 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  differential_array_config:
+    name: Compare array configurations
+    needs: [prepare_simulation_models]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    container:
+      image: ${{ vars.SIMTOOLS_DEV_IMAGE || 'ghcr.io/gammasim/simtools-dev:latest' }}
+      options: --user 0
+    env:
+      SIMTOOLS_SIMULATION_MODELS_GIT_PATH: ${{ github.workspace }}/simulation-models.git
+      SIMTOOLS_SIMULATION_MODELS_GIT_REVISION: HEAD
+    steps:
+      - name: Checkout exact pull-request head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Download simulation models repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: simulation-models-repo
+          path: .
+      - name: Resolve main tip and prepare checkouts
+        id: checkouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" main
+          main_sha="$(git rev-parse --verify "FETCH_HEAD^{commit}")"
+          head_sha="$(git rev-parse --verify "HEAD^{commit}")"
+          git worktree add ../base "$main_sha"
+          python -m zipfile -t simulation-models.git.zip
+          mkdir simulation-models.git
+          python -m zipfile -e simulation-models.git.zip simulation-models.git
+          models_sha="$(git --git-dir=simulation-models.git rev-parse --verify "HEAD^{commit}")"
+          {
+            echo "main_sha=$main_sha"
+            echo "head_sha=$head_sha"
+            echo "models_sha=$models_sha"
+          } >> "$GITHUB_OUTPUT"
+      - name: Install runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
+          mapfile -t base_dependencies < <(python - <<'PY'
+          import tomllib
+
+          with open("../base/pyproject.toml", "rb") as source:
+              print(*tomllib.load(source)["project"]["dependencies"], sep="\n")
+          PY
+          )
+          bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${base_dependencies[@]}"
+          cp src/simtools/_version.py ../base/src/simtools/_version.py
+      - name: Run array configuration comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tests python -m integration_tests.differential_array_config \
+            --base ../base --head . --output ../array-outputs --report array_report.md
+      - name: Record comparison revisions
+        if: always()
+        env:
+          MAIN_SHA: ${{ steps.checkouts.outputs.main_sha }}
+          HEAD_SHA: ${{ steps.checkouts.outputs.head_sha }}
+          MODELS_SHA: ${{ steps.checkouts.outputs.models_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f array_report.md ]]; then
+            printf '# Array configuration comparison\n\nComparison did not complete.\n' > array_report.md
+          fi
+          {
+            printf '\n## Revisions\n\n'
+            printf -- "- main: %s\n" "$MAIN_SHA"
+            printf -- "- pull-request head: %s\n" "$HEAD_SHA"
+            printf -- "- simulation models artifact: %s\n" "$MODELS_SHA"
+          } >> array_report.md
+          if (( $(wc -c < array_report.md) > 900000 )); then
+            sed '/^## /,$d' array_report.md >> "$GITHUB_STEP_SUMMARY"
+            echo 'See the differential-array-config-report artifact for full details.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat array_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload array configuration report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: differential-array-config-report
+          path: array_report.md
+          if-no-files-found: warn
+          retention-days: 14
+
   differential:
     name: Compare integration outputs
     needs: [prepare_simulation_models, prepare_test_resources]

@@ -11,7 +11,7 @@ on:
         type: string
         default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
       simtools_tests_branch:
-        description: 'simtools-tests branch for image tests'
+        description: 'simtools-tests branch for image tests (empty: companion branch or main)'
         required: false
         type: string
         default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
