@@ -7,8 +7,9 @@ repositories without editing CI files.
 
 For each companion repository, CI uses the first of these refs:
 
-1. The override variable `COMPANION_<NAME>_REF` (GitLab "Run pipeline" variable, GitHub
-   `vars` or `workflow_dispatch` input, or job env).
+1. The override variable `COMPANION_<NAME>_REF` (GitLab "Run pipeline" variable or job env;
+   in GitHub workflows the repository variable of the same name, mapped to `env` in the
+   simtools workflows that resolve refs).
 2. The branch with the same name as the current branch, if it exists in that repository.
    This applies to branch and merge request or pull request pipelines only. It is skipped
    for tag pipelines, default-branch pipelines (`main`, `master`, `CI_DEFAULT_BRANCH`) and

@@ -34,6 +34,14 @@ on:
   schedule:
     - cron: "30 0 * * *"
 
+env:
+  # Companion-ref overrides from repository variables (ci/README.md); empty when unset.
+  COMPANION_REFS: ${{ vars.COMPANION_REFS }}
+  COMPANION_SIMULATION_MODELS_REF: ${{ vars.COMPANION_SIMULATION_MODELS_REF }}
+  COMPANION_SIMULATION_MODELS_DEV_REF: ${{ vars.COMPANION_SIMULATION_MODELS_DEV_REF }}
+  COMPANION_SIMTOOLS_TESTS_REF: ${{ vars.COMPANION_SIMTOOLS_TESTS_REF }}
+  COMPANION_OBDEECT_REF: ${{ vars.COMPANION_OBDEECT_REF }}
+
 jobs:
   benchmark_unit:
     name: Benchmark unit-test suite

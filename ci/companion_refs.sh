@@ -18,7 +18,8 @@ ref="${COMPANION_SIMTOOLS_CI_REF:-}"
 if [ -z "$ref" ]; then
     ref=main
     if [ -n "$branch" ] && [ -z "${CI_COMMIT_TAG:-}" ] && [ "${COMPANION_REFS:-on}" != off ] \
-        && git ls-remote --exit-code --heads "https://github.com/$SIMTOOLS_REPOSITORY.git" \
+        && GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+            ls-remote --exit-code --heads "https://github.com/$SIMTOOLS_REPOSITORY.git" \
             "refs/heads/$branch" >/dev/null 2>&1; then
         ref="$branch"
     fi

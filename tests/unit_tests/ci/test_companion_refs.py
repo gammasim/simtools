@@ -88,7 +88,25 @@ def test_validate_ref_accepts_safe_names(value):
     assert companion_refs.validate_ref(value, "ref") == value
 
 
-@pytest.mark.parametrize("value", ["a b", "feat..x", "feat;rm", "feat@x", "", "x\n"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "a b",
+        "feat..x",
+        "feat;rm",
+        "feat@x",
+        "",
+        "x\n",
+        "feature/",
+        "/feature",
+        "feat//x",
+        "-feature",
+        "feature.",
+        "feat/.hidden",
+        "feat.lock",
+        "feat/x.lock/y",
+    ],
+)
 def test_validate_ref_rejects_unsafe_names(value):
     with pytest.raises(ValueError, match="Invalid ref"):
         companion_refs.validate_ref(value, "ref")
@@ -130,6 +148,29 @@ def test_ls_remote_error_warns_and_uses_default(monkeypatch, fake_run, capsys):
     monkeypatch.setenv("COMPANION_BRANCH", "feature")
     assert companion_refs.resolve_ref("simtools", "main") == ("main", "default")
     assert "warning: git ls-remote failed" in capsys.readouterr().err
+
+
+def test_ls_remote_runs_with_timeout_and_without_prompt(monkeypatch, fake_run):
+    calls = []
+
+    def recording_run(command, **kwargs):
+        calls.append(kwargs)
+        return fake_run(command, **kwargs)
+
+    monkeypatch.setattr(companion_refs.subprocess, "run", recording_run)
+    assert companion_refs.branch_exists("https://example.org/r.git", "feature")
+    assert calls[0]["timeout"] == companion_refs.LS_REMOTE_TIMEOUT
+    assert calls[0]["env"]["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_ls_remote_timeout_warns_and_uses_default(monkeypatch, capsys):
+    def stalled_git(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(companion_refs.subprocess, "run", stalled_git)
+    monkeypatch.setenv("COMPANION_BRANCH", "feature")
+    assert companion_refs.resolve_ref("simtools", "main") == ("main", "default")
+    assert "timed out" in capsys.readouterr().err
 
 
 def test_git_missing_warns_and_uses_default(monkeypatch, capsys):

@@ -38,6 +38,7 @@ DEFAULT_BRANCHES = ("main", "master")
 UNDEFINED_DEFAULT = "-"
 PLACEHOLDER_CLONE_ROOT = Path("<tmpdir>") / "obdeect"
 REF_PATTERN = re.compile(r"[A-Za-z\d._/-]+")
+LS_REMOTE_TIMEOUT = 60  # seconds
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 TAG_PATTERN = re.compile(r"v\d.*")
 
@@ -65,13 +66,37 @@ def env_name(key):
     return key.upper().replace("-", "_")
 
 
+# Git branch-name rules (git check-ref-format --branch) for names restricted to REF_PATTERN.
+REF_RULES = (
+    (
+        lambda value: REF_PATTERN.fullmatch(value) is None,
+        "use letters, digits, '.', '_', '/' and '-' only",
+    ),
+    (lambda value: value.startswith("-"), "must not start with '-'"),
+    (lambda value: ".." in value, "must not contain '..'"),
+    (lambda value: value.endswith("."), "must not end with '.'"),
+    (lambda value: "" in value.split("/"), "must not start or end with '/' or contain '//'"),
+    (
+        lambda value: any(part.startswith(".") for part in value.split("/")),
+        "no path component may start with '.'",
+    ),
+    (
+        lambda value: any(part.endswith(".lock") for part in value.split("/")),
+        "no path component may end with '.lock'",
+    ),
+)
+
+
+def _ref_format_error(value):
+    """Return why value is not a valid git branch, tag or SHA name, or None if it is."""
+    return next((message for broken, message in REF_RULES if broken(value)), None)
+
+
 def validate_ref(value, description):
-    """Return the value if it is a safe branch or ref name, else raise ValueError."""
-    if not REF_PATTERN.fullmatch(value) or ".." in value:
-        raise ValueError(
-            f"Invalid {description} {value!r}: use letters, digits, '.', '_', '/' and '-' "
-            "only, without '..'"
-        )
+    """Return the value if it is a valid git branch, tag or SHA name, else raise ValueError."""
+    error = _ref_format_error(value)
+    if error:
+        raise ValueError(f"Invalid {description} {value!r}: {error}")
     return value
 
 
@@ -103,12 +128,27 @@ def companion_branch_allowed(branch, environ=os.environ):
 def branch_exists(url, branch):
     """Return True if the branch exists in the remote repository.
 
-    Any failure other than a missing branch (exit code 2) prints a warning and returns False,
-    so the caller falls back to the default ref.
+    Any failure other than a missing branch (exit code 2), including a timeout, prints a
+    warning and returns False, so the caller falls back to the default ref. Git never prompts
+    for credentials.
     """
     command = ["git", "ls-remote", "--exit-code", "--heads", url, f"refs/heads/{branch}"]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=LS_REMOTE_TIMEOUT,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except subprocess.TimeoutExpired:
+        print(
+            f"warning: git ls-remote for {url} timed out after {LS_REMOTE_TIMEOUT} s, "
+            "using default",
+            file=sys.stderr,
+        )
+        return False
     except OSError as exc:
         print(f"warning: cannot run git ls-remote for {url}: {exc}", file=sys.stderr)
         return False
