@@ -15,7 +15,6 @@ table:
     datatype: float64
     minimum: 0
     maximum: 1
-optional: false
 plot_configuration:
 - type: primary_mirror_incidence_angle
   title: Primary mirror incidence angle

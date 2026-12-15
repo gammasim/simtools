@@ -26,4 +26,3 @@ value_schema:
     - at_pixel
   - required:
     - emitted
-optional: false

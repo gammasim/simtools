@@ -32,4 +32,3 @@ value_schema:
       minItems: 1
   required:
   - value
-optional: false

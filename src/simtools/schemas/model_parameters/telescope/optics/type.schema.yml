@@ -18,4 +18,3 @@ selector:
   values:
   - single_mirror
   - dual_mirror
-optional: false

@@ -53,7 +53,6 @@ value_schema:
   - frame
   - horizontal
   - vertical
-optional: false
 applies_to:
   telescope.optics.primary.type:
   - segmented

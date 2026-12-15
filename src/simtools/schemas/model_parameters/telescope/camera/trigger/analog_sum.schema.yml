@@ -37,7 +37,6 @@ value_schema:
       properties:
         value:
           minimum: 0
-optional: false
 applies_to:
   telescope.camera.trigger.algorithm:
   - analog_sum

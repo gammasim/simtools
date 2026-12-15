@@ -39,4 +39,3 @@ value_schema:
         properties:
           value:
             type: integer
-optional: false

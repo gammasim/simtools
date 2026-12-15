@@ -38,7 +38,6 @@ table:
     unit: null
     datatype: int64
     minimum: 0
-optional: false
 applies_to:
   telescope.optics.primary.type:
   - segmented

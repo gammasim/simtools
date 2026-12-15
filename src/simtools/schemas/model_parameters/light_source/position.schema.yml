@@ -24,4 +24,3 @@ value_schema:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       z:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-optional: false

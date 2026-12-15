@@ -28,4 +28,3 @@ value_schema:
         unit: ns
         minimum: 0
         maximum: 10
-optional: false

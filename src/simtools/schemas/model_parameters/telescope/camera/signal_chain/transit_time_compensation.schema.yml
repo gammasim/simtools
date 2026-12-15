@@ -29,4 +29,3 @@ value_schema:
             type: number
             minimum: 0
       unevaluatedProperties: false
-optional: false

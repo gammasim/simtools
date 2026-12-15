@@ -165,7 +165,6 @@ value_schema:
           - none
           - after_shaping
           - after_presummation
-optional: false
 applies_to:
   telescope.camera.trigger.algorithm:
   - digital_sum

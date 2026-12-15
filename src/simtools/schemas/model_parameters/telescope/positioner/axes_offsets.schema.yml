@@ -14,4 +14,3 @@ value_schema:
   required:
   - azimuth_to_elevation
   - elevation_to_optical
-optional: false

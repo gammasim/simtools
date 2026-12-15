@@ -21,4 +21,3 @@ table:
     unit: GHz
     datatype: float64
     minimum: 0
-optional: false

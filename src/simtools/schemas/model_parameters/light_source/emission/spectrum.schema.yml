@@ -56,4 +56,3 @@ table:
     unit: null
     datatype: float64
     minimum: 0
-optional: false

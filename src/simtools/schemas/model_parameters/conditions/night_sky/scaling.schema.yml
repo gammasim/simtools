@@ -13,4 +13,3 @@ value_schema:
       maximum: 1000
   required:
   - value
-optional: false

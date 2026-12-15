@@ -8,7 +8,6 @@ value_schema:
   properties:
     value:
       minimum: 0
-optional: false
 applies_to:
   telescope.optics.type:
   - dual_mirror

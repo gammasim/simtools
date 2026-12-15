@@ -62,4 +62,3 @@ table:
   - name: normal_y
     unit: null
     datatype: float64
-optional: false

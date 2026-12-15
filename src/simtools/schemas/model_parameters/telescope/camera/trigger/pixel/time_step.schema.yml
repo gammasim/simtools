@@ -9,4 +9,3 @@ value_schema:
   properties:
     value:
       minimum: 0
-optional: false

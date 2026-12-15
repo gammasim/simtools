@@ -15,7 +15,6 @@ table:
     datatype: float64
     minimum: 0
     maximum: 1
-optional: false
 applies_to:
   telescope.optics.type:
   - dual_mirror

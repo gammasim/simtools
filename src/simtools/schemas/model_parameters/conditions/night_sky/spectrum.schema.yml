@@ -22,7 +22,6 @@ table:
     unit: 1 / (nm ns sr m2)
     datatype: float64
     minimum: 0
-optional: false
 plot_configuration:
 - type: nsb_spectrum
   title: NSB spectrum

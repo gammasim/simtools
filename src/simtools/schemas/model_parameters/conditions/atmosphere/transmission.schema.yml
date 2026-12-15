@@ -25,7 +25,6 @@ table:
     unit: null
     datatype: float64
     minimum: 0
-optional: false
 plot_configuration:
 - type: atmospheric_transmission
   title: Atmospheric transmission profile

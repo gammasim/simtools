@@ -67,4 +67,3 @@ value_schema:
     required:
     - offset
     - sigma
-optional: false

@@ -6,4 +6,3 @@ description: >-
   coordinates or both; with both, authoritative names the set that defines the position.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/framed_ground_utm_position
-optional: false

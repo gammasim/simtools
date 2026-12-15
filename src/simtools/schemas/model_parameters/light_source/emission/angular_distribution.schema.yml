@@ -37,4 +37,3 @@ value_schema:
   then:
     required:
     - width
-optional: false

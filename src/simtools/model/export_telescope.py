@@ -71,20 +71,18 @@ def _convert_positioner(bundle, out):
             bundle,
             "telescope.positioner.elevation_axis_height",
         )
-    if bundle.has("telescope.pointing.random_offset"):
-        out.put(
-            "telescope_random_angle",
-            quantity_value(bundle.value("telescope.pointing.random_offset"), "deg"),
-            bundle,
-            "telescope.pointing.random_offset",
-        )
-    if bundle.has("telescope.pointing.reporting_error"):
-        out.put(
-            "telescope_random_error",
-            quantity_value(bundle.value("telescope.pointing.reporting_error"), "deg"),
-            bundle,
-            "telescope.pointing.reporting_error",
-        )
+    pointing = bundle.value("telescope.pointing.random_error")
+    if pointing is not None:
+        for field, name in (
+            ("reported", "telescope_random_angle"),
+            ("unreported", "telescope_random_error"),
+        ):
+            out.put(
+                name,
+                quantity_value(pointing[field], "deg"),
+                bundle,
+                "telescope.pointing.random_error",
+            )
 
 
 def _convert_optics(bundle, out):

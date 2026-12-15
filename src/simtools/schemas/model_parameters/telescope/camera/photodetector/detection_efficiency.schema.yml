@@ -30,7 +30,6 @@ table:
     unit: null
     datatype: float64
     minimum: 0
-optional: false
 plot_configuration:
 - type: quantum_efficiency
   title: Quantum/detection efficiency

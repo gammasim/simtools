@@ -41,7 +41,6 @@ table:
     unit: null
     datatype: float64
     minimum: 0
-optional: false
 plot_configuration:
 - type: density_vs_altitude
   title: Atmospheric density profile

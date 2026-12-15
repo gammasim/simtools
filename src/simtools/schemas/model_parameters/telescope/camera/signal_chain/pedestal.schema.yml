@@ -79,4 +79,3 @@ value_schema:
               $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
     per:
       const: sample
-optional: false

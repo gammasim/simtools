@@ -19,4 +19,3 @@ value_schema:
           minimum: 0
     flatfielding:
       type: boolean
-optional: false

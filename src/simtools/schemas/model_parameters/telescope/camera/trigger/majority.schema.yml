@@ -142,7 +142,6 @@ value_schema:
           type: array
           items:
             $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_variation
-optional: false
 applies_to:
   telescope.camera.trigger.algorithm:
   - majority

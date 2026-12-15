@@ -10,4 +10,3 @@ value_schema:
   items:
     type: string
     pattern: ^[a-z][a-z0-9_]*$
-optional: false

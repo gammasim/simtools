@@ -20,4 +20,3 @@ selector:
   values:
   - filter
   - traced
-optional: false

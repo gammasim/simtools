@@ -15,4 +15,3 @@ value_schema:
       minimum: 0
     unit:
       const: uA
-optional: false

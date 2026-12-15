@@ -45,4 +45,3 @@ value_schema:
       - module_optical_axis
     shape:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/normalised_even_polynomial_surface
-optional: false
