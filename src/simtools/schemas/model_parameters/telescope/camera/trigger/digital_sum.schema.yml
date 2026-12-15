@@ -4,71 +4,6 @@ parameter: telescope.camera.trigger.digital_sum
 description: >-
   Digital-sum trigger: clipping, thresholds, pedestal subtraction, prescaling, pre-summation and
   pulse shaping.
-
-  Former name: dsum_ignore_below
-  Former description: FADC signals (pedestal subtracted and/or shaped) below this value, i.e. in the
-    noise, do not contribute to the digital signal sum and are set to zero. A value of zero means
-    that no such lower threshold gets applied.
-
-  Former name: dsum_offset
-  Former description: Offset in time where digital pulse shaping is done. Time intervals at the
-    start and end of the simulated time window that are affected by shaping of missing outside
-    signals are not used for trigger evaluation.
-
-  Former name: dsum_pedsub
-  Former description: Expected pedestal is first subtracted before any shaping, scaling, clipping,
-    etc. operations (if true). Without pedestal subtraction, shaping kernels with non-zero sum are
-    not practical.
-
-  Former name: dsum_pre_clipping
-  Former description: The amplitude level (in ADC counts above pedestal) at which the digitized
-    signal from each pixel (before optional shaping) is clipped for its contribution to the digital
-    sum trigger. A value of zero indicates no clipping is applied. Any such clipping is usually not
-    a good idea, with FADC maximum value defined by fadc_max_signal anyway.
-
-  Former name: dsum_prescale
-  Former description: Shaped signals are scaled by first multiplying with the first value (to
-    integer unless sim\_telarray was compiled with \texttt{DDSUM_DOUBLE}) and then divided by the
-    second value (discarding the remainder). No such scaling is applied if first and second value
-    are equal.
-
-  Former name: dsum_presum_max
-  Former description: After bit-shifting the pre-sum, the resulting value (zero-clipped, typically)
-    may have the given maximum value to be represented in the available number of bits. A value of
-    zero implies no maximum to be applied.
-
-  Former name: dsum_presum_shift
-  Former description: After a patch-wise pre-summation, the resulting sum may be right-shifted to
-    reduce the significant number of bits. The presence of patches is indicated for
-    par:trigger_decision_circuitry for the DigitalSumTrigger by e.g.\\ \texttt{DigitalSumTrigger *
-    of 1[2,3] 4[5,6]} \\ instead of using a plain list of pixel IDs like\\ \texttt{DigitalSumTrigger
-    * of 1 2 3 4 5 6}.
-
-  Former name: dsum_shaping
-  Former description: Shaping (convolution) parameters for a digitized detector signal (time step of
-    ADC time slices) to the resulting signal from which a digital-sum trigger decision may be
-    derived. The values are a digital signal processing kernel. For example, a file containing
-    $\left( \begin{smallmatrix} 0 & 1\\ 1&-1 \end{smallmatrix} \right)$ would be a simple
-    differencing filter, $b[n] = a[n] - a[n-1]$. The first column is in ADC bins behind current
-    interval, the second value is the factor applied to the corresponding ADC value.
-
-  Former name: dsum_shaping_renormalize
-  Former description: The positive part of the shaping kernel is auto-normalized to a sum of 1.0 (if
-    true). If false, the shaping kernel is used as-is.
-
-  Former name: dsum_threshold
-  Former description: The amplitude level above pedestal sum above which a digital sum leads to a
-    telescope trigger. Note that, like for discriminator/comparator and analog sum, the signal must
-    exceed (\'>\') the threshold here before we declare the telescope triggered. The assigned
-    threshold value would have to be one count lower than in a camera-internal trigger
-    implementation (like MSTx-FlashCam) where reaching (\'>=\') the threshold is enough.
-
-  Former name: dsum_zero_clip
-  Former description: With a value of 1, any negative shaped signals are clipped at zero (which a
-    non-zero dsum_ignore_below does anyway). With a value of $-1$, negative signals are not clipped
-    immediately but together with patch-wise pre-summation they are clipped at zero after pre-
-    summation. A value of zero means that negative shaped signals are preserved for the final
-    digital sum.
 value_schema:
   type: object
   additionalProperties: false
@@ -95,6 +30,7 @@ value_schema:
       properties:
         value:
           type: integer
+          minimum: 0
         unit:
           const: count
     input_threshold:
@@ -106,10 +42,14 @@ value_schema:
       properties:
         value:
           type: integer
+          minimum: 0
         unit:
           const: count
     offset:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
     pedestal_subtraction:
       type: object
       additionalProperties: false
@@ -127,6 +67,7 @@ value_schema:
       properties:
         value:
           type: integer
+          minimum: 0
         unit:
           const: count
     prescale:
@@ -135,6 +76,18 @@ value_schema:
       required:
       - multiplier
       - divisor
+      if:
+        properties:
+          divisor:
+            properties:
+              value:
+                const: 0
+      then:
+        properties:
+          multiplier:
+            properties:
+              value:
+                const: 0
       properties:
         multiplier:
           type: object
@@ -143,7 +96,7 @@ value_schema:
           - value
           properties:
             value:
-              type: number
+              type: integer
               minimum: 0
         divisor:
           type: object
@@ -152,8 +105,8 @@ value_schema:
           - value
           properties:
             value:
-              type: number
-              exclusiveMinimum: 0
+              type: integer
+              minimum: 0
     presummation_limit:
       type: object
       additionalProperties: false
@@ -172,6 +125,7 @@ value_schema:
         value:
           type: integer
           minimum: 0
+          maximum: 4
     shaping:
       type: object
       additionalProperties: false
@@ -197,6 +151,7 @@ value_schema:
       properties:
         value:
           type: integer
+          minimum: 0
         unit:
           const: count
     zero_clipping:
@@ -220,6 +175,7 @@ tables:
     - name: sample
       unit: null
       datatype: int64
+      minimum: 0
     - name: coefficient
       unit: null
       datatype: float64

@@ -17,12 +17,14 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: altitude
     unit: km
     datatype: float64
   - name: extinction
     unit: null
     datatype: float64
+    minimum: 0
 optional: false
 plot_configuration:
 - type: atmospheric_transmission

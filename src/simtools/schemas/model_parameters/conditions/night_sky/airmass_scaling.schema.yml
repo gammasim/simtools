@@ -21,6 +21,7 @@ value_schema:
         value:
           type: number
           minimum: 0
+          maximum: 1
     airmass_model:
       const: garstang_1989
     extinction_coefficient:
@@ -32,4 +33,5 @@ value_schema:
         value:
           type: number
           minimum: 0
+          maximum: 1
 optional: false

@@ -6,4 +6,7 @@ description: >-
   resistance and cell capacitance (SiPM); zero disables the drop.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
+  properties:
+    value:
+      minimum: 0
 optional: false

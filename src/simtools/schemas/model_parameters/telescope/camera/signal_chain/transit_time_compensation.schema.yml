@@ -4,11 +4,6 @@ parameter: telescope.camera.signal_chain.transit_time_compensation
 description: >-
   Pixel transit-time compensation: step size of the compensation and residual error (rms) in
   determining the number of steps.
-
-  Former name: transit_time_compensate_step
-  Former description: If signal delays can be compensated independent of the sampling, this is the
-    time step in which this compensation can be done. A value of zero means no compensation is
-    applied. The same compensation is applied to all channels.
 value_schema:
   type: object
   additionalProperties: false

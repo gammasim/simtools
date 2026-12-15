@@ -17,9 +17,12 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: transmission
     unit: null
     datatype: float64
+    minimum: 0
+    maximum: 1
 optional: false
 applies_to:
   telescope.camera.entrance.window.type:

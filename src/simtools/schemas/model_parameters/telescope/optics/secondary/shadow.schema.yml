@@ -3,12 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.optics.secondary.shadow
 description: >-
   Secondary-mirror shadow diameter and offset.
-
-  Former name: secondary_mirror_shadow_offset
-  Former description: The secondary mirror shadowing element is normally assumed at the level of the
-    edge of the secondary. If this parameter is non-zero, it can be set at any position above the
-    center of the primary mirror. Even if placed in front of the secondary, it will not be used for
-    photons reflected from the secondary.
 value_schema:
   type: object
   additionalProperties: false

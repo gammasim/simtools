@@ -23,6 +23,7 @@ value_schema:
               minLength: 1
               array_element_kind: telescope
             minItems: 1
+            uniqueItems: true
           comment:
             type: string
         required:

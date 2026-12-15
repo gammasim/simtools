@@ -9,9 +9,11 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: refractive_index
     unit: null
     datatype: float64
+    exclusiveMinimum: 0
 value_schema:
   type: object
   additionalProperties: false

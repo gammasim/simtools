@@ -3,23 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.photodetector.timing
 description: >-
   Timing: calibration and measurement errors and the timing spreads of the photon and event stages.
-
-  Former name: transit_time_error
-  Former description: Errors (r.m.s.) in transit time, additionally to and not related to those
-    depending on applied high voltage. If this parameter is set to $-1$, the readout interval is
-    assumed to be adjusted, pixel by pixel, such that resulting transit time differences are within
-    one readout time slice. For correcting transit times by electronic means with time steps
-    independent of the sampling frequency the par:transit-time-compensate-step and par:transit-time-
-    compensate-error can be used. The resulting transit time difference, after application of
-    compensation if used, is reported in the calibration data block, but only up to a random
-    accuracy defined by par:transit-time-calib-error.
-
-  Former name: transit_time_jitter
-  Former description: Time jitter (Gaussian r.m.s. spread of random fluctuations) of individual
-    photo-electrons.
-
-  Former name: transit_time_random
-  Former description: Event-wise and pixel-wise random fluctuations in the signal transit time.
 value_schema:
   type: object
   additionalProperties: false
@@ -32,6 +15,9 @@ value_schema:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
     measurement_error:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
     variations:
       type: array
       items:

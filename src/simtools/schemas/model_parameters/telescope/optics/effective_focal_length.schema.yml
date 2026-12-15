@@ -8,11 +8,11 @@ value_schema:
   additionalProperties: false
   properties:
     mean:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/effective_focal_length
     x_z_plane:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/effective_focal_length
     y_z_plane:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/effective_focal_length
     x_offset:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     y_offset:

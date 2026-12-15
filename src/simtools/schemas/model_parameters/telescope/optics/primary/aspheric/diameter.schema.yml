@@ -5,6 +5,9 @@ description: >-
   Primary aspheric mirror diameter.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  properties:
+    value:
+      minimum: 0
 optional: false
 applies_to:
   telescope.optics.primary.type:

@@ -1,6 +1,7 @@
 """Tests for simulation-model descriptor validation."""
 
 import json
+import math
 from pathlib import Path
 
 import jsonschema
@@ -949,3 +950,156 @@ def test_validate_table_checks_columns_of_the_given_field(make_ecsv):
     with pytest.raises(ValueError, match="invalid"):
         validate_table("telescope.camera.signal_chain.pulse_shape", wrong)
     validate_table("telescope.camera.signal_chain.pulse_shape", wrong, "not.a.table.field")
+
+
+@pytest.mark.parametrize(
+    ("path", "invalid"),
+    [
+        ("array.trigger.coincidence_window", {"value": -1, "unit": "ns"}),
+        ("array.layout", {"value": [{"name": "pair", "elements": ["LSTN-01", "LSTN-01"]}]}),
+        ("conditions.night_sky.scaling", {"value": -1}),
+        ("conditions.night_sky.scaling", {"value": 1001}),
+        ("conditions.night_sky.reference_brightness", {"value": -1, "unit": "1/(sr*ns*cm**2)"}),
+        (
+            "light_source.emission.pulse_shape",
+            {"type": "unknown", "width": {"value": 1, "unit": "ns"}},
+        ),
+        (
+            "light_source.emission.pulse_shape",
+            {"type": "gaussian", "width": {"value": -1, "unit": "ns"}},
+        ),
+        (
+            "light_source.emission.spectrum",
+            {"type": "monochromatic", "wavelength": {"value": 0, "unit": "nm"}},
+        ),
+        ("telescope.camera.pixels.count", {"value": 0}),
+        ("telescope.camera.photodetector.sipm.cell_count", {"value": -1}),
+        ("telescope.camera.digitiser.sampling_rate", {"value": 0, "unit": "GHz"}),
+        ("telescope.camera.readout.window", {"bins": {"value": -1}, "offset": {"value": -2}}),
+    ],
+)
+def test_invalid_physical_values(path, invalid):
+    with pytest.raises(ValueError, match="invalid value"):
+        validate_value(path, invalid)
+
+
+@pytest.mark.parametrize(
+    ("field", "unit", "limit"),
+    [
+        ("latitude", "deg", 90),
+        ("longitude", "deg", 180),
+        ("latitude", "rad", math.pi / 2),
+        ("longitude", "rad", math.pi),
+    ],
+)
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_location_angular_bounds(field, unit, limit, sign):
+    length = {"value": 1, "unit": "m"}
+    reference = {
+        "frame": "site",
+        "altitude": length,
+        "utm_east": length,
+        "utm_north": length,
+        "latitude": {"unit": "deg", "value": 0},
+        "longitude": {"unit": "deg", "value": 0},
+    }
+    location = {
+        "frame": "site",
+        "coordinate_system": {"value": "EPSG:32628"},
+        "observation_level": length,
+        "reference_point": reference,
+    }
+    reference[field] = {"unit": unit, "value": sign * limit}
+    validate_value("array.location", location)
+    reference[field]["value"] = sign * (limit + 0.01)
+    with pytest.raises(ValueError, match="invalid value"):
+        validate_value("array.location", location)
+
+
+@pytest.mark.parametrize("upper_nm", [300, 400])
+def test_wavelength_range_requires_ordered_physical_values(upper_nm):
+    path = "physics.cherenkov_photon_wavelength_range"
+    band = {"minimum": {"value": 0.0004, "unit": "mm"}, "maximum": {"value": 500, "unit": "nm"}}
+    validate_value(path, band)
+    band["maximum"]["value"] = upper_nm
+    with pytest.raises(ValueError, match="minimum wavelength must be below maximum"):
+        validate_value(path, band)
+
+
+def test_packaged_selector_enums_agree_with_declared_choices(packaged_descriptors):
+    for path, descriptor in packaged_descriptors.items():
+        if "selector" not in descriptor:
+            continue
+        schema = descriptor["value_schema"]
+        choices = set(descriptor["selector"]["values"])
+        for branch in schema.get("oneOf", [schema]):
+            properties = branch["properties"]
+            if "selected" in properties:
+                assert set(properties["selected"]["enum"]) == choices, path
+            if "available" in properties:
+                assert set(properties["available"]["items"]["enum"]) == choices, path
+
+
+@pytest.mark.parametrize(
+    ("wavelength", "reflectivity", "message"),
+    [
+        (0.0, 0.5, "wavelength.*must be > 0"),
+        (400.0, -0.1, "reflectivity.*must be >= 0"),
+        (400.0, 1.1, "reflectivity.*must be <= 1"),
+        (400.0, math.nan, "reflectivity.*finite"),
+    ],
+)
+def test_reflectivity_table_physical_bounds(wavelength, reflectivity, message):
+    path = "telescope.optics.primary.reflectivity"
+    table = Table({"wavelength": [300.0, 500.0] * u.nm, "reflectivity": [0.0, 1.0]})
+    validate_table(path, table)
+    table["wavelength"][1] = wavelength
+    table["reflectivity"][1] = reflectivity
+    with pytest.raises(ValueError, match=message):
+        validate_table(path, table)
+
+
+@pytest.mark.parametrize("scale", [0, 1000])
+def test_night_sky_scaling_endpoints(scale):
+    validate_value("conditions.night_sky.scaling", {"value": scale})
+
+
+def test_signed_readout_offset_and_disabled_sum():
+    validate_value(
+        "telescope.camera.readout.window", {"bins": {"value": 0}, "offset": {"value": -1}}
+    )
+
+
+@pytest.mark.parametrize(
+    ("column", "descriptor", "valid", "invalid"),
+    [
+        ("refractive_index", "refractive_index", 1.5, 0.0),
+        ("transmittance", "internal_transmittance", 0.8, 1.1),
+    ],
+)
+def test_traced_window_material_tables(column, descriptor, valid, invalid):
+    path = f"telescope.camera.entrance.window.traced.{descriptor}"
+    table = Table({"wavelength": [400.0] * u.nm, column: [valid]})
+    validate_table(path, table)
+    table[column][0] = invalid
+    with pytest.raises(ValueError, match=column):
+        validate_table(path, table)
+
+
+@pytest.mark.parametrize(("unit", "upper"), [("ns", 100), ("us", 0.1), ("ms", 0.0001), ("s", 1e-7)])
+def test_trigger_times_in_equivalent_units(unit, upper):
+    descriptor = all_descriptors()["telescope.camera.trigger.majority"]
+    schema = descriptor["value_schema"]["properties"]["rise_time"]
+    validator = Draft202012Validator(schema, registry=descriptor.registry)
+    validator.validate({"value": upper, "unit": unit})
+    with pytest.raises(jsonschema.ValidationError, match="not valid"):
+        validator.validate({"value": 2 * upper, "unit": unit})
+
+
+@pytest.mark.parametrize(
+    ("multiplier", "divisor", "valid"), [(0, 0, True), (1, 0, False), (1, 2, True), (0.5, 2, False)]
+)
+def test_digital_prescale_division(multiplier, divisor, valid):
+    schema = all_descriptors()["telescope.camera.trigger.digital_sum"]["value_schema"]
+    prescale = {"multiplier": {"value": multiplier}, "divisor": {"value": divisor}}
+    assert Draft202012Validator(schema["properties"]["prescale"]).is_valid(prescale) is valid

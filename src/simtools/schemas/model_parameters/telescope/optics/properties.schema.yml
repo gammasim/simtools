@@ -19,12 +19,15 @@ table:
   - name: d80_cm
     unit: cm
     datatype: float64
+    minimum: 0
   - name: d80_deg
     unit: deg
     datatype: float64
+    minimum: 0
   - name: eff_area
     unit: m2
     datatype: float64
+    minimum: 0
   - name: eff_flen
     unit: cm
     datatype: float64

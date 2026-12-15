@@ -8,6 +8,7 @@ from astropy.table import Table
 from simtools.application.model_reader import create_model_reader_from_configuration
 from simtools.data_model import model_schema
 from simtools.model.model_parameter import ModelParameter
+from simtools.model_repository.bundle import field_value
 from simtools.simtel.simtel_config_writer import SimtelConfigWriter
 from simtools.testing import options
 
@@ -70,14 +71,29 @@ def test_production_model_parameters_are_valid(request, simtools_root_path):
         pytest.skip("No simulation-model repository is configured")
 
     reader = create_model_reader_from_configuration(source_configuration)
+    checked_tables = set()
     for model_version in _selected_versions(reader, request.config.getoption("model_version")):
         for table_name in reader.production_table_names(model_version):
             bundle = reader.bundle(model_version, table_name)
             resolved = {path: record["value"] for path, record in bundle.parameters.items()}
             model_schema.validate_resolved_model(resolved)
-            for path, value in resolved.items():
-                if isinstance(value, dict) and "table" in value:
-                    assert len(bundle.table(path)) > 0, f"{table_name} {path} has no rows"
+            _validate_bundle_tables(bundle, resolved, checked_tables)
+
+
+def _validate_bundle_tables(bundle, resolved, checked_tables):
+    for path, value in resolved.items():
+        descriptor = model_schema.get_descriptor(path)
+        fields = set(descriptor.get("tables", {}))
+        if isinstance(value, dict) and "table" in value:
+            fields.add("table")
+        for field in fields:
+            reference = field_value(value, field)
+            if reference is None or (path, field, reference) in checked_tables:
+                continue
+            table = bundle.table(path, field)
+            assert len(table) > 0, f"{bundle.instrument} {path} {field} has no rows"
+            model_schema.validate_table(path, table, field)
+            checked_tables.add((path, field, reference))
 
 
 def test_fadc_template_assets_are_deterministic(request, simtools_root_path, tmp_test_directory):

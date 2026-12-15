@@ -510,6 +510,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              minimum: 0
             unit:
               enum:
               - m
@@ -519,6 +521,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              minimum: 0
             unit:
               enum:
               - m
@@ -536,6 +540,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              exclusiveMinimum: 0
             unit:
               enum:
               - deg
@@ -544,6 +550,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              minimum: 0
             unit:
               enum:
               - m
@@ -713,3 +721,91 @@ $defs:
           - MeV
           - GeV
           - TeV
+  trigger_time:
+    $ref: '#/$defs/time_quantity'
+    properties:
+      value:
+        minimum: 0
+    oneOf:
+    - properties:
+        unit:
+          const: ns
+        value:
+          maximum: 100
+    - properties:
+        unit:
+          const: us
+        value:
+          maximum: 0.1
+    - properties:
+        unit:
+          const: ms
+        value:
+          maximum: 0.0001
+    - properties:
+        unit:
+          const: s
+        value:
+          maximum: 0.0000001
+  effective_focal_length:
+    $ref: '#/$defs/length_quantity'
+    properties:
+      value:
+        minimum: 0
+    oneOf:
+    - properties:
+        unit:
+          const: m
+        value:
+          maximum: 100
+    - properties:
+        unit:
+          const: cm
+        value:
+          maximum: 10000
+    - properties:
+        unit:
+          const: mm
+        value:
+          maximum: 100000
+    - properties:
+        unit:
+          const: nm
+        value:
+          maximum: 100000000000
+  trigger_time_variation:
+    $ref: '#/$defs/variation'
+    if:
+      properties:
+        relative:
+          const: false
+    then:
+      properties:
+        distribution:
+          oneOf:
+          - properties:
+              unit:
+                const: ns
+              sigma:
+                maximum: 100
+          - required:
+            - unit
+            properties:
+              unit:
+                const: us
+              sigma:
+                maximum: 0.1
+          - required:
+            - unit
+            properties:
+              unit:
+                const: ms
+              sigma:
+                maximum: 0.0001
+          - required:
+            - unit
+            properties:
+              unit:
+                const: s
+              sigma:
+                maximum: 0.0000001

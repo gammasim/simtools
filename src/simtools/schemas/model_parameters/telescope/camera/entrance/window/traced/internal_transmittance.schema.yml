@@ -11,9 +11,12 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: transmittance
     unit: null
     datatype: float64
+    minimum: 0
+    maximum: 1
 value_schema:
   type: object
   additionalProperties: false

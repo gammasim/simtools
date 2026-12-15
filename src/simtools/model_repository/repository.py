@@ -511,6 +511,8 @@ class ModelRepository:
                     f"{name}: cannot resolve design {design!r}: {exc}"
                 ) from exc
         for path, version in _flatten(table["parameters"]).items():
+            if self._validate and version is None:
+                model_schema.validate_value(".".join(path), None)
             result[path] = (version, name)
         _check_path_conflicts(result, name)
         self._selections[key] = result

@@ -79,6 +79,12 @@ properties:
               - string
               - 'null'
               minLength: 1
+            minimum:
+              type: number
+            maximum:
+              type: number
+            exclusiveMinimum:
+              type: number
             datatype:
               enum:
               - int64

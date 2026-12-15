@@ -7,11 +7,6 @@ description: >-
   efficiency. relative_photons_at_pixel gives the relative photon illumination w of each pixel
   (before the light cones; mean 1 over illuminated pixels, 0 for nonexistent, disabled and empty
   pixels). The rate of a pixel is approximately pixel_rate * w * relative detection efficiency.
-
-  Former name: flasher_dc_relative_photons_at_pixel
-  Former description: Relative number of photons per pixel of the DC flasher, one value per pixel
-    with pixel ID = index, counted before the light cones from obdeect ray tracing of a
-    Lambertian source at 365 nm (no quantum efficiency, light-cone acceptance or shadowing).
 value_schema:
   type: object
   additionalProperties: false
@@ -21,6 +16,9 @@ value_schema:
   properties:
     pixel_rate:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
+      properties:
+        value:
+          minimum: 0
     relative_photons_at_pixel:
       type: object
       additionalProperties: false
@@ -36,6 +34,8 @@ tables:
     - name: pixel_id
       unit: null
       datatype: int64
+      minimum: 0
     - name: relative_photons
       unit: null
       datatype: float64
+      minimum: 0

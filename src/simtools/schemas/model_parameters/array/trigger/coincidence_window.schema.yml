@@ -5,4 +5,7 @@ description: >-
   Time window within which telescope triggers must coincide to form an array trigger.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+  properties:
+    value:
+      minimum: 0
 optional: false

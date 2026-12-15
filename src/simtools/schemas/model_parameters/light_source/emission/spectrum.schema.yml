@@ -5,14 +5,6 @@ description: >-
   Emission spectrum: monochromatic at a given wavelength; Gaussian with peak wavelength and full
   width at half maximum (fwhm; sim_telarray light emission uses the peak wavelength only); or a
   table of relative intensity versus wavelength.
-
-  Former name: flasher_wavelength_fwhm
-  Former description: Full width at half maximum of the flasher emission spectrum. A Gaussian
-    spectrum is assumed; zero denotes monochromatic emission.
-
-  Former name: laser_wavelength
-  Former description: The wavelength of the light emitted from the flat-fielding \ or single-p.e.
-    calibration unit. Applies to both laser and LED type events.
 value_schema:
   oneOf:
   - type: object
@@ -22,6 +14,9 @@ value_schema:
         const: monochromatic
       wavelength:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        properties:
+          value:
+            exclusiveMinimum: 0
     required:
     - type
     - wavelength
@@ -32,8 +27,14 @@ value_schema:
         const: gaussian
       wavelength:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        properties:
+          value:
+            exclusiveMinimum: 0
       fwhm:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        properties:
+          value:
+            exclusiveMinimum: 0
     required:
     - type
     - wavelength
@@ -50,7 +51,9 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: relative_intensity
     unit: null
     datatype: float64
+    minimum: 0
 optional: false

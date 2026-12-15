@@ -6,32 +6,6 @@ description: >-
   direct injection) and/or the photons emitted, counted as for isotropic emission into the full
   solid angle (emitted; used by the full light-emission simulation). At least one is given, both
   may be set. The variations apply to the given counts.
-
-  Former name: flasher_photons_at_pixel
-  Former description: Number of flasher photons at each photodetector.
-
-  Former name: flasher_var_photons
-  Former description: Variance on the number of photons per flasher shot.
-
-  Former name: flasher_var_photons_at_pixel
-  Former description: Variance on the number of photons at each photodetector.
-
-  Former name: laser_photons
-  Former description: Number of laser photons at each photo detector.
-
-  Former name: laser_var_photons
-  Former description: Relative variation of laser shots from shot to shot, independent for each
-    telescope.
-
-  Former name: led_photons
-  Former description: The intensity of LEDs assumed to sit in the camera lid in front of each pixel
-    \ (like originally HESS CT3) when simulating extra calibration-type events (with LED_EVENTS
-    greater than zero).\ Typically this would be single-p.e. calibration events without NSB
-    background.
-
-  Former name: led_var_photons
-  Former description: Variation of the average amplitude of the LEDs in front of each pixel,\ from
-    pixel to pixel (not including the statistical event-to-event fluctuation).
 value_schema:
   type: object
   additionalProperties: false

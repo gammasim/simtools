@@ -8,9 +8,11 @@ defines the value schema, applicability (``applies_to``) and selectors. Shared d
 from __future__ import annotations
 
 import functools
+import math
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from astropy import units as u
 from astropy.table import Table
 from jsonschema import Draft202012Validator, ValidationError, validators
@@ -167,6 +169,14 @@ def _validate_parameter_value(
     errors = _schema_errors(value, value_schema, schema_registry)
     if errors:
         raise ValueError(f"{path}: invalid value: {'; '.join(errors)}")
+
+    if path == "physics.cherenkov_photon_wavelength_range":
+        lower, upper = (
+            u.Quantity(value[key]["value"], value[key]["unit"]).to_value(u.nm)
+            for key in ("minimum", "maximum")
+        )
+        if lower >= upper or math.isclose(lower, upper, rel_tol=1e-15):
+            raise ValueError(f"{path}: minimum wavelength must be below maximum wavelength")
 
 
 def _selected_value(value: Any) -> Any:
@@ -347,6 +357,24 @@ def _array_element_errors(name: str, column, kind: str) -> list[str]:
     return [f"column {name!r} entry {message}" for message in messages if message]
 
 
+def _column_range_errors(name: str, column, required: dict[str, Any]) -> list[str]:
+    """Check declared physical bounds in the column's specified unit."""
+    bounds = {"minimum", "maximum", "exclusiveMinimum"} & required.keys()
+    if not bounds or column.dtype.kind not in "iuf":
+        return []
+    values = np.asarray(column)
+    if np.ma.is_masked(column) or not np.isfinite(values).all():
+        return [f"column {name!r} must contain finite values"]
+    errors = []
+    if "minimum" in bounds and np.any(values < required["minimum"]):
+        errors.append(f"column {name!r} must be >= {required['minimum']}")
+    if "maximum" in bounds and np.any(values > required["maximum"]):
+        errors.append(f"column {name!r} must be <= {required['maximum']}")
+    if "exclusiveMinimum" in bounds and np.any(values <= required["exclusiveMinimum"]):
+        errors.append(f"column {name!r} must be > {required['exclusiveMinimum']}")
+    return errors
+
+
 def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -> list[str]:
     errors = []
     for required in required_columns:
@@ -368,6 +396,7 @@ def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -
                 f"column {name!r} has unit {column.unit or 'dimensionless'}, "
                 f"expected {required['unit'] or 'dimensionless'}"
             )
+        errors.extend(_column_range_errors(name, column, required))
         if "array_element_kind" in required:
             errors.extend(_array_element_errors(name, column, required["array_element_kind"]))
     return errors

@@ -3,16 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.analog_sum
 description: >-
   Analog-sum trigger: clipping level, offset, pulse shaping and threshold.
-
-  Former name: asum_offset
-  Former description: Offset in time where shaping convolution is done.
-
-  Former name: asum_shaping
-  Former description: Shaping (convolution) parameters for an input photo detector signal to the
-    resulting signal from which an analog-sum trigger decision may be derived.
-
-  Former name: asum_threshold
-  Former description: The amplitude level above which an analog sum leads to a telescope trigger.
 value_schema:
   type: object
   additionalProperties: false
@@ -24,8 +14,14 @@ value_schema:
   properties:
     clipping:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+      properties:
+        value:
+          minimum: 0
     offset:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
     shaping:
       anyOf:
       - type: 'null'
@@ -38,6 +34,9 @@ value_schema:
             $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
     threshold:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+      properties:
+        value:
+          minimum: 0
 optional: false
 applies_to:
   telescope.camera.trigger.algorithm:

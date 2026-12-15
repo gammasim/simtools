@@ -3,12 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.photodetector.detection_efficiency
 description: >-
   Wavelength-dependent photon-detection efficiency and channel response variation.
-
-  Former name: quantum_efficiency
-  Former description: Quantum or photon detection efficiency averaged over all pixels per camera.
-    Random pixel-to-pixel variations are calculated using the qe_variation parameter. Pixel-to-pixel
-    differences in detection efficiency using scaling factors can be specified in the
-    camera_config_file.
 value_schema:
   type: object
   additionalProperties: false
@@ -26,12 +20,16 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: efficiency
     unit: null
     datatype: float64
+    minimum: 0
+    maximum: 1
   - name: efficiency_rms
     unit: null
     datatype: float64
+    minimum: 0
 optional: false
 plot_configuration:
 - type: quantum_efficiency

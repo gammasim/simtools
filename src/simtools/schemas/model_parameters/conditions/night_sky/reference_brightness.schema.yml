@@ -11,6 +11,8 @@ value_schema:
     - value
     - unit
     properties:
+      value:
+        minimum: 0
       unit:
         const: 1/(sr*ns*cm**2)
   unevaluatedProperties: false

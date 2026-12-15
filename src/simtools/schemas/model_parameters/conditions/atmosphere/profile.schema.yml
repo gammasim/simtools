@@ -21,21 +21,26 @@ table:
   - name: density
     unit: g / cm3
     datatype: float64
+    minimum: 0
   - name: thickness
     unit: g / cm2
     datatype: float64
+    minimum: 0
   - name: refractive_index
     unit: null
     datatype: float64
   - name: temperature
     unit: K
     datatype: float64
+    exclusiveMinimum: 0
   - name: pressure
     unit: mbar
     datatype: float64
+    minimum: 0
   - name: water_vapor_partial_pressure
     unit: null
     datatype: float64
+    minimum: 0
 optional: false
 plot_configuration:
 - type: density_vs_altitude

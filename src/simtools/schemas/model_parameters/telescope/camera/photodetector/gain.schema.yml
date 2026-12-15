@@ -3,10 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.photodetector.gain
 description: >-
   Mean photodetector gain, used only for DC-current estimates, with channel-level variation.
-
-  Former name: pm_average_gain
-  Former description: Photo detector average gain. Used to determine the DC currents from night-sky
-    background (NSB) pixel rates.
 value_schema:
   type: object
   additionalProperties: false

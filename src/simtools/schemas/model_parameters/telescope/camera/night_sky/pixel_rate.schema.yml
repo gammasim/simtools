@@ -16,7 +16,9 @@ table:
   - name: pixel_id
     unit: null
     datatype: int64
+    minimum: 0
   - name: pixel_rate
     unit: GHz
     datatype: float64
+    minimum: 0
 optional: false
