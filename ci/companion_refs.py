@@ -211,7 +211,7 @@ def simtools_requirements(args):
         return ["-e", requirement] if args.editable else [requirement]
     ref, _ = resolve_ref("simtools", args.simtools_default)
     url = repository_urls()["simtools"]
-    return [f"simtools{extras} @ git+{url}@{ref}"]
+    return [f"gammasimtools{extras} @ git+{url}@{ref}"]
 
 
 def clone_obdeect(root, ref, dry_run):

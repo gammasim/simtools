@@ -275,13 +275,13 @@ def test_no_branch_means_default(fake_run):
 
 def test_install_simtools_only(fake_run):
     assert companion_refs.main(["install"]) == 0
-    assert fake_run.pip_calls() == [[*PIP_PREFIX, f"simtools @ git+{SIMTOOLS_URL}@main"]]
+    assert fake_run.pip_calls() == [[*PIP_PREFIX, f"gammasimtools @ git+{SIMTOOLS_URL}@main"]]
 
 
 def test_install_simtools_default_and_extras(fake_run):
     companion_refs.main(["install", "--simtools-default", "v1.2.3", "--extras", "tests,dev"])
     assert fake_run.pip_calls() == [
-        [*PIP_PREFIX, f"simtools[tests,dev] @ git+{SIMTOOLS_URL}@v1.2.3"]
+        [*PIP_PREFIX, f"gammasimtools[tests,dev] @ git+{SIMTOOLS_URL}@v1.2.3"]
     ]
 
 
@@ -297,7 +297,7 @@ def test_install_with_obdeect_clones_checks_out_and_orders_paths(monkeypatch, fa
             f"{clone_root}/src/a_component",
             f"{clone_root}/src/b_component",
             clone_root,
-            f"simtools @ git+{SIMTOOLS_URL}@main",
+            f"gammasimtools @ git+{SIMTOOLS_URL}@main",
         ]
     ]
 
@@ -354,7 +354,7 @@ def test_install_dry_run_runs_no_pip_or_clone(monkeypatch, fake_run, capsys):
 def test_install_dry_run_prints_pip_command(fake_run, capsys):
     companion_refs.main(["install", "--dry-run", "--extras", "tests"])
     assert fake_run.calls == []
-    assert f"simtools[tests] @ git+{SIMTOOLS_URL}@main" in capsys.readouterr().out
+    assert f"gammasimtools[tests] @ git+{SIMTOOLS_URL}@main" in capsys.readouterr().out
 
 
 # resolve command
