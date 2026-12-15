@@ -465,6 +465,21 @@ definitions:
           forbidden_pattern:
             type: array
             items: {type: string}
+          numeric_range:
+            description: "Numbers following a log-text prefix must lie within the given bounds."
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              properties:
+                pattern: {type: string, minLength: 1}
+                minimum: {type: number}
+                maximum: {type: number}
+              required: [pattern]
+              anyOf:
+                - required: [minimum]
+                - required: [maximum]
     required: [type, expected]
   simtel_validator:
     type: object
@@ -957,6 +972,21 @@ definitions:
           forbidden_pattern:
             type: array
             items: {type: string}
+          numeric_range:
+            description: "Numbers following a log-text prefix must lie within the given bounds."
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              properties:
+                pattern: {type: string, minLength: 1}
+                minimum: {type: number}
+                maximum: {type: number}
+              required: [pattern]
+              anyOf:
+                - required: [minimum]
+                - required: [maximum]
     required: [type, expected]
   simtel_validator:
     type: object
@@ -1425,6 +1455,21 @@ definitions:
           forbidden_pattern:
             type: array
             items: {type: string}
+          numeric_range:
+            description: "Numbers following a log-text prefix must lie within the given bounds."
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              properties:
+                pattern: {type: string, minLength: 1}
+                minimum: {type: number}
+                maximum: {type: number}
+              required: [pattern]
+              anyOf:
+                - required: [minimum]
+                - required: [maximum]
     required: [type, expected]
   simtel_validator:
     type: object
