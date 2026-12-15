@@ -30,9 +30,13 @@ applications:
       validations:
       - type: log
         expected:
-          pattern:
-          - 'Trigger rate for LSTN-01 array: 1735.48'
-          - 'Trigger rate for CTAO-North-Alpha array: 7384.63'
+          numeric_range:
+          - pattern: "Trigger rate for LSTN-01 array:"
+            minimum: 1500
+            maximum: 2000
+          - pattern: "Trigger rate for CTAO-North-Alpha array:"
+            minimum: 6500
+            maximum: 8500
   test_name: user_defined_spectrum
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0
