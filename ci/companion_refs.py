@@ -14,6 +14,7 @@ Subcommands: ``resolve`` prints one ref, ``install`` runs one ``pip install`` ca
 """
 
 import argparse
+import functools
 import os
 import re
 import shlex
@@ -22,20 +23,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-GITLAB_BASE_URL = "https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model"
+# Repository URLs are read from the simtools dependency catalog (one level above ci/):
+# repository key -> (section, field) in dependency_versions.yml.
+CATALOG_FILE = Path(__file__).resolve().parents[1] / "dependency_versions.yml"
 REPOSITORIES = {
-    "simtools": ("SIMTOOLS", "https://github.com/gammasim/simtools.git"),
-    "obdeect": ("OBDEECT", "https://github.com/gammasim/obdeect.git"),
-    "simtools-tests": ("SIMTOOLS_TESTS", "https://github.com/gammasim/simtools-tests.git"),
-    "simulation-models": ("SIMULATION_MODELS", f"{GITLAB_BASE_URL}/simulation-models.git"),
-    "simulation-models-dev": (
-        "SIMULATION_MODELS_DEV",
-        f"{GITLAB_BASE_URL}/simulation-models-dev.git",
-    ),
-    "parameter-setting": (
-        "PARAMETER_SETTING",
-        f"{GITLAB_BASE_URL}/simulation-model-parameter-setting.git",
-    ),
+    "simtools": ("simtools", "source-url"),
+    "obdeect": ("obdeect", "source-url"),
+    "simtools-tests": ("simtools-tests", "source-url"),
+    "simulation-models": ("model-repository", "repository-url"),
+    "simulation-models-dev": ("model-repository", "development-repository-url"),
+    "parameter-setting": ("parameter-setting", "source-url"),
 }
 DEFAULT_BRANCHES = ("main", "master")
 UNDEFINED_DEFAULT = "-"
@@ -43,6 +40,29 @@ PLACEHOLDER_CLONE_ROOT = Path("<tmpdir>") / "obdeect"
 REF_PATTERN = re.compile(r"[A-Za-z\d._/-]+")
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 TAG_PATTERN = re.compile(r"v\d.*")
+
+
+def load_yaml(path):
+    """Return the parsed YAML file; installs PyYAML first if it is missing."""
+    try:
+        import yaml  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pyyaml"], check=True)
+        import yaml  # pylint: disable=import-outside-toplevel
+    with open(path, encoding="utf-8") as file:
+        return yaml.safe_load(file)
+
+
+@functools.cache
+def repository_urls(catalog_file=CATALOG_FILE):
+    """Return the repository URL per key from the dependency catalog."""
+    catalog = load_yaml(catalog_file)
+    return {key: catalog[section][field] for key, (section, field) in REPOSITORIES.items()}
+
+
+def env_name(key):
+    """Return the variable name part for a repository key (simtools-tests -> SIMTOOLS_TESTS)."""
+    return key.upper().replace("-", "_")
 
 
 def validate_ref(value, description):
@@ -108,8 +128,8 @@ def resolve_ref(key, default, environ=os.environ):
 
     The reason is "override", "companion branch" or "default".
     """
-    env_name, url = REPOSITORIES[key]
-    override = environ.get(f"COMPANION_{env_name}_REF")
+    url = repository_urls()[key]
+    override = environ.get(f"COMPANION_{env_name(key)}_REF")
     if override:
         return validate_ref(override, f"override for {key}"), "override"
     branch = current_branch(environ)
@@ -148,13 +168,13 @@ def simtools_requirements(args):
         requirement = f"{args.simtools_source}{extras}"
         return ["-e", requirement] if args.editable else [requirement]
     ref, _ = resolve_ref("simtools", args.simtools_default)
-    url = REPOSITORIES["simtools"][1]
+    url = repository_urls()["simtools"]
     return [f"simtools{extras} @ git+{url}@{ref}"]
 
 
 def clone_obdeect(root, ref, dry_run):
     """Clone obdeect with full history and check out the ref (branch or SHA)."""
-    url = REPOSITORIES["obdeect"][1]
+    url = repository_urls()["obdeect"]
     run_command(["git", "clone", "--filter=blob:none", url, str(root)], dry_run)
     run_command(["git", "-C", str(root), "checkout", ref], dry_run)
 
@@ -217,7 +237,7 @@ def is_development_ref(ref, reason):
 def env_lines(rows):
     """Return COMPANION_<NAME>_REF=<ref> lines for the resolved refs."""
     return "".join(
-        f"COMPANION_{REPOSITORIES[key][0]}_REF={ref}\n" for key, ref, _ in rows if ref is not None
+        f"COMPANION_{env_name(key)}_REF={ref}\n" for key, ref, _ in rows if ref is not None
     )
 
 

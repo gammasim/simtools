@@ -6,6 +6,9 @@
 # exists, else from main (override: COMPANION_SIMTOOLS_CI_REF). Needs git and python.
 set -eu
 
+# The only location this script needs: where simtools (script and dependency catalog) lives.
+SIMTOOLS_REPOSITORY=gammasim/simtools
+
 branch="${COMPANION_BRANCH:-${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-${CI_COMMIT_BRANCH:-${GITHUB_HEAD_REF:-}}}}"
 if [ -z "$branch" ] && [ "${GITHUB_REF_TYPE:-}" = branch ]; then
     branch="${GITHUB_REF_NAME:-}"
@@ -15,25 +18,28 @@ ref="${COMPANION_SIMTOOLS_CI_REF:-}"
 if [ -z "$ref" ]; then
     ref=main
     if [ -n "$branch" ] && [ -z "${CI_COMMIT_TAG:-}" ] && [ "${COMPANION_REFS:-on}" != off ] \
-        && git ls-remote --exit-code --heads https://github.com/gammasim/simtools.git \
+        && git ls-remote --exit-code --heads "https://github.com/$SIMTOOLS_REPOSITORY.git" \
             "refs/heads/$branch" >/dev/null 2>&1; then
         ref="$branch"
     fi
 fi
 
 script_dir=$(mktemp -d)
-python - "$ref" "$script_dir/companion_refs.py" <<'PY'
+# Same layout as in simtools: companion_refs.py reads the repository URLs from
+# ../dependency_versions.yml.
+python - "$SIMTOOLS_REPOSITORY" "$ref" "$script_dir" <<'PY'
 import sys
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
-ref, target = sys.argv[1], sys.argv[2]
-url = (
-    "https://raw.githubusercontent.com/gammasim/simtools/"
-    f"{urllib.parse.quote(ref, safe='/')}/ci/companion_refs.py"
-)
-with urllib.request.urlopen(url, timeout=60) as response, open(target, "wb") as output:
-    output.write(response.read())
+repository, ref, script_dir = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+base = f"https://raw.githubusercontent.com/{repository}/{urllib.parse.quote(ref, safe='/')}"
+for name in ("ci/companion_refs.py", "dependency_versions.yml"):
+    target = script_dir / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(f"{base}/{name}", timeout=60) as response:
+        target.write_bytes(response.read())
 PY
 echo "companion_refs.py from simtools@$ref" >&2
-python "$script_dir/companion_refs.py" "$@"
+python "$script_dir/ci/companion_refs.py" "$@"

@@ -19,20 +19,22 @@ Companion branches must have the same name in all repositories.
 
 ## Names
 
-| Key (CLI) | NAME (variable) | Repository |
+Repository URLs are defined once, in `dependency_versions.yml`:
+
+| Key (CLI) | NAME (variable) | URL in `dependency_versions.yml` |
 |---|---|---|
-| `simtools` | `SIMTOOLS` | github.com/gammasim/simtools |
-| `obdeect` | `OBDEECT` | github.com/gammasim/obdeect |
-| `simtools-tests` | `SIMTOOLS_TESTS` | github.com/gammasim/simtools-tests |
-| `simulation-models` | `SIMULATION_MODELS` | gitlab.cta-observatory.org, simulation-models |
-| `simulation-models-dev` | `SIMULATION_MODELS_DEV` | gitlab.cta-observatory.org, simulation-models-dev |
-| `parameter-setting` | `PARAMETER_SETTING` | gitlab.cta-observatory.org, simulation-model-parameter-setting |
+| `simtools` | `SIMTOOLS` | `simtools.source-url` |
+| `obdeect` | `OBDEECT` | `obdeect.source-url` |
+| `simtools-tests` | `SIMTOOLS_TESTS` | `simtools-tests.source-url` |
+| `simulation-models` | `SIMULATION_MODELS` | `model-repository.repository-url` |
+| `simulation-models-dev` | `SIMULATION_MODELS_DEV` | `model-repository.development-repository-url` |
+| `parameter-setting` | `PARAMETER_SETTING` | `parameter-setting.source-url` |
 
 ## Usage in consumer repositories
 
 Copy `ci/companion_refs.sh` to `.ci/companion_refs.sh` in the consumer repository. It
-fetches `ci/companion_refs.py` from simtools (same-name branch, else `main`; override with
-`COMPANION_SIMTOOLS_CI_REF`) and runs it with the given arguments:
+fetches `ci/companion_refs.py` and `dependency_versions.yml` from simtools (same-name branch,
+else `main`; override with `COMPANION_SIMTOOLS_CI_REF`) and runs it with the given arguments:
 
 ```sh
 sh .ci/companion_refs.sh install --simtools-default main
@@ -49,4 +51,5 @@ sh .ci/companion_refs.sh report --strict
 
 ## Requirements
 
-Python 3.10 or later and `git`. The script uses only the standard library.
+Python 3.10 or later and `git`. The script uses the standard library and PyYAML (installed with
+pip if missing).

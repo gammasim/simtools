@@ -9,8 +9,6 @@ from pathlib import Path
 import pytest
 
 SCRIPT_PATH = Path(__file__).parents[3] / "ci" / "companion_refs.py"
-SIMTOOLS_URL = "https://github.com/gammasim/simtools.git"
-OBDEECT_URL = "https://github.com/gammasim/obdeect.git"
 PIP_PREFIX = [sys.executable, "-m", "pip", "install"]
 
 
@@ -22,6 +20,8 @@ def _load_module():
 
 
 companion_refs = _load_module()
+SIMTOOLS_URL = companion_refs.repository_urls()["simtools"]
+OBDEECT_URL = companion_refs.repository_urls()["obdeect"]
 
 
 class FakeRun:
@@ -426,3 +426,30 @@ def test_main_returns_error_code_for_invalid_override(monkeypatch, fake_run, cap
     monkeypatch.setenv("COMPANION_SIMTOOLS_REF", "bad ref")
     assert companion_refs.main(["resolve", "simtools", "--default", "main"]) == 2
     assert "error: Invalid override" in capsys.readouterr().err
+
+
+# repository URLs
+
+
+def test_repository_urls_from_catalog(tmp_path):
+    catalog = tmp_path / "dependency_versions.yml"
+    catalog.write_text(
+        "model-repository:\n  repository-url: https://m\n  development-repository-url: https://d\n"
+        "simtools-tests:\n  source-url: https://t\n"
+        "obdeect:\n  source-url: https://o\n"
+        "simtools:\n  source-url: https://s\n"
+        "parameter-setting:\n  source-url: https://p\n",
+        encoding="utf-8",
+    )
+    assert companion_refs.repository_urls(catalog) == {
+        "simtools": "https://s",
+        "obdeect": "https://o",
+        "simtools-tests": "https://t",
+        "simulation-models": "https://m",
+        "simulation-models-dev": "https://d",
+        "parameter-setting": "https://p",
+    }
+
+
+def test_simtools_catalog_has_all_repository_urls():
+    assert set(companion_refs.repository_urls()) == set(companion_refs.REPOSITORIES)
