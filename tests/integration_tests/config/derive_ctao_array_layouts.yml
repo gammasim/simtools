@@ -21,6 +21,7 @@ applications:
     - path_descriptor: output_path
       file: array.layout-1.0.99.meta.yml
       output_sub_path: array_layouts
+  model_version_use_current: true
   test_name: run
   xfail_network_error: true
 schema_name: application_workflow.metaschema

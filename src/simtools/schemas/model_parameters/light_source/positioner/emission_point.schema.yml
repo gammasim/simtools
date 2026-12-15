@@ -23,4 +23,3 @@ value_schema:
 applies_to:
   light_source.type:
   - illuminator
-optional: false

@@ -20,7 +20,6 @@ value_schema:
   required:
   - diameter
   - offset
-optional: false
 applies_to:
   telescope.optics.type:
   - dual_mirror

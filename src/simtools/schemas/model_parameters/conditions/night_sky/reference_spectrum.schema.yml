@@ -23,7 +23,6 @@ table:
   - name: spectral_flux_density
     unit: uJy / arcsec2
     datatype: float64
-optional: false
 plot_configuration:
 - type: nsb_spectrum
   title: NSB spectrum

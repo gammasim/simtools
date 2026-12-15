@@ -14,4 +14,3 @@ value_schema:
       unit:
         const: 1/(sr*ns*cm**2)
   unevaluatedProperties: false
-optional: false

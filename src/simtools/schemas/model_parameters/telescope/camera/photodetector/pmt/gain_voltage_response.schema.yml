@@ -13,7 +13,6 @@ value_schema:
     value:
       type: number
       minimum: 0
-optional: false
 applies_to:
   telescope.camera.photodetector.type:
   - pmt

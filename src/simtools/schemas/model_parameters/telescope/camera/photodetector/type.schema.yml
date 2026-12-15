@@ -13,7 +13,6 @@ value_schema:
       enum:
       - pmt
       - sipm
-optional: false
 selector:
   values:
   - pmt

@@ -32,7 +32,6 @@ table:
   - name: efficiency_rms
     unit: null
     datatype: float64
-optional: false
 plot_configuration:
 - type: quantum_efficiency
   title: Quantum/detection efficiency

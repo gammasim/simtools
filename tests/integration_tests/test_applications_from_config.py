@@ -346,6 +346,10 @@ def _prepare_model_parameter_inputs(
         preparation_config = copy.deepcopy(preparation)
         preparation_config["test_name"] = f"preparation-{index}"
         preparation_options = preparation_config["configuration"]
+        if "model_version" in preparation_options:
+            preparation_config["model_version_use_current"] = config.get(
+                "model_version_use_current", False
+            )
         _validate_preparation_output_file(preparation_options.get("output_file"))
         preparation_options["output_path"] = str(prepared_resources_path)
         _set_simulation_model_source_configuration(
@@ -369,6 +373,15 @@ def _prepare_model_parameter_inputs(
         assert log_inspector.inspect([result.stdout, result.stderr])
 
     config.update(configuration.resolve_prepared_resource_paths(config, prepared_resources_path))
+
+
+def _get_model_version_option(request):
+    """Return the ``--model_version`` option as a string, a list, or None."""
+    model_version = request.config.getoption("--model_version", default=None)
+    if not model_version:
+        return None
+    model_version = model_version.split(",")
+    return model_version[0] if len(model_version) == 1 else model_version
 
 
 def _is_model_version_independent(config):
@@ -446,10 +459,7 @@ def test_applications_from_config(
 
     """
     tmp_config = copy.deepcopy(config)
-    model_version = request.config.getoption("--model_version", default=None)
-    if model_version:
-        model_version = model_version.split(",")
-        model_version = model_version[0] if len(model_version) == 1 else model_version
+    model_version = _get_model_version_option(request)
     skip_message = None
     if not _is_model_version_independent(tmp_config):
         skip_message = helpers.skip_multiple_version_test(tmp_config, model_version)
@@ -466,14 +476,17 @@ def test_applications_from_config(
         pytest.skip("No simulation-model repository is configured")
     _set_simulation_model_source_env(monkeypatch, simulation_models_path, git_source)
     _set_simulation_model_source_configuration(tmp_config, simulation_models_path, git_source)
-    _prepare_model_parameter_inputs(
-        tmp_config,
-        tmp_test_directory,
-        request,
-        simtools_root_path,
-        simulation_models_path,
-        git_source,
-    )
+    try:
+        _prepare_model_parameter_inputs(
+            tmp_config,
+            tmp_test_directory,
+            request,
+            simtools_root_path,
+            simulation_models_path,
+            git_source,
+        )
+    except configuration.VersionError as exc:
+        pytest.skip(str(exc))
 
     logger.info(f"Test configuration from config file: {tmp_config}")
     logger.info(f"Model version: {model_version}")

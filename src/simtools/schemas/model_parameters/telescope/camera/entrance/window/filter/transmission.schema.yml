@@ -20,7 +20,6 @@ table:
   - name: transmission
     unit: null
     datatype: float64
-optional: false
 applies_to:
   telescope.camera.entrance.window.type:
   - filter

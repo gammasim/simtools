@@ -19,7 +19,6 @@ table:
   - name: amplitude
     unit: null
     datatype: float64
-optional: false
 plot_configuration:
 - type: fadc_pulse_shape
   title: FADC pulse shape

@@ -20,7 +20,6 @@ table:
   - name: differential_photon_rate
     unit: 1 / (nm ns sr m2)
     datatype: float64
-optional: false
 plot_configuration:
 - type: nsb_spectrum
   title: NSB spectrum

@@ -23,4 +23,3 @@ table:
   - name: extinction
     unit: null
     datatype: float64
-optional: false

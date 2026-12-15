@@ -5,4 +5,3 @@ description: >-
   Size of the output buffer of the IACT interface; it must hold all photon bunches of one array.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/data_size_quantity
-optional: false

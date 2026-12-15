@@ -14,7 +14,6 @@ value_schema:
   required:
   - gaussian_sigma
   - top_hat_width
-optional: false
 applies_to:
   telescope.optics.primary.type:
   - segmented

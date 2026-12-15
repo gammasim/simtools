@@ -5,4 +5,3 @@ description: >-
   Elevation-axis height above the telescope reference level.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-optional: false

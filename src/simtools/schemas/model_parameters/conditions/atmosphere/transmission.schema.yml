@@ -23,7 +23,6 @@ table:
   - name: extinction
     unit: null
     datatype: float64
-optional: false
 plot_configuration:
 - type: atmospheric_transmission
   title: Atmospheric transmission profile

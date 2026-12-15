@@ -39,4 +39,3 @@ value_schema:
     required:
     - value
     - unit
-optional: false

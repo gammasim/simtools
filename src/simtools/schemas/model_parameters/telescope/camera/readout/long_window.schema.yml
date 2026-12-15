@@ -47,4 +47,3 @@ value_schema:
           value:
             type: integer
             minimum: 0
-optional: false

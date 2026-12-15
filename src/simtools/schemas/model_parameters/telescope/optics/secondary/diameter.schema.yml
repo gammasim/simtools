@@ -5,7 +5,6 @@ description: >-
   Secondary-mirror diameter.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-optional: false
 applies_to:
   telescope.optics.type:
   - dual_mirror

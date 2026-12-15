@@ -56,7 +56,6 @@ value_schema:
             value:
               exclusiveMinimum: 0
         unevaluatedProperties: false
-optional: false
 applies_to:
   telescope.optics.type:
   - dual_mirror

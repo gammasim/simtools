@@ -186,8 +186,10 @@ def test_position_pointing_and_positioner_records(tmp_test_directory, bundles):
                 "elevation_to_optical": _m(0.2),
             },
             "telescope.positioner.elevation_axis_height": _m(9.0),
-            "telescope.pointing.random_offset": _m(0.01, "deg"),
-            "telescope.pointing.reporting_error": _m(0.02, "deg"),
+            "telescope.pointing.random_error": {
+                "reported": _m(0.01, "deg"),
+                "unreported": _m(0.02, "deg"),
+            },
         },
     )
 

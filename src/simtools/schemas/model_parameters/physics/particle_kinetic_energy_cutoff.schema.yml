@@ -141,4 +141,3 @@ value_schema:
             value:
               minimum: 0.00000005
       unevaluatedProperties: false
-optional: false

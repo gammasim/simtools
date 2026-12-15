@@ -53,4 +53,3 @@ table:
   - name: relative_intensity
     unit: null
     datatype: float64
-optional: false

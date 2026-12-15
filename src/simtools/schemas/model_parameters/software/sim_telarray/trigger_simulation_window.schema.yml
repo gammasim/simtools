@@ -33,4 +33,3 @@ value_schema:
   required:
   - samples
   - start
-optional: false

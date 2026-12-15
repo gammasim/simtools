@@ -13,7 +13,6 @@ table:
   - name: reflectivity
     unit: null
     datatype: float64
-optional: false
 applies_to:
   telescope.optics.type:
   - dual_mirror

@@ -23,4 +23,3 @@ value_schema:
   - y_z_plane
   - x_offset
   - y_offset
-optional: false

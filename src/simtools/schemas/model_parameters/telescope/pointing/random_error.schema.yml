@@ -1,0 +1,22 @@
+---
+schema_version: 1.0.0
+parameter: telescope.pointing.random_error
+description: >-
+  Random error of the telescope pointing. Each field is the standard deviation of a
+  Gaussian distribution, drawn independently for the azimuth and the altitude axis. The
+  unreported error is applied on top of the reported pointing. The errors are drawn once
+  per telescope at setup, and again for each shower when a random viewing direction ring
+  is used.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    reported:
+      description: Error that is recorded in the pointing data.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+    unreported:
+      description: Error that is not recorded in the pointing data.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+  required:
+  - reported
+  - unreported

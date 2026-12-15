@@ -86,4 +86,3 @@ value_schema:
             properties:
               incidence_angle:
                 const: telescope.camera.pixels.lightguide_response.incidence_angle
-optional: false
