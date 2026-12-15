@@ -4,48 +4,6 @@ parameter: telescope.optics.focal_surface
 description: >-
   Focal surface: focal length, focus offset, frame, optional pixel orientation and normalised even
   polynomial shape.
-
-  Former name: focal_surface_parameters
-  Former description: Defines the position of the focal surface along the optical axis and its off-
-    axis shape. The par:focus-offset still applies, but with a curved focal surface only in the
-    camera centre, such that star light would be focused on the camera lid surface but light from
-    the typical distance of the shower maximum would be focused on the pixel entrance. Note that
-    this offset may be impractically small with secondary mirrors reducing the plate scale. The
-    direction of the incoming rays is not transformed into the normal plane of the focal surface,
-    thus corresponding to pixels shifted w.r.t.\ to a plane.
-
-  Former name: focal_surface_ref_radius
-  Former description: The length scale to which the focal_surface_parameters apply.
-
-  Former name: focus_offset
-  Former description: Distance of the starlight focus from the camera pixels (light guides) entry.
-    In telescopes without dynamic focusing capability (either through mirror alignment and camera
-    positioning) this is best set such that starlight gets focused onto the camera lid while showers
-    are focused onto the pixel entry. The offset sets the camera geometry for both starlight and
-    shower light. Zenith angle dependence of the focus offset can be applied and includes the
-    constant value $\Delta_0$ and terms depending on cosine and sine of the zenith angle. The total
-    focus offset is $\Delta = \Delta_0 + \Delta_c + \Delta_s$. Both scaling terms must be nonzero
-    for sim_telarray to apply either zenith angle correction; otherwise the offset is $\Delta_0$.
-    For two-mirror telescopes, a positive offset shifts the focal surface away from the secondary
-    mirror, typically towards the primary mirror when the focal surface lies between the mirrors.
-    The first of the par:focal-surface-parameters values also affects the focal surface position. If
-    that value already accounts for the desired focus at a typical shower maximum distance, use zero
-    offset to avoid applying an additional shift.
-
-  Former name: pixels_parallel
-  Former description: Parameter controlling the orientation of the pixels, setting it to be aligned
-    with the optical axis or the focal surface normal. A value of 0 indicates that the pixel is
-    oriented such that the surface is aligned with the focal surface (pixel axis parallel to focal
-    surface normal). A value of 1 indicates, that pixels are only shifted parallel to the optical
-    axis. Pixel surfaces remain perpendicular to the optical axis. A value of 2 places all pixels
-    belonging to the same module (as configured in the ``Pixels'' lines in the par:camera-config-
-    file) on a common plane, with its orientation along the normal to the focal surface in the
-    module center (c.o.g. of pixels) and with zero mean displacements of pixels along the $z$ axis.
-    A value of 3 (=2+1) has all pixels in a common plane per module and all of the modules (and thus
-    all of the pixels) looking parallel to the optical axis. The 'height' (in z) of the module is
-    again the average of where individually placed pixels would be (zero mean displacement in
-    module). An extension to the camera definition file even allows for pixels to be configured
-    individually and not exactly following the focal surface (in both height and orientation).
 value_schema:
   type: object
   additionalProperties: false
@@ -55,13 +13,11 @@ value_schema:
   - frame
   properties:
     focal_length:
-      allOf:
-      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-      - type: object
-        properties:
-          value:
-            exclusiveMinimum: 0
-      unevaluatedProperties: false
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      quantity_range:
+        unit: m
+        minimum: 0.1
+        maximum: 100
     focus_offset:
       type: object
       additionalProperties: false

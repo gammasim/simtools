@@ -6,12 +6,6 @@ description: >-
   dust): a global efficiency factor between 0 and 1, and an optional map of its position dependence
   on the focal surface. The map is a rectangular grid of positions in the given frame with the
   relative efficiency (0 to 1) at each position.
-
-  Former name: camera_degraded_map
-  Former description: Position-dependent map of degradation factors for the camera efficiency. The
-    degradation gets applied on top of camera_degraded_efficiency and is not accounted for in the
-    NSB pixel p.e. rate calculations (and in particular not for a localized NSB reduction). Tables
-    with equidistant spacing in both x and y are highly recommended.
 value_schema:
   type: object
   additionalProperties: false
@@ -38,3 +32,5 @@ tables:
     - name: efficiency
       unit: null
       datatype: float64
+      minimum: 0
+      maximum: 1

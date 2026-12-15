@@ -4,9 +4,5 @@ parameter: telescope.position
 description: >-
   Framed reference position of a telescope element, in ground (CORSIKA) coordinates, UTM
   coordinates or both; with both, authoritative names the set that defines the position.
-
-  Former name: array_element_position_utm
-  Former description: Position and altitude of an array element (e.g., a telescope) in UTM
-    coordinates.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/framed_ground_utm_position

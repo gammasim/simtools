@@ -16,9 +16,11 @@ table:
   - name: group_id
     unit: null
     datatype: int64
+    minimum: 0
   - name: group_order
     unit: null
     datatype: int64
+    minimum: 0
   - name: kind
     unit: null
     datatype: string
@@ -28,3 +30,4 @@ table:
   - name: multiplicity
     unit: null
     datatype: int64
+    minimum: 0

@@ -9,5 +9,7 @@ value_schema:
   properties:
     value:
       type: number
+      minimum: 0
+      maximum: 1000
   required:
   - value

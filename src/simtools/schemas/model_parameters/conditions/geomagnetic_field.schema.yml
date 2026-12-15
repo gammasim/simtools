@@ -3,14 +3,6 @@ schema_version: 1.0.0
 parameter: conditions.geomagnetic_field
 description: >-
   Horizontal and vertical geomagnetic components and direction at the array location.
-
-  Former name: geomag_rotation
-  Former description: Rotation angle between geographic South and geomagnetic North direction
-    (corresponds to CORSIKA ARRANG parameter).
-
-  Former name: geomag_vertical
-  Former description: Vertical component in downwards direction of the geomagnetic field at given
-    site.
 value_schema:
   type: object
   additionalProperties: false
@@ -19,6 +11,9 @@ value_schema:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
     horizontal:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
+      properties:
+        value:
+          minimum: 0
     vertical:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
     direction:

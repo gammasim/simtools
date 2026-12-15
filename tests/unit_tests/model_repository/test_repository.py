@@ -677,3 +677,28 @@ def test_resolve_enforces_descriptors_by_default(tmp_test_directory):
     repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "enf", files))
     with pytest.raises(ValueError, match="Unknown model parameter path"):
         repository.resolve(MODEL_VERSION, "LSTN-design")
+
+
+def test_required_inherited_parameter_cannot_be_cleared(tmp_test_directory):
+    files = {}
+    _add_record(files, "LSTN-design", "telescope.camera.pixels.count", MODEL_VERSION, {"value": 1})
+    _add_table(files, "LSTN-design", {"telescope": {"camera": {"pixels": {"count": "1.0.0"}}}})
+    _add_table(
+        files,
+        "LSTN-01",
+        {"telescope": {"camera": {"pixels": {"count": None}}}},
+        design="LSTN-design",
+    )
+    repo = ModelRepository.from_files(_write_tree(tmp_test_directory, files))
+    with pytest.raises(
+        ValueError, match=r"telescope\.camera\.pixels\.count: null is not permitted"
+    ):
+        repo.resolve(MODEL_VERSION, "LSTN-01")
+
+
+def test_optional_clear_is_retained_in_resolved_absences(tmp_test_directory):
+    files = {}
+    _add_record(files, "OBS-North", "conditions.night_sky.scaling", MODEL_VERSION, {"value": 1})
+    _add_table(files, "OBS-North", {"array": {"trigger": {"configuration": None}}})
+    repo = ModelRepository.from_files(_write_tree(tmp_test_directory, files))
+    assert repo.resolve(MODEL_VERSION, "OBS-North").absent == ["array.trigger.configuration"]

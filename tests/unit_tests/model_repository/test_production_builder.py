@@ -49,6 +49,7 @@ POSITION_V2 = {
     },
 }
 DESIGN_PATH = "telescope.camera.pixels.count"
+DEGRADATION_PATH = "telescope.optics.primary.degradation"
 DESIGN_VALUE = {"value": 1764}
 PULSE_SHAPE_PATH = "telescope.camera.signal_chain.pulse_shape"
 PULSE_SHAPE_TABLE = "fadc_pulse_shape-1.0.0.ecsv"
@@ -89,7 +90,12 @@ def simulation_models(tmp_test_directory):
         productions / BASE_VERSION / "LSTN-design.json",
         {
             "model_version": BASE_VERSION,
-            "parameters": {"telescope": {"camera": {"pixels": {"count": "1.0.0"}}}},
+            "parameters": {
+                "telescope": {
+                    "camera": {"pixels": {"count": "1.0.0"}},
+                    "optics": {"primary": {"degradation": "1.0.0"}},
+                }
+            },
             "production_table_name": "LSTN-design",
         },
     )
@@ -121,6 +127,17 @@ def simulation_models(tmp_test_directory):
     _write_json(
         model / "model_parameters" / "LSTN-01" / "telescope" / "position" / "position-1.0.0.json",
         _record("LSTN-01", POSITION_PATH, "1.0.0", POSITION_V1),
+    )
+    _write_json(
+        model
+        / "model_parameters"
+        / "LSTN-design"
+        / "telescope"
+        / "optics"
+        / "primary"
+        / "degradation"
+        / "degradation-1.0.0.json",
+        _record("LSTN-design", DEGRADATION_PATH, "1.0.0", {"factor": {"value": 1}}),
     )
     return root
 
@@ -189,7 +206,7 @@ def _full_changes():
         },
         "LSTN-02": {
             "design": "LSTN-design",
-            DESIGN_PATH: {"version": None},
+            DEGRADATION_PATH: {"version": None},
         },
     }
 
@@ -217,7 +234,7 @@ def test_build_writes_tables_records_and_tables(simulation_models, setting_repos
     assert lstn01["parameters"]["telescope"]["camera"]["signal_chain"]["pulse_shape"] == "1.0.0"
     lstn02 = _load(production / "LSTN-02.json")
     assert lstn02["design"] == "LSTN-design"
-    assert lstn02["parameters"] == {"telescope": {"camera": {"pixels": {"count": None}}}}
+    assert lstn02["parameters"] == {"telescope": {"optics": {"primary": {"degradation": None}}}}
     assert _load(production / "global.json")["parameters"] == {}
 
     pulse_file = (
@@ -275,7 +292,8 @@ def test_build_resolves_new_element_with_design(simulation_models, setting_repos
 
     repository = ModelRepository.from_files(simulation_models)
     resolved = repository.resolve(MODEL_VERSION, "LSTN-02")
-    assert resolved.absent == [DESIGN_PATH]
+    assert resolved.absent == [DEGRADATION_PATH]
+    assert resolved.parameters[DESIGN_PATH]["owner"] == "LSTN-design"
     assert POSITION_PATH not in resolved.parameters
     resolved_01 = repository.resolve(MODEL_VERSION, "LSTN-01")
     assert resolved_01.parameters[POSITION_PATH]["parameter_version"] == "2.0.0"

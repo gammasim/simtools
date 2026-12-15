@@ -510,6 +510,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              minimum: 0
             unit:
               enum:
               - m
@@ -519,6 +521,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              minimum: 0
             unit:
               enum:
               - m
@@ -536,6 +540,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              exclusiveMinimum: 0
             unit:
               enum:
               - deg
@@ -544,6 +550,8 @@ $defs:
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
+            value:
+              minimum: 0
             unit:
               enum:
               - m
@@ -713,3 +721,41 @@ $defs:
           - MeV
           - GeV
           - TeV
+  cherenkov_wavelength:
+    $ref: '#/$defs/length_quantity'
+    quantity_range:
+      unit: nm
+      minimum: 100
+      maximum: 2000
+  effective_focal_length:
+    $ref: '#/$defs/length_quantity'
+    quantity_range:
+      unit: m
+      minimum: 0
+      maximum: 100
+  trigger_time_range:
+    quantity_range:
+      unit: ns
+      minimum: 0
+      maximum: 100
+  trigger_time:
+    allOf:
+    - $ref: '#/$defs/time_quantity'
+    - $ref: '#/$defs/trigger_time_range'
+  trigger_time_variation:
+    $ref: '#/$defs/variation'
+    if:
+      properties:
+        relative:
+          const: false
+    then:
+      properties:
+        distribution:
+          $ref: '#/$defs/trigger_time_range'
+          properties:
+            unit:
+              enum:
+              - ns
+              - us
+              - ms
+              - s

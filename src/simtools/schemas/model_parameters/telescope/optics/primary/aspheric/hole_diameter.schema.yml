@@ -5,6 +5,9 @@ description: >-
   Central hole diameter of the primary aspheric mirror.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  properties:
+    value:
+      minimum: 0
 applies_to:
   telescope.optics.primary.type:
   - aspheric

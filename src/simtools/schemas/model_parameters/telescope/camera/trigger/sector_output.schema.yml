@@ -3,9 +3,6 @@ schema_version: 1.0.0
 parameter: telescope.camera.trigger.sector_output
 description: >-
   Sector output settings of the camera trigger.
-
-  Former name: teltrig_min_time
-  Former description: Minimum time of sector trigger over threshold.
 value_schema:
   type: object
   additionalProperties: false
@@ -22,7 +19,12 @@ value_schema:
       properties:
         value:
           type: number
+          minimum: 0
         unit:
           const: mV ns
     minimum_time:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      quantity_range:
+        unit: ns
+        minimum: 0
+        maximum: 10

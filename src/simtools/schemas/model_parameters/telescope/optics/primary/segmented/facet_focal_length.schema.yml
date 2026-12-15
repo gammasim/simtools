@@ -5,6 +5,9 @@ description: >-
   Nominal focal length of primary mirror facets.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  properties:
+    value:
+      minimum: 0
 applies_to:
   telescope.optics.primary.type:
   - segmented

@@ -19,6 +19,8 @@ table:
   - name: fraction
     unit: null
     datatype: float64
+    minimum: 0
+    maximum: 1
 applies_to:
   telescope.camera.entrance.window.type:
   - filter

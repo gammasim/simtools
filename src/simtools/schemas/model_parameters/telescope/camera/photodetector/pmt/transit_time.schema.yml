@@ -4,11 +4,6 @@ parameter: telescope.camera.photodetector.pmt.transit_time
 description: >-
   PMT transit-time response: nominal transit time with cathode-to-first-dynode time and voltage
   dependence, and the relative voltage variation.
-
-  Former name: pm_voltage_variation
-  Former description: Fractional high voltage variation, used to adjust the transit time variations
-    ($\propto 1/\sqrt(V)$). The parameter sets the Gaussian r.m.s. spread of random voltage
-    fluctuations, \texttt{V = RandGaus(1., pm_voltage_variation)}.
 value_schema:
   type: object
   additionalProperties: false
@@ -54,6 +49,7 @@ value_schema:
             value:
               type: number
               minimum: 0
+              maximum: 1
         total_voltage:
           allOf:
           - $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity

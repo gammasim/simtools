@@ -17,9 +17,11 @@ table:
   - name: wavelength
     unit: nm
     datatype: float64
+    exclusiveMinimum: 0
   - name: differential_photon_rate
     unit: 1 / (nm ns sr m2)
     datatype: float64
+    minimum: 0
 plot_configuration:
 - type: nsb_spectrum
   title: NSB spectrum

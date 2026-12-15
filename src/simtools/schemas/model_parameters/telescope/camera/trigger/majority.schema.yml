@@ -4,77 +4,6 @@ parameter: telescope.camera.trigger.majority
 description: >-
   Majority trigger: pulse rise and fall times, gate length, hysteresis, thresholds and time-over-
   threshold settings.
-
-  Former name: discriminator_gate_length
-  Former description: Effective discriminator gate length. To achieve a comparator-type response
-    this gate length must match the time over threshold below. Use negative values for strict
-    discriminator type, positive values for comparator or updating discriminator type.
-
-  Former name: discriminator_hysteresis
-  Former description: The switching off of a comparator is normally with some hysteresis to avoid
-    oscillating behavior. As a consequence, the signal has to be below the threshold minus the
-    hysteresis before it switches off.
-
-  Former name: discriminator_output_amplitude
-  Former description: The nominal output amplitude of a pixel discriminator or comparator as seen at
-    the sector (trigger group) coincidence unit.
-
-  Former name: discriminator_output_var_percent
-  Former description: Channel-to-channel variation (Gaussian r.m.s.) of the output amplitude of a
-    pixel discriminator or comparator.
-
-  Former name: discriminator_rise_time
-  Former description: Rise time of the discriminator/comparator output. After the
-    discriminator/comparator logical output is set true, the output signal linearly rises from 0 to
-    100\% within the given time period.
-
-  Former name: discriminator_scale_threshold
-  Former description: Scale factor for discriminator or comparator threshold and its variations.
-
-  Former name: discriminator_sigsum_over_threshold
-  Former description: Integrated signal required over threshold. See also
-    discriminator_time_over_threshold above for combined effects. If
-    discriminator_time_over_threshold is not mV, it scales accordingly.
-
-  Former name: discriminator_threshold
-  Former description: Discriminator/comparator threshold.
-
-  Former name: discriminator_time_over_threshold
-  Former description: Time over threshold required before logic response switches to true. To
-    achieve a comparator-type response this time must match the gate length above. Note that in
-    addition a minimum signal integral discriminator_sigsum_over_threshold may be set up. If so,
-    both time over threshold and signal integral conditions have to be met before a `true' output
-    signal starts. Normally, either of them being non-zero should be sufficient.
-
-  Former name: discriminator_var_gate_length
-  Former description: Variation of gate length (Gaussian r.m.s.). In comparator-type response, this
-    variable is not used but only discriminator_var_time_over_threshold.
-
-  Former name: discriminator_var_sigsum_over_threshold
-  Former description: Gaussian r.m.s. spread of discriminator_sigsum_over_threshold (Pixel-to-pixel
-    variation).
-
-  Former name: discriminator_var_threshold
-  Former description: Channel-to-channel variations (random Gaussian r.m.s.) of
-    discriminator/comparator threshold.
-
-  Former name: discriminator_var_time_over_threshold
-  Former description: Pixel-to-pixel variation of the time over threshold required before logic
-    response switches to true.
-
-  Former name: multiplicity_offset
-  Former description: This number tells where the actual threshold of the telescope trigger is
-    adjusted relative to the nominal number of required pixels. A value of -0.5 means that with
-    par:trigger-pixels of 4, the sum of pixel discriminator/comparator outputs must exceed 3.5 times
-    the average output amplitude for the given minimum time and by the given minimum signal integral
-    in order to accept any `sector' trigger (and therefore a telescope trigger) with the majority
-    trigger logic.
-
-  Former name: trigger_pixels
-  Former description: Number of pixels required for single telescope trigger. With flexible camera
-    definitions, this is the default number for the multiplicity required per trigger group. Any
-    definition of trigger groups (e.g., parameter DigitalSumTrigger) overwrites the setting of
-    trigger_pixels.
 value_schema:
   type: object
   additionalProperties: false
@@ -91,8 +20,9 @@ value_schema:
   - time_over_threshold
   properties:
     fall_time:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time
     gate_length:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_range
       type: object
       additionalProperties: false
       required:
@@ -102,7 +32,6 @@ value_schema:
       properties:
         value:
           type: number
-          minimum: 0
         unit:
           const: ns
         strict:
@@ -110,9 +39,12 @@ value_schema:
         variations:
           type: array
           items:
-            $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+            $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_variation
     hysteresis:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+      properties:
+        value:
+          minimum: 0
     multiplicity_offset:
       type: object
       additionalProperties: false
@@ -121,6 +53,8 @@ value_schema:
       properties:
         value:
           type: number
+          minimum: -0.5
+          maximum: 0.5
     output_amplitude:
       type: object
       additionalProperties: false
@@ -130,14 +64,26 @@ value_schema:
       properties:
         value:
           type: number
+          minimum: 0
         unit:
           const: mV
         variations:
           type: array
           items:
-            $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+            - if:
+                properties:
+                  relative:
+                    const: true
+              then:
+                properties:
+                  distribution:
+                    properties:
+                      sigma:
+                        maximum: 0.5
     rise_time:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time
     signal_integral_threshold:
       type: object
       additionalProperties: false
@@ -147,6 +93,7 @@ value_schema:
       properties:
         value:
           type: number
+          minimum: 0
         unit:
           const: mV ns
         variations:
@@ -162,6 +109,7 @@ value_schema:
       properties:
         value:
           type: number
+          minimum: 0
         unit:
           const: mV
         variations:
@@ -176,8 +124,10 @@ value_schema:
       properties:
         value:
           type: number
-          minimum: 0
+          minimum: 0.5
+          maximum: 2
     time_over_threshold:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_range
       type: object
       additionalProperties: false
       required:
@@ -191,7 +141,7 @@ value_schema:
         variations:
           type: array
           items:
-            $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+            $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_variation
 applies_to:
   telescope.camera.trigger.algorithm:
   - majority

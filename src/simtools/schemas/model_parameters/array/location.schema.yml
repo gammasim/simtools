@@ -4,40 +4,6 @@ parameter: array.location
 description: >-
   Array location: coordinate system, observation level and reference point in geographic and UTM
   coordinates.
-
-  Former name: array_coordinates
-  Former description: Array element positions (e.g., telescope positions) in ground coordinates.
-
-  Former name: array_coordinates_utm
-  Former description: Array element positions (e.g., telescope positions) in UTM coordinates.
-
-  Former name: corsika_observation_level
-  Former description: Observation altitude above see level assumed in the air-shower code. This
-    should be lower than the lowest altitude of any telescope.
-
-  Former name: epsg_code
-  Former description: EPSG code to describe geodetic datums, spatial reference system, and Earth
-    ellipsoids at the site.
-
-  Former name: reference_point_altitude
-  Former description: Altitude above sea level of site reference point. This location is typically
-    identical or close to the site center.
-
-  Former name: reference_point_latitude
-  Former description: Latitude coincident with site reference point. Not to be used for coordinate
-    transformations (use UTM coordinates for this).
-
-  Former name: reference_point_longitude
-  Former description: Longitude coincident with site reference point. Not to be used for coordinate
-    transformations (use UTM coordinates for this).
-
-  Former name: reference_point_utm_east
-  Former description: UTM east of site reference point. Telescope x,y positions are calculated
-    relative to this position.
-
-  Former name: reference_point_utm_north
-  Former description: UTM north of site reference point. Telescope x,y positions are calculated
-    relative to this position.
 value_schema:
   type: object
   additionalProperties: false
@@ -82,23 +48,17 @@ value_schema:
         frame:
           const: site
         latitude:
-          allOf:
-          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
-          - type: object
-            properties:
-              value:
-                minimum: -90
-                maximum: 90
-          unevaluatedProperties: false
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+          quantity_range:
+            unit: deg
+            minimum: -90
+            maximum: 90
         longitude:
-          allOf:
-          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
-          - type: object
-            properties:
-              value:
-                minimum: -180
-                maximum: 180
-          unevaluatedProperties: false
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+          quantity_range:
+            unit: deg
+            minimum: -180
+            maximum: 180
         utm_east:
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         utm_north:

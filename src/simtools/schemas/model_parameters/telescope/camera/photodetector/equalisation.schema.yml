@@ -6,10 +6,6 @@ description: >-
   common multiplicative gain adjustment (adjust_gain, dimensionless). If flatfielding is enabled,
   gains are adjusted so that the same illumination gives the same signal (gain times quantum
   efficiency). If disabled, only the gains are adjusted to equal single-p.e. amplitudes.
-
-  Former name: flatfielding
-  Former description: If enabled, the gains in pixels are adjusted to achieve the same signal from
-    the same illumination. If disabled, the gains are adjusted to have equal single-p.e. amplitudes.
 value_schema:
   type: object
   additionalProperties: false
@@ -18,5 +14,8 @@ value_schema:
   properties:
     adjust_gain:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/quantity
+      properties:
+        value:
+          minimum: 0
     flatfielding:
       type: boolean

@@ -4,10 +4,6 @@ parameter: telescope.camera.trigger.stereo
 description: >-
   Camera-level settings related to the stereo trigger: muon threshold and random mono-event
   fraction.
-
-  Former name: random_mono_probability
-  Former description: A certain fraction of triggered telescope events can be made to randomly pass
-    the stereo event selection in a way very similar to muon ring candidates do.
 value_schema:
   type: object
   additionalProperties: false

@@ -9,8 +9,14 @@ value_schema:
   properties:
     gaussian_sigma:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      properties:
+        value:
+          minimum: 0
     top_hat_width:
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      properties:
+        value:
+          minimum: 0
   required:
   - gaussian_sigma
   - top_hat_width

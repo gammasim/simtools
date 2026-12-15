@@ -144,6 +144,7 @@ def test_split_change_path_keeps_dotted_record_path():
 @pytest.mark.parametrize(
     ("path", "value"),
     [
+        ("array.location.reference_point.latitude", {"value": 1, "unit": "rad"}),
         (_MIN_PHOTONS, {"value": 0}),
         (_NSB_SCALING, {"value": 1.5}),
         (_ANALOG_SUM_THRESHOLD, {"value": 220, "unit": "mV"}),
@@ -158,6 +159,7 @@ def test_validate_record_value_accepts_record_and_field_values(path, value):
 @pytest.mark.parametrize(
     ("path", "value"),
     [
+        ("array.location.reference_point.latitude", {"value": 2, "unit": "rad"}),
         (_MIN_PHOTONS, {"value": -1}),
         (_MIN_PHOTONS, 5),
         (_ANALOG_SUM_THRESHOLD, 220),

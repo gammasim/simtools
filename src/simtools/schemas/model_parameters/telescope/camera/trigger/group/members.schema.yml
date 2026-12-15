@@ -16,15 +16,19 @@ table:
   - name: group_id
     unit: null
     datatype: int64
+    minimum: 0
   - name: member_order
     unit: null
     datatype: int64
+    minimum: 0
   - name: pixel_order
     unit: null
     datatype: int64
+    minimum: 0
   - name: pixel_id
     unit: null
     datatype: int64
+    minimum: 0
   - name: required
     unit: null
     datatype: int64

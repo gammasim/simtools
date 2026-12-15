@@ -17,6 +17,7 @@ table:
   - name: pixel_id
     unit: null
     datatype: int64
+    minimum: 0
   - name: type_id
     unit: null
     datatype: int64
@@ -44,9 +45,11 @@ table:
   - name: relative_qe
     unit: null
     datatype: float64
+    minimum: 0
   - name: relative_gain
     unit: null
     datatype: float64
+    minimum: 0
   - name: z_offset_cm
     unit: cm
     datatype: float64

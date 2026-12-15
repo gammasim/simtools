@@ -23,9 +23,11 @@ table:
   - name: mirror_diameter
     unit: cm
     datatype: float64
+    exclusiveMinimum: 0
   - name: focal_length
     unit: cm
     datatype: float64
+    minimum: 0
   - name: shape_type
     unit: null
     datatype: float64
@@ -35,6 +37,7 @@ table:
   - name: mirror_panel_id
     unit: null
     datatype: int64
+    minimum: 0
 applies_to:
   telescope.optics.primary.type:
   - segmented

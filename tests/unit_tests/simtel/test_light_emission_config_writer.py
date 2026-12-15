@@ -254,9 +254,10 @@ def test_pulse_shape_argument_gauss_exponential_writes_table(flasher):
 
 @pytest.mark.parametrize("width", [0.0, -1.0])
 def test_pulse_shape_argument_gauss_exponential_requires_positive_width(flasher, width):
-    flasher.calibration_model.override(PULSE_SHAPE, {**GAUSS_EXPONENTIAL, "width": _q(width, "ns")})
-    with pytest.raises(ValueError, match="requires positive width and exponential decay"):
-        _light_writer(flasher).get_pulse_shape_argument_for_sim_telarray()
+    with pytest.raises(ValueError, match=r"light_source\.emission\.pulse_shape: invalid value"):
+        flasher.calibration_model.override(
+            PULSE_SHAPE, {**GAUSS_EXPONENTIAL, "width": _q(width, "ns")}
+        )
 
 
 def test_pulse_shape_argument_gauss_exponential_falls_back_to_token(flasher, caplog):

@@ -19,6 +19,8 @@ table:
   - name: efficiency
     unit: null
     datatype: float64
+    minimum: 0
+    maximum: 1
 plot_configuration:
 - type: lightguide_efficiency_vs_incidence_angle
   title: Light guide efficiency

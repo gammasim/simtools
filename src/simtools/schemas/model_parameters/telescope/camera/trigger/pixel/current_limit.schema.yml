@@ -12,5 +12,6 @@ value_schema:
   properties:
     value:
       type: number
+      minimum: 0
     unit:
       const: uA

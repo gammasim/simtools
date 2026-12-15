@@ -8,9 +8,11 @@ defines the value schema, applicability (``applies_to``) and selectors. Shared d
 from __future__ import annotations
 
 import functools
+import math
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from astropy import units as u
 from astropy.table import Table
 from jsonschema import Draft202012Validator, ValidationError, validators
@@ -33,6 +35,10 @@ class _LoadedDescriptor(dict):
     def __init__(self, descriptor: dict[str, Any], registry: Registry):
         super().__init__(descriptor)
         self.registry = registry
+
+    def field_errors(self, schema: dict[str, Any], value: Any) -> list[str]:
+        """Validate one field using the same keywords and definitions as the whole record."""
+        return _schema_errors(value, schema, self.registry)
 
 
 def _read_schema_document(path: Path) -> dict[str, Any]:
@@ -61,8 +67,38 @@ def _array_element_kind_keyword(_validator, kind, instance, _schema):
         yield ValidationError(message)
 
 
+def _quantity_range_keyword(_validator, bounds, instance, _schema):
+    """Check a quantity or absolute distribution width in the declared reference unit."""
+    if not isinstance(instance, dict):
+        return
+    value = instance.get("value", instance.get("sigma"))
+    if not isinstance(value, int | float):
+        return
+    unit = bounds["unit"]
+    source = instance.get("unit", unit)
+    try:
+        converted = u.Unit(source).to(unit, value)
+    except (TypeError, ValueError) as exc:
+        yield ValidationError(f"Cannot convert {source!r} to {unit}: {exc}")
+        return
+    if not math.isfinite(converted):
+        yield ValidationError(f"Expected a finite quantity in {unit}")
+        return
+    lower = bounds.get("minimum", -math.inf)
+    upper = bounds.get("maximum", math.inf)
+    # Converting exact endpoints between units can shift them by a few floating-point steps.
+    if converted < lower and not math.isclose(converted, lower, rel_tol=1e-15):
+        yield ValidationError(f"{value} {source} is below the minimum of {lower} {unit}")
+    if converted > upper and not math.isclose(converted, upper, rel_tol=1e-15):
+        yield ValidationError(f"{value} {source} exceeds the maximum of {upper} {unit}")
+
+
 _ModelSchemaValidator = validators.extend(
-    Draft202012Validator, {"array_element_kind": _array_element_kind_keyword}
+    Draft202012Validator,
+    {
+        "array_element_kind": _array_element_kind_keyword,
+        "quantity_range": _quantity_range_keyword,
+    },
 )
 
 
@@ -167,6 +203,14 @@ def _validate_parameter_value(
     errors = _schema_errors(value, value_schema, schema_registry)
     if errors:
         raise ValueError(f"{path}: invalid value: {'; '.join(errors)}")
+
+    if path == "physics.cherenkov_photon_wavelength_range":
+        lower, upper = (
+            u.Quantity(value[key]["value"], value[key]["unit"]).to_value(u.nm)
+            for key in ("minimum", "maximum")
+        )
+        if lower >= upper or math.isclose(lower, upper, rel_tol=1e-15):
+            raise ValueError(f"{path}: minimum wavelength must be below maximum wavelength")
 
 
 def _selected_value(value: Any) -> Any:
@@ -347,6 +391,24 @@ def _array_element_errors(name: str, column, kind: str) -> list[str]:
     return [f"column {name!r} entry {message}" for message in messages if message]
 
 
+def _column_range_errors(name: str, column, required: dict[str, Any]) -> list[str]:
+    """Check declared physical bounds in the column's specified unit."""
+    bounds = {"minimum", "maximum", "exclusiveMinimum"} & required.keys()
+    if not bounds or column.dtype.kind not in "iuf":
+        return []
+    values = np.asarray(column)
+    if np.ma.is_masked(column) or not np.isfinite(values).all():
+        return [f"column {name!r} must contain finite values"]
+    errors = []
+    if "minimum" in bounds and np.any(values < required["minimum"]):
+        errors.append(f"column {name!r} must be >= {required['minimum']}")
+    if "maximum" in bounds and np.any(values > required["maximum"]):
+        errors.append(f"column {name!r} must be <= {required['maximum']}")
+    if "exclusiveMinimum" in bounds and np.any(values <= required["exclusiveMinimum"]):
+        errors.append(f"column {name!r} must be > {required['exclusiveMinimum']}")
+    return errors
+
+
 def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -> list[str]:
     errors = []
     for required in required_columns:
@@ -368,6 +430,7 @@ def _table_column_errors(table: Table, required_columns: list[dict[str, Any]]) -
                 f"column {name!r} has unit {column.unit or 'dimensionless'}, "
                 f"expected {required['unit'] or 'dimensionless'}"
             )
+        errors.extend(_column_range_errors(name, column, required))
         if "array_element_kind" in required:
             errors.extend(_array_element_errors(name, column, required["array_element_kind"]))
     return errors

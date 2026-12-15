@@ -12,6 +12,7 @@ value_schema:
   properties:
     value:
       type: integer
+      minimum: 1
 applies_to:
   telescope.camera.photodetector.type:
   - sipm
