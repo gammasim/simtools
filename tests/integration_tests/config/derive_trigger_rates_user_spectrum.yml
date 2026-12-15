@@ -21,6 +21,18 @@ applications:
     output_path: simtools-output
     plot_histograms: false
     site: North
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: derive_trigger_rates_*.log
+      minimum_matches: 1
+      model_versions: [7.0.0]
+      validations:
+      - type: log
+        expected:
+          pattern:
+          - 'Trigger rate for LSTN-01 array: 1735.48'
+          - 'Trigger rate for CTAO-North-Alpha array: 7384.63'
   test_name: user_defined_spectrum
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0
