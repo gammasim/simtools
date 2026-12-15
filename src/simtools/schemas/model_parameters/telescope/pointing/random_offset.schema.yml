@@ -1,7 +1,0 @@
----
-schema_version: 1.0.0
-parameter: telescope.pointing.random_offset
-description: >-
-  Random pointing offset applied to the telescope direction.
-value_schema:
-  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity

@@ -165,7 +165,9 @@ def export_table_files(model_reader, model_version, records, destination):
             raise ValueError(
                 f"Table reference must be a relative path of plain names: {reference!r}"
             )
-        target = destination / match.group(1)
+        target = (destination / Path(match.group(1)).name).resolve()
+        if target.parent != destination.resolve():
+            raise ValueError(f"Table file escapes the destination directory: {reference!r}")
         target.write_bytes(
             model_reader.bundle(model_version, record["owner"]).table_bytes(reference)
         )
