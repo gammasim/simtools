@@ -15,7 +15,9 @@ value_schema:
       type: object
       minProperties: 1
       propertyNames:
-        pattern: ^[a-z][a-z0-9_]*$
+        enum:
+        - high_gain
+        - low_gain
       additionalProperties:
         type: object
         additionalProperties: false
