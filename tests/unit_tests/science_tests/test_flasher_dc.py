@@ -90,7 +90,13 @@ def test_read_photon_map_orders_by_pixel_id(tmp_test_directory):
 
 @pytest.mark.parametrize(
     ("pixel_ids", "relative_photons"),
-    [([0, 0], [1.0, 1.0]), ([0, 2], [1.0, 1.0]), ([0, 1], [0.0, 0.0]), ([0, 1], [1.0, -1.0])],
+    [
+        ([0, 0], [1.0, 1.0]),
+        ([0, 2], [1.0, 1.0]),
+        ([0.9, 1.2], [1.0, 1.0]),
+        ([0, 1], [0.0, 0.0]),
+        ([0, 1], [1.0, -1.0]),
+    ],
 )
 def test_read_photon_map_rejects_invalid_tables(tmp_test_directory, pixel_ids, relative_photons):
     from simtools.science_tests.flasher_dc import _read_photon_map

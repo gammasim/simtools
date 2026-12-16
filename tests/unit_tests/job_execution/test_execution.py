@@ -210,6 +210,10 @@ def test_map_ordered_returns_input_order():
     assert map_ordered(abs, [-9, -1, -4], max_workers=1) == [9, 1, 4]
 
 
+def test_map_ordered_returns_input_order_from_spawned_workers():
+    assert map_ordered(abs, [-9, -1, -4], max_workers=2, mp_start_method="spawn") == [9, 1, 4]
+
+
 def test_map_ordered_serializes_runtime_for_remote_jobs(mocker, run_context, monkeypatch):
     for name in (
         "SIMTOOLS_SIMULATION_MODELS_PATH",

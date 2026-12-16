@@ -654,6 +654,9 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     }
     record_schema = _model_schema("record.schema.yml")
     jsonschema.validate(record, record_schema)
+    jsonschema.validate(
+        {**record, "unique_id": "01a1eee5-e265-728a-a104-230ea02349c4"}, record_schema
+    )
     record["unexpected"] = True
     with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
         jsonschema.validate(record, record_schema)

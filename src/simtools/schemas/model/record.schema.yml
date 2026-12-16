@@ -23,5 +23,9 @@ properties:
     type: string
     pattern: ^\d+\.\d+\.\d+$
   value: {}
+  unique_id:
+    description: Product ID of the metadata of the record
+    type: string
+    format: uuid
   provenance:
     type: object

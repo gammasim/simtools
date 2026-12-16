@@ -103,8 +103,13 @@ def _read_photon_map(photon_map_file):
     Returns the relative photons indexed by pixel ID.
     """
     table = Table.read(photon_map_file, format="ascii.ecsv")
-    pixel_ids = np.asarray(table["pixel_id"], dtype=int)
-    if len(pixel_ids) == 0 or not np.array_equal(np.sort(pixel_ids), np.arange(len(pixel_ids))):
+    column = np.asarray(table["pixel_id"])
+    pixel_ids = column.astype(int)
+    if (
+        len(pixel_ids) == 0
+        or not np.array_equal(column, pixel_ids)
+        or not np.array_equal(np.sort(pixel_ids), np.arange(len(pixel_ids)))
+    ):
         raise ValueError("Photon map must list each pixel ID from 0 once.")
     photon_map = np.zeros(len(pixel_ids))
     photon_map[pixel_ids] = np.asarray(table["relative_photons"], dtype=float)

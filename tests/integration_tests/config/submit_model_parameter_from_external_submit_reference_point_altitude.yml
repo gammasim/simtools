@@ -12,8 +12,8 @@ applications:
     parameter: array.location
     parameter_version: 0.1.0
     site: North
-    value: '{"coordinate_system": {"value": "EPSG:32628"}, "frame": "site", "observation_level": {"unit": "m", "value": 2156.0},
-      "reference_point": {"altitude": {"unit": "m", "value": 2177.0}, "frame": "site", "latitude": {"unit": "deg", "value": 28.7621661},
+    value: '{"coordinate_system": {"value": "EPSG:32628"}, "observation_level": {"unit": "m", "value": 2156.0},
+      "reference_point": {"altitude": {"unit": "m", "value": 2177.0}, "latitude": {"unit": "deg", "value": 28.7621661},
       "longitude": {"unit": "deg", "value": -17.8920302}, "utm_east": {"unit": "m", "value": 217608.975},
       "utm_north": {"unit": "m", "value": 3185067.275}}}'
   test_name: submit_reference_point_altitude
