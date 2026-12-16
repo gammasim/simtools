@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.pixel.maximum_current
+description: >-
+  Maximum pixel current; pixels above it are excluded from the trigger.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  - unit
+  properties:
+    value:
+      type: number
+      minimum: 0
+    unit:
+      const: uA
+legacy_description:
+- parameter: trigger_current_limit
+  description: >-
+    Pixels above this limit are excluded from the trigger.

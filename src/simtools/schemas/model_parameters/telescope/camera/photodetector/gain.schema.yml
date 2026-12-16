@@ -8,13 +8,21 @@ value_schema:
   additionalProperties: false
   properties:
     value:
+      description: Mean photodetector gain
       type: number
       minimum: 0
     variations:
+      description: Random gain variations between channels
       type: array
       items:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
-applies_to:
-  telescope.camera.photodetector.type:
-  - pmt
-  - sipm
+legacy_description:
+- parameter: gain_variation
+  description: >-
+    Fractional gain variation between different photo detectors after adjusting the voltage to have
+    approximately the same gain in all channels. The parameter sets the Gaussian r.m.s. spread of
+    random fluctuations, used as \texttt{amplitude *= RandGaus(1., gain_variation)}.
+- parameter: pm_average_gain
+  description: >-
+    Photo detector average gain. Used to determine the DC currents from night-sky background (NSB)
+    pixel rates.

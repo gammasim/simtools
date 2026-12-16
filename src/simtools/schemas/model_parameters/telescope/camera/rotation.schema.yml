@@ -1,0 +1,11 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.rotation
+description: >-
+  Rotation angle of the whole camera, with all its pixels, about the camera axis.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+legacy_description:
+- parameter: camera_rotate
+  description: >-
+    Camera rotation angle, rotating the whole camera with all the pixels by the given angle.

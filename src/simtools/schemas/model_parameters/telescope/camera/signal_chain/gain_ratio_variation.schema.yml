@@ -1,0 +1,19 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.gain_ratio_variation
+description: >-
+  Relative RMS pixel-to-pixel variation of the ratio of high-gain to low-gain amplitudes.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      description: Relative RMS variation
+      type: number
+      minimum: 0
+legacy_description:
+- parameter: hg_lg_variation
+  description: >-
+    Relative pixel-to-pixel variation of the ratio of high-gain to low-gain amplitudes.

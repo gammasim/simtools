@@ -1,0 +1,47 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.window.filter.transmission
+description: >-
+  Wavelength-dependent transmission of the camera window or filter, used when the window is not
+  traced.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: wavelength
+    description: Photon wavelength.
+    unit: nm
+    datatype: float64
+    exclusiveMinimum: 0
+  - name: transmission
+    description: Transmission at this wavelength.
+    unit: null
+    datatype: float64
+    minimum: 0
+    maximum: 1
+applies_to:
+  telescope.camera.window.model:
+  - filter
+plot_configuration:
+- type: camera_filter
+  title: Camera filter
+  xtitle: Wavelength (nm)
+  ytitle: Transmission
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.window.filter.transmission
+    column_x: wavelength
+    column_y: transmission
+legacy_description:
+- parameter: camera_filter
+  description: >-
+    Transmission of optical elements common to all camera pixel types. The table contains wavelength
+    and transmission; when incidence_angle is present it is a complete wavelength-by-incidence-angle
+    response grid. Values are dimensionless fractions in [0, 1]. The response is multiplied with
+    global camera transmission and the pixel-type lightguide response.

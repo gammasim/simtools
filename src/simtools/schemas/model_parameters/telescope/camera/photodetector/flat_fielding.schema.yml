@@ -1,0 +1,24 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.flat_fielding
+description: >-
+  Flat-fielding of the camera gains. If enabled, the pixel gains are adjusted so that the same
+  illumination gives the same signal (gain times detection efficiency). If disabled, the gains are
+  adjusted only to equal single-photoelectron amplitudes.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - enabled
+  properties:
+    enabled:
+      description: Flat-fielding of the camera gains is applied
+      type: boolean
+legacy_description:
+- parameter: adjust_gain
+  description: >-
+    Multiplicative adjustment for FADC and discriminator/comparator amplitude and PMT gain.
+- parameter: flatfielding
+  description: >-
+    If enabled, the gains in pixels are adjusted to achieve the same signal from the same
+    illumination. If disabled, the gains are adjusted to have equal single-p.e. amplitudes.

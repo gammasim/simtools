@@ -2,21 +2,19 @@
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.pixel.signal
 description: >-
-  Pixel signal settings of the camera trigger.
+  Pixel signal at the input of the trigger discriminators or comparators: AC coupling, signal
+  amplitude and pulse shape.
 value_schema:
   type: object
   additionalProperties: false
   required:
+  - ac_coupled
   - amplitude
-  - coupling
   - pulse_shape
   properties:
-    amplitude:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
-      properties:
-        value:
-          minimum: 0
-    coupling:
+    ac_coupled:
+      description: >-
+        If true, the pixel signal at the input of the discriminators or comparators is AC coupled.
       type: object
       additionalProperties: false
       required:
@@ -24,7 +22,16 @@ value_schema:
       properties:
         value:
           type: boolean
+    amplitude:
+      description: >-
+        Signal amplitude per mean photoelectron at the discriminator or comparator input, after the
+        amplifier.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+      properties:
+        value:
+          minimum: 0
     pulse_shape:
+      description: Pulse shape of an individual pixel at the discriminator or comparator.
       type: object
       additionalProperties: false
       required:
@@ -33,16 +40,18 @@ value_schema:
         table:
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
 applies_to:
-  telescope.camera.trigger.algorithm:
+  telescope.camera.trigger.logic:
   - analog_sum
   - majority
 tables:
   pulse_shape.table:
     columns:
     - name: time
+      description: Time relative to the pulse start.
       unit: ns
       datatype: float64
     - name: amplitude
+      description: Relative pulse amplitude.
       unit: null
       datatype: float64
 plot_configuration:
@@ -80,3 +89,13 @@ plot_configuration:
     column_x: time
     column_y: amplitude (low gain)
     field: pulse_shape.table
+legacy_description:
+- parameter: disc_ac_coupled
+  description: >-
+    Discriminators/comparator are AC coupled (if true).
+- parameter: discriminator_amplitude
+  description: >-
+    Signal amplitude after amplifier per mean p.e. at the input of the discriminators/comparators.
+- parameter: discriminator_pulse_shape
+  description: >-
+    Pulse shape at the discriminator/comparator of an individual pixel.

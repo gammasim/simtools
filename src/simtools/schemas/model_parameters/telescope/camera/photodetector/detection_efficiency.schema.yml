@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.photodetector.detection_efficiency
 description: >-
-  Wavelength-dependent photon-detection efficiency and channel response variation.
+  Photon detection efficiency versus wavelength, with channel-to-channel variation.
 value_schema:
   type: object
   additionalProperties: false
@@ -10,23 +10,28 @@ value_schema:
   - table
   properties:
     table:
+      description: Photon detection efficiency versus wavelength
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
     variations:
+      description: Random variations of the efficiency between channels
       type: array
       items:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
 table:
   columns:
   - name: wavelength
+    description: Wavelength
     unit: nm
     datatype: float64
     exclusiveMinimum: 0
   - name: efficiency
+    description: Photon detection efficiency
     unit: null
     datatype: float64
     minimum: 0
     maximum: 1
   - name: efficiency_rms
+    description: RMS of the photon detection efficiency
     unit: null
     datatype: float64
     minimum: 0
@@ -40,3 +45,15 @@ plot_configuration:
   - parameter: telescope.camera.photodetector.detection_efficiency
     column_x: wavelength
     column_y: efficiency
+legacy_description:
+- parameter: qe_variation
+  description: >-
+    Variation of quantum or photon detection efficiency (Gaussian r.m.s. spread of random
+    fluctuations) between photo detectors in a given camera. Given in fraction of the average
+    quantum or photon detection efficiency; the variation is applied independent of the wavelength.
+- parameter: quantum_efficiency
+  description: >-
+    Quantum or photon detection efficiency averaged over all pixels per camera. Random
+    pixel-to-pixel variations are calculated using the qe_variation parameter. Pixel-to-pixel
+    differences in detection efficiency using scaling factors can be specified in the
+    camera_config_file.

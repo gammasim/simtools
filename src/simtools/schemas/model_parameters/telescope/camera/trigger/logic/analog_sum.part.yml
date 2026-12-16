@@ -1,0 +1,42 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Settings of telescope.camera.trigger.logic of type analog_sum
+type: object
+required:
+- clipping
+- shaping
+- shaping_offset
+- threshold
+properties:
+  clipping:
+    description: >-
+      Amplitude level at which the signal of each pixel (after optional shaping) is clipped for its contribution
+      to the analog sum.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+    properties:
+      value:
+        minimum: 0
+  shaping:
+    description: >-
+      Shaping (convolution) of the photodetector signal of each pixel, from which the analog sum is derived;
+      null: no shaping.
+    anyOf:
+    - type: 'null'
+    - type: object
+      additionalProperties: false
+      required:
+      - table
+      properties:
+        table:
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+  shaping_offset:
+    description: Time offset at which the shaping convolution is done.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+    properties:
+      value:
+        minimum: 0
+  threshold:
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+    properties:
+      value:
+        minimum: 0

@@ -2,7 +2,9 @@
 schema_version: 1.0.0
 parameter: telescope.camera.trigger.group.definition
 description: >-
-  Trigger groups of the camera: identifier, order, kind, multiplicity and whether the default multiplicity applies.
+  Camera trigger groups (sets of pixels evaluated together), one row per group. The pixels of each
+  group are in trigger.group.members.
+  The trigger type is given by trigger.logic.
 value_schema:
   type: object
   additionalProperties: false
@@ -14,20 +16,29 @@ value_schema:
 table:
   columns:
   - name: group_id
+    description: >-
+      Trigger group identifier; key to trigger.group.members.
     unit: null
     datatype: int64
     minimum: 0
   - name: group_order
+    description: >-
+      Position of the group in the camera trigger definition.
     unit: null
     datatype: int64
     minimum: 0
-  - name: kind
-    unit: null
-    datatype: string
   - name: use_default_multiplicity
+    description: >-
+      1: use the camera-wide trigger.group.multiplicity; 0: use the multiplicity of this row.
     unit: null
     datatype: int64
   - name: multiplicity
+    description: >-
+      Number of pixels required to fire in the group; 0 if the camera-wide multiplicity applies.
     unit: null
     datatype: int64
     minimum: 0
+legacy_description:
+- parameter: camera_trigger_groups
+  description: >-
+    Trigger group definitions used to generate a sim_telarray camera file.

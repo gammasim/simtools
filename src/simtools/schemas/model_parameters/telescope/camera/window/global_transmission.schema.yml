@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.window.global_transmission
+description: >-
+  Global, wavelength-independent transmission of the camera window.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      description: Transmission factor.
+      type: number
+      minimum: 0
+      maximum: 1
+legacy_description:
+- parameter: camera_transmission
+  description: >-
+    Global wavelength-independent transmission factor of the camera, including any plexiglas window
+    (note that transmission might be included in the par:camera-filter file).

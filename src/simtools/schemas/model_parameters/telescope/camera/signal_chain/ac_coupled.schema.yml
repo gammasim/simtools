@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.ac_coupled
+description: >-
+  If true, the digitizer input is AC coupled: a change of the NSB rate changes only the pedestal
+  noise, not the mean pedestal.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      description: Digitizer input is AC coupled
+      type: boolean
+legacy_description:
+- parameter: fadc_ac_coupled
+  description: >-
+    AC coupling of the FADCs. If set to 1, then FADCs are AC coupled. A change in night sky
+    background rate will then only change the pedestal noise but not the average pedestal.

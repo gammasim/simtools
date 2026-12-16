@@ -1,0 +1,14 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.sampling_rate
+description: >-
+  Sampling rate of the digitizer.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
+  properties:
+    value:
+      exclusiveMinimum: 0
+legacy_description:
+- parameter: fadc_mhz
+  description: >-
+    FADC sampling rate.

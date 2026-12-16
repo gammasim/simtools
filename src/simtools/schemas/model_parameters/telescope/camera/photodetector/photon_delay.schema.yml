@@ -1,0 +1,12 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.photon_delay
+description: >-
+  Additional delay of all photon arrival times at the photodetector; shifts the pulse within the
+  readout window.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+legacy_description:
+- parameter: photon_delay
+  description: >-
+    Additional delay added to the arrival times of all photons at the photo sensors.

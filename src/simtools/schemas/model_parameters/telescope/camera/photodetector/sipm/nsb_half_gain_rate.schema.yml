@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.sipm.nsb_half_gain_rate
+description: >-
+  Pixel photoelectron rate at which the gain drops to half its nominal value because of bias
+  resistance and cell capacitance; zero disables the drop.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
+  properties:
+    value:
+      minimum: 0
+applies_to:
+  telescope.camera.photodetector.type:
+  - sipm
+legacy_description:
+- parameter: nsb_gain_drop_scale
+  description: >-
+    This parameter, if non-zero, indicates the pixel p.e. rate at which the gain drops to half the
+    nominal value due to bias resistance and cell capacitance (applicable as such for SiPM cameras).
+    \\ \textbf{Example:} 1./(2.4 [kOhm] $\times$ 85 [fF])/1e9 [ns] = 4.90 [GHz].

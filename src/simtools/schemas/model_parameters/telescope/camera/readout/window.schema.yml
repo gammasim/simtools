@@ -12,6 +12,7 @@ value_schema:
   - offset
   properties:
     bins:
+      description: Number of summed time bins
       type: object
       additionalProperties: false
       required:
@@ -21,6 +22,7 @@ value_schema:
           type: integer
           minimum: 0
     offset:
+      description: Number of time bins before the trigger time at which the window starts
       type: object
       additionalProperties: false
       required:
@@ -28,3 +30,17 @@ value_schema:
       properties:
         value:
           type: integer
+legacy_description:
+- parameter: fadc_sum_bins
+  description: >-
+    Number of bins summed up in ADC sum data or read out in sampled data. This number corresponds to
+    the experimental length of the readout window. The start of the readout window starts
+    fadc_sum_offset bins before the calculated time of the trigger, as long as the readout window
+    fits fully in the simulated window. With peak sensing readout, the same interval is used for
+    searching the peak signal.
+- parameter: fadc_sum_offset
+  description: >-
+    Number of bins before telescope trigger where summing or reading of sampled data starts (see
+    also description of fadc_sum_bins). With peak sensing readout, the same offset is used for
+    setting the interval for the searching of the peak signal. For negative values, the summing or
+    reading starts after the trigger.

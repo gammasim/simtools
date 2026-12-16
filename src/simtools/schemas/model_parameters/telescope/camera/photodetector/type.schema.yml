@@ -10,6 +10,7 @@ value_schema:
   - selected
   properties:
     selected:
+      description: Photodetector technology
       enum:
       - pmt
       - sipm

@@ -1,0 +1,199 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Settings of telescope.camera.trigger.logic of type majority
+type: object
+required:
+- fall_time
+- gate_length
+- hysteresis
+- minimum_signal_sum
+- minimum_time
+- multiplicity_offset
+- output_amplitude
+- rise_time
+- signal_integral_threshold
+- threshold
+- threshold_scaling
+- time_over_threshold
+properties:
+  fall_time:
+    description: >-
+      Fall time of the discriminator output after the logical output is reset to false.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time
+  gate_length:
+    description: >-
+      Effective discriminator gate length. For a comparator-type response it must match time_over_threshold.
+      strict true: strict discriminator type; strict false: comparator or updating discriminator type.
+      Variations: pixel-to-pixel (Gaussian rms).
+    $ref: >-
+      urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_range
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    - strict
+    properties:
+      value:
+        type: number
+      unit:
+        const: ns
+      strict:
+        type: boolean
+      variations:
+        type: array
+        items:
+          $ref: >-
+            urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_variation
+  hysteresis:
+    description: >-
+      Hysteresis of the comparator: the signal has to drop below the threshold minus the hysteresis before
+      the output switches off (avoids oscillating behavior).
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+    properties:
+      value:
+        minimum: 0
+  minimum_signal_sum:
+    description: >-
+      Minimum signal sum (integral) of the discriminator outputs of a group over threshold for a group
+      trigger (mV ns). See minimum_time.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+        minimum: 0
+      unit:
+        const: mV ns
+  minimum_time:
+    description: >-
+      Minimum time the sum of the discriminator outputs of a group must stay over threshold for a group
+      trigger. Both minimum_time and minimum_signal_sum have to be satisfied; normally one of them being
+      non-zero is sufficient.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+    quantity_range:
+      unit: ns
+      minimum: 0
+      maximum: 10
+  multiplicity_offset:
+    description: >-
+      Offset of the effective group trigger threshold relative to the nominal multiplicity (trigger.group.multiplicity).
+      With -0.5 and a multiplicity of 4, the sum of the discriminator outputs must exceed 3.5 times the
+      average output amplitude.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: number
+        minimum: -0.5
+        maximum: 0.5
+  output_amplitude:
+    description: >-
+      Nominal output amplitude of a pixel discriminator or comparator as seen at the group coincidence
+      unit. Variations: channel-to-channel (Gaussian rms).
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+        minimum: 0
+      unit:
+        const: mV
+      variations:
+        type: array
+        items:
+          allOf:
+          - $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+          - if:
+              properties:
+                relative:
+                  const: true
+            then:
+              properties:
+                distribution:
+                  properties:
+                    sigma:
+                      maximum: 0.5
+  rise_time:
+    description: >-
+      Rise time of the discriminator output: after the logical output is set to true, the output signal
+      rises linearly from 0 to 100% within this time.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/trigger_time
+  signal_integral_threshold:
+    description: >-
+      Integrated signal over threshold required before the discriminator output switches to true (mV ns).
+      Variations: pixel-to-pixel (Gaussian rms).
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+        minimum: 0
+      unit:
+        const: mV ns
+      variations:
+        type: array
+        items:
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+  threshold:
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+        minimum: 0
+      unit:
+        const: mV
+      variations:
+        description: Channel-to-channel variation of the discriminator threshold.
+        type: array
+        items:
+          $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+  threshold_scaling:
+    description: >-
+      Scale factor applied to the discriminator threshold and its variations.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: number
+        minimum: 0.5
+        maximum: 2
+  time_over_threshold:
+    description: >-
+      Time over threshold required before the discriminator output switches to true. For a comparator-type
+      response it must match gate_length. May be combined with signal_integral_threshold; then both conditions
+      have to be met. Variations: pixel-to-pixel.
+    $ref: >-
+      urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_range
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+      unit:
+        const: ns
+      variations:
+        type: array
+        items:
+          $ref: >-
+            urn:simtools:model:definitions:1.0.0#/$defs/trigger_time_variation

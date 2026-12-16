@@ -1,0 +1,22 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.window.model
+description: >-
+  Representation of the camera window: filter (wavelength-dependent transmission table) or traced
+  (geometry and material). A traced window replaces the filter table.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - selected
+  properties:
+    selected:
+      description: Selected representation.
+      type: string
+      enum:
+      - filter
+      - traced
+selector:
+  values:
+  - filter
+  - traced

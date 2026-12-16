@@ -1,0 +1,30 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.pixel.enabled
+description: >-
+  Whether each pixel is on, one row per pixel; false marks a turned-off or missing pixel.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: pixel_id
+    description: >-
+      Pixel identifier.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: enabled
+    description: >-
+      True if the pixel is on; false for a turned-off or missing pixel.
+    unit: null
+    datatype: bool
+legacy_description:
+- parameter: camera_pixel_layout
+  description: >-
+    Validated pixel layout used to generate a sim_telarray camera file (column OnFlag).

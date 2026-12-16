@@ -1,0 +1,54 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.window.degradation
+description: >-
+  Degradation of the optical efficiency of the camera window (e.g. ageing, dust): a global factor
+  and an optional map of its position dependence on the focal surface.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - factor
+  properties:
+    factor:
+      description: >-
+        Global efficiency factor (1: no degradation).
+      type: number
+      minimum: 0
+      maximum: 1
+    frame:
+      description: Frame of the map positions.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
+    map:
+      description: Position dependence of the degradation on the focal surface
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+tables:
+  map:
+    columns:
+    - name: x
+      description: X position in the frame.
+      unit: cm
+      datatype: float64
+    - name: y
+      description: Y position in the frame.
+      unit: cm
+      datatype: float64
+    - name: efficiency
+      description: Efficiency relative to the undegraded window.
+      unit: null
+      datatype: float64
+      minimum: 0
+      maximum: 1
+legacy_description:
+- parameter: camera_degraded_efficiency
+  description: >-
+    Camera efficiency degradation factor (wavelength independent). What matters typically is the
+    overall product of the efficiencies. Breaking it down into mirror(s) and/or camera degradation
+    only matters where BYPASS_OPTICS becomes involved. Then this parameter is still applied to the
+    camera efficiency.
+- parameter: camera_degraded_map
+  description: >-
+    Position-dependent map of degradation factors for the camera efficiency. The degradation gets
+    applied on top of camera_degraded_efficiency and is not accounted for in the NSB pixel p.e. rate
+    calculations (and in particular not for a localized NSB reduction). Tables with equidistant
+    spacing in both x and y are highly recommended.

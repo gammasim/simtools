@@ -1,0 +1,43 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.single_photoelectron_amplitude
+description: >-
+  Pulse amplitude of an average single photoelectron after the signal chain, per gain channel, in
+  digitizer counts above pedestal per time bin.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      description: Values per gain channel
+      type: object
+      minProperties: 1
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_]*$
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            description: Single-photoelectron pulse amplitude
+            type: number
+            minimum: 0
+          unit:
+            const: count
+legacy_description:
+- parameter: fadc_amplitude
+  description: >-
+    Peak amplitude at ADC/FADC (for high-gain channel for dual-gain readout). fadc_amplitude are ADC
+    counts maximum amplitude above pedestal (per time slice) for a photo-electron with average (not
+    most probable) signal. This is after photo detector, preamplifier, cable, and shaper at the
+    input of the ADC or FADC.
+- parameter: fadc_lg_amplitude
+  description: >-
+    Peak amplitude at ADC/FADC (low-gain channels). fadc_amplitude are ADC counts maximum amplitude
+    above pedestal (per time slice) for a photo-electron with average (not most probable) signal.
+    This is after photo detector, preamplifier, cable, and shaper at the input of the ADC or FADC.

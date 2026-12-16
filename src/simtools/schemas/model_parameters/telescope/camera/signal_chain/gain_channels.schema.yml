@@ -8,5 +8,10 @@ value_schema:
   minItems: 1
   uniqueItems: true
   items:
+    description: Gain channel identifier
     type: string
     pattern: ^[a-z][a-z0-9_]*$
+legacy_description:
+- parameter: num_gains
+  description: >-
+    Number of different gains the input signal gets digitized.

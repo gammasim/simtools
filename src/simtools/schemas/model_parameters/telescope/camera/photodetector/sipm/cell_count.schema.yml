@@ -16,3 +16,10 @@ value_schema:
 applies_to:
   telescope.camera.photodetector.type:
   - sipm
+legacy_description:
+- parameter: pixel_cells
+  description: >-
+    Modeling of pixel saturation. Value corresponds to the limited number of cells in a pixel (of
+    SiPM type) which each can only fire once during the typical arrival time spread of Cherenkov
+    photons. The presence of a non-zero value does not imply any microscopic model of the pixel
+    structure.

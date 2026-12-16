@@ -1,0 +1,87 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.window.traced.geometry
+description: >-
+  Geometry of the traced camera window in front of the focal plane.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - shape
+  - thickness
+  - aperture_diameter
+  - outer_diameter
+  - flange_offset
+  properties:
+    opaque_rim:
+      description: >-
+        True if the rim between the clear aperture and the outer diameter blocks photons;
+        optional.
+      type: boolean
+    shape:
+      description: >-
+        Window shape: flat plate, or spherical shell convex towards the mirror.
+      type: string
+      enum:
+      - flat
+      - sphere
+    radius_of_curvature:
+      description: Radius of curvature of the outer surface (sphere only).
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
+    thickness:
+      description: Uniform thickness of the window.
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
+    aperture_diameter:
+      description: Diameter of the clear aperture.
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
+    outer_diameter:
+      description: Outer diameter of the window, including the rim.
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
+    flange_offset:
+      description: Distance of the flange plane in front of the focal plane.
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      - type: object
+        properties:
+          value:
+            minimum: 0
+      unevaluatedProperties: false
+  oneOf:
+  - properties:
+      shape:
+        const: flat
+    not:
+      required:
+      - radius_of_curvature
+  - properties:
+      shape:
+        const: sphere
+    required:
+    - radius_of_curvature
+applies_to:
+  telescope.camera.window.model:
+  - traced

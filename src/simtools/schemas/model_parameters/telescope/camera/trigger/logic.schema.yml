@@ -1,0 +1,266 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.logic
+description: >-
+  Trigger type (majority, analog_sum or digital_sum) and its settings.
+  Defines common settings for all trigger types like threshold and delay_compensation.
+  Settings specific to each type are defined in logic/<type>.part.yml.
+value_schema:
+  type: object
+  required:
+  - type
+  - threshold
+  - delay_compensation
+  properties:
+    type:
+      description: >-
+        Trigger type: majority (discriminator or comparator in each pixel; a required number
+        of pixels in a trigger group has to fire), analog_sum (analog sum of the pixel signals of a group)
+        or digital_sum (digital sum of the digitized pixel signals of a group).
+      enum:
+      - majority
+      - analog_sum
+      - digital_sum
+    threshold:
+      description: >-
+        Threshold above which the trigger condition is met. majority: discriminator
+        or comparator threshold of each pixel (mV); analog_sum: analog sum of a group (mV); digital_sum:
+        digital sum of a group above pedestal (ADC counts).
+      type: object
+      required:
+      - value
+      - unit
+      properties:
+        value:
+          type: number
+          minimum: 0
+        unit:
+          enum:
+          - mV
+          - count
+    delay_compensation:
+      description: >-
+        Delay applied to the trigger decision time of this trigger type for array-level coincidences between
+        telescopes with different trigger types; the trigger types decide at different times.
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      - type: object
+        properties:
+          value:
+            minimum: 0
+      unevaluatedProperties: false
+  allOf:
+  - if:
+      required:
+      - type
+      properties:
+        type:
+          const: majority
+    then:
+      $ref: logic/majority.part.yml
+  - if:
+      required:
+      - type
+      properties:
+        type:
+          const: analog_sum
+    then:
+      $ref: logic/analog_sum.part.yml
+  - if:
+      required:
+      - type
+      properties:
+        type:
+          const: digital_sum
+    then:
+      $ref: logic/digital_sum.part.yml
+  unevaluatedProperties: false
+selector:
+  field: type
+  values:
+  - majority
+  - analog_sum
+  - digital_sum
+tables:
+  shaping.table:
+    columns:
+    - name: sample
+      unit: null
+      datatype: int64
+      minimum: 0
+    - name: coefficient
+      unit: null
+      datatype: float64
+plot_configuration:
+- type: dsum_shaping_kernel
+  title: Digital-sum shaping kernel
+  xtitle: Sample index behind current interval
+  ytitle: Coefficient
+  tables:
+  - parameter: telescope.camera.trigger.logic
+    label: Kernel coefficient
+    column_x: sample
+    column_y: coefficient
+    field: shaping.table
+legacy_description:
+- parameter: asum_clipping
+  description: >-
+    The amplitude level at which the signal from each pixel (after optional shaping) is clipped for
+    its contribution to the analog sum trigger.
+- parameter: asum_offset
+  description: >-
+    Offset in time where shaping convolution is done.
+- parameter: asum_shaping
+  description: >-
+    Shaping (convolution) parameters for an input photo detector signal to the resulting signal from
+    which an analog-sum trigger decision may be derived.
+- parameter: asum_threshold
+  description: >-
+    The amplitude level above which an analog sum leads to a telescope trigger.
+- parameter: default_trigger
+  description: >-
+    Trigger algorithm used.
+- parameter: discriminator_fall_time
+  description: >-
+    Fall time of discriminator/comparator output after the logical output is reset to false.
+- parameter: discriminator_gate_length
+  description: >-
+    Effective discriminator gate length. To achieve a comparator-type response this gate length must
+    match the time over threshold below. Use negative values for strict discriminator type, positive
+    values for comparator or updating discriminator type.
+- parameter: discriminator_hysteresis
+  description: >-
+    The switching off of a comparator is normally with some hysteresis to avoid oscillating
+    behavior. As a consequence, the signal has to be below the threshold minus the hysteresis before
+    it switches off.
+- parameter: discriminator_output_amplitude
+  description: >-
+    The nominal output amplitude of a pixel discriminator or comparator as seen at the sector
+    (trigger group) coincidence unit.
+- parameter: discriminator_output_var_percent
+  description: >-
+    Channel-to-channel variation (Gaussian r.m.s.) of the output amplitude of a pixel discriminator
+    or comparator.
+- parameter: discriminator_rise_time
+  description: >-
+    Rise time of the discriminator/comparator output. After the discriminator/comparator logical
+    output is set true, the output signal linearly rises from 0 to 100\% within the given time
+    period.
+- parameter: discriminator_scale_threshold
+  description: >-
+    Scale factor for discriminator or comparator threshold and its variations.
+- parameter: discriminator_sigsum_over_threshold
+  description: >-
+    Integrated signal required over threshold. See also discriminator_time_over_threshold above for
+    combined effects. If discriminator_time_over_threshold is not mV, it scales accordingly.
+- parameter: discriminator_threshold
+  description: >-
+    Discriminator/comparator threshold.
+- parameter: discriminator_time_over_threshold
+  description: >-
+    Time over threshold required before logic response switches to true. To achieve a
+    comparator-type response this time must match the gate length above. Note that in addition a
+    minimum signal integral discriminator_sigsum_over_threshold may be set up. If so, both time over
+    threshold and signal integral conditions have to be met before a `true' output signal starts.
+    Normally, either of them being non-zero should be sufficient.
+- parameter: discriminator_var_gate_length
+  description: >-
+    Variation of gate length (Gaussian r.m.s.). In comparator-type response, this variable is not
+    used but only discriminator_var_time_over_threshold.
+- parameter: discriminator_var_sigsum_over_threshold
+  description: >-
+    Gaussian r.m.s. spread of discriminator_sigsum_over_threshold (Pixel-to-pixel variation).
+- parameter: discriminator_var_threshold
+  description: >-
+    Channel-to-channel variations (random Gaussian r.m.s.) of discriminator/comparator threshold.
+- parameter: discriminator_var_time_over_threshold
+  description: >-
+    Pixel-to-pixel variation of the time over threshold required before logic response switches to
+    true.
+- parameter: dsum_clipping
+  description: >-
+    The amplitude level (in ADC counts above pedestal) at which the digitized signal from each pixel
+    (after optional shaping) is clipped for its contribution to the digital sum trigger.
+- parameter: dsum_ignore_below
+  description: >-
+    FADC signals (pedestal subtracted and/or shaped) below this value, i.e. in the noise, do not
+    contribute to the digital signal sum and are set to zero. A value of zero means that no such
+    lower threshold gets applied.
+- parameter: dsum_offset
+  description: >-
+    Offset in time where digital pulse shaping is done. Time intervals at the start and end of the
+    simulated time window that are affected by shaping of missing outside signals are not used for
+    trigger evaluation.
+- parameter: dsum_pedsub
+  description: >-
+    Expected pedestal is first subtracted before any shaping, scaling, clipping, etc. operations (if
+    true). Without pedestal subtraction, shaping kernels with non-zero sum are not practical.
+- parameter: dsum_pre_clipping
+  description: >-
+    The amplitude level (in ADC counts above pedestal) at which the digitized signal from each pixel
+    (before optional shaping) is clipped for its contribution to the digital sum trigger. A value of
+    zero indicates no clipping is applied. Any such clipping is usually not a good idea, with FADC
+    maximum value defined by fadc_max_signal anyway.
+- parameter: dsum_prescale
+  description: >-
+    Shaped signals are scaled by first multiplying with the first value (to integer unless
+    sim\_telarray was compiled with \texttt{DDSUM_DOUBLE}) and then divided by the second value
+    (discarding the remainder). No such scaling is applied if first and second value are equal.
+- parameter: dsum_presum_max
+  description: >-
+    After bit-shifting the pre-sum, the resulting value (zero-clipped, typically) may have the given
+    maximum value to be represented in the available number of bits. A value of zero implies no
+    maximum to be applied.
+- parameter: dsum_presum_shift
+  description: >-
+    After a patch-wise pre-summation, the resulting sum may be right-shifted to reduce the
+    significant number of bits. The presence of patches is indicated for
+    par:trigger_decision_circuitry for the DigitalSumTrigger by e.g.\\ \texttt{DigitalSumTrigger *
+    of 1[2,3] 4[5,6]} \\ instead of using a plain list of pixel IDs like\\ \texttt{DigitalSumTrigger
+    * of 1 2 3 4 5 6}.
+- parameter: dsum_shaping
+  description: >-
+    Shaping (convolution) parameters for a digitized detector signal (time step of ADC time slices)
+    to the resulting signal from which a digital-sum trigger decision may be derived. The values are
+    a digital signal processing kernel. For example, a file containing $\left( \begin{smallmatrix} 0
+    & 1\\ 1&-1 \end{smallmatrix} \right)$ would be a simple differencing filter, $b[n] = a[n] -
+    a[n-1]$. The first column is in ADC bins behind current interval, the second value is the factor
+    applied to the corresponding ADC value.
+- parameter: dsum_shaping_renormalize
+  description: >-
+    The positive part of the shaping kernel is auto-normalized to a sum of 1.0 (if true). If false,
+    the shaping kernel is used as-is.
+- parameter: dsum_threshold
+  description: >-
+    The amplitude level above pedestal sum above which a digital sum leads to a telescope trigger.
+    Note that, like for discriminator/comparator and analog sum, the signal must exceed (\'>\') the
+    threshold here before we declare the telescope triggered. The assigned threshold value would
+    have to be one count lower than in a camera-internal trigger implementation (like MSTx-FlashCam)
+    where reaching (\'>=\') the threshold is enough.
+- parameter: dsum_zero_clip
+  description: >-
+    With a value of 1, any negative shaped signals are clipped at zero (which a non-zero
+    dsum_ignore_below does anyway). With a value of $-1$, negative signals are not clipped
+    immediately but together with patch-wise pre-summation they are clipped at zero after
+    pre-summation. A value of zero means that negative shaped signals are preserved for the final
+    digital sum.
+- parameter: multiplicity_offset
+  description: >-
+    This number tells where the actual threshold of the telescope trigger is adjusted relative to
+    the nominal number of required pixels. A value of -0.5 means that with par:trigger-pixels of 4,
+    the sum of pixel discriminator/comparator outputs must exceed 3.5 times the average output
+    amplitude for the given minimum time and by the given minimum signal integral in order to accept
+    any `sector' trigger (and therefore a telescope trigger) with the majority trigger logic.
+- parameter: teltrig_min_sigsum
+  description: >-
+    Minimum signal sum at sector trigger over threshold. Note that both the minimum time over
+    threshold and the minimum signal sum have to be satisfied before a trigger is obtained.
+    Normally, either of these values being non-zero should be sufficient.
+- parameter: teltrig_min_time
+  description: >-
+    Minimum time of sector trigger over threshold.
+- parameter: trigger_delay_compensation
+  description: >-
+    The majority trigger, analog sum trigger, and digital sum trigger decisions result in different
+    times of the trigger decision. To compensate for this, a delay is applied for array-level
+    coincidences of triggers from telescopes with different trigger types.
