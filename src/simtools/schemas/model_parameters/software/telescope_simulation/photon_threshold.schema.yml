@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: software.telescope_simulation.minimum_photons
+parameter: software.telescope_simulation.photon_threshold
 description: >-
   Minimum number of photons reaching a telescope required before it is simulated in full.
 value_schema:

@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: software.telescope_simulation.minimum_photoelectrons
+parameter: software.telescope_simulation.photoelectron_threshold
 description: >-
   Minimum number of detected photoelectrons in a camera required before the electronics simulation
   is run.

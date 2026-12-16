@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.optics.shadowing.structure.geometry
+parameter: telescope.optics.shadowing.structure_geometry
 description: >-
   Geometry of the opaque telescope structure (camera support masts, quadrupods, dish frame), traced
   explicitly. One row per element, by its shape. A cylinder is given by the end points 1 and 2 of

@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: light_source.emission.pulse_shape
 description: >-
-  Time profile of the emitted light pulse: top_hat, gaussian, exponential or gaussian_exponential.
+  Time profile of the emitted light pulse: gaussian, top_hat, exponential or gaussian_exponential.
 value_schema:
   oneOf:
   - type: object
@@ -10,11 +10,24 @@ value_schema:
     properties:
       type:
         description: Pulse profile
-        enum:
-        - gaussian
-        - top_hat
+        const: gaussian
+      sigma:
+        description: RMS of the Gaussian pulse
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+        properties:
+          value:
+            minimum: 0
+    required:
+    - type
+    - sigma
+  - type: object
+    additionalProperties: false
+    properties:
+      type:
+        description: Pulse profile
+        const: top_hat
       width:
-        description: Full width for top_hat, RMS for gaussian
+        description: Full width of the pulse
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
           value:
@@ -28,7 +41,7 @@ value_schema:
       type:
         description: Pulse profile
         const: gaussian_exponential
-      width:
+      sigma:
         description: RMS of the Gaussian component
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
@@ -42,7 +55,7 @@ value_schema:
             exclusiveMinimum: 0
     required:
     - type
-    - width
+    - sigma
     - decay_time
   - type: object
     additionalProperties: false

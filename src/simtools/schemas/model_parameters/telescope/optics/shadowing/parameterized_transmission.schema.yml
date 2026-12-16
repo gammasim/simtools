@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.optics.shadowing.parameterized.transmission
+parameter: telescope.optics.shadowing.parameterized_transmission
 description: >-
   Parameterized shadowing transmission: constant on-axis transmission, or an angular falloff with
   amplitude, angular scale and exponents. Also required for ``structure``, as not all consumers

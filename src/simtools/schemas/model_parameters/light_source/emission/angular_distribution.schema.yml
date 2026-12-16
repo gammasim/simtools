@@ -19,27 +19,53 @@ value_schema:
       - lambertian
       - rayleigh
       - parallel
-    width:
-      description: >-
-        Characteristic angle, not used for isotropic, rayleigh and parallel: RMS for gaussian,
-        half-opening angle for cone and filled_cone, maximum angle for lambertian
+    sigma:
+      description: RMS of the Gaussian distribution
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+      properties:
+        value:
+          minimum: 0
+    half_angle:
+      description: Half-opening angle of the cone; maximum angle of the cosine law for lambertian
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
       properties:
         value:
           minimum: 0
   required:
   - type
-  if:
-    properties:
-      type:
-        enum:
-        - gaussian
-        - cone
-        - filled_cone
-        - lambertian
-  then:
-    required:
-    - width
+  allOf:
+  - if:
+      properties:
+        type:
+          const: gaussian
+    then:
+      required:
+      - sigma
+      properties:
+        half_angle: false
+  - if:
+      properties:
+        type:
+          enum:
+          - cone
+          - filled_cone
+          - lambertian
+    then:
+      required:
+      - half_angle
+      properties:
+        sigma: false
+  - if:
+      properties:
+        type:
+          enum:
+          - isotropic
+          - rayleigh
+          - parallel
+    then:
+      properties:
+        sigma: false
+        half_angle: false
 legacy_description:
 - parameter: flasher_angular_distribution
   description: >-
