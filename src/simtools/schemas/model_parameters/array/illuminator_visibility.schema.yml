@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: array.visibility.illuminator_telescope
+parameter: array.illuminator_visibility
 description: >-
   Table stating for each illuminator and telescope pair whether the illuminator is visible to (can
   illuminate) the telescope.
@@ -15,13 +15,20 @@ value_schema:
 table:
   columns:
   - name: illuminator_id
+    description: Illuminator name
     unit: null
     datatype: string
     array_element_kind: illuminator
   - name: telescope_id
+    description: Telescope name
     unit: null
     datatype: string
     array_element_kind: telescope
   - name: visible
+    description: True if the illuminator can illuminate the telescope
     unit: null
     datatype: bool
+legacy_description:
+- parameter: illuminator_telescope_visibility
+  description: >-
+    Illumination status for telescope-illuminator pairs.

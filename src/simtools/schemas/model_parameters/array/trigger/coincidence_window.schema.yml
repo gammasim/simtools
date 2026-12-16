@@ -8,3 +8,8 @@ value_schema:
   properties:
     value:
       minimum: 0
+legacy_description:
+- parameter: array_window
+  description: >-
+    Length of a coincidence window of the default stereo trigger, after correction of fixed (cable
+    length, focal length, etc.) and variable (view direction) delays.

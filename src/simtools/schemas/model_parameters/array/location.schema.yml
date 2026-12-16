@@ -2,8 +2,10 @@
 schema_version: 1.0.0
 parameter: array.location
 description: >-
-  Array location: coordinate system, observation level and reference point in geographic and UTM
-  coordinates.
+  Location of the array: reference point (geographic and UTM coordinates), observation level and
+  coordinate system. The reference point is the origin of the ground coordinates in x and y; the
+  observation level is the origin in z (telescope z positions refer to the observation level,
+  taking the elevation axis height into account).
 value_schema:
   type: object
   additionalProperties: false
@@ -14,6 +16,7 @@ value_schema:
   - reference_point
   properties:
     coordinate_system:
+      description: EPSG code of the coordinate reference system of the UTM coordinates (datum, projection and ellipsoid)
       type: object
       additionalProperties: false
       required:
@@ -23,8 +26,10 @@ value_schema:
           type: string
           pattern: ^EPSG:\d+$
     frame:
+      description: Frame of the array location
       const: site
     observation_level:
+      description: Altitude above sea level of the origin of the ground z coordinate (observation level of the air-shower simulation); lower than the lowest telescope
       allOf:
       - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       - type: object
@@ -33,6 +38,7 @@ value_schema:
             exclusiveMinimum: 0
       unevaluatedProperties: false
     reference_point:
+      description: Reference point of the site, typically at or near the center of the array; origin of the ground x and y coordinates
       type: object
       additionalProperties: false
       required:
@@ -44,22 +50,67 @@ value_schema:
       - utm_north
       properties:
         altitude:
+          description: Altitude above sea level of the reference point
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         frame:
+          description: Frame of the reference point
           const: site
         latitude:
+          description: Geographic latitude of the reference point (not for coordinate transformations; use the UTM coordinates)
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
           quantity_range:
             unit: deg
             minimum: -90
             maximum: 90
         longitude:
+          description: Geographic longitude of the reference point (not for coordinate transformations; use the UTM coordinates)
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
           quantity_range:
             unit: deg
             minimum: -180
             maximum: 180
         utm_east:
+          description: UTM easting of the reference point
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         utm_north:
+          description: UTM northing of the reference point
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+legacy_description:
+- parameter: altitude
+  description: >-
+    Altitude above sea level of site centre. Telescope z-positions are defined relative to this
+    level (taking `telescope_axes_height` into account).
+- parameter: array_coordinates
+  description: >-
+    Array element positions (e.g., telescope positions) in ground coordinates.
+- parameter: array_coordinates_UTM
+  description: >-
+    Array element positions (e.g., telescope positions) in UTM coordinates.
+- parameter: corsika_observation_level
+  description: >-
+    Observation altitude above see level assumed in the air-shower code. This should be lower than
+    the lowest altitude of any telescope.
+- parameter: epsg_code
+  description: >-
+    EPSG code to describe geodetic datums, spatial reference system, and Earth ellipsoids at the
+    site.
+- parameter: reference_point_altitude
+  description: >-
+    Altitude above sea level of site reference point. This location is typically identical or close
+    to the site center.
+- parameter: reference_point_latitude
+  description: >-
+    Latitude coincident with site reference point. Not to be used for coordinate transformations
+    (use UTM coordinates for this).
+- parameter: reference_point_longitude
+  description: >-
+    Longitude coincident with site reference point. Not to be used for coordinate transformations
+    (use UTM coordinates for this).
+- parameter: reference_point_utm_east
+  description: >-
+    UTM east of site reference point. Telescope x,y positions are calculated relative to this
+    position.
+- parameter: reference_point_utm_north
+  description: >-
+    UTM north of site reference point. Telescope x,y positions are calculated relative to this
+    position.
