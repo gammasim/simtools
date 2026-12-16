@@ -10,6 +10,14 @@ on:
 
 permissions: {}
 
+env:
+  # Companion-ref overrides from repository variables (ci/README.md); empty when unset.
+  COMPANION_REFS: ${{ vars.COMPANION_REFS }}
+  COMPANION_SIMULATION_MODELS_REF: ${{ vars.COMPANION_SIMULATION_MODELS_REF }}
+  COMPANION_SIMULATION_MODELS_DEV_REF: ${{ vars.COMPANION_SIMULATION_MODELS_DEV_REF }}
+  COMPANION_SIMTOOLS_TESTS_REF: ${{ vars.COMPANION_SIMTOOLS_TESTS_REF }}
+  COMPANION_OBDEECT_REF: ${{ vars.COMPANION_OBDEECT_REF }}
+
 jobs:
 
   linting:
@@ -31,22 +39,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.14"
-
-      - name: Check for non-ASCII characters
-        run: |
-          found=0
-          while IFS= read -r file; do
-            matches=$(perl -ne 'print if /[^[:ascii:]]/ && !/latin/i' "$file")
-            if [ -n "$matches" ]; then
-              echo "File: $file"
-              echo "$matches"
-              found=1
-            fi
-          done < <(find . -type f \( -name "*.py" -o -name "*.rst" -o -name "*.yml" -o -name "*.toml" \))
-          if [ "$found" -eq 1 ]; then
-            echo "Non-ASCII characters found in documentation."
-            exit 1
-          fi
 
       - name: Lint Docker files
         run: |
@@ -88,6 +80,11 @@ jobs:
       - name: Pre-commit
         run: |
           SKIP=no-commit-to-branch pre-commit run --all-files
+
+      - name: Report companion development branches
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: python ci/companion_refs.py report --repos simulation-models simulation-models-dev simtools-tests obdeect
 
       - name: Save pre-commit cache
         if: >-

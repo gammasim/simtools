@@ -38,15 +38,12 @@ applications:
       - type: data_schema
         schema: job_grid_density.schema.yml
       - type: table
-        minimum_rows: 1
+        minimum_rows: 24
         unique_columns:
         - run_number
         columns:
           azimuth_angle:
-            range:
-              minimum: 0.0
-              maximum: 360.0
-              unit: deg
+            allowed_values: [20.0, 310.0, 345.0]
           energy_min:
             range:
               minimum: 0.0
@@ -79,10 +76,7 @@ applications:
             allowed_values:
             - gamma
           zenith_angle:
-            range:
-              minimum: 30.0
-              maximum: 40.0
-              unit: deg
+            allowed_values: [30.0, 40.0]
           model_version:
             allowed_values:
             - 7.0.0
