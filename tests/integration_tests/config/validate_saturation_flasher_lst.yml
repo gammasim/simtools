@@ -60,6 +60,7 @@ applications:
           width_ns:
             range:
               minimum: 0
+              allow_nan: true
     - path_descriptor: output_path
       file: flasher_response.pdf
     - path_descriptor: output_path

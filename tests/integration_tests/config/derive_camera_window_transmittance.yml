@@ -1,0 +1,35 @@
+---
+applications:
+- application: simtools-derive-camera-window-transmittance
+  docs:
+    title: Derive the LST window bulk transmittance
+    summary: Export the measured filter and refractive index from the LST model and derive ECSV.
+  model_version_use_current: true
+  configuration:
+    model_version: 8.0.0
+    test: true
+    site: North
+    telescope: LSTN-design
+    output_path: simtools-output
+    output_file: window/camera_window_transmittance-1.0.0.ecsv
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      output_sub_path: window
+      file: camera_window_transmittance-1.0.0.ecsv
+      validations:
+      - type: data_schema
+        schema: model_parameters/camera_window_transmittance.schema.yml
+      - type: table
+        minimum_rows: 2
+        columns:
+          transmittance:
+            range:
+              minimum: 0
+              maximum: 1
+    - path_descriptor: output_path
+      output_sub_path: window
+      file: camera_window_transmittance-1.0.0.derive_camera_window_transmittance.meta.yml
+  test_name: lst_window_transmittance
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

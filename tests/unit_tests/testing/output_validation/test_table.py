@@ -145,6 +145,22 @@ def test_table_validator_checks_exclusive_maximum(tmp_test_directory):
         )
 
 
+def test_table_validator_range_handles_nan(tmp_test_directory):
+    """Undefined values fail a range check unless NaN is explicitly allowed."""
+    output = Path(tmp_test_directory) / "table.ecsv"
+    Table({"width": [float("nan"), 1.0]}).write(output, format="ascii.ecsv")
+
+    with pytest.raises(AssertionError, match="violates minimum"):
+        table.validate_table(output, {"columns": {"width": {"range": {"minimum": 0}}}})
+    table.validate_table(
+        output, {"columns": {"width": {"range": {"minimum": 0, "allow_nan": True}}}}
+    )
+    with pytest.raises(AssertionError, match="violates minimum"):
+        table.validate_table(
+            output, {"columns": {"width": {"range": {"minimum": 2, "allow_nan": True}}}}
+        )
+
+
 def test_table_validator_rejects_duplicate_unique_values(tmp_test_directory):
     """Reject duplicate values in a configured unique column."""
     output = Path(tmp_test_directory) / "table.ecsv"

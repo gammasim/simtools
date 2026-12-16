@@ -85,6 +85,14 @@ Expected final print-out message:
     INFO::ray_tracing(l434)::plot::Plotting eff_flen vs off-axis angle
 ```
 
+## Camera window with the obdeect backend
+
+With `--ray_tracing_backend obdeect`, a model with `camera_window_parameters` is treated
+according to its `camera_filter` parameter. With `camera_filter` set to `none`, the window is
+traced (refraction, Fresnel reflection and bulk absorption). With a transmission table, the
+window is not traced and the table holds its transmission. Use `--overwrite_model_parameters`
+to select the traced window.
+
 ## Command line arguments
 
 ```{eval-rst}
@@ -103,4 +111,14 @@ Expected final print-out message:
 ```{eval-rst}
 .. simtools-integration-example::
     :file: validate_optics_cumulative_psf_prod6_psf.yml
+```
+
+```{eval-rst}
+.. simtools-integration-example::
+    :file: validate_optics_run_obdeect.yml
+```
+
+```{eval-rst}
+.. simtools-integration-example::
+    :file: validate_optics_run_obdeect_window.yml
 ```

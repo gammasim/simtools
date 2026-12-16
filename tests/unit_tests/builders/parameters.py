@@ -140,9 +140,13 @@ def _json_schema_value(json_schema):
     """Return a minimal instance of a JSON schema (resolving shared definitions)."""
     if "$ref" in json_schema:
         return _json_schema_value(_resolve_reference(json_schema["$ref"]))
+    if "allOf" in json_schema:
+        return _json_schema_value(_merge_all_of(json_schema["allOf"]))
     for key in ("default", "const"):
         if key in json_schema:
             return json_schema[key]
+    if json_schema.get("type") == "object":
+        return _object_value(json_schema)
     for key in ("enum", "oneOf", "anyOf"):
         if key in json_schema:
             option = json_schema[key][0]
@@ -187,6 +191,22 @@ _JSON_TYPE_VALUES = {
     "boolean": lambda _json_schema: False,
     "null": lambda _json_schema: None,
 }
+
+
+def _merge_all_of(json_schemas):
+    """Combine ``allOf`` subschemas into one schema; property constraints are merged by name."""
+    merged = {}
+    for json_schema in json_schemas:
+        if "$ref" in json_schema:
+            json_schema = _resolve_reference(json_schema["$ref"])
+        for key, value in json_schema.items():
+            if key == "properties":
+                properties = merged.setdefault("properties", {})
+                for name, constraints in value.items():
+                    properties[name] = {**properties.get(name, {}), **constraints}
+            else:
+                merged[key] = value
+    return merged
 
 
 def _resolve_reference(reference):

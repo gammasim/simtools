@@ -33,7 +33,7 @@ jobs:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         run: |
           set -euo pipefail
-          repositories=("$SIM_MODELS_REPO" "https://github.com/gammasim/simulations-models.git")
+          repositories=("$SIM_MODELS_REPO" "https://github.com/gammasim/simulation-models.git")
           cloned=false
           for repository in "${repositories[@]}"; do
             args=()
