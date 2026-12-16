@@ -2,8 +2,7 @@
 schema_version: 1.0.0
 parameter: physics.cherenkov_photon_wavelength_range
 description: >-
-  Wavelength band in which Cherenkov photons are produced in the air shower: minimum and maximum,
-  with minimum below maximum.
+  Wavelength band in which Cherenkov photons are produced in the air shower.
 value_schema:
   type: object
   additionalProperties: false
@@ -12,6 +11,12 @@ value_schema:
   - maximum
   properties:
     minimum:
+      description: Lower edge of the wavelength band
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/cherenkov_wavelength
     maximum:
+      description: Upper edge of the wavelength band
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/cherenkov_wavelength
+legacy_description:
+- parameter: corsika_cherenkov_photon_wavelength_range
+  description: >-
+    Cherenkov photon wavelength band.

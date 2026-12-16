@@ -2,8 +2,9 @@
 schema_version: 1.0.0
 parameter: physics.starting_grammage
 description: >-
-  Vertical atmospheric depth at which the primary particle starts (zero: top of the atmosphere),
-  with particle- and instrument-specific values where supplied.
+  Vertical atmospheric depth at which the primary particle starts; zero is the top of the
+  atmosphere. Either one value for all showers, or a list of values per instrument and primary
+  particle.
 value_schema:
   oneOf:
   - allOf:
@@ -23,10 +24,13 @@ value_schema:
           additionalProperties: false
           properties:
             instrument:
+              description: Instrument the value applies to
               type: string
             primary_particle:
+              description: Primary particle the value applies to
               type: string
             value:
+              description: Starting grammage
               type: number
               minimum: 0
           required:
@@ -39,3 +43,9 @@ value_schema:
     required:
     - value
     - unit
+legacy_description:
+- parameter: corsika_starting_grammage
+  description: >-
+    Starting altitude of the primary particle in mass overburden for all showers. This parameter
+    should be set to values other than '0.' for specialized studies only. See CORSIKA manual for
+    details.

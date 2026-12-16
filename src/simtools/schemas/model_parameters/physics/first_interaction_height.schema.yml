@@ -13,3 +13,9 @@ value_schema:
       value:
         minimum: 0
   unevaluatedProperties: false
+legacy_description:
+- parameter: corsika_first_interaction_height
+  description: >-
+    Starting altitude of primary particles in altitude above observation level. This parameter
+    should be set to values other than '0.' for specialized studies only. See CORSIKA manual for
+    details.
