@@ -48,11 +48,9 @@ _PIXEL_TABLE_JOINS = (
     ("camera_pixel_relative_gain", "relative_gain", 1.0),
     ("camera_pixel_enabled", "enabled", True),
 )
-_REQUIRED_CAMERA_PARAMETERS = tuple(
-    name
-    for name in _CAMERA_COMPONENT_PARAMETERS
-    if name not in {join[0] for join in _PIXEL_TABLE_JOINS}
-)
+_REQUIRED_CAMERA_PARAMETERS = frozenset(_CAMERA_COMPONENT_PARAMETERS) - {
+    join[0] for join in _PIXEL_TABLE_JOINS
+}
 _LIGHTGUIDE_KEYS = (
     ("lightguide_angle_parameter", "lightguide_angle_file"),
     ("lightguide_wavelength_parameter", "lightguide_wavelength_file"),
@@ -473,7 +471,7 @@ class SimtelConfigWriter:
         present = [name for name in _CAMERA_COMPONENT_PARAMETERS if name in parameters]
         if not present:
             return None
-        missing = sorted(set(_REQUIRED_CAMERA_PARAMETERS) - set(parameters))
+        missing = sorted(_REQUIRED_CAMERA_PARAMETERS - set(parameters))
         if missing:
             raise ValueError(f"Camera component parameters are missing: {missing}")
 

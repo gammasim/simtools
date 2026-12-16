@@ -46,7 +46,7 @@ jobs:
           bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           bash .github/scripts/install_python_dependencies.sh -e '.[tests]'
 
-      - name: Check for files without the suffix *.schema.yml
+      - name: Check for files without the suffix *.schema.yml or *.part.yml
         run: |
           shopt -s nullglob globstar
           files=(src/simtools/schemas/model_parameters/**/*.yml)
@@ -55,8 +55,8 @@ jobs:
             exit 1
           fi
           for file in "${files[@]}"; do
-            if [[ $file != *.schema.yml ]]; then
-              echo "File $file does not have the suffix *.schema.yml"
+            if [[ $file != *.schema.yml && $file != *.part.yml ]]; then
+              echo "File $file does not have the suffix *.schema.yml or *.part.yml"
               exit 1
             fi
           done
@@ -67,6 +67,12 @@ jobs:
             --file_directory src/simtools/schemas/model_parameters \
             --file_name '*.schema.yml' \
             --schema_file model/parameter.metaschema.yml \
+            --data_type schema \
+            --log_level INFO
+          simtools-validate-file-using-schema \
+            --file_directory src/simtools/schemas/model_parameters \
+            --file_name '*.part.yml' \
+            --schema_file model/part.metaschema.yml \
             --data_type schema \
             --log_level INFO
           python -m pytest tests/unit_tests/data_model/test_model_schema.py

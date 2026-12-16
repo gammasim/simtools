@@ -10,7 +10,7 @@ from pathlib import Path
 
 from integration_tests.array_config_comparison import compare_configs
 
-from simtools.model_repository.reader import SimulationModelReader
+from simtools.model_repository.repository import ModelRepository
 from simtools.version import __version__, resolve_by_version
 
 # Invoke the same entry point as the installed command, checking its source before use.
@@ -58,7 +58,7 @@ def _productions():
         text=True,
         capture_output=True,
     )
-    versions = SimulationModelReader.from_git(repository, revision).get_model_versions()
+    versions = ModelRepository.from_git(repository, revision).model_versions()
     if set(versions) != set(tree.stdout.splitlines()):
         raise ValueError("Model reader versions differ from the production directories")
     return versions

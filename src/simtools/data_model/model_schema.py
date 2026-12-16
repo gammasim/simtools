@@ -28,7 +28,7 @@ _STANDARD_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema"
 _DEFINITIONS_FILE = "definitions.schema.yml"
 _PARAMETER_METASCHEMA_FILE = "parameter.metaschema.yml"
 _PART_METASCHEMA_FILE = "part.metaschema.yml"
-_PART_REFERENCE = re.compile(r"^[A-Za-z0-9_]+/[A-Za-z0-9_]+\.part\.yml$")
+_PART_REFERENCE = re.compile(r"^\w+/\w+\.part\.yml$", re.ASCII)
 _TABLE_FIELD = "table"
 _TABLE_DATATYPES = {"i": "int64", "u": "int64", "f": "float64", "b": "bool", "U": "string"}
 
