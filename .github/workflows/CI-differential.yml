@@ -26,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - name: Resolve simulation models for both revisions
@@ -36,6 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/install_python_dependencies.sh packaging pyyaml
+          if ! git rev-parse --verify --quiet "$BASE_SHA^{commit}" > /dev/null; then
+            git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE_SHA"
+          fi
           git show "$BASE_SHA:dependency_versions.yml" > base-dependencies.yml
           python - <<'PYTHON' > model-refs
           import yaml
@@ -50,7 +54,7 @@ jobs:
           } < model-refs
 
           clone_models() {
-            repositories=("$1" "https://github.com/gammasim/simulations-models.git")
+            repositories=("$1" "https://github.com/gammasim/${1##*/}")
             cloned=false
             for repository in "${repositories[@]}"; do
               args=(git)
@@ -191,6 +195,9 @@ jobs:
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           head_sha="$(git rev-parse --verify "HEAD^{commit}")"
+          if ! git rev-parse --verify --quiet "$BASE_SHA^{commit}" > /dev/null; then
+            git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE_SHA"
+          fi
           git worktree add ../base "$BASE_SHA"
           python -m zipfile -t simulation-models.git.zip
           mkdir simulation-models.git
