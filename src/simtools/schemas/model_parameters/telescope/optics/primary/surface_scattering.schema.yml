@@ -4,17 +4,17 @@ parameter: telescope.optics.primary.surface_scattering
 description: >-
   Surface scattering of the primary, applied to each mirror panel (or to the whole primary if it is
   simulated in one piece). Gaussian random fluctuation of the reflection angle due to small-scale
-  surface deviations, with one or two components. For two components, the angle is applied
-  separately to each projection in the coordinate system of the panel surface, with the same RMS
-  in both.
+  surface deviations, with one or two components (the second component is given by fraction_2 and
+  sigma_2; both or neither). The angle is applied separately to each projection in the coordinate
+  system of the panel surface, with the same RMS in both.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     type:
       description: Distribution type of the reflection angle variation
-      type: string
-      minLength: 1
+      enum:
+      - two_component_gaussian
     sigma_1:
       description: RMS of the first component
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
@@ -41,8 +41,11 @@ value_schema:
   required:
   - type
   - sigma_1
-  - fraction_2
-  - sigma_2
+  dependentRequired:
+    fraction_2:
+    - sigma_2
+    sigma_2:
+    - fraction_2
 legacy_description:
 - parameter: mirror_reflection_random_angle
   description: >-

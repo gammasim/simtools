@@ -1,8 +1,8 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.optics.primary.segmented.alignment_distance
+parameter: telescope.optics.primary.segmented.alignment_distance_sigma
 description: >-
-  Alignment distance of the mirror panels.
+  Gaussian RMS spread of the random fluctuation of the aligned distance of the mirror panels from the focus.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
   properties:

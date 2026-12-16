@@ -3,7 +3,7 @@ schema_version: 1.0.0
 parameter: environment.atmosphere.profile
 description: >-
   Atmospheric profile table versus altitude: density, vertical column density (thickness),
-  refractive index, temperature, pressure and water-vapour partial pressure. Used for air-shower
+  refractive index, temperature, pressure and water vapor pressure ratio. Used for air-shower
   development and the refractive index of the air.
 value_schema:
   type: object
@@ -44,7 +44,7 @@ table:
     datatype: float64
     minimum: 0
   - name: water_vapor_partial_pressure
-    description: Partial pressure of water vapor
+    description: Ratio of the water vapor partial pressure to the total pressure
     unit: null
     datatype: float64
     minimum: 0

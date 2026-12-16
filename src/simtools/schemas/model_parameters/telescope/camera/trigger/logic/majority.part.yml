@@ -147,22 +147,12 @@ properties:
         items:
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
   threshold:
-    type: object
-    additionalProperties: false
-    required:
-    - value
-    - unit
+    description: >-
+      Discriminator threshold of each pixel, with channel-to-channel variation.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
     properties:
       value:
-        type: number
         minimum: 0
-      unit:
-        const: mV
-      variations:
-        description: Channel-to-channel variation of the discriminator threshold.
-        type: array
-        items:
-          $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
   threshold_scaling:
     description: >-
       Scale factor applied to the discriminator threshold and its variations.

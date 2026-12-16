@@ -91,6 +91,7 @@ _SIM_TELARRAY_DEFAULTS = {
     "mirror_align_random_vertical": [0.0034, 28.0, 0.010, 0.0],
     "multiplicity_offset": -0.5,
     "parabolic_dish": 0,
+    "pixeltrg_time_step": 0.0,
 }
 _SIM_TELARRAY_SITE_DEFAULTS = {"nsb_sky_map": None, "stars": None}
 _SKIPPED_PARAMETERS = (

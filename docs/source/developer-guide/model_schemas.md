@@ -8,7 +8,7 @@ versions.
 ## Layout
 
 - `schemas/model/`: shared documents (`parameter.metaschema.yml`,
-  `definitions.schema.yml`, `record.schema.yml`, `production.schema.yml`,
+  `definitions.schema.yml`, `record.schema.yml`,
   `resolved_bundle.schema.yml`).
 - `schemas/model_parameters/<path as directories>/<leaf>.schema.yml`: one descriptor per
   parameter path, for example `telescope/camera/signal_chain/pedestal.schema.yml`. The
@@ -25,8 +25,6 @@ versions.
   version, description and a Draft 2020-12 `value_schema`.
 - `record.schema.yml` checks the record envelope (parameter, instrument, parameter version,
   schema version and value). The value is checked against the matching descriptor.
-- `production.schema.yml` checks selection trees and design references. Namespace nodes group
-  paths; leaves select a parameter version or clear it with `null`.
 - `definitions.schema.yml` defines shared quantities, distributions, variations and table-file
   references. Shared references resolve through local registry resources; nothing is
   retrieved from the network.

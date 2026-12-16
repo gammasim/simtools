@@ -43,6 +43,8 @@ table:
       1: the member must have fired for the group to trigger (set on the master pixel only); 0: not required.
     unit: null
     datatype: int64
+    minimum: 0
+    maximum: 1
 legacy_description:
 - parameter: camera_trigger_members
   description: >-

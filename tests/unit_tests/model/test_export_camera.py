@@ -132,7 +132,7 @@ def _pedestal_parameters(variations, calibration_errors=None):
     parameters_in = telescope_parameters()
     channel = {"nominal": {"unit": "count", "value": 400.0}, "variations": variations}
     if calibration_errors is not None:
-        channel["calibration_errors"] = calibration_errors
+        channel["calibration_uncertainty"] = calibration_errors
     parameters_in["telescope.camera.signal_chain.pedestal"] = record(
         "LSTN-design", {"per": "sample", "channels": {"high_gain": channel}}
     )

@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from astropy import units as u
 from astropy.table import Table
-from jsonschema import Draft202012Validator, ValidationError, validators
+from jsonschema import Draft202012Validator, SchemaError, ValidationError, validators
 from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 
 from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH, MODEL_SCHEMA_PATH
 from simtools.io import ascii_handler
@@ -25,6 +27,8 @@ from simtools.utils import names
 _STANDARD_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema"
 _DEFINITIONS_FILE = "definitions.schema.yml"
 _PARAMETER_METASCHEMA_FILE = "parameter.metaschema.yml"
+_PART_METASCHEMA_FILE = "part.metaschema.yml"
+_PART_REFERENCE = re.compile(r"^[A-Za-z0-9_]+/[A-Za-z0-9_]+\.part\.yml$")
 _TABLE_FIELD = "table"
 _TABLE_DATATYPES = {"i": "int64", "u": "int64", "f": "float64", "b": "bool", "U": "string"}
 
@@ -126,6 +130,54 @@ def _schema_errors(instance: Any, schema_document: dict[str, Any], registry: Reg
     return messages
 
 
+def _validate_part(
+    part: Path, document: dict[str, Any], metaschema: dict[str, Any], registry: Registry
+) -> None:
+    """Validate a descriptor part against the JSON Schema standard and the part metaschema."""
+    try:
+        Draft202012Validator.check_schema(document)
+    except SchemaError as exc:
+        raise ValueError(f"Invalid descriptor part {part}: {exc.message}") from exc
+    errors = _schema_errors(document, metaschema, registry)
+    if errors:
+        raise ValueError(f"Invalid descriptor part {part}: {'; '.join(errors)}")
+
+
+def _registry_with_parts(descriptor_file: Path, registry: Registry, schema_root: Path) -> Registry:
+    """Add the parts of a descriptor, so that it can reference them by relative path.
+
+    Parts are ``<descriptor>/<name>.part.yml`` next to ``<descriptor>.schema.yml`` and are
+    referenced as ``$ref: <descriptor>/<name>.part.yml``. Each part is validated.
+    """
+    parts_dir = descriptor_file.parent / descriptor_file.name.removesuffix(".schema.yml")
+    if not parts_dir.is_dir():
+        return registry
+    part_metaschema = _read_schema_document(schema_root / _PART_METASCHEMA_FILE)
+    for part in sorted(parts_dir.glob("*.part.yml")):
+        document = _read_schema_document(part)
+        _validate_part(part, document, part_metaschema, registry)
+        registry = registry.with_resource(
+            f"{parts_dir.name}/{part.name}",
+            Resource.from_contents(document, default_specification=DRAFT202012),
+        )
+    return registry
+
+
+def _part_references(schema: Any) -> set[str]:
+    """Return all ``$ref`` values in a schema that refer to descriptor parts."""
+    if isinstance(schema, list):
+        return set().union(*(_part_references(item) for item in schema))
+    if not isinstance(schema, dict):
+        return set()
+    references = set()
+    for key, value in schema.items():
+        if key == "$ref" and isinstance(value, str) and _PART_REFERENCE.match(value):
+            references.add(value)
+        else:
+            references |= _part_references(value)
+    return references
+
+
 def _load_descriptors(
     descriptor_root: str | Path = MODEL_PARAMETER_SCHEMA_PATH,
     schema_root: str | Path = MODEL_SCHEMA_PATH,
@@ -157,7 +209,14 @@ def _load_descriptors(
         errors = _schema_errors(descriptor, metaschema, registry)
         if errors:
             raise ValueError(f"Invalid parameter descriptor {parameter}: {'; '.join(errors)}")
-        descriptors[parameter] = _LoadedDescriptor(descriptor, registry)
+        descriptor_registry = _registry_with_parts(path, registry, root)
+        for reference in sorted(_part_references(descriptor["value_schema"])):
+            if reference not in descriptor_registry:
+                raise ValueError(
+                    f"Invalid parameter descriptor {parameter}: missing descriptor part "
+                    f"{reference!r} in {path}"
+                )
+        descriptors[parameter] = _LoadedDescriptor(descriptor, descriptor_registry)
 
     _validate_descriptor_references(descriptors)
     return descriptors

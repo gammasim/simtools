@@ -176,6 +176,7 @@ properties:
       value:
         minimum: 0
   threshold:
+    description: Digital sum level (in digitizer counts) above which the trigger fires.
     type: object
     additionalProperties: false
     required:

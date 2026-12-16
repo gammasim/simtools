@@ -32,6 +32,8 @@ table:
       1: use the camera-wide trigger.group.multiplicity; 0: use the multiplicity of this row.
     unit: null
     datatype: int64
+    minimum: 0
+    maximum: 1
   - name: multiplicity
     description: >-
       Number of pixels required to fire in the group; 0 if the camera-wide multiplicity applies.

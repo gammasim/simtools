@@ -8,12 +8,12 @@ value_schema:
   type: object
   additionalProperties: false
   required:
-  - photon_jitter
+  - photoelectron_jitter
   - event_jitter
   - pixel_offset
   - calibration_uncertainty
   properties:
-    photon_jitter:
+    photoelectron_jitter:
       description: RMS fluctuation of the transit time of each photoelectron.
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
       properties:

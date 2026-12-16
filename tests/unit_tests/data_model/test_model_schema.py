@@ -2,6 +2,7 @@
 
 import json
 import math
+import shutil
 from pathlib import Path
 
 import jsonschema
@@ -249,6 +250,56 @@ def test_load_descriptors_requires_parameter_schemas(tmp_test_directory):
     _write_common_schemas(tmp_test_directory)
 
     with pytest.raises(FileNotFoundError, match="No parameter descriptors found"):
+        _load(tmp_test_directory)
+
+
+_LOGIC_PATH = "telescope.camera.trigger.logic"
+_MAJORITY_PART = "logic/majority.part.yml"
+
+
+def _write_logic_descriptor(root, part=None):
+    """Write a descriptor referencing the majority part, and the part itself if given."""
+    _write_descriptor(
+        root,
+        _LOGIC_PATH,
+        _descriptor(_LOGIC_PATH, {"type": "object", "allOf": [{"$ref": _MAJORITY_PART}]}),
+    )
+    shutil.copy(MODEL_SCHEMA_PATH / "part.metaschema.yml", Path(root) / "part.metaschema.yml")
+    if part is not None:
+        part_file = (
+            Path(root) / "model_parameters" / _LOGIC_PATH.replace(".", "/") / "majority.part.yml"
+        )
+        part_file.parent.mkdir(parents=True, exist_ok=True)
+        part_file.write_text(json.dumps(part), encoding="utf-8")
+
+
+def test_load_descriptors_accepts_valid_part(tmp_test_directory):
+    _write_logic_descriptor(
+        tmp_test_directory,
+        part={"type": "object", "properties": {"threshold": {"type": "number"}}},
+    )
+
+    assert _LOGIC_PATH in _load(tmp_test_directory)
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"type": "objekt", "properties": {}},
+        {"type": "object", "properties": {}, "parameter": _LOGIC_PATH},
+    ],
+)
+def test_load_descriptors_rejects_invalid_part(tmp_test_directory, part):
+    _write_logic_descriptor(tmp_test_directory, part=part)
+
+    with pytest.raises(ValueError, match="Invalid descriptor part"):
+        _load(tmp_test_directory)
+
+
+def test_load_descriptors_rejects_missing_part(tmp_test_directory):
+    _write_logic_descriptor(tmp_test_directory)
+
+    with pytest.raises(ValueError, match="missing descriptor part"):
         _load(tmp_test_directory)
 
 
@@ -542,7 +593,6 @@ def test_packaged_common_schemas_are_draft_2020_12():
     for name in (
         "definitions.schema.yml",
         "record.schema.yml",
-        "production.schema.yml",
         "parameter.metaschema.yml",
         "resolved_bundle.schema.yml",
     ):
@@ -568,16 +618,6 @@ def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     del record_path["unexpected"]
     with pytest.raises(jsonschema.ValidationError, match="does not match"):
         jsonschema.validate(record_path, record_schema)
-    production_schema = _model_schema("production.schema.yml")
-    production = {
-        "production_table_name": "TEST-design",
-        "model_version": "8.0.0",
-        "parameters": {"telescope": {"camera": {"entrance": {"filter": None}}}},
-    }
-    jsonschema.validate(production, production_schema)
-    production["model_version"] = "v8.0.0"
-    with pytest.raises(jsonschema.ValidationError, match="does not match"):
-        jsonschema.validate(production, production_schema)
 
 
 @pytest.mark.parametrize(
@@ -606,12 +646,6 @@ def _definition_validator(name):
 @pytest.mark.parametrize(
     ("name", "value", "valid"),
     [
-        ("nullable_length_quantity", {"value": None, "unit": "m"}, True),
-        ("nullable_length_quantity", {"value": 5.0, "unit": "cm"}, True),
-        ("nullable_length_quantity", {"value": None}, False),
-        ("nullable_length_quantity", {"value": 5.0}, False),
-        ("nullable_length_quantity", {"value": None, "unit": "ns"}, False),
-        ("nullable_length_quantity", {"value": "5", "unit": "m"}, False),
         ("length_quantity", {"value": None, "unit": "m"}, False),
         ("length_quantity", {"value": 5.0}, False),
         ("quantity", {"value": None, "unit": "m"}, False),
@@ -627,13 +661,6 @@ def _definition_validator(name):
 def test_packaged_typed_quantities(name, value, valid):
     validator = _definition_validator(name)
     assert validator.is_valid(value) is valid
-
-
-def test_nullable_length_units_match_length_units():
-    definitions = _model_schema("definitions.schema.yml")["$defs"]
-    length_units = definitions["length_quantity"]["allOf"][0]["properties"]["unit"]["enum"]
-    null_branch = definitions["nullable_length_quantity"]["oneOf"][1]
-    assert null_branch["properties"]["unit"]["enum"] == length_units
 
 
 def test_packaged_variations_reject_negative_widths_and_unknown_fields():

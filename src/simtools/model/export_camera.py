@@ -422,7 +422,7 @@ def _convert_pedestal(bundle, out, channel_name, prefix, path):
             variation, path, "pedestal variation", node.get("nominal", {}), f"{prefix}{target}"
         )
         out.put(f"{prefix}{target}", sigma, bundle, path)
-    errors = node.get("calibration_errors", [])
+    errors = node.get("calibration_uncertainty", [])
     if len(errors) > 1:
         raise ModelExportError(f"{path}: sim_telarray supports one pedestal calibration error")
     for error in errors:

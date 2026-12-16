@@ -464,6 +464,7 @@ def test_write_tel_config_file_orders_generated_parameters_and_metadata(
         "fadc_pulse_shape = pulse.dat",
     ]
     assert "multiplicity_offset = -0.5" in parameter_lines
+    assert "pixeltrg_time_step = 0.0" in parameter_lines
     assert "metaparam telescope add camera_config_file" in lines
     assert "metaparam telescope add fadc_pulse_shape" in lines
 
@@ -1112,6 +1113,7 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory):
         "stars": None,
     }
     assert result["multiplicity_offset"] == pytest.approx(-0.5)
+    assert result["pixeltrg_time_step"] == pytest.approx(0.0)
     assert "fadc_lg_noise" not in result
     assert (Path(tmp_test_directory) / result["fadc_pulse_shape"]).read_text().splitlines() == [
         "0 1 2",
