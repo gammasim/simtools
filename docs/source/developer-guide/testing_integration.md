@@ -259,10 +259,11 @@ configuration text as code.
 ## Differential output checks
 
 The pull-request differential job runs configurations marked with
-`differential_test: true` in their application entry against the merge base
-and the pull request, using the same model and test-resource revisions. The
+`differential_test: true` in their application entry against the base commit
+and the pull-request merge commit. Both use the base commit's model snapshot
+and each uses its own test-resource revision. The
 pull request's selection is used for both checkouts; a selected case missing
-from the merge base is an error. Its `diff_report.md` lists changed comparable
+from the base commit is an error. Its `diff_report.md` lists changed comparable
 files and up to 20 differences per file. ECSV, FITS, HDF5, JSON, and YAML
 outputs are compared by their contents. Generated activity and product identifiers,
 timestamps, temporary test paths in provenance, and the simtools software version
@@ -277,11 +278,13 @@ the output change is intentional; the report remains available in the job
 summary and artifact. The job is informational and is not a required check.
 
 The separate **Compare array configurations** job runs
-`simtools-generate-array-config` on the pull-request head and the tip of
-`main`. Both use the same simulation-models snapshot and simtools version
+`simtools-generate-array-config` on the pull-request head and the base commit
+recorded in the pull-request event. Both use the base commit's model snapshot and simtools version
 string. For every production in that snapshot, the job generates the North
 and South Alpha layouts and compares the relative paths and exact contents
 of all generated `.cfg` files. Generation failures, missing configurations
 and differences fail the job even with `expected-output-change`. See
 `array_report.md` in the `differential-array-config-report` artifact for
-the affected productions, sites and file differences.
+the affected productions, sites and file differences. When the pull request
+selects a different models commit, the job also checks that the head generates
+complete configurations for both sites for every production in that commit.
