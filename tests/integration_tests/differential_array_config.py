@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-from integration_tests.array_config_comparison import compare_configs
+from integration_tests.array_config_comparison import _configuration_files, compare_configs
 
 from simtools.model_repository.repository import ModelRepository
 from simtools.version import __version__, resolve_by_version
@@ -107,6 +107,37 @@ def _compare_case(args, case):
         return compare_configs(root / "main", root / "head")
     except ValueError as exc:
         return [str(exc)]
+
+
+def _validate_case(case):
+    """Check that the head generates a complete configuration for one layout."""
+    version, site, _ = case
+    root = Path("../head-model-outputs").resolve() / version / site
+    try:
+        _generate(Path.cwd(), root, case)
+        _configuration_files(root)
+    except (subprocess.CalledProcessError, ValueError) as exc:
+        return str(exc)
+    return None
+
+
+def validate_head():
+    """Validate all pull-request productions independently of the baseline comparison."""
+    cases = _cases(_productions())
+    with ThreadPoolExecutor(max_workers=min(4, os.process_cpu_count() or 1)) as workers:
+        results = list(workers.map(_validate_case, cases))
+    _report_validation(Path("array_report.md"), cases, results)
+
+
+def _report_validation(path, cases, results):
+    """Preserve comparison results and report every layout before failing the job."""
+    with path.open("a", encoding="utf-8") as report:
+        report.write("\n## Pull-request model validation\n\n")
+        for (version, site, _), error in zip(cases, results, strict=True):
+            status = "Passed" if error is None else f"Failed: {error}"
+            report.write(f"- {version} {site}: {status}\n")
+    if any(error is not None for error in results):
+        raise SystemExit("Pull-request model generation failed. See array_report.md.")
 
 
 def main():
