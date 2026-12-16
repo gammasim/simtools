@@ -1,0 +1,32 @@
+---
+applications:
+- application: simtools-simulate-flasher
+  docs:
+    title: Simulate an obdeect flasher for a South FlashCam
+    summary: Simulate flasher photons and camera response for MSTS-04 with obdeect.
+  configuration:
+    run_mode: full_simulation
+    light_source: MSFx-FlashCam
+    model_version: 7.0.0
+    output_path: simtools-output
+    sim_telarray_path: /nonexistent-simtel
+    site: South
+    telescopes: MSTS-04
+    run_number: 10
+    flasher_photons: 1000
+    number_of_events: 1
+    log_level: DEBUG
+    simulation_software:
+    - obdeect_flasher
+    - obdeect_camera
+    instrument_seed: 1
+    simulation_seed: 1
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      output_sub_path: sim_telarray
+      file: full_simulation_run000010_South_7.0.0_simulate_flasher_MSTS-04.simtel.zst
+  model_version_use_current: true
+  test_name: full_simulation_msfx_flashcam_obdeect_only
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

@@ -76,3 +76,40 @@ def test_main_passes_value_to_writer(mocker, value, expected_value):
     assert (
         model_data_writer.write_model_parameter.call_args.kwargs[VALUE_ARGUMENT] == expected_value
     )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_value"),
+    [("true", True), ("True", True), ("false", False), (True, True), (False, False)],
+)
+def test_boolean_value(value, expected_value):
+    assert submit_parameter._boolean_value(value) is expected_value
+
+
+@pytest.mark.parametrize("value", ["1", "0", "maybe", 1])
+def test_boolean_value_rejects_other_values(value):
+    with pytest.raises(ValueError, match="true or false"):
+        submit_parameter._boolean_value(value)
+
+
+def test_main_converts_boolean_parameter_value(mocker):
+    context = mocker.Mock()
+    context.args = {
+        "parameter": "flasher_external_trigger",
+        "instrument": INSTRUMENT_NAME,
+        "site": SITE_NAME,
+        "parameter_version": PARAMETER_VERSION,
+        "model_parameter_schema_version": None,
+        VALUE_ARGUMENT: ["true"],
+        "output_path": None,
+        "check_parameter_version": False,
+    }
+    application = mocker.Mock()
+    application.start.return_value = context
+    mocker.patch.object(submit_parameter, "APPLICATION", application)
+    model_data_writer = mocker.patch.object(submit_parameter.writer, "ModelDataWriter")
+    model_data_writer.return_value.get_parameter_type_for_schema.return_value = "boolean"
+
+    submit_parameter.main()
+
+    assert model_data_writer.write_model_parameter.call_args.kwargs[VALUE_ARGUMENT] is True

@@ -335,6 +335,44 @@ def test_segmented_dual_mirror_telescope_does_not_write_mirror_list(
     ]
 
 
+def test_write_telescope_config_serializes_nonuniform_nsb_by_pixel(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    config_path = Path(tmp_test_directory) / "telescope.cfg"
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_parameters_for_sim_telarray",
+        return_value={"nightsky_background": [0.25, 0.3, 0.35]},
+    )
+    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
+
+    simtel_config_writer.write_telescope_config_file(config_path, {})
+
+    lines = config_path.read_text().splitlines()
+    assert [line for line in lines if line.startswith("nightsky_background")] == [
+        "nightsky_background = (0-0): 0.25",
+        "nightsky_background = (1-1): 0.3",
+        "nightsky_background = (2-2): 0.35",
+    ]
+
+
+@pytest.mark.parametrize("rates", [[0.2], [0.2, 0.2, 0.2]])
+def test_write_telescope_config_serializes_uniform_nsb_for_all_pixels(
+    simtel_config_writer, tmp_test_directory, mocker, rates
+):
+    config_path = Path(tmp_test_directory) / "telescope.cfg"
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_parameters_for_sim_telarray",
+        return_value={"nightsky_background": rates},
+    )
+    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
+
+    simtel_config_writer.write_telescope_config_file(config_path, {})
+
+    assert "nightsky_background = all: 0.2\n" in config_path.read_text()
+
+
 def test_get_simtel_site_parameters_site_model_takes_precedence(mocker):
     site_model = mocker.Mock(
         parameters={"nsb_scaling_factor": {"value": 1.5}, "site_only": {"value": "a"}}
@@ -703,7 +741,7 @@ def test_convert_model_parameters_to_simtel_format(
         content = f.read()
         assert "Trigger 1 of 1" in content
         assert "hardstereo" in content
-        assert "minsep 40" in content
+        assert "minsep 4000" in content
         assert "width 10" in content
 
 
@@ -733,7 +771,7 @@ def test_convert_model_parameters_to_simtel_format_hard_stereo_false(
         content = f.read()
         assert "Trigger 1 of 1" in content
         assert "hardstereo" not in content
-        assert "minsep 40" in content
+        assert "minsep 4000" in content
         assert "width 10" in content
 
 
@@ -1067,17 +1105,17 @@ def test_write_array_triggers_file_different_parameters(simtel_config_writer, tm
 
     # Check that MSTs have their own line (different parameters)
     mst_line = next(line for line in lines if "3, 4" in line and "width 300.0" in line)
-    assert "Trigger 2 of 3, 4 width 300.0 minsep 25.0" in mst_line
+    assert "Trigger 2 of 3, 4 width 300.0 minsep 2500.0" in mst_line
 
     # Check that SSTs have their own line (different parameters)
     sst_line = next(
-        line for line in lines if "5, 6" in line and "width 400.0" in line and "30" in line
+        line for line in lines if "5, 6" in line and "width 400.0" in line and "3000" in line
     )
-    assert "Trigger 2 of 5, 6 width 400.0 minsep 30.0" in sst_line
+    assert "Trigger 2 of 5, 6 width 400.0 minsep 3000.0" in sst_line
 
     # Check that there's a combined line with all non-hardstereo telescopes using shortest values
     combined_line = next(line for line in lines if "3, 4, 5, 6" in line)
-    assert "Trigger 2 of 3, 4, 5, 6 width 300.0 minsep 25.0" in combined_line  # shortest values
+    assert "Trigger 2 of 3, 4, 5, 6 width 300.0 minsep 2500.0" in combined_line  # shortest values
 
 
 def test_trigger_line(simtel_config_writer):

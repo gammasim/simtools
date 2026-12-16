@@ -1,7 +1,6 @@
 """Simulation runner for ray tracing simulations."""
 
 import logging
-import math
 from collections import namedtuple
 
 from simtools.ray_tracing import parameter_changes
@@ -9,23 +8,11 @@ from simtools.runtime.context import RunContext
 from simtools.simtel.simtel_runner import SimtelRunner
 from simtools.simulation.configuration import get_model_writer
 from simtools.utils import names
+from simtools.utils.geometry import telescope_pointing
 
 # pylint: disable=no-member
 # The line above is needed because there are members which are created
 # by adding them to the __dict__ of the class rather than directly.
-
-
-def telescope_pointing(zenith_angle, off_axis_x, off_axis_y, azimuth_angle=0.0):
-    """Telescope zenith and azimuth angles [deg] for a star offset in the camera.
-
-    The star is at azimuth ``azimuth_angle`` and zenith ``zenith_angle``; the
-    telescope points ``off_axis_x`` upwards (camera x points down) and
-    ``off_axis_y`` sideways (camera y points right).
-    """
-    phi = azimuth_angle
-    if zenith_angle > 1.0e-6:
-        phi += off_axis_y / math.sin(math.radians(zenith_angle))
-    return zenith_angle - off_axis_x, phi
 
 
 class SimulatorRayTracing(SimtelRunner):

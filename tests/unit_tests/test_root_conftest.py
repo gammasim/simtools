@@ -22,8 +22,9 @@ def test_missing_dotenv_path_ignores_unrecognized_path_setting(tmp_path):
     assert ROOT_CONFIGURATION._missing_dotenv_path("SIMTOOLS_CACHE_PATH", str(cache_path)) is None
 
 
-def test_missing_dotenv_path_reports_interaction_tables_path(tmp_path):
+def test_missing_dotenv_path_reports_interaction_tables_path(tmp_path, monkeypatch):
     input_path = tmp_path / "missing-input"
+    monkeypatch.delenv("SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH", raising=False)
 
     assert (
         ROOT_CONFIGURATION._missing_dotenv_path(

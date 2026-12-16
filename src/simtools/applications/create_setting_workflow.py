@@ -31,7 +31,11 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.ArgumentDefinition(
             "site",
             type=argument_helpers.site,
-            help="Site; inferred for instruments with an unambiguous site.",
+            nargs="+",
+            help=(
+                "Site(s); inferred from the instrument by default (all sites of instruments "
+                "shared between sites)."
+            ),
         ),
         cli.ArgumentDefinition("source_url", help="Reference describing the parameter setting."),
         cli.ArgumentDefinition(

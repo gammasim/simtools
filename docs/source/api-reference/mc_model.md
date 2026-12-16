@@ -36,6 +36,13 @@ The array of imaging atmospheric Cherenkov telescopes is abstracted in the simul
    :members:
 ```
 
+## flasher_geometry
+
+```{eval-rst}
+.. automodule:: model.flasher_geometry
+   :members:
+```
+
 ## camera
 
 (camera-1)=

@@ -9,7 +9,7 @@ import pytest
 from astropy.table import Column, Table
 
 from simtools.runners.chain_spec import parse_chain
-from simtools.runners.sim_telarray_stage import LightSimTelArrayStage, _bypass_level
+from simtools.runners.sim_telarray_stage import LightSimTelArrayStage, bypass_level
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 
 CAMERA_PHOTONS_IACT = "camera_photons_iact"
@@ -47,12 +47,15 @@ CAMERA_ENTRANCE_NO_EXTINCTION = (
 
 
 class _Telescope:
-    """Telescope model with the mirror class of the bypass level."""
+    """Telescope model with the mirror class of the bypass level and a camera transmission."""
 
-    def __init__(self, mirror_class):
+    def __init__(self, mirror_class, camera_transmission=1.0):
         self._mirror_class = mirror_class
+        self._camera_transmission = camera_transmission
 
     def get_parameter_value(self, name):
+        if name == "camera_transmission":
+            return self._camera_transmission
         assert name == "mirror_class"
         return self._mirror_class
 
@@ -310,25 +313,25 @@ def test_chain_rejects_unknown_bypass_mode(value):
 
 
 def test_bypass_level_none_is_sim_telarray_optics():
-    assert _bypass_level("none", {}) is None
+    assert bypass_level("none", {}) is None
 
 
 def test_bypass_level_camera_only_is_level_three():
-    assert _bypass_level("camera_only", {}) == 3
+    assert bypass_level("camera_only", {}) == 3
 
 
 @pytest.mark.parametrize(("mirror_class", "level"), [(1, 1), (2, 2)])
 def test_bypass_level_camera_entrance_from_mirror_class(mirror_class, level):
     telescopes = {"tel-0": _Telescope(mirror_class), "tel-1": _Telescope(mirror_class)}
 
-    assert _bypass_level("camera_entrance", telescopes) == level
+    assert bypass_level("camera_entrance", telescopes) == level
 
 
 def test_bypass_level_camera_entrance_rejects_mixed_mirror_classes():
     telescopes = {"single": _Telescope(1), "dual": _Telescope(2)}
 
     with pytest.raises(ValueError, match="share one mirror class"):
-        _bypass_level("camera_entrance", telescopes)
+        bypass_level("camera_entrance", telescopes)
 
 
 @pytest.mark.parametrize(
@@ -349,6 +352,29 @@ def test_instances_bypass_level_from_chain(
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
     assert stage.bypass_optics == expected
+
+
+@pytest.mark.parametrize(
+    ("items", "camera_transmission", "expected"),
+    [
+        (CAMERA_ENTRANCE_NO_EXTINCTION, 0.9, True),
+        (CAMERA_ONLY_SHOWER, 0.9, True),
+        (CAMERA_ENTRANCE_NO_EXTINCTION, 1.0, False),
+        (CORSIKA_OPTICS_SIM_TELARRAY, 0.9, False),
+    ],
+)
+def test_instances_camera_transmission_unity_follows_trace(
+    corsika_config_mock_array_model, items, camera_transmission, expected
+):
+    # sim_telarray runs with camera_transmission = 1 when the trace applied the factor.
+    config = corsika_config_mock_array_model
+    _set_mirror_classes(config.array_model, (1, 1))
+    for telescope in config.array_model.telescope_models.values():
+        telescope._camera_transmission = camera_transmission
+
+    (stage,) = SimTelArrayStage.instances(_inputs(config, items))
+
+    assert stage.camera_transmission_unity is expected
 
 
 def test_instances_camera_entrance_rejects_mixed_mirror_classes(corsika_config_mock_array_model):

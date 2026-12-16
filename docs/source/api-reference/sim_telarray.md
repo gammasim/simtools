@@ -151,6 +151,10 @@ incomplete contracts and invalid matrix grids before creating a configuration.
 
 (simulate-light-1)=
 
+Use `simulate()` or `prepare_run()` to run a light-emission chain. This runner uses the shared
+runner base and does not expose `SimtelRunner`'s direct `run()` loop or per-run command seed
+modifier.
+
 ```{eval-rst}
 .. automodule:: simtel.simulator_light_emission
    :members:
@@ -188,5 +192,10 @@ incomplete contracts and invalid matrix grids before creating a configuration.
 
 ```{eval-rst}
 .. automodule:: simtools.simtel.pulse_response
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.simulation_software.obdeect.simtel
    :members:
 ```

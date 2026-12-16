@@ -26,6 +26,19 @@ properties:
   catalog_metadata:
     type: object
     additionalProperties: true
+  file_provenance:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      properties:
+        producer:
+          type: string
+          minLength: 1
+        format:
+          type: string
+          minLength: 1
+      required: [producer, format]
   ctao_metadata:
     type: object
     additionalProperties:
@@ -139,6 +152,8 @@ properties:
     properties:
       sim_telarray:
         $ref: '#/definitions/FileList'
+      eventio:
+        $ref: '#/definitions/FileList'
       reduced_event_data:
         $ref: '#/definitions/FileList'
       sim_telarray_log:
@@ -151,6 +166,7 @@ properties:
         $ref: '#/definitions/FileList'
     anyOf:
       - required: [sim_telarray]
+      - required: [eventio]
       - required: [corsika]
 required:
   - schema_name
@@ -321,6 +337,8 @@ properties:
     properties:
       sim_telarray:
         $ref: '#/definitions/FileList'
+      eventio:
+        $ref: '#/definitions/FileList'
       reduced_event_data:
         $ref: '#/definitions/FileList'
       sim_telarray_log:
@@ -333,6 +351,7 @@ properties:
         $ref: '#/definitions/FileList'
     anyOf:
       - required: [sim_telarray]
+      - required: [eventio]
       - required: [corsika]
 required:
   - schema_name
@@ -491,6 +510,8 @@ properties:
     properties:
       sim_telarray:
         $ref: '#/definitions/FileList'
+      eventio:
+        $ref: '#/definitions/FileList'
       reduced_event_data:
         $ref: '#/definitions/FileList'
       sim_telarray_log:
@@ -503,6 +524,7 @@ properties:
         $ref: '#/definitions/FileList'
     anyOf:
       - required: [sim_telarray]
+      - required: [eventio]
       - required: [corsika]
 required:
   - schema_name

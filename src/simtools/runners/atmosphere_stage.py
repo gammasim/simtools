@@ -15,7 +15,7 @@ from simtools.runners.stages import (
     stage_file,
 )
 from simtools.runtime.context import RunContext
-from simtools.simulation_software import efficiency, light_sources, optics
+from simtools.simulation_software import efficiency, light_sources
 from simtools.simulation_software.atmosphere import (
     DEFAULT_SEED,
     build_atmosphere_request,
@@ -46,10 +46,10 @@ def _wavelength_range(inputs, options):
 
 
 def _simulation_seed(array_model):
-    """Return the sim_telarray simulation seed of the array model (DEFAULT_SEED if unset)."""
-    if array_model.sim_telarray_seed is None:
+    """Return the simulation seed of the array model (DEFAULT_SEED if unset)."""
+    if array_model.run_seeds is None:
         return DEFAULT_SEED
-    return optics.seeds_of(array_model.sim_telarray_seed)[1]
+    return array_model.run_seeds.simulation
 
 
 def run_seed(base_seed, run_number):
@@ -62,7 +62,7 @@ def run_seed(base_seed, run_number):
     Parameters
     ----------
     base_seed : int
-        Base seed (the sim_telarray simulation seed of the run).
+        Base simulation seed of the run.
     run_number : int
         Run number.
 

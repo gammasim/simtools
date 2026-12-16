@@ -15,6 +15,7 @@ from simtools.runners.stages import (
     stage_role,
 )
 from simtools.runtime import software_catalog
+from simtools.utils.run_seeds import RunSeeds
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,11 @@ class LightArray:
     model_version: str
     site: str
     sim_telarray_seed: object
+
+    @property
+    def run_seeds(self):
+        """Return the simulator-neutral run seeds."""
+        return RunSeeds.from_configuration(self.sim_telarray_seed)
 
 
 @dataclass(frozen=True)

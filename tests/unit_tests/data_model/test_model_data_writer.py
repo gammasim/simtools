@@ -465,3 +465,12 @@ def test_write_model_parameter_without_metadata_writes_cta_sidecar(tmp_test_dire
     # contact entries missing in the metadata input are taken from the run context
     assert cta["contact"]["name"] == "given"
     assert cta["contact"]["email"] == "user@example.org"
+
+
+def test_resolve_sites():
+    assert writer._resolve_sites("MSTx-FlashCam", None) == ["North", "South"]
+    assert writer._resolve_sites("MSTx-FlashCam", ["North", "South"]) == ["North", "South"]
+    assert writer._resolve_sites("LSTN-01", None) == "North"
+    assert writer._resolve_sites("LSTN-01", ["North"]) == "North"
+    with pytest.raises(ValueError, match=r"do not belong to instrument LSTN-01"):
+        writer._resolve_sites("LSTN-01", ["North", "South"])

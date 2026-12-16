@@ -14,6 +14,7 @@ def simulator_instance(run_context):
     inst = SimulatorLightEmission.__new__(SimulatorLightEmission)
     # Create fresh mocks for each test to avoid cross-test contamination
     inst.calibration_model = Mock()
+    inst.calibration_model.parameters = {}
     inst.context = run_context
     inst.model_reader = inst.context.model_reader
     inst.telescope_model = Mock()

@@ -3,8 +3,7 @@
 import logging
 
 from simtools.job_execution import execution
-from simtools.job_execution.runner_services import RunnerServices
-from simtools.runtime.context import RunContext
+from simtools.job_execution.runner_services import RunnerBase
 
 SIM_TELARRAY_ENV = {
     "SIM_TELARRAY_CONFIG_PATH": "",
@@ -16,7 +15,7 @@ def sim_telarray_env_as_string():
     return " ".join(f'{key}="{value}" ' for key, value in SIM_TELARRAY_ENV.items())
 
 
-class SimtelRunner:
+class SimtelRunner(RunnerBase):
     """
     Base class for running simulations based on the sim_telarray software stack.
 
@@ -33,25 +32,19 @@ class SimtelRunner:
 
     def __init__(self, label=None, config=None, array_model=None, context=None):
         """Initialize SimtelRunner."""
+        super().__init__(
+            run_type="sim_telarray",
+            label=label,
+            config=config,
+            array_model=array_model,
+            context=context,
+        )
         self._logger = logging.getLogger(__name__)
-
-        self.label = label
-        self.context = context or getattr(config, "context", None) or RunContext.from_environment()
-        self._base_directory = None
 
         self.runs_per_set = 1
         # (Instrument seed, simulation seed) of each run of a set; without them (or None)
         # sim_telarray draws its seeds.
         self.run_seeds = []
-
-        self.runner_service = RunnerServices(
-            config,
-            run_type="sim_telarray",
-            label=label,
-            array_model=array_model,
-            context=self.context,
-        )
-        self.file_list = None
 
     def run(self, test=False, input_file=None, run_number=None):
         """

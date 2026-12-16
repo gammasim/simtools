@@ -341,6 +341,46 @@ def test_validate_required_production_outputs_rejects_incomplete_job(tmp_test_di
         )
 
 
+OBDEECT_CAMERA_CHAIN = [
+    "corsika_to_stream",
+    "obdeect_atmosphere",
+    "obdeect_optics",
+    "obdeect_camera",
+]
+
+
+def test_eventio_output_of_obdeect_chain_is_typed_eventio(tmp_test_directory):
+    """A ``.simtel.zst`` of a chain ending in obdeect camera is EventIO, not sim_telarray."""
+    job_directory = Path(tmp_test_directory)
+    run_directory = job_directory / "sim_telarray" / "run000001"
+    run_directory.mkdir(parents=True)
+    (run_directory / "shower.simtel.zst").touch()
+    assert inventory_production_files(job_directory, OBDEECT_CAMERA_CHAIN) == {
+        "eventio": ["sim_telarray/run000001/shower.simtel.zst"]
+    }
+    assert inventory_production_files(job_directory, ["corsika", "sim_telarray"]) == {
+        "sim_telarray": ["sim_telarray/run000001/shower.simtel.zst"]
+    }
+
+
+def test_validate_required_production_outputs_requires_eventio_for_obdeect_chain(
+    tmp_test_directory,
+):
+    with pytest.raises(ValueError, match="no 'eventio' output"):
+        validate_required_production_outputs(
+            {"sim_telarray": ["shower.simtel.zst"]}, OBDEECT_CAMERA_CHAIN, tmp_test_directory
+        )
+    validate_required_production_outputs(
+        {"eventio": ["shower.simtel.zst"]}, OBDEECT_CAMERA_CHAIN, tmp_test_directory
+    )
+
+
+def test_production_file_type_prefers_the_chain_result():
+    assert _production_file_type(Path("file.simtel.zst"), "eventio") == "eventio"
+    assert _production_file_type(Path("file.simtel.zst"), "sim_telarray") == "sim_telarray"
+    assert _production_file_type(Path("file.simtel.zst")) == "sim_telarray"
+
+
 def test_validate_required_production_outputs_accepts_required_output(tmp_test_directory):
     validate_required_production_outputs(
         {CORSIKA_SOFTWARE: ["shower.corsika.zst"]}, [CORSIKA_SOFTWARE], tmp_test_directory

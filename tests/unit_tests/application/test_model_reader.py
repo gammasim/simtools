@@ -62,6 +62,19 @@ def test_create_model_reader_selects_git_source(monkeypatch, mocker, tmp_test_di
     from_git.assert_called_once_with(str(git_path), "v1")
 
 
+def test_create_model_reader_uses_passed_revision_with_environment_git_path(monkeypatch, mocker):
+    """A runtime-pinned revision takes precedence over the environment revision."""
+    reader = Mock()
+    from_git = mocker.patch.object(SimulationModelReader, "from_git", return_value=reader)
+    monkeypatch.delenv("SIMTOOLS_SIMULATION_MODELS_PATH", raising=False)
+    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_GIT_PATH", "/models.git")
+    monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_GIT_REVISION", "environment-revision")
+
+    assert create_model_reader(simulation_models_git_revision="a" * 40) is reader
+
+    from_git.assert_called_once_with("/models.git", "a" * 40)
+
+
 @pytest.mark.parametrize(
     "catalog_model",
     [

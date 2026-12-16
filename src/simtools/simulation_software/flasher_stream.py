@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 import sys
 import tempfile
@@ -12,6 +13,7 @@ import astropy.units as u
 import numpy as np
 
 from simtools.io.output_paths import OutputPaths
+from simtools.model import mirrors
 from simtools.model.model_utils import read_overwrite_model_parameter_dict
 from simtools.model.telescope_model import TelescopeModel
 from simtools.model_repository.reader import (
@@ -69,6 +71,7 @@ def light_source_request(request):
         angular_profile=_angular_profile(request.angular),
         pulse=pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns),
         wavelength_nm=request.wavelength_nm,
+        wavelength_fwhm_nm=request.wavelength_fwhm_nm,
         photons_per_pulse=varied_photons_per_pulse(
             request.photons_per_pulse, request.photon_variance, request.seed
         ),
@@ -100,14 +103,88 @@ def stream_columns(block, emission_altitude_m):
     return {name: np.ascontiguousarray(values[name], dtype=np.float32) for name in _STREAM_COLUMNS}
 
 
-def _write_pulse(writer, event_number, blocks, emission_altitude_m):
-    """Write one pulse as an event with one telescope."""
-    writer.write("event", {"event_number": event_number})
-    writer.write("telescope", {"telescope_id": TELESCOPE_ID, "frame": 3})
+def sample_photons(block, rng, dual_mirror=False):
+    """
+    Return the photons of a block that are detected, each with weight 1.
+
+    The traced weights are in [0, 1] and the photon number is Poisson distributed (obdeect
+    ``emitter_photons``). Keeping each photon with the probability of its weight gives the photons
+    that cross the disk as unit photons, as sim_telarray processes them one by one.
+
+    In the obdeect camera frame (the telescope frame translated along z) light travels towards
+    the camera with cz > 0 for a single-mirror and cz < 0 for a dual-mirror telescope. Photons
+    with the other sign move away from the camera and are dropped.
+
+    Parameters
+    ----------
+    block : dict
+        Traced photons of a block (per-photon arrays, including ``weight``).
+    rng : numpy.random.Generator
+        Random generator of the pulse.
+    dual_mirror : bool
+        Dual-mirror telescope.
+
+    Returns
+    -------
+    dict
+        The kept photons with unit weights.
+    """
+    weight = np.asarray(block["weight"], dtype=float)
+    # photons moving away from the camera do not reach it: the camera rejects them
+    cz = np.asarray(block["direction"])[:, 2]
+    towards = cz < 0.0 if dual_mirror else cz > 0.0
+    keep = (rng.random(weight.size) < weight) & towards
+    sampled = {
+        name: np.asarray(value)[keep]
+        for name, value in block.items()
+        if np.shape(value)[:1] == weight.shape
+    }
+    sampled["weight"] = np.ones(int(keep.sum()))
+    return sampled
+
+
+#: Shower-record values of a light source, as sim_telarray's fake CORSIKA writes them
+#: (``corsika/fake_corsika.c``): a gamma primary (id 1) with a dummy energy of 1e-9 GeV, no core
+#: offset and no time offset. The record makes the EventIO events telescope (data) events, as
+#: for sim_telarray; it does not change the photons.
+LIGHT_SOURCE_PRIMARY_ID = 1
+LIGHT_SOURCE_ENERGY_GEV = 1e-9
+
+
+def _write_pulse(
+    writer, event_number, blocks, emission_altitude_m, rng, radius_m, zenith_rad, dual_mirror
+):
+    """Write one pulse as an event with one telescope; the detected photons have unit weight."""
+    writer.write(
+        "event",
+        {
+            "event_number": event_number,
+            "primary_id": LIGHT_SOURCE_PRIMARY_ID,
+            "energy_gev": LIGHT_SOURCE_ENERGY_GEV,
+            "zenith_rad": zenith_rad,
+            "azimuth_rad": 0.0,
+            "first_interaction_m": emission_altitude_m,
+            "core_x_m": np.array([0.0]),
+            "core_y_m": np.array([0.0]),
+            "time_offset_ns": np.array([0.0]),
+        },
+    )
+    writer.write(
+        "telescope",
+        {
+            "telescope_id": TELESCOPE_ID,
+            "frame": 3,
+            # the flasher is in the camera frame: the telescope is at the origin
+            "x_m": 0.0,
+            "y_m": 0.0,
+            "z_m": 0.0,
+            "r_m": radius_m,
+        },
+    )
     first_index = 0
     weight = 0.0
     for block in blocks:
-        columns = stream_columns(block, emission_altitude_m)
+        columns = stream_columns(sample_photons(block, rng, dual_mirror), emission_altitude_m)
         for start in range(0, len(columns["x"]), MAX_ROWS):
             chunk = {name: values[start : start + MAX_ROWS] for name, values in columns.items()}
             writer.write_photons(TELESCOPE_ID, "camera", first_index + start, chunk)
@@ -164,21 +241,32 @@ def write_flasher_stream(tracer, request, output):
     # obdeect Writer takes a path, as its own stages do for output "-": stdout is /dev/stdout
     sink = "/dev/stdout" if str(output) == STDIO else str(output)
     total = 0
+    zenith_rad = math.radians(light_source_request(request).telescope_zenith)
+    radius_m = float(
+        tracer.telescope_model.get_parameter_value_with_unit("telescope_sphere_radius").to_value(
+            u.m
+        )
+    )
+    dual_mirror = mirrors.is_dual_mirror(tracer.telescope_model)
+    spectral_half_range = 6 * request.wavelength_fwhm_nm / (2 * math.sqrt(2 * math.log(2)))
     with obdeect.stream.Writer(sink, PRODUCER) as writer:
         writer.write(
             "run",
             {
                 "run_number": request.run_number,
                 "observation_level_m": request.observation_level_m,
-                "wavelength_min_nm": request.wavelength_nm,
-                "wavelength_max_nm": request.wavelength_nm,
+                "wavelength_min_nm": request.wavelength_nm - spectral_half_range,
+                "wavelength_max_nm": request.wavelength_nm + spectral_half_range,
                 "n_telescopes": 1,
                 "refraction_applied": 0,
                 **telescope_run_fields(tracer.telescope_model),
             },
         )
         for event_number, blocks in enumerate(pulses, start=1):
-            total += _write_pulse(writer, event_number, blocks, altitude_m)
+            rng = np.random.default_rng(np.random.SeedSequence((request.seed, event_number)))
+            total += _write_pulse(
+                writer, event_number, blocks, altitude_m, rng, radius_m, zenith_rad, dual_mirror
+            )
         writer.write("run_end", {})
     return total
 

@@ -38,6 +38,10 @@ products:
     suffixes_from: sim_telarray_output
     role: result
     retention: persistent
+  production_eventio:
+    suffixes_from: obdeect_camera_events
+    role: result
+    retention: persistent
   production_sim_telarray_log:
     suffixes: [.simtel.log, .simtel.log.gz, .simtel.log.zst, .simtel.err, .simtel.err.gz, .simtel.err.zst]
     role: diagnostic

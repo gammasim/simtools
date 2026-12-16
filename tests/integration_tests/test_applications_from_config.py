@@ -102,7 +102,12 @@ def _expand_simulation_matrix_case(config, catalog, axes, choices, suffix_key, o
         raise ValueError(
             f"Override for simulation matrix variant {suffix_key!r} must be a mapping."
         )
-    unknown_fields = set(override) - {"configuration", "integration_tests", "xfail"}
+    unknown_fields = set(override) - {
+        "configuration",
+        "integration_tests",
+        "xfail",
+        "model_version_use_current",
+    }
     if unknown_fields:
         raise ValueError(
             f"Unsupported override fields for simulation matrix variant {suffix_key!r}: "
@@ -119,6 +124,8 @@ def _expand_simulation_matrix_case(config, catalog, axes, choices, suffix_key, o
         test_config["integration_tests"] = copy.deepcopy(override["integration_tests"])
     if "xfail" in override:
         test_config["xfail"] = override["xfail"]
+    if "model_version_use_current" in override:
+        test_config["model_version_use_current"] = override["model_version_use_current"]
     return test_config
 
 
@@ -380,8 +387,9 @@ def pytest_generate_tests(metafunc):
     if "config" not in metafunc.fixturenames:
         return
 
-    # These multi-step workflows are exercised as a whole in test_saturation_workflows.
+    # Multi-step workflows are exercised as a whole in their dedicated tests.
     saturation_workflows = {
+        "derive_flashcam_dc_illumination.yml",
         "validate_pulse_response.yml",
         "validate_saturation_direct_injection_lst.yml",
         "validate_saturation_flasher_lst.yml",

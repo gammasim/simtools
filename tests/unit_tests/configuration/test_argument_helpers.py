@@ -4,6 +4,7 @@
 
 import argparse
 import logging
+from unittest.mock import Mock
 
 import astropy.units as u
 import pytest
@@ -369,3 +370,16 @@ def test_quantity_pair_action():
     assert_quantity_allclose(args.energy_range[0][1], 30 * u.GeV)
     assert_quantity_allclose(args.energy_range[1][0], 300 * u.GeV)
     assert_quantity_allclose(args.energy_range[1][1], 300 * u.GeV)
+
+
+def test_validate_site_telescope_consistency_with_site_list():
+    parser = Mock()
+    helpers.validate_site_telescope_consistency(
+        {"site": ["North", "South"], "telescope": "LSTN-01"}, parser
+    )
+    parser.error.assert_not_called()
+
+    helpers.validate_site_telescope_consistency({"site": ["South"], "telescope": "LSTN-01"}, parser)
+    parser.error.assert_called_once_with(
+        "array element LSTN-01 belongs to site North, but site South was selected"
+    )

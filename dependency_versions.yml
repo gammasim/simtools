@@ -19,23 +19,26 @@ corsika-interaction-tables:
   source-url: https://gitlab.cta-observatory.org/cta-computing/dpps/simpipe/simulation_software/corsika7-interaction-tables.git
 model-repository:
   name: CTAO-Simulation-Model
-  default-ref: v0.19.0
+  default-ref: v0.20.0
   compatible-versions: ">=0.18.0"
   repository-url: https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models.git
+  development-repository-url: https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models-dev.git
 simtools-tests:
   repository: gammasim/simtools-tests
   source-url: https://github.com/gammasim/simtools-tests.git
   ref: main
-  resource-version: v0.40.0
+  resource-version: v0.41.0
 production-combinations:
-- corsika: v7.8010
-  sim_telarray: v2025-11-30-rc
 - corsika: v7.8050
   sim_telarray: v2025-11-30-rc
 corsika:
-- source-ref: v7.8010
 - source-ref: v7.8050
 sim_telarray:
 - source-ref: v2025-11-30-rc
 obdeect:
-  version: 0.13.0
+  version: 0.18.0
+  source-url: https://github.com/gammasim/obdeect.git
+simtools:
+  source-url: https://github.com/gammasim/simtools.git
+parameter-setting:
+  source-url: https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-model-parameter-setting.git

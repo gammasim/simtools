@@ -66,6 +66,9 @@ properties:
         ray_tracing_backend:
           description: Ray-tracing backend class of the software (see simtools.ray_tracing).
           $ref: '#/definitions/object_path'
+        camera_model_backend:
+          description: Camera-model backend class of the software (see simtools.camera.backends).
+          $ref: '#/definitions/object_path'
         package: {type: string}
         command: {type: string}
         command_module:

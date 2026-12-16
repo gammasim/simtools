@@ -533,7 +533,17 @@ def test_run_applications_passes_workflow_instrument_context(monkeypatch, tmp_te
             },
         },
     ]
-    _patch_run_dependencies(monkeypatch, mock_configurations, tmp_test_directory / "simtools.log")
+
+    def submit(*args, **kwargs):
+        output = Path(kwargs["configuration"]["output_path"])
+        metadata = output / "pm_photoelectron_spectrum" / "pm_photoelectron_spectrum-2.0.1.meta.yml"
+        metadata.parent.mkdir(parents=True)
+        metadata.write_text("dummy: value", encoding="utf-8")
+        return mock.Mock(stdout="ok", stderr="")
+
+    _patch_run_dependencies(
+        monkeypatch, mock_configurations, tmp_test_directory / "simtools.log", submit_mock=submit
+    )
     workflow_build_mock = mock.Mock(return_value={"id": "wf-activity-id"})
     monkeypatch.setattr(
         "simtools.runners.simtools_runner.workflow_metadata.build_workflow_activity_metadata",
@@ -724,6 +734,55 @@ def test_get_model_parameter_metadata_file(tmp_test_directory):
     assert simtools_runner._get_model_parameter_metadata_file(config) == metadata_file
 
 
+@pytest.mark.parametrize("version", ["1.0.0", None])
+def test_collects_metadata_written_by_application(tmp_test_directory, monkeypatch, version):
+    output = Path(str(tmp_test_directory))
+    old = output / "parameter" / "parameter-8.0.0.meta.yml"
+    old.parent.mkdir(parents=True)
+    old.write_text("old", encoding="utf-8")
+    new = old.with_name("parameter-1.0.0.meta.yml")
+
+    def run(*args, **kwargs):
+        new.write_text("new", encoding="utf-8")
+        return mock.Mock()
+
+    monkeypatch.setattr("simtools.job_execution.execution.run_command", run)
+    collected = []
+    simtools_runner._submit_application_and_collect_metadata(
+        ["application"],
+        {"output_path": str(output), "parameter_version": version},
+        None,
+        collected,
+        None,
+    )
+    assert collected == [new]
+    assert old.read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.parametrize("write_metadata", [True, False])
+def test_collects_only_updated_metadata(tmp_test_directory, monkeypatch, write_metadata):
+    output = Path(str(tmp_test_directory))
+    metadata = output / "parameter" / "parameter-1.0.0.meta.yml"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text("old", encoding="utf-8")
+
+    def run(*args, **kwargs):
+        if write_metadata:
+            metadata.write_text("new content", encoding="utf-8")
+        return mock.Mock()
+
+    monkeypatch.setattr("simtools.job_execution.execution.run_command", run)
+    collected = []
+    simtools_runner._submit_application_and_collect_metadata(
+        ["application"],
+        {"output_path": str(output), "parameter_version": "1.0.0"},
+        None,
+        collected,
+        None,
+    )
+    assert collected == ([metadata] if write_metadata else [])
+
+
 def test_find_collection_files(tmp_test_directory):
     tmp_path = Path(str(tmp_test_directory))
     with pytest.raises(FileNotFoundError, match=r"result\.ecsv"):
@@ -851,6 +910,33 @@ def test_effective_overrides_are_recorded_before_launch(mocker, tmp_test_directo
     assert payload["runtime_environment"] is None
     assert payload["applications"][0]["configuration"]["env_file"] == "explicit.env"
     assert payload["applications"][0]["configuration"][SIMULATION_MODELS_GIT_REVISION] == "v1.2.3"
+
+
+def test_workflow_skip_provenance_key_omits_resolved_workflow(tmp_test_directory):
+    output = Path(tmp_test_directory) / "workflow-output"
+    configurations = [{"configuration": {"output_path": str(output)}}]
+    workflow = Path(tmp_test_directory) / "skip.yml"
+    workflow.write_text("skip_provenance: true\napplications: []\n", encoding="utf-8")
+    simtools_runner._write_resolved_workflow(str(workflow), configurations, None, None)
+    assert not output.exists()
+
+    workflow.write_text("applications: []\n", encoding="utf-8")
+    simtools_runner._write_resolved_workflow(str(workflow), configurations, None, None)
+    assert (output / "provenance" / "resolved-workflow.yml").is_file()
+
+
+def test_provenance_path_option_skip_flag():
+    assert simtools_runner._provenance_path_option({"skip_provenance": True}) is False
+    assert (
+        simtools_runner._provenance_path_option(
+            {"skip_provenance": True, "provenance_path": "resolved.yml"}
+        )
+        is False
+    )
+    assert simtools_runner._provenance_path_option({"provenance_path": "resolved.yml"}) == (
+        "resolved.yml"
+    )
+    assert simtools_runner._provenance_path_option({}) is None
 
 
 def test_resolved_workflow_written_only_with_provenance_path(tmp_test_directory):
@@ -1042,6 +1128,31 @@ def test_prepare_runtime_environment_accepts_simulation_models(tmp_test_director
     monkeypatch.setattr(simtools_runner, "read_runtime_environment", lambda config: ["runtime"])
     runtime_environment, _ = simtools_runner.prepare_runtime_environment(runtime_file)
     assert runtime_environment["simulation_models"] == RUNTIME_WITH_MODELS["simulation_models"]
+
+
+@pytest.mark.parametrize(
+    ("simulation_models", "valid"),
+    [
+        ({"git_revision": "a" * 40}, True),
+        ({}, False),
+        ({"git_revision": "a" * 39}, False),
+    ],
+)
+def test_image_less_runtime_requires_full_model_revision(
+    tmp_test_directory, simulation_models, valid
+):
+    runtime_file = Path(tmp_test_directory) / "runtime.yml"
+    runtime_file.write_text(
+        yaml.safe_dump({"runtime_environment": {"simulation_models": simulation_models}})
+    )
+
+    if valid:
+        runtime_environment, run_time = simtools_runner.prepare_runtime_environment(runtime_file)
+        assert runtime_environment == {"simulation_models": simulation_models}
+        assert run_time == []
+    else:
+        with pytest.raises(jsonschema.ValidationError):
+            simtools_runner.prepare_runtime_environment(runtime_file)
 
 
 @pytest.mark.parametrize(
@@ -1268,3 +1379,43 @@ def test_container_does_not_pass_host_env_file_to_child(monkeypatch, tmp_test_di
     }
     simtools_runner.run_applications(args, run_time=["podman", "run", "image"])
     assert "env_file" not in submit.call_args.kwargs["configuration"]
+
+
+def test_image_less_runtime_passes_explicit_env_file_to_child(monkeypatch, tmp_test_directory):
+    submit = mock.Mock(return_value=mock.Mock(output="", error_output=""))
+    configs = [
+        {
+            "application": TELESCOPE_THROUGHPUT_APPLICATION,
+            "run_application": True,
+            "configuration": {},
+        }
+    ]
+    _patch_run_dependencies(
+        monkeypatch, configs, Path(tmp_test_directory) / "workflow.log", submit_mock=submit
+    )
+    args = {
+        **_runner_args(),
+        "env_file": "/host/production.env",
+        "_metadata_configuration_sources": {"env_file": "cli"},
+        "provenance_path": False,
+        "runtime_environment": {"simulation_models": {"git_revision": "a" * 40}},
+    }
+
+    simtools_runner.run_applications(args)
+
+    assert submit.call_args.kwargs["configuration"]["env_file"] == "/host/production.env"
+
+
+@pytest.mark.parametrize(
+    ("application", "value", "expected"),
+    [
+        (simtools_runner.SUBMIT_PARAMETER_APPLICATION, True, "true"),
+        (simtools_runner.SUBMIT_PARAMETER_APPLICATION, False, "false"),
+        (simtools_runner.SUBMIT_PARAMETER_APPLICATION, "5 cm", "5 cm"),
+        ("other-application", True, True),
+    ],
+)
+def test_stringify_boolean_parameter_value(application, value, expected):
+    config = {"application": application, "configuration": {"value": value}}
+    simtools_runner._stringify_boolean_parameter_value(config)
+    assert config["configuration"]["value"] == expected

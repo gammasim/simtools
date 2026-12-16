@@ -206,6 +206,8 @@ class RunnerServices:
 
         if self.config.run_mode is not None and self.config.run_mode != "":
             primary_name = self.config.run_mode
+            if primary_name == "pedestals_flasher_dc":
+                primary_name = "flasher_dc"
         else:
             primary_name = (
                 self.config.primary_particle.name if self.config.primary_particle else None
@@ -223,9 +225,16 @@ class RunnerServices:
             + f"azm{round(self.config.azimuth_angle):03}deg_"
             + f"{self.array_model.site}_"
             + (f"{self.array_model.layout_name}_" if self.array_model.layout_name else "")
+            + self._direct_injection_telescope_suffix()
             + (self.array_model.model_version if not is_multi_pipe else "")
             + file_label
         )
+
+    def _direct_injection_telescope_suffix(self):
+        """Return the telescope names of a direct-injection run without a layout name."""
+        if self.config.run_mode != "direct_injection" or self.array_model.layout_name:
+            return ""
+        return "".join(f"{name}_" for name in self.array_model.telescope_models)
 
     def _get_sub_directory(self, run_number, dir_path):
         """
@@ -349,3 +358,51 @@ class RunnerServices:
             }
         self._logger.warning("Number of events cannot be determined from non-CORSIKA config.")
         return {"runtime": runtime, "n_events": None}
+
+
+class RunnerBase:
+    """Shared context and file-service setup for simulation runners.
+
+    Parameters
+    ----------
+    run_type : str
+        Output-directory type used by the runner services.
+    label : str, optional
+        Instance label used in output file names.
+    config : CorsikaConfig or dict, optional
+        Simulation configuration.
+    array_model : ArrayModel, optional
+        Telescope and site models used for file naming.
+    context : RunContext, optional
+        Runtime context for paths and configuration.
+    """
+
+    def __init__(self, *, run_type, label=None, config=None, array_model=None, context=None):
+        """Initialize shared runner state and file services."""
+        self._logger = logging.getLogger(type(self).__module__)
+        self.label = label
+        self.context = context or getattr(config, "context", None) or RunContext.from_environment()
+        self._base_directory = None
+        self.runner_service = RunnerServices(
+            config,
+            run_type=run_type,
+            label=label,
+            array_model=array_model,
+            context=self.context,
+        )
+        self.file_list = None
+
+    def get_resources(self, runtime=None):
+        """Return resources used by the simulation.
+
+        Parameters
+        ----------
+        runtime : float, optional
+            Wall-clock runtime in seconds.
+
+        Returns
+        -------
+        dict
+            Runtime and event count when available.
+        """
+        return self.runner_service.get_resources(runtime=runtime)

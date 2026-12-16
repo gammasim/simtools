@@ -3,11 +3,10 @@
 import shlex
 from pathlib import Path
 
-from simtools.model.mirrors import is_dual_mirror
 from simtools.runners.sim_telarray_stage import (
     BYPASS_CAMERA_ONLY,
     BYPASS_OPTICS_OPTION,
-    CAMERA_ONLY_BYPASS_LEVEL,
+    bypass_level,
 )
 from simtools.runners.stages import (
     STDIN,
@@ -18,9 +17,9 @@ from simtools.runners.stages import (
     single_downstream,
     stage_file,
 )
-from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files
+from simtools.simulation_software.obdeect import simtel as obdeect_streams
 from simtools.simulation_software.obdeect import streams
 
 
@@ -125,6 +124,9 @@ class StreamToSimtelStage(CatalogStage):
         Efficiency factors pending upstream that sim_telarray does not apply (``--allow-pending``).
     scaled_factors : tuple of str
         Efficiency factors whose sim_telarray table holds f/f_env (``--scaled-factor``).
+    unity_factors : tuple of str
+        Factors applied upstream by the trace, for which sim_telarray is set to 1
+        (``--unity-factor``).
     write_atmprof : bool
         Write the atmospheric profile of the site for the converter (light-source streams).
     """
@@ -138,14 +140,17 @@ class StreamToSimtelStage(CatalogStage):
         allow_pending=(),
         scaled_factors=(),
         write_atmprof=False,
+        bypass_optics=None,
+        unity_factors=(),
     ):
         """Initialize StreamToSimtelStage."""
         self.run_files = run_files
         self.write_atmprof = write_atmprof
+        self.bypass_optics = bypass_optics
         self.array_model = array_model
         self.allow_pending = tuple(allow_pending)
         self.scaled_factors = tuple(scaled_factors)
-        self.bypass_optics = CAMERA_ONLY_BYPASS_LEVEL
+        self.unity_factors = tuple(unity_factors)
         self.file_list = None
 
     @classmethod
@@ -153,26 +158,34 @@ class StreamToSimtelStage(CatalogStage):
         """Return the stage of the array model (the first array model of the run)."""
         options = inputs.options_of(cls.name)
         scaled_factors = tuple(options.get("scaled_factors", ()))
+        # The Bypass_Optics mode of the downstream sim_telarray stage (camera-frame photons need it)
+        sim_options = inputs.options_of("sim_telarray")
+        bypass_optics = bypass_level(
+            sim_options.get(BYPASS_OPTICS_OPTION, BYPASS_CAMERA_ONLY),
+            inputs.array_models[0].telescope_models,
+        )
         if efficiency_envelope_enabled(inputs):
             # sim_telarray's QE table holds QE / envelope (see simulation_software.efficiency)
             scaled_factors = tuple(dict.fromkeys((*scaled_factors, efficiency.OBDEECT_QE_FACTOR)))
-        stage = cls(
-            files_of_run(inputs, label),
-            inputs.array_models[0],
-            allow_pending=options.get("allow_pending", ()),
-            scaled_factors=scaled_factors,
-            # light-source streams carry no ATMPROF block: the site profile is written
-            write_atmprof=inputs.calibration is not None,
+        unity = (
+            ()
+            if bypass_optics is None
+            else obdeect_streams.unity_factors(
+                inputs.array_models[0].telescope_models, traced="obdeect_optics" in inputs.stages
+            )
         )
-        mode = inputs.options_of("sim_telarray").get(BYPASS_OPTICS_OPTION, BYPASS_CAMERA_ONLY)
-        if mode != BYPASS_CAMERA_ONLY:
-            mirror_classes = {
-                is_dual_mirror(t) for t in stage.array_model.telescope_models.values()
-            }
-            if len(mirror_classes) != 1:
-                raise ValueError("Bypass_Optics needs telescopes to share one mirror class.")
-            stage.bypass_optics = bypass_optics_level(mirror_classes.pop())
-        return [stage]
+        return [
+            cls(
+                files_of_run(inputs, label),
+                inputs.array_models[0],
+                allow_pending=options.get("allow_pending", ()),
+                scaled_factors=scaled_factors,
+                # light-source streams carry no ATMPROF block: the site profile is written
+                write_atmprof=inputs.calibration is not None,
+                bypass_optics=bypass_optics,
+                unity_factors=unity,
+            )
+        ]
 
     def prepare(self, run_number, input_file=None, output=None):
         """
@@ -196,15 +209,15 @@ class StreamToSimtelStage(CatalogStage):
         if input_file is None:
             raise ValueError(f"{self.name} reads a photon stream: give a file or STDIN.")
         atmprof = self.write_atmprof_file(run_number) if self.write_atmprof else None
-        command = streams.to_simtel_command(
+        command = obdeect_streams.to_simtel_command(
             self.write_camera_map(run_number),
             input_file,
             self.allow_pending,
             self.scaled_factors,
             atmprof=atmprof,
+            bypass_optics=self.bypass_optics,
+            unity_factor_names=self.unity_factors,
         )
-        index = command.index("--camera-map") + 2
-        command[index:index] = ["--bypass-optics", str(self.bypass_optics)]
         return _connect_output(self.name, shlex.join(command), output, self.output_file(run_number))
 
     def camera_map_file(self, run_number):
@@ -225,7 +238,7 @@ class StreamToSimtelStage(CatalogStage):
         Each line is ``telescope_id mirror_class camera_rotation_deg``, with the CORSIKA
         telescope id of the telescope.
         """
-        return streams.write_camera_map(
+        return obdeect_streams.write_camera_map(
             self.array_model.telescope_models, self.camera_map_file(run_number)
         )
 

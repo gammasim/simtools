@@ -12,3 +12,8 @@ Base modules for calling external simulation software.
 .. automodule:: simtools.runners.simulator
    :members:
 ```
+
+```{eval-rst}
+.. automodule:: simtools.utils.run_seeds
+   :members:
+```

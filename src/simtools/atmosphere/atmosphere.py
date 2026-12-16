@@ -5,6 +5,29 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+from scipy.constants import speed_of_light
+
+
+def air_light_speed(observation_height_m, atmosphere_profile):
+    """Return the speed of the light front at the observation level in m/ns.
+
+    Parameters
+    ----------
+    observation_height_m: float
+        Observation level above sea level in m (the corsika_observation_level parameter).
+
+    atmosphere_profile : AtmosphereProfile
+        Atmospheric profile containing refractivity as a function of altitude.
+
+    Returns
+    -------
+    float
+        Light speed at the observation level in m/ns.
+    """
+    refractive_index = 1.0 + atmosphere_profile.interpolate(
+        float(observation_height_m) * u.m, "n_minus_1"
+    )
+    return speed_of_light * (u.m / u.s).to(u.m / u.ns) / refractive_index
 
 
 class AtmosphereProfile:

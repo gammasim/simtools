@@ -15,13 +15,14 @@ each image. The catalog only names the published images.
 | --- | --- | --- |
 | `images` | Registry and tag suffix of the CORSIKA and sim_telarray images | Production and development image builds |
 | `corsika`, `sim_telarray` | Component version (`source-ref`), optional `build-id`, optional image digests | Production matrix, development images |
-| `obdeect.version` | Pinned obdeect Python package version | Integration-test CI |
+| `obdeect` | Pinned obdeect Python package version, source repository URL | Integration-test CI, companion refs |
 | `production-combinations` | CORSIKA and sim_telarray versions per production image, optional CPU variants | Production matrix |
 | `base-image`, `python`, `apptainer` | Container base image and tool versions | Image builds, summary export |
 | `corsika-interaction-tables` | Interaction tables reference | Integration test setup |
-| `model-repository` | Simulation model repository, default ref, compatible release range | CI and runtime model checks |
+| `model-repository` | Simulation model repository (and development repository) URL, default ref, compatible release range | CI and runtime model checks |
 | `simtools-tests` | Test repository, ref, and resource directory version | CI and runtime test resources |
 | `cpu-variants` | CPU variants of the images | Production matrix |
+| `simtools`, `parameter-setting` | Source repository URL of simtools and of the parameter-setting repository | Companion refs (`ci/companion_refs.py`) |
 
 ## Update dependencies
 
@@ -40,7 +41,7 @@ images:
   registry: ghcr.io/gammasim
   tag-suffix: -gl1
 corsika:
-- source-ref: v7.8010
+- source-ref: v7.8050
 sim_telarray:
 - source-ref: v2025-11-30-rc
 ```
@@ -48,12 +49,12 @@ sim_telarray:
 resolves to these image references for the `avx2` CPU variant:
 
 ```text
-ghcr.io/gammasim/corsika7:v78010-avx2-gl1
+ghcr.io/gammasim/corsika7:v78050-avx2-gl1
 ghcr.io/gammasim/sim_telarray:v2025-11-30-rc-gl1
 ```
 
 Image tags use the build ID of each component. A CORSIKA `source-ref` of the form
-`v<major>.<minor>` gives the build ID by removing the `v` and the dot (`v7.8010` gives `78010`).
+`v<major>.<minor>` gives the build ID by removing the `v` and the dot (`v7.8050` gives `78050`).
 A sim_telarray `source-ref` that is not a valid image tag, for example one containing a slash,
 requires an explicit `build-id`. Build IDs in the production matrix do not include the tag suffix.
 
@@ -104,6 +105,10 @@ defaults to `main` and can be overridden with `SIMTOOLS_TESTS_BRANCH` or its wor
 resource directory is selected independently by `resource-version`. Integration-test CI reads
 `obdeect.version` from the catalog to install and verify the obdeect package used by obdeect
 workflows.
+
+The CI of simtools and of the repositories that use it selects development branches of
+companion repositories with the same name automatically; the repository URLs come from this
+catalog. See `ci/README.md`.
 
 ## Model compatibility
 

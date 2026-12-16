@@ -12,6 +12,9 @@ def inspect_sim_telarray_file(file_path, max_entries=50, format_report=True):
     global_meta, telescope_meta = simtel_io_metadata.read_sim_telarray_metadata(file_path)
     sorted_global_items = sorted(global_meta.items()) if global_meta is not None else []
     telescope_ids = sorted(telescope_meta.keys())
+    telescope_names = [
+        (tel_id, _telescope_name(telescope_meta[tel_id])) for tel_id in telescope_ids
+    ]
     report = {
         "file_path": Path(file_path),
         "file_type": "sim_telarray",
@@ -21,8 +24,15 @@ def inspect_sim_telarray_file(file_path, max_entries=50, format_report=True):
         "telescope_count": len(telescope_ids),
         "telescope_ids": telescope_ids[:max_entries],
         "telescope_ids_truncated": _is_truncated(telescope_ids, max_entries),
+        "telescope_names": telescope_names[:max_entries],
+        "telescope_names_truncated": _is_truncated(telescope_names, max_entries),
     }
     return _format_simtel_report(report) if format_report else report
+
+
+def _telescope_name(metadata):
+    """Return the telescope name of one telescope's metadata (optics, then camera variant)."""
+    return metadata.get("optics_config_variant") or metadata.get("camera_config_variant")
 
 
 def _format_simtel_report(report):
@@ -33,8 +43,15 @@ def _format_simtel_report(report):
         f"file_size_bytes: {report['file_size_bytes']}",
         f"telescope_count: {report['telescope_count']}",
         f"telescope_ids: {report['telescope_ids']}",
-        "global_metadata:",
+        "telescope_names:",
     ]
+    if report.get("telescope_names"):
+        lines.extend(
+            f"- {tel_id}: {name or 'unknown'}" for tel_id, name in report["telescope_names"]
+        )
+    else:
+        lines.append("- none")
+    lines.append("global_metadata:")
     if report["global_metadata"]:
         lines.extend(f"- {key}: {value}" for key, value in report["global_metadata"].items())
     else:
@@ -43,6 +60,8 @@ def _format_simtel_report(report):
         lines.append("- ... metadata truncated ...")
     if report["telescope_ids_truncated"]:
         lines.append("telescope_ids_truncated: True")
+    if report.get("telescope_names_truncated"):
+        lines.append("telescope_names_truncated: True")
     return "\n".join(lines)
 
 

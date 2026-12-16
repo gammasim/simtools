@@ -19,9 +19,9 @@ inputs:
     required: false
     default: ""
   simtools-tests-branch:
-    description: simtools-tests branch used by tests.
+    description: simtools-tests branch used by tests; empty uses the companion branch or main.
     required: false
-    default: "main"
+    default: ""
   extras:
     description: pip extras installed with simtools.
     required: false
@@ -43,6 +43,12 @@ runs:
       run: |
         bash .github/scripts/install_python_dependencies.sh -e ".[${EXTRAS}]"
 
+    - name: Install companion obdeect
+      if: ${{ inputs.install-dependencies == 'true' }}
+      shell: bash -leo pipefail {0}
+      run: |
+        python ci/companion_refs.py install --obdeect-only
+
     - name: Export test repository settings
       if: ${{ inputs.extract-simulation-model == 'true' }}
       shell: bash -leo pipefail {0}
@@ -57,7 +63,12 @@ runs:
         python src/simtools/applications/dependency_versions.py --format env >> "$GITHUB_ENV"
         CATALOG_MODEL_BRANCH=$(python src/simtools/applications/dependency_versions.py \
           --format env | sed -n 's/^SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=//p')
-        MODEL_BRANCH="${MODEL_BRANCH:-$CATALOG_MODEL_BRANCH}"
+        if [[ -z "$MODEL_BRANCH" ]]; then
+          MODEL_BRANCH=$(python ci/companion_refs.py resolve simulation-models --default "$CATALOG_MODEL_BRANCH")
+        fi
+        if [[ -z "$TESTS_BRANCH" ]]; then
+          TESTS_BRANCH=$(python ci/companion_refs.py resolve simtools-tests --default main)
+        fi
         git check-ref-format --branch "$MODEL_BRANCH"
         git check-ref-format --branch "$TESTS_BRANCH"
         {

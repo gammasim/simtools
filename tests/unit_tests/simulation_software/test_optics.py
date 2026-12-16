@@ -9,6 +9,7 @@ import pytest
 
 from simtools.simulation_software import optics
 from simtools.simulation_software.optics import OpticsRequest, derive_seed
+from simtools.utils.run_seeds import RunSeeds
 
 _NOT_IN_RANGE = "must lie in"
 
@@ -41,7 +42,7 @@ def _array_model(types_by_name, seed_string="11,22"):
         telescope_models=models,
         model_version="7.0.0",
         site="South",
-        sim_telarray_seed=SimpleNamespace(seed_string=seed_string, instrument_seed=None),
+        run_seeds=RunSeeds.from_configuration(SimpleNamespace(seed_string=seed_string)),
     )
 
 

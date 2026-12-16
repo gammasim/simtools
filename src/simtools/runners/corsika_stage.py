@@ -3,7 +3,9 @@
 import logging
 import shlex
 import stat
+import sys
 from pathlib import Path
+from uuid import uuid4
 
 from simtools.corsika import build_options
 from simtools.job_execution.process_accounting import build_accounting_command
@@ -16,8 +18,10 @@ class CorsikaStage(CatalogStage):
     """
     CORSIKA air-shower simulation stage.
 
-    Writes the CORSIKA input card and the commands that run CORSIKA. A streamed output is
-    passed to the downstream commands with ``multipipe_corsika``.
+    Writes the CORSIKA input card and the commands that run CORSIKA. Streamed output is passed
+    through CORSIKA's output pipe to downstream commands. Obdeect chains use a supervised stream
+    fan-out; ``multipipe_corsika`` handles sim_telarray chains and their cooperative sequential
+    processing.
 
     Parameters
     ----------
@@ -26,7 +30,8 @@ class CorsikaStage(CatalogStage):
     label : str
         Instance label.
     sequential : bool
-        Run multipipe_corsika in sequential mode (no parallel CORSIKA/downstream execution).
+        Run obdeect stream consumers one at a time after spooling; sim_telarray chains use
+        multipipe_corsika's cooperative sequential mode.
     save_output : bool
         Also save the streamed CORSIKA output to a compressed file.
     """
@@ -43,6 +48,8 @@ class CorsikaStage(CatalogStage):
         self.sequential = sequential
         self.save_output = save_output
         self.context = context or corsika_config.context
+        self.direct_stream = False
+        self.stream_status_file = None
         self.runner_service = RunnerServices(
             corsika_config, run_type="corsika", label=label, context=self.context
         )
@@ -61,6 +68,8 @@ class CorsikaStage(CatalogStage):
             save_output=inputs.args.get("save_corsika_output", False),
             context=inputs.context,
         )
+        chain_software = inputs.chain.software if inputs.chain is not None else ()
+        stage.direct_stream = "obdeect" in chain_software and "sim_telarray" not in chain_software
         return [stage]
 
     def prepare(self, run_number, input_file=None, output=None):
@@ -110,7 +119,7 @@ class CorsikaStage(CatalogStage):
             log_file=self.runner_service.get_file_name("corsika_log", run_number=run_number),
             input_file=corsika_input,
         )
-        return [
+        run_lines = [
             f"export CORSIKA_DATA={shlex.quote(str(run_dir))}",
             'mkdir -p "$CORSIKA_DATA"',
             'cd "$CORSIKA_DATA" || exit 2',
@@ -118,40 +127,95 @@ class CorsikaStage(CatalogStage):
             "# Running corsika",
             shlex.join(accounting_command),
         ]
+        if self.stream_status_file is not None:
+            run_lines.append(
+                shlex.join(
+                    [
+                        sys.executable,
+                        "-m",
+                        "simtools.runners.stream_fanout",
+                        "--check-status",
+                        str(self.stream_status_file),
+                    ]
+                )
+            )
+        return run_lines
 
     def _write_stream(self, run_number, output):
-        """Write the multipipe configuration and script; return the script path."""
+        """Write the output-pipe script and, when needed, multipipe configuration."""
         multipipe_file = self.stream_service.get_file_name(
             "multi_pipe_config", run_number=run_number
         )
-        with open(multipipe_file, "w", encoding="utf-8") as file:
-            for command in output.commands:
-                file.write(f"{command}\n\n")
+        multipipe_script = self.stream_service.get_file_name(
+            "multi_pipe_script", run_number=run_number
+        )
+        direct_stream = self.direct_stream and bool(output.commands)
+        self.stream_status_file = None
+        if direct_stream:
+            self.file_list.pop("multi_pipe_config", None)
+            consumer_commands = list(output.commands)
             if self.save_output:
                 corsika_output = self.runner_service.get_file_name(
                     "corsika_output", run_number=run_number
                 )
-                file.write(f"zstd > {shlex.quote(str(corsika_output))}\n")
-        self._logger.info(f"Multipipe script: {multipipe_file}")
+                consumer_commands.append(f"zstd > {shlex.quote(str(corsika_output))}")
+            fanout_command = [
+                sys.executable,
+                "-m",
+                "simtools.runners.stream_fanout",
+            ]
+            status_file = multipipe_script.with_name(
+                f"{multipipe_script.name}.{uuid4().hex}.status"
+            )
+            self.stream_status_file = status_file
+            if self.sequential:
+                fanout_command.append("--sequential")
+            for command in consumer_commands:
+                fanout_command.extend(["--command", command])
+            accounting_command = build_accounting_command(
+                fanout_command,
+                self.stream_service.get_file_name("multi_pipe_resources", run_number=run_number),
+                "multipipe",
+                run_number,
+                model_version=self.corsika_config.array_model.model_version,
+            )
+            script_text = "\n".join(
+                [
+                    "#!/usr/bin/env bash",
+                    "set +e",
+                    shlex.join(accounting_command),
+                    "status=$?",
+                    f"printf '%s\\n' \"$status\" > {shlex.quote(str(status_file))}",
+                    'exit "$status"',
+                ]
+            )
+        else:
+            with open(multipipe_file, "w", encoding="utf-8") as file:
+                for command in output.commands:
+                    file.write(f"{command}\n\n")
+                if self.save_output:
+                    corsika_output = self.runner_service.get_file_name(
+                        "corsika_output", run_number=run_number
+                    )
+                    file.write(f"zstd > {shlex.quote(str(corsika_output))}\n")
+            self._logger.info(f"Multipipe script: {multipipe_file}")
 
-        multipipe_script = self.stream_service.get_file_name(
-            "multi_pipe_script", run_number=run_number
-        )
-        multipipe_command = [
-            self.context.software.sim_telarray_path / "bin/multipipe_corsika",
-            "-c",
-            multipipe_file,
-        ]
-        if self.sequential:
-            multipipe_command.append("--sequential")
-        accounting_command = build_accounting_command(
-            multipipe_command,
-            self.stream_service.get_file_name("multi_pipe_resources", run_number=run_number),
-            "multipipe",
-            run_number,
-            model_version=self.corsika_config.array_model.model_version,
-        )
-        multipipe_script.write_text(shlex.join(accounting_command), encoding="utf-8")
+            multipipe_command = [
+                self.context.software.sim_telarray_path / "bin/multipipe_corsika",
+                "-c",
+                multipipe_file,
+            ]
+            if self.sequential:
+                multipipe_command.append("--sequential")
+            accounting_command = build_accounting_command(
+                multipipe_command,
+                self.stream_service.get_file_name("multi_pipe_resources", run_number=run_number),
+                "multipipe",
+                run_number,
+                model_version=self.corsika_config.array_model.model_version,
+            )
+            script_text = shlex.join(accounting_command)
+        multipipe_script.write_text(script_text, encoding="utf-8")
         multipipe_script.chmod(multipipe_script.stat().st_mode | stat.S_IEXEC)
         return multipipe_script
 

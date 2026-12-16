@@ -726,6 +726,30 @@ def test_build_production_job_manifest_preserves_truthful_backfill_metadata(tmp_
     assert manifest["configuration"]["atmosphere"] == atmosphere
 
 
+def test_obdeect_eventio_manifest_identifies_producer(tmp_test_directory):
+    output_directory = Path(tmp_test_directory) / "job-000012"
+    output_directory.mkdir()
+    path = "gamma_run000012.simtel.zst"
+    (output_directory / path).touch()
+    manifest = build_production_job_manifest(
+        _args(
+            energy_range=(0.03 * u.TeV, 300 * u.TeV),
+            core_scatter=(10, 500 * u.m),
+            showers_per_run=100,
+            simulation_software=["corsika_to_stream", "obdeect_optics", "obdeect_camera"],
+        ),
+        _simulator("MSTS-01", run_number=12),
+        output_directory,
+        file_inventory={"eventio": [path]},
+        catalog_metadata={"runNumber": 12},
+        atmosphere_configuration={},
+    )
+    assert manifest["file_provenance"][path] == {"producer": "obdeect", "format": "eventio"}
+    manifest_path = output_directory / "simulate_prod_job_metadata.yml"
+    write_data_to_file(manifest, manifest_path)
+    assert check_manifest(ProductionManifest(path=manifest_path, data=manifest))["valid"]
+
+
 def test_build_production_job_manifest_records_resolved_overrides_and_atmosphere(
     tmp_test_directory,
 ):

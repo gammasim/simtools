@@ -60,11 +60,6 @@ def test_application_plot_custom_structure(
     if shadowing:
 
         class OpticalModel:
-            @classmethod
-            def from_records(cls, records, read_file, **kwargs):
-                assert "mast mast cylinder" in read_file("telescope_structure")
-                return cls()
-
             def star_photons(self, photons, seed):
                 return photons
 
@@ -81,7 +76,13 @@ def test_application_plot_custom_structure(
         obdeect = ModuleType("obdeect")
         obdeect.__path__ = []
         ray_tracing = ModuleType("obdeect.ray_tracing")
+
+        def optical_model_from_records(records, read_file, **kwargs):
+            assert "mast mast cylinder" in read_file("telescope_structure")
+            return OpticalModel()
+
         ray_tracing.OpticalModel = OpticalModel
+        ray_tracing.optical_model_from_records = optical_model_from_records
         ray_tracing.DETECTED = 1
         monkeypatch.setitem(sys.modules, "obdeect", obdeect)
         monkeypatch.setitem(sys.modules, "obdeect.ray_tracing", ray_tracing)

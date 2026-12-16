@@ -31,6 +31,10 @@ Typical outputs are:
 - copied grid output files, including logs, optional histogram files, model archives, moved event files,
   and `simtools.log.gz`, when `--grid_output_path` is configured
 
+For EventIO outputs, the job manifest's `file_provenance` records the producing software and
+format for each file. The `.simtel.zst` suffix identifies a compatible file format; consult the
+manifest to identify its producer.
+
 CORSIKA and sim_telarray stdout is saved in `.log.gz` files; matching `.err.gz` files
 contain stderr. Both streams are retained when packaging grid outputs and inspecting logs.
 
