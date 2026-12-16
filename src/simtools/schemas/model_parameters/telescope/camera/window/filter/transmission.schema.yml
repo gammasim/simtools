@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.camera.window.filter.transmission
 description: >-
-  Wavelength-dependent transmission of the camera window or filter, used when the window is not
+  Wavelength-dependent transmission of the camera window or filter, applied when the window is not
   traced.
 value_schema:
   type: object
@@ -25,9 +25,6 @@ table:
     datatype: float64
     minimum: 0
     maximum: 1
-applies_to:
-  telescope.camera.window.model:
-  - filter
 plot_configuration:
 - type: camera_filter
   title: Camera filter

@@ -85,6 +85,15 @@ Expected final print-out message:
     INFO::ray_tracing(l434)::plot::Plotting eff_flen vs off-axis angle
 ```
 
+## Camera window with the obdeect backend
+
+With `--ray_tracing_backend obdeect`, `telescope.camera.window.model` selects the treatment of the
+camera window. With `traced`, the window is traced from the `telescope.camera.window.traced.*`
+records (refraction, Fresnel reflection and bulk absorption). With `filter`, the window is not
+traced and `telescope.camera.window.filter.transmission` holds its transmission. Use
+`--overwrite_model_parameters` to select the traced window, for example
+`{"LSTN-design": {"telescope.camera.window.model": {"selected": "traced"}}}`.
+
 ## Command line arguments
 
 ```{eval-rst}
@@ -103,4 +112,14 @@ Expected final print-out message:
 ```{eval-rst}
 .. simtools-integration-example::
     :file: validate_optics_cumulative_psf_prod6_psf.yml
+```
+
+```{eval-rst}
+.. simtools-integration-example::
+    :file: validate_optics_run_obdeect.yml
+```
+
+```{eval-rst}
+.. simtools-integration-example::
+    :file: validate_optics_run_obdeect_window.yml
 ```

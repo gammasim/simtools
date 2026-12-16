@@ -212,7 +212,7 @@ def _accumulate_trigger_topology(
             continue
         accumulator["trigger_multiplicity"][len(telescopes)] += 1
         accumulator["trigger_combinations"][",".join(telescopes)] += 1
-        for telescope in set(telescopes):
+        for telescope in sorted(set(telescopes)):
             accumulator["telescope_participation"][telescope] += 1
         for subset_name, multiplicity in _subset_counts_for_trigger(telescopes).items():
             accumulator["subset_multiplicity"][subset_name][multiplicity] += 1

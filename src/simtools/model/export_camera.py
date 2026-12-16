@@ -53,9 +53,9 @@ def convert_camera(bundle, out):
 def _convert_camera_window(bundle, out):
     """Camera window: the filter representation only.
 
-    sim_telarray cannot trace a camera window, so a traced window (``window.model`` ``traced``)
-    is rejected; the user must select the filter representation. The filter transmission and
-    its incidence-angle table are written only when ``window.model`` selects ``filter``.
+    sim_telarray cannot trace a camera window, so it always uses the filter transmission and its
+    incidence-angle table, whichever representation ``window.model`` selects; the traced
+    records are not written. A traced window without a filter transmission is rejected.
     """
     type_path = "telescope.camera.window.model"
     if not bundle.has(type_path):
@@ -63,15 +63,14 @@ def _convert_camera_window(bundle, out):
             raise ModelExportError(f"{type_path} is missing for {bundle.instrument}")
         return
     selected = bundle.value(type_path)["selected"]
-    if selected == "traced":
-        raise ModelExportError(
-            f"{bundle.instrument}: telescope.camera.window is traced; sim_telarray "
-            "cannot trace a camera window. Select the filter representation "
-            "(telescope.camera.window.model = filter)."
-        )
-    if selected != "filter":
+    if selected not in ("filter", "traced"):
         raise ModelExportError(f"{type_path} selects {selected!r}, which has no sim_telarray form")
     filter_path = "telescope.camera.window.filter.transmission"
+    if selected == "traced" and not bundle.has(filter_path):
+        raise ModelExportError(
+            f"{bundle.instrument}: telescope.camera.window is traced and has no {filter_path}; "
+            "sim_telarray cannot trace a camera window and needs the filter transmission."
+        )
     if bundle.has(filter_path):
         out.put_file("camera_filter", bundle_table_text(bundle, filter_path), bundle, filter_path)
     angle_path = "telescope.camera.window.filter.incidence_angle"

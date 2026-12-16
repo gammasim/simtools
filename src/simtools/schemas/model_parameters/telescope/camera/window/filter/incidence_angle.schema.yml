@@ -23,9 +23,6 @@ table:
     datatype: float64
     minimum: 0
     maximum: 1
-applies_to:
-  telescope.camera.window.model:
-  - filter
 plot_configuration:
 - type: camera_filter_photon_incident_angle
   title: Photon incident angles

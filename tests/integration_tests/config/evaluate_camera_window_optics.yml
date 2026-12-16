@@ -1,0 +1,46 @@
+---
+applications:
+- application: simtools-evaluate-camera-window-optics
+  docs:
+    title: Compare flat and spherical LST camera windows
+    summary: Trace a star across the LST camera and measure the window's effect on the image.
+  model_version_use_current: true
+  configuration:
+    model_version: 8.0.0
+    test: true
+    site: North
+    telescope: LSTN-01
+    number_of_photons: 4096
+    offset_step: 1
+    camera_azimuth_deg: 90
+    output_path: simtools-output
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: camera_window_optics.ecsv
+      validations:
+      - type: table
+        minimum_rows: 6
+        columns:
+          case:
+            allowed_values: [reference, flat, spherical]
+          window_transmission:
+            range:
+              minimum: 0
+              maximum: 1
+    - path_descriptor: output_path
+      file: camera_window_centroid_summary.ecsv
+      validations:
+      - type: table
+        minimum_rows: 2
+        columns:
+          offset_deg:
+            range:
+              minimum: 0
+    - path_descriptor: output_path
+      file: camera_window_optics.png
+    - path_descriptor: output_path
+      file: camera_window_images.png
+  test_name: lst_window_comparison
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

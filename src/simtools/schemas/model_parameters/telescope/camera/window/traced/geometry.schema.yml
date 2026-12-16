@@ -18,6 +18,13 @@ value_schema:
         True if the rim between the clear aperture and the outer diameter blocks photons;
         optional.
       type: boolean
+    flat_rim:
+      description: >-
+        True if the rim between the clear aperture and the outer diameter is a transparent flat
+        ring perpendicular to the optical axis whose faces meet the faces of the spherical cap at
+        its edge; the flange plane is the plane of this ring. Sphere only; excludes an opaque rim;
+        optional.
+      type: boolean
     shape:
       description: >-
         Window shape: flat plate, or spherical shell convex towards the mirror.
@@ -75,13 +82,25 @@ value_schema:
       shape:
         const: flat
     not:
-      required:
-      - radius_of_curvature
+      anyOf:
+      - required:
+        - radius_of_curvature
+      - required:
+        - flat_rim
+        properties:
+          flat_rim:
+            const: true
   - properties:
       shape:
         const: sphere
     required:
     - radius_of_curvature
-applies_to:
-  telescope.camera.window.model:
-  - traced
+  not:
+    required:
+    - flat_rim
+    - opaque_rim
+    properties:
+      flat_rim:
+        const: true
+      opaque_rim:
+        const: true

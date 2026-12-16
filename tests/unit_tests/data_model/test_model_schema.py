@@ -898,8 +898,22 @@ def test_packaged_camera_window_selector_and_branches(packaged_descriptors):
         )
     filter_path = "telescope.camera.window.filter.transmission"
     traced_path = "telescope.camera.window.traced.geometry"
-    assert packaged_descriptors[filter_path]["applies_to"] == {window_type: ["filter"]}
-    assert packaged_descriptors[traced_path]["applies_to"] == {window_type: ["traced"]}
+    geometry = {
+        "shape": "flat",
+        "thickness": {"value": 0.5, "unit": "cm"},
+        "aperture_diameter": {"value": 235.15, "unit": "cm"},
+        "outer_diameter": {"value": 250.34, "unit": "cm"},
+        "flange_offset": {"value": 2.0, "unit": "cm"},
+    }
+    for selected in ("filter", "traced"):
+        _validate_resolved_model(
+            {
+                window_type: {"selected": selected},
+                filter_path: {"table": "transmission-1.0.0.ecsv"},
+                traced_path: geometry,
+            },
+            packaged_descriptors,
+        )
 
 
 def test_packaged_camera_window_geometry_shape_rules(packaged_descriptors):
@@ -1209,3 +1223,134 @@ def test_digital_prescale_division(multiplier, divisor, valid):
     schema = _trigger_part("digital_sum")
     prescale = {"multiplier": {"value": multiplier}, "divisor": {"value": divisor}}
     assert Draft202012Validator(schema["properties"]["prescale"]).is_valid(prescale) is valid
+
+
+WINDOW_GEOMETRY = "telescope.camera.window.traced.geometry"
+
+
+@pytest.mark.parametrize(
+    "window_parameters",
+    [
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 2.0, "unit": "cm"},
+        },
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 2.0, "unit": "cm"},
+            "flat_rim": True,
+        },
+        {
+            "shape": "flat",
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 0.0, "unit": "cm"},
+        },
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 3.5, "unit": "m"},
+            "thickness": {"value": 5.0, "unit": "mm"},
+            "aperture_diameter": {"value": 2351.5, "unit": "mm"},
+            "outer_diameter": {"value": 2.5034, "unit": "m"},
+            "flange_offset": {"value": 20.0, "unit": "mm"},
+        },
+    ],
+)
+def test_camera_window_geometry_accepts_valid_shapes(window_parameters):
+    validate_value(WINDOW_GEOMETRY, window_parameters)
+
+
+@pytest.mark.parametrize(
+    ("window_parameters", "error"),
+    [
+        (
+            {
+                "shape": "dome",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "sphere",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "flat",
+                "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "flat",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+                "flat_rim": True,
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "sphere",
+                "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+                "flat_rim": True,
+                "opaque_rim": True,
+            },
+            "should not be valid under",
+        ),
+    ],
+)
+def test_camera_window_geometry_rejects_invalid_shapes(window_parameters, error):
+    with pytest.raises(ValueError, match=error):
+        validate_value(WINDOW_GEOMETRY, window_parameters)
+
+
+@pytest.mark.parametrize(
+    ("thickness", "flange_offset", "error"),
+    [
+        (0.5, {"value": 2.0, "unit": "cm"}, "is not of type 'object'"),
+        ({"value": 0.5}, {"value": 2.0, "unit": "cm"}, "'unit' is a required property"),
+        ({"value": 0.5, "unit": "deg"}, {"value": 2.0, "unit": "cm"}, "'deg' is not one of"),
+        ({"value": 0.0, "unit": "cm"}, {"value": 2.0, "unit": "cm"}, "less than or equal to"),
+        ({"value": 0.5, "unit": "cm"}, {"value": -1.0, "unit": "cm"}, "less than the minimum"),
+    ],
+)
+def test_camera_window_geometry_requires_length_quantities(thickness, flange_offset, error):
+    window_parameters = {
+        "shape": "flat",
+        "thickness": thickness,
+        "aperture_diameter": {"value": 235.15, "unit": "cm"},
+        "outer_diameter": {"value": 250.34, "unit": "cm"},
+        "flange_offset": flange_offset,
+    }
+    with pytest.raises(ValueError, match=error):
+        validate_value(WINDOW_GEOMETRY, window_parameters)

@@ -274,6 +274,9 @@ definitions:
         minLength: 1
       inclusive:
         type: boolean
+      allow_nan:
+        description: Undefined (NaN) values are not checked against the limits.
+        type: boolean
     minProperties: 1
     anyOf:
       - required: [minimum]

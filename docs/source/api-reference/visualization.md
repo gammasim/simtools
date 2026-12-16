@@ -204,3 +204,11 @@ the visualization module.
 .. automodule:: simtools.visualization.plot_pulse_response
    :members:
 ```
+
+
+## Camera-window study
+
+```{eval-rst}
+.. automodule:: simtools.visualization.camera_window_plots
+   :members:
+```

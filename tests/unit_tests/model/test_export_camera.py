@@ -76,7 +76,27 @@ def test_window_filter_branch_writes_filter_tables(tmp_test_directory, bundles):
     }
 
 
-def test_traced_window_is_rejected(tmp_test_directory, bundles):
+@pytest.mark.parametrize("selected", ["filter", "traced"])
+def test_window_filter_is_written_with_traced_records(tmp_test_directory, bundles, selected):
+    _, site, global_dir = bundles
+    filter_ecsv = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: x, datatype: float64}\nx\n1.0\n"
+    table = "assets/LSTN-design/telescope.camera.window.filter.transmission/filter-1.0.0.ecsv"
+    parameters_in = telescope_parameters()
+    parameters_in["telescope.camera.window.model"] = record("LSTN-design", {"selected": selected})
+    parameters_in["telescope.camera.window.filter.transmission"] = record(
+        "LSTN-design", {"table": table}
+    )
+    parameters_in["telescope.camera.window.traced.geometry"] = record(
+        "LSTN-design", {"shape": "flat", "thickness": {"unit": "m", "value": 0.01}}
+    )
+    directory = Path(tmp_test_directory) / f"window-{selected}"
+    write_bundle(directory, "LSTN-01", parameters_in, assets={table: filter_ecsv})
+    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["camera_filter"]["value"] == "camera_window_filter_filter-1.0.0.ecsv"
+    assert not [name for name in parameters if "traced" in name or "geometry" in name]
+
+
+def test_traced_window_without_filter_is_rejected(tmp_test_directory, bundles):
     _, site, global_dir = bundles
     parameters_in = telescope_parameters()
     parameters_in["telescope.camera.window.model"] = record("LSTN-design", {"selected": "traced"})
@@ -85,7 +105,7 @@ def test_traced_window_is_rejected(tmp_test_directory, bundles):
     )
     directory = Path(tmp_test_directory) / "traced"
     write_bundle(directory, "LSTN-01", parameters_in)
-    with pytest.raises(export_common.ModelExportError, match="cannot trace a camera window"):
+    with pytest.raises(export_common.ModelExportError, match="needs the filter transmission"):
         model_export.to_sim_telarray_parameters(directory, site, global_dir)
 
 

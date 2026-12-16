@@ -2,8 +2,10 @@
 schema_version: 1.0.0
 parameter: telescope.camera.window.model
 description: >-
-  Representation of the camera window: filter (wavelength-dependent transmission table) or traced
-  (geometry and material). A traced window replaces the filter table.
+  Representation of the camera window in the ray tracing: filter (the wavelength-dependent
+  transmission table is applied) or traced (the window is traced from its geometry and material,
+  and the filter table is not applied). Records of both representations may be given; software
+  that cannot trace a window uses the filter table.
 value_schema:
   type: object
   additionalProperties: false
