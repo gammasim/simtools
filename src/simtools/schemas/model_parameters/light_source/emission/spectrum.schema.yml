@@ -3,16 +3,17 @@ schema_version: 1.0.0
 parameter: light_source.emission.spectrum
 description: >-
   Emission spectrum: monochromatic at a given wavelength; Gaussian with peak wavelength and full
-  width at half maximum (fwhm; sim_telarray light emission uses the peak wavelength only); or a
-  table of relative intensity versus wavelength.
+  width at half maximum (fwhm); or a table of relative intensity versus wavelength.
 value_schema:
   oneOf:
   - type: object
     additionalProperties: false
     properties:
       type:
+        description: Spectrum shape
         const: monochromatic
       wavelength:
+        description: Emission wavelength
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         properties:
           value:
@@ -24,13 +25,16 @@ value_schema:
     additionalProperties: false
     properties:
       type:
+        description: Spectrum shape
         const: gaussian
       wavelength:
+        description: Peak wavelength
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         properties:
           value:
             exclusiveMinimum: 0
       fwhm:
+        description: Full width at half maximum
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
         properties:
           value:
@@ -43,16 +47,32 @@ value_schema:
     additionalProperties: false
     properties:
       table:
+        description: Table of the relative intensity versus wavelength
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
     required:
     - table
 table:
   columns:
   - name: wavelength
+    description: Wavelength
     unit: nm
     datatype: float64
     exclusiveMinimum: 0
   - name: relative_intensity
+    description: Relative emission intensity
     unit: null
     datatype: float64
     minimum: 0
+legacy_description:
+- parameter: flasher_wavelength
+  description: >-
+    The wavelength of the light emitted from the flasher device. This is the peak wavelength when a
+    spectral width is specified.
+- parameter: flasher_wavelength_fwhm
+  description: >-
+    Full width at half maximum of the flasher emission spectrum. A Gaussian spectrum is assumed;
+    zero denotes monochromatic emission.
+- parameter: laser_wavelength
+  description: >-
+    The wavelength of the light emitted from the flat-fielding \ or single-p.e. calibration unit.
+    Applies to both laser and LED type events.

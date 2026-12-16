@@ -1,0 +1,17 @@
+---
+schema_version: 1.0.0
+parameter: light_source.tower_height
+description: >-
+  Height of the illuminator emission point above the ground position.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  properties:
+    value:
+      minimum: 0
+applies_to:
+  light_source.type:
+  - illuminator
+legacy_description:
+- parameter: illuminator_tower_height
+  description: >-
+    Height of the illuminator emission point above the ground position.

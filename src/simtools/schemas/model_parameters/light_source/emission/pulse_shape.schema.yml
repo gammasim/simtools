@@ -2,19 +2,19 @@
 schema_version: 1.0.0
 parameter: light_source.emission.pulse_shape
 description: >-
-  Time profile of the emitted light pulse. Type top_hat: width is the full width. Type gaussian:
-  width is the rms. Type exponential: exponential_decay is the decay time. Type
-  gaussian_exponential: width and exponential_decay combined.
+  Time profile of the emitted light pulse: top_hat, gaussian, exponential or gaussian_exponential.
 value_schema:
   oneOf:
   - type: object
     additionalProperties: false
     properties:
       type:
+        description: Pulse profile
         enum:
         - gaussian
         - top_hat
       width:
+        description: Full width for top_hat, RMS for gaussian
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
           value:
@@ -26,13 +26,16 @@ value_schema:
     additionalProperties: false
     properties:
       type:
+        description: Pulse profile
         const: gaussian_exponential
       width:
+        description: RMS of the Gaussian component
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
           value:
             exclusiveMinimum: 0
-      exponential_decay:
+      decay_time:
+        description: Decay time of the exponential component
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
           value:
@@ -40,26 +43,30 @@ value_schema:
     required:
     - type
     - width
-    - exponential_decay
+    - decay_time
   - type: object
     additionalProperties: false
     properties:
       type:
+        description: Pulse profile
         const: exponential
-      exponential_decay:
+      decay_time:
+        description: Decay time of the exponential component
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
           value:
             minimum: 0
     required:
     - type
-    - exponential_decay
+    - decay_time
   - type: object
     additionalProperties: false
     properties:
       offset:
+        description: Time offset of the pulse
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
       sigma:
+        description: RMS of the Gaussian pulse
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
         properties:
           value:
@@ -67,3 +74,35 @@ value_schema:
     required:
     - offset
     - sigma
+legacy_description:
+- parameter: flasher_pulse_exp_decay
+  description: >-
+    Exponential decay time of the flasher pulse shape.
+- parameter: flasher_pulse_shape
+  description: >-
+    Definition of flasher pulse shape both shape and relevant timing parameters.
+- parameter: flasher_pulse_width
+  description: >-
+    Flasher pulse shape characteristic width. For 'TopHat', this is the pulse width, for 'Gauss' the
+    rms.
+- parameter: laser_pulse_exptime
+  description: >-
+    To be used (non-zero) if the pulse shape of the light emitted from the flat-fielding \ or
+    single-p.e. calibration unit follows an exponential, e.g. as used in early HESS calibration \
+    units with a UV laser illuminating a scintillator and exciting it to emit light with a decay
+    time of 2.5 ns.
+- parameter: laser_pulse_sigtime
+  description: >-
+    To be used (non-zero) if the pulse shape of the light emitted from the flat-fielding \ or
+    single-p.e. calibration unit follows a Gaussian, with the given number standing for the sigma of
+    the Gaussian.
+- parameter: laser_pulse_twidth
+  description: >-
+    To be used (non-zero) if the pulse shape of the light emitted from the flat-fielding \ or
+    single-p.e. calibration unit follows a top-hat (Heavyside) function, with the given number
+    standing for the full width.
+- parameter: led_pulse_sigtime
+  description: >-
+    To be used (non-zero) if the pulse shape of the light emitted from the flat-fielding \ or
+    single-p.e. calibration unit follows a Gaussian, with the given number standing for the sigma of
+    the Gaussian.

@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.dc_illumination.pixel_rate
+description: >-
+  Nominal additional photoelectron rate of the continuous (DC) illumination in a pixel with average
+  photon illumination and nominal detection efficiency. The rate of a pixel is approximately this
+  value times the relative photon illumination of the pixel and its relative detection efficiency.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/frequency_quantity
+  properties:
+    value:
+      minimum: 0
+optional: true
+legacy_description:
+- parameter: flasher_dc_pixel_rate
+  description: >-
+    Nominal additional photo-electron rate in a pixel with average photon illumination and nominal
+    detection efficiency, produced by the DC flasher (MSFx-FlashCam-DC). The relative photon
+    illumination w_i is given by flasher_dc_relative_photons_at_pixel. The rate contribution is
+    approximately flasher_dc_pixel_rate * w_i * qe_rel_i, where qe_rel_i is the relative pixel
+    detection efficiency applied by sim_telarray.

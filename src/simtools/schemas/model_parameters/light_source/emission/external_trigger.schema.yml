@@ -2,16 +2,27 @@
 schema_version: 1.0.0
 parameter: light_source.emission.external_trigger
 description: >-
-  Whether the readout is triggered externally, in synchrony with the light pulse. If true, every
-  light pulse is simulated and recorded whether or not the camera trigger would fire, and the pulse
-  sits in the readout window at its time offset (suited to faint light, e.g. single-photoelectron
-  calibration). If false, an event is recorded only if the telescope trigger fires (suited to bright
+  External trigger of the readout in synchrony with the light pulse. If true, every light pulse is
+  recorded whether or not the camera trigger would fire (faint light, e.g. single-photoelectron
+  calibration); if false, an event is recorded only if the telescope trigger fires (bright
   flat-field light).
 value_schema:
   type: object
   additionalProperties: false
   properties:
     value:
+      description: True if the readout is triggered externally
       type: boolean
   required:
   - value
+legacy_description:
+- parameter: flasher_external_trigger
+  description: >-
+    External trigger for flasher calibration. A flasher device typically operates at a sufficient
+    illumination \ that the camera can trigger by itself. If operated at low illumination \ (e.g. a
+    single-p.e. calibration unit outside of the camera), then an external trigger can be defined.
+- parameter: laser_external_trigger
+  description: >-
+    A laser/LED flatfielding unit would typically operate at a sufficient illumination \ that the
+    camera can trigger by itself. If operated at low illumination \ (e.g. a single-p.e. calibration
+    unit outside of the camera), then an external trigger is needed.
