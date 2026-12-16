@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.pointing.random_error
+parameter: telescope.pointing_error
 description: >-
   Random error of the telescope pointing. Each field is the standard deviation of a
   Gaussian distribution, drawn independently for the azimuth and the altitude axis. The
@@ -20,3 +20,13 @@ value_schema:
   required:
   - reported
   - unreported
+legacy_description:
+- parameter: telescope_random_angle
+  description: >-
+    Random (known) misalignment of the telescope in each axis (Gaussian r.m.s.). The resulting
+    telescope pointing including this misalignment are saved as telescope azimuth and altitude
+    pointing directions.
+- parameter: telescope_random_error
+  description: >-
+    Random (unknown) alignment error of the telescope in each axis (Gaussian r.m.s.). The resulting
+    telescope pointing including this misalignment is not saved to the simulation output.
