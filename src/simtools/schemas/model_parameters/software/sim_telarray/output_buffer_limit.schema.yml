@@ -8,3 +8,7 @@ value_schema:
   properties:
     value:
       minimum: 0
+legacy_description:
+- parameter: iobuf_output_maximum
+  description: >-
+    The maximum size of the I/O buffer for output data, including raw data for all telescopes.

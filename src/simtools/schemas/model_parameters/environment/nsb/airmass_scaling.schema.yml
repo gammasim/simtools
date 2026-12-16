@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: conditions.night_sky.airmass_scaling
+parameter: environment.nsb.airmass_scaling
 description: >-
   Night-sky background airmass scaling (Garstang 1989): airglow fraction and extinction coefficient,
   both dimensionless.
@@ -13,6 +13,7 @@ value_schema:
   - extinction_coefficient
   properties:
     airglow_fraction:
+      description: Fraction of the night-sky background that is airglow (the part that scales with airmass)
       type: object
       additionalProperties: false
       required:
@@ -23,8 +24,10 @@ value_schema:
           minimum: 0
           maximum: 1
     airmass_model:
+      description: Airmass scaling model
       const: garstang_1989
     extinction_coefficient:
+      description: Atmospheric extinction coefficient
       type: object
       additionalProperties: false
       required:
@@ -34,3 +37,8 @@ value_schema:
           type: number
           minimum: 0
           maximum: 1
+legacy_description:
+- parameter: nsb_autoscale_airmass
+  description: >-
+    NSB scaling as function of airmass (zenith angle). This only takes effect if nsb_scaling_factor
+    is exactly 1.0

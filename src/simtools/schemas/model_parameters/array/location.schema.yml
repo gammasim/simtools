@@ -11,7 +11,6 @@ value_schema:
   additionalProperties: false
   required:
   - coordinate_system
-  - frame
   - observation_level
   - reference_point
   properties:
@@ -25,9 +24,6 @@ value_schema:
         value:
           type: string
           pattern: ^EPSG:\d+$
-    frame:
-      description: Frame of the array location
-      const: site
     observation_level:
       description: Altitude above sea level of the origin of the ground z coordinate (observation level of the air-shower simulation); lower than the lowest telescope
       allOf:
@@ -43,7 +39,6 @@ value_schema:
       additionalProperties: false
       required:
       - altitude
-      - frame
       - latitude
       - longitude
       - utm_east
@@ -52,9 +47,6 @@ value_schema:
         altitude:
           description: Altitude above sea level of the reference point
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
-        frame:
-          description: Frame of the reference point
-          const: site
         latitude:
           description: Geographic latitude of the reference point (not for coordinate transformations; use the UTM coordinates)
           $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity

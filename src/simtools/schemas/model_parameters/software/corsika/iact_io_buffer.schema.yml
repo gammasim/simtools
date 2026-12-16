@@ -8,3 +8,7 @@ value_schema:
   properties:
     value:
       minimum: 0
+legacy_description:
+- parameter: corsika_iact_io_buffer
+  description: >-
+    Maximum size of data blocks written by the CORSIKA IACT module.

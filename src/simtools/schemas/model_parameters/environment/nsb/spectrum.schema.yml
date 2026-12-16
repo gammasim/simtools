@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: conditions.night_sky.spectrum
+parameter: environment.nsb.spectrum
 description: >-
   Night-sky background spectrum: differential photon rate per wavelength, area and solid angle
   versus wavelength.
@@ -15,10 +15,12 @@ value_schema:
 table:
   columns:
   - name: wavelength
+    description: Wavelength
     unit: nm
     datatype: float64
     exclusiveMinimum: 0
   - name: differential_photon_rate
+    description: Differential photon rate per wavelength, area and solid angle
     unit: 1 / (nm ns sr m2)
     datatype: float64
     minimum: 0
@@ -31,6 +33,10 @@ plot_configuration:
   yscale: log
   no_markers: true
   tables:
-  - parameter: conditions.night_sky.spectrum
+  - parameter: environment.nsb.spectrum
     column_x: wavelength
     column_y: differential_photon_rate
+legacy_description:
+- parameter: nsb_spectrum
+  description: >-
+    Spectrum of night sky background (NSB) as a function of wavelength.

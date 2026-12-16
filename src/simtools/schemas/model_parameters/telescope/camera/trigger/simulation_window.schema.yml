@@ -1,0 +1,42 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.simulation_window
+description: >-
+  Time window of the trigger simulation: number of samples and start relative to the readout.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    samples:
+      description: Number of time samples of the trigger simulation, which may cover a longer time than the readout
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          type: integer
+          minimum: 1
+      required:
+      - value
+    start:
+      description: Number of time samples by which the trigger simulation is ahead of the readout
+      type: object
+      additionalProperties: false
+      properties:
+        value:
+          type: integer
+          minimum: 0
+      required:
+      - value
+  required:
+  - samples
+  - start
+legacy_description:
+- parameter: disc_bins
+  description: >-
+    Number of time bins used for the discriminator or comparator simulation. This trigger simulation
+    might cover a larger time window than the FADC signals.
+- parameter: disc_start
+  description: >-
+    Number of time bins by which the discriminator or comparator simulation is ahead of the FADC
+    readout. That is mainly relevant if different time windows are simulated for comparator inputs
+    and digitized ADC values.

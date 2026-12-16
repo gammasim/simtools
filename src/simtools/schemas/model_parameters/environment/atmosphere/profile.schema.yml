@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: conditions.atmosphere.profile
+parameter: environment.atmosphere.profile
 description: >-
   Atmospheric profile table versus altitude: density, vertical column density (thickness),
   refractive index, temperature, pressure and water-vapour partial pressure. Used for air-shower
@@ -16,28 +16,35 @@ value_schema:
 table:
   columns:
   - name: altitude
+    description: Altitude above sea level
     unit: km
     datatype: float64
   - name: density
+    description: Air density
     unit: g / cm3
     datatype: float64
     minimum: 0
   - name: thickness
+    description: Vertical column density (atmospheric depth above the altitude)
     unit: g / cm2
     datatype: float64
     minimum: 0
   - name: refractive_index
+    description: Refractive index minus one (n-1)
     unit: null
     datatype: float64
   - name: temperature
+    description: Temperature
     unit: K
     datatype: float64
     exclusiveMinimum: 0
   - name: pressure
+    description: Pressure
     unit: mbar
     datatype: float64
     minimum: 0
   - name: water_vapor_partial_pressure
+    description: Partial pressure of water vapor
     unit: null
     datatype: float64
     minimum: 0
@@ -49,7 +56,7 @@ plot_configuration:
   yscale: log
   no_markers: true
   tables:
-  - parameter: conditions.atmosphere.profile
+  - parameter: environment.atmosphere.profile
     column_x: altitude
     column_y: density
 - type: refractive_index_vs_altitude
@@ -59,7 +66,7 @@ plot_configuration:
   yscale: log
   no_markers: true
   tables:
-  - parameter: conditions.atmosphere.profile
+  - parameter: environment.atmosphere.profile
     column_x: altitude
     column_y: refractive_index
 - type: pressure_vs_altitude
@@ -69,7 +76,7 @@ plot_configuration:
   yscale: log
   no_markers: true
   tables:
-  - parameter: conditions.atmosphere.profile
+  - parameter: environment.atmosphere.profile
     column_x: altitude
     column_y: pressure
 - type: thickness_vs_altitude
@@ -79,6 +86,10 @@ plot_configuration:
   yscale: log
   no_markers: true
   tables:
-  - parameter: conditions.atmosphere.profile
+  - parameter: environment.atmosphere.profile
     column_x: altitude
     column_y: thickness
+legacy_description:
+- parameter: atmospheric_profile
+  description: >-
+    Density, thickness, and index of refraction as function of altitude.

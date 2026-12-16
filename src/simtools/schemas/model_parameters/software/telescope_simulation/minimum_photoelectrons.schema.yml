@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: software.sim_telarray.minimum_photoelectrons
+parameter: software.telescope_simulation.minimum_photoelectrons
 description: >-
   Minimum number of detected photoelectrons in a camera required before the electronics simulation
   is run.
@@ -13,3 +13,8 @@ value_schema:
       minimum: 0
   required:
   - value
+legacy_description:
+- parameter: min_photoelectrons
+  description: >-
+    Minimum number of detected photoelectrons required in a camera before running the more
+    CPU-intense electronics simulation.

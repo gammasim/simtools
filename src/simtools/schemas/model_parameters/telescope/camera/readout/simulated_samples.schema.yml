@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.readout.simulated_samples
+description: >-
+  Number of time samples simulated per pixel; the readout window is taken from these.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      description: Number of simulated time samples
+      type: integer
+      minimum: 1
+  required:
+  - value
+legacy_description:
+- parameter: fadc_bins
+  description: >-
+    Number of FADC bins to be simulated. The median of all Cherenkov light photo-electrons will be
+    near 40\% of the interval length determined by fadc_bins, unless shifted by photon_delay. If
+    photon_delay is set to zero, this will be the number of FADC bins read out.

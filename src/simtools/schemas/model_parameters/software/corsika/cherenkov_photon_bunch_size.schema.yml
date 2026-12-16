@@ -12,3 +12,7 @@ value_schema:
       minimum: 0
   required:
   - value
+legacy_description:
+- parameter: corsika_cherenkov_photon_bunch_size
+  description: >-
+    Cherenkov bunch size definition.

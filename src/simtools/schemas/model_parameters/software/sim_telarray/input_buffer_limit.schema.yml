@@ -8,3 +8,7 @@ value_schema:
   properties:
     value:
       minimum: 0
+legacy_description:
+- parameter: iobuf_maximum
+  description: >-
+    Buffer limits for input and output of eventio data.

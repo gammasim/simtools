@@ -11,3 +11,11 @@ value_schema:
       type: boolean
   required:
   - value
+legacy_description:
+- parameter: save_pe_with_amplitude
+  description: >-
+    True if photo-electron data is to be stored with the resulting amplitudes (in mean-p.e. units)
+    in addition to the arrival times. Storing of photo-electron data should be activated separately
+    (see save_photons (bit 1) and store_photoelectrons parameters) but non-zero values of this
+    parameter will also activate save_photons bit 1. Storing p.e. in internal calibration events is
+    controlled separately by save_calibration_pe.

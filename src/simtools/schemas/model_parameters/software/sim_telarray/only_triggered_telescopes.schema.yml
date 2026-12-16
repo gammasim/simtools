@@ -11,3 +11,8 @@ value_schema:
       type: boolean
   required:
   - value
+legacy_description:
+- parameter: only_triggered_telescopes
+  description: >-
+    Triggered telescopes are read out only (if true), otherwise non-triggered telescopes are also
+    read out.

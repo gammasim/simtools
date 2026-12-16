@@ -12,3 +12,10 @@ value_schema:
       minimum: 0
   required:
   - value
+legacy_description:
+- parameter: corsika_iact_split_auto
+  description: >-
+    Maximum number of bunches before splitting into several blocks (per telescope). If the full data
+    block for the entire array would exceed the given number of bunches, it gets split up into
+    separate blocks per individual telescope, in order to avoid exceeding the hard I/O buffer size
+    limit.

@@ -1,0 +1,19 @@
+---
+schema_version: 1.0.0
+parameter: environment.nsb.scaling
+description: >-
+  Scaling factor applied to the night-sky background.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: number
+      minimum: 0
+      maximum: 1000
+  required:
+  - value
+legacy_description:
+- parameter: nsb_scaling_factor
+  description: >-
+    Common scaling of the NSB in all pixels of all telescopes against reference setting.

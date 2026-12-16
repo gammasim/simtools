@@ -1,9 +1,10 @@
 ---
 schema_version: 1.0.0
-parameter: conditions.atmosphere.transmission
+parameter: environment.atmosphere.transmission
 description: >-
-  Atmospheric extinction table as a function of wavelength and altitude, used for the transmission
-  of Cherenkov light to the telescope.
+  Atmospheric transmission table: optical thickness (extinction, dimensionless) as a function of
+  photon emission altitude and wavelength, used for the transmission of Cherenkov light to the
+  telescope.
 value_schema:
   type: object
   additionalProperties: false
@@ -15,13 +16,16 @@ value_schema:
 table:
   columns:
   - name: wavelength
+    description: Photon wavelength
     unit: nm
     datatype: float64
     exclusiveMinimum: 0
   - name: altitude
+    description: Photon emission altitude above sea level
     unit: km
     datatype: float64
   - name: extinction
+    description: Optical thickness (extinction, dimensionless)
     unit: null
     datatype: float64
     minimum: 0
@@ -33,38 +37,42 @@ plot_configuration:
   yscale: log
   no_markers: true
   tables:
-  - parameter: conditions.atmosphere.transmission
+  - parameter: environment.atmosphere.transmission
     label: 30 km
     column_x: wavelength
     column_y: extinction
     select_values:
       column_name: altitude
       value: 30.0
-  - parameter: conditions.atmosphere.transmission
+  - parameter: environment.atmosphere.transmission
     label: 15 km
     column_x: wavelength
     column_y: extinction
     select_values:
       column_name: altitude
       value: 15.0
-  - parameter: conditions.atmosphere.transmission
+  - parameter: environment.atmosphere.transmission
     label: 10 km
     column_x: wavelength
     column_y: extinction
     select_values:
       column_name: altitude
       value: 10.0
-  - parameter: conditions.atmosphere.transmission
+  - parameter: environment.atmosphere.transmission
     label: 5 km
     column_x: wavelength
     column_y: extinction
     select_values:
       column_name: altitude
       value: 5.0
-  - parameter: conditions.atmosphere.transmission
+  - parameter: environment.atmosphere.transmission
     label: 2.4 km
     column_x: wavelength
     column_y: extinction
     select_values:
       column_name: altitude
       value: 2.358
+legacy_description:
+- parameter: atmospheric_transmission
+  description: >-
+    Optical thickness as a function of photon emission altitude and wavelength.
