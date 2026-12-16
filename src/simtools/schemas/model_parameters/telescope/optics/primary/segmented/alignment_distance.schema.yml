@@ -2,7 +2,7 @@
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.alignment_distance
 description: >-
-  Facet alignment distance used by segmented-primary geometry.
+  Alignment distance of the mirror panels.
 value_schema:
   $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
   properties:
@@ -11,3 +11,7 @@ value_schema:
 applies_to:
   telescope.optics.primary.type:
   - segmented
+legacy_description:
+- parameter: mirror_align_random_distance
+  description: >-
+    Gaussian r.m.s. spread of random fluctuations in the aligned mirror distance from the focus.

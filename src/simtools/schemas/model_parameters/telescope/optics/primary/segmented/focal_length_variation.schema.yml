@@ -2,24 +2,33 @@
 schema_version: 1.0.0
 parameter: telescope.optics.primary.segmented.focal_length_variation
 description: >-
-  Distribution widths for random facet focal-length variation.
+  Random variation of the mirror panel focal lengths: Gaussian with the given RMS, clipped at the maximum deviation.
 value_schema:
   type: object
   additionalProperties: false
   properties:
     gaussian_sigma:
+      description: RMS of the Gaussian random variation of the mirror panel focal length
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       properties:
         value:
           minimum: 0
-    top_hat_width:
+    maximum_deviation:
+      description: Maximum deviation of the mirror panel focal length from the nominal value; the Gaussian variation is clipped at this value, zero means unclipped
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       properties:
         value:
           minimum: 0
   required:
   - gaussian_sigma
-  - top_hat_width
+  - maximum_deviation
 applies_to:
   telescope.optics.primary.type:
   - segmented
+legacy_description:
+- parameter: random_focal_length
+  description: >-
+    The spread of random fluctuations in mirror panel focal lengths. These parameters get only
+    applied if the focal lengths in the mirror list file (par:mirror_list) are zero (automatic) or
+    negative (individual with error). For positive focal lengths in that list (definite values) the
+    random focal length value does not get applied.

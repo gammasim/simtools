@@ -1,13 +1,15 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.optics.primary.segmentation
+parameter: telescope.optics.primary.aspheric.mirror_panel
 description: >-
-  Primary-mirror segment layout description.
+  Layout of the mirror panels of an aspheric primary (dual-mirror telescopes only): rings of
+  annular-sector panels (ring) or single hexagonal panels (hex).
 value_schema:
   type: object
   additionalProperties: false
   properties:
     value:
+      description: Mirror panel groups, one entry per ring or hexagonal panel
       type: array
       items:
         oneOf:
@@ -15,20 +17,26 @@ value_schema:
           additionalProperties: false
           properties:
             kind:
-              type: string
+              description: Single hexagonal mirror panel
+              const: hex
             count:
+              description: Number of mirror panels (1 for a hexagonal panel)
               type: integer
               minimum: 1
             x:
+              description: X position of the panel center
               $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             y:
+              description: Y position of the panel center
               $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
             diameter:
+              description: Flat-to-flat diameter of the hexagonal panel
               $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
               properties:
                 value:
                   minimum: 0
             rotation:
+              description: Rotation of the hexagonal panel
               $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
           required:
           - kind
@@ -37,7 +45,14 @@ value_schema:
           - y
           - diameter
           - rotation
-        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_segment_ring
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_panel_ring
       minItems: 1
   required:
   - value
+applies_to:
+  telescope.optics.primary.type:
+  - aspheric
+legacy_description:
+- parameter: primary_mirror_segmentation
+  description: >-
+    Validated mirror segment and segment-group definitions.

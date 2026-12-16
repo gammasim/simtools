@@ -8,24 +8,37 @@ value_schema:
   additionalProperties: false
   properties:
     shape:
+      description: Dish shape (parabolic or spherical)
       type: string
       enum:
       - parabolic
       - spherical
     shape_length:
+      description: Dish curvature length, the focal length of the paraboloid or the radius of the sphere
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
       properties:
         value:
           minimum: 0
-    vertex_offset:
-      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     frame:
+      description: Frame of the dish geometry
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
   required:
   - shape
   - shape_length
-  - vertex_offset
   - frame
 applies_to:
   telescope.optics.primary.type:
   - segmented
+legacy_description:
+- parameter: dish_shape_length
+  description: >-
+    Dish curvature length, best equal to focal length. For a Davies-Cotton dish, this is the radius
+    of the sphere on which the mirror tiles are positioned. For a parabolic dish, this is the focal
+    length of the paraboloid on which the mirrors are placed. This parameter is only needed when
+    variations to the standard shapes are tried out, e.g. intermediate shapes between parabolic and
+    Davies-Cotton.
+- parameter: parabolic_dish
+  description: >-
+    Parabolic dish. Mirror tiles still have spherical shape (similar to the Davies-Cotton optics),
+    but their focal lengths are adapted to the distance from the focus (since the geometric mean of
+    minimum and maximum radius of curvature of the paraboloid is very close to that distance).

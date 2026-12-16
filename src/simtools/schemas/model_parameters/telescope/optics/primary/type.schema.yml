@@ -8,6 +8,7 @@ value_schema:
   additionalProperties: false
   properties:
     selected:
+      description: Primary mirror construction type
       type: string
       enum:
       - segmented
@@ -18,3 +19,10 @@ selector:
   values:
   - segmented
   - aspheric
+legacy_description:
+- parameter: mirror_class
+  description: >-
+    Parameter to control the type of mirror used. Includes segmented primary mirror optics with
+    spherical mirror tiles (0), parabolic primary made of a single piece (1), and a a secondary
+    mirror optics (2), with primary and secondary each made of a single piece. Class 3 represents a
+    simple Fresnel lens implementation.

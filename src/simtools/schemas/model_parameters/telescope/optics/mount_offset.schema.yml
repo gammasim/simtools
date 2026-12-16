@@ -1,0 +1,16 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.mount_offset
+description: >-
+  Offset of the mirror back plane from the fixed point of the telescope mount (if the axes
+  intersect) or from the altitude rotation axis, along the optical axis. Positive if the fixed
+  point (or altitude axis) is between the mirror back plane and the focus. May be negative.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+legacy_description:
+- parameter: mirror_offset
+  description: >-
+    Offset of mirror back plane from fixed point of telescope mount (if axes intersect) or from the
+    altitude rotation axis, along the direction of the optical axis. Positive if fixed point (or
+    altitude axis) is between the mirror back plane and the focus or, in other words, the center of
+    the primary mirror is behind/below the altitude rotation axis.

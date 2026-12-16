@@ -12,13 +12,37 @@ tables:
   map.table:
     columns:
     - name: x
+      description: X position in the frame of the map
       unit: cm
       datatype: float64
     - name: y
+      description: Y position in the frame of the map
       unit: cm
       datatype: float64
     - name: reflectivity
+      description: Reflectivity relative to the undegraded mirror
       unit: null
       datatype: float64
       minimum: 0
       maximum: 1
+legacy_description:
+- parameter: mirror_degraded_reflection
+  description: >-
+    Mirror degradation factor (wavelength independent). Applied to the mirror reflectivity of the
+    primary mirror (note also the primary, secondary, and camera efficiency degradation factors).
+    What matters typically is the overall product of the efficiencies. Breaking it down into
+    mirror(s) and/or camera degradation only matters where BYPASS_OPTICS becomes involved. Then this
+    parameter is actually interpreted as being for reflection on the primary mirror (would not be
+    relevant for a flat-fielding light source directly illuminating the camera or illuminating it
+    via reflection on the secondary mirror). The nightsky background in each pixel is also scaled by
+    the same factor (even if the actual simulation bypasses optical ray-tracing). For
+    wavelength-dependent degradation, the tables for reflectivity, window transmission, or
+    light-cone efficiency need to be adapted.
+- parameter: primary_mirror_degraded_map
+  description: >-
+    Position-dependent map of degradation factors for the (primary) mirror. This degradation gets
+    applied on top of mirror_degraded_reflection. Note that the impact of it on the night-sky
+    background is not automatically accounted for and must be evaluated separately and included in
+    the configured NSB pixel p.e. rates. It is recommended to use a map with an average efficiency
+    of 1.0 and use mirror_degraded_reflection for the overall degradation. Tables with equidistant
+    spacing in both x and y are highly recommended because the interpolation is faster.

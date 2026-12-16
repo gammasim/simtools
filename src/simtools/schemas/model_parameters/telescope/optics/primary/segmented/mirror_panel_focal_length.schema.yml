@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.segmented.mirror_panel_focal_length
+description: >-
+  Nominal focal length of the mirror panels.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  properties:
+    value:
+      minimum: 0
+applies_to:
+  telescope.optics.primary.type:
+  - segmented
+legacy_description:
+- parameter: mirror_focal_length
+  description: >-
+    Standard focal length of mirror tiles. This parameter is only used if the focal lengths of the
+    mirror tiles in the par:mirror_list are zero. For a parabolic dish any non-zero value will then
+    force all mirror tiles to have the same focal lengths (which should then match the average
+    distance of the parabolic dish from the focus, not exactly the overall focal length).

@@ -8,3 +8,7 @@ value_schema:
   properties:
     value:
       exclusiveMinimum: 0
+legacy_description:
+- parameter: telescope_sphere_radius
+  description: >-
+    Radius of fiducial sphere within which all telescope optical elements are fully contained.

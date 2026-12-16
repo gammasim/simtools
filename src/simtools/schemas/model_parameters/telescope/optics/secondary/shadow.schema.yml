@@ -8,12 +8,26 @@ value_schema:
   additionalProperties: false
   properties:
     diameter:
+      description: Diameter of the central non-reflective part of the secondary
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
     offset:
+      description: Position of the shadowing element along the axis above the center of the primary; zero places it at the level of the secondary edge
       $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
   required:
   - diameter
   - offset
 applies_to:
-  telescope.optics.type:
+  telescope.optics.design:
   - dual_mirror
+legacy_description:
+- parameter: secondary_mirror_shadow_diameter
+  description: >-
+    The diameter of any non-reflective but not transparent (black) central part of the secondary
+    mirror in a dual-mirror telescope. A value of $-1$ indicates that the same value as for the
+    reflective diameter of the secondary (par:secondary-diameter) is to be used.
+- parameter: secondary_mirror_shadow_offset
+  description: >-
+    The secondary mirror shadowing element is normally assumed at the level of the edge of the
+    secondary. If this parameter is non-zero, it can be set at any position above the center of the
+    primary mirror. Even if placed in front of the secondary, it will not be used for photons
+    reflected from the secondary.

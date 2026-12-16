@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.focal_length
+description: >-
+  Nominal focal length of the telescope.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  quantity_range:
+    unit: m
+    minimum: 0.1
+    maximum: 100
+legacy_description:
+- parameter: focal_length
+  description: >-
+    Nominal overall focal length of the entire telescope. This defines the image scale near the
+    centre of the field of view. For segmented primary focus telescopes this determines the
+    alignment of the segments and the separation from the reflector, at its centre to the camera.
+    The alignment focus is on the surface determined by the par:focus-offset (see parameter
+    description for details). For secondary mirror configurations this value is not actually used in
+    the optics simulation but only reported as a nominal value, typically close to the effective
+    focal length.

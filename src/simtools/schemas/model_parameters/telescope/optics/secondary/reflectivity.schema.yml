@@ -8,16 +8,18 @@ value_schema:
 table:
   columns:
   - name: wavelength
+    description: Wavelength
     unit: nm
     datatype: float64
     exclusiveMinimum: 0
   - name: reflectivity
+    description: Reflectivity
     unit: null
     datatype: float64
     minimum: 0
     maximum: 1
 applies_to:
-  telescope.optics.type:
+  telescope.optics.design:
   - dual_mirror
 plot_configuration:
 - type: secondary_mirror_reflectivity
@@ -29,3 +31,7 @@ plot_configuration:
   - parameter: telescope.optics.secondary.reflectivity
     column_x: wavelength
     column_y: reflectivity
+legacy_description:
+- parameter: secondary_mirror_reflectivity
+  description: >-
+    Secondary mirror reflectivity measured directly on the facet as function of wavelength.

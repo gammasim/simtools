@@ -1,18 +1,18 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.optics.obscuration.type
+parameter: telescope.optics.shadowing.model
 description: >-
-  Representation selected for telescope obscuration (used by obdeect; sim_telarray always uses the
-  parametrised transmission).
+  Modelling selection for the telescope shadowing: parameterized or structure geometry.
 value_schema:
   oneOf:
   - type: object
     additionalProperties: false
     properties:
       selected:
+        description: Selected shadowing representation
         type: string
         enum:
-        - parametrised
+        - parameterized
         - structure
     required:
     - selected
@@ -20,19 +20,21 @@ value_schema:
     additionalProperties: false
     properties:
       available:
+        description: Shadowing representations available for selection
         type: array
         items:
           enum:
-          - parametrised
+          - parameterized
           - structure
         minItems: 2
         uniqueItems: true
       selection_required:
+        description: A selection is required
         const: true
     required:
     - available
     - selection_required
 selector:
   values:
-  - parametrised
+  - parameterized
   - structure
