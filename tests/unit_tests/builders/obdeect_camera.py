@@ -47,33 +47,29 @@ def layout_table():
     columns = {
         "pixel_id": PIXEL_IDS,
         "type_id": [1] * count,
-        "x_cm": x,
-        "y_cm": y,
+        "x": x,
+        "y": y,
         "module": [1] * count,
         "board": [0] * count,
         "channel": list(range(count)),
         "module_id": ["m1"] * count,
-        "enabled": [1] * count,
-        "relative_qe": [1.0] * count,
-        "relative_gain": [1.0] * count,
-        "z_offset_cm": [0.0] * count,
-        "rotation_deg": [0.0] * count,
+        "z_offset": [0.0] * count,
+        "rotation": [0.0] * count,
         "normal_x": [0.0] * count,
         "normal_y": [0.0] * count,
     }
     return with_units(
         columns,
-        {"x_cm": u.cm, "y_cm": u.cm, "z_offset_cm": u.cm, "rotation_deg": u.deg},
+        {"x": u.cm, "y": u.cm, "z_offset": u.cm, "rotation": u.deg},
     )
 
 
-def trigger_groups_table(kind="analogsum"):
-    """Return two trigger groups of one kind; group 0 uses the default multiplicity."""
+def trigger_groups_table():
+    """Return two trigger groups; group 0 uses the default multiplicity."""
     return Table(
         {
             "group_id": [0, 1],
             "group_order": [0, 1],
-            "kind": [kind, kind],
             "use_default_multiplicity": [1, 0],
             "multiplicity": [0, 2],
         }
@@ -108,7 +104,7 @@ def base_camera_tables(kind):
     """Return the tables shared by all trigger kinds."""
     return {
         "camera_pixel_layout.ecsv": layout_table(),
-        "camera_trigger_groups.ecsv": trigger_groups_table(kind),
+        "camera_trigger_groups.ecsv": trigger_groups_table(),
         "camera_trigger_members.ecsv": trigger_members_table(),
         "quantum_efficiency.ecsv": with_units(
             {"wavelength": [300.0, 400.0, 500.0], "efficiency": [0.2, 0.3, 0.25]},
@@ -138,17 +134,17 @@ def base_camera_tables(kind):
     }
 
 
-def camera_pixel_types(funnel_shape=3, funnel_diameter_cm=HEX_DIAMETER_CM):
+def camera_pixel_types(light_guide_shape=3, light_guide_diameter_cm=HEX_DIAMETER_CM):
     """Return the camera pixel types with a light guide reference."""
     return [
         {
             "type_id": 1,
             "pmt_type": 0,
-            "cathode_shape": 0,
-            "cathode_diameter_cm": 2.5,
-            "funnel_shape": funnel_shape,
-            "funnel_diameter_cm": funnel_diameter_cm,
-            "funnel_depth_cm": 5.1,
+            "photocathode_shape": 0,
+            "photocathode_diameter_cm": 2.5,
+            "light_guide_shape": light_guide_shape,
+            "light_guide_diameter_cm": light_guide_diameter_cm,
+            "light_guide_depth_cm": 5.1,
             "lightguide_angle_parameter": "lightguide",
         }
     ]
@@ -191,6 +187,7 @@ def camera_parameters():
         },
         "camera_rotate": scalar_entry(30.0, unit="deg"),
         "camera_trigger_groups": file_entry("camera_trigger_groups.ecsv"),
+        "camera_trigger_type": scalar_entry("analog_sum"),
         "camera_trigger_members": file_entry("camera_trigger_members.ecsv"),
         "lightguide": file_entry("lightguide.ecsv"),
         "quantum_efficiency": file_entry("quantum_efficiency.ecsv"),

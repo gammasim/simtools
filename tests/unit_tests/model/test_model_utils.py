@@ -13,7 +13,7 @@ from simtools.model.model_utils import (
     read_overwrite_model_parameter_dict,
 )
 
-OVERWRITE = {"MSTS-01": {"telescope.camera.pixels.rotation": {"value": 1.0, "unit": "deg"}}}
+OVERWRITE = {"MSTS-01": {"telescope.camera.rotation": {"value": 1.0, "unit": "deg"}}}
 
 
 def test_read_overwrite_model_parameter_dict_from_dict():
@@ -77,8 +77,8 @@ def test_compute_telescope_transmission_angular():
         "on_axis": {"value": 0.9},
         "amplitude": {"value": 0.1},
         "angular_scale": {"value": 2.0, "unit": "deg"},
-        "power": {"value": 2.0},
-        "outer_power": {"value": 2.0},
+        "exponent": {"value": 2.0},
+        "outer_exponent": {"value": 2.0},
     }
     # t = sin(1 deg) / (2 deg); T = 0.9 / (1 + 0.1 * t**2)
     t = math.sin(math.radians(1.0)) / math.radians(2.0)

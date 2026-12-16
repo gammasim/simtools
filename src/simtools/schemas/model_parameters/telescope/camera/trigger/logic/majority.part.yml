@@ -6,8 +6,6 @@ required:
 - fall_time
 - gate_length
 - hysteresis
-- minimum_signal_sum
-- minimum_time
 - multiplicity_offset
 - output_amplitude
 - rise_time
@@ -53,31 +51,6 @@ properties:
     properties:
       value:
         minimum: 0
-  minimum_signal_sum:
-    description: >-
-      Minimum signal sum (integral) of the discriminator outputs of a group over threshold for a group
-      trigger (mV ns). See minimum_time.
-    type: object
-    additionalProperties: false
-    required:
-    - value
-    - unit
-    properties:
-      value:
-        type: number
-        minimum: 0
-      unit:
-        const: mV ns
-  minimum_time:
-    description: >-
-      Minimum time the sum of the discriminator outputs of a group must stay over threshold for a group
-      trigger. Both minimum_time and minimum_signal_sum have to be satisfied; normally one of them being
-      non-zero is sufficient.
-    $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
-    quantity_range:
-      unit: ns
-      minimum: 0
-      maximum: 10
   multiplicity_offset:
     description: >-
       Offset of the effective group trigger threshold relative to the nominal multiplicity (trigger.group.multiplicity).

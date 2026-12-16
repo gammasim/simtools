@@ -18,13 +18,12 @@ from obdeect.camera import cli as camera_cli  # pylint: disable=no-name-in-modul
 from simtools.utils import names
 
 SITE_LOCATION = "array.location"
-SITE_PROFILE = "conditions.atmosphere.profile"
+SITE_PROFILE = "environment.atmosphere.profile"
 SITE_ARRAY_TRIGGERS = "array.trigger.configuration"
 TELESCOPE_POSITION = "telescope.position"
-FOCAL_SURFACE = "telescope.optics.focal_surface"
-PRIMARY_TYPE = "telescope.optics.primary.type"
-DISH = "telescope.optics.primary.segmented.dish"
-ASPHERIC_VERTEX_OFFSET = "telescope.optics.primary.aspheric.vertex_offset"
+FOCAL_LENGTH = "telescope.optics.focal_length"
+FOCUS_OFFSET = "telescope.optics.focus_offset"
+MOUNT_OFFSET = "telescope.optics.mount_offset"
 # Refractive index minus one, as a column of the atmospheric profile table.
 REFRACTIVE_INDEX_COLUMN = "refractive_index"
 
@@ -112,7 +111,7 @@ def telescope_from_bundle(telescope_bundle):
     -------
     dict
         name, x_m, y_m, z_m (ground frame, m), focal_length_cm, focus_offset_cm (axial offset,
-        cm) and mirror_offset_cm (dish vertex offset, or aspheric vertex offset of dual mirrors).
+        cm) and mirror_offset_cm (mount offset of the mirror back plane).
 
     Raises
     ------
@@ -122,7 +121,7 @@ def telescope_from_bundle(telescope_bundle):
     """
     document = _read_bundle(telescope_bundle)
     parameters = document["parameters"]
-    focus = _value(parameters, FOCAL_SURFACE)["focus_offset"]
+    focus = _value(parameters, FOCUS_OFFSET)
     if not (
         math.isclose(_length_in(focus["cosine_scale"], "m"), 0.0, abs_tol=1e-12)
         and math.isclose(_length_in(focus["sine_scale"], "m"), 0.0, abs_tol=1e-12)
@@ -134,18 +133,14 @@ def telescope_from_bundle(telescope_bundle):
     ground = _value(parameters, TELESCOPE_POSITION).get("ground")
     if ground is None:
         raise ValueError(f"{document['instrument']}: telescope.position has no ground coordinates")
-    if _value(parameters, PRIMARY_TYPE)["selected"] == "segmented":
-        mirror_offset = _value(parameters, DISH)["vertex_offset"]
-    else:
-        mirror_offset = _value(parameters, ASPHERIC_VERTEX_OFFSET)
     return {
         "name": document["instrument"],
         "x_m": _length_in(ground["x"], "m"),
         "y_m": _length_in(ground["y"], "m"),
         "z_m": _length_in(ground["z"], "m"),
-        "focal_length_cm": _length_in(_value(parameters, FOCAL_SURFACE)["focal_length"], "cm"),
+        "focal_length_cm": _length_in(_value(parameters, FOCAL_LENGTH), "cm"),
         "focus_offset_cm": _length_in(focus["axial_offset"], "cm"),
-        "mirror_offset_cm": _length_in(mirror_offset, "cm"),
+        "mirror_offset_cm": _length_in(_value(parameters, MOUNT_OFFSET), "cm"),
     }
 
 

@@ -368,11 +368,9 @@ _TEST_SITE_PARAMETERS = {
     "OBS-North": {
         "array.location": {
             "coordinate_system": {"value": "EPSG:32628"},
-            "frame": "site",
             "observation_level": _quantity(2156.0, "m"),
             "reference_point": {
                 "altitude": _quantity(2177.0, "m"),
-                "frame": "site",
                 "latitude": _quantity(28.7621661, "deg"),
                 "longitude": _quantity(-17.8920302, "deg"),
                 "utm_east": _quantity(217608.975, "m"),
@@ -383,22 +381,19 @@ _TEST_SITE_PARAMETERS = {
     "OBS-South": {
         "array.location": {
             "coordinate_system": {"value": "EPSG:32719"},
-            "frame": "site",
             "observation_level": _quantity(2200.0, "m"),
             "reference_point": {
                 "altitude": _quantity(2177.0, "m"),
-                "frame": "site",
                 "latitude": _quantity(-25.8948, "deg"),
                 "longitude": _quantity(-70.3131, "deg"),
                 "utm_east": _quantity(400000.0, "m"),
                 "utm_north": _quantity(7135000.0, "m"),
             },
         },
-        "conditions.geomagnetic_field": {
-            "frame": "site",
+        "environment.geomagnetic_field": {
             "horizontal": _quantity(20.0, "uT"),
             "vertical": _quantity(-23.0, "uT"),
-            "direction": _quantity(-4.533, "deg"),
+            "declination": _quantity(-4.533, "deg"),
         },
     },
 }
@@ -417,10 +412,7 @@ _TEST_GLOBAL_PARAMETERS = {
     },
     "physics.starting_grammage": _quantity(0.0, "g/cm2"),
     "software.corsika.cherenkov_photon_bunch_size": {"value": 5.0, "unit": None},
-    "software.corsika.iact_io_buffer": _quantity(800, "MB"),
     "software.corsika.iact_max_bunches": {"value": 1000000, "unit": None},
-    "software.corsika.iact_split_auto": {"value": 15000000, "unit": None},
-    "software.corsika.longitudinal_shower_development": _quantity(20.0, "g/cm2"),
 }
 
 _TEST_ELEMENT_SITES = {
@@ -456,7 +448,7 @@ _TEST_SITE_ASSETS = {
             "refractive_index": (None, [2.8e-4, 1.7e-4, 9.0e-5]),
             "temperature": ("K", [290.0, 255.0, 223.0]),
             "pressure": ("mbar", [1013.0, 540.0, 265.0]),
-            "water_vapor_partial_pressure": (None, [0.0, 0.0, 0.0]),
+            "water_vapor_pressure_ratio": (None, [0.0, 0.0, 0.0]),
         }
     ),
     "atmosphere_transmission.ecsv": ecsv_text(
@@ -475,11 +467,11 @@ _TEST_SITE_ASSETS = {
 }
 
 _TEST_SITE_DEFAULT_RECORDS = {
-    "conditions.atmosphere.profile": {"table": "atmosphere_profile.ecsv"},
-    "conditions.atmosphere.transmission": {"table": "atmosphere_transmission.ecsv"},
-    "conditions.night_sky.reference_brightness": _quantity(2.0e-4, "1 / (ns sr cm2)"),
-    "conditions.night_sky.scaling": {"value": 1.0, "unit": None},
-    "conditions.night_sky.spectrum": {"table": "night_sky_spectrum.ecsv"},
+    "environment.atmosphere.profile": {"table": "atmosphere_profile.ecsv"},
+    "environment.atmosphere.transmission": {"table": "atmosphere_transmission.ecsv"},
+    "environment.nsb.reference_brightness": _quantity(2.0e-4, "1 / (ns sr cm2)"),
+    "environment.nsb.scaling": {"value": 1.0},
+    "environment.nsb.spectrum": {"table": "night_sky_spectrum.ecsv"},
 }
 
 

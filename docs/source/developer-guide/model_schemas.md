@@ -14,7 +14,7 @@ versions.
   parameter path, for example `telescope/camera/signal_chain/pedestal.schema.yml`. The
   `parameter` field equals the dotted path of the file.
 - Parameter roots are `array`, `telescope`, `light_source`, `software`, `physics`
-  and `conditions`.
+  and `environment`.
 - `resources/sim_telarray_parameters.yml` is the sim_telarray registry: the sim_telarray type,
   unit and file flag of each exported parameter, its configuration name, metadata mode and
   table serialization contracts. It is not a model descriptor.
@@ -51,7 +51,7 @@ represented.
 Shared means and declared variations do not require per-channel measurements. Gain-valued
 records use the declared gain-channel identifiers; missing or unexpected channels are errors.
 
-An obscuration description can keep a parametrised transmission and a detailed structure as
+A shadowing description can keep a parameterized transmission and a detailed structure as
 named representations. `selection_required: true` declares that a simulation must choose one of
 the `available` representations, and a simulation-ready model pins the choice.
 

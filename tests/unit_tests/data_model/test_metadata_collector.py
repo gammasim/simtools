@@ -647,11 +647,11 @@ def test_fill_product_meta_from_model_parameter_schema():
     ("parameter", "association"),
     [
         ("telescope.optics.primary.type", "Telescope"),
-        ("telescope.camera.trigger.analog_sum.threshold", "Telescope"),
+        ("telescope.camera.trigger.logic", "Telescope"),
         ("array.location", "Site"),
-        ("conditions.geomagnetic_field", "Site"),
+        ("environment.geomagnetic_field", "Site"),
         ("physics.first_interaction_height", None),
-        ("software.sim_telarray.minimum_photons", None),
+        ("software.telescope_simulation.photon_threshold", None),
     ],
 )
 def test_model_parameter_product_association(parameter, association):
@@ -734,7 +734,7 @@ def test_written_metadata_without_site_is_valid_input(tmp_test_directory):
             "array.location",
             "Submit a model",
         ),
-        ({}, "array.location", "Array location: coordinate system"),
+        ({}, "array.location", "Location of the array"),
         ({}, None, None),
     ],
 )

@@ -32,7 +32,7 @@ PROFILE_FILE_NAME = "atmosphere-profile.dat"
 #: entries).
 PROFILE_PARAMETER = "atmospheric_profile"
 TRANSMISSION_PARAMETER = "atmospheric_transmission"
-FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
+FOCAL_LENGTH_PATH = "telescope.optics.focal_length"
 SITE_LOCATION_PATH = "array.location"
 #: obdeect reads transmission wavelengths that are integers below this value [nm].
 OBDEECT_MAX_WAVELENGTH_NM = 1000
@@ -102,7 +102,7 @@ def in_telescope_pathlength_m(telescope_model):
     """
     if mirrors.is_dual_mirror(telescope_model):
         return 0.0
-    return telescope_model.quantity(FOCAL_SURFACE_PATH, "focal_length").to_value(u.m)
+    return telescope_model.quantity(FOCAL_LENGTH_PATH).to_value(u.m)
 
 
 def export_atmosphere_files(site_model, directory=None):

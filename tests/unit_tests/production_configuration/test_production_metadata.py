@@ -816,8 +816,8 @@ def test_build_production_job_manifest_records_resolved_overrides_and_atmosphere
     }
     assert "overwrite_model_parameters" not in configuration
     assert configuration["atmosphere"]["use_curved_atmosphere"] is True
-    assert configuration["atmosphere"]["site_parameters"]["conditions.atmosphere.profile"] == (
-        site_model_south.value("conditions.atmosphere.profile")
+    assert configuration["atmosphere"]["site_parameters"]["environment.atmosphere.profile"] == (
+        site_model_south.value("environment.atmosphere.profile")
     )
 
 

@@ -37,16 +37,16 @@ from tests.unit_tests.builders.model_export import pixel_rate_ecsv
 @pytest.fixture
 def array_model_lst(model_version, run_context, model_repository):
     """Return a real North array model with one LST telescope from the test model repository."""
-    model_repository.set_record("LSTN-01", "telescope.camera.pixels.count", {"value": 1855})
+    model_repository.set_record("LSTN-01", "telescope.camera.number_of_pixels", {"value": 1855})
     model_repository.set_record(
         "LSTN-01",
-        "telescope.camera.night_sky.pixel_rate",
+        "telescope.camera.nsb.pixel_rate",
         {"table": "nsb_pixel_rate-1.0.0.ecsv"},
         assets={"nsb_pixel_rate-1.0.0.ecsv": pixel_rate_ecsv()},
     )
     model_repository.set_record(
         "OBS-North",
-        "conditions.night_sky.airmass_scaling",
+        "environment.nsb.airmass_scaling",
         {
             "airglow_fraction": {"value": 0.2},
             "airmass_model": "garstang_1989",

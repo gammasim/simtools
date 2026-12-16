@@ -12,8 +12,8 @@ from simtools.runners import setting_workflow
 
 PULSE_SHAPE_PATH = "light_source.emission.pulse_shape"
 PULSE_SHAPE_VALUE = (
-    '{"type": "gaussian_exponential", "width": {"value": 0.4, "unit": "ns"}, '
-    '"exponential_decay": {"value": 1.59, "unit": "ns"}}'
+    '{"type": "gaussian_exponential", "sigma": {"value": 0.4, "unit": "ns"}, '
+    '"decay_time": {"value": 1.59, "unit": "ns"}}'
 )
 VALUE_OPTION = "--value"
 
@@ -94,6 +94,6 @@ def test_value_argument_parses_and_validates_heterogeneous_list(run_context):
     )
 
     assert validated["value"]["type"] == "gaussian_exponential"
-    assert math.isclose(validated["value"]["width"]["value"], 0.4)
-    assert math.isclose(validated["value"]["exponential_decay"]["value"], 1.59)
-    assert validated["value"]["width"]["unit"] == "ns"
+    assert math.isclose(validated["value"]["sigma"]["value"], 0.4)
+    assert math.isclose(validated["value"]["decay_time"]["value"], 1.59)
+    assert validated["value"]["sigma"]["unit"] == "ns"

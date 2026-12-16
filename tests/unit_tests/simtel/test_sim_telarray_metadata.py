@@ -192,7 +192,7 @@ def test_get_ctao_simtel_metadata_reads_nsb_factor_from_site_model(site_model_no
         _BASE_ARGS, site_model=site_model_north
     )
 
-    expected = site_model_north.value("conditions.night_sky.scaling")["value"]
+    expected = site_model_north.value("environment.nsb.scaling")["value"]
     assert math.isclose(metadata["SIMNSB"], float(expected))
 
 

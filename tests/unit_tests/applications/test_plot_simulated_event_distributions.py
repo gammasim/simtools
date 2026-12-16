@@ -9,14 +9,14 @@ from simtools.applications import plot_simulated_event_distributions as app
 
 
 @pytest.mark.parametrize(
-    ("record", "value", "expected"),
+    ("value", "unit", "expected"),
     [
-        ("telescope.camera.trigger.majority", 28, "threshold-28mV"),
-        ("telescope.camera.trigger.analog_sum", 250.5, "threshold-250.5mV"),
-        ("telescope.camera.trigger.digital_sum", 55, "threshold-55count"),
+        (28, "mV", "threshold-28mV"),
+        (250.5, "mV", "threshold-250.5mV"),
+        (55, "count", "threshold-55count"),
     ],
 )
-def test_plot_threshold_scan_groups_by_threshold(tmp_test_directory, record, value, expected):
+def test_plot_threshold_scan_groups_by_threshold(tmp_test_directory, value, unit, expected):
     root = Path(tmp_test_directory)
     product = root / "sample.trigger_histograms.hdf5"
     product.touch()
@@ -25,7 +25,11 @@ def test_plot_threshold_scan_groups_by_threshold(tmp_test_directory, record, val
             {
                 "configuration": {
                     "model_parameter_overrides": {
-                        "MSTN-01": {record: {"threshold": {"value": value}}}
+                        "MSTN-01": {
+                            "telescope.camera.trigger.logic": {
+                                "threshold": {"value": value, "unit": unit}
+                            }
+                        }
                     }
                 }
             }
@@ -68,7 +72,9 @@ def test_plot_threshold_scan_selects_middle_threshold(tmp_test_directory):
                     "configuration": {
                         "model_parameter_overrides": {
                             "MSTN-01": {
-                                "telescope.camera.trigger.majority": {"threshold": {"value": value}}
+                                "telescope.camera.trigger.logic": {
+                                    "threshold": {"value": value, "unit": "mV"}
+                                }
                             }
                         }
                     }

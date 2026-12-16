@@ -1,7 +1,5 @@
 """Calculate camera efficiency from validated model tables."""
 
-from pathlib import Path
-
 import numpy as np
 from astropy import units as u
 from astropy.table import Table
@@ -10,22 +8,20 @@ _WAVELENGTHS = np.arange(200.0, 1001.0)
 
 _QUANTUM_EFFICIENCY = "telescope.camera.photodetector.detection_efficiency"
 _MIRROR_REFLECTIVITY = "telescope.optics.primary.reflectivity"
-_PRIMARY_INCIDENCE_ANGLE = "telescope.optics.primary.incidence_angle"
-_SECONDARY_INCIDENCE_ANGLE = "telescope.optics.secondary.incidence_angle"
-_OPTICS_TYPE = "telescope.optics.type"
-_PRIMARY_DIAMETER = "telescope.optics.primary.aspheric.diameter"
+_PRIMARY_INCIDENCE_ANGLE = "telescope.optics.primary.photon_incident_angle"
+_SECONDARY_INCIDENCE_ANGLE = "telescope.optics.secondary.photon_incident_angle"
+_OPTICS_DESIGN = "telescope.optics.design"
+_PRIMARY_APERTURE = "telescope.optics.primary.aspheric.aperture"
 _DISH = "telescope.optics.primary.segmented.dish"
-_FACETS = "telescope.optics.primary.segmented.facets"
-_TELESCOPE_TRANSMISSION = "telescope.optics.obscuration.parametrised.transmission"
-_CAMERA_TRANSMISSION = "telescope.camera.entrance.transmission"
-_CAMERA_FILTER = "telescope.camera.entrance.window.filter.transmission"
-_CAMERA_FILTER_INCIDENCE_ANGLE = "telescope.camera.entrance.window.filter.incidence_angle"
-_LIGHTGUIDE_INCIDENCE_ANGLE = "telescope.camera.pixels.lightguide_response.incidence_angle"
-_LIGHTGUIDE_WAVELENGTH = "telescope.camera.pixels.lightguide_response.wavelength"
-_NSB_CORRECTION = "software.sim_telarray.correct_nsb_for_altitude"
-_ATMOSPHERIC_TRANSMISSION = "conditions.atmosphere.transmission"
-_ATMOSPHERIC_PROFILE = "conditions.atmosphere.profile"
-_NSB_REFERENCE_SPECTRUM = "conditions.night_sky.reference_spectrum"
+_MIRROR_PANEL = "telescope.optics.primary.segmented.mirror_panel"
+_TELESCOPE_TRANSMISSION = "telescope.optics.shadowing.parameterized_transmission"
+_CAMERA_TRANSMISSION = "telescope.camera.window.global_transmission"
+_CAMERA_FILTER = "telescope.camera.window.filter.transmission"
+_CAMERA_FILTER_INCIDENCE_ANGLE = "telescope.camera.window.filter.incidence_angle"
+_LIGHT_GUIDE_EFFICIENCY = "telescope.camera.pixel.light_guide_efficiency"
+_ATMOSPHERIC_TRANSMISSION = "environment.atmosphere.transmission"
+_ATMOSPHERIC_PROFILE = "environment.atmosphere.profile"
+_NSB_REFERENCE_SPECTRUM = "environment.nsb.reference_spectrum"
 
 
 RESULT_COLUMN_DESCRIPTIONS = {
@@ -99,7 +95,7 @@ def _optional_table(model, path):
 
 def _is_dual_mirror(telescope):
     """Return whether the telescope optics have a primary and a secondary mirror."""
-    return telescope.value(_OPTICS_TYPE)["selected"] == "dual_mirror"
+    return telescope.value(_OPTICS_DESIGN)["selected"] == "dual_mirror"
 
 
 def _is_parabolic_dish(telescope):
@@ -112,15 +108,6 @@ def _table_from_file(file_name):
     if isinstance(file_name, Table):
         return file_name
     return Table.read(file_name, format="ascii.ecsv")
-
-
-def _same_table_source(first, second):
-    """Return whether two loaded tables came from the same source file."""
-    first_source = first.meta.get("File")
-    second_source = second.meta.get("File")
-    if not first_source or not second_source:
-        return False
-    return Path(first_source).resolve() == Path(second_source).resolve()
 
 
 def _value_column(table, candidates):
@@ -461,26 +448,16 @@ class CameraEfficiencyCalculator:
 
     def _funnel_efficiency(self, wavelengths):
         """Return mirror geometry and the applicable light-guide efficiency."""
-        angle_table = _parameter_table(self.telescope_model, _LIGHTGUIDE_INCIDENCE_ANGLE)
+        angle_table = _parameter_table(self.telescope_model, _LIGHT_GUIDE_EFFICIENCY)
         angle = _column_values(angle_table, "incidence_angle", u.deg)
         angle_efficiency = _column_values(
             angle_table, _value_column(angle_table, ("efficiency", "transmission"))
         )
-        mirror_table = _parameter_table(self.telescope_model, _FACETS)
+        mirror_table = _parameter_table(self.telescope_model, _MIRROR_PANEL)
         mirror_area, mean_funnel, edge = self._mirror_geometry(
             mirror_table, angle, angle_efficiency
         )
-        wavelength_table = _optional_table(self.telescope_model, _LIGHTGUIDE_WAVELENGTH)
-        funnel = np.full_like(wavelengths, mean_funnel)
-        if (
-            wavelength_table is not None
-            and len(wavelength_table) > 0
-            and not _same_table_source(angle_table, wavelength_table)
-        ):
-            funnel *= _spectral_curve(
-                wavelength_table, wavelengths, candidates=("efficiency", "transmission")
-            )
-        return mirror_area, funnel, edge
+        return mirror_area, np.full_like(wavelengths, mean_funnel), edge
 
     def _nsb_values(self, atmosphere, wavelengths, airmass):
         """Return NSB flux before and after site corrections."""
@@ -572,15 +549,11 @@ class CameraEfficiencyCalculator:
 
     def _mirror_geometry(self, table, angle, angle_efficiency):
         """Calculate mirror area and the mirror-weighted funnel efficiency."""
-        x = _column_values(table, "mirror_x", u.cm) * 1e-2
-        y = _column_values(table, "mirror_y", u.cm) * 1e-2
-        diameter = _column_values(table, "mirror_diameter", u.cm)
+        x = _column_values(table, "x", u.cm) * 1e-2
+        y = _column_values(table, "y", u.cm) * 1e-2
+        diameter = _column_values(table, "diameter", u.cm)
         shape = _column_values(table, "shape_type")
-        z = (
-            _column_values(table, "mirror_z", u.cm) * 1e-2
-            if "mirror_z" in table.colnames
-            else np.zeros(len(x))
-        )
+        z = _column_values(table, "z", u.cm) * 1e-2 if "z" in table.colnames else np.zeros(len(x))
         focal_length = float(self.telescope_model.get_telescope_effective_focal_length("m", True))
         curvature_radius = self._curvature_radius()
         radius = np.hypot(x, y)
@@ -610,17 +583,14 @@ class CameraEfficiencyCalculator:
     def _curvature_radius(self):
         telescope = self.telescope_model
         if _is_dual_mirror(telescope):
-            return telescope.quantity(_PRIMARY_DIAMETER).to_value(u.m)
+            return telescope.quantity(_PRIMARY_APERTURE, "outer_diameter").to_value(u.m)
         dish_length = telescope.quantity(_DISH, "shape_length").to_value(u.m)
         return 2.0 * dish_length if _is_parabolic_dish(telescope) else dish_length
 
     def _nsb_correction(self, atmosphere, wavelengths, airmass):
         if self.skip_correction:
             return np.ones_like(wavelengths)
-        correction_atmosphere = _optional_table(self.telescope_model, _NSB_CORRECTION)
-        if correction_atmosphere is None:
-            correction_atmosphere = atmosphere
-        reference = _atmospheric_transmission(correction_atmosphere, wavelengths, 120.0, 1.0)
+        reference = _atmospheric_transmission(atmosphere, wavelengths, 120.0, 1.0)
         vertical = _atmospheric_transmission(atmosphere, wavelengths, 120.0, 1.0)
         inclined = _atmospheric_transmission(atmosphere, wavelengths, 100.0, airmass)
         vertical_ratio = np.divide(

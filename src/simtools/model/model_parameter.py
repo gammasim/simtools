@@ -31,7 +31,7 @@ class ModelParameter:
     """
     Resolved simulation model of one element.
 
-    Parameters are identified by dotted paths (e.g. ``telescope.optics.focal_surface``).
+    Parameters are identified by dotted paths (e.g. ``telescope.optics.focal_length``).
     A path is looked up in the element's own records, then in its site records, then in
     the global records.
 

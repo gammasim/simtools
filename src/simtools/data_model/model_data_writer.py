@@ -134,7 +134,7 @@ class ModelDataWriter:
         Parameters
         ----------
         parameter: str
-            Dotted parameter path (for example ``telescope.optics.primary.segmented.facets``).
+            Dotted parameter path (for example ``telescope.optics.primary.segmented.mirror_panel``).
         value: any
             Record value as defined by the path descriptor.
         instrument: str

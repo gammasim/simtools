@@ -26,7 +26,7 @@ applications:
       file: camera_filter_incidence_angle.ecsv
       output_sub_path: LSTS-04
     - path_descriptor: output_path
-      file: telescope.camera.entrance.window.filter.incidence_angle-1.0.0.json
+      file: telescope.camera.window.filter.incidence_angle-1.0.0.json
       output_sub_path: LSTS-04
   test_name: incident_angles_single_mirror
 schema_name: application_workflow.metaschema

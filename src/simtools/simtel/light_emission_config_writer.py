@@ -16,6 +16,11 @@ TELESCOPE_CONFIG_KEY = "telescope"
 LIGHT_SOURCE_CONFIG_KEY = "light_source"
 DEFAULT_LIGHT_SOURCE_TOKEN = "calibration"
 LIGHT_EMISSION_OUTPUT_DIRECTORY = "light_emission"
+# model angular-distribution types to the sim_telarray angular-distribution tokens
+_ANGULAR_DISTRIBUTION_TOKENS = {
+    "gaussian": "gauss",
+    "filled_cone": "filledcone",
+}
 # model pulse-shape types to the sim_telarray pulse-shape tokens
 _PULSE_SHAPE_TOKENS = {
     "gaussian": "gauss",
@@ -36,12 +41,18 @@ def _flasher_position(model):
 
 
 def _angular_distribution(model):
-    """Return the angular distribution type and its width (None if not defined)."""
-    node = model.value("light_source.emission.angular_distribution")
+    """Return the sim_telarray angular distribution token and its width (None if not defined).
+
+    The width is the Gaussian RMS (``sigma``) or the half opening angle (``half_angle``).
+    """
+    path = "light_source.emission.angular_distribution"
+    node = model.value(path)
     width = None
-    if "width" in node:
-        width = model.quantity("light_source.emission.angular_distribution", "width")
-    return node["type"], width
+    for field in ("sigma", "half_angle"):
+        if field in node:
+            width = model.quantity(path, field)
+    token = _ANGULAR_DISTRIBUTION_TOKENS.get(node["type"], node["type"])
+    return token, width
 
 
 def _pulse_shape(model):
@@ -49,10 +60,11 @@ def _pulse_shape(model):
     path = "light_source.emission.pulse_shape"
     node = model.value(path)
     shape = _PULSE_SHAPE_TOKENS.get(node["type"], node["type"])
-    width = model.quantity(path, "width").to_value(u.ns) if "width" in node else 0.0
+    width_field = "width" if node["type"] == "top_hat" else "sigma"
+    width = model.quantity(path, width_field).to_value(u.ns) if width_field in node else 0.0
     exp_decay = 0.0
-    if "exponential_decay" in node:
-        exp_decay = model.quantity(path, "exponential_decay").to_value(u.ns)
+    if "decay_time" in node:
+        exp_decay = model.quantity(path, "decay_time").to_value(u.ns)
     return shape, width, exp_decay
 
 
@@ -216,9 +228,9 @@ class LightEmissionConfigWriter:
 
         pulse_arg = self.get_pulse_shape_argument_for_sim_telarray()
 
-        bunch_size = self.simulation.calibration_model.value("software.simtools.photon_bunch_size")[
-            "value"
-        ]
+        bunch_size = self.simulation.calibration_model.value(
+            "light_source.emission.photon_bunch_size"
+        )["value"]
         return [
             f"--events {','.join(str(event) for event in events)}",
             f"--photons {','.join(str(photon) for photon in photons)}",

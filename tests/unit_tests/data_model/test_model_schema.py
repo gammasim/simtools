@@ -14,7 +14,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
-from simtools.constants import MODEL_SCHEMA_PATH
+from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH, MODEL_SCHEMA_PATH
 from simtools.data_model.model_schema import (
     _load_descriptors,
     _validate_parameter_value,
@@ -196,8 +196,8 @@ def _basic_descriptors(root):
                 },
             },
         ),
-        "telescope.camera.readout.sum_saturation": _descriptor(
-            "telescope.camera.readout.sum_saturation",
+        "telescope.camera.signal_chain.saturation": _descriptor(
+            "telescope.camera.signal_chain.saturation",
             {
                 "type": "object",
                 "required": ["channels"],
@@ -374,7 +374,7 @@ def test_parameter_value_rejects_unknown_fields_units_and_negative_sigma(
 
 
 def test_optional_parameter_value_allows_explicit_null(tmp_test_directory):
-    path = "telescope.camera.entrance.window.filter.transmission"
+    path = "telescope.camera.window.filter.transmission"
     descriptor = _descriptor(path, {"type": ["object", "null"]}, optional=True)
     _write_descriptor(tmp_test_directory, path, descriptor)
     descriptors = _load(tmp_test_directory)
@@ -414,6 +414,40 @@ def test_explicit_selector_must_agree_with_record_value(tmp_test_directory):
         _validate_resolved_model(
             {selector: {"selected": "pmt"}}, descriptors, selections={selector: "sipm"}
         )
+
+
+def test_selector_field_names_the_record_field_holding_the_selection(tmp_test_directory):
+    selector_path = "telescope.camera.trigger.logic"
+    dependent_path = "telescope.camera.trigger.threshold"
+    _write_descriptor(
+        tmp_test_directory,
+        selector_path,
+        _descriptor(
+            selector_path,
+            {
+                "type": "object",
+                "required": ["type"],
+                "properties": {"type": {"enum": ["analog_sum", "majority"]}},
+            },
+            selector={"field": "type", "values": ["analog_sum", "majority"]},
+        ),
+    )
+    _write_descriptor(
+        tmp_test_directory,
+        dependent_path,
+        _descriptor(dependent_path, {"type": "object"}, applies_to={selector_path: ["analog_sum"]}),
+    )
+    descriptors = _load(tmp_test_directory)
+
+    _validate_resolved_model(
+        {selector_path: {"type": "analog_sum"}, dependent_path: {"value": 1}}, descriptors
+    )
+    with pytest.raises(ValueError, match="does not apply"):
+        _validate_resolved_model(
+            {selector_path: {"type": "majority"}, dependent_path: {"value": 1}}, descriptors
+        )
+    with pytest.raises(ValueError, match="'type' is a required property"):
+        _validate_resolved_model({selector_path: {"selected": "analog_sum"}}, descriptors)
 
 
 def test_pmt_fields_apply_for_pmt(tmp_test_directory):
@@ -526,10 +560,10 @@ def test_readout_channel_maps_match_declared_gain_channels(tmp_test_directory):
     descriptors = _basic_descriptors(tmp_test_directory)
     model = {
         "telescope.camera.signal_chain.gain_channels": ["high_gain", "low_gain"],
-        "telescope.camera.readout.sum_saturation": {"channels": {"high_gain": 3.0}},
+        "telescope.camera.signal_chain.saturation": {"channels": {"high_gain": 3.0}},
     }
 
-    with pytest.raises(ValueError, match=r"readout.sum_saturation.*low_gain"):
+    with pytest.raises(ValueError, match=r"signal_chain.saturation.*low_gain"):
         _validate_resolved_model(model, descriptors)
 
 
@@ -542,6 +576,12 @@ def _model_schema(name):
     return yaml.safe_load((Path(MODEL_SCHEMA_PATH) / name).read_text(encoding="utf-8"))
 
 
+def _trigger_part(trigger_type):
+    """Return the schema of the settings of one trigger logic type."""
+    part = Path(MODEL_PARAMETER_SCHEMA_PATH) / "telescope/camera/trigger/logic"
+    return yaml.safe_load((part / f"{trigger_type}.part.yml").read_text(encoding="utf-8"))
+
+
 def test_packaged_descriptors_use_model_paths(packaged_descriptors):
     roots = {path.split(".")[0] for path in packaged_descriptors}
     assert roots == {
@@ -550,9 +590,9 @@ def test_packaged_descriptors_use_model_paths(packaged_descriptors):
         "light_source",
         "software",
         "physics",
-        "conditions",
+        "environment",
     }
-    assert "telescope.camera.signal_chain.coupling" in packaged_descriptors
+    assert "telescope.camera.signal_chain.ac_coupled" in packaged_descriptors
     assert "physics.starting_grammage" in packaged_descriptors
     assert "telescope.camera.coupling" not in packaged_descriptors
     assert not [
@@ -565,14 +605,17 @@ def test_packaged_descriptors_use_model_paths(packaged_descriptors):
 
 
 def test_packaged_parameter_units_and_optionality(packaged_descriptors):
-    path = "telescope.camera.trigger.analog_sum"
+    path = "telescope.camera.trigger.logic"
 
     def analog_sum(threshold_unit):
         return {
+            "type": "analog_sum",
             "threshold": {"value": 200.0, "unit": threshold_unit},
             "clipping": {"value": 9999.0, "unit": "mV"},
-            "offset": {"value": 0.0, "unit": "ns"},
-            "shaping": None,
+            "shaping_offset": {"value": 0.0, "unit": "ns"},
+            "delay_compensation": {"value": 0.0, "unit": "ns"},
+            "minimum_signal_sum": {"value": 7.8, "unit": "mV ns"},
+            "minimum_time": {"value": 0.5, "unit": "ns"},
         }
 
     _validate_parameter_value(path, analog_sum("mV"), packaged_descriptors[path])
@@ -583,9 +626,9 @@ def test_packaged_parameter_units_and_optionality(packaged_descriptors):
     _validate_resolved_model({path: None}, packaged_descriptors)
     with pytest.raises(ValueError, match="null is not permitted"):
         _validate_parameter_value(
-            "telescope.camera.entrance.window.filter.transmission",
+            "telescope.camera.window.filter.transmission",
             None,
-            packaged_descriptors["telescope.camera.entrance.window.filter.transmission"],
+            packaged_descriptors["telescope.camera.window.filter.transmission"],
         )
 
 
@@ -603,7 +646,7 @@ def test_packaged_common_schemas_are_draft_2020_12():
 
 def test_packaged_envelopes_reject_unknown_fields_and_invalid_versions():
     record = {
-        "parameter": "telescope.camera.trigger.analog_sum",
+        "parameter": "telescope.camera.trigger.logic",
         "instrument": "TEST-design",
         "parameter_version": "1.0.0",
         "schema_version": "1.0.0",
@@ -690,14 +733,14 @@ def test_resolved_bundle_schema_requires_sorted_fields_and_known_format():
         "instrument": "LSTN-01",
         "design": "LSTN-design",
         "parameters": {
-            "telescope.camera.digitiser.sampling_rate": {
+            "telescope.camera.signal_chain.sampling_rate": {
                 "value": {"value": 1.024, "unit": "GHz"},
                 "parameter_version": "1.0.0",
                 "owner": "LSTN-design",
                 "schema_version": "1.0.0",
             }
         },
-        "absent": ["telescope.camera.entrance.window.filter.transmission"],
+        "absent": ["telescope.camera.window.filter.transmission"],
     }
     jsonschema.validate(bundle, schema)
     global_bundle = {**bundle, "design": None}
@@ -706,7 +749,7 @@ def test_resolved_bundle_schema_requires_sorted_fields_and_known_format():
     with pytest.raises(jsonschema.ValidationError, match="was expected"):
         jsonschema.validate(bundle, schema)
     bundle["format"] = "ctao.simulation-model.resolved"
-    bundle["parameters"]["telescope.camera.digitiser.sampling_rate"]["unit"] = "GHz"
+    bundle["parameters"]["telescope.camera.signal_chain.sampling_rate"]["unit"] = "GHz"
     with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
         jsonschema.validate(bundle, schema)
 
@@ -844,7 +887,7 @@ def test_nested_table_columns_are_checked_against_their_field(tmp_test_directory
 
 
 def test_packaged_camera_window_selector_and_branches(packaged_descriptors):
-    window_type = "telescope.camera.entrance.window.type"
+    window_type = "telescope.camera.window.model"
     assert packaged_descriptors[window_type]["selector"]["values"] == ["filter", "traced"]
     _validate_parameter_value(
         window_type, {"selected": "traced"}, packaged_descriptors[window_type]
@@ -853,14 +896,14 @@ def test_packaged_camera_window_selector_and_branches(packaged_descriptors):
         _validate_parameter_value(
             window_type, {"selected": "both"}, packaged_descriptors[window_type]
         )
-    filter_path = "telescope.camera.entrance.window.filter.transmission"
-    traced_path = "telescope.camera.entrance.window.traced.geometry"
+    filter_path = "telescope.camera.window.filter.transmission"
+    traced_path = "telescope.camera.window.traced.geometry"
     assert packaged_descriptors[filter_path]["applies_to"] == {window_type: ["filter"]}
     assert packaged_descriptors[traced_path]["applies_to"] == {window_type: ["traced"]}
 
 
 def test_packaged_camera_window_geometry_shape_rules(packaged_descriptors):
-    path = "telescope.camera.entrance.window.traced.geometry"
+    path = "telescope.camera.window.traced.geometry"
     geometry = {
         "shape": "sphere",
         "radius_of_curvature": {"value": 3.5, "unit": "m"},
@@ -931,7 +974,7 @@ def test_photons_per_pulse_has_at_least_one_of_at_pixel_and_emitted():
     validate_value("light_source.emission.photons_per_pulse", {"at_pixel": 245})
     validate_value("light_source.emission.photons_per_pulse", {"emitted": 10**10})
     validate_value("light_source.emission.photons_per_pulse", {"at_pixel": 1, "emitted": 2})
-    for value in ({}, {"variations": []}):
+    for value in ({}, {"relative_jitter": {"value": 0.1}}):
         with pytest.raises(ValueError, match="photons_per_pulse"):
             validate_value("light_source.emission.photons_per_pulse", value)
 
@@ -949,7 +992,7 @@ def test_camera_body_groups_shape_diameter_and_depth():
 
 @pytest.mark.parametrize(("opaque_rim", "valid"), [(True, True), (False, True), (1, False)])
 def test_traced_window_geometry_accepts_boolean_opaque_rim(opaque_rim, valid):
-    path = "telescope.camera.entrance.window.traced.geometry"
+    path = "telescope.camera.window.traced.geometry"
     value = {
         "shape": "flat",
         "thickness": {"value": 0.01, "unit": "m"},
@@ -984,24 +1027,24 @@ def test_validate_table_checks_columns_of_the_given_field(make_ecsv):
     [
         ("array.trigger.coincidence_window", {"value": -1, "unit": "ns"}),
         ("array.layout", {"value": [{"name": "pair", "elements": ["LSTN-01", "LSTN-01"]}]}),
-        ("conditions.night_sky.scaling", {"value": -1}),
-        ("conditions.night_sky.scaling", {"value": 1001}),
-        ("conditions.night_sky.reference_brightness", {"value": -1, "unit": "1/(sr*ns*cm**2)"}),
+        ("environment.nsb.scaling", {"value": -1}),
+        ("environment.nsb.scaling", {"value": 1001}),
+        ("environment.nsb.reference_brightness", {"value": -1, "unit": "1/(sr*ns*cm**2)"}),
         (
             "light_source.emission.pulse_shape",
             {"type": "unknown", "width": {"value": 1, "unit": "ns"}},
         ),
         (
             "light_source.emission.pulse_shape",
-            {"type": "gaussian", "width": {"value": -1, "unit": "ns"}},
+            {"type": "gaussian", "sigma": {"value": -1, "unit": "ns"}},
         ),
         (
             "light_source.emission.spectrum",
             {"type": "monochromatic", "wavelength": {"value": 0, "unit": "nm"}},
         ),
-        ("telescope.camera.pixels.count", {"value": 0}),
+        ("telescope.camera.number_of_pixels", {"value": 0}),
         ("telescope.camera.photodetector.sipm.cell_count", {"value": -1}),
-        ("telescope.camera.digitiser.sampling_rate", {"value": 0, "unit": "GHz"}),
+        ("telescope.camera.signal_chain.sampling_rate", {"value": 0, "unit": "GHz"}),
         ("telescope.camera.readout.window", {"bins": {"value": -1}, "offset": {"value": -2}}),
     ],
 )
@@ -1023,7 +1066,6 @@ def test_invalid_physical_values(path, invalid):
 def test_location_angular_bounds(field, unit, limit, sign):
     length = {"value": 1, "unit": "m"}
     reference = {
-        "frame": "site",
         "altitude": length,
         "utm_east": length,
         "utm_north": length,
@@ -1031,7 +1073,6 @@ def test_location_angular_bounds(field, unit, limit, sign):
         "longitude": {"unit": "deg", "value": 0},
     }
     location = {
-        "frame": "site",
         "coordinate_system": {"value": "EPSG:32628"},
         "observation_level": length,
         "reference_point": reference,
@@ -1087,8 +1128,8 @@ def test_reflectivity_table_physical_bounds(wavelength, reflectivity, message):
 
 
 @pytest.mark.parametrize("scale", [0, 1000])
-def test_night_sky_scaling_endpoints(scale):
-    validate_value("conditions.night_sky.scaling", {"value": scale})
+def test_nsb_scaling_endpoints(scale):
+    validate_value("environment.nsb.scaling", {"value": scale})
 
 
 def test_signed_readout_offset_and_disabled_sum():
@@ -1105,7 +1146,7 @@ def test_signed_readout_offset_and_disabled_sum():
     ],
 )
 def test_traced_window_material_tables(column, descriptor, valid, invalid):
-    path = f"telescope.camera.entrance.window.traced.{descriptor}"
+    path = f"telescope.camera.window.traced.{descriptor}"
     table = Table({"wavelength": [400.0] * u.nm, column: [valid]})
     validate_table(path, table)
     table[column][0] = invalid
@@ -1115,8 +1156,8 @@ def test_traced_window_material_tables(column, descriptor, valid, invalid):
 
 @pytest.mark.parametrize(("unit", "upper"), [("ns", 100), ("us", 0.1), ("ms", 0.0001), ("s", 1e-7)])
 def test_trigger_times_in_equivalent_units(unit, upper):
-    descriptor = all_descriptors()["telescope.camera.trigger.majority"]
-    schema = descriptor["value_schema"]["properties"]["rise_time"]
+    descriptor = all_descriptors()["telescope.camera.trigger.logic"]
+    schema = _trigger_part("majority")["properties"]["rise_time"]
     assert not descriptor.field_errors(schema, {"value": upper, "unit": unit})
     errors = descriptor.field_errors(schema, {"value": 2 * upper, "unit": unit})
     assert any("maximum of 100 ns" in error for error in errors)
@@ -1156,8 +1197,8 @@ def test_energy_cutoffs_in_mixed_units():
     [None, {"value": "bad"}, {"value": 1, "unit": "m"}, {"value": math.nan, "unit": "ns"}],
 )
 def test_range_does_not_mask_invalid_quantities(invalid):
-    descriptor = all_descriptors()["telescope.camera.trigger.majority"]
-    schema = descriptor["value_schema"]["properties"]["rise_time"]
+    descriptor = all_descriptors()["telescope.camera.trigger.logic"]
+    schema = _trigger_part("majority")["properties"]["rise_time"]
     assert descriptor.field_errors(schema, invalid)
 
 
@@ -1165,6 +1206,6 @@ def test_range_does_not_mask_invalid_quantities(invalid):
     ("multiplier", "divisor", "valid"), [(0, 0, True), (1, 0, False), (1, 2, True), (0.5, 2, False)]
 )
 def test_digital_prescale_division(multiplier, divisor, valid):
-    schema = all_descriptors()["telescope.camera.trigger.digital_sum"]["value_schema"]
+    schema = _trigger_part("digital_sum")
     prescale = {"multiplier": {"value": multiplier}, "divisor": {"value": divisor}}
     assert Draft202012Validator(schema["properties"]["prescale"]).is_valid(prescale) is valid

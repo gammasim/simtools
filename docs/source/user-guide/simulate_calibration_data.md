@@ -33,7 +33,7 @@ dc_background_rate_i approximately = R_dc * w_i * qe_rel_i
 The DC term is divided by sim_telarray's NSB scaling, mirror and camera degradation, and
 photo-electron collection efficiency. Pixel-to-pixel relative detection efficiency is
 then applied to the combined background. A constant NSB off-axis response
-(``telescope.camera.night_sky.off_axis_response``) is required.
+(``telescope.camera.nsb.off_axis_response``) is required.
 
 Set the DC rate to zero for an "off" run. The difference between matching "on" and "off" runs
 isolates the DC contribution, approximately ``R_dc * w_i * qe_rel_i``.

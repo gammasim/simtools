@@ -19,7 +19,7 @@ from simtools.ray_tracing.telescope_shadowing import shadowing_shares
 from simtools.utils import value_conversion
 from simtools.visualization import plot_telescope_structure as structure
 
-_TELESCOPE_STRUCTURE = "telescope.optics.obscuration.structure.geometry"
+_TELESCOPE_STRUCTURE = "telescope.optics.shadowing.structure_geometry"
 
 _ARGUMENTS = (
     cli.ArgumentDefinition(

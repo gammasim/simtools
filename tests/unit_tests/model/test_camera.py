@@ -49,23 +49,24 @@ def test_focal_length():
         Camera(telescope_name="test_camera", camera_config_file="test_config", focal_length=-1)
 
 
-def _configuration(funnel_shape, layout):
-    """Camera configuration with the pixel-type and layout nodes of the model."""
+def _configuration(light_guide_shape, layout, enabled=None):
+    """Camera configuration with the pixel-type, layout and on/off nodes of the model."""
     return {
         "rotate": 0.0,
         "pixel_types": [
             {
-                "funnel_shape": funnel_shape,
-                "funnel_diameter": {"value": 0.005, "unit": "m"},
+                "light_guide_shape": light_guide_shape,
+                "light_guide_diameter": {"value": 0.005, "unit": "m"},
             }
         ],
         "pixels": layout,
+        "enabled": {1: False} if enabled is None else enabled,
     }
 
 
 LAYOUT = [
-    {"pixel_id": 0, "x_cm": 0.0, "y_cm": 0.0, "enabled": 1},
-    {"pixel_id": 1, "x_cm": 1.0, "y_cm": 0.0, "enabled": 0},
+    {"pixel_id": 0, "x": 0.0, "y": 0.0},
+    {"pixel_id": 1, "x": 1.0, "y": 0.0},
 ]
 
 
@@ -83,8 +84,8 @@ def test_from_configuration_reads_resolved_components():
 
 
 def test_from_configuration_hexagon_rotation_sets_shape_code():
-    funnel = {"type": "hexagon", "rotation": {"value": 30.0, "unit": "deg"}}
-    camera = Camera.from_configuration("test_camera", _configuration(funnel, LAYOUT), 10.0)
+    light_guide = {"type": "hexagon", "rotation": {"value": 30.0, "unit": "deg"}}
+    camera = Camera.from_configuration("test_camera", _configuration(light_guide, LAYOUT), 10.0)
     assert camera.get_pixel_shape() == 1
 
 
@@ -122,7 +123,7 @@ def test_from_configuration_rejects_non_positive_focal_length():
 def test_from_configuration_converts_diameter_and_rotation():
     configuration = _configuration({"type": "hexagon"}, LAYOUT)
     configuration["rotate"] = 90.0
-    configuration["pixel_types"][0]["funnel_diameter"] = {"value": 50.0, "unit": "mm"}
+    configuration["pixel_types"][0]["light_guide_diameter"] = {"value": 50.0, "unit": "mm"}
     camera = Camera.from_configuration("test_camera", configuration, 10.0)
 
     assert camera.get_pixel_shape() == 3

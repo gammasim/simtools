@@ -636,7 +636,7 @@ def export_psf_parameters(best_pars, telescope, parameter_version, output_dir, c
     """
     Export the optimised facet orientation as simulation model parameter file.
 
-    One JSON file: {output_dir}/{telescope}/facet_orientation-{version}.json.
+    One JSON file: {output_dir}/{telescope}/mirror_panel_alignment_error-{version}.json.
     Errors are logged, not raised.
     """
     try:
@@ -648,7 +648,7 @@ def export_psf_parameters(best_pars, telescope, parameter_version, output_dir, c
             ),
             instrument=telescope,
             parameter_version=parameter_version,
-            output_file=f"facet_orientation-{parameter_version}.json",
+            output_file=f"mirror_panel_alignment_error-{parameter_version}.json",
             output_path=parameter_output_path,
             context=context,
         )

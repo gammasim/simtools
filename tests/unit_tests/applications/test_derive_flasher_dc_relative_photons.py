@@ -57,10 +57,6 @@ def _patch_models(mocker, camera):
     telescope = mocker.Mock(camera=camera)
     calibration = mocker.Mock()
     calibration.name = "MSFx-FlashCam-DC"
-    calibration.value.return_value = {
-        "pixel_rate": {"value": 0.1, "unit": "GHz"},
-        "relative_photons_at_pixel": {"table": "assets/old.ecsv"},
-    }
     site = mocker.Mock()
     init = mocker.patch.object(
         app, "initialize_simulation_models", return_value=(telescope, site, calibration)
@@ -110,15 +106,12 @@ def test_main_writes_relative_photons(mocker, tmp_test_directory, run_context):
     assert count.call_args.kwargs == {"seed": 6, "max_workers": 2}
     output_path = context.paths.get_output_directory() / app.PARAMETER_NAME
     kwargs = write.call_args.kwargs
-    assert kwargs["parameter"] == "light_source.emission.dc_illumination"
+    assert kwargs["parameter"] == "light_source.emission.dc_illumination.relative_photons_at_pixel"
     assert kwargs["instrument"] == "MSFx-FlashCam-DC"
     assert kwargs["output_file"] == Path("map.json")
     assert kwargs["output_path"] == output_path
     assert kwargs["metadata_input_dict"] is context.args
-    assert kwargs["value"] == {
-        "pixel_rate": {"value": 0.1, "unit": "GHz"},
-        "relative_photons_at_pixel": {"table": "flasher_dc_relative_photons_at_pixel-1.0.0.ecsv"},
-    }
+    assert kwargs["value"] == {"table": "flasher_dc_relative_photons_at_pixel-1.0.0.ecsv"}
     table_kwargs = write_table.call_args.kwargs
     assert table_kwargs["output_file"] == (
         output_path / "flasher_dc_relative_photons_at_pixel-1.0.0.ecsv"
@@ -195,7 +188,7 @@ def test_main_rejects_missing_calibration_device(mocker, run_context):
 
 def test_record_file_name_defaults_to_record_and_version():
     assert app._record_file_name({"output_file": None, "parameter_version": "2.0.0"}) == (
-        "light_source.emission.dc_illumination-2.0.0.json"
+        "light_source.emission.dc_illumination.relative_photons_at_pixel-2.0.0.json"
     )
     assert app._record_file_name({"output_file": "x.json", "parameter_version": "2.0.0"}) == (
         "x.json"

@@ -30,24 +30,22 @@ _PULSE_SHAPE_NAMES = {
     "exponential": "Exponential",
     "top_hat": "TopHat",
 }
+_ANGULAR_DISTRIBUTION_NAMES = {
+    "isotropic": "isotropic",
+    "gaussian": "Gauss",
+    "cone": "Cone",
+    "filled_cone": "FilledCone",
+    "lambertian": "Lambertian",
+    "rayleigh": "Rayleigh",
+    "parallel": "Parallel",
+}
 
 
-def _relative_gaussian_sigma(node, path):
-    """Return the sigma of the single relative per-pulse Gaussian variation of a photon count."""
-    variations = node.get("variations", [])
-    if len(variations) != 1:
-        raise ModelExportError(
-            f"{path} needs exactly one variation to map to a sim_telarray variation"
-        )
-    variation = variations[0]
-    distribution = variation["distribution"]
-    if (
-        distribution["type"] != "gaussian"
-        or not variation["relative"]
-        or variation["scope"] != "pulse"
-    ):
-        raise ModelExportError(f"{path} variation must be a relative per-pulse gaussian")
-    return float(distribution["sigma"])
+def _relative_jitter(node, path):
+    """Return the relative RMS jitter of a photon count (sim_telarray variation)."""
+    if "relative_jitter" not in node:
+        raise ModelExportError(f"{path} needs a relative_jitter to map to a sim_telarray variation")
+    return float(node["relative_jitter"]["value"])
 
 
 def _convert_photon_counts(bundle, out):
@@ -62,7 +60,7 @@ def _convert_photon_counts(bundle, out):
     ):
         if kind in node:
             out.put(name, node[kind], bundle, path)
-            out.put(variation_name, _relative_gaussian_sigma(node, path), bundle, path)
+            out.put(variation_name, _relative_jitter(node, path), bundle, path)
 
 
 def _convert_light_position(bundle, out):
@@ -84,10 +82,19 @@ def _convert_light_position(bundle, out):
             out.put(name, values, bundle, path)
 
 
+def _pulse_shape_width(node):
+    """Return the sim_telarray pulse width: the RMS of Gaussian shapes, the top-hat full width."""
+    if node["type"] in ("gaussian", "gaussian_exponential"):
+        return quantity_value(node["sigma"], "ns")
+    if node["type"] == "top_hat":
+        return quantity_value(node["width"], "ns")
+    return 0.0
+
+
 def _convert_pulse_shape(bundle, out):
     """Pulse shape as sim_telarray ``[shape, width, exponential decay]`` (ns).
 
-    The model ``width`` (top-hat full width or Gaussian rms) and ``exponential_decay`` are
+    The model ``sigma`` (Gaussian RMS) or ``width`` (top-hat full width) and ``decay_time`` are
     the second and third sim_telarray fields. Missing fields take the sim_telarray default 0.
     The sim_telarray writers (``simtel/light_emission_config_writer.py`` and
     ``simtel/simtel_config_writer.py``) read the width and decay from this list.
@@ -98,8 +105,8 @@ def _convert_pulse_shape(bundle, out):
         raise ModelExportError(f"{path} type {node['type']!r} has no sim_telarray pulse shape")
     values = [
         _PULSE_SHAPE_NAMES[node["type"]],
-        quantity_value(node["width"], "ns") if "width" in node else 0.0,
-        quantity_value(node["exponential_decay"], "ns") if "exponential_decay" in node else 0.0,
+        _pulse_shape_width(node),
+        quantity_value(node["decay_time"], "ns") if "decay_time" in node else 0.0,
     ]
     out.put("flasher_pulse_shape", values, bundle, path)
 
@@ -108,10 +115,17 @@ def _convert_emission(bundle, out):
     """Emission angle, spectrum, trigger and pulse shape of a flasher or illuminator."""
     path = "light_source.emission.angular_distribution"
     angular = bundle.value(path)
-    out.put("flasher_angular_distribution", angular["type"], bundle, path)
+    out.put(
+        "flasher_angular_distribution",
+        _ANGULAR_DISTRIBUTION_NAMES[angular["type"]],
+        bundle,
+        path,
+    )
+    # isotropic, rayleigh and parallel distributions have no width (sim_telarray: 0 deg)
+    width = angular.get("sigma", angular.get("half_angle"))
     out.put(
         "flasher_angular_distribution_width",
-        quantity_value(angular["width"], "deg"),
+        quantity_value(width, "deg") if width is not None else 0.0,
         bundle,
         path,
     )
@@ -139,12 +153,9 @@ def _convert_emission(bundle, out):
 
 
 def _convert_illuminator_height(bundle, out):
-    """Tower height of an illuminator: z of the emission point in the device frame."""
-    path = "light_source.positioner.emission_point"
-    point = bundle.value(path)
-    if any(quantity_value(point[axis], "m") != 0 for axis in ("x", "y")):
-        raise ModelExportError(f"{path} must lie on the device axis to map to a tower height")
-    out.put("illuminator_tower_height", quantity_value(point["z"], "m"), bundle, path)
+    """Tower height of an illuminator: height of its emission point above the ground."""
+    path = "light_source.tower_height"
+    out.put("illuminator_tower_height", quantity_value(bundle.value(path), "m"), bundle, path)
 
 
 def _convert_light_source(bundle: Bundle, out: Output):
@@ -152,22 +163,17 @@ def _convert_light_source(bundle: Bundle, out: Output):
     light_type = bundle.value("light_source.type")["selected"]
     if light_type not in _LIGHT_SOURCE_TYPES:
         raise ModelExportError(f"light_source.type {light_type!r} has no sim_telarray flasher type")
-    mode = bundle.value("light_source.emission.mode")["selected"]
-    if mode != "flasher":
-        raise ModelExportError(
-            f"light_source.emission.mode {mode!r} has no sim_telarray flasher mode"
-        )
     out.put("flasher_type", light_type, bundle, "light_source.type")
     _convert_light_position(bundle, out)
     _convert_photon_counts(bundle, out)
     _convert_emission(bundle, out)
-    path = "software.sim_telarray.light_pulse_offset"
+    path = "light_source.emission.pulse_offset"
     out.put("flasher_pulse_offset", quantity_value(bundle.value(path), "ns"), bundle, path)
-    path = "software.simtools.photon_bunch_size"
+    path = "light_source.emission.photon_bunch_size"
     out.put("flasher_bunch_size", bundle.value(path)["value"], bundle, path)
-    if bundle.has("light_source.positioner.emission_point"):
+    if bundle.has("light_source.tower_height"):
         if light_type != "illuminator":
-            raise ModelExportError("only illuminators have an emission point tower height")
+            raise ModelExportError("only illuminators have a tower height")
         _convert_illuminator_height(bundle, out)
 
 
@@ -227,36 +233,34 @@ def _convert_location(bundle, out):
 
 def _convert_geomagnetic_field(bundle, out):
     """Geomagnetic field of a site."""
-    if not bundle.has("conditions.geomagnetic_field"):
+    if not bundle.has("environment.geomagnetic_field"):
         return
-    field = bundle.value("conditions.geomagnetic_field")
-    path = "conditions.geomagnetic_field"
+    field = bundle.value("environment.geomagnetic_field")
+    path = "environment.geomagnetic_field"
     out.put("geomag_horizontal", quantity_value(field["horizontal"], "uT"), bundle, path)
     out.put("geomag_vertical", quantity_value(field["vertical"], "uT"), bundle, path)
-    out.put("geomag_rotation", quantity_value(field["direction"], "deg"), bundle, path)
+    out.put("geomag_rotation", quantity_value(field["declination"], "deg"), bundle, path)
 
 
 def _convert_night_sky_site(bundle, out):
     """Night-sky background records of a site."""
-    if bundle.has("conditions.night_sky.reference_brightness"):
+    if bundle.has("environment.nsb.reference_brightness"):
         out.put(
             "nsb_reference_value",
-            quantity_value(
-                bundle.value("conditions.night_sky.reference_brightness"), "1 / (ns sr cm2)"
-            ),
+            quantity_value(bundle.value("environment.nsb.reference_brightness"), "1 / (ns sr cm2)"),
             bundle,
-            "conditions.night_sky.reference_brightness",
+            "environment.nsb.reference_brightness",
         )
-    if bundle.has("conditions.night_sky.scaling"):
+    if bundle.has("environment.nsb.scaling"):
         out.put(
             "nsb_scaling_factor",
-            bundle.value("conditions.night_sky.scaling")["value"],
+            bundle.value("environment.nsb.scaling")["value"],
             bundle,
-            "conditions.night_sky.scaling",
+            "environment.nsb.scaling",
         )
     for path, name in (
-        ("conditions.night_sky.reference_spectrum", "nsb_reference_spectrum"),
-        ("conditions.night_sky.spectrum", "nsb_spectrum"),
+        ("environment.nsb.reference_spectrum", "nsb_reference_spectrum"),
+        ("environment.nsb.spectrum", "nsb_spectrum"),
     ):
         if bundle.has(path):
             out.put_file(name, bundle_table_text(bundle, path), bundle, path)
@@ -285,12 +289,12 @@ def _convert_arrays(bundle, out):
             bundle,
             "array.trigger.coincidence_window",
         )
-    if bundle.has("array.visibility.illuminator_telescope"):
+    if bundle.has("array.illuminator_visibility"):
         out.put_file(
             "illuminator_telescope_visibility",
-            bundle_table_text(bundle, "array.visibility.illuminator_telescope"),
+            bundle_table_text(bundle, "array.illuminator_visibility"),
             bundle,
-            "array.visibility.illuminator_telescope",
+            "array.illuminator_visibility",
         )
 
 
@@ -299,8 +303,8 @@ def _convert_site(bundle: Bundle, out: Output):
     _convert_location(bundle, out)
     _convert_geomagnetic_field(bundle, out)
     for path, name in (
-        ("conditions.atmosphere.profile", "atmospheric_profile"),
-        ("conditions.atmosphere.transmission", "atmospheric_transmission"),
+        ("environment.atmosphere.profile", "atmospheric_profile"),
+        ("environment.atmosphere.transmission", "atmospheric_transmission"),
     ):
         if bundle.has(path):
             out.put_file(name, bundle_table_text(bundle, path), bundle, path)
@@ -329,17 +333,9 @@ def _convert_global(bundle: Bundle, out: Output):
             value = [quantity_value(node[field], sim_telarray_unit(name)) for field in fields]
             out.put(name, value, bundle, path)
     mapping = {
-        "software.sim_telarray.input_buffer_limit": "iobuf_maximum",
-        "software.sim_telarray.output_buffer_limit": "iobuf_output_maximum",
         "software.sim_telarray.random_generator": "random_generator",
-        "software.sim_telarray.save_pe_amplitudes": "save_pe_with_amplitude",
         "software.corsika.cherenkov_photon_bunch_size": "corsika_cherenkov_photon_bunch_size",
-        "software.corsika.iact_io_buffer": "corsika_iact_io_buffer",
         "software.corsika.iact_max_bunches": "corsika_iact_max_bunches",
-        "software.corsika.iact_split_auto": "corsika_iact_split_auto",
-        "software.corsika.longitudinal_shower_development": (
-            "corsika_longitudinal_shower_development"
-        ),
         "physics.first_interaction_height": "corsika_first_interaction_height",
         "physics.starting_grammage": "corsika_starting_grammage",
     }

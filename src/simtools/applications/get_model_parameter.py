@@ -13,7 +13,7 @@ from simtools.io import ascii_handler
 ARGUMENTS = (
     cli.ArgumentDefinition(
         "parameter",
-        help="Dotted parameter path, for example telescope.optics.primary.segmented.facets",
+        help="Dotted parameter path, for example telescope.optics.primary.segmented.mirror_panel",
         type=str,
         required=True,
     ),

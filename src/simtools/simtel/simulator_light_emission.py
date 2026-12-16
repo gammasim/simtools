@@ -558,9 +558,7 @@ class SimulatorLightEmission(RunnerBase):
             return pos
 
         x_pos, y_pos, z_pos = _ground_position(self.calibration_model, "light_source.position")
-        tower_height = self.calibration_model.quantity(
-            "light_source.positioner.emission_point", "z"
-        )
+        tower_height = self.calibration_model.quantity("light_source.tower_height")
         return x_pos, y_pos, z_pos + tower_height
 
     def get_illuminator_pointing_vector(self, pos=None):

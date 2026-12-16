@@ -21,8 +21,8 @@ def _flasher_request(**options):
             "events": (2, 1),
             "photons": (1000, 2000),
             "wavelength_nm": 355.0,
-            "angular": AngularDistribution("FilledCone", 2.5),
-            "pulse": PulseShape("Gauss", 1.5, 0.0),
+            "angular": AngularDistribution("filled_cone", 2.5),
+            "pulse": PulseShape("gaussian", 1.5, 0.0),
             "observation_level_m": 2158.0,
             "telescope": "LSTN-01",
             "site": "North",
@@ -63,8 +63,8 @@ def _illuminator_request(**options):
             "photons": (1_000_000,),
             "bunch_size": 1.0,
             "wavelength_nm": 355.0,
-            "angular": AngularDistribution("Lambertian", 20.0),
-            "pulse": PulseShape("Gauss-Exponential", 0.4, 1.59),
+            "angular": AngularDistribution("lambertian", 20.0),
+            "pulse": PulseShape("gaussian_exponential", 0.4, 1.59),
             "observation_level_m": 2158.0,
             "run_number": 3,
             "seed": 8,
@@ -125,7 +125,7 @@ def test_illuminator_nonhorizontal_uses_automatic_target(tmp_path):
 
 def test_illuminator_command_with_program_tokens(tmp_path):
     request = _illuminator_request(
-        angular=AngularDistribution("FilledCone", 2.0), pulse=PulseShape("Exponential", 0.0, 3.0)
+        angular=AngularDistribution("filled_cone", 2.0), pulse=PulseShape("exponential", 0.0, 3.0)
     )
     tokens = sources.illuminator_command(request, tmp_path)
     assert tokens[tokens.index("--angular") + 1].startswith("table:")
@@ -179,7 +179,7 @@ def test_source_command_passes_models_path_to_flasher_only(tmp_path):
 
 
 def test_illuminator_command_isotropic_angular_is_native(tmp_test_directory):
-    request = _illuminator_request(angular=AngularDistribution("Isotropic", 0.0))
+    request = _illuminator_request(angular=AngularDistribution("isotropic", 0.0))
     tokens = sources.illuminator_command(request, tmp_test_directory)
     assert tokens[tokens.index("--angular") + 1] == "isotropic"
     assert not (tmp_test_directory / "light_source_angular_distribution.dat").exists()

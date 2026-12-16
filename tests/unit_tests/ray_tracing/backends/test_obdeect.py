@@ -110,7 +110,7 @@ def test_make_shower_tracer(telescope, bundles):
 @pytest.mark.parametrize(
     "changes",
     [
-        {"telescope.optics.primary.segmented.facets": {"table": "other.ecsv"}},
+        {"telescope.optics.primary.segmented.mirror_panel": {"table": "other.ecsv"}},
         PERFECT_MIRROR,
     ],
 )

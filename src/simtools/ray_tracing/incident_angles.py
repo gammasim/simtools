@@ -22,10 +22,10 @@ from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.runtime.context import RunContext
 from simtools.simtel import simtel_seeds
 
-CAMERA_FILTER_INCIDENCE = "telescope.camera.entrance.window.filter.incidence_angle"
-PRIMARY_INCIDENCE = "telescope.optics.primary.incidence_angle"
-SECONDARY_INCIDENCE = "telescope.optics.secondary.incidence_angle"
-OPTICS_TYPE = "telescope.optics.type"
+CAMERA_FILTER_INCIDENCE = "telescope.camera.window.filter.incidence_angle"
+PRIMARY_INCIDENCE = "telescope.optics.primary.photon_incident_angle"
+SECONDARY_INCIDENCE = "telescope.optics.secondary.photon_incident_angle"
+OPTICS_TYPE = "telescope.optics.design"
 
 
 class IncidentAnglesCalculator:

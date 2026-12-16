@@ -8,8 +8,8 @@ import numpy as np
 from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
 
 SPECTRUM_PATH = "light_source.emission.spectrum"
-DC_ILLUMINATION_PATH = "light_source.emission.dc_illumination"
-DC_RELATIVE_PHOTONS_FIELD = "relative_photons_at_pixel.table"
+DC_PIXEL_RATE_PATH = "light_source.emission.dc_illumination.pixel_rate"
+DC_RELATIVE_PHOTONS_PATH = "light_source.emission.dc_illumination.relative_photons_at_pixel"
 
 
 class CalibrationModel(ModelParameter):
@@ -129,7 +129,7 @@ def dc_pixel_rate(model):
     astropy.units.Quantity
         Pixel rate (frequency).
     """
-    return model.quantity(DC_ILLUMINATION_PATH, "pixel_rate")
+    return model.quantity(DC_PIXEL_RATE_PATH)
 
 
 def dc_relative_photons(model):
@@ -151,7 +151,7 @@ def dc_relative_photons(model):
     InvalidModelParameterError
         If a pixel ID is negative or listed twice.
     """
-    table = model.table(DC_ILLUMINATION_PATH, DC_RELATIVE_PHOTONS_FIELD)
+    table = model.table(DC_RELATIVE_PHOTONS_PATH)
     pixel_ids = np.asarray(table["pixel_id"], dtype=int)
     if len(pixel_ids) == 0:
         return np.zeros(0)

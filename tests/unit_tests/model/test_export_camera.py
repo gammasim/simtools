@@ -30,10 +30,10 @@ def test_per_pixel_rate_and_transmission_follow_sim_telarray_lists(bundles):
     ]
 
 
-def test_sum_saturation_null_and_inherited_low_gain(bundles):
+def test_saturation_exports_max_signal_without_sum_limit(bundles):
     telescope, site, global_dir = bundles
     parameters, _ = model_export.to_sim_telarray_parameters(telescope, site, global_dir)
-    assert parameters["fadc_max_sum"]["value"] == 16777215
+    assert "fadc_max_sum" not in parameters
     assert "fadc_lg_max_sum" not in parameters
     assert parameters["fadc_lg_max_signal"]["value"] == 4249
 
@@ -42,14 +42,14 @@ def test_window_filter_branch_writes_filter_tables(tmp_test_directory, bundles):
     _, site, global_dir = bundles
     filter_ecsv = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: x, datatype: float64}\nx\n1.0\n"
     angle_ecsv = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: y, datatype: float64}\ny\n0.5\n"
-    base = "assets/LSTN-design/telescope.camera.entrance.window.filter"
+    base = "assets/LSTN-design/telescope.camera.window.filter"
     parameters_in = telescope_parameters()
     parameters_in.update(
         {
-            "telescope.camera.entrance.window.filter.transmission": record(
+            "telescope.camera.window.filter.transmission": record(
                 "LSTN-design", {"table": f"{base}.transmission/camera_filter-1.0.0.ecsv"}
             ),
-            "telescope.camera.entrance.window.filter.incidence_angle": record(
+            "telescope.camera.window.filter.incidence_angle": record(
                 "LSTN-design", {"table": f"{base}.incidence_angle/angle-1.0.0.ecsv"}
             ),
         }
@@ -65,18 +65,22 @@ def test_window_filter_branch_writes_filter_tables(tmp_test_directory, bundles):
         },
     )
     parameters, tables = model_export.to_sim_telarray_parameters(directory, site, global_dir)
-    assert parameters["camera_filter"]["value"] == "camera_filter-1.0.0.ecsv"
-    assert parameters["camera_filter_photon_incident_angle"]["value"] == "angle-1.0.0.ecsv"
-    assert set(tables) >= {"camera_filter-1.0.0.ecsv", "angle-1.0.0.ecsv"}
+    assert parameters["camera_filter"]["value"] == "camera_window_filter_camera_filter-1.0.0.ecsv"
+    assert (
+        parameters["camera_filter_photon_incident_angle"]["value"]
+        == "camera_window_filter_angle-1.0.0.ecsv"
+    )
+    assert set(tables) >= {
+        "camera_window_filter_camera_filter-1.0.0.ecsv",
+        "camera_window_filter_angle-1.0.0.ecsv",
+    }
 
 
 def test_traced_window_is_rejected(tmp_test_directory, bundles):
     _, site, global_dir = bundles
     parameters_in = telescope_parameters()
-    parameters_in["telescope.camera.entrance.window.type"] = record(
-        "LSTN-design", {"selected": "traced"}
-    )
-    parameters_in["telescope.camera.entrance.window.traced.geometry"] = record(
+    parameters_in["telescope.camera.window.model"] = record("LSTN-design", {"selected": "traced"})
+    parameters_in["telescope.camera.window.traced.geometry"] = record(
         "LSTN-design", {"shape": "flat", "thickness": {"unit": "m", "value": 0.01}}
     )
     directory = Path(tmp_test_directory) / "traced"
@@ -88,8 +92,8 @@ def test_traced_window_is_rejected(tmp_test_directory, bundles):
 def test_window_without_type_is_rejected(tmp_test_directory, bundles):
     _, site, global_dir = bundles
     parameters_in = telescope_parameters()
-    del parameters_in["telescope.camera.entrance.window.type"]
-    parameters_in["telescope.camera.entrance.window.filter.transmission"] = record(
+    del parameters_in["telescope.camera.window.model"]
+    parameters_in["telescope.camera.window.filter.transmission"] = record(
         "LSTN-design", {"table": "assets/x.ecsv"}
     )
     directory = Path(tmp_test_directory) / "no-type"
@@ -98,25 +102,22 @@ def test_window_without_type_is_rejected(tmp_test_directory, bundles):
         model_export.to_sim_telarray_parameters(directory, site, global_dir)
 
 
-def test_equalisation_without_adjust_gain_writes_flatfielding_only(bundles):
+def test_flat_fielding_writes_flatfielding_flag(bundles):
     telescope, site, global_dir = bundles
     parameters, _ = model_export.to_sim_telarray_parameters(telescope, site, global_dir)
     assert parameters["flatfielding"]["value"] is True
     assert "adjust_gain" not in parameters
 
 
-def test_equalisation_with_adjust_gain_writes_both_fields(tmp_test_directory, bundles):
-    _, site, global_dir = bundles
-    parameters_in = telescope_parameters()
-    parameters_in["telescope.camera.photodetector.equalisation"] = record(
-        "MSTN-design",
-        {"adjust_gain": {"unit": "dimensionless", "value": 1.2}, "flatfielding": False},
+def test_flat_fielding_disabled(tmp_test_directory, bundles):
+    parameters, _ = _export(
+        tmp_test_directory,
+        bundles,
+        {"telescope.camera.photodetector.flat_fielding": {"enabled": False}},
+        name="flat-fielding-off",
     )
-    directory = Path(tmp_test_directory) / "equalisation"
-    write_bundle(directory, "MSTN-01", parameters_in)
-    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
-    assert parameters["adjust_gain"]["value"] == pytest.approx(1.2)
     assert parameters["flatfielding"]["value"] is False
+    assert "adjust_gain" not in parameters
 
 
 def _gaussian(sigma, scope, **extra):
@@ -134,7 +135,7 @@ def _pedestal_parameters(variations, calibration_errors=None):
     if calibration_errors is not None:
         channel["calibration_uncertainty"] = calibration_errors
     parameters_in["telescope.camera.signal_chain.pedestal"] = record(
-        "LSTN-design", {"per": "sample", "channels": {"high_gain": channel}}
+        "LSTN-design", {"channels": {"high_gain": channel}}
     )
     return parameters_in
 
@@ -213,85 +214,74 @@ def test_unrepresentable_pedestal_is_rejected(
         )
 
 
-def test_grouped_trigger_records_export_sim_telarray_entries(tmp_test_directory, bundles):
-    _, site, global_dir = bundles
-    parameters_in = telescope_parameters()
-    owner = "LSTN-design"
-    parameters_in["telescope.camera.trigger.analog_sum"] = record(
-        owner,
+def test_analog_sum_trigger_records_export_sim_telarray_entries(tmp_test_directory, bundles):
+    parameters, _ = _export(
+        tmp_test_directory,
+        bundles,
         {
-            "threshold": {"unit": "mV", "value": 270.0},
-            "clipping": {"unit": "mV", "value": 9999.0},
-            "offset": {"unit": "ns", "value": 2.0},
-            "shaping": {"value": None},
+            TRIGGER_LOGIC: _logic(
+                "analog_sum",
+                clipping=_quantity(9999.0, "mV"),
+                shaping_offset=_quantity(2.0, "ns"),
+                threshold=_quantity(270.0, "mV"),
+                minimum_signal_sum=_quantity(7.8, "mV ns"),
+                minimum_time=_quantity(0.5, "ns"),
+            )
         },
+        name="analog_trigger",
     )
-    parameters_in["telescope.camera.trigger.sector_output"] = record(
-        owner,
-        {
-            "minimum_time": {"unit": "ns", "value": 0.5},
-            "minimum_signal_sum": {"unit": "mV ns", "value": 7.8},
-        },
-    )
-    parameters_in["telescope.camera.trigger.stereo"] = record(
-        owner,
-        {
-            "muon_threshold": {"enabled": True, "minimum_triggered_groups": {"value": 3}},
-            "random_mono_fraction": {"value": 0.25},
-        },
-    )
-    directory = Path(tmp_test_directory) / "grouped_trigger"
-    write_bundle(directory, "LSTN-01", parameters_in)
-    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["default_trigger"]["value"] == "AnalogSum"
     assert parameters["asum_threshold"]["value"] == pytest.approx(270.0)
+    assert parameters["asum_clipping"]["value"] == pytest.approx(9999.0)
     assert parameters["asum_offset"]["value"] == pytest.approx(2.0)
-    assert parameters["asum_shaping"]["value"] is None
-    assert parameters["teltrig_min_time"]["value"] == pytest.approx(0.5)
+    assert "asum_shaping" not in parameters
     assert parameters["teltrig_min_sigsum"]["value"] == pytest.approx(7.8)
-    assert parameters["random_mono_probability"]["value"] == pytest.approx(0.25)
-    assert parameters["muon_mono_threshold"]["value"] == [3, 0]
+    assert parameters["teltrig_min_time"]["value"] == pytest.approx(0.5)
 
 
-def test_nested_trigger_tables_export_as_sim_telarray_files(tmp_test_directory, bundles):
-    _, site, global_dir = bundles
-    owner = "LSTN-design"
+def test_digital_sum_trigger_records_export_sim_telarray_entries(tmp_test_directory, bundles):
     shaping_ecsv = "dsum_shaping-1.0.0.ecsv"
-    shaping_path = f"assets/{owner}/telescope.camera.trigger.digital_sum/{shaping_ecsv}"
+    shaping_path = f"assets/{OWNER}/{TRIGGER_LOGIC}/{shaping_ecsv}"
     buffer = io.StringIO()
     Table({"sample": [0, 1, 2], "coefficient": [1.0, 2.0, 1.0]}).write(buffer, format="ascii.ecsv")
-    parameters_in = telescope_parameters()
-    parameters_in["telescope.camera.trigger.algorithm"] = record(owner, {"selected": "digital_sum"})
-    parameters_in["telescope.camera.trigger.digital_sum"] = record(
-        owner,
+    parameters, tables = _export(
+        tmp_test_directory,
+        bundles,
         {
-            "threshold": {"unit": "count", "value": 62},
-            "clipping": {"unit": "count", "value": 85},
-            "input_threshold": {"unit": "count", "value": 0},
-            "offset": {"unit": "ns", "value": 0.0},
-            "pedestal_subtraction": {"value": True},
-            "pre_clipping": {"unit": "count", "value": 1000},
-            "prescale": {"multiplier": {"value": 84.0}, "divisor": {"value": 256.0}},
-            "presummation_limit": {"value": 4},
-            "presummation_shift": {"value": 0},
-            "shaping": {"table": shaping_path},
-            "shaping_normalisation": {"value": False},
-            "zero_clipping": {"value": "after_shaping"},
+            TRIGGER_LOGIC: _logic(
+                "digital_sum",
+                clipping=_quantity(85, "count"),
+                ignore_below=_quantity(0, "count"),
+                input_clipping=_quantity(1000, "count"),
+                pedestal_subtraction={"value": True},
+                prescale={"multiplier": {"value": 84.0}, "divisor": {"value": 256.0}},
+                presum={"maximum": {"value": 127}, "bit_shift": {"value": 1}},
+                shaping={"table": shaping_path},
+                shaping_normalization={"value": False},
+                shaping_offset=_quantity(0.0, "ns"),
+                threshold=_quantity(62, "count"),
+                zero_clipping={"value": "after_shaping"},
+                minimum_signal_sum=_quantity(0.0, "mV ns"),
+                minimum_time=_quantity(0.0, "ns"),
+            )
         },
+        {shaping_path: buffer.getvalue()},
+        name="digital_trigger",
     )
-    directory = Path(tmp_test_directory) / "nested_trigger"
-    write_bundle(directory, "LSTN-01", parameters_in, assets={shaping_path: buffer.getvalue()})
-    parameters, tables = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["default_trigger"]["value"] == "DigitalSum"
     assert parameters["dsum_threshold"]["value"] == 62
     assert parameters["dsum_prescale"]["value"] == [84.0, 256.0]
+    assert parameters["dsum_presum_max"]["value"] == 127
+    assert parameters["dsum_presum_shift"]["value"] == 1
     assert parameters["dsum_zero_clip"]["value"] == 1
     assert parameters["dsum_shaping"]["file"] is True
-    assert shaping_ecsv in tables
+    assert "camera_trigger_dsum_shaping-1.0.0.ecsv" in tables
 
 
-def test_majority_and_pixel_signal_records_export_sim_telarray_entries(tmp_test_directory, bundles):
-    _, site, global_dir = bundles
-    owner = "LSTN-design"
-    pulse_path = f"assets/{owner}/telescope.camera.trigger.pixel.signal/pulse_shape.ecsv"
+def test_majority_trigger_and_pixel_signal_records_export_sim_telarray_entries(
+    tmp_test_directory, bundles
+):
+    pulse_path = f"assets/{OWNER}/telescope.camera.trigger.pixel.signal/pulse_shape.ecsv"
     buffer = io.StringIO()
     Table({"time": [0.0, 1.0], "amplitude": [0.0, 1.0]}).write(buffer, format="ascii.ecsv")
 
@@ -302,76 +292,84 @@ def test_majority_and_pixel_signal_records_export_sim_telarray_entries(tmp_test_
             "distribution": {"type": "gaussian", "sigma": value},
         }
 
-    parameters_in = telescope_parameters()
-    parameters_in["telescope.camera.trigger.algorithm"] = record(owner, {"selected": "majority"})
-    parameters_in["telescope.camera.trigger.majority"] = record(
-        owner,
-        {
-            "threshold": {
-                "unit": "mV",
-                "value": 7.45,
-                "variations": [sigma("channel", 0.25)],
-            },
-            "threshold_scaling": {"value": 1.0},
-            "gate_length": {
-                "unit": "ns",
-                "value": 6.0,
-                "strict": True,
-                "variations": [sigma("channel", 0.07)],
-            },
-            "hysteresis": {"unit": "mV", "value": 0.0},
-            "time_over_threshold": {
-                "unit": "ns",
-                "value": 0.15,
-                "variations": [sigma("channel", 0.01)],
-            },
-            "signal_integral_threshold": {
-                "unit": "mV ns",
-                "value": 0.0,
-                "variations": [],
-            },
-            "output_amplitude": {
-                "unit": "mV",
-                "value": 1.0,
-                "variations": [sigma("channel", 0.1)],
-            },
-            "rise_time": {"unit": "ns", "value": 0.0},
-            "fall_time": {"unit": "ns", "value": 0.0},
-            "multiplicity_offset": {"value": -0.5},
+    parameters_in = _logic(
+        "majority",
+        fall_time=_quantity(0.0, "ns"),
+        gate_length={
+            "unit": "ns",
+            "value": 6.0,
+            "strict": True,
+            "variations": [sigma("channel", 0.07)],
         },
+        hysteresis=_quantity(0.0, "mV"),
+        minimum_signal_sum=_quantity(7.8, "mV ns"),
+        minimum_time=_quantity(0.5, "ns"),
+        multiplicity_offset={"value": -0.5},
+        output_amplitude={"unit": "mV", "value": 1.0, "variations": [sigma("channel", 0.1)]},
+        rise_time=_quantity(0.0, "ns"),
+        signal_integral_threshold={"unit": "mV ns", "value": 0.0, "variations": []},
+        threshold={"unit": "mV", "value": 7.45, "variations": [sigma("channel", 0.25)]},
+        threshold_scaling={"value": 1.0},
+        time_over_threshold={"unit": "ns", "value": 0.15, "variations": [sigma("channel", 0.01)]},
     )
-    parameters_in["telescope.camera.trigger.pixel.signal"] = record(
-        owner,
+    parameters, _ = _export(
+        tmp_test_directory,
+        bundles,
         {
-            "amplitude": {"unit": "mV", "value": 6.5},
-            "coupling": {"value": True},
-            "pulse_shape": {"table": pulse_path},
+            TRIGGER_LOGIC: parameters_in,
+            "telescope.camera.trigger.pixel.signal": {
+                "amplitude": {"unit": "mV", "value": 6.5},
+                "ac_coupled": {"value": True},
+                "pulse_shape": {"table": pulse_path},
+            },
         },
+        {pulse_path: buffer.getvalue()},
+        name="majority_trigger",
     )
-    directory = Path(tmp_test_directory) / "majority_trigger"
-    write_bundle(directory, "LSTN-01", parameters_in, assets={pulse_path: buffer.getvalue()})
-    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert parameters["default_trigger"]["value"] == "Majority"
     assert parameters["discriminator_threshold"]["value"] == pytest.approx(7.45)
     assert parameters["discriminator_gate_length"]["value"] == pytest.approx(-6.0)
     assert parameters["discriminator_var_threshold"]["value"] == pytest.approx(0.25)
     assert parameters["discriminator_output_var_percent"]["value"] == pytest.approx(10.0)
     assert parameters["multiplicity_offset"]["value"] == pytest.approx(-0.5)
+    assert parameters["teltrig_min_sigsum"]["value"] == pytest.approx(7.8)
+    assert parameters["teltrig_min_time"]["value"] == pytest.approx(0.5)
     assert parameters["disc_ac_coupled"]["value"] is True
     assert parameters["discriminator_amplitude"]["value"] == pytest.approx(6.5)
     assert parameters["discriminator_pulse_shape"]["file"] is True
 
 
-def test_disabled_muon_threshold_exports_zero_groups_and_regions(tmp_test_directory, bundles):
-    _, site, global_dir = bundles
-    parameters_in = telescope_parameters()
-    parameters_in["telescope.camera.trigger.stereo"] = record(
-        "LSTN-design",
-        {"muon_threshold": {"enabled": False}, "random_mono_fraction": {"value": 0.0}},
+def test_mono_event_selection_with_and_without_muon_ring_candidates(tmp_test_directory, bundles):
+    disabled, _ = _export(
+        tmp_test_directory,
+        bundles,
+        {
+            MONO_EVENT_SELECTION: {
+                "muon_ring_candidates": {"enabled": False},
+                "random_fraction": {"value": 0.0},
+            }
+        },
+        name="mono-disabled",
     )
-    directory = Path(tmp_test_directory) / "disabled_muon"
-    write_bundle(directory, "LSTN-01", parameters_in)
-    parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
-    assert parameters["muon_mono_threshold"]["value"] == [0, 0]
+    enabled, _ = _export(
+        tmp_test_directory,
+        bundles,
+        {
+            MONO_EVENT_SELECTION: {
+                "muon_ring_candidates": {
+                    "enabled": True,
+                    "minimum_triggered_groups": {"value": 3},
+                    "minimum_triggered_regions": {"value": 2},
+                },
+                "random_fraction": {"value": 0.25},
+            }
+        },
+        name="mono-enabled",
+    )
+    assert disabled["muon_mono_threshold"]["value"] == [0, 0]
+    assert disabled["random_mono_probability"]["value"] == pytest.approx(0.0)
+    assert enabled["muon_mono_threshold"]["value"] == [3, 2]
+    assert enabled["random_mono_probability"]["value"] == pytest.approx(0.25)
 
 
 def test_variation_sigma_converts_absolute_sigma_with_nominal_unit():
@@ -396,6 +394,22 @@ _TABLE = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: x, datatype: float64}\nx\n
 
 def _quantity(value, unit):
     return {"value": value, "unit": unit}
+
+
+TRIGGER_LOGIC = "telescope.camera.trigger.logic"
+MONO_EVENT_SELECTION = "telescope.mono_event_selection"
+LIGHT_GUIDE = "telescope.camera.pixel.light_guide_efficiency"
+
+
+def _logic(trigger_type, delay_ns=0.0, **fields):
+    """Return the trigger logic record of one trigger type."""
+    defaults = {
+        "type": trigger_type,
+        "delay_compensation": _quantity(delay_ns, "ns"),
+        "minimum_signal_sum": _quantity(0.0, "mV ns"),
+        "minimum_time": _quantity(0.0, "ns"),
+    }
+    return {**defaults, **fields}
 
 
 def _ecsv(columns):
@@ -425,8 +439,7 @@ def _export(tmp_test_directory, bundles, parameters, assets=None, name="export",
     return model_export.to_sim_telarray_parameters(directory, site, global_dir)
 
 
-def test_camera_body_hexagon_and_entrance_records(tmp_test_directory, bundles):
-    degradation = "telescope.camera.entrance.degradation"
+def test_camera_body_hexagon_and_window_records(tmp_test_directory, bundles):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
@@ -436,8 +449,8 @@ def test_camera_body_hexagon_and_entrance_records(tmp_test_directory, bundles):
                 "diameter": _quantity(2.0, "m"),
                 "depth": _quantity(0.5, "m"),
             },
-            "telescope.camera.entrance.transmission": {"value": 0.9},
-            degradation: {"factor": {"value": 0.8}, "map": {"value": None}},
+            "telescope.camera.window.global_transmission": {"value": 0.9},
+            "telescope.camera.window.degradation": {"factor": {"value": 0.8}},
         },
     )
 
@@ -450,17 +463,17 @@ def test_camera_body_hexagon_and_entrance_records(tmp_test_directory, bundles):
 
 
 def test_degradation_map_table_is_exported(tmp_test_directory, bundles):
-    path = "telescope.camera.entrance.degradation"
+    path = "telescope.camera.window.degradation"
     name = f"assets/{OWNER}/{path}/map-1.0.0.ecsv"
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
-        {path: {"factor": {"value": 0.8}, "map": {"value": name}}},
+        {path: {"factor": {"value": 0.8}, "map": name}},
         {name: _TABLE},
     )
 
-    assert parameters["camera_degraded_map"]["value"] == "map-1.0.0.ecsv"
-    assert "map-1.0.0.ecsv" in tables
+    assert parameters["camera_degraded_map"]["value"] == "camera_window_map-1.0.0.ecsv"
+    assert "camera_window_map-1.0.0.ecsv" in tables
 
 
 def test_window_selection_without_sim_telarray_form_is_rejected(tmp_test_directory, bundles):
@@ -468,56 +481,58 @@ def test_window_selection_without_sim_telarray_form_is_rejected(tmp_test_directo
         _export(
             tmp_test_directory,
             bundles,
-            {"telescope.camera.entrance.window.type": {"selected": "mixed"}},
+            {"telescope.camera.window.model": {"selected": "mixed"}},
         )
 
 
-def test_pixel_layout_types_rotation_and_lightguide_angle_table(tmp_test_directory, bundles):
-    layout, layout_assets = _table("telescope.camera.pixels.layout", "layout-1.0.0.ecsv")
-    angle, angle_assets = _table(
-        "telescope.camera.pixels.lightguide_response.incidence_angle", "angle-1.0.0.ecsv"
-    )
+def test_pixel_layout_types_rotation_and_light_guide_table(tmp_test_directory, bundles):
+    layout, layout_assets = _table("telescope.camera.pixel.layout", "layout-1.0.0.ecsv")
+    guide, guide_assets = _table(LIGHT_GUIDE, "guide-1.0.0.ecsv")
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
         {
             **layout,
-            **angle,
-            "telescope.camera.pixels.rotation": _quantity(0.5, "rad"),
-            "telescope.camera.pixels.types": {
+            **guide,
+            "telescope.camera.rotation": _quantity(0.5, "rad"),
+            "telescope.camera.pixel.type": {
                 "value": [
                     {
-                        "cathode_diameter": _quantity(0.025, "m"),
-                        "cathode_shape": {"type": "circle"},
-                        "funnel_diameter": _quantity(0.05, "m"),
-                        "funnel_depth": _quantity(0.02, "m"),
-                        "funnel_shape": {"type": "hexagon", "rotation": _quantity(0.0, "deg")},
-                        "lightguide_response": {"incidence_angle": {}, "wavelength": {}},
-                        "pixel_type": 1,
+                        "type_id": 1,
+                        "photocathode_diameter": _quantity(0.025, "m"),
+                        "photocathode_shape": {"type": "circle"},
+                        "light_guide_diameter": _quantity(0.05, "m"),
+                        "light_guide_depth": _quantity(0.02, "m"),
+                        "light_guide_shape": {"type": "hexagon", "rotation": _quantity(0.0, "deg")},
                     },
-                    {"lightguide_response": {"incidence_angle": {}}},
-                    {"lightguide_response": {}},
+                    {
+                        "type_id": 2,
+                        "photocathode_diameter": _quantity(0.025, "m"),
+                        "photocathode_shape": {"type": "square"},
+                        "light_guide_diameter": _quantity(0.05, "m"),
+                        "light_guide_depth": _quantity(0.02, "m"),
+                        "light_guide_shape": {"type": "square"},
+                    },
                 ]
             },
         },
-        {**layout_assets, **angle_assets},
+        {**layout_assets, **guide_assets},
     )
 
-    first, second, third = parameters["camera_pixel_types"]["value"]
-    assert first["cathode_diameter_cm"] == pytest.approx(2.5)
-    assert first["funnel_diameter_cm"] == pytest.approx(5.0)
-    assert first["funnel_depth_cm"] == pytest.approx(2.0)
-    assert (first["cathode_shape"], first["funnel_shape"]) == (0, 3)
-    assert first["lightguide_angle_parameter"] == "lightguide_efficiency_vs_incidence_angle"
-    assert first["lightguide_wavelength_parameter"] == "lightguide_efficiency_vs_wavelength"
-    assert first["pixel_type"] == 1
+    first, second = parameters["camera_pixel_types"]["value"]
+    assert first["photocathode_diameter_cm"] == pytest.approx(2.5)
+    assert first["light_guide_diameter_cm"] == pytest.approx(5.0)
+    assert first["light_guide_depth_cm"] == pytest.approx(2.0)
+    assert (first["photocathode_shape"], first["light_guide_shape"]) == (0, 3)
+    assert (second["photocathode_shape"], second["light_guide_shape"]) == (2, 2)
+    assert first["type_id"] == 1
     assert first["pmt_type"] == 0
-    assert "lightguide_wavelength_parameter" not in second
-    assert "lightguide_angle_parameter" not in third
+    assert first["lightguide_angle_parameter"] == "lightguide_efficiency_vs_incidence_angle"
+    assert second["lightguide_angle_parameter"] == "lightguide_efficiency_vs_incidence_angle"
     assert parameters["camera_rotate"]["value"] == pytest.approx(np.rad2deg(0.5))
     assert parameters["camera_pixel_layout"]["file"] is True
     assert parameters["lightguide_efficiency_vs_incidence_angle"]["file"] is True
-    assert {"layout-1.0.0.ecsv", "angle-1.0.0.ecsv"} <= set(tables)
+    assert {"camera_pixel_layout-1.0.0.ecsv", "camera_pixel_guide-1.0.0.ecsv"} <= set(tables)
 
 
 def test_readout_records_with_enabled_windows(tmp_test_directory, bundles):
@@ -525,15 +540,12 @@ def test_readout_records_with_enabled_windows(tmp_test_directory, bundles):
         tmp_test_directory,
         bundles,
         {
-            "telescope.camera.digitiser.channels_per_chip": {"value": 4},
+            "telescope.camera.readout.channels_per_chip": {"value": 4},
             "telescope.camera.readout.window": {"bins": {"value": 3}, "offset": {"value": 2}},
-            "telescope.camera.readout.long_window": {
+            "telescope.camera.readout.long_event_window": {
                 "enabled": True,
                 "bins": {"value": 12},
                 "offset": {"value": 5},
-            },
-            "telescope.camera.readout.long_event_threshold": {
-                "enabled": True,
                 "minimum_triggered_groups": {"value": 7},
             },
         },
@@ -551,10 +563,7 @@ def test_readout_records_with_disabled_windows(tmp_test_directory, bundles):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
-        {
-            "telescope.camera.readout.long_window": {"enabled": False},
-            "telescope.camera.readout.long_event_threshold": {"enabled": False},
-        },
+        {"telescope.camera.readout.long_event_window": {"enabled": False}},
     )
 
     assert parameters["fadc_long_sum_bins"]["value"] == 0
@@ -571,24 +580,22 @@ def test_signal_chain_records_of_a_single_gain_channel(tmp_test_directory, bundl
         {
             **pulse,
             f"{chain}.gain_channels": ["high_gain"],
-            f"{chain}.amplitude": {"channels": {"high_gain": _quantity(5.6, "ct")}},
-            f"{chain}.noise": {"channels": {"high_gain": _quantity(0.3, "ct")}},
+            f"{chain}.single_photoelectron_amplitude": {
+                "channels": {"high_gain": _quantity(5.6, "count")}
+            },
+            f"{chain}.noise": {"channels": {"high_gain": _quantity(0.3, "count")}},
             f"{chain}.sensitivity": {
                 "channels": {
                     "high_gain": {
                         "value": 1.0,
+                        "unit": "ct / mV",
                         "variations": [{"relative": True, "distribution": {"sigma": 0.03}}],
                     },
-                    "low_gain": {"value": 0.1},
+                    "low_gain": {"value": 0.1, "unit": "ct / mV"},
                 }
             },
-            f"{chain}.coupling": {"value": True},
-            f"{chain}.photon_delay": _quantity(1.5, "ns"),
-            f"{chain}.gain_correlation": {"value": 0.2},
-            f"{chain}.transit_time_compensation": {
-                "error": _quantity(0.5, "ns"),
-                "step": _quantity(0.25, "ns"),
-            },
+            f"{chain}.ac_coupled": {"value": True},
+            f"{chain}.gain_ratio_variation": {"value": 0.2},
         },
         assets,
     )
@@ -600,12 +607,9 @@ def test_signal_chain_records_of_a_single_gain_channel(tmp_test_directory, bundl
     assert parameters["fadc_var_sensitivity"]["value"] == pytest.approx(0.03)
     assert "fadc_lg_sensitivity" not in parameters
     assert parameters["fadc_ac_coupled"]["value"] is True
-    assert parameters["photon_delay"]["value"] == pytest.approx(1.5)
     assert parameters["hg_lg_variation"]["value"] == pytest.approx(0.2)
-    assert parameters["transit_time_compensate_error"]["value"] == pytest.approx(0.5)
-    assert parameters["transit_time_compensate_step"]["value"] == pytest.approx(0.25)
     assert parameters["fadc_pulse_shape"]["file"] is True
-    assert "pulse-1.0.0.ecsv" in tables
+    assert "camera_signal_chain_pulse-1.0.0.ecsv" in tables
 
 
 def test_low_gain_channel_without_sensitivity_record_is_skipped(tmp_test_directory, bundles):
@@ -620,25 +624,9 @@ def test_low_gain_channel_without_sensitivity_record_is_skipped(tmp_test_directo
     assert "fadc_lg_sensitivity" not in parameters
 
 
-def test_distinct_low_gain_sum_saturation_is_written(tmp_test_directory, bundles):
-    parameters, _ = _export(
-        tmp_test_directory,
-        bundles,
-        {
-            "telescope.camera.readout.sum_saturation": {
-                "channels": {"high_gain": {"value": 1000}, "low_gain": {"value": 2000}}
-            }
-        },
-    )
-
-    assert parameters["fadc_max_sum"]["value"] == 1000
-    assert parameters["fadc_lg_max_sum"]["value"] == 2000
-
-
 def _pedestal_channels(high=None, low=None):
     nominal = {"nominal": _quantity(400.0, "ct")}
     return {
-        "per": "sample",
         "channels": {
             "high_gain": {**nominal, **(high or {})},
             "low_gain": {**nominal, **(low or {})},
@@ -698,27 +686,27 @@ def test_pedestal_compensation_with_and_without_uncertainty(tmp_test_directory, 
     assert parameters["fadc_lg_err_compensate_pedestal"]["value"] == pytest.approx(-1.0)
 
 
-def test_trigger_scalar_records(tmp_test_directory, bundles):
-    trigger = "telescope.camera.trigger"
+def test_trigger_group_and_pixel_scalar_records(tmp_test_directory, bundles):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
         {
-            f"{trigger}.group.default_multiplicity": {"value": 3},
-            f"{trigger}.pixel.current_limit": _quantity(0.002, "mA"),
-            f"{trigger}.pixel.time_step": _quantity(0.5, "ns"),
-            f"{trigger}.delay_compensation": {
-                "majority": _quantity(1.0, "ns"),
-                "analog_sum": _quantity(2.0, "ns"),
-                "digital_sum": _quantity(3.0, "ns"),
-            },
+            "telescope.camera.trigger.group.multiplicity": {"value": 3},
+            "telescope.camera.trigger.pixel.maximum_current": _quantity(0.002, "mA"),
+            TRIGGER_LOGIC: _logic(
+                "analog_sum",
+                delay_ns=2.0,
+                clipping=_quantity(9999.0, "mV"),
+                shaping_offset=_quantity(2.0, "ns"),
+                threshold=_quantity(270.0, "mV"),
+            ),
         },
     )
 
     assert parameters["trigger_pixels"]["value"] == 3
     assert parameters["trigger_current_limit"]["value"] == pytest.approx(2.0)
-    assert parameters["pixeltrg_time_step"]["value"] == pytest.approx(0.5)
-    assert parameters["trigger_delay_compensation"]["value"] == pytest.approx([1.0, 2.0, 3.0, 0.0])
+    assert parameters["trigger_delay_compensation"]["value"] == pytest.approx([0.0, 2.0, 0.0, 0.0])
+    assert "pixeltrg_time_step" not in parameters
 
 
 def test_trigger_group_tables_are_exported_with_their_columns(tmp_test_directory, bundles):
@@ -726,7 +714,7 @@ def test_trigger_group_tables_are_exported_with_their_columns(tmp_test_directory
     groups, group_assets = _table(
         f"{trigger}.definition",
         "groups-1.0.0.ecsv",
-        _ecsv(["group_id", "group_order", "kind", "use_default_multiplicity", "multiplicity"]),
+        _ecsv(["group_id", "group_order", "use_default_multiplicity", "multiplicity"]),
     )
     members, member_assets = _table(
         f"{trigger}.members",
@@ -737,9 +725,15 @@ def test_trigger_group_tables_are_exported_with_their_columns(tmp_test_directory
         tmp_test_directory, bundles, {**groups, **members}, {**group_assets, **member_assets}
     )
 
-    assert parameters["camera_trigger_groups"]["value"] == "groups-1.0.0.ecsv"
-    assert parameters["camera_trigger_members"]["value"] == "members-1.0.0.ecsv"
-    assert {"groups-1.0.0.ecsv", "members-1.0.0.ecsv"} <= set(tables)
+    assert parameters["camera_trigger_groups"]["value"] == "camera_trigger_group_groups-1.0.0.ecsv"
+    assert (
+        parameters["camera_trigger_members"]["value"] == "camera_trigger_group_members-1.0.0.ecsv"
+    )
+    assert {
+        "camera_trigger_group_groups-1.0.0.ecsv",
+        "camera_trigger_group_members-1.0.0.ecsv",
+    } <= set(tables)
+    assert parameters["camera_trigger_type"]["value"] == "analog_sum"
 
 
 def test_trigger_group_table_with_other_columns_is_rejected(tmp_test_directory, bundles):
@@ -750,54 +744,24 @@ def test_trigger_group_table_with_other_columns_is_rejected(tmp_test_directory, 
 
 
 def test_analog_sum_shaping_table_is_exported(tmp_test_directory, bundles):
-    path = "telescope.camera.trigger.analog_sum"
-    name = f"assets/{OWNER}/{path}/shaping-1.0.0.ecsv"
+    name = f"assets/{OWNER}/{TRIGGER_LOGIC}/shaping-1.0.0.ecsv"
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
         {
-            path: {
-                "threshold": _quantity(270.0, "mV"),
-                "clipping": _quantity(9999.0, "mV"),
-                "offset": _quantity(2.0, "ns"),
-                "shaping": {"table": name},
-            }
+            TRIGGER_LOGIC: _logic(
+                "analog_sum",
+                clipping=_quantity(9999.0, "mV"),
+                shaping_offset=_quantity(2.0, "ns"),
+                threshold=_quantity(270.0, "mV"),
+                shaping={"table": name},
+            )
         },
         {name: _TABLE},
     )
 
-    assert parameters["asum_shaping"]["value"] == "shaping-1.0.0.ecsv"
-    assert "shaping-1.0.0.ecsv" in tables
-
-
-def test_digital_sum_without_shaping_table_writes_file_parameter_without_table(
-    tmp_test_directory, bundles
-):
-    parameters, tables = _export(
-        tmp_test_directory,
-        bundles,
-        {
-            "telescope.camera.trigger.digital_sum": {
-                "threshold": _quantity(62, "count"),
-                "clipping": _quantity(85, "count"),
-                "input_threshold": _quantity(0, "count"),
-                "offset": _quantity(0.0, "ns"),
-                "pedestal_subtraction": {"value": True},
-                "pre_clipping": _quantity(1000, "count"),
-                "prescale": {"multiplier": {"value": 84.0}, "divisor": {"value": 256.0}},
-                "presummation_limit": {"value": 4},
-                "presummation_shift": {"value": 0},
-                "shaping": {"table": None},
-                "shaping_normalisation": {"value": False},
-                "zero_clipping": {"value": "none"},
-            }
-        },
-    )
-
-    assert parameters["dsum_shaping"]["value"] is None
-    assert parameters["dsum_shaping"]["file"] is True
-    assert parameters["dsum_zero_clip"]["value"] == 0
-    assert tables == {}
+    assert parameters["asum_shaping"]["value"] == "camera_trigger_shaping-1.0.0.ecsv"
+    assert "camera_trigger_shaping-1.0.0.ecsv" in tables
 
 
 def test_photodetector_tables_and_scalars(tmp_test_directory, bundles):
@@ -807,17 +771,19 @@ def test_photodetector_tables_and_scalars(tmp_test_directory, bundles):
         {"scope": "channel", "relative": True, "distribution": {"sigma": 0.02}},
         {"scope": "pixel", "relative": True, "distribution": {"sigma": 0.5}},
     ]
-    response, response_assets = _table(f"{detector}.single_pe_response", "spe-1.0.0.ecsv")
+    response, response_assets = _table(
+        f"{detector}.single_photoelectron_response", "spe-1.0.0.ecsv"
+    )
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
         {
             **efficiency,
             **response,
-            f"{detector}.collection_efficiency": {"value": 0.95},
-            f"{detector}.pmt.gain_voltage_response": {"value": 7.0},
+            f"{detector}.pmt.collection_efficiency": {"value": 0.95},
+            f"{detector}.pmt.gain_voltage_index": {"value": 7.0},
             f"{detector}.sipm.cell_count": {"value": 14400},
-            f"{detector}.nsb_gain_drop.scale": _quantity(1000.0, "MHz"),
+            f"{detector}.sipm.nsb_half_gain_rate": _quantity(1000.0, "MHz"),
         },
         {**efficiency_assets, **response_assets},
     )
@@ -829,7 +795,9 @@ def test_photodetector_tables_and_scalars(tmp_test_directory, bundles):
     assert parameters["pm_gain_index"]["value"] == pytest.approx(7.0)
     assert parameters["pixel_cells"]["value"] == 14400
     assert parameters["nsb_gain_drop_scale"]["value"] == pytest.approx(1.0)
-    assert {"qe-1.0.0.ecsv", "spe-1.0.0.ecsv"} <= set(tables)
+    assert {"camera_photodetector_qe-1.0.0.ecsv", "camera_photodetector_spe-1.0.0.ecsv"} <= set(
+        tables
+    )
 
 
 def test_photodetector_gain_plain_and_nested(tmp_test_directory, bundles):
@@ -858,15 +826,16 @@ def test_photodetector_gain_plain_and_nested(tmp_test_directory, bundles):
 
 
 @pytest.mark.parametrize(
-    ("nominal", "expected"),
+    ("transit", "expected"),
     [
         (
             {
                 "total": _quantity(40.0, "ns"),
                 "cathode_to_first_dynode": _quantity(10.0, "ns"),
-                "first_dynode_voltage_fraction": {"value": 0.2},
+                "first_dynode_voltage": _quantity(100.0, "V"),
+                "total_voltage": _quantity(1000.0, "V"),
             },
-            [40.0, 10.0, 0.2, 0.0],
+            [40.0, 10.0, 100.0, 1000.0],
         ),
         (
             {
@@ -879,13 +848,13 @@ def test_photodetector_gain_plain_and_nested(tmp_test_directory, bundles):
         ({"total": _quantity(40.0, "ns")}, [40.0, 0.0, 0.0, 0.0]),
     ],
 )
-def test_pmt_transit_time_variants(tmp_test_directory, bundles, nominal, expected):
+def test_pmt_transit_time_variants(tmp_test_directory, bundles, transit, expected):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
         {
-            "telescope.camera.photodetector.pmt.transit_time": {
-                "nominal": nominal,
+            "telescope.camera.photodetector.pmt.transit_time_voltage_response": {
+                **transit,
                 "voltage_variation": {"value": 0.05},
             }
         },
@@ -900,8 +869,8 @@ def test_pmt_transit_time_without_voltage_variation(tmp_test_directory, bundles)
         tmp_test_directory,
         bundles,
         {
-            "telescope.camera.photodetector.pmt.transit_time": {
-                "nominal": {"total": _quantity(40.0, "ns")}
+            "telescope.camera.photodetector.pmt.transit_time_voltage_response": {
+                "total": _quantity(40.0, "ns")
             }
         },
     )
@@ -909,18 +878,16 @@ def test_pmt_transit_time_without_voltage_variation(tmp_test_directory, bundles)
     assert "pm_voltage_variation" not in parameters
 
 
-def test_photodetector_timing_variations(tmp_test_directory, bundles):
+def test_photodetector_transit_time_variation(tmp_test_directory, bundles):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
         {
-            "telescope.camera.photodetector.timing": {
-                "measurement_error": _quantity(0.1, "ns"),
-                "calibration_error": _quantity(0.2, "ns"),
-                "variations": [
-                    {"scope": "photon", "relative": False, "distribution": {"sigma": 0.3}},
-                    {"scope": "pixel", "relative": False, "distribution": {"sigma": 0.4}},
-                ],
+            "telescope.camera.photodetector.transit_time_variation": {
+                "photoelectron_jitter": _quantity(0.3, "ns"),
+                "event_jitter": _quantity(0.4, "ns"),
+                "pixel_offset": _quantity(0.1, "ns"),
+                "calibration_uncertainty": _quantity(0.2, "ns"),
             }
         },
     )
@@ -931,26 +898,45 @@ def test_photodetector_timing_variations(tmp_test_directory, bundles):
     assert parameters["transit_time_random"]["value"] == pytest.approx(0.4)
 
 
+def test_photon_delay_and_transit_time_compensation(tmp_test_directory, bundles):
+    parameters, _ = _export(
+        tmp_test_directory,
+        bundles,
+        {
+            "telescope.camera.photodetector.photon_delay": _quantity(1.5, "ns"),
+            "telescope.camera.photodetector.transit_time_compensation": {
+                "uncertainty": _quantity(0.5, "ns"),
+                "step": _quantity(0.25, "ns"),
+            },
+        },
+    )
+
+    assert parameters["photon_delay"]["value"] == pytest.approx(1.5)
+    assert parameters["transit_time_compensate_error"]["value"] == pytest.approx(0.5)
+    assert parameters["transit_time_compensate_step"]["value"] == pytest.approx(0.25)
+
+
 def test_night_sky_off_axis_response_functions(tmp_test_directory, bundles):
-    path = "telescope.camera.night_sky.off_axis_response"
-    none, _ = _export(tmp_test_directory, bundles, {path: {"function": "none"}}, name="nsb-none")
+    path = "telescope.camera.nsb.off_axis_response"
+    none, _ = _export(tmp_test_directory, bundles, {path: None}, name="nsb-none")
     other, _ = _export(
         tmp_test_directory,
         bundles,
         {
             path: {
-                "function": "power",
                 "amplitude": {"value": 0.5},
                 "reference_radius": _quantity(1.0, "m"),
-                "power": {"value": 2.0},
-                "outer_power": {"value": 1.0},
+                "exponent": {"value": 2.0},
+                "outer_exponent": {"value": 1.0},
             }
         },
         name="nsb-power",
     )
+    absent, _ = _export(tmp_test_directory, bundles, {}, name="nsb-absent")
 
     assert none["nsb_offaxis"]["value"] == [0, 0, 0, 0, 0]
     assert other["nsb_offaxis"]["value"] == pytest.approx([1, 0.5, 100.0, 2.0, 0.0])
+    assert "nsb_offaxis" not in absent
 
 
 def test_outer_exponent_keeps_other_values():
@@ -977,22 +963,37 @@ def test_majority_trigger_variations_of_all_fields(tmp_test_directory, bundles):
         tmp_test_directory,
         bundles,
         {
-            "telescope.camera.trigger.majority": {
-                "threshold": field(7.0, "mV"),
-                "threshold_scaling": {"value": 1.0},
-                "gate_length": field(6.0, "ns", 0.1),
-                "hysteresis": field(0.0, "mV"),
-                "time_over_threshold": field(0.1, "ns"),
-                "signal_integral_threshold": field(1.0, "mV ns", 0.2),
-                "output_amplitude": field(1.0, "mV"),
-                "rise_time": field(0.0, "ns"),
-                "fall_time": field(0.0, "ns"),
-                "multiplicity_offset": {"value": 0.0},
-            }
+            TRIGGER_LOGIC: _logic(
+                "majority",
+                fall_time=_quantity(0.0, "ns"),
+                gate_length=field(6.0, "ns", 0.1),
+                hysteresis=_quantity(0.0, "mV"),
+                minimum_signal_sum=_quantity(0.0, "mV ns"),
+                minimum_time=_quantity(0.0, "ns"),
+                multiplicity_offset={"value": 0.0},
+                output_amplitude=field(1.0, "mV"),
+                rise_time=_quantity(0.0, "ns"),
+                signal_integral_threshold=field(1.0, "mV ns", 0.2),
+                threshold=field(7.0, "mV", 0.3),
+                threshold_scaling={"value": 1.0},
+                time_over_threshold=field(0.1, "ns", 0.05),
+            )
         },
     )
 
     assert parameters["discriminator_gate_length"]["value"] == pytest.approx(6.0)
     assert parameters["discriminator_var_gate_length"]["value"] == pytest.approx(0.1)
     assert parameters["discriminator_var_sigsum_over_threshold"]["value"] == pytest.approx(0.2)
+    assert parameters["discriminator_var_threshold"]["value"] == pytest.approx(0.3)
+    assert parameters["discriminator_var_time_over_threshold"]["value"] == pytest.approx(0.05)
     assert "discriminator_output_var_percent" not in parameters
+
+
+def test_pixel_tables_are_exported_only_when_present(tmp_test_directory, bundles):
+    gain, gain_assets = _table("telescope.camera.photodetector.relative_gain", "gain-1.0.0.ecsv")
+    parameters, tables = _export(tmp_test_directory, bundles, gain, gain_assets)
+
+    assert parameters["camera_pixel_relative_gain"]["file"] is True
+    assert "camera_pixel_enabled" not in parameters
+    assert "camera_pixel_relative_detection_efficiency" not in parameters
+    assert "camera_photodetector_gain-1.0.0.ecsv" in tables

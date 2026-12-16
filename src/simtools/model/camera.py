@@ -72,9 +72,10 @@ class Camera:
             Telescope name.
         configuration : dict
             Camera parameters with the keys ``rotate`` (deg), ``pixel_types`` (list of pixel
-            types as in ``telescope.camera.pixels.types``) and ``pixels`` (table or list of rows
-            with ``pixel_id``, ``x_cm``, ``y_cm`` and ``enabled``). The first pixel type defines
-            the shape and diameter of all pixels.
+            types as in ``telescope.camera.pixel.type``), ``pixels`` (table or list of rows
+            with ``pixel_id``, ``x`` and ``y`` in cm) and ``enabled`` (mapping of ``pixel_id``
+            to on/off status; pixels not listed are on). The first pixel type defines the
+            shape and diameter of the light guide, which is used for all pixels.
         focal_length : float
             Camera focal length in the same unit as the layout positions.
         """
@@ -83,18 +84,21 @@ class Camera:
         if len(layout) == 0:
             raise ValueError("Camera configuration contains no pixel layout")
         first_type = configuration["pixel_types"][0]
-        funnel = first_type["funnel_shape"]
-        rotation = funnel["rotation"]["value"] if "rotation" in funnel else 0.0
-        pixels["pixel_shape"] = shape_code(funnel["type"], rotation)
+        light_guide = first_type["light_guide_shape"]
+        rotation = light_guide["rotation"]["value"] if "rotation" in light_guide else 0.0
+        pixels["pixel_shape"] = shape_code(light_guide["type"], rotation)
         pixels["pixel_diameter"] = u.Quantity(
-            first_type["funnel_diameter"]["value"], first_type["funnel_diameter"]["unit"]
+            first_type["light_guide_diameter"]["value"],
+            first_type["light_guide_diameter"]["unit"],
         ).to_value(u.cm)
         pixels["rotate_angle"] = np.deg2rad(float(configuration["rotate"]))
+        enabled = configuration["enabled"]
         for item in layout:
-            pixels["x"].append(float(item["x_cm"]))
-            pixels["y"].append(float(item["y_cm"]))
-            pixels["pix_id"].append(int(item["pixel_id"]))
-            pixels["pix_on"].append(bool(item["enabled"]))
+            pixel_id = int(item["pixel_id"])
+            pixels["x"].append(float(item["x"]))
+            pixels["y"].append(float(item["y"]))
+            pixels["pix_id"].append(pixel_id)
+            pixels["pix_on"].append(bool(enabled.get(pixel_id, True)))
         cls.validate_pixels(pixels, "camera configuration")
         instance = cls.__new__(cls)
         instance._logger = logging.getLogger(__name__)

@@ -4,8 +4,8 @@
 
 The simulation model describes the CTAO instruments and sites with hierarchical parameter
 paths. A path is a dotted name built from lowercase segments, for example
-`telescope.optics.primary.segmented.facets` or `conditions.night_sky.scaling`. Its roots are
-`array`, `telescope`, `light_source`, `software`, `physics` and `conditions`.
+`telescope.optics.primary.segmented.mirror_panel` or `environment.nsb.scaling`. Its roots are
+`array`, `telescope`, `light_source`, `software`, `physics` and `environment`.
 
 Three kinds of files define the model. The shared schema documents and the parameter
 descriptors are packaged with simtools; the records and production tables are in the
@@ -28,7 +28,7 @@ A descriptor is a YAML document, one per parameter path:
 ```yaml
 ---
 schema_version: 1.0.0
-parameter: telescope.camera.digitiser.sampling_rate
+parameter: telescope.camera.signal_chain.sampling_rate
 description: Sampling rate for the camera model.
 value_schema:
   type: object
@@ -62,7 +62,7 @@ A record stores one value of one path and one parameter version:
 
 ```json
 {
-  "parameter": "telescope.camera.digitiser.sampling_rate",
+  "parameter": "telescope.camera.signal_chain.sampling_rate",
   "instrument": "MSTx-FlashCam",
   "parameter_version": "1.0.0",
   "schema_version": "1.0.0",
@@ -96,7 +96,7 @@ path uses. The tables are the `simulation-models/productions/<model_version>/` f
   "design": "LSTN-design",
   "parameters": {
     "telescope": {
-      "camera": {"digitiser": {"sampling_rate": "1.0.0"}},
+      "camera": {"signal_chain": {"sampling_rate": "1.0.0"}},
       "position": "1.0.0"
     }
   }

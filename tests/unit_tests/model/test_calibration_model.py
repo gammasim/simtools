@@ -5,8 +5,8 @@ import pytest
 from astropy.table import Table
 
 from simtools.model.calibration_model import (
-    DC_ILLUMINATION_PATH,
-    DC_RELATIVE_PHOTONS_FIELD,
+    DC_PIXEL_RATE_PATH,
+    DC_RELATIVE_PHOTONS_PATH,
     dc_pixel_rate,
     dc_relative_photons,
     emission_wavelength,
@@ -93,12 +93,12 @@ class _DcSource:
     def __init__(self, pixel_ids, relative_photons):
         self._table = Table({"pixel_id": pixel_ids, "relative_photons": relative_photons})
 
-    def quantity(self, path, field):
-        assert (path, field) == (DC_ILLUMINATION_PATH, "pixel_rate")
+    def quantity(self, path):
+        assert path == DC_PIXEL_RATE_PATH
         return 0.1 * u.GHz
 
-    def table(self, path, field):
-        assert (path, field) == (DC_ILLUMINATION_PATH, DC_RELATIVE_PHOTONS_FIELD)
+    def table(self, path):
+        assert path == DC_RELATIVE_PHOTONS_PATH
         return self._table
 
 

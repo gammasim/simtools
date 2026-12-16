@@ -10,7 +10,7 @@ applications:
     input_meta: null
     instrument: MSTx-FlashCam
     output_path: simtools-output
-    parameter: telescope.optics.primary.segmented.facets
+    parameter: telescope.optics.primary.segmented.mirror_panel
     parameter_version: 0.1.0
     site:
     - North

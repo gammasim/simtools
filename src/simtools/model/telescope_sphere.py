@@ -7,22 +7,22 @@ from simtools.model.mirrors import is_dual_mirror
 from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.model.telescope_geometry import (
     DISH_PATH,
-    FOCAL_SURFACE_PATH,
-    PRIMARY_DIAMETER_PATH,
+    FOCAL_LENGTH_PATH,
+    PRIMARY_APERTURE_PATH,
     PRIMARY_SURFACE_PATH,
-    SECONDARY_DIAMETER_PATH,
+    SECONDARY_APERTURE_PATH,
     SECONDARY_SURFACE_PATH,
     asphere_coefficients,
     overall_offset,
 )
 from simtools.utils.geometry import fiducial_radius_from_shape, telescope_fiducial_sphere_radius
 
-FACETS_PATH = "telescope.optics.primary.segmented.facets"
-FACET_FOCAL_LENGTH_PATH = "telescope.optics.primary.segmented.facet_focal_length"
+FACETS_PATH = "telescope.optics.primary.segmented.mirror_panel"
+FACET_FOCAL_LENGTH_PATH = "telescope.optics.primary.segmented.mirror_panel_focal_length"
 AXES_OFFSETS_PATH = "telescope.positioner.axes_offsets"
 _SECONDARY = "secondary"
 _PRIMARY = "primary"
-_REQUIRED_FACET_COLUMNS = ("mirror_x", "mirror_y", "mirror_diameter", "mirror_z", "shape_code")
+_REQUIRED_FACET_COLUMNS = ("x", "y", "diameter", "z", "shape_code")
 
 
 def _length(model, path, field=None):
@@ -58,7 +58,7 @@ def _panel_heights(model, radius, listed_z):
     """Calculate nominal panel-centre heights as sim_telarray does."""
     if np.all(listed_z != 0):
         return listed_z
-    focal_length = _length(model, FOCAL_SURFACE_PATH, "focal_length")
+    focal_length = _length(model, FOCAL_LENGTH_PATH)
     dish_length = _length(model, DISH_PATH, "shape_length") or focal_length
     if not np.isfinite(dish_length) or dish_length <= 0:
         raise ValueError("Dish shape length must be positive and finite.")
@@ -73,7 +73,7 @@ def _panel_heights(model, radius, listed_z):
 
 def _panel_extent(model, centre_radius, panel_radius, height, focal_length):
     """Bound axial tilt and spherical sag of each panel."""
-    nominal_focus = _length(model, FOCAL_SURFACE_PATH, "focal_length")
+    nominal_focus = _length(model, FOCAL_LENGTH_PATH)
     if np.any(focal_length <= 0):
         default_focal_length = (
             _length(model, FACET_FOCAL_LENGTH_PATH) if model.has(FACET_FOCAL_LENGTH_PATH) else 0.0
@@ -98,10 +98,10 @@ def _single_mirror_bounds(model):
     needed = (*_REQUIRED_FACET_COLUMNS, "focal_length")
     if any(column not in table.colnames for column in needed):
         raise ValueError("The facet table needs positions, diameters, shapes, and focal lengths.")
-    x = np.asarray(u.Quantity(table["mirror_x"]).to_value(u.m))
-    y = np.asarray(u.Quantity(table["mirror_y"]).to_value(u.m))
-    diameter = np.asarray(u.Quantity(table["mirror_diameter"]).to_value(u.m))
-    z = np.asarray(u.Quantity(table["mirror_z"]).to_value(u.m))
+    x = np.asarray(u.Quantity(table["x"]).to_value(u.m))
+    y = np.asarray(u.Quantity(table["y"]).to_value(u.m))
+    diameter = np.asarray(u.Quantity(table["diameter"]).to_value(u.m))
+    z = np.asarray(u.Quantity(table["z"]).to_value(u.m))
     coordinates = (x, y, diameter, z)
     if not all(np.all(np.isfinite(column)) for column in coordinates) or np.any(diameter <= 0):
         raise ValueError("Facet positions and positive panel diameters must be finite.")
@@ -147,11 +147,11 @@ def derive_telescope_sphere_radius(model, zenith_range=(0, 90) * u.deg, margin=0
         elements = [_single_mirror_bounds(model)]
     else:
         elements = []
-        for surface, surface_path, diameter_path in (
-            (_PRIMARY, PRIMARY_SURFACE_PATH, PRIMARY_DIAMETER_PATH),
-            (_SECONDARY, SECONDARY_SURFACE_PATH, SECONDARY_DIAMETER_PATH),
+        for surface, surface_path, aperture_path in (
+            (_PRIMARY, PRIMARY_SURFACE_PATH, PRIMARY_APERTURE_PATH),
+            (_SECONDARY, SECONDARY_SURFACE_PATH, SECONDARY_APERTURE_PATH),
         ):
-            diameter = _length(model, diameter_path)
+            diameter = _length(model, aperture_path, "outer_diameter")
             if not np.isfinite(diameter) or diameter <= 0:
                 raise ValueError(f"{surface} mirror diameter must be positive and finite.")
             radius = diameter / 2

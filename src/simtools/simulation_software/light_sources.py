@@ -19,14 +19,12 @@ ANGULAR_DISTRIBUTION_PATH = "light_source.emission.angular_distribution"
 PULSE_SHAPE_PATH = "light_source.emission.pulse_shape"
 PHOTONS_PATH = "light_source.emission.photons_per_pulse"
 LIGHT_SOURCE_POSITION_PATH = "light_source.position"
-EMISSION_POINT_PATH = "light_source.positioner.emission_point"
-PHOTON_BUNCH_SIZE_PATH = "software.simtools.photon_bunch_size"
+TOWER_HEIGHT_PATH = "light_source.tower_height"
+PHOTON_BUNCH_SIZE_PATH = "light_source.emission.photon_bunch_size"
 SITE_LOCATION_PATH = "array.location"
 TELESCOPE_POSITION_PATH = "telescope.position"
 TELESCOPE_SPHERE_PATH = "telescope.optics.bounding_sphere"
-PRIMARY_TYPE_PATH = "telescope.optics.primary.type"
-ASPHERIC_VERTEX_OFFSET_PATH = "telescope.optics.primary.aspheric.vertex_offset"
-SEGMENTED_VERTEX_OFFSET_PATH = "telescope.optics.primary.segmented.dish"
+MOUNT_OFFSET_PATH = "telescope.optics.mount_offset"
 CAMERA_BODY_PATH = "telescope.camera.body"
 AXES_OFFSETS_PATH = "telescope.positioner.axes_offsets"
 #: Codes of the camera body shapes as used by ``fiducial_radius_from_shape``.
@@ -281,20 +279,24 @@ def angular_distribution(calibration_model):
     """Return the angular emission profile of the calibration device model."""
     node = calibration_model.value(ANGULAR_DISTRIBUTION_PATH)
     width_deg = 0.0
-    if node.get("width") is not None:
-        width_deg = float(
-            calibration_model.quantity(ANGULAR_DISTRIBUTION_PATH, "width").to_value(u.deg)
-        )
+    for field in ("sigma", "half_angle"):
+        if field in node:
+            width_deg = float(
+                calibration_model.quantity(ANGULAR_DISTRIBUTION_PATH, field).to_value(u.deg)
+            )
     return AngularDistribution(shape=str(node["type"]), width_deg=width_deg)
 
 
 def pulse_shape(calibration_model):
     """Return the pulse shape of the calibration device model."""
     node = calibration_model.value(PULSE_SHAPE_PATH)
-    width_ns = calibration_model.quantity(PULSE_SHAPE_PATH, "width").to_value(u.ns)
+    width_ns = 0.0
+    for field in ("width", "sigma"):
+        if field in node:
+            width_ns = calibration_model.quantity(PULSE_SHAPE_PATH, field).to_value(u.ns)
     decay_ns = 0.0
-    if node.get("exponential_decay") is not None:
-        decay_ns = calibration_model.quantity(PULSE_SHAPE_PATH, "exponential_decay").to_value(u.ns)
+    if "decay_time" in node:
+        decay_ns = calibration_model.quantity(PULSE_SHAPE_PATH, "decay_time").to_value(u.ns)
     return PulseShape(shape=str(node["type"]), width_ns=float(width_ns), decay_ns=float(decay_ns))
 
 
@@ -347,9 +349,7 @@ def _flasher_emission_altitude_m(calibration_model, telescope_model, observation
 
 def _mirror_offset(telescope_model):
     """Return the overall optics offset of the primary mirror (aspheric or segmented dish)."""
-    if telescope_model.value(PRIMARY_TYPE_PATH)["selected"] == "aspheric":
-        return telescope_model.quantity(ASPHERIC_VERTEX_OFFSET_PATH)
-    return telescope_model.quantity(SEGMENTED_VERTEX_OFFSET_PATH, "vertex_offset")
+    return telescope_model.quantity(MOUNT_OFFSET_PATH)
 
 
 def _camera_shape_code(telescope_model):
@@ -441,7 +441,7 @@ def illuminator_position_m(calibration_model, config):
     x_m, y_m, z_m = (
         _meters(c) for c in _ground_position(calibration_model, LIGHT_SOURCE_POSITION_PATH)
     )
-    tower_m = _meters(calibration_model.quantity(EMISSION_POINT_PATH, "z"))
+    tower_m = _meters(calibration_model.quantity(TOWER_HEIGHT_PATH))
     return np.array([x_m, y_m, z_m + tower_m], dtype=float)
 
 

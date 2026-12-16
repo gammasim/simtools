@@ -32,7 +32,7 @@ def _site_bundle(directory, scaling=1.0):
     }
     document = {
         "instrument": "OBS-North",
-        "parameters": {"conditions.night_sky.scaling": record},
+        "parameters": {"environment.nsb.scaling": record},
     }
     (directory / "model.json").write_text(json.dumps(document), encoding="utf-8")
     return directory

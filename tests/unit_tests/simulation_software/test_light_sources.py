@@ -72,16 +72,15 @@ def _telescope_records(
     sphere_m=12.0,
 ):
     """Records of a telescope model (dual-mirror or single-mirror, segmented dish)."""
-    focal_surface = {"focus_offset": _focus_offset(focus_offset_cm)}
     if dual:
-        focal_surface["shape"] = _surface(vertex_m)
+        focal_geometry = {"telescope.camera.focal_surface": {"shape": _surface(vertex_m)}}
     else:
-        focal_surface["focal_length"] = _node(focal_length_m, "m")
+        focal_geometry = {"telescope.optics.focal_length": _node(focal_length_m, "m")}
     return {
-        "telescope.optics.type": {"selected": "dual_mirror" if dual else "single_mirror"},
-        "telescope.optics.focal_surface": focal_surface,
-        "telescope.optics.primary.type": {"selected": "segmented"},
-        "telescope.optics.primary.segmented.dish": {"vertex_offset": _node(mirror_offset_cm, "cm")},
+        **focal_geometry,
+        "telescope.optics.design": {"selected": "dual_mirror" if dual else "single_mirror"},
+        "telescope.optics.focus_offset": _focus_offset(focus_offset_cm),
+        "telescope.optics.mount_offset": _node(mirror_offset_cm, "cm"),
         "telescope.camera.body": {
             "diameter": _node(camera_diameter_cm, "cm"),
             "shape": {"type": camera_shape},
@@ -117,16 +116,16 @@ def _flasher_records(position_cm=(2.0, 0.0, 0.0), photons=1_000_000, bunch=1):
         },
         "light_source.emission.photons_per_pulse": {"emitted": photons},
         "light_source.emission.angular_distribution": {
-            "type": "FilledCone",
-            "width": _node(2.5, "deg"),
+            "type": "filled_cone",
+            "half_angle": _node(2.5, "deg"),
         },
         "light_source.emission.pulse_shape": {
             "type": "gaussian_exponential",
-            "width": _node(0.4, "ns"),
-            "exponential_decay": _node(1.59, "ns"),
+            "sigma": _node(0.4, "ns"),
+            "decay_time": _node(1.59, "ns"),
         },
         "light_source.type": {"selected": "flat_fielding"},
-        "software.simtools.photon_bunch_size": {"value": bunch},
+        "light_source.emission.photon_bunch_size": {"value": bunch},
     }
 
 
@@ -164,17 +163,12 @@ def illuminator_model():
                     "z": _node(0.0, "m"),
                 },
             },
-            "light_source.positioner.emission_point": {
-                "frame": "device",
-                "x": _node(0.0, "m"),
-                "y": _node(0.0, "m"),
-                "z": _node(5.0, "m"),
-            },
+            "light_source.tower_height": _node(5.0, "m"),
             "light_source.type": {"selected": "illuminator"},
             "light_source.emission.photons_per_pulse": {"emitted": 10_000_000_000},
             "light_source.emission.angular_distribution": {
-                "type": "Lambertian",
-                "width": _node(20.0, "deg"),
+                "type": "lambertian",
+                "half_angle": _node(20.0, "deg"),
             },
         }
     )
@@ -201,7 +195,7 @@ def test_flasher_request(flasher_model, telescope_model, site_model):
     assert request.events == (3,)
     assert request.photons == (1_000_000,)
     assert request.wavelength_nm == pytest.approx(355.0)
-    assert request.angular == AngularDistribution("FilledCone", 2.5)
+    assert request.angular == AngularDistribution("filled_cone", 2.5)
     assert request.pulse == PulseShape("gaussian_exponential", 0.4, 1.59)
     assert request.observation_level_m == pytest.approx(2158.0)
     assert (request.run_number, request.seed, request.instrument_seed) == (7, 11, 5)
@@ -444,8 +438,8 @@ def _flasher_request(**options):
             "events": (2, 1),
             "photons": (1000, 2000),
             "wavelength_nm": 355.0,
-            "angular": AngularDistribution("FilledCone", 2.5),
-            "pulse": PulseShape("Gauss", 1.5, 0.0),
+            "angular": AngularDistribution("filled_cone", 2.5),
+            "pulse": PulseShape("gaussian", 1.5, 0.0),
             "observation_level_m": 2158.0,
             "telescope": "LSTN-01",
             "site": "North",
@@ -485,8 +479,8 @@ def _illuminator_request(**options):
             "photons": (1_000_000,),
             "bunch_size": 1.0,
             "wavelength_nm": 355.0,
-            "angular": AngularDistribution("Lambertian", 20.0),
-            "pulse": PulseShape("Gauss-Exponential", 0.4, 1.59),
+            "angular": AngularDistribution("lambertian", 20.0),
+            "pulse": PulseShape("gaussian_exponential", 0.4, 1.59),
             "observation_level_m": 2158.0,
             "run_number": 3,
             "seed": 8,

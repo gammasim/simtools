@@ -172,17 +172,14 @@ def camera_tables(make_ecsv):
         {
             "pixel_id": (None, list(range(count))),
             "type_id": (None, zeros),
-            "x_cm": ("cm", x_cm),
-            "y_cm": ("cm", y_cm),
+            "x": ("cm", x_cm),
+            "y": ("cm", y_cm),
             "module": (None, zeros),
             "board": (None, zeros),
             "channel": (None, list(range(count))),
             "module_id": (None, ["m"] * count),
-            "enabled": (None, [1] * count),
-            "relative_qe": (None, [1.0] * count),
-            "relative_gain": (None, [1.0] * count),
-            "z_offset_cm": ("cm", [0.0] * count),
-            "rotation_deg": ("deg", [0.0] * count),
+            "z_offset": ("cm", [0.0] * count),
+            "rotation": ("deg", [0.0] * count),
             "normal_x": (None, [0.0] * count),
             "normal_y": (None, [0.0] * count),
         }
@@ -191,7 +188,6 @@ def camera_tables(make_ecsv):
         {
             "group_id": (None, [0, 1]),
             "group_order": (None, [0, 1]),
-            "kind": (None, ["majority", "majority"]),
             "use_default_multiplicity": (None, [1, 1]),
             "multiplicity": (None, [2, 2]),
         }
@@ -214,14 +210,14 @@ def camera_repository(report_repository, make_ecsv):
     layout, groups, members = camera_tables(make_ecsv)
     pixel_types = [
         {
-            "funnel_shape": {"type": "hexagon", "rotation": {"value": 0.0, "unit": "deg"}},
-            "funnel_diameter": {"value": 5.0, "unit": "cm"},
+            "light_guide_shape": {"type": "hexagon", "rotation": {"value": 0.0, "unit": "deg"}},
+            "light_guide_diameter": {"value": 5.0, "unit": "cm"},
         }
     ]
     records = {
-        "telescope.camera.pixels.rotation": ({"value": 0.0, "unit": "deg"}, None),
-        "telescope.camera.pixels.types": ({"value": pixel_types}, None),
-        "telescope.camera.pixels.layout": ({"table": "layout.ecsv"}, layout),
+        "telescope.camera.rotation": ({"value": 0.0, "unit": "deg"}, None),
+        "telescope.camera.pixel.type": ({"value": pixel_types}, None),
+        "telescope.camera.pixel.layout": ({"table": "layout.ecsv"}, layout),
         "telescope.camera.trigger.group.definition": ({"table": "groups.ecsv"}, groups),
         "telescope.camera.trigger.group.members": ({"table": "members.ecsv"}, members),
     }

@@ -13,8 +13,8 @@ from simtools.data_model.table_asset import read_ecsv_asset
 from simtools.model.site_model import SiteModel
 
 _ATMOSPHERE = "atmosphere"
-_PROFILE = "conditions.atmosphere.profile"
-_TRANSMISSION = "conditions.atmosphere.transmission"
+_PROFILE = "environment.atmosphere.profile"
+_TRANSMISSION = "environment.atmosphere.transmission"
 _RELATIVE_DIFFERENCE_LIMIT = "relative_difference_limit"
 _DEFAULT_RELATIVE_DIFFERENCE_LIMIT = 35.0
 _FALLBACK_TO_CANDIDATE = "fallback_to_candidate"

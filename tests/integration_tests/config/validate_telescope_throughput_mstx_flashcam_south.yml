@@ -35,7 +35,7 @@ applications:
       file: pixel_rate-0.0.99.json
       validations:
       - type: model_parameter
-        reference_parameter_name: telescope.camera.night_sky.pixel_rate
+        reference_parameter_name: telescope.camera.nsb.pixel_rate
         tolerance: 0.1
     - path_descriptor: output_path
       file: telescope_throughput_summary_South_MSTx-FlashCam_za0.0deg_azm000deg.yml

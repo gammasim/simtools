@@ -395,8 +395,8 @@ def test_is_two_mirror_telescope(telescope_name, expected):
 
 
 def test_model_schema_descriptor_of_parameter_path():
-    descriptor = model_schema.get_descriptor("conditions.atmosphere.profile")
-    assert descriptor["parameter"] == "conditions.atmosphere.profile"
+    descriptor = model_schema.get_descriptor("environment.atmosphere.profile")
+    assert descriptor["parameter"] == "environment.atmosphere.profile"
 
 
 def test_model_schema_rejects_unknown_parameter_path():

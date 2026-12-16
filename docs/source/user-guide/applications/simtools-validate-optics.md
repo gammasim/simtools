@@ -42,7 +42,7 @@ telescope (str, required)
 model_version (str, optional)
     Model version.
 parameter_version (str, optional)
-    Parameter version for exporting effective_focal_length as model parameter json.
+    Parameter version for exporting telescope.derived.effective_focal_length as model parameter json.
 source_distance (float or quantity, optional)
     Source distance in km.
 zenith_angle (float or quantity, optional)

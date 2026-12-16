@@ -18,7 +18,7 @@ def setting_args(tmp_test_directory):
     )
     return {
         "instrument": "LSTN-design",
-        "parameter": "software.sim_telarray.minimum_photons",
+        "parameter": "software.telescope_simulation.photon_threshold",
         "value": {"value": 120},
         "parameter_version": "2.0.1",
         "description": "Updated photon threshold",
@@ -242,7 +242,7 @@ def test_prepared_workflow_directory_follows_record_path(setting_args, run_conte
     activity_id = config_file.parent.name
     assert relative.parts == (
         "LSTN-design",
-        "software.sim_telarray.minimum_photons",
+        "software.telescope_simulation.photon_threshold",
         activity_id,
         "config.yml",
     )
@@ -268,7 +268,7 @@ def test_run_writes_output_to_matching_activity_directory(setting_args, run_cont
         root
         / "output"
         / "LSTN-design"
-        / "software.sim_telarray.minimum_photons"
+        / "software.telescope_simulation.photon_threshold"
         / config_file.parent.name
     )
     assert output == expected

@@ -13,7 +13,6 @@ from astropy.tests.helper import assert_quantity_allclose
 from simtools.camera.camera_efficiency import CameraEfficiency
 from simtools.camera.camera_efficiency_calculator import CameraEfficiencyCalculator
 from simtools.data_model import product_checksum
-from simtools.simtel.model_writer import SimtelModelWriter
 
 logger = logging.getLogger()
 _TELESCOPE_THROUGHPUT_FILE_PREFIX = "telescope_throughput_"
@@ -33,10 +32,10 @@ def config_data_lst(model_version):
 @pytest.fixture
 def lst_camera_records(model_repository):
     """Add the LST camera and optics records used by the NSB calculations."""
-    model_repository.set_record("LSTN-01", "telescope.camera.pixels.count", {"value": 10})
+    model_repository.set_record("LSTN-01", "telescope.camera.number_of_pixels", {"value": 10})
     model_repository.set_record(
         "LSTN-01",
-        "telescope.optics.obscuration.parametrised.transmission",
+        "telescope.optics.shadowing.parameterized_transmission",
         {"function": "constant", "on_axis": {"value": 0.9}},
     )
 
@@ -136,18 +135,12 @@ def test_init_reuses_supplied_simulation_models(
 
 
 def test_simulate(camera_efficiency_lst, caplog, mocker):
-    export_correction = mocker.patch.object(
-        SimtelModelWriter, "export_nsb_spectrum_to_telescope_altitude_correction_file"
-    )
     mock_calculate = mocker.patch.object(
         CameraEfficiencyCalculator, "calculate", return_value=Table()
     )
     with caplog.at_level(logging.INFO):
         camera_efficiency_lst.simulate()
         assert "Simulating CameraEfficiency" in caplog.text
-    export_correction.assert_called_once_with(
-        model_directory=camera_efficiency_lst.telescope_model.config_file_directory
-    )
     mock_calculate.assert_called_once()
 
 
@@ -333,7 +326,7 @@ def test_save_plot(camera_efficiency_lst, mocker, caplog):
 def test_get_nsb_pixel_rate(camera_efficiency_lst, reference_conditions, value, expected):
     pixel_count = 20 if reference_conditions else 10
     camera_efficiency_lst.telescope_model.override(
-        "telescope.camera.pixels.count", {"value": pixel_count}
+        "telescope.camera.number_of_pixels", {"value": pixel_count}
     )
     if reference_conditions:
         camera_efficiency_lst.nsb_rate_ref_conditions = 7.0
@@ -357,7 +350,7 @@ def test_get_nsb_pixel_rate_before_calculation_raises(camera_efficiency_lst):
 
 def test_get_x_max_for_efficiency_type_muon(camera_efficiency_lst, caplog):
     camera_efficiency_lst.efficiency_type = "muon"
-    profile = camera_efficiency_lst.site_model.table("conditions.atmosphere.profile")
+    profile = camera_efficiency_lst.site_model.table("environment.atmosphere.profile")
     altitude = camera_efficiency_lst.site_model.quantity("array.location", "observation_level")
     expected = np.interp(
         (altitude + 0.1 * u.km).to_value(u.km),
@@ -395,7 +388,7 @@ def test_dump_nsb_pixel_rate(camera_efficiency_lst, mocker, caplog, run_context)
     assert_quantity_allclose(table["pixel_rate"].quantity, np.full(10, 5.0) * u.GHz)
     mock_dump.assert_called_once()
     call_kwargs = mock_dump.call_args[1]
-    assert call_kwargs["parameter"] == "telescope.camera.night_sky.pixel_rate"
+    assert call_kwargs["parameter"] == "telescope.camera.nsb.pixel_rate"
     assert call_kwargs["value"] == {"table": "nsb_pixel_rate-1.0.0.ecsv"}
     assert call_kwargs["output_file"].name == "pixel_rate-1.0.0.json"
     assert call_kwargs["instrument"] == "LSTN-01"

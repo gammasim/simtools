@@ -3,7 +3,7 @@ applications:
 - application: simtools-create-setting-workflow
   configuration:
     instrument: LSTN-design
-    parameter: software.sim_telarray.minimum_photons
+    parameter: software.telescope_simulation.photon_threshold
     parameter_version: 99.0.1
     value: '{"value": 121}'
     description: Example photon threshold for workflow creation

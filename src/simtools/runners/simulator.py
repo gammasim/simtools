@@ -45,8 +45,9 @@ from simtools.utils import general, value_conversion
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
 PHOTONS_PER_PULSE_PATH = "light_source.emission.photons_per_pulse"
-NSB_PIXEL_RATE_PATH = "telescope.camera.night_sky.pixel_rate"
-CAMERA_PIXELS_PATH = "telescope.camera.pixels.count"
+NSB_PIXEL_RATE_PATH = "telescope.camera.nsb.pixel_rate"
+NSB_OFF_AXIS_RESPONSE_PATH = "telescope.camera.nsb.off_axis_response"
+CAMERA_PIXELS_PATH = "telescope.camera.number_of_pixels"
 #: sim_telarray parameters that scale the NSB rate but not the light of a DC flasher.
 _DC_NSB_EFFICIENCY_PARAMETERS = (
     "mirror_degraded_reflection",
@@ -857,13 +858,12 @@ class Simulator:
         NSB scaling, mirror and camera degradation, and collection efficiency divide the DC
         contribution. The relative pixel detection efficiency is still applied by sim_telarray.
         """
-        simtel_parameters, _ = telescope_model.sim_telarray_parameters()
-        offaxis = simtel_parameters.get("nsb_offaxis", {}).get("value")
-        if offaxis and not np.isclose(offaxis[0], 0.0, rtol=0, atol=0):
+        if telescope_model.has(NSB_OFF_AXIS_RESPONSE_PATH):
             raise ValueError(
                 "DC flasher simulation requires a constant NSB off-axis response "
-                f"(telescope.camera.night_sky.off_axis_response); found function {offaxis[0]}."
+                f"(no {NSB_OFF_AXIS_RESPONSE_PATH} in the telescope model)."
             )
+        simtel_parameters, _ = telescope_model.sim_telarray_parameters()
         settings = NsbSettings(
             zenith_angle=zenith_angle,
             manual_factor=self.context.args.get("nsb_scaling_factor"),

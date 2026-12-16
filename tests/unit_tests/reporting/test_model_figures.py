@@ -16,8 +16,8 @@ from simtools.reporting import model_listing as ml
 @pytest.mark.parametrize(
     ("shape", "width", "exp_decay", "expected"),
     [
-        ("gauss", 2.0, 0.0, ("Gauss", 2.0, 0.0)),
-        ("tophat", 3.0, 0.0, ("TopHat", 3.0, 0.0)),
+        ("gaussian", 2.0, 0.0, ("Gauss", 2.0, 0.0)),
+        ("top_hat", 3.0, 0.0, ("TopHat", 3.0, 0.0)),
         ("exponential", 0.0, 4.0, ("Exponential", 0.0, 4.0)),
         ("gaussian_exponential", 2.0, 4.0, ("Gauss-Exponential", 2.0, 4.0)),
     ],
@@ -29,7 +29,7 @@ def test_supported_flasher_shape_accepts_supported_profiles(shape, width, exp_de
 @pytest.mark.parametrize(
     ("shape", "width", "exp_decay"),
     [
-        ("gauss", 0.0, 0.0),  # zero width
+        ("gaussian", 0.0, 0.0),  # zero width
         ("exponential", 0.0, 0.0),  # zero decay
         ("unknown_shape", 1.0, 1.0),
     ],
@@ -107,12 +107,12 @@ def test_plot_camera_config_writes_layout_figure(
 def _mirror_list_file(directory, header=None):
     table = Table(
         {
-            "mirror_x": [-100.0, 100.0, 0.0] * u.cm,
-            "mirror_y": [0.0, 0.0, 173.2] * u.cm,
-            "mirror_diameter": [120.0, 120.0, 120.0] * u.cm,
+            "x": [-100.0, 100.0, 0.0] * u.cm,
+            "y": [0.0, 0.0, 173.2] * u.cm,
+            "diameter": [120.0, 120.0, 120.0] * u.cm,
             "focal_length": [1500.0, 1500.0, 1500.0] * u.cm,
             "shape_type": [1.0, 1.0, 1.0],
-            "mirror_z": [0.0, 0.0, 0.0] * u.cm,
+            "z": [0.0, 0.0, 0.0] * u.cm,
             "mirror_panel_id": [1, 2, 3],
         }
     )
@@ -121,28 +121,6 @@ def _mirror_list_file(directory, header=None):
     path = Path(directory) / "mirrors.ecsv"
     table.write(path, format="ascii.ecsv")
     return path
-
-
-def test_plot_nsb_altitude_correction(tmp_test_directory, run_context, make_ecsv):
-    table = Path(tmp_test_directory) / "nsb.ecsv"
-    table.write_text(
-        make_ecsv(
-            {
-                "wavelength": ("nm", [300.0, 400.0, 300.0]),
-                "altitude": ("km", [2.0, 2.0, 4.0]),
-                "extinction": (None, [0.9, 0.8, 0.7]),
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    names = model_figures.plot_nsb_altitude_correction(table, tmp_test_directory, run_context)
-
-    assert names[0].startswith("nsb_altitude_correction_")
-    assert (Path(tmp_test_directory) / f"{names[0]}.png").is_file()
-    assert model_figures.plot_nsb_altitude_correction(table, tmp_test_directory, run_context) == (
-        names
-    )
 
 
 def test_plot_mirror_config_of_mirror_list(run_context, tmp_test_directory):
@@ -215,27 +193,30 @@ def test_mirror_plot_render_data_of_other_parameters_is_file_digest(tmp_test_dir
 def _single_mirror_telescope(repository, make_ecsv):
     facets = make_ecsv(
         {
-            "mirror_x": ("cm", [-100.0, 100.0, 0.0]),
-            "mirror_y": ("cm", [0.0, 0.0, 173.2]),
-            "mirror_diameter": ("cm", [120.0, 120.0, 120.0]),
+            "x": ("cm", [-100.0, 100.0, 0.0]),
+            "y": ("cm", [0.0, 0.0, 173.2]),
+            "diameter": ("cm", [120.0, 120.0, 120.0]),
             "focal_length": ("cm", [2800.0, 2800.0, 2800.0]),
             "shape_type": (None, [1.0, 1.0, 1.0]),
-            "mirror_z": ("cm", [0.0, 0.0, 0.0]),
+            "z": ("cm", [0.0, 0.0, 0.0]),
             "mirror_panel_id": (None, [1, 2, 3]),
         }
     )
     records = {
-        "telescope.optics.type": ({"selected": "single_mirror"}, None),
-        "telescope.optics.focal_surface": ({"focal_length": {"value": 28.0, "unit": "m"}}, None),
+        "telescope.optics.design": ({"selected": "single_mirror"}, None),
+        "telescope.optics.focal_length": ({"value": 28.0, "unit": "m"}, None),
         "telescope.optics.primary.segmented.dish": (
             {
                 "shape": "spherical",
                 "shape_length": {"value": 56.0, "unit": "m"},
-                "vertex_offset": {"value": 0.0, "unit": "m"},
             },
             None,
         ),
-        "telescope.optics.primary.segmented.facets": ({"table": "facets.ecsv"}, facets),
+        "telescope.optics.mount_offset": ({"value": 0.0, "unit": "m"}, None),
+        "telescope.optics.primary.segmented.mirror_panel": (
+            {"table": "facets.ecsv"},
+            facets,
+        ),
         "telescope.camera.body": (
             {
                 "shape": {"type": "circle"},
@@ -300,10 +281,11 @@ def test_write_telescope_structure_figure_reports_missing_inputs(
 
 
 def _flasher_repository(repository, shape, width=1.5, parameter_version="2.0.0"):
+    width_field = "width" if shape == "top_hat" else "sigma"
     node = {
         "type": shape,
-        "width": {"value": width, "unit": "ns"},
-        "exponential_decay": {"value": 2.0, "unit": "ns"},
+        width_field: {"value": width, "unit": "ns"},
+        "decay_time": {"value": 2.0, "unit": "ns"},
     }
     repository.set_record("8.0.0", "MSFx-FlashCam", ml.FLASHER_PULSE_SHAPE, node, parameter_version)
     repository.set_record(
@@ -326,7 +308,7 @@ def _flasher_output(repository, run_context, version="2.0.0", site="South"):
 
 
 def test_flasher_pulse_plot_of_analytic_profile(report_repository, run_context):
-    _flasher_repository(report_repository, "gauss")
+    _flasher_repository(report_repository, "gaussian")
 
     text = _flasher_output(report_repository, run_context)
 
@@ -335,7 +317,7 @@ def test_flasher_pulse_plot_of_analytic_profile(report_repository, run_context):
 
 
 def test_flasher_pulse_plot_of_gauss_exponential_uses_simtel_table(report_repository, run_context):
-    _flasher_repository(report_repository, "gauss_exponential")
+    _flasher_repository(report_repository, "gaussian_exponential")
 
     text = _flasher_output(report_repository, run_context)
 
@@ -346,9 +328,9 @@ def test_flasher_pulse_plot_of_gauss_exponential_uses_simtel_table(report_reposi
 @pytest.mark.parametrize(
     ("shape", "width", "version"),
     [
-        ("gauss", 1.5, "1.0.0"),  # parameter version does not match
+        ("gaussian", 1.5, "1.0.0"),  # parameter version does not match
         ("unknown", 1.5, "2.0.0"),  # unsupported shape
-        ("gauss", 0.0, "2.0.0"),  # no width
+        ("gaussian", 0.0, "2.0.0"),  # no width
     ],
 )
 def test_flasher_pulse_plot_skips_unsupported_records(
@@ -360,12 +342,12 @@ def test_flasher_pulse_plot_skips_unsupported_records(
 
 
 def test_flasher_pulse_plot_of_exponential_needs_only_decay(report_repository, run_context):
-    _flasher_repository(report_repository, "gauss")
+    _flasher_repository(report_repository, "gaussian")
     report_repository.set_record(
         "8.0.0",
         "MSFx-FlashCam",
         ml.FLASHER_PULSE_SHAPE,
-        {"type": "exponential", "exponential_decay": {"value": 2.0, "unit": "ns"}},
+        {"type": "exponential", "decay_time": {"value": 2.0, "unit": "ns"}},
         "2.0.0",
     )
 

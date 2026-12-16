@@ -195,7 +195,7 @@ class MultiIlluminatorSimulator:
             model_reader=model_reader,
             context=context,
         )
-        return site_model.table("array.visibility.illuminator_telescope")
+        return site_model.table("array.illuminator_visibility")
 
     def simulate(self, wavelengths=None, illuminators=None, telescopes=None):
         """

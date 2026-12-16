@@ -62,6 +62,7 @@ def run(app_context):
         telescope.camera,
         telescope.table("telescope.camera.trigger.group.definition"),
         telescope.table("telescope.camera.trigger.group.members"),
+        trigger_type=telescope.value("telescope.camera.trigger.logic")["type"],
     )
 
     output_name = args.get(OUTPUT_FILE) or f"trigger-patches-{telescope.name}"

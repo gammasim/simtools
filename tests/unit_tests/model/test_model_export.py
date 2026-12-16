@@ -18,23 +18,21 @@ def test_site_and_global_records_use_sim_telarray_names(bundles):
     assert parameters["epsg_code"]["value"] == 32628
     assert parameters["corsika_observation_level"]["value"] == pytest.approx(2156.0)
     assert parameters["reference_point_altitude"]["value"] == pytest.approx(2177.0)
-    assert parameters["iobuf_maximum"]["value"] == 1000000000
     assert parameters["corsika_first_interaction_height"]["value"] == pytest.approx(0.0)
     assert parameters["corsika_first_interaction_height"]["unit"] == "cm"
     assert parameters["epsg_code"]["path"] == "array.location"
-    assert parameters["iobuf_maximum"]["path"] == "software.sim_telarray.input_buffer_limit"
 
 
 def test_file_parameter_is_written_as_ecsv_table(tmp_test_directory):
     root = Path(tmp_test_directory) / "file_bundle"
     ecsv = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: x, datatype: float64}\nx\n1.0\n2.0\n"
-    filter_path = "assets/LSTN-design/telescope.camera.entrance.window.filter.transmission"
+    filter_path = "assets/LSTN-design/telescope.camera.window.filter.transmission"
     write_bundle(
         root / "LSTN-01",
         "LSTN-01",
         {
-            "telescope.camera.entrance.window.type": record("LSTN-design", {"selected": "filter"}),
-            "telescope.camera.entrance.window.filter.transmission": record(
+            "telescope.camera.window.model": record("LSTN-design", {"selected": "filter"}),
+            "telescope.camera.window.filter.transmission": record(
                 "LSTN-design",
                 {"table": f"{filter_path}/camera_filter-1.0.0.ecsv"},
             ),
@@ -47,11 +45,11 @@ def test_file_parameter_is_written_as_ecsv_table(tmp_test_directory):
         root / "LSTN-01", root / "OBS-North", root / "global"
     )
     assert parameters["camera_filter"]["file"] is True
-    assert parameters["camera_filter"]["value"] == "camera_filter-1.0.0.ecsv"
+    assert parameters["camera_filter"]["value"] == "camera_window_filter_camera_filter-1.0.0.ecsv"
     assert parameters["camera_filter"]["type"] == "file"
-    assert Table.read(tables["camera_filter-1.0.0.ecsv"].splitlines(), format="ascii.ecsv")[
-        "x"
-    ].tolist() == [
+    assert Table.read(
+        tables["camera_window_filter_camera_filter-1.0.0.ecsv"].splitlines(), format="ascii.ecsv"
+    )["x"].tolist() == [
         1.0,
         2.0,
     ]
@@ -62,10 +60,7 @@ def _light_source_parameters(**overrides):
     owner = "ILLN-design"
     parameters = {
         "light_source.type": record(owner, {"selected": "illuminator"}),
-        "light_source.emission.mode": record(owner, {"selected": "flasher"}),
-        "light_source.emission.angular_distribution": record(
-            owner, {"type": "isotropic", "width": {"unit": "deg", "value": 0.0}}
-        ),
+        "light_source.emission.angular_distribution": record(owner, {"type": "isotropic"}),
         "light_source.emission.external_trigger": record(owner, {"value": False}),
         "light_source.emission.spectrum": record(
             owner, {"type": "monochromatic", "wavelength": {"unit": "nm", "value": 300}}
@@ -74,18 +69,12 @@ def _light_source_parameters(**overrides):
             owner,
             {
                 "emitted": 10000000000,
-                "variations": [
-                    {
-                        "distribution": {"sigma": 0.05, "type": "gaussian"},
-                        "relative": True,
-                        "scope": "pulse",
-                    }
-                ],
+                "relative_jitter": {"value": 0.05},
             },
         ),
         "light_source.emission.pulse_shape": record(
             owner,
-            {"type": "gaussian", "width": {"unit": "ns", "value": 0.0}},
+            {"type": "gaussian", "sigma": {"unit": "ns", "value": 0.0}},
         ),
         "light_source.position": record(
             owner,
@@ -106,17 +95,9 @@ def _light_source_parameters(**overrides):
                 },
             },
         ),
-        "light_source.positioner.emission_point": record(
-            owner,
-            {
-                "frame": "device",
-                "x": {"unit": "m", "value": 0},
-                "y": {"unit": "m", "value": 0},
-                "z": {"unit": "m", "value": 2.0},
-            },
-        ),
-        "software.sim_telarray.light_pulse_offset": record(owner, {"unit": "ns", "value": 0.0}),
-        "software.simtools.photon_bunch_size": record(owner, {"value": 1}),
+        "light_source.tower_height": record(owner, {"unit": "m", "value": 2.0}),
+        "light_source.emission.pulse_offset": record(owner, {"unit": "ns", "value": 0.0}),
+        "light_source.emission.photon_bunch_size": record(owner, {"value": 1}),
     }
     parameters.update(overrides)
     return parameters
@@ -159,8 +140,8 @@ def test_flat_fielding_flasher_position_is_written_in_cm(tmp_test_directory, bun
             "LSFN-design",
             {
                 "type": "gaussian_exponential",
-                "width": {"unit": "ns", "value": 1.59},
-                "exponential_decay": {"unit": "ns", "value": 0.4},
+                "sigma": {"unit": "ns", "value": 1.59},
+                "decay_time": {"unit": "ns", "value": 0.4},
             },
         ),
         "light_source.position": record(
@@ -174,7 +155,7 @@ def test_flat_fielding_flasher_position_is_written_in_cm(tmp_test_directory, bun
         ),
     }
     parameters_in = _light_source_parameters(**overrides)
-    del parameters_in["light_source.positioner.emission_point"]
+    del parameters_in["light_source.tower_height"]
     directory = Path(tmp_test_directory) / "LSFN-design"
     write_bundle(directory, "LSFN-design", parameters_in)
     parameters, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
@@ -197,10 +178,6 @@ def test_flat_fielding_flasher_position_is_written_in_cm(tmp_test_directory, bun
             "has no sim_telarray flasher type",
         ),
         (
-            {"light_source.emission.mode": record("ILLN-design", {"selected": "continuous"})},
-            "has no sim_telarray flasher mode",
-        ),
-        (
             {
                 "light_source.emission.spectrum": record(
                     "ILLN-design", {"type": "continuum", "wavelength": {"unit": "nm", "value": 1}}
@@ -217,44 +194,8 @@ def test_flat_fielding_flasher_position_is_written_in_cm(tmp_test_directory, bun
             "has no sim_telarray pulse shape",
         ),
         (
-            {
-                "light_source.emission.photons_per_pulse": record(
-                    "ILLN-design", {"emitted": 1, "variations": []}
-                )
-            },
-            "exactly one variation",
-        ),
-        (
-            {
-                "light_source.emission.photons_per_pulse": record(
-                    "ILLN-design",
-                    {
-                        "emitted": 1,
-                        "variations": [
-                            {
-                                "distribution": {"sigma": 0.1, "type": "gaussian"},
-                                "relative": False,
-                                "scope": "pulse",
-                            }
-                        ],
-                    },
-                )
-            },
-            "relative per-pulse gaussian",
-        ),
-        (
-            {
-                "light_source.positioner.emission_point": record(
-                    "ILLN-design",
-                    {
-                        "frame": "device",
-                        "x": {"unit": "m", "value": 0.5},
-                        "y": {"unit": "m", "value": 0},
-                        "z": {"unit": "m", "value": 2.0},
-                    },
-                )
-            },
-            "must lie on the device axis",
+            {"light_source.emission.photons_per_pulse": record("ILLN-design", {"emitted": 1})},
+            "needs a relative_jitter",
         ),
     ],
 )
@@ -268,13 +209,13 @@ def test_light_source_records_without_a_sim_telarray_name_are_rejected(
         model_export.to_sim_telarray_parameters(directory, site, global_dir)
 
 
-def test_emission_point_of_a_flat_fielding_source_is_rejected(tmp_test_directory, bundles):
+def test_tower_height_of_a_flat_fielding_source_is_rejected(tmp_test_directory, bundles):
     _, site, global_dir = bundles
     overrides = {"light_source.type": record("LSFN-design", {"selected": "flat_fielding"})}
     directory = Path(tmp_test_directory) / "flat"
     write_bundle(directory, "LSFN-design", _light_source_parameters(**overrides))
     with pytest.raises(
-        export_common.ModelExportError, match="only illuminators have an emission point"
+        export_common.ModelExportError, match="only illuminators have a tower height"
     ):
         model_export.to_sim_telarray_parameters(directory, site, global_dir)
 
@@ -283,7 +224,6 @@ def test_site_parameters_without_telescope(bundles):
     _, site, global_dir = bundles
     parameters, tables = model_export.to_sim_telarray_site_parameters(site, global_dir)
 
-    assert parameters["iobuf_maximum"]["value"] == 1000000000
     assert parameters["corsika_first_interaction_height"]["value"] == pytest.approx(0.0)
     assert tables == {}
 
@@ -293,7 +233,7 @@ def test_telescope_scope_keeps_airmass_and_configuration_scope_separate(bundles)
     scopes = model_export.to_sim_telarray_scopes(telescope, site, global_dir)
     assert "nsb_autoscale_airmass" in scopes["instrument"][0]
     assert "min_photons" not in scopes["instrument"][0]
-    assert "iobuf_maximum" in scopes["global"][0]
+    assert "corsika_first_interaction_height" in scopes["global"][0]
 
 
 def test_scopes_with_the_same_sim_telarray_name_cannot_be_merged(bundles):
@@ -301,8 +241,8 @@ def test_scopes_with_the_same_sim_telarray_name_cannot_be_merged(bundles):
     bundle = export_common.load_bundle(telescope)
     first = export_common.Output()
     second = export_common.Output()
-    first.put("camera_pixels", 1855, bundle, "telescope.camera.pixels.count")
-    second.put("camera_pixels", 1855, bundle, "telescope.camera.pixels.count")
+    first.put("camera_pixels", 1855, bundle, "telescope.camera.number_of_pixels")
+    second.put("camera_pixels", 1855, bundle, "telescope.camera.number_of_pixels")
     with pytest.raises(export_common.ModelExportError, match="produced in two scopes"):
         export_common.merge_outputs([first, second])
 
@@ -358,13 +298,7 @@ def test_photons_at_pixel_map_to_the_at_pixel_entries(tmp_test_directory, bundle
                 {
                     "at_pixel": 245,
                     **({"emitted": 7} if both else {}),
-                    "variations": [
-                        {
-                            "distribution": {"sigma": 0.0, "type": "gaussian"},
-                            "relative": True,
-                            "scope": "pulse",
-                        }
-                    ],
+                    "relative_jitter": {"value": 0.0},
                 },
             )
         }

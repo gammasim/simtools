@@ -21,17 +21,16 @@ SITE_PREFIX = "OBS-"
 
 ARRAY_LAYOUT = "array.layout"
 ARRAY_TRIGGERS = "array.trigger.configuration"
-CAMERA_PIXEL_LAYOUT = "telescope.camera.pixels.layout"
-CAMERA_PIXEL_TYPES = "telescope.camera.pixels.types"
-CAMERA_ROTATION = "telescope.camera.pixels.rotation"
+CAMERA_PIXEL_LAYOUT = "telescope.camera.pixel.layout"
+CAMERA_PIXEL_TYPES = "telescope.camera.pixel.type"
+CAMERA_ROTATION = "telescope.camera.rotation"
 CAMERA_TRIGGER_GROUPS = "telescope.camera.trigger.group.definition"
 CAMERA_TRIGGER_MEMBERS = "telescope.camera.trigger.group.members"
 CAMERA_READOUT_WINDOW = "telescope.camera.readout.window"
 FLASHER_PULSE_SHAPE = "light_source.emission.pulse_shape"
-MIRROR_LIST = "telescope.optics.primary.segmented.facets"
-PRIMARY_SEGMENTATION = "telescope.optics.primary.segmentation"
-SECONDARY_SEGMENTATION = "telescope.optics.secondary.segmentation"
-NSB_ALTITUDE_CORRECTION = "software.sim_telarray.correct_nsb_for_altitude"
+MIRROR_LIST = "telescope.optics.primary.segmented.mirror_panel"
+PRIMARY_SEGMENTATION = "telescope.optics.primary.aspheric.mirror_panel"
+SECONDARY_SEGMENTATION = "telescope.optics.secondary.mirror_panel"
 
 
 def collection_of(name):

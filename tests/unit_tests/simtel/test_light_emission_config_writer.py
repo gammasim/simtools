@@ -104,8 +104,9 @@ def _telescope_records():
             "elevation_to_optical": _q(0.0, "m"),
         },
         "telescope.optics.bounding_sphere": _q(15.0, "m"),
-        "telescope.optics.type": {"selected": "single_mirror"},
-        "telescope.optics.focal_surface": {"focal_length": _q(16.0, "m"), "focus_offset": focus},
+        "telescope.optics.design": {"selected": "single_mirror"},
+        "telescope.optics.focal_length": _q(16.0, "m"),
+        "telescope.optics.focus_offset": focus,
         "telescope.camera.body": {
             "diameter": _q(2.0, "m"),
             "depth": _q(0.0, "m"),
@@ -119,12 +120,12 @@ def _light_source_records(selected, position):
     return {
         "light_source.type": {"selected": selected},
         "light_source.position": position,
-        "light_source.positioner.emission_point": {"z": _q(2.0, "m")},
+        "light_source.tower_height": _q(2.0, "m"),
         "light_source.emission.photons_per_pulse": {"emitted": 1000},
         "light_source.emission.spectrum": {"type": "monochromatic", "wavelength": _q(450.0, "nm")},
-        ANGULAR_DISTRIBUTION: {"type": "Gauss", "width": _q(5.0, "deg")},
-        PULSE_SHAPE: {"type": "gaussian", "width": _q(2.0, "ns")},
-        "software.simtools.photon_bunch_size": {"value": 7},
+        ANGULAR_DISTRIBUTION: {"type": "gaussian", "sigma": _q(5.0, "deg")},
+        PULSE_SHAPE: {"type": "gaussian", "sigma": _q(2.0, "ns")},
+        "light_source.emission.photon_bunch_size": {"value": 7},
     }
 
 
@@ -194,7 +195,7 @@ def test_angular_distribution_string_without_width(flasher):
 
 def test_angular_distribution_string_lambertian_table(flasher):
     flasher.calibration_model.override(
-        ANGULAR_DISTRIBUTION, {"type": "Lambertian", "width": _q(45.0, "deg")}
+        ANGULAR_DISTRIBUTION, {"type": "lambertian", "half_angle": _q(45.0, "deg")}
     )
     table = Path(_light_writer(flasher).get_angular_distribution_string_for_sim_telarray())
     assert table.name == "flasher_angular_distribution_MSTS-01_MSFx-FlashCam.dat"
@@ -205,7 +206,7 @@ def test_angular_distribution_string_lambertian_table(flasher):
 
 def test_angular_distribution_string_lambertian_falls_back_to_token(flasher, caplog):
     flasher.calibration_model.override(
-        ANGULAR_DISTRIBUTION, {"type": "Lambertian", "width": _q(45.0, "deg")}
+        ANGULAR_DISTRIBUTION, {"type": "lambertian", "half_angle": _q(45.0, "deg")}
     )
     output = flasher.io_handler.get_output_directory("light_emission")
     output.rmdir()
@@ -219,10 +220,10 @@ def test_angular_distribution_string_lambertian_falls_back_to_token(flasher, cap
 @pytest.mark.parametrize(
     ("pulse_shape", "expected"),
     [
-        ({"type": "gaussian", "width": _q(5.0, "ns")}, "gauss:5.0"),
+        ({"type": "gaussian", "sigma": _q(5.0, "ns")}, "gauss:5.0"),
         ({"type": "top_hat", "width": _q(3.0, "ns")}, "simple:3.0"),
-        ({"type": "exponential", "exponential_decay": _q(6.0, "ns")}, "exponential:6.0"),
-        ({"type": "gaussian", "width": _q(0.0, "ns")}, "gauss:0.0"),
+        ({"type": "exponential", "decay_time": _q(6.0, "ns")}, "exponential:6.0"),
+        ({"type": "gaussian", "sigma": _q(0.0, "ns")}, "gauss:0.0"),
     ],
 )
 def test_pulse_shape_argument_tokens(flasher, pulse_shape, expected):
@@ -240,8 +241,8 @@ def test_pulse_shape_string_token_maps_names():
 
 GAUSS_EXPONENTIAL = {
     "type": "gaussian_exponential",
-    "width": _q(2.0, "ns"),
-    "exponential_decay": _q(6.0, "ns"),
+    "sigma": _q(2.0, "ns"),
+    "decay_time": _q(6.0, "ns"),
 }
 
 
@@ -256,7 +257,7 @@ def test_pulse_shape_argument_gauss_exponential_writes_table(flasher):
 def test_pulse_shape_argument_gauss_exponential_requires_positive_width(flasher, width):
     with pytest.raises(ValueError, match=r"light_source\.emission\.pulse_shape: invalid value"):
         flasher.calibration_model.override(
-            PULSE_SHAPE, {**GAUSS_EXPONENTIAL, "width": _q(width, "ns")}
+            PULSE_SHAPE, {**GAUSS_EXPONENTIAL, "sigma": _q(width, "ns")}
         )
 
 
@@ -365,8 +366,8 @@ def test_prepare_flasher_atmosphere_files_replaces_existing_aliases(flasher):
 
 def test_prepare_flasher_atmosphere_files_copies_if_symlink_fails(flasher, monkeypatch):
     directory = flasher.telescope_model.config_file_directory
-    profile = next(directory.glob("atmosphere_profile*"))
-    flasher.site_model.override("conditions.atmosphere.profile", {"table": str(profile)})
+    profile = next(directory.glob("atmosphere_atmosphere_profile*"))
+    flasher.site_model.override("environment.atmosphere.profile", {"table": str(profile)})
 
     def no_symlink(self, target, target_is_directory=False):
         raise OSError("no symlinks")

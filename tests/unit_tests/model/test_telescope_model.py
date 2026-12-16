@@ -64,26 +64,26 @@ def test_get_calibration_device_name_without_device_type():
 def _set_optics(model_repository, make_ecsv, effective_focal_length=2800.0):
     model_repository.set_record(
         "LSTN-01",
-        "telescope.optics.effective_focal_length",
+        "telescope.derived.effective_focal_length",
         {"mean": {"value": effective_focal_length, "unit": "cm"}},
     )
     model_repository.set_record(
-        "LSTN-01", "telescope.optics.focal_surface", {"focal_length": {"value": 28.0, "unit": "m"}}
+        "LSTN-01", "telescope.optics.focal_length", {"value": 28.0, "unit": "m"}
     )
     facets = make_ecsv(
         {
-            "mirror_x": ("cm", [0.0, 100.0]),
-            "mirror_y": ("cm", [0.0, 0.0]),
-            "mirror_diameter": ("cm", [120.0, 120.0]),
+            "x": ("cm", [0.0, 100.0]),
+            "y": ("cm", [0.0, 0.0]),
+            "diameter": ("cm", [120.0, 120.0]),
             "focal_length": ("cm", [2800.0, 2800.0]),
             "shape_type": (None, [1, 1]),
-            "mirror_z": ("cm", [0.0, 0.0]),
+            "z": ("cm", [0.0, 0.0]),
             "mirror_panel_id": (None, [1, 2]),
         }
     )
     model_repository.set_record(
         "LSTN-01",
-        "telescope.optics.primary.segmented.facets",
+        "telescope.optics.primary.segmented.mirror_panel",
         {"table": "facets.ecsv"},
         assets={"facets.ecsv": facets},
     )
@@ -129,18 +129,23 @@ def test_effective_focal_length_falls_back_to_focal_length(
     assert "Using focal_length" in caplog.text
 
 
-def test_camera_is_built_from_model_parameters(lst_model, model_repository, make_ecsv):
+@pytest.mark.parametrize(
+    ("with_enabled_table", "expected_on"), [(True, [True, False]), (False, [True, True])]
+)
+def test_camera_is_built_from_model_parameters(
+    lst_model, model_repository, make_ecsv, with_enabled_table, expected_on
+):
     model_repository.set_record(
-        "LSTN-01", "telescope.camera.pixels.rotation", {"value": 90.0, "unit": "deg"}
+        "LSTN-01", "telescope.camera.rotation", {"value": 90.0, "unit": "deg"}
     )
     model_repository.set_record(
         "LSTN-01",
-        "telescope.camera.pixels.types",
+        "telescope.camera.pixel.type",
         {
             "value": [
                 {
-                    "funnel_shape": {"type": "hexagon"},
-                    "funnel_diameter": {"value": 5.0, "unit": "cm"},
+                    "light_guide_shape": {"type": "hexagon"},
+                    "light_guide_diameter": {"value": 5.0, "unit": "cm"},
                 }
             ]
         },
@@ -148,17 +153,24 @@ def test_camera_is_built_from_model_parameters(lst_model, model_repository, make
     layout = make_ecsv(
         {
             "pixel_id": (None, [0, 1]),
-            "x_cm": ("cm", [0.0, 5.0]),
-            "y_cm": ("cm", [0.0, 0.0]),
-            "enabled": (None, [True, True]),
+            "x": ("cm", [0.0, 5.0]),
+            "y": ("cm", [0.0, 0.0]),
         }
     )
     model_repository.set_record(
         "LSTN-01",
-        "telescope.camera.pixels.layout",
+        "telescope.camera.pixel.layout",
         {"table": "layout.ecsv"},
         assets={"layout.ecsv": layout},
     )
+    if with_enabled_table:
+        enabled = make_ecsv({"pixel_id": (None, [0, 1]), "enabled": (None, [True, False])})
+        model_repository.set_record(
+            "LSTN-01",
+            "telescope.camera.pixel.enabled",
+            {"table": "enabled.ecsv"},
+            assets={"enabled.ecsv": enabled},
+        )
     model = TelescopeModel(
         site="North",
         telescope_name="LSTN-01",
@@ -168,6 +180,7 @@ def test_camera_is_built_from_model_parameters(lst_model, model_repository, make
     )
     camera = model.camera
     assert camera.pixels["pix_id"] == [0, 1]
+    assert camera.pixels["pix_on"] == expected_on
     assert camera.focal_length == pytest.approx(2800.0)
     assert model.camera is camera
 

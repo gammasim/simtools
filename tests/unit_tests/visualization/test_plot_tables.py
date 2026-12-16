@@ -238,20 +238,20 @@ def test_documented_library_plot_example(tmp_test_directory):
     ("parameter", "site", "telescope", "plot_type", "output_path", "expected"),
     [
         (
-            "telescope.camera.pixels.layout",
+            "telescope.camera.pixel.layout",
             "North",
             "LSTN-01",
             "typeA",
             None,
-            Path("telescope_camera_pixels_layout_North_LSTN-01_typeA.pdf"),
+            Path("telescope_camera_pixel_layout_North_LSTN-01_typeA.pdf"),
         ),
         (
-            "telescope.camera.pixels.layout",
+            "telescope.camera.pixel.layout",
             "North",
             None,
-            "telescope.camera.pixels.layout",
+            "telescope.camera.pixel.layout",
             "plots",
-            Path("plots") / "telescope_camera_pixels_layout_North.pdf",
+            Path("plots") / "telescope_camera_pixel_layout_North.pdf",
         ),
     ],
 )
@@ -286,7 +286,7 @@ def test_generate_plot_configurations_unknown_plot_type_returns_none(
     model_repository, run_context, tmp_test_directory
 ):
     result = plot_tables.generate_plot_configurations(
-        parameter="conditions.atmosphere.profile",
+        parameter="environment.atmosphere.profile",
         site="North",
         telescope=None,
         output_path=tmp_test_directory,

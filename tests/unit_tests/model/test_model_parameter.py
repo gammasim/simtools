@@ -20,7 +20,7 @@ from simtools.utils import names
 
 SIGNAL_CHAIN_GAIN = "telescope.camera.signal_chain.gain_channels"
 FACETS_REF = "assets/facets.ecsv"
-PIXEL_LAYOUT_REF = "assets/LSTN-01/telescope.camera.pixels.layout/camera_pixel_layout-1.0.0.ecsv"
+PIXEL_LAYOUT_REF = "assets/LSTN-01/telescope.camera.pixel.layout/camera_pixel_layout-1.0.0.ecsv"
 REFLECTIVITY_REF = "assets/reflectivity.ecsv"
 PULSE_SHAPE_REF = "assets/LSTN-design/telescope.camera.signal_chain.pulse_shape/pulse-3.0.0.ecsv"
 PULSE_SHAPE = "telescope.camera.signal_chain.pulse_shape"
@@ -29,20 +29,20 @@ PULSE_SHAPE = "telescope.camera.signal_chain.pulse_shape"
 def _lst_records(make_ecsv):
     """Return the records of LSTN-01 as ``(path, value, assets, parameter_version)``."""
     pixel_layout = make_ecsv({"pixel_id": (None, [0, 1]), "x": ("m", [0.0, 1.0])})
-    facets = make_ecsv({"mirror_diameter": ("m", [1.2, 1.2]), "mirror_x": ("m", [0.0, 1.0])})
+    facets = make_ecsv({"diameter": ("m", [1.2, 1.2]), "x": ("m", [0.0, 1.0])})
     reflectivity = make_ecsv(
         {"wavelength": ("nm", [300.0, 400.0]), "reflectivity": (None, [0.9, 0.9])}
     )
     return [
         ("telescope.optics.bounding_sphere", {"unit": "m", "value": 3.48}, {}, "1.0.0"),
         (
-            "telescope.camera.digitiser.sampling_rate",
+            "telescope.camera.signal_chain.sampling_rate",
             {"unit": "GHz", "value": 1.024},
             {},
             "1.0.0",
         ),
         (
-            "telescope.camera.pixels.layout",
+            "telescope.camera.pixel.layout",
             {"table": PIXEL_LAYOUT_REF},
             {PIXEL_LAYOUT_REF: pixel_layout},
             "1.0.0",
@@ -63,7 +63,7 @@ def _lst_records(make_ecsv):
             "1.0.0",
         ),
         (
-            "telescope.optics.primary.segmented.facets",
+            "telescope.optics.primary.segmented.mirror_panel",
             {"table": FACETS_REF},
             {FACETS_REF: facets},
             "1.0.0",
@@ -75,29 +75,15 @@ def _lst_records(make_ecsv):
             "1.0.0",
         ),
         (
-            "telescope.camera.trigger.analog_sum",
+            "telescope.camera.trigger.logic",
             {
+                "type": "analog_sum",
                 "clipping": {"unit": "mV", "value": 9999.0},
-                "offset": {"unit": "ns", "value": 0.0},
-                "shaping": None,
+                "delay_compensation": {"unit": "ns", "value": 0.0},
+                "minimum_signal_sum": {"unit": "mV ns", "value": 0.0},
+                "minimum_time": {"unit": "ns", "value": 0.0},
+                "shaping_offset": {"unit": "ns", "value": 0.0},
                 "threshold": {"unit": "mV", "value": 200.0},
-            },
-            {},
-            "1.0.0",
-        ),
-        (
-            "telescope.camera.trigger.majority",
-            {
-                "fall_time": {"unit": "ns", "value": 1.0},
-                "gate_length": {"unit": "ns", "value": 10.0, "strict": True},
-                "hysteresis": {"unit": "mV", "value": 0.0},
-                "multiplicity_offset": {"value": 0},
-                "output_amplitude": {"unit": "mV", "value": 1.0},
-                "rise_time": {"unit": "ns", "value": 1.0},
-                "signal_integral_threshold": {"unit": "mV ns", "value": 2.0},
-                "threshold": {"unit": "mV", "value": 5.0},
-                "threshold_scaling": {"value": 1.0},
-                "time_over_threshold": {"unit": "ns", "value": 2.0},
             },
             {},
             "1.0.0",
@@ -117,7 +103,9 @@ def model_repository(model_repository, make_ecsv, monkeypatch):
             owner="LSTN-design",
             parameter_version=parameter_version,
         )
-    model_repository.set_record("global", "software.sim_telarray.minimum_photons", {"value": 120})
+    model_repository.set_record(
+        "global", "software.telescope_simulation.photon_threshold", {"value": 120}
+    )
     pulse_shape = make_ecsv({"time": ("ns", [0.0, 1.0]), "amplitude": (None, [0.0, 1.0])})
 
     def resolve_record_version(owner, record_path, version):
@@ -208,14 +196,14 @@ def test_value_of_element_record(lst_model):
 
 
 def test_value_of_inherited_design_record(lst_model):
-    assert lst_model.value("telescope.camera.digitiser.sampling_rate") == {
+    assert lst_model.value("telescope.camera.signal_chain.sampling_rate") == {
         "unit": "GHz",
         "value": 1.024,
     }
 
 
 def test_value_of_site_record(lst_model):
-    assert lst_model.value("conditions.night_sky.scaling") == {"value": 1.0, "unit": None}
+    assert lst_model.value("environment.nsb.scaling") == {"value": 1.0}
 
 
 def test_value_of_global_record(lst_model):
@@ -226,31 +214,31 @@ def test_value_of_global_record(lst_model):
 
 
 def test_element_record_takes_precedence_over_design(lst_model):
-    assert lst_model.parameter_version("telescope.camera.pixels.layout") == "1.0.0"
-    assert lst_model.value("telescope.camera.pixels.layout") == {
-        "table": "assets/LSTN-01/telescope.camera.pixels.layout/camera_pixel_layout-1.0.0.ecsv"
+    assert lst_model.parameter_version("telescope.camera.pixel.layout") == "1.0.0"
+    assert lst_model.value("telescope.camera.pixel.layout") == {
+        "table": "assets/LSTN-01/telescope.camera.pixel.layout/camera_pixel_layout-1.0.0.ecsv"
     }
 
 
 def test_value_of_unresolved_path_raises(lst_model):
     with pytest.raises(InvalidModelParameterError, match="is not resolved for LSTN-01"):
-        lst_model.value("telescope.optics.focal_surface.x")
+        lst_model.value("telescope.optics.focal_length.x")
 
 
 def test_has_reports_resolved_paths_of_every_scope(lst_model):
     assert lst_model.has("telescope.optics.bounding_sphere")
-    assert lst_model.has("conditions.night_sky.scaling")
+    assert lst_model.has("environment.nsb.scaling")
     assert lst_model.has("software.corsika.iact_max_bunches")
     assert not lst_model.has("telescope.no.such.path")
 
 
 def test_has_for_site_model(site_model):
-    assert site_model.has("conditions.night_sky.scaling")
+    assert site_model.has("environment.nsb.scaling")
     assert not site_model.has("telescope.optics.bounding_sphere")
 
 
 def test_parameter_version(lst_model):
-    assert lst_model.parameter_version("telescope.camera.digitiser.sampling_rate") == "1.0.0"
+    assert lst_model.parameter_version("telescope.camera.signal_chain.sampling_rate") == "1.0.0"
     assert lst_model.parameter_version("telescope.camera.signal_chain.pulse_shape") == "2.0.0"
 
 
@@ -272,7 +260,7 @@ def test_quantity_of_sub_field(lst_model):
 
 
 def test_quantity_without_unit_is_dimensionless(lst_model):
-    quantity = lst_model.quantity("software.sim_telarray.minimum_photons")
+    quantity = lst_model.quantity("software.telescope_simulation.photon_threshold")
 
     assert quantity.unit == u.dimensionless_unscaled
     assert quantity.value == 120
@@ -289,15 +277,15 @@ def test_quantity_rejects_unknown_field(lst_model):
 
 
 def test_table_returns_astropy_table(lst_model):
-    table = lst_model.table("telescope.optics.primary.segmented.facets")
+    table = lst_model.table("telescope.optics.primary.segmented.mirror_panel")
 
     assert isinstance(table, Table)
-    assert "mirror_diameter" in table.colnames
+    assert "diameter" in table.colnames
     assert len(table) > 0
 
 
 def test_table_text_is_ecsv(lst_model):
-    text = lst_model.table_text("telescope.optics.primary.segmented.facets")
+    text = lst_model.table_text("telescope.optics.primary.segmented.mirror_panel")
 
     assert text.startswith("# %ECSV 1.0")
 
@@ -312,7 +300,7 @@ def test_paths_include_element_site_and_global_records(lst_model):
 
     assert paths == sorted(paths)
     assert "telescope.optics.bounding_sphere" in paths
-    assert "conditions.night_sky.scaling" in paths
+    assert "environment.nsb.scaling" in paths
     assert "software.corsika.iact_max_bunches" in paths
 
 
@@ -332,9 +320,9 @@ def test_override_resets_exported_flag(lst_model):
 
 
 def test_override_keeps_parameter_version(lst_model):
-    lst_model.override("telescope.camera.digitiser.sampling_rate", {"value": 2.0, "unit": "GHz"})
+    lst_model.override("telescope.camera.signal_chain.sampling_rate", {"value": 2.0, "unit": "GHz"})
 
-    assert lst_model.parameter_version("telescope.camera.digitiser.sampling_rate") == "1.0.0"
+    assert lst_model.parameter_version("telescope.camera.signal_chain.sampling_rate") == "1.0.0"
 
 
 @pytest.mark.parametrize(
@@ -359,53 +347,42 @@ def test_override_rejects_unknown_path(lst_model):
 def test_override_of_path_not_resolved_for_element_raises(lst_model):
     with pytest.raises(InvalidModelParameterError, match="is not resolved"):
         lst_model.override(
-            "telescope.camera.trigger.stereo",
+            "telescope.mono_event_selection",
             {
-                "muon_threshold": {"enabled": False},
-                "random_mono_fraction": {"value": 0.0},
+                "muon_ring_candidates": {"enabled": False},
+                "random_fraction": {"value": 0.0},
             },
         )
 
 
 def test_override_field_replaces_only_that_field(lst_model, model_repository, model_version):
-    record = "telescope.camera.trigger.majority"
+    record = "telescope.camera.trigger.logic"
     lst_model.override(f"{record}.threshold", {"value": 6.0, "unit": "mV"})
 
     value = lst_model.value(record)
     assert value["threshold"] == {"value": 6.0, "unit": "mV"}
-    assert value["gate_length"] == {"unit": "ns", "value": 10.0, "strict": True}
+    assert value["clipping"] == {"unit": "mV", "value": 9999.0}
     assert model_repository.bundle(model_version, "LSTN-01").value(record)["threshold"] == {
         "unit": "mV",
-        "value": 5.0,
+        "value": 200.0,
     }
 
 
 def test_override_nested_field(lst_model):
-    lst_model.override("telescope.camera.trigger.majority.gate_length.value", 12.0)
+    lst_model.override("telescope.camera.trigger.logic.shaping_offset.value", 12.0)
 
-    assert lst_model.value("telescope.camera.trigger.majority")["gate_length"] == {
+    assert lst_model.value("telescope.camera.trigger.logic")["shaping_offset"] == {
         "unit": "ns",
         "value": 12.0,
-        "strict": True,
-    }
-
-
-def test_override_null_field(lst_model):
-    lst_model.override("telescope.camera.trigger.analog_sum.shaping", None)
-
-    assert lst_model.value("telescope.camera.trigger.analog_sum")["shaping"] is None
-    assert lst_model.value("telescope.camera.trigger.analog_sum")["threshold"] == {
-        "unit": "mV",
-        "value": 200.0,
     }
 
 
 @pytest.mark.parametrize(
     ("path", "value", "match"),
     [
-        ("telescope.camera.trigger.majority.threshold", {"value": "x", "unit": "mV"}, "invalid"),
-        ("telescope.camera.trigger.majority.bogus", {"value": 1}, "Additional properties"),
-        ("telescope.camera.trigger.analog_sum.shaping", {"value": None}, "invalid"),
+        ("telescope.camera.trigger.logic.threshold", {"value": "x", "unit": "mV"}, "invalid"),
+        ("telescope.camera.trigger.logic.bogus", {"value": 1}, "Unevaluated properties"),
+        ("telescope.camera.trigger.logic.shaping_offset", {"value": None}, "invalid"),
     ],
 )
 def test_override_field_rejects_invalid_values(lst_model, path, value, match):
@@ -415,21 +392,21 @@ def test_override_field_rejects_invalid_values(lst_model, path, value, match):
 
 def test_override_field_of_record_not_resolved_for_element_raises(lst_model):
     with pytest.raises(InvalidModelParameterError, match="is not resolved"):
-        lst_model.override("telescope.camera.trigger.stereo.muon_threshold", {"value": 1.0})
+        lst_model.override("telescope.mono_event_selection.random_fraction", {"value": 1.0})
 
 
 def test_split_record_path():
-    assert model_parameter.split_record_path("telescope.camera.trigger.majority") == (
-        "telescope.camera.trigger.majority",
+    assert model_parameter.split_record_path("telescope.camera.trigger.logic") == (
+        "telescope.camera.trigger.logic",
         None,
     )
-    assert model_parameter.split_record_path("telescope.camera.trigger.majority.threshold") == (
-        "telescope.camera.trigger.majority",
+    assert model_parameter.split_record_path("telescope.camera.trigger.logic.threshold") == (
+        "telescope.camera.trigger.logic",
         "threshold",
     )
     assert model_parameter.split_record_path(
-        "telescope.camera.trigger.majority.gate_length.value"
-    ) == ("telescope.camera.trigger.majority", "gate_length.value")
+        "telescope.camera.trigger.logic.shaping_offset.value"
+    ) == ("telescope.camera.trigger.logic", "shaping_offset.value")
     with pytest.raises(InvalidModelParameterError, match="Unknown model parameter path"):
         model_parameter.split_record_path("telescope.no.such.path")
     with pytest.raises(InvalidModelParameterError, match="must be a string"):
@@ -567,12 +544,10 @@ def test_overwrite_by_site_name(model_version, run_context):
         model_version,
         array_element_name="LSTN-01",
         context=run_context,
-        overwrite_model_parameter_dict={
-            "OBS-North": {"conditions.night_sky.scaling": {"value": 2.0}}
-        },
+        overwrite_model_parameter_dict={"OBS-North": {"environment.nsb.scaling": {"value": 2.0}}},
     )
 
-    assert model.value("conditions.night_sky.scaling") == {"value": 2.0}
+    assert model.value("environment.nsb.scaling") == {"value": 2.0}
 
 
 def test_overwrite_by_global_name(model_version, run_context):
@@ -595,12 +570,12 @@ def test_overwrite_ignores_other_elements(model_version, run_context):
         context=run_context,
         overwrite_model_parameter_dict={
             "MSTx-FlashCam": {"telescope.optics.bounding_sphere": {"value": 9.0, "unit": "m"}},
-            "OBS-South": {"conditions.night_sky.scaling": {"value": 9.0}},
+            "OBS-South": {"environment.nsb.scaling": {"value": 9.0}},
         },
     )
 
     assert model.value("telescope.optics.bounding_sphere") == {"unit": "m", "value": 3.48}
-    assert model.value("conditions.night_sky.scaling") == {"value": 1.0, "unit": None}
+    assert model.value("environment.nsb.scaling") == {"value": 1.0}
 
 
 def test_overwrite_with_element_not_in_production_raises(model_version, run_context):
@@ -708,7 +683,7 @@ def test_override_with_missing_table_file_raises(model_repository, run_context):
 
 def test_read_model_table_requires_model_version(model_repository, run_context):
     table_config = {
-        "parameter": "telescope.camera.pixels.layout",
+        "parameter": "telescope.camera.pixel.layout",
         "site": "North",
         "telescope": "LSTN-01",
     }
@@ -785,21 +760,19 @@ def test_site_override_changes_only_site_bundle(model_version, run_context):
         model_version,
         array_element_name="LSTN-01",
         context=run_context,
-        overwrite_model_parameter_dict={
-            "OBS-North": {"conditions.night_sky.scaling": {"value": 2.0}}
-        },
+        overwrite_model_parameter_dict={"OBS-North": {"environment.nsb.scaling": {"value": 2.0}}},
     )
 
-    assert model.bundles["site"].value("conditions.night_sky.scaling") == {"value": 2.0}
-    assert model.bundles["global"].has("conditions.night_sky.scaling") is False
+    assert model.bundles["site"].value("environment.nsb.scaling") == {"value": 2.0}
+    assert model.bundles["global"].has("environment.nsb.scaling") is False
 
 
 @pytest.mark.parametrize(
     ("element", "path", "match"),
     [
         ("OBS-North", BOUNDING_SPHERE, "Overwrite element 'OBS-North' cannot hold parameter"),
-        ("global", "conditions.night_sky.scaling", "Overwrite element 'global' cannot hold"),
-        ("LSTN-01", "conditions.night_sky.scaling", "Overwrite element 'LSTN-01' cannot hold"),
+        ("global", "environment.nsb.scaling", "Overwrite element 'global' cannot hold"),
+        ("LSTN-01", "environment.nsb.scaling", "Overwrite element 'LSTN-01' cannot hold"),
     ],
 )
 def test_override_of_path_the_named_element_cannot_hold_raises(
@@ -842,19 +815,21 @@ def test_given_site_is_kept_for_element_without_derivable_site(model_version, ru
 
 def test_override_of_table_checks_columns_against_descriptor(lst_model, tmp_test_directory):
     table_file = Path(tmp_test_directory) / "facets.ecsv"
-    Table({"mirror_x": [0.0, 1.0] * u.m}).write(table_file, format="ascii.ecsv")
+    Table({"x": [0.0, 1.0] * u.m}).write(table_file, format="ascii.ecsv")
 
-    with pytest.raises(ValueError, match=r"invalid: .*missing column 'mirror_diameter'"):
-        lst_model.override("telescope.optics.primary.segmented.facets", {"table": str(table_file)})
+    with pytest.raises(ValueError, match=r"invalid: .*missing column 'diameter'"):
+        lst_model.override(
+            "telescope.optics.primary.segmented.mirror_panel", {"table": str(table_file)}
+        )
 
-    assert lst_model.value("telescope.optics.primary.segmented.facets") == {"table": FACETS_REF}
+    assert lst_model.value("telescope.optics.primary.segmented.mirror_panel") == {
+        "table": FACETS_REF
+    }
 
 
 def test_override_of_other_element_field_is_validated(model_version, run_context, model_repository):
-    majority = model_repository._bundles["LSTN-01"].parameters["telescope.camera.trigger.majority"]
-    model_repository._bundles["MSTx-FlashCam"].parameters["telescope.camera.trigger.majority"] = (
-        majority
-    )
+    logic = model_repository._bundles["LSTN-01"].parameters["telescope.camera.trigger.logic"]
+    model_repository._bundles["MSTx-FlashCam"].parameters["telescope.camera.trigger.logic"] = logic
     with pytest.raises(ValueError, match="invalid"):
         ModelParameter(
             model_version,
@@ -862,7 +837,7 @@ def test_override_of_other_element_field_is_validated(model_version, run_context
             context=run_context,
             overwrite_model_parameter_dict={
                 "MSTx-FlashCam": {
-                    "telescope.camera.trigger.majority.threshold": {"value": "x", "unit": "mV"}
+                    "telescope.camera.trigger.logic.threshold": {"value": "x", "unit": "mV"}
                 }
             },
         )
@@ -871,24 +846,22 @@ def test_override_of_other_element_field_is_validated(model_version, run_context
 def test_override_of_other_element_with_valid_field_is_accepted(
     model_version, run_context, model_repository
 ):
-    majority = model_repository._bundles["LSTN-01"].parameters["telescope.camera.trigger.majority"]
-    model_repository._bundles["MSTx-FlashCam"].parameters["telescope.camera.trigger.majority"] = (
-        majority
-    )
+    logic = model_repository._bundles["LSTN-01"].parameters["telescope.camera.trigger.logic"]
+    model_repository._bundles["MSTx-FlashCam"].parameters["telescope.camera.trigger.logic"] = logic
     model = ModelParameter(
         model_version,
         array_element_name="LSTN-01",
         context=run_context,
         overwrite_model_parameter_dict={
             "MSTx-FlashCam": {
-                "telescope.camera.trigger.majority.threshold": {"value": 6.0, "unit": "mV"}
+                "telescope.camera.trigger.logic.threshold": {"value": 6.0, "unit": "mV"}
             }
         },
     )
 
-    assert model.value("telescope.camera.trigger.majority")["threshold"] == {
+    assert model.value("telescope.camera.trigger.logic")["threshold"] == {
         "unit": "mV",
-        "value": 5.0,
+        "value": 200.0,
     }
 
 

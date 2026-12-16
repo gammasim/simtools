@@ -59,12 +59,12 @@ def _synthetic_model_files():
         {
             "telescope": {
                 "camera": {
-                    "digitiser": {"sampling_rate": "1.0.0"},
-                    "pixels": {"layout": "1.0.0"},
+                    "signal_chain": {"sampling_rate": "1.0.0"},
+                    "pixel": {"layout": "1.0.0"},
+                    "window": {"global_transmission": "1.0.0"},
                 },
-                "entrance": {"filter": "1.0.0"},
             },
-            "software": {"sim_telarray": {"tailcut_scale": "1.0.0"}},
+            "software": {"telescope_simulation": {"photon_threshold": "1.0.0"}},
         },
     )
     _add_table(
@@ -72,38 +72,46 @@ def _synthetic_model_files():
         "LSTN-01",
         {
             "telescope": {
-                "camera": {"digitiser": {"sampling_rate": "2.0.0"}},
-                "entrance": {"filter": None},
+                "camera": {
+                    "signal_chain": {"sampling_rate": "2.0.0"},
+                    "window": {"global_transmission": None},
+                },
                 "position": "1.0.0",
             }
         },
         design="LSTN-design",
     )
-    _add_table(files, "OBS-North", {"conditions": {"atmosphere": {"profile": "1.0.0"}}})
+    _add_table(files, "OBS-North", {"environment": {"atmosphere": {"profile": "1.0.0"}}})
     _add_table(files, "global", {"physics": {"starting_grammage": "1.0.0"}})
     _add_record(
         files,
         "LSTN-design",
-        "telescope.camera.digitiser.sampling_rate",
+        "telescope.camera.signal_chain.sampling_rate",
         "1.0.0",
         {"value": 1.024, "unit": "GHz"},
     )
     _add_record(
         files,
         "LSTN-01",
-        "telescope.camera.digitiser.sampling_rate",
+        "telescope.camera.signal_chain.sampling_rate",
         "2.0.0",
         {"value": 2.0, "unit": "GHz"},
     )
-    _add_record(files, "LSTN-design", "telescope.entrance.filter", "1.0.0", {"value": 0.9})
     _add_record(
-        files, "LSTN-design", "telescope.camera.pixels.layout", "1.0.0", {"table": "layout.ecsv"}
+        files, "LSTN-design", "telescope.camera.window.global_transmission", "1.0.0", {"value": 0.9}
+    )
+    _add_record(
+        files, "LSTN-design", "telescope.camera.pixel.layout", "1.0.0", {"table": "layout.ecsv"}
     )
     files[
-        "simulation-models/model_parameters/LSTN-design/telescope/camera/pixels/layout/layout.ecsv"
+        "simulation-models/model_parameters/LSTN-design/telescope/camera/pixel/layout/layout.ecsv"
     ] = ECSV_BYTES
     _add_record(
-        files, "LSTN-design", "software.sim_telarray.tailcut_scale", "1.0.0", {"value": 2.6}
+        files,
+        "LSTN-design",
+        "software.telescope_simulation.photon_threshold",
+        "1.0.0",
+        {"value": 300},
     )
     _add_record(
         files,
@@ -112,7 +120,7 @@ def _synthetic_model_files():
         "1.0.0",
         {"ground": {"site": "North", "x": {"unit": "m", "value": -70.9}}},
     )
-    _add_record(files, "OBS-North", "conditions.atmosphere.profile", "1.0.0", {"value": 1})
+    _add_record(files, "OBS-North", "environment.atmosphere.profile", "1.0.0", {"value": 1})
     _add_record(files, "global", "physics.starting_grammage", "1.0.0", {"value": 0.0})
     return files
 
@@ -174,14 +182,14 @@ def test_resolve_inherits_design_and_attributes_owner(repository):
     assert resolved.model_version == MODEL_VERSION
     assert resolved.instrument == "LSTN-01"
     assert resolved.design == "LSTN-design"
-    sampling = resolved.parameters["telescope.camera.digitiser.sampling_rate"]
+    sampling = resolved.parameters["telescope.camera.signal_chain.sampling_rate"]
     assert sampling == {
         "value": {"value": 2.0, "unit": "GHz"},
         "parameter_version": "2.0.0",
         "owner": "LSTN-01",
         "schema_version": "1.0.0",
     }
-    tailcut = resolved.parameters["software.sim_telarray.tailcut_scale"]
+    tailcut = resolved.parameters["software.telescope_simulation.photon_threshold"]
     assert tailcut["owner"] == "LSTN-design"
     assert tailcut["parameter_version"] == "1.0.0"
 
@@ -189,21 +197,21 @@ def test_resolve_inherits_design_and_attributes_owner(repository):
 def test_resolve_null_clears_inherited_path_and_lists_it_as_absent(repository):
     resolved = repository.resolve(MODEL_VERSION, "LSTN-01")
 
-    assert resolved.absent == ["telescope.entrance.filter"]
-    assert "telescope.entrance.filter" not in resolved.parameters
+    assert resolved.absent == ["telescope.camera.window.global_transmission"]
+    assert "telescope.camera.window.global_transmission" not in resolved.parameters
 
 
 def test_resolve_rewrites_table_references_to_owner_assets(repository):
     resolved = repository.resolve(MODEL_VERSION, "LSTN-01")
 
-    layout = resolved.parameters["telescope.camera.pixels.layout"]
+    layout = resolved.parameters["telescope.camera.pixel.layout"]
     assert layout["owner"] == "LSTN-design"
     assert layout["value"] == {
-        "table": "assets/LSTN-design/telescope.camera.pixels.layout/layout.ecsv"
+        "table": "assets/LSTN-design/telescope.camera.pixel.layout/layout.ecsv"
     }
     assert resolved.assets == {
-        "assets/LSTN-design/telescope.camera.pixels.layout/layout.ecsv": (
-            "simulation-models/model_parameters/LSTN-design/telescope/camera/pixels/layout/"
+        "assets/LSTN-design/telescope.camera.pixel.layout/layout.ecsv": (
+            "simulation-models/model_parameters/LSTN-design/telescope/camera/pixel/layout/"
             "layout.ecsv"
         )
     }
@@ -211,29 +219,29 @@ def test_resolve_rewrites_table_references_to_owner_assets(repository):
 
 def test_resolve_record_version_returns_stored_record_and_assets(repository):
     record, assets = repository.resolve_record_version(
-        "LSTN-design", "telescope.camera.pixels.layout", "1.0.0"
+        "LSTN-design", "telescope.camera.pixel.layout", "1.0.0"
     )
 
     assert record == {
-        "value": {"table": "assets/LSTN-design/telescope.camera.pixels.layout/layout.ecsv"},
+        "value": {"table": "assets/LSTN-design/telescope.camera.pixel.layout/layout.ecsv"},
         "parameter_version": "1.0.0",
         "owner": "LSTN-design",
         "schema_version": "1.0.0",
     }
-    assert assets == {"assets/LSTN-design/telescope.camera.pixels.layout/layout.ecsv": ECSV_BYTES}
+    assert assets == {"assets/LSTN-design/telescope.camera.pixel.layout/layout.ecsv": ECSV_BYTES}
 
 
 def test_resolve_record_version_of_unknown_version_raises(repository):
     with pytest.raises(ModelRepositoryError, match="missing record"):
         repository.resolve_record_version(
-            "LSTN-design", "telescope.camera.digitiser.sampling_rate", "9.9.9"
+            "LSTN-design", "telescope.camera.signal_chain.sampling_rate", "9.9.9"
         )
 
 
 def test_resolve_rewrites_nested_table_references_to_owner_assets(tmp_test_directory):
-    dsum = "telescope.camera.trigger.digital_sum"
+    dsum = "telescope.camera.trigger.logic"
     files = {}
-    _add_table(files, "LSTN-01", {"telescope": {"camera": {"trigger": {"digital_sum": "1.0.0"}}}})
+    _add_table(files, "LSTN-01", {"telescope": {"camera": {"trigger": {"logic": "1.0.0"}}}})
     _add_record(
         files,
         "LSTN-01",
@@ -263,7 +271,7 @@ def test_write_bundle_uses_reference_encoding_and_copies_assets(repository, tmp_
     assert repository.write_bundle(MODEL_VERSION, "LSTN-01", output) == output
 
     expected_document = {
-        "absent": ["telescope.entrance.filter"],
+        "absent": ["telescope.camera.window.global_transmission"],
         "design": "LSTN-design",
         "format": "ctao.simulation-model.resolved",
         "format_version": "1.0.0",
@@ -275,7 +283,7 @@ def test_write_bundle_uses_reference_encoding_and_copies_assets(repository, tmp_
         json.dumps(expected_document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     ).encode("utf-8")
     assert (output / "model.json").read_bytes() == expected
-    copied = output / "assets" / "LSTN-design" / "telescope.camera.pixels.layout" / "layout.ecsv"
+    copied = output / "assets" / "LSTN-design" / "telescope.camera.pixel.layout" / "layout.ecsv"
     assert copied.read_bytes() == ECSV_BYTES
 
 
@@ -333,7 +341,7 @@ def test_leaf_conflicting_with_inherited_namespace_raises(tmp_test_directory):
 def test_missing_record_raises(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(
-        files, "MissingTel", {"telescope": {"camera": {"digitiser": {"sampling_rate": "9.9.9"}}}}
+        files, "MissingTel", {"telescope": {"camera": {"signal_chain": {"sampling_rate": "9.9.9"}}}}
     )
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "missing", files))
     with pytest.raises(ModelRepositoryError, match="missing record"):
@@ -342,9 +350,9 @@ def test_missing_record_raises(tmp_test_directory):
 
 def test_unsafe_asset_name_raises(tmp_test_directory):
     files = _synthetic_model_files()
-    _add_table(files, "UnsafeTel", {"telescope": {"camera": {"pixels": {"layout": "1.0.0"}}}})
+    _add_table(files, "UnsafeTel", {"telescope": {"camera": {"pixel": {"layout": "1.0.0"}}}})
     _add_record(
-        files, "UnsafeTel", "telescope.camera.pixels.layout", "1.0.0", {"table": "../x.ecsv"}
+        files, "UnsafeTel", "telescope.camera.pixel.layout", "1.0.0", {"table": "../x.ecsv"}
     )
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "unsafe", files))
     with pytest.raises(ModelRepositoryError, match="unsafe asset name"):
@@ -463,10 +471,12 @@ def test_selection_must_be_version_null_or_namespace(model_root, tmp_test_direct
 
 def test_record_without_value_or_schema_version_raises(tmp_test_directory):
     files = _synthetic_model_files()
-    _add_table(files, "NoValueTel", {"telescope": {"camera": {"digitiser": {"gain": "1.0.0"}}}})
-    record_folder = "simulation-models/model_parameters/NoValueTel/telescope/camera/digitiser"
-    files[f"{record_folder}/gain/gain-1.0.0.json"] = _json_bytes(
-        {"parameter": "telescope.camera.digitiser.gain"}
+    _add_table(
+        files, "NoValueTel", {"telescope": {"camera": {"signal_chain": {"gain_channels": "1.0.0"}}}}
+    )
+    record_folder = "simulation-models/model_parameters/NoValueTel/telescope/camera/signal_chain"
+    files[f"{record_folder}/gain_channels/gain_channels-1.0.0.json"] = _json_bytes(
+        {"parameter": "telescope.camera.signal_chain.gain_channels"}
     )
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "novalue", files))
 
@@ -478,7 +488,7 @@ def test_write_bundle_detects_missing_asset(tmp_test_directory):
     files = _synthetic_model_files()
     root = _write_tree(Path(tmp_test_directory) / "missing-asset", files)
     repository = _from_files(root)
-    asset = "simulation-models/model_parameters/LSTN-design/telescope/camera/pixels/layout"
+    asset = "simulation-models/model_parameters/LSTN-design/telescope/camera/pixel/layout"
     (root / asset / "layout.ecsv").unlink()
 
     with pytest.raises(ModelRepositoryError, match="missing asset"):
@@ -559,7 +569,7 @@ def test_unsafe_record_version_is_rejected(tmp_test_directory):
     _add_table(
         files,
         "UnsafeVersionTel",
-        {"telescope": {"camera": {"digitiser": {"sampling_rate": "../1"}}}},
+        {"telescope": {"camera": {"signal_chain": {"sampling_rate": "../1"}}}},
     )
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "version", files))
 
@@ -570,10 +580,10 @@ def test_unsafe_record_version_is_rejected(tmp_test_directory):
 def test_record_file_must_be_named_after_its_leaf_and_version(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(
-        files, "AltNameTel", {"telescope": {"camera": {"digitiser": {"sampling_rate": "3.0.0"}}}}
+        files, "AltNameTel", {"telescope": {"camera": {"signal_chain": {"sampling_rate": "3.0.0"}}}}
     )
     folder = (
-        "simulation-models/model_parameters/AltNameTel/telescope/camera/digitiser/sampling_rate"
+        "simulation-models/model_parameters/AltNameTel/telescope/camera/signal_chain/sampling_rate"
     )
     files[f"{folder}/rate-3.0.0.json"] = _json_bytes(
         {"schema_version": "1.0.0", "value": {"value": 3}}
@@ -587,10 +597,12 @@ def test_record_file_must_be_named_after_its_leaf_and_version(tmp_test_directory
 def test_record_with_leaf_and_version_file_name_is_found(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(
-        files, "LeafNameTel", {"telescope": {"camera": {"digitiser": {"sampling_rate": "3.0.0"}}}}
+        files,
+        "LeafNameTel",
+        {"telescope": {"camera": {"signal_chain": {"sampling_rate": "3.0.0"}}}},
     )
     folder = (
-        "simulation-models/model_parameters/LeafNameTel/telescope/camera/digitiser/sampling_rate"
+        "simulation-models/model_parameters/LeafNameTel/telescope/camera/signal_chain/sampling_rate"
     )
     files[f"{folder}/sampling_rate-3.0.0.json"] = _json_bytes(
         {"schema_version": "1.0.0", "value": {"value": 3}}
@@ -598,17 +610,17 @@ def test_record_with_leaf_and_version_file_name_is_found(tmp_test_directory):
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "leafname", files))
 
     assert repository.resolve(MODEL_VERSION, "LeafNameTel").parameters[
-        "telescope.camera.digitiser.sampling_rate"
+        "telescope.camera.signal_chain.sampling_rate"
     ]["value"] == {"value": 3}
 
 
 def test_unreadable_record_json_raises(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(
-        files, "BadJsonTel", {"telescope": {"camera": {"digitiser": {"sampling_rate": "4.0.0"}}}}
+        files, "BadJsonTel", {"telescope": {"camera": {"signal_chain": {"sampling_rate": "4.0.0"}}}}
     )
     folder = (
-        "simulation-models/model_parameters/BadJsonTel/telescope/camera/digitiser/sampling_rate"
+        "simulation-models/model_parameters/BadJsonTel/telescope/camera/signal_chain/sampling_rate"
     )
     files[f"{folder}/sampling_rate-4.0.0.json"] = b"not json"
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "badjson", files))
@@ -620,9 +632,11 @@ def test_unreadable_record_json_raises(tmp_test_directory):
 def test_record_that_is_not_an_object_raises(tmp_test_directory):
     files = _synthetic_model_files()
     _add_table(
-        files, "ListTel", {"telescope": {"camera": {"digitiser": {"sampling_rate": "5.0.0"}}}}
+        files, "ListTel", {"telescope": {"camera": {"signal_chain": {"sampling_rate": "5.0.0"}}}}
     )
-    folder = "simulation-models/model_parameters/ListTel/telescope/camera/digitiser/sampling_rate"
+    folder = (
+        "simulation-models/model_parameters/ListTel/telescope/camera/signal_chain/sampling_rate"
+    )
     files[f"{folder}/sampling_rate-5.0.0.json"] = b"[1, 2]"
     repository = _from_files(_write_tree(Path(tmp_test_directory) / "list", files))
 
@@ -674,6 +688,11 @@ def test_utm_site_must_agree_with_name(tmp_test_directory):
 
 def test_resolve_enforces_descriptors_by_default(tmp_test_directory):
     files = _synthetic_model_files()
+    table_key = f"simulation-models/productions/{MODEL_VERSION}/LSTN-design.json"
+    table = json.loads(files[table_key])
+    table["parameters"]["telescope"]["camera"]["unknown_parameter"] = "1.0.0"
+    files[table_key] = _json_bytes(table)
+    _add_record(files, "LSTN-design", "telescope.camera.unknown_parameter", "1.0.0", {"value": 1})
     repository = ModelRepository.from_files(_write_tree(Path(tmp_test_directory) / "enf", files))
     with pytest.raises(ValueError, match="Unknown model parameter path"):
         repository.resolve(MODEL_VERSION, "LSTN-design")
@@ -681,24 +700,26 @@ def test_resolve_enforces_descriptors_by_default(tmp_test_directory):
 
 def test_required_inherited_parameter_cannot_be_cleared(tmp_test_directory):
     files = {}
-    _add_record(files, "LSTN-design", "telescope.camera.pixels.count", MODEL_VERSION, {"value": 1})
-    _add_table(files, "LSTN-design", {"telescope": {"camera": {"pixels": {"count": "1.0.0"}}}})
+    _add_record(
+        files, "LSTN-design", "telescope.camera.number_of_pixels", MODEL_VERSION, {"value": 1}
+    )
+    _add_table(files, "LSTN-design", {"telescope": {"camera": {"number_of_pixels": "1.0.0"}}})
     _add_table(
         files,
         "LSTN-01",
-        {"telescope": {"camera": {"pixels": {"count": None}}}},
+        {"telescope": {"camera": {"number_of_pixels": None}}},
         design="LSTN-design",
     )
     repo = ModelRepository.from_files(_write_tree(tmp_test_directory, files))
     with pytest.raises(
-        ValueError, match=r"telescope\.camera\.pixels\.count: null is not permitted"
+        ValueError, match=r"telescope\.camera\.number_of_pixels: null is not permitted"
     ):
         repo.resolve(MODEL_VERSION, "LSTN-01")
 
 
 def test_optional_clear_is_retained_in_resolved_absences(tmp_test_directory):
     files = {}
-    _add_record(files, "OBS-North", "conditions.night_sky.scaling", MODEL_VERSION, {"value": 1})
+    _add_record(files, "OBS-North", "environment.nsb.scaling", MODEL_VERSION, {"value": 1})
     _add_table(files, "OBS-North", {"array": {"trigger": {"configuration": None}}})
     repo = ModelRepository.from_files(_write_tree(tmp_test_directory, files))
     assert repo.resolve(MODEL_VERSION, "OBS-North").absent == ["array.trigger.configuration"]

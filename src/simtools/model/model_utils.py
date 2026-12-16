@@ -182,9 +182,9 @@ def compute_telescope_transmission(transmission: dict, off_axis: float) -> float
     Parameters
     ----------
     transmission: dict
-        Value of the ``telescope.optics.obscuration.parametrised.transmission`` model
+        Value of the ``telescope.optics.shadowing.parameterized_transmission`` model
         parameter: ``function`` ("constant" or "angular"), ``on_axis`` and, for the angular
-        function, ``amplitude``, ``angular_scale`` (quantity), and ``power``.
+        function, ``amplitude``, ``angular_scale`` (quantity), and ``exponent``.
     off_axis: float
         Off-axis angle in deg.
 
@@ -203,8 +203,8 @@ def compute_telescope_transmission(transmission: dict, off_axis: float) -> float
     ).to_value(u.deg)
     t = math.sin(off_axis * deg_to_rad) / (angular_scale * deg_to_rad)
     amplitude = transmission["amplitude"]["value"]
-    power = transmission["power"]["value"]
-    return on_axis / (1.0 + amplitude * t**power)
+    exponent = transmission["exponent"]["value"]
+    return on_axis / (1.0 + amplitude * t**exponent)
 
 
 def get_array_elements_for_layout(

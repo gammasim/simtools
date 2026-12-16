@@ -35,8 +35,8 @@ from simtools.utils.geometry import geographic_to_corsika_azimuth
 CATALOG_SITE_NAMES = {"North": "LaPalma", "South": "Paranal"}
 USE_CURVED_ATMOSPHERE = "use_curved_atmosphere"
 SITE_METADATA_PATHS = (
-    "conditions.atmosphere.profile",
-    "conditions.atmosphere.transmission",
+    "environment.atmosphere.profile",
+    "environment.atmosphere.transmission",
     "array.location",
 )
 _AZIMUTH_ANGLE = "azimuth_angle"

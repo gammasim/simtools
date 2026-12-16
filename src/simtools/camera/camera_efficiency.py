@@ -19,19 +19,18 @@ from simtools.model.model_utils import export_model_files, initialize_simulation
 from simtools.model.site_model import NSB_SPECTRUM_PATH
 from simtools.model_repository.asset_names import ECSV_SUFFIX
 from simtools.runtime.context import RunContext
-from simtools.simulation.configuration import get_model_writer
 from simtools.utils import names
 from simtools.visualization import visualize
 
 _PREPARED_RESOURCE_PLACEHOLDER = "${prepared:"
 
-_PIXEL_COUNT = "telescope.camera.pixels.count"
-_TELESCOPE_TRANSMISSION = "telescope.optics.obscuration.parametrised.transmission"
-_NSB_REFERENCE_BRIGHTNESS = "conditions.night_sky.reference_brightness"
+_PIXEL_COUNT = "telescope.camera.number_of_pixels"
+_TELESCOPE_TRANSMISSION = "telescope.optics.shadowing.parameterized_transmission"
+_NSB_REFERENCE_BRIGHTNESS = "environment.nsb.reference_brightness"
 _NSB_REFERENCE_UNIT = u.Unit("1 / (sr ns cm2)")
 _SITE_LOCATION = "array.location"
-_ATMOSPHERIC_PROFILE = "conditions.atmosphere.profile"
-_NSB_PIXEL_RATE = "telescope.camera.night_sky.pixel_rate"
+_ATMOSPHERIC_PROFILE = "environment.atmosphere.profile"
+_NSB_PIXEL_RATE = "telescope.camera.nsb.pixel_rate"
 
 
 def _thickness_at_altitude(profile, altitude_km):
@@ -178,13 +177,6 @@ class CameraEfficiency:
     def simulate(self):
         """Calculate camera efficiency using the in-process ECSV calculator."""
         self._logger.info("Simulating CameraEfficiency")
-
-        if not self.config.get("skip_correction_to_nsb_spectrum", False):
-            get_model_writer(
-                self.telescope_model
-            ).export_nsb_spectrum_to_telescope_altitude_correction_file(
-                model_directory=self.telescope_model.config_file_directory
-            )
 
         calculator = CameraEfficiencyCalculator(
             telescope_model=self.telescope_model,

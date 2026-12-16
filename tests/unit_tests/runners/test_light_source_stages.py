@@ -67,14 +67,10 @@ def _telescope_records():
             "elevation_to_optical": _q(0.0, "m"),
         },
         "telescope.optics.bounding_sphere": _q(15.0, "m"),
-        "telescope.optics.type": {"selected": "single_mirror"},
-        "telescope.optics.focal_surface": {"focal_length": _q(16.0, "m"), "focus_offset": focus},
-        "telescope.optics.primary.type": {"selected": "segmented"},
-        "telescope.optics.primary.segmented.dish": {
-            "shape": "parabolic",
-            "shape_length": _q(1.0, "m"),
-            "vertex_offset": _q(0.5, "m"),
-        },
+        "telescope.optics.design": {"selected": "single_mirror"},
+        "telescope.optics.focal_length": _q(16.0, "m"),
+        "telescope.optics.focus_offset": focus,
+        "telescope.optics.mount_offset": _q(0.5, "m"),
         "telescope.camera.body": {
             "diameter": _q(2.4, "m"),
             "depth": _q(0.0, "m"),
@@ -90,12 +86,9 @@ def _light_source_records(selected, position, **extra):
         "light_source.position": position,
         "light_source.emission.photons_per_pulse": {"emitted": 1000},
         "light_source.emission.spectrum": {"type": "monochromatic", "wavelength": _q(355.0, "nm")},
-        "light_source.emission.angular_distribution": {
-            "type": "isotropic",
-            "width": _q(0.0, "deg"),
-        },
-        "light_source.emission.pulse_shape": {"type": "gaussian", "width": _q(1.5, "ns")},
-        "software.simtools.photon_bunch_size": {"value": 1},
+        "light_source.emission.angular_distribution": {"type": "isotropic"},
+        "light_source.emission.pulse_shape": {"type": "gaussian", "sigma": _q(1.5, "ns")},
+        "light_source.emission.photon_bunch_size": {"value": 1},
         **extra,
     }
 
@@ -117,7 +110,7 @@ def light_source_models(model_repository):
     illuminator = _light_source_records(
         "illuminator",
         {"ground": {"x": _q(110.0, "m"), "y": _q(0.0, "m"), "z": _q(0.0, "m")}},
-        **{"light_source.positioner.emission_point": {"z": _q(5.0, "m")}},
+        **{"light_source.tower_height": _q(5.0, "m")},
     )
     for name, records in ((_FLASHER, flasher), (_ILLUMINATOR, illuminator)):
         for path, value in records.items():

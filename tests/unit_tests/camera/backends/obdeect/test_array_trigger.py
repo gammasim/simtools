@@ -74,7 +74,7 @@ def site_bundle(tmp_test_directory):
     profile["altitude"].unit = "km"
     parameters = {
         "array.location": {"value": {"observation_level": _quantity(2156.0, "m")}},
-        "conditions.atmosphere.profile": {"value": {"table": "atmosphere.ecsv"}},
+        "environment.atmosphere.profile": {"value": {"table": "atmosphere.ecsv"}},
         "array.trigger.configuration": {"value": {"value": NORTH_TRIGGERS}},
     }
     return _write_bundle(
@@ -90,34 +90,25 @@ def _telescope_parameters(
 ):
     """Parameter records of a telescope bundle (the fields the array trigger reads)."""
     cosine, sine = focus_bending
-    parameters = {
+    return {
         "telescope.position": {
             "value": {
                 "ground": {"x": _quantity(x, "m"), "y": _quantity(y, "m"), "z": _quantity(z, "m")}
             }
         },
-        "telescope.optics.focal_surface": {
+        "telescope.optics.focal_length": {"value": _quantity(28.0, "m")},
+        "telescope.optics.focus_offset": {
             "value": {
-                "focal_length": _quantity(28.0, "m"),
-                "focus_offset": {
-                    "axial_offset": _quantity(0.0655, "m"),
-                    "reference_zenith_angle": _quantity(28.0, "deg"),
-                    "cosine_scale": _quantity(cosine, "m"),
-                    "sine_scale": _quantity(sine, "m"),
-                },
+                "axial_offset": _quantity(0.0655, "m"),
+                "reference_zenith_angle": _quantity(28.0, "deg"),
+                "cosine_scale": _quantity(cosine, "m"),
+                "sine_scale": _quantity(sine, "m"),
             }
         },
-        "telescope.optics.primary.type": {"value": {"selected": primary}},
+        "telescope.optics.mount_offset": {
+            "value": _quantity(0.9325 if primary == "segmented" else -2.03, "m")
+        },
     }
-    if primary == "segmented":
-        parameters["telescope.optics.primary.segmented.dish"] = {
-            "value": {"vertex_offset": _quantity(0.9325, "m")}
-        }
-    else:
-        parameters["telescope.optics.primary.aspheric.vertex_offset"] = {
-            "value": _quantity(-2.03, "m")
-        }
-    return parameters
 
 
 def _telescope_bundle(directory, name, **kwargs):

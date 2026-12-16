@@ -24,23 +24,12 @@ _logger = logging.getLogger(__name__)
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 
-_TRIGGER_WINDOW = "software.sim_telarray.trigger_simulation_window"
-_SIMULATED_SAMPLES = "software.sim_telarray.simulated_samples"
-_SAMPLING_RATE = "telescope.camera.digitiser.sampling_rate"
-_TRIGGER_ALGORITHM = "telescope.camera.trigger.algorithm"
-_TRIGGER_THRESHOLD_PATHS = {
-    "analog_sum": "telescope.camera.trigger.analog_sum.threshold",
-    "digital_sum": "telescope.camera.trigger.digital_sum.threshold",
-    "majority": "telescope.camera.trigger.majority.threshold",
-}
-
-
+_TRIGGER_WINDOW = "telescope.camera.trigger.simulation_window"
+_SIMULATED_SAMPLES = "telescope.camera.readout.simulated_samples"
+_SAMPLING_RATE = "telescope.camera.signal_chain.sampling_rate"
+_TRIGGER_LOGIC = "telescope.camera.trigger.logic"
+_TRIGGER_THRESHOLD_PATH = f"{_TRIGGER_LOGIC}.threshold"
 _TRIGGER_THRESHOLD_UNITS = {"analog_sum": "mV", "digital_sum": "count", "majority": "mV"}
-
-
-def _trigger_threshold_path(telescope_model):
-    """Return the path of the threshold of the trigger algorithm selected for the telescope."""
-    return _TRIGGER_THRESHOLD_PATHS[telescope_model.value(_TRIGGER_ALGORITHM)["selected"]]
 
 
 def generate_bias_curves(args, context=None):
@@ -506,14 +495,10 @@ def _export_trigger_threshold_as_model_parameter(args, trigger_threshold, contex
         model_version=args["model_version"],
         context=context,
     )
-    threshold_path = _trigger_threshold_path(telescope_model)
+    unit = _TRIGGER_THRESHOLD_UNITS[telescope_model.value(_TRIGGER_LOGIC)["type"]]
+    value = round(trigger_threshold) if unit == "count" else round(trigger_threshold, 2)
 
-    if threshold_path == _TRIGGER_THRESHOLD_PATHS["digital_sum"]:
-        value, unit = round(trigger_threshold), "count"
-    else:
-        value, unit = round(trigger_threshold, 2), "mV"
-
-    record_path, field = split_record_path(threshold_path)
+    record_path, field = split_record_path(_TRIGGER_THRESHOLD_PATH)
     record_value = replace_record_field(
         telescope_model.value(record_path), field, {"value": value, "unit": unit}
     )
@@ -532,7 +517,9 @@ def _export_trigger_threshold_as_model_parameter(args, trigger_threshold, contex
         metadata_input_dict={**args, "source": "bias_curve_analysis"},
         context=context,
     )
-    _logger.info(f"Exported trigger threshold as {threshold_path} for {telescope_name}: {value}")
+    _logger.info(
+        f"Exported trigger threshold as {_TRIGGER_THRESHOLD_PATH} for {telescope_name}: {value}"
+    )
 
 
 def _write_record_tables(telescope_model, record_path, record_value, directory):
@@ -572,7 +559,7 @@ def _threshold_unit(args, context):
         model_version=args["model_version"],
         context=context,
     )
-    return _TRIGGER_THRESHOLD_UNITS[model.value(_TRIGGER_ALGORITHM)["selected"]]
+    return _TRIGGER_THRESHOLD_UNITS[model.value(_TRIGGER_LOGIC)["type"]]
 
 
 def _plot_bias_curves(

@@ -127,7 +127,9 @@ def test_data_schema_validator(tmp_test_directory):
 def test_data_schema_validator_model_parameter_descriptor(tmp_test_directory):
     """Validate a table against a model-parameter descriptor (table section)."""
     output = Path(tmp_test_directory) / "table.ecsv"
-    schema_file = "model_parameters/telescope/camera/photodetector/single_pe_response.schema.yml"
+    schema_file = (
+        "model_parameters/telescope/camera/photodetector/single_photoelectron_response.schema.yml"
+    )
     Table({"amplitude": [0.0, 1.0], "response": [0.5, 0.2], "response_with_ap": [0.5, 0.3]}).write(
         output, format="ascii.ecsv"
     )

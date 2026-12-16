@@ -14,7 +14,7 @@ import pytest
 from astropy.table import Table
 
 from simtools.corsika.corsika_config import CorsikaConfig
-from simtools.model.calibration_model import DC_ILLUMINATION_PATH
+from simtools.model.calibration_model import DC_PIXEL_RATE_PATH, DC_RELATIVE_PHOTONS_PATH
 from simtools.runners import simulator as simulator_module
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.simulator import Simulator
@@ -897,17 +897,25 @@ def _dc_simulator(
 class _DcTelescope:
     """Telescope model stand-in: sim_telarray parameters, pixel count and NSB pixel-rate table."""
 
-    def __init__(self, directory, nsb_rate, device_name, camera_pixels=3, **simtel_parameters):
+    def __init__(
+        self,
+        directory,
+        nsb_rate,
+        device_name,
+        camera_pixels=3,
+        off_axis_response=False,
+        **simtel_parameters,
+    ):
         self.name = "LSTN-01"
         self.config_file_directory = directory
         self.device_name = device_name
         self.camera_pixels = camera_pixels
+        self.off_axis_response = off_axis_response
         rates = nsb_rate if isinstance(nsb_rate, list) else [nsb_rate] * camera_pixels
         self.nsb_table = Table({"pixel_id": np.arange(len(rates)), "pixel_rate": rates * u.GHz})
         self.simtel_parameters = {
             name: {"value": value}
             for name, value in {
-                "nsb_offaxis": [0.0, 0.0, 0.0, 0.0, 0.0],
                 "mirror_degraded_reflection": 1.0,
                 **simtel_parameters,
             }.items()
@@ -920,6 +928,10 @@ class _DcTelescope:
 
     def sim_telarray_parameters(self):
         return self.simtel_parameters, {}
+
+    def has(self, path):
+        assert path == simulator_module.NSB_OFF_AXIS_RESPONSE_PATH
+        return self.off_axis_response
 
     def value(self, path):
         assert path == simulator_module.CAMERA_PIXELS_PATH
@@ -949,12 +961,12 @@ class _DcDevice:
         self.dc_rate = dc_rate
         self.relative_photons = relative_photons
 
-    def quantity(self, path, field):
-        assert (path, field) == (DC_ILLUMINATION_PATH, "pixel_rate")
+    def quantity(self, path):
+        assert path == DC_PIXEL_RATE_PATH
         return self.dc_rate * u.GHz
 
-    def table(self, path, field):
-        assert (path, field) == (DC_ILLUMINATION_PATH, "relative_photons_at_pixel.table")
+    def table(self, path, field="table"):
+        assert (path, field) == (DC_RELATIVE_PHOTONS_PATH, "table")
         return Table(
             {
                 "pixel_id": np.arange(len(self.relative_photons)),
@@ -1149,7 +1161,7 @@ def test_apply_flasher_dc_pixel_rate_rejects_offaxis_function(
 ):
     simulator = _dc_simulator(mocker, run_context)
     array_model, telescope_model, _ = _dc_models(
-        mocker, tmp_test_directory, nsb_rate=0.2, nsb_offaxis=[1.0, 0.5, 1.0, 2.0, 0.0]
+        mocker, tmp_test_directory, nsb_rate=0.2, off_axis_response=True
     )
     simulator.array_models = [array_model]
 
@@ -1215,7 +1227,7 @@ def test_overwrite_flasher_photons_for_direct_injection(mocker, run_context):
         calib.value.return_value = {
             "at_pixel": 100000,
             "emitted": 5,
-            "variations": [{"relative": True}],
+            "relative_jitter": {"value": 0.1},
         }
 
     simulator._overwrite_flasher_photons_for_direct_injection()
@@ -1223,7 +1235,7 @@ def test_overwrite_flasher_photons_for_direct_injection(mocker, run_context):
     expected_calls = [
         call(
             simulator_module.PHOTONS_PER_PULSE_PATH,
-            {"emitted": 5, "variations": [{"relative": True}], "at_pixel": 1234567},
+            {"emitted": 5, "relative_jitter": {"value": 0.1}, "at_pixel": 1234567},
         )
     ]
     assert calib_1.override.call_args_list == expected_calls

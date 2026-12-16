@@ -20,14 +20,14 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: light_source.emission.dc_illumination/light_source.emission.dc_illumination-8.0.0.json
+      file: light_source.emission.dc_illumination.relative_photons_at_pixel/light_source.emission.dc_illumination.relative_photons_at_pixel-8.0.0.json
     - path_descriptor: output_path
-      file: light_source.emission.dc_illumination/light_source.emission.dc_illumination-8.0.0.meta.yml
+      file: light_source.emission.dc_illumination.relative_photons_at_pixel/light_source.emission.dc_illumination.relative_photons_at_pixel-8.0.0.meta.yml
     - path_descriptor: output_path
-      file: light_source.emission.dc_illumination/flasher_dc_relative_photons_at_pixel-8.0.0.ecsv
+      file: light_source.emission.dc_illumination.relative_photons_at_pixel/flasher_dc_relative_photons_at_pixel-8.0.0.ecsv
     - path_descriptor: output_path
-      file: light_source.emission.dc_illumination-8.0.0.png
+      file: light_source.emission.dc_illumination.relative_photons_at_pixel-8.0.0.png
     - path_descriptor: output_path
-      file: light_source.emission.dc_illumination-8.0.0_radial.png
+      file: light_source.emission.dc_illumination.relative_photons_at_pixel-8.0.0_radial.png
 schema_name: application_workflow.metaschema
 schema_version: 0.7.0

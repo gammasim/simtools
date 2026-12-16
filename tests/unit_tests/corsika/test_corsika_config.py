@@ -38,7 +38,7 @@ def create_mock_array_model(mocker, geomag_rotation=0):
     mock_array_model = mocker.MagicMock()
     mock_site_model = mocker.MagicMock()
     site_quantities = {
-        ("conditions.geomagnetic_field", "direction"): geomag_rotation * u.deg,
+        ("environment.geomagnetic_field", "declination"): geomag_rotation * u.deg,
         ("array.location", "observation_level"): 2147.0 * u.m,
     }
     mock_site_model.quantity.side_effect = lambda path, field=None: site_quantities[(path, field)]
@@ -64,10 +64,7 @@ def get_standard_corsika_parameters():
             "electrons": {"value": 0.020, "unit": "GeV"},
             "photons": {"value": 0.020, "unit": "GeV"},
         },
-        "software.corsika.longitudinal_shower_development": {"value": 20.0, "unit": G_CM2},
-        "software.corsika.iact_split_auto": {"value": 15000000, "unit": None},
         "physics.starting_grammage": {"value": 0.0, "unit": G_CM2},
-        "software.corsika.iact_io_buffer": {"value": 800, "unit": "MB"},
     }
 
 
@@ -817,26 +814,18 @@ def test_corsika_card_matches_previous_parameter_formatting(
             for name in ("hadrons", "muons", "electrons", "photons")
         )
     ]
-    longitudinal = repository["software.corsika.longitudinal_shower_development"]
-    interaction["LONGI"] = [
-        "T",
-        f"{longitudinal['value'] * u.Unit(longitudinal['unit']).to('g/cm2')}",
-        "F",
-        "F",
-    ]
+    interaction["LONGI"] = ["T", "20.0", "F", "F"]
     wavelength = repository["physics.cherenkov_photon_wavelength_range"]
     previous["CHERENKOV_EMISSION_PARAMETERS"]["CWAVLG"] = [
         f"{wavelength[name]['value'] * u.Unit(wavelength[name]['unit']).to('nm')}"
         for name in ("minimum", "maximum")
     ]
-    buffer = repository["software.corsika.iact_io_buffer"]
-    buffer_value = buffer["value"] * u.Unit(buffer["unit"]).to("Mbyte")
-    previous["IACT_PARAMETERS"]["IO_BUFFER"] = [
-        f"{int(buffer_value)}MB"
-        if buffer_value.is_integer()
-        else str(int(buffer["value"] * u.Unit(buffer["unit"]).to("byte")))
-    ]
+    previous["IACT_PARAMETERS"]["IO_BUFFER"] = ["1000MB"]
 
     config.config = previous
     config.generate_corsika_input_file(False, old_input_path, output_path)
     assert input_path.read_bytes() == old_input_path.read_bytes()
+    generated = input_path.read_text()
+    assert "LONGI T 20.0 F F \n" in generated
+    assert "IACT IO_BUFFER 1000MB \n" in generated
+    assert "IACT SPLIT_AUTO 15000000 \n" in generated

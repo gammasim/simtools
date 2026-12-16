@@ -36,13 +36,13 @@ class _Telescope:
         self._camera_transmission = camera_transmission
 
     def value(self, path):
-        if path == "telescope.camera.entrance.transmission":
+        if path == "telescope.camera.window.global_transmission":
             return {"value": self._camera_transmission}
-        assert path == "telescope.optics.type"
+        assert path == "telescope.optics.design"
         return {"selected": "dual_mirror" if self._mirror_class == 2 else "single_mirror"}
 
     def quantity(self, path):
-        assert path == "telescope.camera.pixels.rotation"
+        assert path == "telescope.camera.rotation"
         return self._camera_rotate_deg * u.deg
 
 

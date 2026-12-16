@@ -5,6 +5,7 @@ from unittest import mock
 import astropy.units as u
 import numpy as np
 import pytest
+from astropy.table import Table
 from matplotlib.figure import Figure
 
 from simtools.visualization import plot_pixels
@@ -35,12 +36,38 @@ def _raw_pixels(pixel_shape=1):
     }
 
 
+def test_resolve_camera_components_reads_layout_and_enabled_pixels():
+    records = {
+        "telescope.camera.rotation": {"value": 90.0, "unit": "deg"},
+        "telescope.camera.pixel.type": {"value": [{"type_id": 0}]},
+    }
+    tables = {
+        "telescope.camera.pixel.layout": Table(
+            {"pixel_id": [0, 1], "type_id": [0, 0], "x": [1.0, 3.0], "y": [2.0, 4.0]}
+        ),
+        "telescope.camera.pixel.enabled": Table({"pixel_id": [1], "enabled": [False]}),
+        "telescope.camera.trigger.group.definition": Table({"group_id": [1]}),
+        "telescope.camera.trigger.group.members": Table({"group_id": [1], "pixel_id": [0]}),
+    }
+    model = mock.Mock()
+    model.value.side_effect = lambda path: records[path]
+    model.table.side_effect = lambda path: tables[path]
+    model.has.side_effect = lambda path: path in tables
+
+    components = plot_pixels.resolve_camera_components(model)
+
+    assert components["rotate"] == pytest.approx(90.0)
+    assert components["enabled"] == {1: False}
+    assert [row["x"] for row in components["pixels"]] == [1.0, 3.0]
+    assert plot_pixels.raw_pixels_from_configuration(components)["x"].tolist() == [1.0, 3.0]
+
+
 def test_raw_pixels_from_configuration():
     configuration = {
         "rotate": 90.0,
         "pixels": [
-            {"pixel_id": 0, "x_cm": 1.0, "y_cm": 2.0, "enabled": 1},
-            {"pixel_id": 1, "x_cm": 3.0, "y_cm": 4.0, "enabled": 1},
+            {"pixel_id": 0, "x": 1.0, "y": 2.0},
+            {"pixel_id": 1, "x": 3.0, "y": 4.0},
         ],
     }
 

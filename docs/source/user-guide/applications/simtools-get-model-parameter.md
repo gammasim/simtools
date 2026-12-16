@@ -8,7 +8,7 @@
 
 ```{eval-rst}
 The application reads one model parameter record by its dotted parameter path (for example
-``telescope.optics.primary.segmented.facets``) for an element or observatory of a model version.
+``telescope.optics.primary.segmented.mirror_panel``) for an element or observatory of a model version.
 The record holds the parameter version, the schema version and the value.
 
 The output is either printed (default) or written to a JSON file with ``--output_file``.
@@ -49,7 +49,7 @@ Print the mirror list (facet table reference) of LSTN-01 for a model version.
 
 .. code-block:: console
 
-    simtools-get-model-parameter --parameter telescope.optics.primary.segmented.facets \\
+    simtools-get-model-parameter --parameter telescope.optics.primary.segmented.mirror_panel \\
             --site North --telescope LSTN-01 \\
             --model_version 8.0.0
 
@@ -66,7 +66,7 @@ Write the facet table referenced by the record as ECSV.
 
 .. code-block:: console
 
-    simtools-get-model-parameter --parameter telescope.optics.primary.segmented.facets \\
+    simtools-get-model-parameter --parameter telescope.optics.primary.segmented.mirror_panel \\
             --site North --telescope LSTN-01 \\
             --model_version 8.0.0 \\
             --export_model_file_as_table --output_file facets.ecsv

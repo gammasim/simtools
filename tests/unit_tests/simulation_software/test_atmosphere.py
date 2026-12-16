@@ -24,11 +24,11 @@ class _TelescopeStandIn:
         self._focal_length_m = focal_length_m
 
     def value(self, path):
-        assert path == "telescope.optics.type"
+        assert path == "telescope.optics.design"
         return {"selected": "dual_mirror" if self._dual_mirror else "single_mirror"}
 
     def quantity(self, path, field=None):
-        assert (path, field) == ("telescope.optics.focal_surface", "focal_length")
+        assert (path, field) == ("telescope.optics.focal_length", None)
         return self._focal_length_m * u.m
 
 

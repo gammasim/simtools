@@ -49,7 +49,6 @@ def _table_text(columns):
 @pytest.mark.parametrize(
     ("function", "columns"),
     [
-        (export_common.facets_table, export_common._FACET_COLUMNS),
         (export_common.trigger_groups_table, export_common._GROUP_COLUMNS),
         (export_common.trigger_members_table, export_common._MEMBER_COLUMNS),
     ],
@@ -57,6 +56,20 @@ def _table_text(columns):
 def test_tables_with_sim_telarray_columns_pass_through_unchanged(function, columns):
     text = _table_text(columns)
     assert function(text) == text
+
+
+def test_mirror_panel_table_is_written_with_sim_telarray_mirror_list_columns():
+    text = _table_text(export_common._MIRROR_PANEL_COLUMNS)
+
+    converted = Table.read(export_common.facets_table(text).splitlines(), format="ascii.ecsv")
+
+    assert list(converted.colnames) == export_common._MIRROR_PANEL_COLUMNS
+    assert list(converted["z"]) == [0, 1]
+
+
+def test_mirror_panel_table_with_other_columns_is_rejected():
+    with pytest.raises(export_common.ModelExportError, match="do not match"):
+        export_common.facets_table(_table_text(["mirror_x", "mirror_y", "mirror_diameter"]))
 
 
 @pytest.mark.parametrize(
@@ -75,15 +88,15 @@ def test_output_put_records_plain_entry_with_provenance(bundles):
     telescope, _, _ = bundles
     bundle = export_common.load_bundle(telescope)
     output = export_common.Output()
-    output.put("flasher_type", "illuminator", bundle, "telescope.camera.trigger.algorithm")
+    output.put("flasher_type", "illuminator", bundle, "telescope.camera.trigger.logic")
 
     entry = output.parameters["flasher_type"]
     assert set(entry) == {"file", "owner", "parameter_version", "path", "type", "unit", "value"}
     assert entry["value"] == "illuminator"
     assert entry["type"] == "string"
     assert entry["file"] is False
-    assert entry["path"] == "telescope.camera.trigger.algorithm"
-    record = bundle.record("telescope.camera.trigger.algorithm")
+    assert entry["path"] == "telescope.camera.trigger.logic"
+    record = bundle.record("telescope.camera.trigger.logic")
     assert entry["owner"] == record["owner"]
     assert entry["parameter_version"] == record["parameter_version"]
 
@@ -92,7 +105,7 @@ def test_output_put_rejects_duplicate_and_unknown_names(bundles):
     telescope, _, _ = bundles
     bundle = export_common.load_bundle(telescope)
     output = export_common.Output()
-    output.put("flasher_type", "illuminator", bundle, "telescope.camera.trigger.algorithm")
+    output.put("flasher_type", "illuminator", bundle, "telescope.camera.trigger.logic")
 
     with pytest.raises(export_common.ModelExportError, match="produced twice"):
         output.put("flasher_type", "flasher", bundle, "light_source.type")
@@ -138,7 +151,7 @@ def test_degradation_map_without_table_exports_none():
     bundle = _RecordStub({"factor": {"value": 1.0}})
 
     export_common.put_degradation_map(
-        out, bundle, "telescope.camera.entrance.degradation", "camera_degraded_map"
+        out, bundle, "telescope.camera.window.degradation", "camera_degraded_map"
     )
 
     assert out.parameters["camera_degraded_map"]["value"] is None
@@ -149,14 +162,41 @@ def test_degradation_map_table_exports_as_file_parameter():
     out = export_common.Output()
     text = _table_text(["x", "y", "efficiency"])
     bundle = _RecordStub(
-        {"factor": {"value": 1.0}, "map": {"value": "degradation_map-1.0.0.ecsv"}}, table_text=text
+        {"factor": {"value": 1.0}, "map": "degradation_map-1.0.0.ecsv"}, table_text=text
     )
 
     export_common.put_degradation_map(
-        out, bundle, "telescope.camera.entrance.degradation", "camera_degraded_map"
+        out, bundle, "telescope.camera.window.degradation", "camera_degraded_map"
     )
 
     entry = out.parameters["camera_degraded_map"]
     assert entry["file"] is True
-    assert entry["value"] == "degradation_map-1.0.0.ecsv"
-    assert set(out.tables) == {"degradation_map-1.0.0.ecsv"}
+    assert entry["value"] == "camera_window_degradation_map-1.0.0.ecsv"
+    assert set(out.tables) == {"camera_window_degradation_map-1.0.0.ecsv"}
+
+
+def test_same_leaf_records_export_distinct_tables():
+    out = export_common.Output()
+    text = _table_text(["x", "y", "reflectivity"])
+    bundle = _RecordStub(
+        {"factor": {"value": 1.0}, "map": "reflectivity-2.0.0.ecsv"}, table_text=text
+    )
+
+    export_common.put_degradation_map(
+        out, bundle, "telescope.optics.primary.reflectivity", "mirror_reflectivity"
+    )
+    export_common.put_degradation_map(
+        out, bundle, "telescope.optics.secondary.reflectivity", "secondary_mirror_reflectivity"
+    )
+
+    assert (
+        out.parameters["mirror_reflectivity"]["value"] == "optics_primary_reflectivity-2.0.0.ecsv"
+    )
+    assert (
+        out.parameters["secondary_mirror_reflectivity"]["value"]
+        == "optics_secondary_reflectivity-2.0.0.ecsv"
+    )
+    assert set(out.tables) == {
+        "optics_primary_reflectivity-2.0.0.ecsv",
+        "optics_secondary_reflectivity-2.0.0.ecsv",
+    }

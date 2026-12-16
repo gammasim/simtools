@@ -21,16 +21,17 @@ from simtools.model.export_common import facets_table
 from simtools.model.model_parameter import ModelParameter
 from simtools.simulation.configuration import get_model_writer
 
-FACET_ORIENTATION = "telescope.optics.primary.segmented.facet_orientation"
+FACET_ORIENTATION = "telescope.optics.primary.segmented.mirror_panel_alignment_error"
 FOCAL_LENGTH_VARIATION = "telescope.optics.primary.segmented.focal_length_variation"
-ALIGNMENT_DISTANCE = "telescope.optics.primary.segmented.alignment_distance"
+ALIGNMENT_DISTANCE = "telescope.optics.primary.segmented.alignment_distance_sigma"
 SURFACE_SCATTERING = "telescope.optics.primary.surface_scattering"
-FACET_FOCAL_LENGTH = "telescope.optics.primary.segmented.facet_focal_length"
-FACETS = "telescope.optics.primary.segmented.facets"
+FACET_FOCAL_LENGTH = "telescope.optics.primary.segmented.mirror_panel_focal_length"
+FACETS = "telescope.optics.primary.segmented.mirror_panel"
 DISH = "telescope.optics.primary.segmented.dish"
-FOCAL_SURFACE = "telescope.optics.focal_surface"
+FOCAL_LENGTH = "telescope.optics.focal_length"
+FOCUS_OFFSET = "telescope.optics.focus_offset"
 CAMERA_BODY = "telescope.camera.body"
-OBSCURATION_TYPE = "telescope.optics.obscuration.type"
+OBSCURATION_TYPE = "telescope.optics.shadowing.model"
 FACET_AXES = ("horizontal", "vertical")
 
 
@@ -132,7 +133,7 @@ def facet_orientation_values(node, axis):
 PERFECT_MIRROR = {
     FOCAL_LENGTH_VARIATION: {
         "gaussian_sigma": _quantity(0.0, "cm"),
-        "top_hat_width": _quantity(0.0, "cm"),
+        "maximum_deviation": _quantity(0.0, "cm"),
     },
     SURFACE_SCATTERING: surface_scattering_record([0.0, 0.0, 0.0]),
     ALIGNMENT_DISTANCE: _quantity(0.0, "cm"),
@@ -164,9 +165,7 @@ def single_mirror(model, mirror_list, mirror_focal_length, camera_distance):
     dict
         Model-parameter records by model path.
     """
-    focal_surface = dict(model.value(FOCAL_SURFACE))
-    focal_surface["focal_length"] = _quantity(camera_distance * u.cm.to(u.m), "m")
-    focal_surface["focus_offset"] = {
+    focus_offset = {
         "axial_offset": _quantity(0.0, "m"),
         "cosine_scale": _quantity(0.0, "m"),
         "reference_zenith_angle": _quantity(0.0, "deg"),
@@ -182,10 +181,11 @@ def single_mirror(model, mirror_list, mirror_focal_length, camera_distance):
         FACET_FOCAL_LENGTH: _quantity(mirror_focal_length, "cm"),
         ALIGNMENT_DISTANCE: _quantity(0.0, "cm"),
         FACET_ORIENTATION: facet_orientation,
-        FOCAL_SURFACE: focal_surface,
+        FOCAL_LENGTH: _quantity(camera_distance * u.cm.to(u.m), "m"),
+        FOCUS_OFFSET: focus_offset,
         DISH: dish,
         CAMERA_BODY: {**model.value(CAMERA_BODY), "diameter": _quantity(0.0, "m")},
-        OBSCURATION_TYPE: {"selected": "parametrised"},
+        OBSCURATION_TYPE: {"selected": "parameterized"},
     }
 
 
@@ -215,7 +215,7 @@ def write_single_mirror_facets(model, mirror_number, zero_focal_length):
     if not mask.any():
         mask[0] = True
     single = facets[mask]
-    for column in ("mirror_x", "mirror_y", "mirror_z"):
+    for column in ("x", "y", "z"):
         single[column] = 0.0
     if zero_focal_length:
         single["focal_length"] = 0.0

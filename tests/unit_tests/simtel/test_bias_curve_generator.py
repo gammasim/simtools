@@ -18,11 +18,15 @@ from simtools.visualization.matplotlib_backend import pyplot as plt
 PARAMETER_NAME = "parameter"
 
 
-def _set_trigger_record(model, algorithm):
-    """Set the grouped trigger record of an algorithm: its threshold and one other field."""
+def _set_trigger_logic(model, trigger_type):
+    """Set the trigger logic record of a trigger type: common threshold and one other field."""
     model.override(
-        f"telescope.camera.trigger.{algorithm}",
-        {"clipping": {"value": 85, "unit": "count"}, "threshold": {"value": 100, "unit": "mV"}},
+        "telescope.camera.trigger.logic",
+        {
+            "type": trigger_type,
+            "clipping": {"value": 85, "unit": "count"},
+            "threshold": {"value": 100, "unit": "mV"},
+        },
     )
 
 
@@ -107,12 +111,12 @@ def test_calculate_time_window_reads_telescope_model(
 ):
     args = _base_args(tmp_test_directory)
     telescope_model_mst.override(
-        "software.sim_telarray.trigger_simulation_window",
+        "telescope.camera.trigger.simulation_window",
         {"samples": {"value": disc_bins}, "start": {"value": 0}},
     )
-    telescope_model_mst.override("software.sim_telarray.simulated_samples", {"value": fadc_bins})
+    telescope_model_mst.override("telescope.camera.readout.simulated_samples", {"value": fadc_bins})
     telescope_model_mst.override(
-        "telescope.camera.digitiser.sampling_rate", {"value": 1.024, "unit": "GHz"}
+        "telescope.camera.signal_chain.sampling_rate", {"value": 1.024, "unit": "GHz"}
     )
 
     with patch(
@@ -477,8 +481,7 @@ def test_calculate_trigger_threshold_with_nan_values():
 
 def test_export_trigger_threshold_as_model_parameter(run_context, telescope_model_mst):
     """Test successful export of trigger threshold as model parameter."""
-    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": "digital_sum"})
-    _set_trigger_record(telescope_model_mst, "digital_sum")
+    _set_trigger_logic(telescope_model_mst, "digital_sum")
     args = {
         "telescope": "MSTx-FlashCam",
         "site": "South",
@@ -499,15 +502,16 @@ def test_export_trigger_threshold_as_model_parameter(run_context, telescope_mode
         # Verify the model parameter was written with correct values (MST: digital sum trigger)
         mock_write.assert_called_once()
         call_kwargs = mock_write.call_args.kwargs
-        assert call_kwargs[PARAMETER_NAME] == "telescope.camera.trigger.digital_sum"
+        assert call_kwargs[PARAMETER_NAME] == "telescope.camera.trigger.logic"
         assert call_kwargs["value"] == {
+            "type": "digital_sum",
             "clipping": {"value": 85, "unit": "count"},
             "threshold": {"value": 250, "unit": "count"},  # int for digital sum
         }
         assert call_kwargs["instrument"] == "MSTx-FlashCam"
         assert call_kwargs["parameter_version"] == "1.0.0"
-        assert call_kwargs["output_file"] == "telescope.camera.trigger.digital_sum-1.0.0.json"
-        assert call_kwargs["output_path"].name == "telescope.camera.trigger.digital_sum"
+        assert call_kwargs["output_file"] == "telescope.camera.trigger.logic-1.0.0.json"
+        assert call_kwargs["output_path"].name == "telescope.camera.trigger.logic"
 
 
 class _TableModel:
@@ -531,14 +535,14 @@ def test_write_record_tables_writes_referenced_tables(tmp_test_directory):
     directory = Path(tmp_test_directory) / "record"
 
     result = bias_curve_generator._write_record_tables(
-        model, "telescope.camera.trigger.digital_sum", record_value, directory
+        model, "telescope.camera.trigger.logic", record_value, directory
     )
 
     assert result == {
         "threshold": {"value": 62, "unit": "count"},
         "shaping": {"table": "dsum_shaping-1.0.0.ecsv"},
     }
-    assert model.requests == [("telescope.camera.trigger.digital_sum", "shaping.table")]
+    assert model.requests == [("telescope.camera.trigger.logic", "shaping.table")]
     assert (directory / "dsum_shaping-1.0.0.ecsv").read_text(encoding="utf-8") == "# %ECSV 1.0\n"
 
 
@@ -559,8 +563,8 @@ def test_write_record_tables_without_tables_returns_value(tmp_test_directory):
 @pytest.mark.parametrize(
     ("algorithm", "parameter_name"),
     [
-        ("analog_sum", "telescope.camera.trigger.analog_sum"),
-        ("majority", "telescope.camera.trigger.majority"),
+        ("analog_sum", "telescope.camera.trigger.logic"),
+        ("majority", "telescope.camera.trigger.logic"),
     ],
 )
 def test_export_trigger_threshold_in_millivolts(
@@ -573,8 +577,7 @@ def test_export_trigger_threshold_in_millivolts(
         "model_version": "8.0.0",
         "parameter_version": "1.0.0",
     }
-    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": algorithm})
-    _set_trigger_record(telescope_model_mst, algorithm)
+    _set_trigger_logic(telescope_model_mst, algorithm)
 
     with patch(
         "simtools.simtel.bias_curve_generator.model_data_writer.ModelDataWriter.write_model_record"
@@ -609,8 +612,7 @@ def test_export_trigger_threshold_requires_telescope(run_context):
 
 def test_export_trigger_threshold_propagates_write_errors(run_context, telescope_model_mst):
     """A failed record write is not hidden."""
-    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": "digital_sum"})
-    _set_trigger_record(telescope_model_mst, "digital_sum")
+    _set_trigger_logic(telescope_model_mst, "digital_sum")
     args = {
         "telescope": "MSTx-FlashCam",
         "parameter_version": "1.0.0",
@@ -881,7 +883,7 @@ def test_bias_curve_plot_threshold_unit(unit, expected):
 )
 def test_threshold_unit_from_telescope_model(algorithm, expected, run_context, telescope_model_mst):
     args = {"site": "South", "telescope": "MSTx-FlashCam", "model_version": "8.0.0"}
-    telescope_model_mst.override("telescope.camera.trigger.algorithm", {"selected": algorithm})
+    _set_trigger_logic(telescope_model_mst, algorithm)
     with patch(
         "simtools.simtel.bias_curve_generator.TelescopeModel", return_value=telescope_model_mst
     ):

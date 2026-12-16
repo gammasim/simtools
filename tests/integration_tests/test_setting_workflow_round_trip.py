@@ -14,10 +14,13 @@ from simtools.data_model import schema
 from simtools.io import ascii_handler
 from simtools.testing import options
 
-_ANALOG_SUM_RECORD = {
+_TRIGGER_LOGIC_RECORD = {
+    "type": "analog_sum",
     "clipping": {"value": 9999.0, "unit": "mV"},
-    "offset": {"value": 0.0, "unit": "ns"},
-    "shaping": None,
+    "delay_compensation": {"value": 0.0, "unit": "ns"},
+    "minimum_signal_sum": {"value": 7.8, "unit": "mV ns"},
+    "minimum_time": {"value": 0.5, "unit": "ns"},
+    "shaping_offset": {"value": 0.0, "unit": "ns"},
     "threshold": {"value": 200, "unit": "mV"},
 }
 
@@ -33,7 +36,7 @@ def _environment_with_interpreter_scripts():
     ("parameter", "value", "changed_value", "field", "expected", "unit"),
     [
         (
-            "software.sim_telarray.minimum_photons",
+            "software.telescope_simulation.photon_threshold",
             '{"value": 121}',
             '{"value": 122}',
             None,
@@ -41,9 +44,9 @@ def _environment_with_interpreter_scripts():
             None,
         ),
         (
-            "telescope.camera.trigger.analog_sum",
-            json.dumps(_ANALOG_SUM_RECORD),
-            json.dumps({**_ANALOG_SUM_RECORD, "threshold": {"value": 122, "unit": "mV"}}),
+            "telescope.camera.trigger.logic",
+            json.dumps(_TRIGGER_LOGIC_RECORD),
+            json.dumps({**_TRIGGER_LOGIC_RECORD, "threshold": {"value": 122, "unit": "mV"}}),
             "threshold",
             200,
             "mV",

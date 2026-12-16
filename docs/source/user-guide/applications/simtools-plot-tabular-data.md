@@ -44,7 +44,7 @@ Plot tabular data for a specific type defined in the schema file:
 .. code-block:: console
 
     simtools-plot-tabular-data \\
-        --parameter conditions.atmosphere.profile \\
+        --parameter environment.atmosphere.profile \\
         --parameter_version 1.0.0 \\
         --site North \\
         --plot_type refractive_index_vs_altitude

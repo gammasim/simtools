@@ -11,15 +11,16 @@ from simtools.model.model_parameter import InvalidModelParameterError, ModelPara
 from simtools.utils import names
 from simtools.utils.value_conversion import normalize_model_enum
 
-CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixels.layout"
+CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixel.layout"
+CAMERA_PIXEL_ENABLED_PATH = "telescope.camera.pixel.enabled"
 #: Name suffix of each calibration device type paired with a telescope design.
 CALIBRATION_DEVICE_SUFFIXES = {"flat_fielding": "", "flat_fielding_dc": "-DC"}
-CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixels.types"
-CAMERA_ROTATION_PATH = "telescope.camera.pixels.rotation"
-EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.optics.effective_focal_length"
-FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
-FACETS_PATH = "telescope.optics.primary.segmented.facets"
-OPTICS_PROPERTIES_PATH = "telescope.optics.properties"
+CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixel.type"
+CAMERA_ROTATION_PATH = "telescope.camera.rotation"
+EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.derived.effective_focal_length"
+FOCAL_LENGTH_PATH = "telescope.optics.focal_length"
+FACETS_PATH = "telescope.optics.primary.segmented.mirror_panel"
+OPTICS_PROPERTIES_PATH = "telescope.derived.optics_properties"
 TELESCOPE_POSITION_PATH = "telescope.position"
 COORDINATE_SYSTEMS = ("ground", "utm")
 
@@ -127,7 +128,7 @@ class TelescopeModel(ModelParameter):
         eff_focal_length = self.quantity(EFFECTIVE_FOCAL_LENGTH_PATH, "mean").to_value(unit)
         if return_focal_length_if_zero and np.isclose(eff_focal_length, 0.0):
             self._logger.warning("Using focal_length because effective_focal_length is 0")
-            return self.quantity(FOCAL_SURFACE_PATH, "focal_length").to_value(unit)
+            return self.quantity(FOCAL_LENGTH_PATH).to_value(unit)
         return eff_focal_length
 
     def _load_camera(self):
@@ -136,9 +137,19 @@ class TelescopeModel(ModelParameter):
             "rotate": self.quantity(CAMERA_ROTATION_PATH).to_value(u.deg),
             "pixel_types": self.value(CAMERA_PIXEL_TYPES_PATH)["value"],
             "pixels": self.table(CAMERA_PIXELS_LAYOUT_PATH),
+            "enabled": self._pixel_enabled(),
         }
         focal_length = self.get_telescope_effective_focal_length("cm", True)
         self._camera = Camera.from_configuration(self.name, configuration, focal_length)
+
+    def _pixel_enabled(self):
+        """Return the on/off status by pixel_id (pixels without an entry are on)."""
+        if not self.has(CAMERA_PIXEL_ENABLED_PATH):
+            return {}
+        return {
+            int(row["pixel_id"]): bool(row["enabled"])
+            for row in self.table(CAMERA_PIXEL_ENABLED_PATH)
+        }
 
     def get_on_axis_eff_optical_area(self) -> u.Quantity:
         """Return the on-axis effective optical area of this telescope."""

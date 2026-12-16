@@ -9,7 +9,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
-from astropy.table import Table
 
 from simtools.model import camera as camera_model
 from simtools.model import mirrors as mirror_model
@@ -31,11 +30,14 @@ from simtools.visualization.matplotlib_backend import pyplot as plt
 from simtools.visualization.plot_pixels import resolve_camera_components
 from simtools.visualization.visualize import save_figure
 
+# Display name of each supported pulse shape -> analytic profile name (light_source_profiles)
+_PULSE_PROFILE_NAMES = {
+    "Gauss": "gaussian",
+    "TopHat": "top_hat",
+    "Exponential": "exponential",
+}
 _FLASHER_X_LABEL = "Time relative to peak [ns]"
 _FLASHER_Y_LABEL = "Relative emission rate"
-_NSB_TITLE = "Atmospheric extinction for NSB altitude correction"
-_NSB_X_LABEL = "Wavelength [nm]"
-_NSB_Y_LABEL = "Emission altitude [km]"
 
 
 def write_telescope_structure_figure(file, telescope_model, logger, context=None):
@@ -107,10 +109,11 @@ def _write_flasher_pulse_version(
         return
 
     node = pulse_record["value"]
+    width_field = "width" if node.get("type") == "top_hat" else "sigma"
     pulse = _supported_flasher_shape(
         node.get("type"),
-        _node_number(node.get("width")),
-        _node_number(node.get("exponential_decay")),
+        _node_number(node.get(width_field)),
+        _node_number(node.get("decay_time")),
     )
     if pulse is None:
         return
@@ -139,11 +142,9 @@ def _node_number(node):
 def _supported_flasher_shape(shape, width, exp_decay):
     """Return supported pulse shape values with the widths required by that shape."""
     shape = {
-        "gauss": "Gauss",
         "gaussian": "Gauss",
-        "tophat": "TopHat",
+        "top_hat": "TopHat",
         "exponential": "Exponential",
-        "gauss_exponential": "Gauss-Exponential",
         "gaussian_exponential": "Gauss-Exponential",
     }.get(value_conversion.normalize_model_enum(str(shape)))
     if shape is None:
@@ -253,7 +254,7 @@ def _is_design_for_site(telescope_model, site):
 def _generate_pulse_samples(shape, width, exp_decay, fadc_bins):
     """Return samples matching the configured analytic pulse distribution."""
     if shape != "Gauss-Exponential":
-        samples = pulse_profile(shape, width, exp_decay)
+        samples = pulse_profile(_PULSE_PROFILE_NAMES[shape], width, exp_decay)
         if samples is None:
             raise ValueError(f"Pulse shape {shape} has no finite-width profile")
         return samples
@@ -279,54 +280,6 @@ def _save_flasher_figure(image_path, telescope_model, shape, time, amplitude):
     axes.grid(True, alpha=0.3)
     axes.legend()
     save_figure(figure, image_path.with_suffix(""), figure_format=["png"], close=True)
-
-
-def plot_nsb_altitude_correction(input_file, output_path, context=None):
-    """Plot the spectral extinction grid used to correct the NSB by altitude."""
-    table = Table.read(input_file, format="ascii.ecsv")
-    wavelength = np.unique(np.asarray(table["wavelength"], dtype=float))
-    altitude = np.unique(np.asarray(table["altitude"], dtype=float))
-    extinction = np.full((len(altitude), len(wavelength)), np.nan)
-    wavelength_indices = {value: index for index, value in enumerate(wavelength)}
-    altitude_indices = {value: index for index, value in enumerate(altitude)}
-    for row in table:
-        wavelength_index = wavelength_indices[float(row["wavelength"])]
-        altitude_index = altitude_indices[float(row["altitude"])]
-        extinction[altitude_index, wavelength_index] = float(row["extinction"])
-
-    cache_key = visualize.figure_cache_key(
-        renderer="plot_nsb_altitude_correction",
-        renderer_modules={"model_figures": __file__},
-        plot_config={
-            "title": _NSB_TITLE,
-            "xtitle": _NSB_X_LABEL,
-            "ytitle": _NSB_Y_LABEL,
-            "colorbar": "Extinction",
-        },
-        rendered_data={
-            "wavelength": wavelength,
-            "altitude": altitude,
-            "extinction": extinction,
-        },
-        context=context,
-    )
-    image_name = f"nsb_altitude_correction_{cache_key}"
-    image_path = (Path(output_path) / image_name).with_suffix(".png")
-    if not image_path.is_file():
-        figure, axes = plt.subplots(figsize=(9, 5.5))
-        mesh = axes.pcolormesh(
-            wavelength,
-            altitude,
-            np.ma.masked_invalid(extinction),
-            shading="auto",
-            cmap="viridis",
-        )
-        axes.set_title(_NSB_TITLE)
-        axes.set_xlabel(_NSB_X_LABEL)
-        axes.set_ylabel(_NSB_Y_LABEL)
-        figure.colorbar(mesh, ax=axes, label="Extinction")
-        save_figure(figure, image_path.with_suffix(""), figure_format=["png"], close=True)
-    return [image_name] if image_path.is_file() else []
 
 
 def plot_camera_config(
@@ -442,8 +395,8 @@ def _mirror_plot_render_data(input_file, parameter, telescope):
         return _file_digest(input_file)
     mirrors = mirror_model.Mirrors(input_file)
     table = mirrors.mirror_table
-    x = np.asarray(table["mirror_x"].to("cm").value)
-    y = np.asarray(table["mirror_y"].to("cm").value)
+    x = np.asarray(table["x"].to("cm").value)
+    y = np.asarray(table["y"].to("cm").value)
     diameter = float(mirrors.mirror_diameter.to("cm").value)
     metadata_text = table.meta.get("context_from_sim_telarray", "")
     max_radius = _mirror_header_value(metadata_text, r"Rmax\s*=\s*([\d.+-]+)")

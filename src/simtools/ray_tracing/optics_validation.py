@@ -424,7 +424,7 @@ def _export_effective_focal_length_model_parameter(
     output_file = f"effective_focal_length-{export_version}.json"
 
     model_data_writer.ModelDataWriter.write_model_record(
-        parameter="telescope.optics.effective_focal_length",
+        parameter="telescope.derived.effective_focal_length",
         value=effective_focal_length_value,
         instrument=telescope_name,
         parameter_version=export_version,

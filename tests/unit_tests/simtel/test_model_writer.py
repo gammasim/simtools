@@ -66,16 +66,16 @@ def writer_context(run_context, tmp_test_directory):
 @pytest.fixture
 def array_model_lst(model_version, writer_context, model_repository):
     """Return a North array model with one LST telescope from the test model repository."""
-    model_repository.set_record("LSTN-01", "telescope.camera.pixels.count", {"value": 1855})
+    model_repository.set_record("LSTN-01", "telescope.camera.number_of_pixels", {"value": 1855})
     model_repository.set_record(
         "LSTN-01",
-        "telescope.camera.night_sky.pixel_rate",
+        "telescope.camera.nsb.pixel_rate",
         {"table": "nsb_pixel_rate-1.0.0.ecsv"},
         assets={"nsb_pixel_rate-1.0.0.ecsv": pixel_rate_ecsv()},
     )
     model_repository.set_record(
         "OBS-North",
-        "conditions.night_sky.airmass_scaling",
+        "environment.nsb.airmass_scaling",
         {
             "airglow_fraction": {"value": 0.2},
             "airmass_model": "garstang_1989",
@@ -142,7 +142,7 @@ def test_add_additional_models_merges_single_and_nested_models(
     assert "reference_point_latitude" in parameters
     assert "array_triggers" not in parameters
     assert (
-        Path(telescope_model_lst.config_file_directory) / "night_sky_spectrum-OBS-North.ecsv"
+        Path(telescope_model_lst.config_file_directory) / "nsb_night_sky_spectrum-OBS-North.ecsv"
     ).is_file()
 
 
@@ -161,16 +161,6 @@ def test_write_sim_telarray_config_file_scales_nsb(array_model_lst):
     }
     assert "nsb_pixel_rate" in writer.written_nsb_parameters
     assert "nsb_applied_scaling_factor" in telescope.config_file_path.read_text(encoding="utf-8")
-
-
-def test_export_nsb_correction_file_without_parameter_does_nothing(
-    telescope_model_lst, tmp_test_directory
-):
-    writer = model_writer.get_model_writer(telescope_model_lst)
-
-    writer.export_nsb_spectrum_to_telescope_altitude_correction_file(tmp_test_directory)
-
-    assert not any(Path(tmp_test_directory).glob("correct_nsb*"))
 
 
 def test_export_ecsv_as_simtel_table_ignores_non_ecsv_value(
@@ -195,7 +185,7 @@ def test_export_atmospheric_transmission_file_writes_native_table(
 
     name = writer.get_atmospheric_profile_file_name()
     assert (directory / name).is_file()
-    assert (directory / "atmosphere_profile-OBS-North.ecsv").is_file()
+    assert (directory / "atmosphere_atmosphere_profile-OBS-North.ecsv").is_file()
 
 
 def test_get_atmospheric_profile_file_name_for_plain_and_ecsv_values(site_model_north):
@@ -262,15 +252,15 @@ def test_get_single_mirror_list_file_writes_requested_mirror(
 ):
     model_repository.set_record(
         "LSTN-01",
-        "telescope.optics.primary.segmented.facets",
+        "telescope.optics.primary.segmented.mirror_panel",
         {"table": "facets.ecsv"},
         assets={
             "facets.ecsv": make_ecsv(
                 {
                     "mirror_panel_id": (None, [0, 1]),
-                    "mirror_x": ("cm", [-620.8, -558.7]),
-                    "mirror_y": ("cm", [0.0, 107.5]),
-                    "mirror_diameter": ("cm", [120.0, 120.0]),
+                    "x": ("cm", [-620.8, -558.7]),
+                    "y": ("cm", [0.0, 107.5]),
+                    "diameter": ("cm", [120.0, 120.0]),
                     "focal_length": ("cm", [2800.0, 2800.0]),
                     "shape_type": (None, [1, 1]),
                 }

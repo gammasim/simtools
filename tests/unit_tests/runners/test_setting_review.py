@@ -19,8 +19,8 @@ SCALAR_ACTIVITY = "9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c02"
 LATER_ACTIVITY = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e03"
 ECSV_BYTES = b"# %ECSV 1.0\n# ---\n"
 PNG_BYTES = b"\x89PNG\r\n\x1a\nfake"
-SCALAR = "software.sim_telarray.minimum_photons"
-TABLE_PARAMETER = "telescope.camera.night_sky.pixel_rate"
+SCALAR = "software.telescope_simulation.photon_threshold"
+TABLE_PARAMETER = "telescope.camera.nsb.pixel_rate"
 TABLE_FILE = "nsb_pixel_rate-4.0.0.ecsv"
 
 
@@ -195,7 +195,7 @@ def test_review_markdown_image_link(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     markdown = setting_review.review_markdown(results)
     assert (
-        f"![nsb_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/telescope.camera.night_sky.pixel_rate/"
+        f"![nsb_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/telescope.camera.nsb.pixel_rate/"
         f"{DERIVED_ACTIVITY}/nsb_plot.png?ref_type=heads)"
     ) in markdown
 
@@ -352,7 +352,7 @@ def test_review_markdown_data_file_is_link(repo_root):
     markdown = setting_review.review_markdown(results)
     assert (
         f"[{TABLE_FILE}]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/"
-        f"telescope.camera.night_sky.pixel_rate/{DERIVED_ACTIVITY}/telescope/camera/night_sky/pixel_rate/{TABLE_FILE}"
+        f"telescope.camera.nsb.pixel_rate/{DERIVED_ACTIVITY}/telescope/camera/nsb/pixel_rate/{TABLE_FILE}"
         "?ref_type=heads)"
     ) in markdown
     assert "bytes" not in markdown
@@ -364,7 +364,7 @@ def _models_repo(base_directory):
     for version, used in (("6.0.0", "2.0.0"), ("7.0.0", "3.0.0"), ("7.0.1", "3.0.0")):
         table = root / "simulation-models/productions" / version / f"{INSTRUMENT}.json"
         table.parent.mkdir(parents=True)
-        selection = {"telescope": {"camera": {"night_sky": {"pixel_rate": used}}}}
+        selection = {"telescope": {"camera": {"nsb": {"pixel_rate": used}}}}
         table.write_text(
             json.dumps({"model_version": version, "parameters": selection}), encoding="utf-8"
         )
@@ -374,7 +374,7 @@ def _models_repo(base_directory):
             root
             / "simulation-models/model_parameters"
             / INSTRUMENT
-            / "telescope/camera/night_sky/pixel_rate"
+            / "telescope/camera/nsb/pixel_rate"
             / f"pixel_rate-{version}.json"
         )
         file.parent.mkdir(parents=True, exist_ok=True)

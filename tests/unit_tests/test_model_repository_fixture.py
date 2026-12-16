@@ -41,7 +41,7 @@ def test_set_record_keeps_existing_records(model_repository, model_version):
     model_repository.set_record("OBS-North", "site.test.value", {"value": 1.0, "unit": None})
     bundle = model_repository.bundle(model_version, "OBS-North")
     assert bundle.has("array.location")
-    assert bundle.has("conditions.night_sky.scaling")
+    assert bundle.has("environment.nsb.scaling")
     assert bundle.has("site.test.value")
 
 

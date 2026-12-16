@@ -13,9 +13,7 @@ def record(owner, value, path_version="1.0.0"):
     }
 
 
-PIXEL_RATE_TABLE = (
-    "assets/LSTN-design/telescope.camera.night_sky.pixel_rate/nsb_pixel_rate-1.0.0.ecsv"
-)
+PIXEL_RATE_TABLE = "assets/LSTN-design/telescope.camera.nsb.pixel_rate/pixel_rate-1.0.0.ecsv"
 
 
 def pixel_rate_ecsv(rate=0.2, pixels=1855):
@@ -37,7 +35,7 @@ def write_bundle(directory: Path, instrument, parameters, assets=None):
     """Write a resolved bundle with ``model.json`` and optional ECSV assets."""
     directory.mkdir(parents=True, exist_ok=True)
     assets = dict(assets or {})
-    if "telescope.camera.night_sky.pixel_rate" in parameters:
+    if "telescope.camera.nsb.pixel_rate" in parameters:
         assets.setdefault(PIXEL_RATE_TABLE, pixel_rate_ecsv())
     model = {
         "format": "ctao.simulation-model.resolved",
@@ -65,10 +63,23 @@ def telescope_parameters():
                 "depth": {"value": 0.0, "unit": "m"},
             },
         ),
-        "telescope.camera.digitiser.sampling_rate": record(owner, {"value": 1.024, "unit": "GHz"}),
-        "telescope.camera.pixels.count": record(owner, {"value": 1855}),
-        "telescope.camera.trigger.algorithm": record(owner, {"selected": "analog_sum"}),
-        "telescope.optics.type": record(owner, {"selected": "single_mirror"}),
+        "telescope.camera.signal_chain.sampling_rate": record(
+            owner, {"value": 1.024, "unit": "GHz"}
+        ),
+        "telescope.camera.number_of_pixels": record(owner, {"value": 1855}),
+        "telescope.camera.trigger.logic": record(
+            owner,
+            {
+                "type": "analog_sum",
+                "clipping": {"value": 9999.0, "unit": "mV"},
+                "delay_compensation": {"value": 0.0, "unit": "ns"},
+                "minimum_signal_sum": {"value": 7.8, "unit": "mV ns"},
+                "minimum_time": {"value": 0.5, "unit": "ns"},
+                "shaping_offset": {"value": 0.0, "unit": "ns"},
+                "threshold": {"value": 200.0, "unit": "mV"},
+            },
+        ),
+        "telescope.optics.design": record(owner, {"selected": "single_mirror"}),
         "telescope.camera.signal_chain.gain_channels": record(owner, ["high_gain", "low_gain"]),
         "telescope.camera.signal_chain.saturation": record(
             owner,
@@ -79,14 +90,11 @@ def telescope_parameters():
                 }
             },
         ),
-        "telescope.camera.readout.sum_saturation": record(
-            owner, {"channels": {"high_gain": {"value": None}, "low_gain": {"value": None}}}
-        ),
-        "telescope.camera.entrance.window.type": record(owner, {"selected": "filter"}),
-        "telescope.camera.photodetector.equalisation": record(owner, {"flatfielding": True}),
-        "telescope.camera.night_sky.pixel_rate": record(owner, {"table": PIXEL_RATE_TABLE}),
-        "telescope.optics.obscuration.type": record(owner, {"selected": "parametrised"}),
-        "telescope.optics.obscuration.parametrised.transmission": record(
+        "telescope.camera.window.model": record(owner, {"selected": "filter"}),
+        "telescope.camera.photodetector.flat_fielding": record(owner, {"enabled": True}),
+        "telescope.camera.nsb.pixel_rate": record(owner, {"table": PIXEL_RATE_TABLE}),
+        "telescope.optics.shadowing.model": record(owner, {"selected": "parameterized"}),
+        "telescope.optics.shadowing.parameterized_transmission": record(
             owner, {"function": "constant", "on_axis": {"value": 0.969}}
         ),
         "telescope.position": record(
@@ -110,13 +118,12 @@ def site_parameters():
         "array.location": record(
             owner,
             {
-                "frame": "site",
                 "coordinate_system": {"value": "EPSG:32628"},
                 "observation_level": {"unit": "m", "value": 2156.0},
-                "reference_point": {"frame": "site", "altitude": {"unit": "m", "value": 2177.0}},
+                "reference_point": {"altitude": {"unit": "m", "value": 2177.0}},
             },
         ),
-        "conditions.night_sky.airmass_scaling": record(
+        "environment.nsb.airmass_scaling": record(
             owner,
             {
                 "airglow_fraction": {"value": 0.84},
@@ -129,8 +136,5 @@ def site_parameters():
 
 def global_parameters():
     return {
-        "software.sim_telarray.input_buffer_limit": record(
-            "global", {"unit": "byte", "value": 1000000000}
-        ),
         "physics.first_interaction_height": record("global", {"unit": "m", "value": 0.0}),
     }

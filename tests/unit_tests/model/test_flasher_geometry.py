@@ -10,9 +10,13 @@ from simtools.model.flasher_geometry import (
     flasher_z_m,
     focal_plane_height_m,
 )
-from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_TYPE_PATH
+from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_DESIGN_PATH
 from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
-from simtools.model.telescope_geometry import FOCAL_SURFACE_PATH
+from simtools.model.telescope_geometry import (
+    CAMERA_FOCAL_SURFACE_PATH,
+    FOCAL_LENGTH_PATH,
+    FOCUS_OFFSET_PATH,
+)
 
 FLASHER_POSITION = "light_source.position"
 
@@ -47,11 +51,9 @@ def _focus_offset(axial=0.0, cosine=0.0, sine=0.0, reference=0.0):
 
 def _single_mirror(focal_length=28.0, **focus_offset):
     records = {
-        OPTICS_TYPE_PATH: {"selected": "single_mirror"},
-        FOCAL_SURFACE_PATH: {
-            "focal_length": _q(focal_length, "m"),
-            "focus_offset": _focus_offset(**focus_offset),
-        },
+        OPTICS_DESIGN_PATH: {"selected": "single_mirror"},
+        FOCAL_LENGTH_PATH: _q(focal_length, "m"),
+        FOCUS_OFFSET_PATH: _focus_offset(**focus_offset),
     }
     return _Model(**records)
 
@@ -61,14 +63,14 @@ def _dual_mirror(p0=2.5, reference_radius_m=0.01):
     coefficients["p0"] = _q(p0 / reference_radius_m, None)
     return _Model(
         **{
-            OPTICS_TYPE_PATH: {"selected": DUAL_MIRROR_SELECTION},
-            FOCAL_SURFACE_PATH: {
+            OPTICS_DESIGN_PATH: {"selected": DUAL_MIRROR_SELECTION},
+            CAMERA_FOCAL_SURFACE_PATH: {
                 "shape": {
                     "coefficients": coefficients,
                     "reference_radius": _q(reference_radius_m, "m"),
                 },
-                "focus_offset": _focus_offset(),
             },
+            FOCUS_OFFSET_PATH: _focus_offset(),
         }
     )
 
@@ -121,5 +123,5 @@ def test_flasher_distance_is_absolute_for_dual_mirror():
     assert flasher_distance_m(_flasher(z=3.0), _dual_mirror(p0=2.0)) == pytest.approx(1.0)
 
 
-def test_vertical_focus_offset_is_zero_without_focal_surface():
+def test_vertical_focus_offset_is_zero_without_focus_offset():
     assert _vertical_focus_offset_m(_Model()) == pytest.approx(0.0)

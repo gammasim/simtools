@@ -15,20 +15,20 @@ for unitful fields. For example:
 ```console
 simtools-create-setting-workflow \
   --instrument LSFN-design --parameter light_source.emission.pulse_shape \
-  --value '{"type": "gaussian_exponential", "exponential_decay": {"value": 0.4, "unit": "ns"}, "width": {"value": 1.59, "unit": "ns"}}' \
+  --value '{"type": "gaussian_exponential", "decay_time": {"value": 0.4, "unit": "ns"}, "sigma": {"value": 1.59, "unit": "ns"}}' \
   --parameter_version 1.0.1 \
   --description "Set pulse shape, width, and decay time"
 ```
 
 ```console
 simtools-create-setting-workflow \
-  --instrument LSTN-design --parameter software.sim_telarray.minimum_photons \
+  --instrument LSTN-design --parameter software.telescope_simulation.photon_threshold \
   --value '{"value": 121}' --parameter_version 2.0.1 \
   --description "Updated photon threshold" --run
 ```
 
 The command creates `input/INSTRUMENT/<record path>/ACTIVITY/config.yml` and `input.meta.yml`,
-where the record path of `software.sim_telarray.minimum_photons` gives the nested directories.
+where the record path of `software.telescope_simulation.photon_threshold` gives the nested directories.
 It generates IDs, timestamps, contact defaults, and an unambiguous site automatically.
 Use `--site` for instruments shared between sites and `--source_url` for a reference.
 The source reference is included in the scientific description and output metadata.

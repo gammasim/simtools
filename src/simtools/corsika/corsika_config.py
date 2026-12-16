@@ -25,16 +25,12 @@ CORSIKA_PARAMETER_PATHS = (
     "physics.particle_kinetic_energy_cutoff",
     "physics.starting_grammage",
     "software.corsika.cherenkov_photon_bunch_size",
-    "software.corsika.iact_io_buffer",
     "software.corsika.iact_max_bunches",
-    "software.corsika.iact_split_auto",
-    "software.corsika.longitudinal_shower_development",
 )
-#: CORSIKA parameters that may differ between model versions (e.g., i/o buffer size).
-CORSIKA_MODEL_VERSION_INDEPENDENT_PATHS = (
-    "software.corsika.iact_io_buffer",
-    "software.corsika.iact_split_auto",
-)
+#: Fixed CORSIKA output settings (longitudinal profile step, IACT i/o buffer and split size).
+CORSIKA_LONGITUDINAL_STEP = ["T", "20.0", "F", "F"]
+CORSIKA_IACT_IO_BUFFER = ["1000MB"]
+CORSIKA_IACT_SPLIT_AUTO = [15000000]
 
 
 def _format_repository_entry(parameters_from_repository, name):
@@ -250,9 +246,6 @@ class CorsikaConfig:
 
         for i in range(len(parameters_list) - 1):
             for key in parameters_list[i]:
-                if key in CORSIKA_MODEL_VERSION_INDEPENDENT_PATHS:
-                    continue
-
                 current_value = _comparable_value(parameters_list[i][key])
                 next_value = _comparable_value(parameters_list[i + 1][key])
 
@@ -390,9 +383,7 @@ class CorsikaConfig:
         )
         parameters["MUADDI"] = ["F"]
         parameters["MUMULT"] = ["T"]
-        parameters["LONGI"] = _format_repository_entry(
-            parameters_from_repository, "software.corsika.longitudinal_shower_development"
-        )
+        parameters["LONGI"] = CORSIKA_LONGITUDINAL_STEP
         parameters["MAXPRT"] = ["10"]
         parameters["ECTMAP"] = ["1.e6"]
         transition_energy = self.context.args.get("corsika_hadronic_transition_energy")
@@ -460,12 +451,8 @@ class CorsikaConfig:
     def _corsika_configuration_iact_parameters(self, parameters_from_repository):
         """Return CORSIKA IACT parameters."""
         parameters = {
-            "SPLIT_AUTO": [parameters_from_repository["software.corsika.iact_split_auto"]["value"]],
-            "IO_BUFFER": [
-                _format_repository_entry(
-                    parameters_from_repository, "software.corsika.iact_io_buffer"
-                )
-            ],
+            "SPLIT_AUTO": CORSIKA_IACT_SPLIT_AUTO,
+            "IO_BUFFER": CORSIKA_IACT_IO_BUFFER,
             "MAX_BUNCHES": [
                 parameters_from_repository["software.corsika.iact_max_bunches"]["value"]
             ],
@@ -487,7 +474,7 @@ class CorsikaConfig:
         b_field_declination = 0
         if correct_for_geomagnetic_field_alignment:
             b_field_declination = self.array_model.site_model.quantity(
-                "conditions.geomagnetic_field", "direction"
+                "environment.geomagnetic_field", "declination"
             ).to_value(u.deg)
         return (geographic_to_corsika_azimuth(az) + b_field_declination) % 360.0 % 360.0
 
@@ -688,11 +675,11 @@ def get_site_config_parameters(site_model, model_directory=None):
             ).get_atmospheric_profile_file_name()
         ],
         "MAGNET": [
-            site_model.quantity("conditions.geomagnetic_field", "horizontal").to_value("uT"),
-            site_model.quantity("conditions.geomagnetic_field", "vertical").to_value("uT"),
+            site_model.quantity("environment.geomagnetic_field", "horizontal").to_value("uT"),
+            site_model.quantity("environment.geomagnetic_field", "vertical").to_value("uT"),
         ],
         "ARRANG": [
-            site_model.quantity("conditions.geomagnetic_field", "direction").to_value("deg")
+            site_model.quantity("environment.geomagnetic_field", "declination").to_value("deg")
         ],
     }
 

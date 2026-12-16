@@ -48,7 +48,7 @@ POSITION_V2 = {
         "z": {"unit": "m", "value": 2185.0},
     },
 }
-DESIGN_PATH = "telescope.camera.pixels.count"
+DESIGN_PATH = "telescope.camera.number_of_pixels"
 DEGRADATION_PATH = "telescope.optics.primary.degradation"
 DESIGN_VALUE = {"value": 1764}
 PULSE_SHAPE_PATH = "telescope.camera.signal_chain.pulse_shape"
@@ -92,7 +92,7 @@ def simulation_models(tmp_test_directory):
             "model_version": BASE_VERSION,
             "parameters": {
                 "telescope": {
-                    "camera": {"pixels": {"count": "1.0.0"}},
+                    "camera": {"number_of_pixels": "1.0.0"},
                     "optics": {"primary": {"degradation": "1.0.0"}},
                 }
             },
@@ -119,9 +119,8 @@ def simulation_models(tmp_test_directory):
         / "LSTN-design"
         / "telescope"
         / "camera"
-        / "pixels"
-        / "count"
-        / "count-1.0.0.json",
+        / "number_of_pixels"
+        / "number_of_pixels-1.0.0.json",
         _record("LSTN-design", DESIGN_PATH, "1.0.0", DESIGN_VALUE),
     )
     _write_json(
@@ -372,9 +371,8 @@ def test_build_activity_path_for_multi_record_activity(simulation_models, settin
         / OTHER_ACTIVITY_ID
         / "telescope"
         / "camera"
-        / "pixels"
-        / "count"
-        / "count-1.0.0.json",
+        / "number_of_pixels"
+        / "number_of_pixels-1.0.0.json",
         _record("LSTN-01", DESIGN_PATH, "1.0.0", DESIGN_VALUE, OTHER_ACTIVITY_ID),
     )
     activity = {"activity_id": OTHER_ACTIVITY_ID, "activity_path": "telescope"}
@@ -390,7 +388,7 @@ def test_build_activity_path_for_multi_record_activity(simulation_models, settin
 
     table = _load(builder.production_directory(simulation_models, MODEL_VERSION) / "LSTN-01.json")
     assert table["parameters"]["telescope"]["position"] == "2.0.0"
-    assert table["parameters"]["telescope"]["camera"]["pixels"]["count"] == "1.0.0"
+    assert table["parameters"]["telescope"]["camera"]["number_of_pixels"] == "1.0.0"
 
 
 def test_build_missing_activity_record_raises(simulation_models, setting_repository):

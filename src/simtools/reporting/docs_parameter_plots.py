@@ -14,11 +14,7 @@ from simtools.model import camera as camera_model
 from simtools.model import model_parameter
 from simtools.model.model_parameter import ModelParameter
 from simtools.reporting import model_listing as ml
-from simtools.reporting.model_figures import (
-    plot_camera_config,
-    plot_mirror_config,
-    plot_nsb_altitude_correction,
-)
+from simtools.reporting.model_figures import plot_camera_config, plot_mirror_config
 from simtools.utils import names
 from simtools.visualization import plot_pixels, plot_tables, plot_trigger_patches, visualize
 from simtools.visualization.array_layout_cache import array_layout_figure_name
@@ -320,8 +316,6 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
         telescope_name = telescope or self.array_element
         site_name = site or self.site
         version = model_version or self.model_version
-        if parameter == ml.NSB_ALTITUDE_CORRECTION:
-            return plot_nsb_altitude_correction(input_file, outpath, context=self.context)
         if parameter == ml.CAMERA_PIXEL_LAYOUT:
             return plot_camera_config(
                 parameter_version,

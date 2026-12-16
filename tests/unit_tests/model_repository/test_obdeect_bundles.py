@@ -78,7 +78,7 @@ def _telescope_model(model_repository, model_version, tmp_test_directory, name="
     model_repository.set_record(
         name, "telescope.optics.bounding_sphere", {"value": 4.0, "unit": "m"}
     )
-    model_repository.set_record(name, "telescope.camera.pixels.layout", {"table": str(table_file)})
+    model_repository.set_record(name, "telescope.camera.pixel.layout", {"table": str(table_file)})
     return SimpleNamespace(
         name=name,
         model_version=model_version,
@@ -111,8 +111,8 @@ def test_write_telescope_bundles_writes_bundles_of_the_model(
     assert site.name == "OBS-North"
     assert (Path(tmp_test_directory) / "out" / "global" / "model.json").is_file()
     assert bundles.telescope_bounding_sphere_m(telescope) == pytest.approx(4.0)
-    assert Bundle.from_directory(telescope).value("telescope.camera.pixels.layout")["table"] == (
-        "assets/LSTN-01/telescope.camera.pixels.layout/override.ecsv"
+    assert Bundle.from_directory(telescope).value("telescope.camera.pixel.layout")["table"] == (
+        "assets/LSTN-01/telescope.camera.pixel.layout/override.ecsv"
     )
 
 

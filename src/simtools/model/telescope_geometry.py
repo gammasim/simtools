@@ -18,18 +18,18 @@ CIRCLE_CORNERS = 48
 POLYNOMIAL_COEFFICIENTS = 20
 
 DISH_PATH = "telescope.optics.primary.segmented.dish"
-PRIMARY_VERTEX_OFFSET_PATH = "telescope.optics.primary.aspheric.vertex_offset"
+MOUNT_OFFSET_PATH = "telescope.optics.mount_offset"
 PRIMARY_SURFACE_PATH = "telescope.optics.primary.aspheric.surface"
-PRIMARY_DIAMETER_PATH = "telescope.optics.primary.aspheric.diameter"
-PRIMARY_HOLE_DIAMETER_PATH = "telescope.optics.primary.aspheric.hole_diameter"
+PRIMARY_APERTURE_PATH = "telescope.optics.primary.aspheric.aperture"
 SECONDARY_SURFACE_PATH = "telescope.optics.secondary.surface"
-SECONDARY_DIAMETER_PATH = "telescope.optics.secondary.diameter"
-SECONDARY_HOLE_DIAMETER_PATH = "telescope.optics.secondary.hole_diameter"
+SECONDARY_APERTURE_PATH = "telescope.optics.secondary.aperture"
 SECONDARY_BAFFLE_PATH = "telescope.optics.secondary.baffle"
 SECONDARY_SHADOW_PATH = "telescope.optics.secondary.shadow"
-FOCAL_SURFACE_PATH = "telescope.optics.focal_surface"
+FOCAL_LENGTH_PATH = "telescope.optics.focal_length"
+FOCUS_OFFSET_PATH = "telescope.optics.focus_offset"
+CAMERA_FOCAL_SURFACE_PATH = "telescope.camera.focal_surface"
 CAMERA_BODY_PATH = "telescope.camera.body"
-STRUCTURE_PATH = "telescope.optics.obscuration.structure.geometry"
+STRUCTURE_PATH = "telescope.optics.shadowing.structure_geometry"
 
 #: Placement corrections of the segmented dish (none in the model: zero).
 NO_PLACEMENT_CORRECTION = (0.0, 0.0, 0.0)
@@ -91,9 +91,7 @@ def length(model, path, field_name=None, default=None):
 
 def overall_offset(model):
     """Return the overall optics offset of a telescope in metres (zero if not defined)."""
-    if model.has(DISH_PATH):
-        return model.quantity(DISH_PATH, "vertex_offset").to_value(u.m)
-    return length(model, PRIMARY_VERTEX_OFFSET_PATH, default=0.0)
+    return length(model, MOUNT_OFFSET_PATH, default=0.0)
 
 
 def _aperture_corners(shape, half_width):
@@ -146,11 +144,11 @@ def _mirror_facets(model, mirror_table, focal, overall):
     dish = length(model, DISH_PATH, "shape_length", 0.0) or focal
     parabolic = model.value(DISH_PATH)["shape"] == "parabolic"
     opt = NO_PLACEMENT_CORRECTION
-    x_all = _metres(mirror_table["mirror_x"])
-    y_all = _metres(mirror_table["mirror_y"])
-    z_all = _metres(mirror_table["mirror_z"]) if "mirror_z" in mirror_table.colnames else 0.0
+    x_all = _metres(mirror_table["x"])
+    y_all = _metres(mirror_table["y"])
+    z_all = _metres(mirror_table["z"]) if "z" in mirror_table.colnames else 0.0
     z_all = np.broadcast_to(z_all, x_all.shape)
-    diameter_all = _metres(mirror_table["mirror_diameter"])
+    diameter_all = _metres(mirror_table["diameter"])
     facets = []
     for i, (x, y, z_file, diameter, code) in enumerate(
         zip(x_all, y_all, z_all, diameter_all, mirror_table["shape_code"], strict=True)
@@ -224,23 +222,18 @@ def _dual_mirror_apertures(model, overall):
     """
     apertures = []
     surfaces = (
-        ("primary", PRIMARY_SURFACE_PATH, PRIMARY_DIAMETER_PATH, PRIMARY_HOLE_DIAMETER_PATH),
-        (
-            "secondary",
-            SECONDARY_SURFACE_PATH,
-            SECONDARY_DIAMETER_PATH,
-            SECONDARY_HOLE_DIAMETER_PATH,
-        ),
+        ("primary", PRIMARY_SURFACE_PATH, PRIMARY_APERTURE_PATH),
+        ("secondary", SECONDARY_SURFACE_PATH, SECONDARY_APERTURE_PATH),
     )
-    for name, surface_path, diameter_path, hole_path in surfaces:
+    for name, surface_path, aperture_path in surfaces:
         if name == "secondary":
             coefficients, scale = _secondary_coefficients(
                 model.value(PRIMARY_SURFACE_PATH), model.value(SECONDARY_SURFACE_PATH)
             )
         else:
             coefficients, scale = asphere_coefficients(model.value(surface_path))
-        outer = 0.5 * length(model, diameter_path)
-        hole = 0.5 * (length(model, hole_path, default=0.0) or 0.0)
+        outer = 0.5 * length(model, aperture_path, "outer_diameter")
+        hole = 0.5 * (length(model, aperture_path, "hole_diameter", default=0.0) or 0.0)
         radii = np.linspace(hole, outer, 40)
         profile = []
         for theta in (0.0, np.pi):
@@ -366,7 +359,7 @@ def _secondary_shadow(model, overall):
     )
     diameter = length(model, SECONDARY_SHADOW_PATH, "diameter")
     if diameter < 0:
-        diameter = length(model, SECONDARY_DIAMETER_PATH)
+        diameter = length(model, SECONDARY_APERTURE_PATH, "outer_diameter")
     if diameter <= 0:
         return []
     offset = length(model, SECONDARY_SHADOW_PATH, "offset")
@@ -450,10 +443,10 @@ def telescope_geometry(tel_model):
     dual = is_dual_mirror(tel_model)
     if dual:
         mirrors = _dual_mirror_apertures(tel_model, overall)
-        primary_surface = tel_model.value(FOCAL_SURFACE_PATH)["shape"]
+        primary_surface = tel_model.value(CAMERA_FOCAL_SURFACE_PATH)["shape"]
         front = asphere_coefficients(primary_surface)[0][0] - overall
     else:
-        focal = tel_model.quantity(FOCAL_SURFACE_PATH, "focal_length").to_value(u.m)
+        focal = tel_model.quantity(FOCAL_LENGTH_PATH).to_value(u.m)
         mirrors = _mirror_facets(tel_model, tel_model.mirrors.mirror_table, focal, overall)
         front = focal - overall
     structure = []

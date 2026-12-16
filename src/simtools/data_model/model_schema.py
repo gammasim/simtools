@@ -272,8 +272,16 @@ def _validate_parameter_value(
             raise ValueError(f"{path}: minimum wavelength must be below maximum wavelength")
 
 
-def _selected_value(value: Any) -> Any:
-    return value.get("selected") if isinstance(value, dict) else None
+_DEFAULT_SELECTOR_FIELD = "selected"
+
+
+def _selector_field(descriptor: dict[str, Any]) -> str:
+    """Return the record field that holds the selected value of a selector parameter."""
+    return descriptor["selector"].get("field", _DEFAULT_SELECTOR_FIELD)
+
+
+def _selected_value(value: Any, field: str = _DEFAULT_SELECTOR_FIELD) -> Any:
+    return value.get(field) if isinstance(value, dict) else None
 
 
 def _explicit_selector_values(
@@ -286,7 +294,7 @@ def _explicit_selector_values(
         descriptor = descriptors.get(selector_path)
         if descriptor is None or "selector" not in descriptor:
             raise ValueError(f"{selector_path}: selection supplied for a non-selector parameter")
-        selected = _selection_value(selector_value)
+        selected = _selection_value(selector_value, _selector_field(descriptor))
         _validate_selection_available(
             selector_path, selected, descriptor, parameters.get(selector_path)
         )
@@ -294,8 +302,8 @@ def _explicit_selector_values(
     return selector_values
 
 
-def _selection_value(value: Any) -> Any:
-    return _selected_value(value) if isinstance(value, dict) else value
+def _selection_value(value: Any, field: str) -> Any:
+    return _selected_value(value, field) if isinstance(value, dict) else value
 
 
 def _validate_selection_available(
@@ -317,7 +325,7 @@ def _parameter_selector_value(
     selector_values: dict[str, str],
     require_selection: bool,
 ) -> str | None:
-    selected = _selected_value(value)
+    selected = _selected_value(value, _selector_field(descriptor))
     if selected is None and isinstance(value, dict) and value.get("selection_required") is True:
         available = value["available"]
         selected = selector_values.get(path)

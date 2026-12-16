@@ -9,18 +9,17 @@ import pytest
 from astropy.table import QTable
 
 from simtools.model import telescope_geometry
-from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_TYPE_PATH
+from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_DESIGN_PATH
 from simtools.model.telescope_geometry import (
     CAMERA_BODY_PATH,
+    CAMERA_FOCAL_SURFACE_PATH,
     DISH_PATH,
-    FOCAL_SURFACE_PATH,
-    PRIMARY_DIAMETER_PATH,
-    PRIMARY_HOLE_DIAMETER_PATH,
+    FOCAL_LENGTH_PATH,
+    MOUNT_OFFSET_PATH,
+    PRIMARY_APERTURE_PATH,
     PRIMARY_SURFACE_PATH,
-    PRIMARY_VERTEX_OFFSET_PATH,
+    SECONDARY_APERTURE_PATH,
     SECONDARY_BAFFLE_PATH,
-    SECONDARY_DIAMETER_PATH,
-    SECONDARY_HOLE_DIAMETER_PATH,
     SECONDARY_SHADOW_PATH,
     SECONDARY_SURFACE_PATH,
     STRUCTURE_FRAME,
@@ -73,10 +72,10 @@ def _facets(make_ecsv, shape_codes):
     return make_ecsv(
         {
             "mirror_panel_id": (None, list(range(count))),
-            "mirror_x": ("m", [1.0 + i for i in range(count)]),
-            "mirror_y": ("m", [0.5 * i for i in range(count)]),
-            "mirror_diameter": ("m", [1.0] * count),
-            "mirror_z": ("m", [0.0] * count),
+            "x": ("m", [1.0 + i for i in range(count)]),
+            "y": ("m", [0.5 * i for i in range(count)]),
+            "diameter": ("m", [1.0] * count),
+            "z": ("m", [0.0] * count),
             "focal_length": ("m", [5.0] * count),
             "shape_type": (None, list(shape_codes)),
         }
@@ -84,30 +83,39 @@ def _facets(make_ecsv, shape_codes):
 
 
 def _set_single_mirror(model_repository, make_ecsv, shape="parabolic", shape_codes=(0, 1, 2, 3)):
-    model_repository.set_record(TELESCOPE, OPTICS_TYPE_PATH, {"selected": "single_mirror"})
+    model_repository.set_record(TELESCOPE, OPTICS_DESIGN_PATH, {"selected": "single_mirror"})
     model_repository.set_record(
         TELESCOPE,
-        "telescope.optics.primary.segmented.facets",
+        "telescope.optics.primary.segmented.mirror_panel",
         {"table": "facets.ecsv"},
         assets={"facets.ecsv": _facets(make_ecsv, shape_codes)},
     )
-    model_repository.set_record(TELESCOPE, FOCAL_SURFACE_PATH, {"focal_length": _quantity(5.0)})
+    model_repository.set_record(TELESCOPE, FOCAL_LENGTH_PATH, _quantity(5.0))
     model_repository.set_record(
         TELESCOPE,
         DISH_PATH,
-        {"shape": shape, "shape_length": _quantity(5.0), "vertex_offset": _quantity(0.1)},
+        {"shape": shape, "shape_length": _quantity(5.0)},
     )
+    model_repository.set_record(TELESCOPE, MOUNT_OFFSET_PATH, _quantity(0.1))
 
 
 def _set_dual_mirror(model_repository, hole=0.4):
-    model_repository.set_record(TELESCOPE, OPTICS_TYPE_PATH, {"selected": DUAL_MIRROR_SELECTION})
+    model_repository.set_record(TELESCOPE, OPTICS_DESIGN_PATH, {"selected": DUAL_MIRROR_SELECTION})
     model_repository.set_record(TELESCOPE, PRIMARY_SURFACE_PATH, _surface(linear=0.5))
     model_repository.set_record(TELESCOPE, SECONDARY_SURFACE_PATH, _surface(linear=0.5))
-    model_repository.set_record(TELESCOPE, PRIMARY_DIAMETER_PATH, _quantity(4.0))
-    model_repository.set_record(TELESCOPE, SECONDARY_DIAMETER_PATH, _quantity(1.0))
-    model_repository.set_record(TELESCOPE, PRIMARY_HOLE_DIAMETER_PATH, _quantity(hole))
-    model_repository.set_record(TELESCOPE, SECONDARY_HOLE_DIAMETER_PATH, _quantity(0.2))
-    model_repository.set_record(TELESCOPE, FOCAL_SURFACE_PATH, {"shape": _surface(offset=1.5)})
+    model_repository.set_record(
+        TELESCOPE,
+        PRIMARY_APERTURE_PATH,
+        {"outer_diameter": _quantity(4.0), "hole_diameter": _quantity(hole)},
+    )
+    model_repository.set_record(
+        TELESCOPE,
+        SECONDARY_APERTURE_PATH,
+        {"outer_diameter": _quantity(1.0), "hole_diameter": _quantity(0.2)},
+    )
+    model_repository.set_record(
+        TELESCOPE, CAMERA_FOCAL_SURFACE_PATH, {"shape": _surface(offset=1.5)}
+    )
 
 
 def _set_camera_body(model_repository, shape=None, depth=0.5):
@@ -192,7 +200,7 @@ def test_overall_offset_of_dual_mirror_and_length_default(
     telescope = _telescope(model_version, run_context, model_repository)
     assert telescope_geometry.overall_offset(telescope) == pytest.approx(0.0)
 
-    model_repository.set_record(TELESCOPE, PRIMARY_VERTEX_OFFSET_PATH, _quantity(0.3))
+    model_repository.set_record(TELESCOPE, MOUNT_OFFSET_PATH, _quantity(0.3))
     telescope = _telescope(model_version, run_context, model_repository)
     assert telescope_geometry.overall_offset(telescope) == pytest.approx(0.3)
     assert telescope_geometry.length(
@@ -293,7 +301,11 @@ def test_dual_mirror_geometry_apertures_profiles_and_holes(
 
 def test_dual_mirror_without_hole_has_no_hole_element(model_version, run_context, model_repository):
     _set_dual_mirror(model_repository, hole=0.0)
-    model_repository.set_record(TELESCOPE, SECONDARY_HOLE_DIAMETER_PATH, _quantity(0.0))
+    model_repository.set_record(
+        TELESCOPE,
+        SECONDARY_APERTURE_PATH,
+        {"outer_diameter": _quantity(1.0), "hole_diameter": _quantity(0.0)},
+    )
     geometry = telescope_geometry.telescope_geometry(
         _telescope(model_version, run_context, model_repository)
     )

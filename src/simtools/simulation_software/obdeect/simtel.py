@@ -12,8 +12,8 @@ from simtools.simulation_software.obdeect.streams import (
 )
 from simtools.simulation_software.programs import program_command
 
-CAMERA_TRANSMISSION_PATH = "telescope.camera.entrance.transmission"
-CAMERA_ROTATION_PATH = "telescope.camera.pixels.rotation"
+CAMERA_TRANSMISSION_PATH = "telescope.camera.window.global_transmission"
+CAMERA_ROTATION_PATH = "telescope.camera.rotation"
 
 
 def unity_factors(telescope_models, traced):

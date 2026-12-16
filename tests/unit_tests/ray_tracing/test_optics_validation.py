@@ -424,7 +424,7 @@ def test_validate_optics_exports_effective_focal_length_model_parameter(tmp_test
 
     mock_write_model_record.assert_called_once()
     call_kwargs = mock_write_model_record.call_args.kwargs
-    assert call_kwargs["parameter"] == "telescope.optics.effective_focal_length"
+    assert call_kwargs["parameter"] == "telescope.derived.effective_focal_length"
     assert call_kwargs["instrument"] == "LSTN-01"
     assert call_kwargs["parameter_version"] == "5.0.1"
     assert call_kwargs["metadata_input_dict"] == args_dict

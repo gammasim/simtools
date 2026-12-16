@@ -103,7 +103,7 @@ def test_generate_plots_without_parameter_version_returns_empty(reader):
     assert reader._generate_plots("telescope.optics.primary.reflectivity", None, "x", ".") == []
 
 
-ANGLES = "telescope.camera.entrance.window.filter.incidence_angle"
+ANGLES = "telescope.camera.window.filter.incidence_angle"
 
 
 @pytest.fixture
@@ -379,28 +379,15 @@ def test_generate_plots_of_camera_and_trigger_parameters(
     assert members == trigger
 
 
-def test_generate_plots_of_nsb_correction_and_mirrors(make_reader, make_ecsv, tmp_test_directory):
+def test_generate_plots_of_mirrors(make_reader, tmp_test_directory):
     reader = make_reader()
     output = Path(tmp_test_directory) / "figures"
     output.mkdir()
-    nsb = output / "nsb.ecsv"
-    nsb.write_text(
-        make_ecsv(
-            {
-                "wavelength": ("nm", [300.0, 400.0]),
-                "altitude": ("km", [2.0, 2.0]),
-                "extinction": (None, [0.9, 0.8]),
-            }
-        ),
-        encoding="utf-8",
-    )
     segmentation = output / "segmentation.dat"
     segmentation.write_text("# Ring segmentation\nring 6 100.0 200.0 0 0.0\n", encoding="utf-8")
 
-    nsb_plots = reader._generate_plots(ml.NSB_ALTITUDE_CORRECTION, "1.0.0", nsb, output)
     mirror_plots = reader._generate_plots(ml.PRIMARY_SEGMENTATION, "1.0.0", segmentation, output)
 
-    assert nsb_plots[0].startswith("nsb_altitude_correction_")
     assert mirror_plots[0].startswith("mirror_config_")
 
 

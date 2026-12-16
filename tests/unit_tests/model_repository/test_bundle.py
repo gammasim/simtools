@@ -27,13 +27,13 @@ def model_path(tmp_test_directory):
     table = {
         "production_table_name": "LSTN-01",
         "model_version": "8.0.0",
-        "parameters": {"telescope": {"camera": {"pixels": {"layout": "1.0.0"}}}},
+        "parameters": {"telescope": {"camera": {"pixel": {"layout": "1.0.0"}}}},
     }
     productions = root / "productions" / "8.0.0"
     productions.mkdir(parents=True)
     (productions / "LSTN-01.json").write_text(json.dumps(table), encoding="utf-8")
     record_folder = (
-        root / "model_parameters" / "LSTN-01" / "telescope" / "camera" / "pixels" / "layout"
+        root / "model_parameters" / "LSTN-01" / "telescope" / "camera" / "pixel" / "layout"
     )
     record_folder.mkdir(parents=True)
     record = {"value": {"table": "layout.ecsv"}, "schema_version": "1.0.0"}
@@ -44,13 +44,13 @@ def model_path(tmp_test_directory):
 
 def _bundle(read_asset=None, parameters=None, design=None, absent=()):
     parameters = parameters or {
-        "telescope.camera.digitiser.sampling_rate": {
+        "telescope.camera.signal_chain.sampling_rate": {
             "value": {"value": 2.0, "unit": "GHz"},
             "parameter_version": "2.0.0",
             "owner": "LSTN-01",
             "schema_version": "1.0.0",
         },
-        "telescope.camera.pixels.layout": {
+        "telescope.camera.pixel.layout": {
             "value": {"table": "assets/LSTN-design/layout.ecsv"},
             "parameter_version": "1.0.0",
             "owner": "LSTN-design",
@@ -70,26 +70,28 @@ def _bundle(read_asset=None, parameters=None, design=None, absent=()):
 def test_has_record_and_parameter_version():
     bundle = _bundle()
 
-    assert bundle.has("telescope.camera.digitiser.sampling_rate")
-    assert not bundle.has("telescope.entrance.filter")
-    assert bundle.parameter_version("telescope.camera.digitiser.sampling_rate") == "2.0.0"
-    assert bundle.record("telescope.camera.digitiser.sampling_rate")["owner"] == "LSTN-01"
+    assert bundle.has("telescope.camera.signal_chain.sampling_rate")
+    assert not bundle.has("telescope.camera.window.global_transmission")
+    assert bundle.parameter_version("telescope.camera.signal_chain.sampling_rate") == "2.0.0"
+    assert bundle.record("telescope.camera.signal_chain.sampling_rate")["owner"] == "LSTN-01"
 
 
 def test_record_of_absent_path_raises():
     with pytest.raises(KeyError):
-        _bundle().record("telescope.entrance.filter")
+        _bundle().record("telescope.camera.window.global_transmission")
 
 
 def test_value_returns_record_value_or_default():
     bundle = _bundle()
 
-    assert bundle.value("telescope.camera.digitiser.sampling_rate") == {
+    assert bundle.value("telescope.camera.signal_chain.sampling_rate") == {
         "value": 2.0,
         "unit": "GHz",
     }
-    assert bundle.value("telescope.entrance.filter") is None
-    assert bundle.value("telescope.entrance.filter", default=0.9) == pytest.approx(0.9)
+    assert bundle.value("telescope.camera.window.global_transmission") is None
+    assert bundle.value(
+        "telescope.camera.window.global_transmission", default=0.9
+    ) == pytest.approx(0.9)
 
 
 def test_table_text_reads_referenced_asset():
@@ -101,12 +103,12 @@ def test_table_text_reads_referenced_asset():
 
     bundle = _bundle(read_asset=read_asset)
 
-    assert bundle.table_text("telescope.camera.pixels.layout") == ECSV_TEXT
+    assert bundle.table_text("telescope.camera.pixel.layout") == ECSV_TEXT
     assert read == ["assets/LSTN-design/layout.ecsv"]
 
 
 def test_table_returns_astropy_table():
-    table = _bundle().table("telescope.camera.pixels.layout")
+    table = _bundle().table("telescope.camera.pixel.layout")
 
     assert isinstance(table, Table)
     assert table["x"].tolist() == [1.5, 2.5]
@@ -116,17 +118,17 @@ def test_table_text_rejects_values_without_table_reference():
     bundle = _bundle()
 
     with pytest.raises(KeyError, match="does not reference a table in field 'table'"):
-        bundle.table_text("telescope.camera.digitiser.sampling_rate")
+        bundle.table_text("telescope.camera.signal_chain.sampling_rate")
 
 
 def test_table_text_rejects_unknown_field():
     with pytest.raises(KeyError, match="in field 'other'"):
-        _bundle().table_text("telescope.camera.pixels.layout", field="other")
+        _bundle().table_text("telescope.camera.pixel.layout", field="other")
 
 
 def test_table_reads_nested_table_reference_by_dotted_field():
     parameters = {
-        "telescope.camera.trigger.digital_sum": {
+        "telescope.camera.trigger.logic": {
             "value": {"threshold": {"value": 62, "unit": "count"}, "shaping": {"table": "a.ecsv"}},
             "parameter_version": "1.0.0",
             "owner": "LSTN-01",
@@ -135,7 +137,7 @@ def test_table_reads_nested_table_reference_by_dotted_field():
     }
     bundle = _bundle(parameters=parameters, read_asset=lambda relative: ECSV_TEXT.encode("utf-8"))
 
-    table = bundle.table("telescope.camera.trigger.digital_sum", "shaping.table")
+    table = bundle.table("telescope.camera.trigger.logic", "shaping.table")
 
     assert table["x"].tolist() == [1.5, 2.5]
 
@@ -157,7 +159,7 @@ def test_table_bytes_reads_absolute_path(tmp_test_directory):
 
 def test_set_value_replaces_value_and_version_in_memory():
     bundle = _bundle()
-    path = "telescope.camera.digitiser.sampling_rate"
+    path = "telescope.camera.signal_chain.sampling_rate"
 
     bundle.set_value(path, {"value": 3.0, "unit": "GHz"}, parameter_version="3.0.0")
 
@@ -167,7 +169,7 @@ def test_set_value_replaces_value_and_version_in_memory():
 
 def test_set_value_keeps_version_by_default():
     bundle = _bundle()
-    path = "telescope.camera.digitiser.sampling_rate"
+    path = "telescope.camera.signal_chain.sampling_rate"
 
     bundle.set_value(path, {"value": 3.0, "unit": "GHz"})
 
@@ -178,7 +180,7 @@ def test_set_value_does_not_change_other_bundles_sharing_parameters():
     parameters = _bundle().parameters
     first = _bundle(parameters=parameters)
     second = _bundle(parameters=parameters)
-    path = "telescope.camera.digitiser.sampling_rate"
+    path = "telescope.camera.signal_chain.sampling_rate"
 
     first.set_value(path, {"value": 9.0, "unit": "GHz"})
 
@@ -187,7 +189,7 @@ def test_set_value_does_not_change_other_bundles_sharing_parameters():
 
 def test_set_value_of_absent_path_raises():
     with pytest.raises(KeyError):
-        _bundle().set_value("telescope.entrance.filter", 0.5)
+        _bundle().set_value("telescope.camera.window.global_transmission", 0.5)
 
 
 def test_from_directory_reads_model_json_and_assets(tmp_test_directory):
@@ -200,7 +202,7 @@ def test_from_directory_reads_model_json_and_assets(tmp_test_directory):
         "model_version": "8.0.0",
         "instrument": "LSTN-01",
         "design": "LSTN-design",
-        "absent": ["telescope.entrance.filter"],
+        "absent": ["telescope.camera.window.global_transmission"],
         "parameters": _bundle().parameters,
     }
     (directory / "model.json").write_text(json.dumps(document), encoding="utf-8")
@@ -210,8 +212,8 @@ def test_from_directory_reads_model_json_and_assets(tmp_test_directory):
     assert bundle.model_version == "8.0.0"
     assert bundle.instrument == "LSTN-01"
     assert bundle.design == "LSTN-design"
-    assert bundle.absent == ["telescope.entrance.filter"]
-    assert bundle.table("telescope.camera.pixels.layout")["x"].tolist() == [1.5, 2.5]
+    assert bundle.absent == ["telescope.camera.window.global_transmission"]
+    assert bundle.table("telescope.camera.pixel.layout")["x"].tolist() == [1.5, 2.5]
 
 
 def _write_model_json(directory, document):
@@ -282,12 +284,12 @@ def test_from_directory_accepts_minor_format_version(tmp_test_directory):
 def test_write_copies_tables_and_round_trips(tmp_test_directory):
     table_file = Path(tmp_test_directory) / "override.ecsv"
     table_file.write_text(ECSV_TEXT, encoding="utf-8")
-    path = "telescope.camera.pixels.layout"
+    path = "telescope.camera.pixel.layout"
     bundle = _bundle(
         read_asset=lambda relative: ECSV_TEXT.encode("utf-8"),
         parameters={
             path: {
-                "value": {"table": "assets/LSTN-design/telescope.camera.pixels.layout/a.ecsv"},
+                "value": {"table": "assets/LSTN-design/telescope.camera.pixel.layout/a.ecsv"},
                 "parameter_version": "1.0.0",
                 "owner": "LSTN-design",
                 "schema_version": "1.0.0",

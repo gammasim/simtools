@@ -113,7 +113,7 @@ def test_array_model_export_keeps_telescope_context_and_parameter_records(north_
     )
     assert exported["site_model"]["site_name"] == "North"
     assert exported["site_model"]["model_version"] == "8.0.0"
-    assert "conditions.atmosphere.profile" in exported["site_model"]["parameters"]
+    assert "environment.atmosphere.profile" in exported["site_model"]["parameters"]
     assert exported["array_elements"]["LSTN-01"] == north_array_model.array_elements["LSTN-01"]
 
 

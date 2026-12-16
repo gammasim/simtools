@@ -94,7 +94,9 @@ def main():
         context=app_context,
     )
     fadc_sum_bins = telescope_model.value("telescope.camera.readout.window")["bins"]["value"]
-    fadc_mhz = telescope_model.quantity("telescope.camera.digitiser.sampling_rate").to_value("MHz")
+    fadc_mhz = telescope_model.quantity("telescope.camera.signal_chain.sampling_rate").to_value(
+        "MHz"
+    )
     if not math.isfinite(fadc_mhz) or fadc_mhz <= 0:
         raise ValueError("fadc_mhz must be finite and positive to derive pulse-shape parameters.")
 
@@ -131,8 +133,8 @@ def main():
         parameter=_PULSE_SHAPE,
         value={
             "type": "gaussian_exponential",
-            "width": {"value": sigma_ns, "unit": "ns"},
-            "exponential_decay": {"value": tau_ns, "unit": "ns"},
+            "sigma": {"value": sigma_ns, "unit": "ns"},
+            "decay_time": {"value": tau_ns, "unit": "ns"},
         },
         instrument=instrument,
         parameter_version=parameter_version,

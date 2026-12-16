@@ -11,11 +11,10 @@ from simtools.data_model import product_checksum
 from simtools.io.output_paths import OutputPaths
 from simtools.production_configuration import jobs_io, parameter_scans
 
-_ANALOG_SUM_THRESHOLD = "telescope.camera.trigger.analog_sum.threshold"
-_DIGITAL_SUM_THRESHOLD = "telescope.camera.trigger.digital_sum.threshold"
-_MAJORITY_THRESHOLD = "telescope.camera.trigger.majority.threshold"
-_MIN_PHOTONS = "software.sim_telarray.minimum_photons"
-_NSB_SCALING = "conditions.night_sky.scaling"
+_TRIGGER_THRESHOLD = "telescope.camera.trigger.logic.threshold"
+_MIN_PHOTONS = "software.telescope_simulation.photon_threshold"
+_MIN_PHOTOELECTRONS = "software.telescope_simulation.photoelectron_threshold"
+_NSB_SCALING = "environment.nsb.scaling"
 _OVERWRITE_BASE = {"changes": {}}
 _VALID_PARAMETER = {
     "name": "mp",
@@ -29,7 +28,7 @@ def _base_args(tmp_test_directory, model_version="8.0.0"):
         "site": "North",
         "model_version": model_version,
         "array_layout_name": "LSTN-01",
-        "threshold_parameter": _ANALOG_SUM_THRESHOLD,
+        "trigger_type": "analog_sum",
         "simulation_software": ["corsika", "sim_telarray"],
         "azimuth_angle": 0.0 * u.deg,
         "zenith_angle": 20.0 * u.deg,
@@ -106,9 +105,9 @@ def test_format_value_for_name(value, expected):
 def test_set_nested_parameter_creates_missing_path_and_sets_record_value():
     data = {}
     parameter_scans._set_nested_parameter(
-        data, ["changes", "LSTN-01", _ANALOG_SUM_THRESHOLD], {"value": 220, "unit": "mV"}
+        data, ["changes", "LSTN-01", _TRIGGER_THRESHOLD], {"value": 220, "unit": "mV"}
     )
-    assert data == {"changes": {"LSTN-01": {_ANALOG_SUM_THRESHOLD: {"value": 220, "unit": "mV"}}}}
+    assert data == {"changes": {"LSTN-01": {_TRIGGER_THRESHOLD: {"value": 220, "unit": "mV"}}}}
 
 
 def test_set_nested_parameter_replaces_existing_record_value():
@@ -126,7 +125,7 @@ def test_set_nested_parameter_rejects_non_dict_intermediate():
 
 @pytest.mark.parametrize(
     "path",
-    ["LSTN-01.software.sim_telarray.minimum_photons", "changes.LSTN-01"],
+    ["LSTN-01.software.telescope_simulation.photon_threshold", "changes.LSTN-01"],
 )
 def test_split_change_path_rejects_paths_outside_changes(path):
     with pytest.raises(ValueError, match=r"must be 'changes\.<element>\.<path>'"):
@@ -134,10 +133,10 @@ def test_split_change_path_rejects_paths_outside_changes(path):
 
 
 def test_split_change_path_keeps_dotted_record_path():
-    assert parameter_scans._split_change_path(f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}") == [
+    assert parameter_scans._split_change_path(f"changes.LSTN-01.{_TRIGGER_THRESHOLD}") == [
         "changes",
         "LSTN-01",
-        _ANALOG_SUM_THRESHOLD,
+        _TRIGGER_THRESHOLD,
     ]
 
 
@@ -147,9 +146,9 @@ def test_split_change_path_keeps_dotted_record_path():
         ("array.location.reference_point.latitude", {"value": 1, "unit": "rad"}),
         (_MIN_PHOTONS, {"value": 0}),
         (_NSB_SCALING, {"value": 1.5}),
-        (_ANALOG_SUM_THRESHOLD, {"value": 220, "unit": "mV"}),
-        (_DIGITAL_SUM_THRESHOLD, {"value": 22, "unit": "count"}),
-        (_MAJORITY_THRESHOLD, {"value": 10.5, "unit": "mV"}),
+        (_TRIGGER_THRESHOLD, {"value": 220, "unit": "mV"}),
+        (_TRIGGER_THRESHOLD, {"value": 22, "unit": "count"}),
+        (_TRIGGER_THRESHOLD, {"value": 10.5, "unit": "mV"}),
     ],
 )
 def test_validate_record_value_accepts_record_and_field_values(path, value):
@@ -162,10 +161,10 @@ def test_validate_record_value_accepts_record_and_field_values(path, value):
         ("array.location.reference_point.latitude", {"value": 2, "unit": "rad"}),
         (_MIN_PHOTONS, {"value": -1}),
         (_MIN_PHOTONS, 5),
-        (_ANALOG_SUM_THRESHOLD, 220),
-        (_ANALOG_SUM_THRESHOLD, {"value": 220, "unit": "count"}),
-        (_DIGITAL_SUM_THRESHOLD, {"value": 2.5, "unit": "count"}),
-        (_MAJORITY_THRESHOLD, {"value": 10}),
+        (_TRIGGER_THRESHOLD, 220),
+        (_TRIGGER_THRESHOLD, {"value": 220, "unit": "ns"}),
+        (_TRIGGER_THRESHOLD, {"value": -1, "unit": "mV"}),
+        (_TRIGGER_THRESHOLD, {"value": 10}),
     ],
 )
 def test_validate_record_value_rejects_invalid_values(path, value):
@@ -176,8 +175,8 @@ def test_validate_record_value_rejects_invalid_values(path, value):
 @pytest.mark.parametrize(
     ("path", "match"),
     [
-        ("telescope.camera.trigger.analog_sum.unknown", "'unknown' is not a field of parameter"),
-        ("software.sim_telarray.unknown_parameter", "Unknown model parameter path"),
+        ("telescope.camera.trigger.logic.unknown", "'unknown' is not a field of parameter"),
+        ("software.telescope_simulation.unknown_parameter", "Unknown model parameter path"),
     ],
 )
 def test_validate_record_value_rejects_unknown_paths(path, match):
@@ -216,8 +215,8 @@ def test_expand_job_grid_with_scan_uses_explicit_label_and_job_grid_updates(tmp_
             "job_grid_updates": {"array_layout_name": "LSTN-01"},
             "parameters": [
                 {
-                    "name": _ANALOG_SUM_THRESHOLD,
-                    "path": f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}",
+                    "name": _TRIGGER_THRESHOLD,
+                    "path": f"changes.LSTN-01.{_TRIGGER_THRESHOLD}",
                     "values": [{"value": 220.0, "unit": "mV"}],
                     "label": "asum",
                     "label_separator": "",
@@ -233,7 +232,7 @@ def test_expand_job_grid_with_scan_uses_explicit_label_and_job_grid_updates(tmp_
     assert metadata["model_parameter_sets"] == {
         "asum220": {
             **base_changes,
-            "LSTN-01": {_ANALOG_SUM_THRESHOLD: {"value": 220, "unit": "mV"}},
+            "LSTN-01": {_TRIGGER_THRESHOLD: {"value": 220, "unit": "mV"}},
         }
     }
 
@@ -282,7 +281,7 @@ def test_expand_job_grid_with_scan_builds_cartesian_product(tmp_test_directory):
             "Unknown model parameter path",
         ),
         (
-            {"changes": {"LSTN-01": {"telescope.camera.trigger.analog_sum.unknown": {"value": 1}}}},
+            {"changes": {"LSTN-01": {"telescope.camera.trigger.logic.unknown": {"value": 1}}}},
             [_VALID_PARAMETER],
             "'unknown' is not a field of parameter",
         ),
@@ -307,11 +306,11 @@ def test_expand_job_grid_with_scan_builds_cartesian_product(tmp_test_directory):
             [
                 {
                     "name": "asum",
-                    "path": f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}",
+                    "path": f"changes.LSTN-01.{_TRIGGER_THRESHOLD}",
                     "values": [220],
                 }
             ],
-            f"{_ANALOG_SUM_THRESHOLD}: invalid value",
+            f"{_TRIGGER_THRESHOLD}: invalid value",
         ),
         (
             _OVERWRITE_BASE,
@@ -471,7 +470,7 @@ def test_generate_scan_grid_writes_scan_config_and_expands_grid(tmp_test_directo
         "changes": {
             "LSTN-01": {
                 _MIN_PHOTONS: {"value": 0},
-                "software.sim_telarray.minimum_photoelectrons": {"value": 0},
+                _MIN_PHOTOELECTRONS: {"value": 0},
             },
             "OBS-North": {_NSB_SCALING: {"value": 2}},
         }
@@ -479,24 +478,20 @@ def test_generate_scan_grid_writes_scan_config_and_expands_grid(tmp_test_directo
 
 
 @pytest.mark.parametrize(
-    ("algorithm", "expected_param"),
-    [
-        ("analog_sum", _ANALOG_SUM_THRESHOLD),
-        ("digital_sum", _DIGITAL_SUM_THRESHOLD),
-        ("majority", _MAJORITY_THRESHOLD),
-    ],
+    "trigger_type",
+    ["analog_sum", "digital_sum", "majority"],
 )
-def test_threshold_parameter_is_chosen_from_telescope_model(
-    algorithm, expected_param, tmp_test_directory, run_context, mocker
+def test_trigger_type_is_chosen_from_telescope_model(
+    trigger_type, tmp_test_directory, run_context, mocker
 ):
     telescope_model = mocker.patch(
         "simtools.production_configuration.parameter_scans.TelescopeModel"
     ).return_value
-    telescope_model.value.return_value = {"selected": algorithm}
+    telescope_model.value.return_value = {"type": trigger_type}
     args = _base_args(tmp_test_directory)
 
-    assert parameter_scans._threshold_param_name(args, "LSTN-01", run_context) == expected_param
-    telescope_model.value.assert_called_once_with("telescope.camera.trigger.algorithm")
+    assert parameter_scans._trigger_type(args, "LSTN-01", run_context) == trigger_type
+    telescope_model.value.assert_called_once_with("telescope.camera.trigger.logic")
 
 
 def test_threshold_values_require_explicit_scan():
@@ -523,17 +518,17 @@ def test_invalid_configured_thresholds_are_rejected(trigger_thresholds, error):
 
 
 @pytest.mark.parametrize(
-    ("threshold_parameter", "unit", "label"),
+    ("trigger_type", "unit", "label"),
     [
-        (_ANALOG_SUM_THRESHOLD, "mV", "asum"),
-        (_DIGITAL_SUM_THRESHOLD, "count", "dsum"),
-        (_MAJORITY_THRESHOLD, "mV", "discriminator"),
+        ("analog_sum", "mV", "asum"),
+        ("digital_sum", "count", "dsum"),
+        ("majority", "mV", "discriminator"),
     ],
 )
 def test_scan_config_threshold_values_use_descriptor_shape(
-    tmp_test_directory, threshold_parameter, unit, label
+    tmp_test_directory, trigger_type, unit, label
 ):
-    args = {**_base_args(tmp_test_directory), "threshold_parameter": threshold_parameter}
+    args = {**_base_args(tmp_test_directory), "trigger_type": trigger_type}
     parameter_scan = parameter_scans._scan_config("nsb", "LSTN-01", args)["parameter_scan"]
 
     assert parameter_scan["parameters"][0]["values"][0] == {"value": 220, "unit": unit}
@@ -555,13 +550,13 @@ def test_scan_config_contains_curve_overwrite_and_trigger_scan(
     assert overwrite["changes"]["OBS-North"] == {_NSB_SCALING: {"value": 2}}
     assert overwrite["changes"]["LSTN-01"] == {
         _MIN_PHOTONS: {"value": min_photons},
-        "software.sim_telarray.minimum_photoelectrons": {"value": min_photoelectrons},
+        _MIN_PHOTOELECTRONS: {"value": min_photoelectrons},
     }
     values = [{"value": value, "unit": "mV"} for value in range(220, 320, 10)]
     assert scan_config["parameter_scan"]["parameters"] == [
         {
-            "name": _ANALOG_SUM_THRESHOLD,
-            "path": f"changes.LSTN-01.{_ANALOG_SUM_THRESHOLD}",
+            "name": _TRIGGER_THRESHOLD,
+            "path": f"changes.LSTN-01.{_TRIGGER_THRESHOLD}",
             "values": values,
             "label": "asum",
             "label_separator": "",
@@ -576,7 +571,7 @@ def test_threshold_scan_expands_to_descriptor_shaped_parameter_sets(tmp_test_dir
     scan_grid = _write_expansion(tmp_test_directory, scan_config)
 
     _, metadata = jobs_io.read_job_grid(scan_grid)
-    record = metadata["model_parameter_sets"]["asum220"]["LSTN-01"][_ANALOG_SUM_THRESHOLD]
+    record = metadata["model_parameter_sets"]["asum220"]["LSTN-01"][_TRIGGER_THRESHOLD]
     assert record == {"value": 220, "unit": "mV"}
 
 
@@ -601,8 +596,8 @@ def test_expand_job_grid_with_scan_keeps_base_grid_metadata(tmp_test_directory):
                     "overwrite": _OVERWRITE_BASE,
                     "parameters": [
                         {
-                            "name": _DIGITAL_SUM_THRESHOLD,
-                            "path": f"changes.LSTN-01.{_DIGITAL_SUM_THRESHOLD}",
+                            "name": _TRIGGER_THRESHOLD,
+                            "path": f"changes.LSTN-01.{_TRIGGER_THRESHOLD}",
                             "values": [
                                 {"value": 22, "unit": "count"},
                                 {"value": 23, "unit": "count"},
@@ -639,6 +634,6 @@ def test_generate_scan_grids_rejects_missing_thresholds(tmp_test_directory):
         parameter_scans.generate_scan_grids(args, Mock())
 
 
-def test_trigger_threshold_rejects_unknown_parameter_path():
-    with pytest.raises(ValueError, match="Unknown trigger threshold parameter"):
-        parameter_scans._trigger_threshold("telescope.camera.trigger.unknown.threshold")
+def test_trigger_threshold_rejects_unknown_trigger_type():
+    with pytest.raises(ValueError, match="Unknown trigger type"):
+        parameter_scans._trigger_threshold("unknown")

@@ -8,8 +8,8 @@ obdeect weight, so the sum of weights per pixel estimates the mean number of pho
 sums are normalised to the mean over existing pixels with photons (mean 1), and the error
 of each pixel is ``sqrt(sum of squared weights) / mean``. The result is written as the
 table of relative photons per pixel (``pixel_id``, ``relative_photons``) and the model
-record ``light_source.emission.dc_illumination`` of the DC device, which references the
-table and keeps the pixel rate of the model.
+record ``light_source.emission.dc_illumination.relative_photons_at_pixel`` of the DC device,
+which references the table.
 
 The pulses are traced in ``--max_workers`` parallel processes; the result does not depend
 on the number of workers.
@@ -47,11 +47,10 @@ from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import scientific_int
 from simtools.data_model.metadata_collector import MetadataCollector
 from simtools.data_model.model_data_writer import ModelDataWriter
-from simtools.model.calibration_model import DC_ILLUMINATION_PATH
 from simtools.model.model_utils import initialize_simulation_models
 from simtools.runners.flasher_dc_photons import count_flasher_photons
 
-PARAMETER_NAME = DC_ILLUMINATION_PATH
+PARAMETER_NAME = "light_source.emission.dc_illumination.relative_photons_at_pixel"
 TABLE_NAME = "flasher_dc_relative_photons_at_pixel"
 _logger = logging.getLogger(__name__)
 DC_CALIBRATION_DEVICE_TYPE = "flat_fielding_dc"
@@ -194,7 +193,7 @@ def _record_file_name(args):
 
 
 def _write_dc_illumination(context, calibration_model, relative):
-    """Write the relative photon table and the dc_illumination record of the DC device."""
+    """Write the relative photon table and its record of the DC device."""
     args = context.args
     output_path = context.paths.get_output_directory(sub_dir=PARAMETER_NAME)
     table_file = f"{TABLE_NAME}-{args['parameter_version']}.ecsv"
@@ -211,10 +210,7 @@ def _write_dc_illumination(context, calibration_model, relative):
     )
     ModelDataWriter.write_model_record(
         parameter=PARAMETER_NAME,
-        value={
-            **calibration_model.value(PARAMETER_NAME),
-            "relative_photons_at_pixel": {"table": table_file},
-        },
+        value={"table": table_file},
         instrument=calibration_model.name,
         parameter_version=args["parameter_version"],
         output_file=Path(_record_file_name(args)),

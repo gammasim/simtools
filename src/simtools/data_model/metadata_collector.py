@@ -68,7 +68,7 @@ _PARAMETER_ASSOCIATIONS = {
     "Site": "Site",
 }
 # Association class of a model parameter, from the root of its path.
-_PARAMETER_ROOT_CLASSES = {"telescope": "Telescope", "array": "Site", "conditions": "Site"}
+_PARAMETER_ROOT_CLASSES = {"telescope": "Telescope", "array": "Site", "environment": "Site"}
 
 
 class MetadataCollector:

@@ -27,7 +27,9 @@ ENCODING = "utf-8"
 TELESCOPE = "MSTS-01"
 ILLUMINATOR_NAME = "ILLN-01"
 FLASHER_NAME = "MSFx-FlashCam"
-FOCAL_SURFACE = "telescope.optics.focal_surface"
+FOCAL_LENGTH = "telescope.optics.focal_length"
+FOCUS_OFFSET = "telescope.optics.focus_offset"
+FOCAL_SURFACE = "telescope.camera.focal_surface"
 AXES_OFFSETS = "telescope.positioner.axes_offsets"
 PHOTONS = "light_source.emission.photons_per_pulse"
 SPECTRUM = "light_source.emission.spectrum"
@@ -52,23 +54,25 @@ def _telescope_records(position=(10.0, 0.0, 10.0), offsets=(0.0, 0.0), dual_mirr
     if dual_mirror:
         coefficients = {f"p{index}": _q(0.0, None) for index in range(20)}
         coefficients["p0"] = _q(250.0, None)
-        surface = {
-            "shape": {"coefficients": coefficients, "reference_radius": _q(0.01, "m")},
-            "focus_offset": focus,
+        geometry = {
+            FOCAL_SURFACE: {
+                "shape": {"coefficients": coefficients, "reference_radius": _q(0.01, "m")}
+            }
         }
     else:
-        surface = {"focal_length": _q(16.0, "m"), "focus_offset": focus}
+        geometry = {FOCAL_LENGTH: _q(16.0, "m")}
     return {
+        **geometry,
+        FOCUS_OFFSET: focus,
         "telescope.position": _ground(*position),
         AXES_OFFSETS: {
             "azimuth_to_elevation": _q(offsets[0], "m"),
             "elevation_to_optical": _q(offsets[1], "m"),
         },
         "telescope.optics.bounding_sphere": _q(15.0, "m"),
-        "telescope.optics.type": {
+        "telescope.optics.design": {
             "selected": DUAL_MIRROR_SELECTION if dual_mirror else "single_mirror"
         },
-        FOCAL_SURFACE: surface,
         "telescope.camera.body": {
             "diameter": _q(2.0, "m"),
             "depth": _q(0.0, "m"),
@@ -83,12 +87,9 @@ def _common_light_source_records(selected, **extra):
         "light_source.type": {"selected": selected},
         PHOTONS: {"emitted": 1000},
         SPECTRUM: {"type": "monochromatic", "wavelength": _q(300.0, "nm")},
-        "light_source.emission.angular_distribution": {
-            "type": "isotropic",
-            "width": _q(0.0, "deg"),
-        },
-        "light_source.emission.pulse_shape": {"type": "gaussian", "width": _q(2.0, "ns")},
-        "software.simtools.photon_bunch_size": {"value": 7},
+        "light_source.emission.angular_distribution": {"type": "isotropic"},
+        "light_source.emission.pulse_shape": {"type": "gaussian", "sigma": _q(2.0, "ns")},
+        "light_source.emission.photon_bunch_size": {"value": 7},
         **extra,
     }
 
@@ -98,7 +99,7 @@ def _illuminator_records():
         ILLUMINATOR,
         **{
             LIGHT_SOURCE_POSITION_PATH: _ground(0.0, 0.0, -2.0),
-            "light_source.positioner.emission_point": {"z": _q(2.0, "m")},
+            "light_source.tower_height": _q(2.0, "m"),
         },
     )
 
@@ -199,7 +200,9 @@ def test_init_uses_the_model_directory(make_simulator, tmp_test_directory):
 
 def test_init_writes_table_files_of_the_models(simulator):
     directory = simulator.telescope_model.config_file_directory
-    assert any(path.name.startswith("atmosphere_profile") for path in directory.iterdir())
+    assert any(
+        path.name.startswith("atmosphere_atmosphere_profile") for path in directory.iterdir()
+    )
 
 
 def test_get_available_wavelengths_from_config(make_simulator, run_context, model_repository):
@@ -489,7 +492,7 @@ def test_make_sim_telarray_command_options(simulator):
     command = simulator.make_sim_telarray_command()
     assert "-DNUM_TELESCOPES=1" in command
     assert "-C altitude=2200.0" in command
-    assert "-C atmospheric_transmission=atmosphere_transmission-OBS-South.dat" in command
+    assert "-C atmospheric_transmission=atmosphere_atmosphere_transmission-OBS-South.dat" in command
     assert "-C telescope_theta=135.0 -C telescope_phi=180.0" in command
     assert "Bypass_Optics" not in command
     assert "-C random_seed=" in command

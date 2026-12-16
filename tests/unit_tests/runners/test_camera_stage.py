@@ -158,7 +158,7 @@ class _FakeRepository:
             (
                 site,
                 "OBS-North",
-                {"parameters": {"conditions.night_sky.scaling": {"value": {"value": 1.0}}}},
+                {"parameters": {"environment.nsb.scaling": {"value": {"value": 1.0}}}},
             ),
             (output / "global", "global", {"parameters": {}}),
         ):
@@ -232,10 +232,10 @@ def _telescope(name, values=None, tables=None):
     if values is None:
         values = {
             "telescope.camera.digitiser": {"rate": 2.0 if name == "LSTN-02" else 1.0},
-            "telescope.camera.night_sky.pixel_rate": {"table": "nsb.ecsv"},
+            "telescope.camera.nsb.pixel_rate": {"table": "nsb.ecsv"},
             "telescope.position": {"ground": {"x": int(name[-2:])}},
         }
-    tables = tables or {"telescope.camera.night_sky.pixel_rate": "pixel_id pixel_rate\n0 0.2\n"}
+    tables = tables or {"telescope.camera.nsb.pixel_rate": "pixel_id pixel_rate\n0 0.2\n"}
     return SimpleNamespace(
         name=name,
         model_version="7.0.0",
@@ -244,7 +244,7 @@ def _telescope(name, values=None, tables=None):
         bundles={
             "instrument": _FakeBundle(name),
             "site": _FakeBundle(
-                "OBS-North", {"conditions.night_sky.scaling": {"value": {"value": 1.0}}}
+                "OBS-North", {"environment.nsb.scaling": {"value": {"value": 1.0}}}
             ),
             "global": _FakeBundle("global"),
         },
@@ -523,7 +523,7 @@ def test_camera_key_ignores_the_position_and_compares_table_content():
     )
     other_table = _telescope(
         "LSTN-01",
-        tables={"telescope.camera.night_sky.pixel_rate": "pixel_id pixel_rate\n0 0.3\n"},
+        tables={"telescope.camera.nsb.pixel_rate": "pixel_id pixel_rate\n0 0.3\n"},
     )
     assert camera_stage._camera_key(first, "7.0.0", settings) != camera_stage._camera_key(
         other_table, "7.0.0", settings

@@ -54,9 +54,9 @@ class _Telescope:
         self._camera_transmission = camera_transmission
 
     def value(self, path):
-        if path == "telescope.camera.entrance.transmission":
+        if path == "telescope.camera.window.global_transmission":
             return {"value": self._camera_transmission}
-        assert path == "telescope.optics.type"
+        assert path == "telescope.optics.design"
         return {"selected": "dual_mirror" if self._mirror_class == 2 else "single_mirror"}
 
 
@@ -124,9 +124,9 @@ def _telescope_values(mirror_class, camera_transmission=0):
     """Return the ``value`` function of a telescope model with mirror class and transmission."""
 
     def value(path):
-        if path == "telescope.optics.type":
+        if path == "telescope.optics.design":
             return {"selected": "dual_mirror" if mirror_class == 2 else "single_mirror"}
-        assert path == "telescope.camera.entrance.transmission"
+        assert path == "telescope.camera.window.global_transmission"
         return {"value": camera_transmission}
 
     return value

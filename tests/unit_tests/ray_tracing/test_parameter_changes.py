@@ -12,15 +12,9 @@ class _MirrorModelStub:
     """Telescope model stand-in returning the mirror records read by single_mirror."""
 
     _VALUES = {
-        parameter_changes.FOCAL_SURFACE: {
-            "focal_length": {"value": 2800.0, "unit": "cm"},
-            "focus_offset": {"axial_offset": {"value": 0.0, "unit": "m"}},
-            "frame": "telescope",
-        },
         parameter_changes.DISH: {
             "shape": "parabolic",
             "shape_length": {"value": 1200.0, "unit": "cm"},
-            "vertex_offset": {"value": 0.0, "unit": "cm"},
             "frame": "primary_mirror_frame",
         },
         parameter_changes.CAMERA_BODY: {
@@ -57,10 +51,11 @@ def test_single_mirror():
         model_schema.validate_value(path, record)
     assert changes[parameter_changes.FACETS] == {"table": "mirror.ecsv"}
     assert changes[parameter_changes.FACET_FOCAL_LENGTH] == {"value": 1600.0, "unit": "cm"}
-    assert changes[parameter_changes.FOCAL_SURFACE]["focal_length"] == {"value": 32.0, "unit": "m"}
+    assert changes[parameter_changes.FOCAL_LENGTH] == {"value": 32.0, "unit": "m"}
+    assert changes[parameter_changes.FOCUS_OFFSET]["axial_offset"] == {"value": 0.0, "unit": "m"}
     assert changes[parameter_changes.DISH]["shape"] == "spherical"
     assert changes[parameter_changes.DISH]["shape_length"] == {"value": 1600.0, "unit": "cm"}
-    assert changes[parameter_changes.OBSCURATION_TYPE] == {"selected": "parametrised"}
+    assert changes[parameter_changes.OBSCURATION_TYPE] == {"selected": "parameterized"}
     body = changes[parameter_changes.CAMERA_BODY]
     assert body["diameter"] == {"value": 0.0, "unit": "m"}
     assert body["shape"] == {"type": "circle"}
@@ -79,18 +74,18 @@ def test_option_text_writes_unset_value_as_none():
 def test_facets_with_descriptor_columns_cast_shape_codes_to_float():
     table = Table(
         {
-            "mirror_x": [0.0],
-            "mirror_y": [0.0],
-            "mirror_diameter": [120.0],
+            "x": [0.0],
+            "y": [0.0],
+            "diameter": [120.0],
             "focal_length": [0.0],
             "shape_type": [3],
-            "mirror_z": [0.0],
+            "z": [0.0],
             "mirror_panel_id": [1],
         }
     )
 
     converted = parameter_changes._facets_with_descriptor_columns(table)
 
-    assert list(converted.colnames) == list(export_common._FACET_COLUMNS)
+    assert list(converted.colnames) == list(export_common._MIRROR_PANEL_COLUMNS)
     assert converted["shape_type"].dtype.kind == "f"
     assert converted["shape_type"][0] == pytest.approx(3.0)

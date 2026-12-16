@@ -29,12 +29,12 @@ TELESCOPE_EVENTS = "telescope_events"
 GAINS = ("HG", "LG")
 GAIN_CHANNELS = ("high_gain", "low_gain")
 PULSE_SHAPE = "telescope.camera.signal_chain.pulse_shape"
-SIGNAL_AMPLITUDE = "telescope.camera.signal_chain.amplitude"
+SIGNAL_AMPLITUDE = "telescope.camera.signal_chain.single_photoelectron_amplitude"
 SIGNAL_SENSITIVITY = "telescope.camera.signal_chain.sensitivity"
 SIGNAL_PEDESTAL = "telescope.camera.signal_chain.pedestal"
 SIGNAL_SATURATION = "telescope.camera.signal_chain.saturation"
-SAMPLING_RATE = "telescope.camera.digitiser.sampling_rate"
-TIMING = "telescope.camera.photodetector.timing"
+SAMPLING_RATE = "telescope.camera.signal_chain.sampling_rate"
+TIMING = "telescope.camera.photodetector.transit_time_variation"
 INTENSITY = "illumination"
 NONLINEAR = "nonlinear"
 LINEAR = "linear_clipped"
@@ -130,15 +130,8 @@ def _channel(model, path, gain_index, inherit_high_gain=True):
 
 
 def _transit_time_jitter(model):
-    """Return the photon-scope transit-time spread [ns] of the photodetector timing."""
-    sigmas = [
-        variation["distribution"]["sigma"]
-        for variation in model.value(TIMING).get("variations", [])
-        if variation["scope"] == "photon"
-    ]
-    if not sigmas:
-        raise ValueError(f"{TIMING} has no photon-scope variation (transit-time jitter)")
-    return _finite(sigmas[-1], TIMING)
+    """Return the photoelectron transit-time jitter [ns] of the photodetector."""
+    return _finite(model.quantity(TIMING, "photoelectron_jitter").to_value(u.ns), TIMING)
 
 
 def _time_ns(table):

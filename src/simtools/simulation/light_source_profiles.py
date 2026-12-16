@@ -1,8 +1,8 @@
 """Angular and temporal emission profiles of calibration light sources.
 
-The profiles follow the calibration-model parameters ``flasher_angular_distribution``
-(with ``flasher_angular_distribution_width``) and ``flasher_pulse_shape``. They are
-tables, linear between nodes, for ray-tracing backends that make the light themselves.
+The profiles follow the calibration-model parameters ``light_source.emission.angular_distribution``
+and ``light_source.emission.pulse_shape``. They are tables, linear between nodes, for ray-tracing
+backends that make the light themselves.
 """
 
 import numpy as np
@@ -11,11 +11,6 @@ from simtools.simtel.pulse_shapes import generate_pulse_from_rise_fall_times
 
 SAMPLES = 201  # Nodes of a tabulated smooth profile.
 N_SIGMA = 5.0  # Range of a Gaussian profile in standard deviations.
-_PULSE_SHAPE_NAMES = {  # Pulse shape types of the simulation model.
-    "gaussian": "gauss",
-    "gaussian_exponential": "gauss-exponential",
-    "top_hat": "tophat",
-}
 
 
 def angular_profile(shape, width_deg, samples=SAMPLES, n_sigma=N_SIGMA):
@@ -25,9 +20,8 @@ def angular_profile(shape, width_deg, samples=SAMPLES, n_sigma=N_SIGMA):
     Parameters
     ----------
     shape: str
-        ``Isotropic``, ``Gauss`` (standard deviation ``width_deg``), ``FilledCone``
-        (half opening angle ``width_deg``) or ``Lambertian`` (cosine, up to
-        ``width_deg``).
+        ``isotropic``, ``gaussian`` (standard deviation ``width_deg``), ``filled_cone``
+        (half opening angle ``width_deg``) or ``lambertian`` (cosine, up to ``width_deg``).
     width_deg: float
         Width of the distribution [deg].
     samples: int
@@ -40,14 +34,14 @@ def angular_profile(shape, width_deg, samples=SAMPLES, n_sigma=N_SIGMA):
     tuple of numpy.ndarray
         Angles [deg] and relative intensities.
     """
-    name = str(shape).lower()
+    name = str(shape)
     if name == "isotropic":
         return np.array([0.0, 180.0]), np.array([1.0, 1.0])
     if width_deg <= 0.0:
         raise ValueError(f"Angular distribution '{shape}' needs a positive width")
-    if name == "filledcone":
+    if name == "filled_cone":
         return np.array([0.0, width_deg, width_deg * (1.0 + 1e-9)]), np.array([1.0, 1.0, 0.0])
-    if name == "gauss":
+    if name == "gaussian":
         angles = np.linspace(0.0, min(n_sigma * width_deg, 180.0), samples)
         return angles, np.exp(-0.5 * (angles / width_deg) ** 2)
     if name == "lambertian":
@@ -63,10 +57,10 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
     Parameters
     ----------
     shape: str
-        ``TopHat`` (full width ``width_ns``), ``Gauss`` (standard deviation
-        ``width_ns``), ``Exponential`` (decay time ``decay_ns``) or
-        ``Gauss-Exponential`` (10-90% rise time ``width_ns``, 90-10% fall time
-        ``decay_ns``, a Gaussian convolved with an exponential).
+        ``top_hat`` (full width ``width_ns``), ``gaussian`` (standard deviation
+        ``width_ns``), ``exponential`` (decay time ``decay_ns``) or ``gaussian_exponential``
+        (10-90% rise time ``width_ns``, 90-10% fall time ``decay_ns``, a Gaussian convolved
+        with an exponential).
     width_ns, decay_ns: float
         Width and decay time [ns].
     samples: int
@@ -81,14 +75,13 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
     tuple of numpy.ndarray or None
         Times [ns] and rates, or None for an instantaneous pulse.
     """
-    name = str(shape).lower()
-    name = _PULSE_SHAPE_NAMES.get(name, name)
+    name = str(shape)
     if name == "exponential":
         if decay_ns <= 0.0:
             return None
         times = np.linspace(0.0, 4.0 * n_sigma * decay_ns, samples)
         return times, np.exp(-times / decay_ns)
-    if name == "gauss-exponential":
+    if name == "gaussian_exponential":
         if width_ns <= 0.0 or decay_ns <= 0.0:
             raise ValueError("A Gauss-Exponential pulse needs positive rise and fall times")
         span = n_sigma * (width_ns + 4.0 * decay_ns)
@@ -103,9 +96,9 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
         return times, np.clip(rates, 0.0, None)  # The numerical convolution dips below zero.
     if width_ns <= 0.0:
         return None
-    if name == "tophat":
+    if name == "top_hat":
         return np.array([-0.5 * width_ns, 0.5 * width_ns]), np.array([1.0, 1.0])
-    if name == "gauss":
+    if name == "gaussian":
         times = np.linspace(-n_sigma * width_ns, n_sigma * width_ns, samples)
         return times, np.exp(-0.5 * (times / width_ns) ** 2)
     raise ValueError(f"Pulse shape '{shape}' has no tabulated profile")

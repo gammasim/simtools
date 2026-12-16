@@ -15,8 +15,8 @@ INTENSITY = "intensity"
 SCAN_FILE = "scan.simtel"
 PEAK = "peak_adc"
 ADC_SUM = "adc_sum"
-SAMPLING_RATE = "telescope.camera.digitiser.sampling_rate"
-TIMING = "telescope.camera.photodetector.timing"
+SAMPLING_RATE = "telescope.camera.signal_chain.sampling_rate"
+TIMING = "telescope.camera.photodetector.transit_time_variation"
 SIGNAL_CHAIN = "telescope.camera.signal_chain"
 _CAPTURED_FIGURES = []
 
@@ -78,8 +78,10 @@ class _InMemoryTelescopeModel:
     def value(self, path):
         return self._values[path]
 
-    def quantity(self, path):
+    def quantity(self, path, field=None):
         node = self.value(path)
+        if field:
+            node = node[field]
         return u.Quantity(node["value"], node["unit"])
 
     def table(self, path, field="table"):
@@ -106,19 +108,14 @@ def _override_signal_chain(model, *, high_gain_sampling_rate=1.0, low_gain_maxim
     model.override(
         TIMING,
         {
-            "calibration_error": {"value": 0.0, "unit": "ns"},
-            "measurement_error": {"value": 0.0, "unit": "ns"},
-            "variations": [
-                {
-                    "distribution": {"sigma": 0.0, "type": "gaussian", "unit": "ns"},
-                    "relative": False,
-                    "scope": "photon",
-                }
-            ],
+            "photoelectron_jitter": {"value": 0.0, "unit": "ns"},
+            "event_jitter": {"value": 0.0, "unit": "ns"},
+            "pixel_offset": {"value": 0.0, "unit": "ns"},
+            "calibration_uncertainty": {"value": 0.0, "unit": "ns"},
         },
     )
     model.override(
-        f"{SIGNAL_CHAIN}.amplitude",
+        f"{SIGNAL_CHAIN}.single_photoelectron_amplitude",
         {
             "channels": {
                 "high_gain": {"value": 2.0, "unit": "count"},
@@ -362,7 +359,7 @@ def test_summary_keeps_repeated_illumination_steps_separate():
 def test_invalid_gain_parameters(telescope_model_mst, tmp_test_directory, value):
     _override_signal_chain(telescope_model_mst)
     telescope_model_mst.override(
-        f"{SIGNAL_CHAIN}.amplitude",
+        f"{SIGNAL_CHAIN}.single_photoelectron_amplitude",
         {"channels": {"high_gain": {"value": value, "unit": "count"}}},
     )
     _write_pulse_shape(telescope_model_mst, tmp_test_directory, Table(rows=_unified_rows()))

@@ -60,7 +60,7 @@ class _PrimaryStub:
     def has(self, path):
         return path in {
             "telescope.optics.primary.type",
-            "telescope.optics.primary.segmented.facets",
+            "telescope.optics.primary.segmented.mirror_panel",
         }
 
     def value(self, path):
@@ -72,7 +72,7 @@ class _PrimaryStub:
         return {"owner": "SSTS-design", "parameter_version": "1.0.0"}
 
     def table_text(self, path, field):
-        raise AssertionError("facets must not be read for an aspheric primary mirror")
+        raise AssertionError("mirror panels must not be read for an aspheric primary mirror")
 
 
 def test_aspheric_primary_writes_no_mirror_list_and_reads_no_facets():
@@ -105,7 +105,7 @@ class _SecondaryStub:
 
 def test_dual_mirror_without_secondary_segmentation_writes_none():
     out = export_common.Output()
-    bundle = _SecondaryStub({"telescope.optics.type": {"selected": "dual_mirror"}})
+    bundle = _SecondaryStub({"telescope.optics.design": {"selected": "dual_mirror"}})
 
     export_telescope._convert_secondary(bundle, out)
 
@@ -114,7 +114,7 @@ def test_dual_mirror_without_secondary_segmentation_writes_none():
 
 def test_single_mirror_without_secondary_segmentation_writes_no_segmentation():
     out = export_common.Output()
-    bundle = _SecondaryStub({"telescope.optics.type": {"selected": "single_mirror"}})
+    bundle = _SecondaryStub({"telescope.optics.design": {"selected": "single_mirror"}})
 
     export_telescope._convert_secondary(bundle, out)
 
@@ -123,21 +123,13 @@ def test_single_mirror_without_secondary_segmentation_writes_no_segmentation():
 
 OWNER = "LSTN-design"
 _TABLE = "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: x, datatype: float64}\nx\n1.0\n"
-_FACETS = (
+_MIRROR_PANEL = (
     "# %ECSV 1.0\n# ---\n# datatype:\n"
     + "".join(
         f"# - {{name: {name}, datatype: float64}}\n"
-        for name in (
-            "mirror_x",
-            "mirror_y",
-            "mirror_diameter",
-            "focal_length",
-            "shape_type",
-            "mirror_z",
-            "mirror_panel_id",
-        )
+        for name in ("x", "y", "diameter", "focal_length", "shape_type", "z", "mirror_panel_id")
     )
-    + "mirror_x mirror_y mirror_diameter focal_length shape_type mirror_z mirror_panel_id\n"
+    + "x y diameter focal_length shape_type z mirror_panel_id\n"
     + "1.0 2.0 120.0 2800.0 1.0 0.0 0.0\n"
 )
 
@@ -186,7 +178,7 @@ def test_position_pointing_and_positioner_records(tmp_test_directory, bundles):
                 "elevation_to_optical": _m(0.2),
             },
             "telescope.positioner.elevation_axis_height": _m(9.0),
-            "telescope.pointing.random_error": {
+            "telescope.pointing_error": {
                 "reported": _m(0.01, "deg"),
                 "unreported": _m(0.02, "deg"),
             },
@@ -218,8 +210,8 @@ def test_position_without_ground_or_utm_field_is_skipped(tmp_test_directory, bun
 
 
 def test_common_optics_records_and_focal_surface(tmp_test_directory, bundles):
-    properties, assets = _table_record("telescope.optics.properties")
-    incidence, incidence_assets = _table_record("telescope.optics.primary.incidence_angle")
+    properties, assets = _table_record("telescope.derived.optics_properties")
+    incidence, incidence_assets = _table_record("telescope.optics.primary.photon_incident_angle")
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
@@ -227,23 +219,24 @@ def test_common_optics_records_and_focal_surface(tmp_test_directory, bundles):
             **properties,
             **incidence,
             "telescope.optics.bounding_sphere": _m(15.0),
-            "telescope.optics.effective_focal_length": {
+            "telescope.derived.effective_focal_length": {
                 "mean": _m(28.0),
                 "x_z_plane": _m(28.1),
                 "y_z_plane": _m(28.2),
                 "x_offset": _m(0.1),
                 "y_offset": _m(0.2),
             },
-            "telescope.optics.focal_surface": {
+            "telescope.optics.mount_offset": _m(0.9),
+            "telescope.optics.focal_length": _m(28.0),
+            "telescope.optics.focus_offset": {
+                "axial_offset": _m(0.1),
+                "reference_zenith_angle": _m(20.0, "deg"),
+                "cosine_scale": _m(0.2),
+                "sine_scale": _m(0.3),
+            },
+            "telescope.camera.focal_surface": {
                 "shape": _surface(),
-                "focal_length": _m(28.0),
-                "focus_offset": {
-                    "axial_offset": _m(0.1),
-                    "reference_zenith_angle": _m(20.0, "deg"),
-                    "cosine_scale": _m(0.2),
-                    "sine_scale": _m(0.3),
-                },
-                "pixel_orientation": {"value": "optical_axis"},
+                "pixel_orientation": "optical_axis",
             },
         },
         {**assets, **incidence_assets},
@@ -253,21 +246,22 @@ def test_common_optics_records_and_focal_surface(tmp_test_directory, bundles):
     assert parameters["effective_focal_length"]["value"] == pytest.approx(
         [2800.0, 2810.0, 2820.0, 10.0, 20.0]
     )
+    assert parameters["mirror_offset"]["value"] == pytest.approx(90.0)
     assert parameters["focal_surface_parameters"]["value"][1] == pytest.approx(0.5)
     assert parameters["focal_surface_ref_radius"]["value"] == pytest.approx(200.0)
     assert parameters["focal_length"]["value"] == pytest.approx(2800.0)
     assert parameters["focus_offset"]["value"] == pytest.approx([10.0, 20.0, 20.0, 30.0])
     assert parameters["pixels_parallel"]["value"] == 1
-    assert parameters["optics_properties"]["value"] == "table-1.0.0.ecsv"
+    assert parameters["optics_properties"]["value"] == "derived_table-1.0.0.ecsv"
     assert parameters["primary_mirror_incidence_angle"]["file"] is True
-    assert "table-1.0.0.ecsv" in tables
+    assert "derived_table-1.0.0.ecsv" in tables
 
 
-def test_pixel_orientation_given_as_plain_value(tmp_test_directory, bundles):
+def test_pixel_orientation_of_focal_surface(tmp_test_directory, bundles):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
-        {"telescope.optics.focal_surface": {"pixel_orientation": "module_optical_axis"}},
+        {"telescope.camera.focal_surface": {"pixel_orientation": "module_optical_axis"}},
     )
 
     assert parameters["pixels_parallel"]["value"] == 3
@@ -276,15 +270,18 @@ def test_pixel_orientation_given_as_plain_value(tmp_test_directory, bundles):
 def test_segmented_primary_records(tmp_test_directory, bundles):
     base = "telescope.optics.primary"
     reflectivity, assets = _table_record(f"{base}.reflectivity", "reflectivity-1.0.0.ecsv")
-    facets, facet_assets = _table_record(f"{base}.segmented.facets", "mirror_list.ecsv", _FACETS)
+    panels, panel_assets = _table_record(
+        f"{base}.segmented.mirror_panel", "mirror_list.ecsv", _MIRROR_PANEL
+    )
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
         {
             **reflectivity,
-            **facets,
+            **panels,
+            "telescope.optics.mount_offset": _m(0.5),
             f"{base}.type": {"selected": "segmented"},
-            f"{base}.segmentation": {
+            f"{base}.aspheric.mirror_panel": {
                 "value": [
                     {
                         "kind": "hexagon",
@@ -296,24 +293,24 @@ def test_segmented_primary_records(tmp_test_directory, bundles):
                     }
                 ]
             },
-            f"{base}.degradation": {"factor": {"value": 0.9}, "map": {"value": None}},
+            f"{base}.degradation": {"factor": {"value": 0.9}},
             f"{base}.surface_scattering": {
                 "sigma_1": _m(0.01, "deg"),
                 "fraction_2": {"value": 0.1},
                 "sigma_2": _m(0.02, "deg"),
             },
-            f"{base}.segmented.facet_focal_length": _m(28.0),
-            f"{base}.segmented.alignment_distance": _m(34.0),
+            f"{base}.segmented.mirror_panel_focal_length": _m(28.0),
+            f"{base}.segmented.alignment_distance_sigma": _m(34.0),
             f"{base}.segmented.focal_length_variation": {
                 "gaussian_sigma": _m(0.01),
-                "top_hat_width": _m(0.02),
+                "maximum_deviation": _m(0.02),
             },
             f"{base}.segmented.dish": {
                 "shape": "parabolic",
                 "shape_length": _m(28.0),
-                "vertex_offset": _m(0.5),
+                "frame": "telescope",
             },
-            f"{base}.segmented.facet_orientation": {
+            f"{base}.segmented.mirror_panel_alignment_error": {
                 axis: {
                     "sigma": _m(0.1, "deg"),
                     "reference_zenith_angle": _m(20.0, "deg"),
@@ -323,11 +320,11 @@ def test_segmented_primary_records(tmp_test_directory, bundles):
                 for axis in ("horizontal", "vertical")
             },
         },
-        {**assets, **facet_assets},
+        {**assets, **panel_assets},
     )
 
-    assert parameters["mirror_list"]["value"] == "mirror_list.ecsv"
-    assert "mirror_list.ecsv" in tables
+    assert parameters["mirror_list"]["value"] == "optics_primary_segmented_mirror_list.ecsv"
+    assert "optics_primary_segmented_mirror_list.ecsv" in tables
     assert parameters["mirror_reflectivity"]["file"] is True
     assert parameters["primary_mirror_segmentation"]["value"][0]["diameter"]["unit"] == "cm"
     assert parameters["primary_mirror_segmentation"]["value"][0]["diameter"]["value"] == (
@@ -349,22 +346,20 @@ def test_segmented_primary_records(tmp_test_directory, bundles):
     assert parameters["mirror_class"]["value"] == 0
 
 
-def test_dish_vertex_offset_yields_to_aspheric_vertex_offset(tmp_test_directory, bundles):
+def test_spherical_dish_is_not_parabolic(tmp_test_directory, bundles):
     base = "telescope.optics.primary"
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
         {
-            f"{base}.aspheric.vertex_offset": _m(0.25),
             f"{base}.segmented.dish": {
                 "shape": "spherical",
                 "shape_length": _m(28.0),
-                "vertex_offset": _m(0.5),
+                "frame": "telescope",
             },
         },
     )
 
-    assert parameters["mirror_offset"]["value"] == pytest.approx(25.0)
     assert parameters["parabolic_dish"]["value"] is False
 
 
@@ -373,7 +368,7 @@ def test_aspheric_dual_mirror_telescope_records(tmp_test_directory, bundles):
     secondary = "telescope.optics.secondary"
     reflectivity, assets = _table_record(f"{secondary}.reflectivity", "secondary-1.0.0.ecsv")
     incidence, incidence_assets = _table_record(
-        f"{secondary}.incidence_angle", "secondary-angle-1.0.0.ecsv"
+        f"{secondary}.photon_incident_angle", "secondary-angle-1.0.0.ecsv"
     )
     parameters, _ = _export(
         tmp_test_directory,
@@ -381,15 +376,19 @@ def test_aspheric_dual_mirror_telescope_records(tmp_test_directory, bundles):
         {
             **reflectivity,
             **incidence,
-            "telescope.optics.type": {"selected": "dual_mirror"},
+            "telescope.optics.design": {"selected": "dual_mirror"},
             f"{primary}.type": {"selected": "aspheric"},
-            f"{primary}.aspheric.diameter": _m(23.0),
-            f"{primary}.aspheric.hole_diameter": _m(0.5),
+            f"{primary}.aspheric.aperture": {
+                "outer_diameter": _m(23.0),
+                "hole_diameter": _m(0.5),
+            },
             f"{primary}.aspheric.surface": _surface(),
-            f"{secondary}.diameter": _m(5.0),
-            f"{secondary}.hole_diameter": _m(0.3),
+            f"{secondary}.aperture": {
+                "outer_diameter": _m(5.0),
+                "hole_diameter": _m(0.3),
+            },
             f"{secondary}.surface": _surface(offset=-1.0),
-            f"{secondary}.degradation": {"factor": {"value": 0.8}, "map": {"value": None}},
+            f"{secondary}.degradation": {"factor": {"value": 0.8}},
             f"{secondary}.baffle": {
                 "enabled": True,
                 "start": _m(1.0),
@@ -434,8 +433,8 @@ def test_baffle_end_radius_and_shadow_diameter_differing_from_secondary(
         tmp_test_directory,
         bundles,
         {
-            "telescope.optics.type": {"selected": "dual_mirror"},
-            f"{secondary}.diameter": _m(5.0),
+            "telescope.optics.design": {"selected": "dual_mirror"},
+            f"{secondary}.aperture": {"outer_diameter": _m(5.0), "hole_diameter": _m(0.0)},
             f"{secondary}.baffle": {
                 "enabled": True,
                 "start": _m(1.0),
@@ -468,8 +467,8 @@ def test_secondary_segmentation_rows(tmp_test_directory, bundles):
         tmp_test_directory,
         bundles,
         {
-            "telescope.optics.type": {"selected": "dual_mirror"},
-            "telescope.optics.secondary.segmentation": {
+            "telescope.optics.design": {"selected": "dual_mirror"},
+            "telescope.optics.secondary.mirror_panel": {
                 "value": [
                     {
                         "kind": "circle",
@@ -497,45 +496,45 @@ def test_segmentation_without_rows_is_none():
 def test_structure_obscuration_writes_structure_table_and_parametrised_transmission(
     tmp_test_directory, bundles
 ):
-    path = "telescope.optics.obscuration.structure.geometry"
+    path = "telescope.optics.shadowing.structure_geometry"
     structure, assets = _table_record(path, "structure-1.0.0.ecsv")
     parameters, tables = _export(
         tmp_test_directory,
         bundles,
         {
             **structure,
-            "telescope.optics.obscuration.type": {"selected": "structure"},
-            "telescope.optics.obscuration.parametrised.transmission": {
-                "function": "exponential",
+            "telescope.optics.shadowing.model": {"selected": "structure"},
+            "telescope.optics.shadowing.parameterized_transmission": {
+                "function": "angular",
                 "on_axis": {"value": 0.95},
                 "amplitude": {"value": 0.1},
                 "angular_scale": _m(5.0, "deg"),
-                "power": {"value": 2.0},
-                "outer_power": {"value": 1.0},
+                "exponent": {"value": 2.0},
+                "outer_exponent": {"value": 1.0},
             },
         },
         assets,
     )
 
-    assert parameters["telescope_structure"]["value"] == "structure-1.0.0.ecsv"
-    assert "structure-1.0.0.ecsv" in tables
+    assert parameters["telescope_structure"]["value"] == "optics_shadowing_structure-1.0.0.ecsv"
+    assert "optics_shadowing_structure-1.0.0.ecsv" in tables
     assert parameters["telescope_transmission"]["value"] == pytest.approx(
         [0.95, 1.0, 0.1, 5.0, 2.0, 0.0]
     )
 
 
-def test_outer_power_other_than_one_is_kept(tmp_test_directory, bundles):
+def test_outer_exponent_other_than_one_is_kept(tmp_test_directory, bundles):
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
         {
-            "telescope.optics.obscuration.parametrised.transmission": {
-                "function": "other",
+            "telescope.optics.shadowing.parameterized_transmission": {
+                "function": "angular",
                 "on_axis": {"value": 0.95},
                 "amplitude": {"value": 0.1},
                 "angular_scale": _m(5.0, "deg"),
-                "power": {"value": 2.0},
-                "outer_power": {"value": 3.0},
+                "exponent": {"value": 2.0},
+                "outer_exponent": {"value": 3.0},
             },
         },
     )
@@ -545,23 +544,20 @@ def test_outer_power_other_than_one_is_kept(tmp_test_directory, bundles):
 
 def test_software_controls_go_to_instrument_or_configuration_scope(tmp_test_directory, bundles):
     _, site, global_dir = bundles
-    prefix = "software.sim_telarray."
-    table, assets = _table_record(prefix + "correct_nsb_for_altitude", "nsb-1.0.0.ecsv")
     records = telescope_parameters()
     for path, value in {
-        prefix + "minimum_photoelectrons": {"value": 25},
-        prefix + "minimum_photons": {"value": 300},
-        prefix + "only_triggered_telescopes": {"value": True},
-        prefix + "sampled_output": {"value": False},
-        prefix + "simulated_samples": {"value": 96},
-        prefix + "store_photoelectrons": {"value": 1},
-        prefix + "tailcut_scale": {"value": 2.6},
-        prefix + "trigger_simulation_window": {"samples": {"value": 62}, "start": {"value": 4}},
-        **table,
+        "software.telescope_simulation.photoelectron_threshold": {"value": 25},
+        "software.telescope_simulation.photon_threshold": {"value": 300},
+        "software.telescope_simulation.store_photoelectrons": {"value": 1},
+        "telescope.camera.readout.simulated_samples": {"value": 96},
+        "telescope.camera.trigger.simulation_window": {
+            "samples": {"value": 62},
+            "start": {"value": 4},
+        },
     }.items():
         records[path] = record(OWNER, value)
     directory = Path(tmp_test_directory) / "software"
-    write_bundle(directory, "LSTN-01", records, assets=assets)
+    write_bundle(directory, "LSTN-01", records)
 
     scopes = model_export.to_sim_telarray_scopes(directory, site, global_dir)
     instrument, _ = scopes["instrument"]
@@ -569,15 +565,15 @@ def test_software_controls_go_to_instrument_or_configuration_scope(tmp_test_dire
     for scope_parameters, _ in scopes.values():
         configuration.update(scope_parameters)
 
-    assert instrument["only_triggered_telescopes"]["value"] is True
     assert instrument["fadc_bins"]["value"] == 96
     assert instrument["disc_bins"]["value"] == 62
     assert instrument["disc_start"]["value"] == 4
     assert configuration["min_photoelectrons"]["value"] == 25
     assert configuration["min_photons"]["value"] == 300
-    assert configuration["tailcut_scale"]["value"] == pytest.approx(2.6)
-    assert configuration["correct_nsb_spectrum_to_telescope_altitude"]["file"] is True
-    assert "tailcut_scale" not in instrument
+    assert configuration["store_photoelectrons"]["value"] == 1
+    assert "tailcut_scale" not in configuration
+    assert "only_triggered_telescopes" not in instrument
+    assert "sampled_output" not in configuration
 
 
 def test_site_without_airmass_scaling_writes_no_airmass(tmp_test_directory, bundles):
@@ -586,7 +582,7 @@ def test_site_without_airmass_scaling_writes_no_airmass(tmp_test_directory, bund
     records = {
         path: value
         for path, value in site_parameters().items()
-        if path != "conditions.night_sky.airmass_scaling"
+        if path != "environment.nsb.airmass_scaling"
     }
     write_bundle(site, "OBS-North", records)
 

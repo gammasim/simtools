@@ -9,10 +9,10 @@ applications:
     input_meta: null
     instrument: LSTN-01
     output_path: simtools-output
-    parameter: telescope.optics.focal_surface
+    parameter: telescope.optics.focus_offset
     parameter_version: 0.1.0
     site: North
-    value: '{"focal_length": {"unit": "m", "value": 28.0}, "focus_offset": {"axial_offset": {"unit": "m", "value": 0.0655}, "cosine_scale": {"unit": "m", "value": 0.0}, "reference_zenith_angle": {"unit": "deg", "value": 0.0}, "sine_scale": {"unit": "m", "value": 0.0}}, "frame": "telescope"}'
+    value: '{"axial_offset": {"unit": "m", "value": 0.0655}, "cosine_scale": {"unit": "m", "value": 0.0}, "reference_zenith_angle": {"unit": "deg", "value": 0.0}, "sine_scale": {"unit": "m", "value": 0.0}}'
   test_name: submit_focus_offset
   test_use_case: UC-150-2.1.1
 schema_name: application_workflow.metaschema

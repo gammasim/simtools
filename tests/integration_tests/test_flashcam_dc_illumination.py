@@ -49,14 +49,14 @@ def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
         env=environment,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    output = tmp_path / "light_source.emission.dc_illumination"
-    stem = "light_source.emission.dc_illumination-8.0.0"
+    output = tmp_path / "light_source.emission.dc_illumination.relative_photons_at_pixel"
+    stem = "light_source.emission.dc_illumination.relative_photons_at_pixel-8.0.0"
     assert (tmp_path / f"{stem}.png").is_file()
     assert (tmp_path / f"{stem}_radial.png").is_file()
     assert (output / f"{stem}.meta.yml").is_file()
     with open(output / f"{stem}.json", encoding="utf-8") as file:
         record = json.load(file)
-    table_file = record["value"]["relative_photons_at_pixel"]["table"]
+    table_file = record["value"]["table"]
     assert table_file == "flasher_dc_relative_photons_at_pixel-8.0.0.ecsv"
     table = Table.read(output / table_file, format="ascii.ecsv")
     assert list(table["pixel_id"]) == list(range(1764))

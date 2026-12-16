@@ -29,11 +29,6 @@ def _energy_cutoffs(value, _unit):
     return [" ".join(str(item) for item in converted)]
 
 
-def _longitudinal_step(value, unit):
-    """Format the CORSIKA LONGI value."""
-    return ["T", str(value * u.Unit(unit).to("g/cm2")), "F", "F"]
-
-
 def _wavelength_range(value, _unit):
     """Format the two CORSIKA CWAVLG values (minimum, maximum).
 
@@ -42,31 +37,19 @@ def _wavelength_range(value, _unit):
     return [str(_field_quantity(value[name], "nm")) for name in ("minimum", "maximum")]
 
 
-def _io_buffer(value, unit):
-    """Format the CORSIKA IO_BUFFER value."""
-    megabytes = value * u.Unit(unit).to("Mbyte")
-    if megabytes.is_integer():
-        return f"{int(megabytes)}MB"
-    return str(int(value * u.Unit(unit).to("byte")))
-
-
 #: CORSIKA input format of each model parameter path.
 CORSIKA_INPUT_FORMATS = {
     "physics.cherenkov_photon_wavelength_range": "converter:wavelength_range",
     "physics.first_interaction_height": "converter:first_interaction_height",
     "physics.particle_kinetic_energy_cutoff": "converter:energy_cutoffs",
     "physics.starting_grammage": "converter:starting_grammage",
-    "software.corsika.iact_io_buffer": "converter:io_buffer",
-    "software.corsika.longitudinal_shower_development": "converter:longitudinal_step",
 }
 
 CONVERTERS = {
     "first_interaction_height": _first_interaction_height,
     "starting_grammage": _starting_grammage,
     "energy_cutoffs": _energy_cutoffs,
-    "longitudinal_step": _longitudinal_step,
     "wavelength_range": _wavelength_range,
-    "io_buffer": _io_buffer,
 }
 
 

@@ -20,7 +20,7 @@ from simtools.sim_events.simtel_io_metadata import normalize_sim_telarray_metada
 from simtools.utils.primary_particle import PrimaryParticle
 
 PRODUCT_MODEL_VERSION = CTAO_PRODUCT_MODEL_VERSION
-NSB_SCALING_PATH = "conditions.night_sky.scaling"
+NSB_SCALING_PATH = "environment.nsb.scaling"
 _EMAIL_MAX_LENGTH = 254
 _EMAIL_LABEL_MAX_LENGTH = 63
 META_PARAMETER_SOURCE_TYPES = ("all", "generated", "model_parameter", "ctao_datamodel")

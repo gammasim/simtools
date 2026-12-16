@@ -59,7 +59,7 @@ def atmospheres():
             "refractive_index": [0.0002, 0.0001, 0.00005],
             "temperature": [280, 270, 260] * u.K,
             "pressure": [800, 500, 300] * u.mbar,
-            "water_vapor_partial_pressure": [0.01, 0.005, 0.001],
+            "water_vapor_pressure_ratio": [0.01, 0.005, 0.001],
         }
     )
     transmission = QTable(
@@ -227,7 +227,7 @@ def profile():
             "refractive_index": [1e-4, 3e-4],
             "temperature": [280, 290] * u.K,
             "pressure": [800, 900] * u.mbar,
-            "water_vapor_partial_pressure": [0.01, 0.02],
+            "water_vapor_pressure_ratio": [0.01, 0.02],
         }
     )
 

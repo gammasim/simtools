@@ -8,7 +8,7 @@ from astropy.table import Table
 
 from simtools.testing.output_validation import model_parameters
 
-REFERENCE_PATH = "telescope.camera.photodetector.pmt.gain_voltage_response"
+REFERENCE_PATH = "telescope.camera.photodetector.pmt.gain_voltage_index"
 
 
 def test_table_file_name_returns_only_table_references():

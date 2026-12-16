@@ -43,7 +43,7 @@ table:
     unit: mbar
     datatype: float64
     minimum: 0
-  - name: water_vapor_partial_pressure
+  - name: water_vapor_pressure_ratio
     description: Ratio of the water vapor partial pressure to the total pressure
     unit: null
     datatype: float64

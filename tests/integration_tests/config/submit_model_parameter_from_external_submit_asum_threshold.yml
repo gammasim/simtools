@@ -10,10 +10,10 @@ applications:
     instrument: LSTN-design
     input_meta: ${downloaded:asum_threshold.meta.yml}
     output_path: simtools-output
-    parameter: telescope.camera.trigger.analog_sum
+    parameter: telescope.camera.trigger.logic
     parameter_version: 0.1.0
     site: North
-    value: '{"clipping": {"value": 9999.0, "unit": "mV"}, "offset": {"value": 0.0, "unit": "ns"}, "shaping": null, "threshold": {"value": 200, "unit": "mV"}}'
+    value: '{"type": "analog_sum", "clipping": {"value": 9999.0, "unit": "mV"}, "shaping_offset": {"value": 0.0, "unit": "ns"}, "threshold": {"value": 200, "unit": "mV"}, "delay_compensation": {"value": 0.0, "unit": "ns"}}'
   test_name: submit_asum_threshold
   test_use_case: UC-150-2.1.1
 schema_name: application_workflow.metaschema

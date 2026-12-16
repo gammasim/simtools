@@ -1,7 +1,6 @@
 """Write sim_telarray configuration and native tables from simulation models."""
 
 import logging
-from copy import deepcopy
 from pathlib import Path
 
 import astropy.units as u
@@ -105,10 +104,6 @@ class SimtelModelWriter:
         """
         parameters, tables = instrument_and_global_parameters(self.model)
         write_table_files(tables, self.model.config_file_directory)
-        if "correct_nsb_spectrum_to_telescope_altitude" in parameters:
-            self.export_nsb_spectrum_to_telescope_altitude_correction_file(
-                model_directory=self.model.config_file_directory
-            )
         self._add_additional_models(additional_models, parameters)
         metadata = None
         if self.nsb_settings is None:
@@ -164,32 +159,6 @@ class SimtelModelWriter:
                 label=desired_label,
                 context=self.context,
             )
-
-    def export_nsb_spectrum_to_telescope_altitude_correction_file(self, model_directory):
-        """
-        Export the NSB correction table and its native source file.
-
-        Camera-efficiency calculations correct the NSB spectrum from the original altitude used in
-        the Benn & Ellison model to the telescope altitude. The correction table is a
-        simulation-software parameter and is not included in the ordinary model-parameter export.
-        This method exports both the source file and the native table used by the calculation.
-
-        Parameters
-        ----------
-        model_directory: Path
-            Model directory to export the file to.
-        """
-        parameter_name = "correct_nsb_spectrum_to_telescope_altitude"
-        parameters, _ = instrument_and_global_parameters(self.model)
-        if parameter_name not in parameters:
-            return
-        parameter = deepcopy(parameters[parameter_name])
-        self._export_ecsv_as_simtel_table(
-            parameter_name,
-            parameter,
-            model_directory,
-            table_format="atmospheric_transmission",
-        )
 
     def _export_ecsv_as_simtel_table(
         self,

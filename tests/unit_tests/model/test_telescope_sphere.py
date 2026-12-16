@@ -9,13 +9,13 @@ import numpy as np
 import pytest
 
 from simtools.model import telescope_sphere
-from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_TYPE_PATH
+from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_DESIGN_PATH
 from simtools.model.telescope_geometry import (
     DISH_PATH,
-    FOCAL_SURFACE_PATH,
-    PRIMARY_DIAMETER_PATH,
+    FOCAL_LENGTH_PATH,
+    PRIMARY_APERTURE_PATH,
     PRIMARY_SURFACE_PATH,
-    SECONDARY_DIAMETER_PATH,
+    SECONDARY_APERTURE_PATH,
     SECONDARY_SURFACE_PATH,
 )
 from simtools.model.telescope_model import TelescopeModel
@@ -46,12 +46,26 @@ def _telescope(model_version, run_context, model_repository):
 
 
 def _set_dual_mirror(model_repository, diameters=True):
-    model_repository.set_record(TELESCOPE, OPTICS_TYPE_PATH, {"selected": DUAL_MIRROR_SELECTION})
+    model_repository.set_record(TELESCOPE, OPTICS_DESIGN_PATH, {"selected": DUAL_MIRROR_SELECTION})
     model_repository.set_record(TELESCOPE, PRIMARY_SURFACE_PATH, _surface(linear=0.5))
     model_repository.set_record(TELESCOPE, SECONDARY_SURFACE_PATH, _surface(linear=0.5))
     if diameters:
-        model_repository.set_record(TELESCOPE, PRIMARY_DIAMETER_PATH, {"value": 4.0, "unit": "m"})
-        model_repository.set_record(TELESCOPE, SECONDARY_DIAMETER_PATH, {"value": 1.0, "unit": "m"})
+        model_repository.set_record(
+            TELESCOPE,
+            PRIMARY_APERTURE_PATH,
+            {
+                "outer_diameter": {"value": 4.0, "unit": "m"},
+                "hole_diameter": {"value": 0.0, "unit": "m"},
+            },
+        )
+        model_repository.set_record(
+            TELESCOPE,
+            SECONDARY_APERTURE_PATH,
+            {
+                "outer_diameter": {"value": 1.0, "unit": "m"},
+                "hole_diameter": {"value": 0.0, "unit": "m"},
+            },
+        )
 
 
 def test_polynomial_bounds_of_primary_surface():
@@ -95,7 +109,7 @@ def test_panel_heights_keep_listed_nonzero_heights():
 
 
 def test_single_mirror_sphere_requires_facet_table(model_version, run_context, model_repository):
-    model_repository.set_record(TELESCOPE, OPTICS_TYPE_PATH, {"selected": "single_mirror"})
+    model_repository.set_record(TELESCOPE, OPTICS_DESIGN_PATH, {"selected": "single_mirror"})
     telescope = _telescope(model_version, run_context, model_repository)
 
     with pytest.raises(ValueError, match=r"A facet table is required to derive the sphere\."):
@@ -114,7 +128,14 @@ def test_dual_mirror_sphere_rejects_non_positive_diameter(
     model_version, run_context, model_repository
 ):
     _set_dual_mirror(model_repository)
-    model_repository.set_record(TELESCOPE, PRIMARY_DIAMETER_PATH, {"value": 0.0, "unit": "m"})
+    model_repository.set_record(
+        TELESCOPE,
+        PRIMARY_APERTURE_PATH,
+        {
+            "outer_diameter": {"value": 0.0, "unit": "m"},
+            "hole_diameter": {"value": 0.0, "unit": "m"},
+        },
+    )
     telescope = _telescope(model_version, run_context, model_repository)
 
     with pytest.raises(ValueError, match="primary mirror diameter must be positive and finite"):
@@ -144,30 +165,27 @@ def _set_single_mirror(
     """Set a single-mirror telescope with one facet and the optional dish records."""
     columns = {
         "mirror_panel_id": (None, [0]),
-        "mirror_x": ("m", [x]),
-        "mirror_y": ("m", [0.0]),
-        "mirror_diameter": ("m", [diameter]),
-        "mirror_z": ("m", [z]),
+        "x": ("m", [x]),
+        "y": ("m", [0.0]),
+        "diameter": ("m", [diameter]),
+        "z": ("m", [z]),
         "focal_length": ("m", [panel_focal_length]),
         "shape_type": (None, [1]),
     }
-    model_repository.set_record(TELESCOPE, OPTICS_TYPE_PATH, {"selected": "single_mirror"})
+    model_repository.set_record(TELESCOPE, OPTICS_DESIGN_PATH, {"selected": "single_mirror"})
     model_repository.set_record(
         TELESCOPE,
         telescope_sphere.FACETS_PATH,
         {"table": "facets.ecsv"},
         assets={"facets.ecsv": make_ecsv(columns)},
     )
-    model_repository.set_record(
-        TELESCOPE, FOCAL_SURFACE_PATH, {"focal_length": {"value": 5.0, "unit": "m"}}
-    )
+    model_repository.set_record(TELESCOPE, FOCAL_LENGTH_PATH, {"value": 5.0, "unit": "m"})
     model_repository.set_record(
         TELESCOPE,
         DISH_PATH,
         {
             "shape": shape,
             "shape_length": {"value": dish_length, "unit": "m"},
-            "vertex_offset": {"value": 0.0, "unit": "m"},
         },
     )
     if facet_focal_length is not None:
@@ -323,9 +341,9 @@ def test_single_mirror_sphere_requires_complete_facet_table(
             "short.ecsv": make_ecsv(
                 {
                     "mirror_panel_id": (None, [0]),
-                    "mirror_x": ("m", [1.0]),
-                    "mirror_y": ("m", [0.0]),
-                    "mirror_diameter": ("m", [1.0]),
+                    "x": ("m", [1.0]),
+                    "y": ("m", [0.0]),
+                    "diameter": ("m", [1.0]),
                     "focal_length": ("m", [5.0]),
                     "shape_type": (None, [1]),
                 }

@@ -21,12 +21,11 @@ def north_site(model_version, run_context, model_repository):
     )
     model_repository.set_record(
         "OBS-North",
-        "conditions.geomagnetic_field",
+        "environment.geomagnetic_field",
         {
-            "frame": "site",
             "horizontal": {"unit": "uT", "value": 21.0},
             "vertical": {"unit": "uT", "value": -22.0},
-            "direction": {"unit": "deg", "value": -5.0},
+            "declination": {"unit": "deg", "value": -5.0},
         },
     )
     return SiteModel(site="North", model_version=model_version, context=run_context)
@@ -101,7 +100,7 @@ def test_get_nsb_integrated_flux(model_version, run_context, model_repository, m
     )
     model_repository.set_record(
         "OBS-North",
-        "conditions.night_sky.spectrum",
+        "environment.nsb.spectrum",
         {"table": "nsb_spectrum.ecsv"},
         assets={"nsb_spectrum.ecsv": spectrum},
     )

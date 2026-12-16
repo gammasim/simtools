@@ -20,11 +20,11 @@ def test_table_reference_and_node_value():
 
 
 def test_parameter_description_and_section():
-    assert ml.parameter_description("telescope.camera.pixels.rotation") == (
-        "Rotation of the pixel layout about the camera axis."
+    assert ml.parameter_description("telescope.camera.rotation") == (
+        "Rotation angle of the whole camera, with all its pixels, about the camera axis."
     )
     assert ml.parameter_description("no.such.path") is None
-    assert ml.parameter_section("telescope.camera.pixels.layout") == "camera"
+    assert ml.parameter_section("telescope.camera.pixel.layout") == "camera"
     assert ml.parameter_section("telescope.position") == "telescope"
 
 
@@ -33,7 +33,7 @@ def test_parameter_description_and_section():
     [
         ("array.layout", "Array Layouts"),
         ("array.trigger.configuration", "Array Trigger Configurations"),
-        ("telescope.camera.pixels.types", "Types"),
+        ("telescope.camera.pixel.type", "Type"),
     ],
 )
 def test_table_heading(path, heading):

@@ -27,8 +27,8 @@ _RELATIVE_DIFFERENCE_LIMIT = "relative_difference_limit"
 _FALLBACK_TO_CANDIDATE = "fallback_to_candidate"
 _SUMMARY_FILE = "atmosphere_summary.json"
 _CHARACTERIZE = "characterize_atmospheres"
-_PROFILE = "conditions.atmosphere.profile"
-_TRANSMISSION = "conditions.atmosphere.transmission"
+_PROFILE = "environment.atmosphere.profile"
+_TRANSMISSION = "environment.atmosphere.transmission"
 
 
 def _inline_table():

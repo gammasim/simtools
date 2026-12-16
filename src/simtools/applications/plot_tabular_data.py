@@ -31,7 +31,7 @@ _ARGUMENTS = (
         "parameter",
         help=(
             "Model parameter name to plot "
-            "(model parameter mode, e.g., 'conditions.atmosphere.profile')."
+            "(model parameter mode, e.g., 'environment.atmosphere.profile')."
         ),
         type=str,
         exclusive_group="plot source",

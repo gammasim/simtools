@@ -28,7 +28,7 @@ from simtools.visualization import visualize
 INVALID_KEY_TO_PLOT = "Invalid key to plot"
 DEFAULT_MAX_WORKERS = 8
 BACKEND_METADATA = "ray_tracing_backend"
-OBSCURATION_TRANSMISSION_PATH = "telescope.optics.obscuration.parametrised.transmission"
+OBSCURATION_TRANSMISSION_PATH = "telescope.optics.shadowing.parameterized_transmission"
 UNITY_TRANSMISSION = {"function": "constant", "on_axis": {"value": 1.0}}
 _CARDINAL_OFFSETS = {"N": (0.0, 1.0), "S": (0.0, -1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
 
@@ -180,7 +180,7 @@ class RayTracing:
             0: {
                 "source_distance": source_distance.to("km").value,
                 "focal_length": self.telescope_model.quantity(
-                    parameter_changes.FOCAL_SURFACE, "focal_length"
+                    parameter_changes.FOCAL_LENGTH
                 ).to_value(u.cm),
             }
         }
@@ -216,16 +216,17 @@ class RayTracing:
         ).to_value(u.cm)
         if self.use_random_focal_length:
             rng = np.random.default_rng(self.random_focal_length_seed)
-            gaussian_sigma, top_hat_width = (
+            gaussian_sigma, maximum_deviation = (
                 self.telescope_model.quantity(
                     parameter_changes.FOCAL_LENGTH_VARIATION, field
                 ).to_value(u.cm)
-                for field in ("gaussian_sigma", "top_hat_width")
+                for field in ("gaussian_sigma", "maximum_deviation")
             )
-            if gaussian_sigma > 0.0:
-                _focal_length += rng.normal(loc=0, scale=gaussian_sigma)
-            else:
-                _focal_length += rng.uniform(low=-1.0 * top_hat_width, high=1.0 * top_hat_width)
+            # Gaussian truncated at +/- maximum_deviation (0: not truncated).
+            deviation = rng.normal(loc=0, scale=gaussian_sigma)
+            while 0.0 < maximum_deviation < abs(deviation):
+                deviation = rng.normal(loc=0, scale=gaussian_sigma)
+            _focal_length += deviation
         return _focal_length
 
     def simulate(

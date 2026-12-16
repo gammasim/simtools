@@ -18,30 +18,29 @@ def _camera_configuration():
             {
                 "type_id": 1,
                 "pmt_type": 0,
-                "cathode_shape": 0,
-                "cathode_diameter_cm": 1,
-                "funnel_shape": 2,
-                "funnel_diameter_cm": 1,
-                "funnel_depth_cm": 0,
-                "funnel_transparency": 0.9,
-                "funnel_wall_reflectivity": 0.8,
+                "photocathode_shape": 0,
+                "photocathode_diameter_cm": 1,
+                "light_guide_shape": 2,
+                "light_guide_diameter_cm": 1,
+                "light_guide_depth_cm": 0,
+                "lightguide_angle_file": "angle.dat",
             }
         ],
         "pixels": [
             {
                 "pixel_id": 0,
                 "type_id": 1,
-                "x_cm": 0,
-                "y_cm": 0,
+                "x": 0,
+                "y": 0,
                 "module": 0,
                 "board": 0,
                 "channel": 0,
                 "module_id": 10,
                 "enabled": 1,
-                "relative_qe": 1,
+                "relative_detection_efficiency": 1,
                 "relative_gain": 1,
-                "z_offset_cm": 0,
-                "rotation_deg": 0,
+                "z_offset": 0,
+                "rotation": 0,
                 "normal_x": 0,
                 "normal_y": 0,
             }
@@ -265,11 +264,11 @@ def test_write_camera_file_preserves_pixel_fields_and_members(tmp_test_directory
             {
                 "type_id": 1,
                 "pmt_type": 0,
-                "cathode_shape": 0,
-                "cathode_diameter_cm": 2.5,
-                "funnel_shape": 3,
-                "funnel_diameter_cm": 4.9,
-                "funnel_depth_cm": 5.1,
+                "photocathode_shape": 0,
+                "photocathode_diameter_cm": 2.5,
+                "light_guide_shape": 3,
+                "light_guide_diameter_cm": 4.9,
+                "light_guide_depth_cm": 5.1,
                 "lightguide_angle_file": "angle.dat",
                 "lightguide_wavelength_file": "wavelength.dat",
             }
@@ -278,51 +277,51 @@ def test_write_camera_file_preserves_pixel_fields_and_members(tmp_test_directory
             {
                 "pixel_id": 0,
                 "type_id": 1,
-                "x_cm": 1.0,
-                "y_cm": 2.0,
+                "x": 1.0,
+                "y": 2.0,
                 "module": 3,
                 "board": 4,
                 "channel": 5,
                 "module_id": "0x0a",
                 "enabled": 1,
-                "relative_qe": 0.9,
+                "relative_detection_efficiency": 0.9,
                 "relative_gain": 1.1,
-                "z_offset_cm": 0.2,
-                "rotation_deg": 3.0,
+                "z_offset": 0.2,
+                "rotation": 3.0,
                 "normal_x": 0.01,
                 "normal_y": -0.02,
             },
             {
                 "pixel_id": 1,
                 "type_id": 1,
-                "x_cm": 3.0,
-                "y_cm": 4.0,
+                "x": 3.0,
+                "y": 4.0,
                 "module": 3,
                 "board": 4,
                 "channel": 6,
                 "module_id": "0x0a",
                 "enabled": 1,
-                "relative_qe": 0.9,
+                "relative_detection_efficiency": 0.9,
                 "relative_gain": 1.1,
-                "z_offset_cm": 0.2,
-                "rotation_deg": 3.0,
+                "z_offset": 0.2,
+                "rotation": 3.0,
                 "normal_x": 0.01,
                 "normal_y": -0.02,
             },
             {
                 "pixel_id": 2,
                 "type_id": 1,
-                "x_cm": 5.0,
-                "y_cm": 6.0,
+                "x": 5.0,
+                "y": 6.0,
                 "module": 3,
                 "board": 4,
                 "channel": 7,
                 "module_id": "0x0a",
                 "enabled": 1,
-                "relative_qe": 0.9,
+                "relative_detection_efficiency": 0.9,
                 "relative_gain": 1.1,
-                "z_offset_cm": 0.2,
-                "rotation_deg": 3.0,
+                "z_offset": 0.2,
+                "rotation": 3.0,
                 "normal_x": 0.01,
                 "normal_y": -0.02,
             },
@@ -375,11 +374,11 @@ def test_write_camera_file_rejects_invalid_trigger_and_module_id(tmp_test_direct
             {
                 "type_id": 1,
                 "pmt_type": 0,
-                "cathode_shape": 0,
-                "cathode_diameter_cm": 1,
-                "funnel_shape": 2,
-                "funnel_diameter_cm": 1,
-                "funnel_depth_cm": 0,
+                "photocathode_shape": 0,
+                "photocathode_diameter_cm": 1,
+                "light_guide_shape": 2,
+                "light_guide_diameter_cm": 1,
+                "light_guide_depth_cm": 0,
                 "lightguide_angle_file": "angle.dat",
             }
         ],
@@ -387,17 +386,17 @@ def test_write_camera_file_rejects_invalid_trigger_and_module_id(tmp_test_direct
             {
                 "pixel_id": 0,
                 "type_id": 1,
-                "x_cm": 0,
-                "y_cm": 0,
+                "x": 0,
+                "y": 0,
                 "module": 0,
                 "board": 0,
                 "channel": 0,
                 "module_id": "bad",
                 "enabled": 1,
-                "relative_qe": 1,
+                "relative_detection_efficiency": 1,
                 "relative_gain": 1,
-                "z_offset_cm": 0,
-                "rotation_deg": 0,
+                "z_offset": 0,
+                "rotation": 0,
                 "normal_x": 0,
                 "normal_y": 0,
             }
@@ -409,12 +408,14 @@ def test_write_camera_file_rejects_invalid_trigger_and_module_id(tmp_test_direct
         simtel_file_writer.write_camera_file(configuration, tmp_test_directory / "camera.dat")
 
 
-def test_write_camera_file_supports_transparency_and_rejects_unsafe_path(tmp_test_directory):
+def test_write_camera_file_writes_light_guide_angle_table_and_rejects_unsafe_path(
+    tmp_test_directory,
+):
     configuration = _camera_configuration()
     result = simtel_file_writer.write_camera_file(
         configuration, tmp_test_directory / "nested" / "camera.dat"
     )
-    assert "0.9 0.8" in (tmp_test_directory / "nested" / result).read_text(encoding="utf-8")
+    assert '"angle.dat"' in (tmp_test_directory / "nested" / result).read_text(encoding="utf-8")
 
     with pytest.raises(ValueError, match="Unsafe camera configuration path"):
         simtel_file_writer.write_camera_file(
@@ -445,10 +446,9 @@ def test_camera_validation_rejects_invalid_components(mutation, message):
 
 def test_camera_validation_requires_resolved_pixel_type_data():
     configuration = _camera_configuration()
-    configuration["pixel_types"][0].pop("funnel_transparency")
-    configuration["pixel_types"][0].pop("funnel_wall_reflectivity")
+    configuration["pixel_types"][0].pop("lightguide_angle_file")
 
-    with pytest.raises(ValueError, match="no resolved lightguide"):
+    with pytest.raises(ValueError, match="no resolved light guide efficiency table"):
         simtel_file_writer._validate_camera_components(configuration)
 
 

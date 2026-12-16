@@ -16,15 +16,15 @@ from simtools.model.mirrors import (
 
 
 def _facet_table(codes=(1.0, 1.0)):
-    """Return a facet table with the columns of telescope.optics.primary.segmented.facets."""
+    """Return a mirror panel table with the columns of the mirror_panel parameter."""
     return Table(
         {
-            "mirror_x": [-620.8, -558.72] * u.cm,
-            "mirror_y": [0.0, 107.53] * u.cm,
-            "mirror_diameter": [120.0, 120.0] * u.cm,
+            "x": [-620.8, -558.72] * u.cm,
+            "y": [0.0, 107.53] * u.cm,
+            "diameter": [120.0, 120.0] * u.cm,
             "focal_length": [0.0, 0.0] * u.cm,
             "shape_type": list(codes),
-            "mirror_z": [0.0, 0.0] * u.cm,
+            "z": [0.0, 0.0] * u.cm,
             "mirror_panel_id": [0, 1],
         }
     )
@@ -119,8 +119,8 @@ class _OpticsStub:
         return path in self._values
 
 
-SINGLE_MIRROR = {"telescope.optics.type": {"selected": "single_mirror"}}
-DUAL_MIRROR = {"telescope.optics.type": {"selected": "dual_mirror"}}
+SINGLE_MIRROR = {"telescope.optics.design": {"selected": "single_mirror"}}
+DUAL_MIRROR = {"telescope.optics.design": {"selected": "dual_mirror"}}
 
 
 def test_is_dual_mirror():
@@ -131,7 +131,10 @@ def test_is_dual_mirror():
 def test_uses_segmented_dual_mirror_geometry():
     # Single-mirror telescopes never use the dual-mirror segmented geometry.
     assert not uses_segmented_dual_mirror_geometry(_OpticsStub(SINGLE_MIRROR))
-    segmented = {**DUAL_MIRROR, "telescope.optics.primary.segmentation": {"value": True}}
+    segmented = {
+        **DUAL_MIRROR,
+        "telescope.optics.primary.aspheric.mirror_panel": {"value": [{"kind": "ring"}]},
+    }
     assert uses_segmented_dual_mirror_geometry(_OpticsStub(segmented))
-    unsegmented = {**DUAL_MIRROR, "telescope.optics.primary.segmentation": {"value": False}}
+    unsegmented = {**DUAL_MIRROR, "telescope.optics.primary.aspheric.mirror_panel": {"value": []}}
     assert not uses_segmented_dual_mirror_geometry(_OpticsStub(unsegmented))

@@ -34,8 +34,24 @@ _CAMERA_COMPONENT_PARAMETERS = (
     "camera_rotate",
     "camera_pixel_types",
     "camera_pixel_layout",
+    "camera_pixel_relative_detection_efficiency",
+    "camera_pixel_relative_gain",
+    "camera_pixel_enabled",
     "camera_trigger_groups",
     "camera_trigger_members",
+    "camera_trigger_type",
+)
+# Per-pixel tables joined to the pixel layout by pixel_id: (parameter, column, default).
+# A missing table uses its default, so these parameters are optional.
+_PIXEL_TABLE_JOINS = (
+    ("camera_pixel_relative_detection_efficiency", "relative_detection_efficiency", 1.0),
+    ("camera_pixel_relative_gain", "relative_gain", 1.0),
+    ("camera_pixel_enabled", "enabled", True),
+)
+_REQUIRED_CAMERA_PARAMETERS = tuple(
+    name
+    for name in _CAMERA_COMPONENT_PARAMETERS
+    if name not in {join[0] for join in _PIXEL_TABLE_JOINS}
 )
 _LIGHTGUIDE_KEYS = (
     ("lightguide_angle_parameter", "lightguide_angle_file"),
@@ -44,6 +60,7 @@ _LIGHTGUIDE_KEYS = (
 # sim_telarray defaults (hess/cta_defaults.h) of parameters the model does not define
 # (parameters of trigger types a camera does not use, low-gain channel, unused mirror options).
 _SIM_TELARRAY_DEFAULTS = {
+    "adjust_gain": 1.0,
     "asum_clipping": 0.0,
     "asum_offset": 0.0,
     "asum_shaping_file": None,
@@ -87,11 +104,19 @@ _SIM_TELARRAY_DEFAULTS = {
     "fadc_lg_sysvar_pedestal": -1.0,
     "fadc_lg_var_pedestal": -1.0,
     "fadc_lg_var_sensitivity": -1.0,
+    "fadc_lg_max_sum": -1,
+    "fadc_max_sum": 0,
+    "iobuf_maximum": 1000000000,
+    "iobuf_output_maximum": 400000000,
     "mirror_align_random_horizontal": [0.0035, 28.0, 0.023, 0.0],
     "mirror_align_random_vertical": [0.0034, 28.0, 0.010, 0.0],
     "multiplicity_offset": -0.5,
+    "only_triggered_telescopes": 1,
     "parabolic_dish": 0,
     "pixeltrg_time_step": 0.0,
+    "pm_collection_efficiency": 1.0,
+    "sampled_output": 1,
+    "save_pe_with_amplitude": 1,
 }
 _SIM_TELARRAY_SITE_DEFAULTS = {"nsb_sky_map": None, "stars": None}
 _SKIPPED_PARAMETERS = (
@@ -445,9 +470,10 @@ class SimtelConfigWriter:
 
     def _write_camera_file(self, parameters, config_file_path, telescope_name=None):
         """Write a sim_telarray camera file from independent camera parameters."""
-        missing = sorted(set(_CAMERA_COMPONENT_PARAMETERS) - set(parameters))
-        if len(missing) == len(_CAMERA_COMPONENT_PARAMETERS):
+        present = [name for name in _CAMERA_COMPONENT_PARAMETERS if name in parameters]
+        if not present:
             return None
+        missing = sorted(set(_REQUIRED_CAMERA_PARAMETERS) - set(parameters))
         if missing:
             raise ValueError(f"Camera component parameters are missing: {missing}")
 
@@ -457,8 +483,7 @@ class SimtelConfigWriter:
             tuple((name, parameters.get(name)) for name in _CAMERA_COMPONENT_PARAMETERS)
         )
         shared_camera = self._telescope_design_model is not None and all(
-            parameters[name].get("owner") == self._telescope_design_model
-            for name in _CAMERA_COMPONENT_PARAMETERS
+            parameters[name].get("owner") == self._telescope_design_model for name in present
         )
         camera_name = self._telescope_design_model if shared_camera else telescope_name
         output = destination / f"camera-{camera_name}.dat"
@@ -471,9 +496,7 @@ class SimtelConfigWriter:
             "rotate": self._parameter_value(parameters, "camera_rotate"),
             "pixel_types": pixel_types,
             "pixels": pixels,
-            "triggers": self._camera_table_records(
-                parameters, "camera_trigger_groups", destination
-            ),
+            "triggers": self._camera_trigger_groups(parameters, destination),
             "trigger_members": self._camera_table_records(
                 parameters, "camera_trigger_members", destination
             ),
@@ -502,15 +525,41 @@ class SimtelConfigWriter:
                     )
         return pixel_types
 
+    def _camera_trigger_groups(self, parameters, destination):
+        """Return the trigger groups, each with the camera trigger type as its kind."""
+        kind = self._parameter_value(parameters, "camera_trigger_type")
+        return [
+            {**group, "kind": kind}
+            for group in self._camera_table_records(
+                parameters, "camera_trigger_groups", destination
+            )
+        ]
+
     def _validated_camera_pixels(self, parameters, destination):
-        """Return camera pixel rows after checking them against the expected pixel count."""
+        """Return camera pixel rows after checking them against the expected pixel count.
+
+        The per-pixel tables are joined by pixel_id; a missing table or pixel uses the default.
+        """
         pixels = self._camera_table_records(parameters, "camera_pixel_layout", destination)
         expected_pixels = self._parameter_value(parameters, "camera_pixels")
         if expected_pixels is not None and int(expected_pixels) != len(pixels):
             raise ValueError(
                 f"camera_pixels={expected_pixels} does not match camera layout rows={len(pixels)}"
             )
+        for parameter_name, column, default in _PIXEL_TABLE_JOINS:
+            values = self._pixel_table_values(parameters, parameter_name, column, destination)
+            for pixel in pixels:
+                pixel[column] = values.get(pixel["pixel_id"], default)
         return pixels
+
+    def _pixel_table_values(self, parameters, parameter_name, column, destination):
+        """Return the values of one per-pixel table keyed by pixel_id (empty if absent)."""
+        if parameters.get(parameter_name) is None:
+            return {}
+        return {
+            record["pixel_id"]: record[column]
+            for record in self._camera_table_records(parameters, parameter_name, destination)
+        }
 
     @staticmethod
     def _parameter_value(parameters, parameter_name):

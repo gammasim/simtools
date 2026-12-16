@@ -30,19 +30,19 @@ def test_parameter_changed_by_version_or_value(reader):
 
 def test_build_delta_changes_lists_only_changed_parameters(reader):
     base = {
-        "telescope.camera.pixels.rotation": _record({"value": 0.0, "unit": "deg"}),
+        "telescope.camera.rotation": _record({"value": 0.0, "unit": "deg"}),
         "telescope.position": _record({"ground": {"x": 1}}),
     }
     current = {
-        "telescope.camera.pixels.rotation": _record({"value": 90.0, "unit": "deg"}),
+        "telescope.camera.rotation": _record({"value": 90.0, "unit": "deg"}),
         "telescope.position": _record({"ground": {"x": 1}}),
-        "telescope.camera.pixels.count": _record({"value": 3}, owner="LSTN-design"),
+        "telescope.camera.number_of_pixels": _record({"value": 3}, owner="LSTN-design"),
     }
 
     changes = reader._build_delta_changes(base, current)
 
     assert [change.base_param_version for change in changes] == ["-", "1.0.0"]
-    assert any("telescope.camera.pixels.rotation" in change.parameter for change in changes)
+    assert any("telescope.camera.rotation" in change.parameter for change in changes)
     assert len(changes) == 2
 
 
@@ -86,7 +86,7 @@ def delta_repository(report_repository, place_telescope):
             report_repository.set_record(
                 version,
                 element,
-                "telescope.camera.pixels.rotation",
+                "telescope.camera.rotation",
                 {"value": rotation, "unit": "deg"},
                 parameter_version,
                 owner="LSTN-design",
@@ -114,7 +114,7 @@ def test_delta_report_without_changes(delta_repository, reader):
     delta_repository.set_record(
         "8.0.0",
         "LSTN-01",
-        "telescope.camera.pixels.rotation",
+        "telescope.camera.rotation",
         {"value": 0.0, "unit": "deg"},
         "1.0.0",
         owner="LSTN-design",

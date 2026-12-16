@@ -38,7 +38,7 @@ class _TelescopeOptics:
         self._dual_mirror = dual_mirror
 
     def value(self, path):
-        assert path == "telescope.optics.type"
+        assert path == "telescope.optics.design"
         return {"selected": "dual_mirror" if self._dual_mirror else "single_mirror"}
 
 

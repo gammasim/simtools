@@ -10,18 +10,18 @@ from astropy.table import Table
 #: Optical train selection of a dual-mirror telescope.
 DUAL_MIRROR_SELECTION = "dual_mirror"
 
-#: Path of the optical train type of a telescope.
-OPTICS_TYPE_PATH = "telescope.optics.type"
+#: Path of the optical design of a telescope.
+OPTICS_DESIGN_PATH = "telescope.optics.design"
 
-#: Path of the segmentation of the primary mirror.
-PRIMARY_SEGMENTATION_PATH = "telescope.optics.primary.segmentation"
+#: Path of the mirror panel groups of an aspheric (panelized) primary mirror.
+PRIMARY_MIRROR_PANEL_PATH = "telescope.optics.primary.aspheric.mirror_panel"
 
-#: Columns required in a facet (mirror) table.
+#: Columns required in a mirror panel table.
 REQUIRED_MIRROR_COLUMNS = (
     "mirror_panel_id",
-    "mirror_x",
-    "mirror_y",
-    "mirror_diameter",
+    "x",
+    "y",
+    "diameter",
     "focal_length",
     "shape_type",
 )
@@ -36,15 +36,15 @@ class InvalidMirrorListFileError(Exception):
 
 def is_dual_mirror(telescope_model):
     """Return whether a telescope model describes a dual-mirror telescope."""
-    return telescope_model.value(OPTICS_TYPE_PATH)["selected"] == DUAL_MIRROR_SELECTION
+    return telescope_model.value(OPTICS_DESIGN_PATH)["selected"] == DUAL_MIRROR_SELECTION
 
 
 def uses_segmented_dual_mirror_geometry(telescope_model):
     """Return whether the primary-mirror geometry of a dual-mirror telescope is segmented."""
     return bool(
         is_dual_mirror(telescope_model)
-        and telescope_model.has(PRIMARY_SEGMENTATION_PATH)
-        and telescope_model.value(PRIMARY_SEGMENTATION_PATH)["value"]
+        and telescope_model.has(PRIMARY_MIRROR_PANEL_PATH)
+        and telescope_model.value(PRIMARY_MIRROR_PANEL_PATH)["value"]
     )
 
 
@@ -87,7 +87,8 @@ class Mirrors:
     Parameters
     ----------
     mirror_list: astropy.table.Table or str or Path
-        Facet table (see ``telescope.optics.primary.segmented.facets``), or the path of an
+        Mirror panel table (see ``telescope.optics.primary.segmented.mirror_panel``), or the
+        path of an
         ECSV file with this table.
     """
 
@@ -98,7 +99,7 @@ class Mirrors:
 
         self.mirror_table = self._read_mirror_list(mirror_list)
         self.number_of_mirrors = len(self.mirror_table)
-        self.mirror_diameter = u.Quantity(self.mirror_table["mirror_diameter"])[0]
+        self.mirror_diameter = u.Quantity(self.mirror_table["diameter"])[0]
         self.shape_type = int(self.mirror_table["shape_code"][0])
 
     @staticmethod
@@ -147,9 +148,9 @@ class Mirrors:
             mask[0] = True
         row = self.mirror_table[mask][0]
         return (
-            u.Quantity(row["mirror_x"], self.mirror_table["mirror_x"].unit),
-            u.Quantity(row["mirror_y"], self.mirror_table["mirror_y"].unit),
-            u.Quantity(row["mirror_diameter"], self.mirror_table["mirror_diameter"].unit),
+            u.Quantity(row["x"], self.mirror_table["x"].unit),
+            u.Quantity(row["y"], self.mirror_table["y"].unit),
+            u.Quantity(row["diameter"], self.mirror_table["diameter"].unit),
             u.Quantity(row["focal_length"], self.mirror_table["focal_length"].unit),
             u.Quantity(row["shape_code"]),
         )

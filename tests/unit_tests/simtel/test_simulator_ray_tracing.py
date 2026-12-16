@@ -18,6 +18,7 @@ logger = logging.getLogger()
 
 LABEL = "test_simulator_ray_tracing"
 FACETS_TABLE = "facets.ecsv"
+MOUNT_OFFSET = "telescope.optics.mount_offset"
 TEST_TELESCOPES = ("MSTx-FlashCam", "SSTS-design")
 
 
@@ -25,12 +26,12 @@ def _facet_table_text():
     """Return the ECSV text of a two-facet table (one facet per mirror panel)."""
     table = Table(
         {
-            "mirror_x": [-620.8, -558.72] * u.cm,
-            "mirror_y": [0.0, 107.53] * u.cm,
-            "mirror_diameter": [120.0, 120.0] * u.cm,
+            "x": [-620.8, -558.72] * u.cm,
+            "y": [0.0, 107.53] * u.cm,
+            "diameter": [120.0, 120.0] * u.cm,
             "focal_length": [0.0, 0.0] * u.cm,
             "shape_type": [1.0, 1.0],
-            "mirror_z": [0.0, 0.0] * u.cm,
+            "z": [0.0, 0.0] * u.cm,
             "mirror_panel_id": [0, 1],
         }
     )
@@ -43,20 +44,17 @@ def _optics_records():
     """Return the optics records (path: value) of the test telescopes, as in a model."""
     return {
         parameter_changes.FACETS: {"table": FACETS_TABLE},
-        parameter_changes.FOCAL_SURFACE: {
-            "focal_length": {"value": 28.0, "unit": "m"},
-            "focus_offset": {
-                "axial_offset": {"value": 0.5, "unit": "m"},
-                "cosine_scale": {"value": 0.1, "unit": "m"},
-                "reference_zenith_angle": {"value": 20.0, "unit": "deg"},
-                "sine_scale": {"value": 0.2, "unit": "m"},
-            },
-            "frame": "telescope",
+        parameter_changes.FOCAL_LENGTH: {"value": 28.0, "unit": "m"},
+        parameter_changes.FOCUS_OFFSET: {
+            "axial_offset": {"value": 0.5, "unit": "m"},
+            "cosine_scale": {"value": 0.1, "unit": "m"},
+            "reference_zenith_angle": {"value": 20.0, "unit": "deg"},
+            "sine_scale": {"value": 0.2, "unit": "m"},
         },
+        MOUNT_OFFSET: {"value": 0.0, "unit": "cm"},
         parameter_changes.DISH: {
             "shape": "parabolic",
             "shape_length": {"value": 1200.0, "unit": "cm"},
-            "vertex_offset": {"value": 0.0, "unit": "cm"},
             "frame": "primary_mirror_frame",
         },
         parameter_changes.FACET_ORIENTATION: parameter_changes.facet_orientation_record(
@@ -311,7 +309,11 @@ def test_make_run_command_single_mirror(simulator_ray_tracing_single_mirror):
     assert "focus_offset=0.0,0.0,0.0,0.0" in command
     mirror_list = [str(item) for item in command if str(item).startswith("mirror_list=")]
     assert len(mirror_list) == 1
-    assert mirror_list[0].rsplit("/", 1)[-1].startswith("single_mirror_0_facets")
+    assert (
+        mirror_list[0]
+        .rsplit("/", 1)[-1]
+        .startswith("optics_primary_segmented_single_mirror_0_facets")
+    )
     # Native sim_telarray table with the single mirror at the dish centre.
     mirror_list_file = Path(mirror_list[0].split("=", 1)[1])
     assert mirror_list_file.suffix == ".dat"

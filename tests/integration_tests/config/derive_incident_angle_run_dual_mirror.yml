@@ -27,19 +27,19 @@ applications:
       file: camera_filter_incidence_angle.ecsv
       output_sub_path: SSTS-01
     - path_descriptor: output_path
-      file: telescope.camera.entrance.window.filter.incidence_angle-1.0.0.json
+      file: telescope.camera.window.filter.incidence_angle-1.0.0.json
       output_sub_path: SSTS-01
     - path_descriptor: output_path
       file: primary_mirror_incidence_angle.ecsv
       output_sub_path: SSTS-01
     - path_descriptor: output_path
-      file: telescope.optics.primary.incidence_angle-1.0.0.json
+      file: telescope.optics.primary.photon_incident_angle-1.0.0.json
       output_sub_path: SSTS-01
     - path_descriptor: output_path
       file: secondary_mirror_incidence_angle.ecsv
       output_sub_path: SSTS-01
     - path_descriptor: output_path
-      file: telescope.optics.secondary.incidence_angle-1.0.0.json
+      file: telescope.optics.secondary.photon_incident_angle-1.0.0.json
       output_sub_path: SSTS-01
   test_name: incident_angles_dual_mirror
 schema_name: application_workflow.metaschema

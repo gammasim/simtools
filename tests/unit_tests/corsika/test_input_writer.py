@@ -10,7 +10,6 @@ def test_schema_declared_converter_preserves_corsika_format():
         "123450.00",
         "0",
     ]
-    assert format_parameter("software.corsika.iact_io_buffer", 800, "MB") == "800MB"
 
 
 def test_standard_formats():

@@ -232,6 +232,7 @@ def test_write_camera_file_uses_telescope_name_for_telescope_specific_camera(
             "camera_pixel_layout",
             "camera_trigger_groups",
             "camera_trigger_members",
+            "camera_trigger_type",
         )
     }
     mocker.patch.object(writer, "_camera_table_records", return_value=[])
@@ -265,6 +266,7 @@ def test_write_camera_file_uses_telescope_name_for_mixed_camera(
             "camera_pixel_layout",
             "camera_trigger_groups",
             "camera_trigger_members",
+            "camera_trigger_type",
         )
     }
     parameters["camera_pixel_types"]["owner"] = "LSTN-02"
@@ -299,11 +301,11 @@ def test_write_camera_file_resolves_explicit_lightguide(
                 {
                     "type_id": 1,
                     "pmt_type": 0,
-                    "cathode_shape": 0,
-                    "cathode_diameter_cm": 1.0,
-                    "funnel_shape": 1,
-                    "funnel_diameter_cm": 1.0,
-                    "funnel_depth_cm": 0.0,
+                    "photocathode_shape": 0,
+                    "photocathode_diameter_cm": 1.0,
+                    "light_guide_shape": 1,
+                    "light_guide_diameter_cm": 1.0,
+                    "light_guide_depth_cm": 0.0,
                     "lightguide_angle_parameter": "lightguide_efficiency_vs_incidence_angle",
                 }
             ]
@@ -311,6 +313,7 @@ def test_write_camera_file_resolves_explicit_lightguide(
         "camera_pixel_layout": {"value": "layout.ecsv"},
         "camera_trigger_groups": {"value": "groups.ecsv"},
         "camera_trigger_members": {"value": "members.ecsv"},
+        "camera_trigger_type": {"value": "majority"},
     }
     parameters["lightguide_efficiency_vs_incidence_angle"] = {"value": "angle.ecsv"}
     mocker.patch.object(simtel_config_writer, "_camera_table_records", return_value=[])
@@ -330,6 +333,56 @@ def test_write_camera_file_resolves_explicit_lightguide(
         "lightguide_efficiency_vs_incidence_angle-config.dat",
         require_rows=True,
     )
+
+
+def test_camera_pixels_join_optional_tables_by_pixel_id(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    records = {
+        "camera_pixel_layout": [{"pixel_id": 0, "x": 0.0}, {"pixel_id": 1, "x": 1.0}],
+        "camera_pixel_relative_gain": [{"pixel_id": 1, "relative_gain": 1.2}],
+    }
+    parameters = {name: {"value": "table.ecsv"} for name in records}
+    mocker.patch.object(
+        simtel_config_writer,
+        "_camera_table_records",
+        side_effect=lambda _parameters, name, _destination: records[name],
+    )
+
+    pixels = simtel_config_writer._validated_camera_pixels(parameters, tmp_test_directory)
+
+    assert [pixel["relative_detection_efficiency"] for pixel in pixels] == [1.0, 1.0]
+    assert [pixel["relative_gain"] for pixel in pixels] == [1.0, 1.2]
+    assert [pixel["enabled"] for pixel in pixels] == [True, True]
+
+
+def test_camera_trigger_groups_take_kind_from_camera_trigger_type(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    mocker.patch.object(
+        simtel_config_writer, "_camera_table_records", return_value=[{"group_id": 0}]
+    )
+
+    groups = simtel_config_writer._camera_trigger_groups(
+        {"camera_trigger_type": {"value": "digital_sum"}}, tmp_test_directory
+    )
+
+    assert groups == [{"group_id": 0, "kind": "digital_sum"}]
+
+
+def test_add_required_parameters_writes_defaults_of_dropped_parameters():
+    simtel_par = {}
+
+    SimtelConfigWriter._add_required_parameters({"stars": {"value": None}}, simtel_par)
+
+    assert simtel_par["sampled_output"] == 1
+    assert simtel_par["adjust_gain"] == pytest.approx(1.0)
+    assert simtel_par["fadc_max_sum"] == 0
+    assert simtel_par["fadc_lg_max_sum"] == -1
+    assert simtel_par["pm_collection_efficiency"] == pytest.approx(1.0)
+    assert simtel_par["iobuf_maximum"] == 1000000000
+    assert simtel_par["iobuf_output_maximum"] == 400000000
+    assert simtel_par["save_pe_with_amplitude"] == 1
 
 
 def test_segmented_dual_mirror_telescope_keeps_model_mirror_list(

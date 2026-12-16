@@ -15,8 +15,8 @@ with photons. Pixels that are nonexistent, HV-disabled or without photons are 0.
 pixel is ``sqrt(sum of squared weights) / mean``, which reduces to ``sqrt(N) / mean`` for unit weights.
 
 The output is the table of relative photons per pixel (columns ``pixel_id`` and ``relative_photons``) and
-the model record ``light_source.emission.dc_illumination`` of the device, which references the table and
-keeps the pixel rate of the model. With ``--plot``, the application also writes a camera image and a
+the model record ``light_source.emission.dc_illumination.relative_photons_at_pixel`` of the device, which
+references the table and keeps the pixel rate of the model (``light_source.emission.dc_illumination.pixel_rate``). With ``--plot``, the application also writes a camera image and a
 radial projection of existing pixels against distance from the camera centre in metres.
 
 Pixel assignment uses the camera model: a photon belongs to the nearest pixel centre if it lies inside

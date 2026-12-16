@@ -42,16 +42,8 @@ TRIGGER_TYPE_NAMES = {
     "digital_sum": "DigitalSum",
 }
 
-_FACET_COLUMNS = [
-    "mirror_x",
-    "mirror_y",
-    "mirror_diameter",
-    "focal_length",
-    "shape_type",
-    "mirror_z",
-    "mirror_panel_id",
-]
-_GROUP_COLUMNS = ["group_id", "group_order", "kind", "use_default_multiplicity", "multiplicity"]
+_MIRROR_PANEL_COLUMNS = ["x", "y", "diameter", "focal_length", "shape_type", "z", "mirror_panel_id"]
+_GROUP_COLUMNS = ["group_id", "group_order", "use_default_multiplicity", "multiplicity"]
 _MEMBER_COLUMNS = ["group_id", "member_order", "pixel_order", "pixel_id", "required"]
 
 
@@ -118,7 +110,7 @@ def convert_unit(value, source_unit, target_unit):
 
 def put_degradation_map(out, bundle, path, name):
     """Add the position-dependent degradation map of a record (``none`` without a map table)."""
-    field = "map.value"
+    field = "map"
     if field_value(bundle.value(path), field) is None:
         out.put(name, None, bundle, path)
         return
@@ -191,7 +183,7 @@ PIXEL_ORIENTATION_CODES = {
     "module_optical_axis": 3,
 }
 
-ZERO_CLIPPING_CODES = {"none": 0, "after_shaping": 1, "after_presummation": -1}
+ZERO_CLIPPING_CODES = {"none": 0, "after_shaping": 1, "after_presum": -1}
 
 
 # ----------------------------------------------------------------------------
@@ -210,8 +202,8 @@ def _write_ecsv(table):
 
 
 def facets_table(text):
-    """Return the mirror list (facet table with the sim_telarray columns) unchanged."""
-    return _checked_table(text, _FACET_COLUMNS, "facets")
+    """Mirror list: the mirror panel table has the sim_telarray columns."""
+    return _checked_table(text, _MIRROR_PANEL_COLUMNS, "mirror panel")
 
 
 def _checked_table(text, columns, what):
@@ -281,9 +273,19 @@ class Output:
         reference = field_value(bundle.value(path), field)
         if not isinstance(reference, str):
             raise ModelExportError(f"{path} does not reference a table")
-        file_name = Path(reference).name
+        file_name = exported_table_name(path, reference)
         self.put(name, None, bundle, path, file=file_name)
         self.tables[file_name] = _table_with_metadata(text, name, self.parameters[name])
+
+
+def exported_table_name(path, reference):
+    """Return the table file name of a record path, unique across records.
+
+    Table files are named after the parameter leaf, so records with the same leaf (for example
+    the primary and secondary mirror reflectivity) are told apart by their path.
+    """
+    scope = path.split(".", 1)[-1].rsplit(".", 1)[0].replace(".", "_")
+    return f"{scope}_{Path(reference).name}"
 
 
 def merge_outputs(outputs):

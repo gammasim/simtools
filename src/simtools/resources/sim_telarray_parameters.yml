@@ -75,7 +75,7 @@ atmospheric_profile:
         - refractive_index
         - temperature
         - pressure
-        - water_vapor_partial_pressure
+        - water_vapor_pressure_ratio
       columns:
         - altitude
         - density
@@ -85,7 +85,7 @@ atmospheric_profile:
       optional_columns:
         - temperature
         - pressure
-        - water_vapor_partial_pressure
+        - water_vapor_pressure_ratio
       row_sort_keys:
         - altitude
       table_format: plain
@@ -96,7 +96,7 @@ atmospheric_profile:
         refractive_index: dimensionless
         temperature: K
         thickness: g/cm2
-        water_vapor_partial_pressure: dimensionless
+        water_vapor_pressure_ratio: dimensionless
       write_comments: false
   type: file
 atmospheric_transmission:
@@ -219,8 +219,17 @@ camera_filter:
 camera_filter_photon_incident_angle:
   file: true
   type: file
+camera_pixel_enabled:
+  file: true
+  type: file
 camera_pixel_layout:
   config_name: camera_pixel_layout
+  file: true
+  type: file
+camera_pixel_relative_detection_efficiency:
+  file: true
+  type: file
+camera_pixel_relative_gain:
   file: true
   type: file
 camera_pixel_types:
@@ -240,6 +249,8 @@ camera_trigger_groups:
   config_name: camera_trigger_groups
   file: true
   type: file
+camera_trigger_type:
+  type: string
 camera_trigger_members:
   config_name: camera_trigger_members
   file: true
@@ -278,16 +289,8 @@ corsika_cherenkov_photon_wavelength_range:
 corsika_first_interaction_height:
   type: float64
   unit: cm
-corsika_iact_io_buffer:
-  type: int64
-  unit: Mbyte
 corsika_iact_max_bunches:
   type: int64
-corsika_iact_split_auto:
-  type: int64
-corsika_longitudinal_shower_development:
-  type: float64
-  unit: g / cm2
 corsika_observation_level:
   config_name: altitude
   description: Observation altitude above see level assumed in the air-shower code. This should be
@@ -1025,25 +1028,25 @@ mirror_list:
   scope: telescope
   tables:
     - columns:
-        - mirror_x
-        - mirror_y
-        - mirror_diameter
+        - x
+        - y
+        - diameter
         - focal_length
         - shape_type
-        - mirror_z
+        - z
         - mirror_panel_id
       float_format: .12g
       row_sort_keys:
         - mirror_panel_id
       table_format: mirror_list
       units:
+        diameter: cm
         focal_length: cm
-        mirror_diameter: cm
         mirror_panel_id: dimensionless
-        mirror_x: cm
-        mirror_y: cm
-        mirror_z: cm
         shape_type: dimensionless
+        x: cm
+        y: cm
+        z: cm
       write_comments: false
   type: file
   value_schema:

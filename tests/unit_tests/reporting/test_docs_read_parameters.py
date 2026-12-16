@@ -40,11 +40,11 @@ def test_format_parameter_value_links_lists_of_dicts(model_repository, run_conte
 def test_parameter_reference_link(model_repository, run_context, report_path):
     reader = _reader(model_repository, run_context, report_path, telescope="LSTN-01")
 
-    link = reader._parameter_reference_link("telescope.camera.pixels.rotation")
+    link = reader._parameter_reference_link("telescope.camera.rotation")
 
     assert link == (
-        '<a href="../../parameters/LSTN-01.html#telescope-camera-pixels-rotation">'
-        "telescope.camera.pixels.rotation</a>"
+        '<a href="../../parameters/LSTN-01.html#telescope-camera-rotation">'
+        "telescope.camera.rotation</a>"
     )
 
 
@@ -74,9 +74,9 @@ def test_model_version_rejects_list(model_repository, run_context, report_path):
         reader.model_version = ["8.0.0", "7.0.0"]
 
 
-ROTATION = "telescope.camera.pixels.rotation"
-ANGLES = "telescope.camera.entrance.window.filter.incidence_angle"
-PIXEL_TYPES = "telescope.camera.pixels.types"
+ROTATION = "telescope.camera.rotation"
+ANGLES = "telescope.camera.window.filter.incidence_angle"
+PIXEL_TYPES = "telescope.camera.pixel.type"
 POSITION = "telescope.position"
 
 
@@ -141,7 +141,7 @@ def repository(report_repository, make_ecsv):
         report_repository.set_record(
             version,
             "LSTN-01",
-            "telescope.camera.pixels.fake_list",
+            "telescope.camera.pixel.fake_list",
             {"value": [5.0] * 6, "unit": "m"},
         )
         report_repository.set_release(
@@ -160,7 +160,7 @@ def test_array_element_report_of_specific_element(make_reader, repository):
     assert "Telescope structure" not in text
     assert "Parameters specific to LSTN-01" in text
     assert "## Positions" in text
-    assert "telescope.camera.pixels.fake_list</a>***" in text
+    assert "telescope.camera.pixel.fake_list</a>***" in text
     assert "all: 5.0 m" in text
     assert "***90.0 deg***" not in text
     assert "Pixel Types" not in text
@@ -175,7 +175,7 @@ def test_array_element_report_of_design_lists_all_parameters(make_reader, reposi
     assert "based on the design model" not in text
     assert "Parameters specific to" not in text
     assert "90.0 deg" in text
-    assert "## Types" in text
+    assert "## Type" in text
     assert "| pixel | kind |" in text
     assert "angles.ecsv" in text
     assert (Path(reader.output_path) / "_data_files" / "angles.md").is_file()
@@ -191,7 +191,7 @@ def test_array_element_report_of_patch_version_is_a_delta_report(make_reader, re
 
     text = (Path(reader.output_path) / "LSTN-01.md").read_text(encoding="utf-8")
     assert "relative to **7.0.0**" in text
-    assert "telescope.camera.pixels.rotation" in text
+    assert "telescope.camera.rotation" in text
     assert "Telescope structure" not in text
 
 
@@ -205,7 +205,7 @@ def test_array_element_report_of_full_update_lists_inherited_parameters(make_rea
     assert "Parameters specific to" not in text
     assert "relative to" not in text
     assert "Telescope structure plot unavailable" in text
-    assert "## Types" in text
+    assert "## Type" in text
 
 
 def test_report_base_version_falls_back_to_previous_patch(make_reader, repository):
@@ -223,7 +223,7 @@ def test_model_parameter_reports_compare_versions(make_reader, repository):
     text = (Path(reader.output_path) / "LSTN-01.md").read_text(encoding="utf-8")
     assert "Design model: LSTN-design." in text
     assert "## telescope.position" in text
-    assert "## telescope.camera.pixels.fake_list" in text
+    assert "## telescope.camera.pixel.fake_list" in text
     assert "### Types" not in text
 
 
@@ -235,7 +235,7 @@ def test_model_parameter_reports_of_design_elements(make_reader, repository):
     text = (Path(reader.output_path) / "LSTN-design.md").read_text(encoding="utf-8")
     assert "| 2.0.0 | 8.0.0 | 90.0 deg |" in text
     assert "| 1.0.0 | 7.0.0 | 0.0 deg |" in text
-    assert "### Types" in text
+    assert "### Type" in text
     assert "| pixel | kind |" in text
     assert "The latest parameter version is plotted below." in text
 
@@ -360,13 +360,13 @@ def test_simulation_configuration_report_of_unscoped_software(make_reader, repos
     repository.set_record(
         "8.0.0", "global", "software.corsika.fake_rows", [{"a": 1}], parameter_version="2.0.0"
     )
+    repository.set_record("8.0.0", "global", "software.corsika.iact_max_bunches", {"value": 800})
     reader = make_reader(simulation_software="corsika")
 
     reader.produce_simulation_configuration_report()
 
     text = (Path(reader.output_path) / "configuration_corsika.md").read_text(encoding="utf-8")
-    assert "software.corsika.iact_io_buffer" in text
-    assert "800 MB" in text
+    assert "software.corsika.iact_max_bunches" in text
     assert "| a |" in text
     assert "## global" not in text
 
@@ -398,10 +398,11 @@ WINDOW = "telescope.camera.readout.window"
 
 
 def _pulse_shape(shape, width):
+    width_field = "width" if shape == "top_hat" else "sigma"
     return {
         "type": shape,
-        "width": {"value": width, "unit": "ns"},
-        "exponential_decay": {"value": 2.0, "unit": "ns"},
+        width_field: {"value": width, "unit": "ns"},
+        "decay_time": {"value": 2.0, "unit": "ns"},
     }
 
 
@@ -409,13 +410,13 @@ def _pulse_shape(shape, width):
 def calibration(repository):
     for version, width, pulse_version in (("7.0.0", 1.0, "1.0.0"), ("8.0.0", 1.5, "2.0.0")):
         repository.set_record(
-            version, "ILLN-design", PULSE, _pulse_shape("gauss", width), pulse_version
+            version, "ILLN-design", PULSE, _pulse_shape("gaussian", width), pulse_version
         )
         repository.set_record(
             version,
             "ILLN-01",
             PULSE,
-            _pulse_shape("gauss", width),
+            _pulse_shape("gaussian", width),
             pulse_version,
             owner="ILLN-design",
             design="ILLN-design",
@@ -476,7 +477,7 @@ def test_flasher_pulse_shape_section_plots_for_paired_telescope_design(
 ):
     for version in ("7.0.0", "8.0.0"):
         calibration.set_record(
-            version, "MSFx-FlashCam", PULSE, _pulse_shape("gauss_exponential", 1.5), "2.0.0"
+            version, "MSFx-FlashCam", PULSE, _pulse_shape("gaussian_exponential", 1.5), "2.0.0"
         )
         calibration.set_record(
             version, "MSTx-FlashCam", WINDOW, {"bins": {"value": 10}, "start": {"value": 1}}

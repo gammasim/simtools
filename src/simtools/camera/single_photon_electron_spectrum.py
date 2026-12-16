@@ -41,7 +41,7 @@ class SinglePhotonElectronSpectrum:
     afterpulse_error_column = "frequency stdev (afterpulsing)"
 
     input_schema = SCHEMA_PATH / "input" / "single_pe_spectrum.schema.yml"
-    output_parameter = "telescope.camera.photodetector.single_pe_response"
+    output_parameter = "telescope.camera.photodetector.single_photoelectron_response"
 
     def __init__(self, args_dict, *, context=None):
         """Initialize SinglePhotonElectronSpectrum class."""

@@ -32,23 +32,22 @@ def _segmented_telescope(model_repository, make_ecsv):
     """Add a small segmented telescope (two facets, camera body) to the test repository."""
     facets = make_ecsv(
         {
-            "mirror_x": ("cm", [0.0, 100.0]),
-            "mirror_y": ("cm", [0.0, 0.0]),
-            "mirror_diameter": ("cm", [120.0, 120.0]),
+            "x": ("cm", [0.0, 100.0]),
+            "y": ("cm", [0.0, 0.0]),
+            "diameter": ("cm", [120.0, 120.0]),
             "focal_length": ("cm", [1600.0, 1600.0]),
             "shape_type": (None, [1, 1]),
-            "mirror_z": ("cm", [0.0, 0.0]),
+            "z": ("cm", [0.0, 0.0]),
             "mirror_panel_id": (None, [1, 2]),
         }
     )
     records = {
-        "telescope.optics.type": {"selected": "single_mirror"},
+        "telescope.optics.design": {"selected": "single_mirror"},
         "telescope.optics.primary.segmented.dish": {
             "shape": "spherical",
             "shape_length": {"value": 19.2, "unit": "m"},
-            "vertex_offset": {"value": 0.0, "unit": "m"},
         },
-        "telescope.optics.focal_surface": {"focal_length": {"value": 16.0, "unit": "m"}},
+        "telescope.optics.focal_length": {"value": 16.0, "unit": "m"},
         "telescope.camera.body": {
             "diameter": {"value": 2.9, "unit": "m"},
             "depth": {"value": 0.5, "unit": "m"},
@@ -59,7 +58,7 @@ def _segmented_telescope(model_repository, make_ecsv):
         model_repository.set_record("LSTN-01", path, value)
     model_repository.set_record(
         "LSTN-01",
-        "telescope.optics.primary.segmented.facets",
+        "telescope.optics.primary.segmented.mirror_panel",
         {"table": "facets.ecsv"},
         assets={"facets.ecsv": facets},
     )
@@ -111,7 +110,7 @@ def test_application_plot_custom_structure(
     _segmented_telescope(model_repository, make_ecsv)
     model_repository.set_record(
         "LSTN-01",
-        "telescope.optics.obscuration.structure.geometry",
+        "telescope.optics.shadowing.structure_geometry",
         {"table": "structure.ecsv"},
         assets={"structure.ecsv": _structure_ecsv("model-mast")},
     )
