@@ -17,8 +17,9 @@ configurable.
 
 The main result is the spherical-minus-flat change of centroid and D80
 (`*_vs_flat_*` columns); the `*_vs_reference_*` columns compare each traced window with the
-no-window treatment. The outer window region is treated as transparent and the surface is
-extended to the outer diameter; the actual transition and flat flange are not represented.
+no-window treatment. The ring between aperture and outer diameter is transparent: for the
+spherical window it is a flat ring at the height of the cap edge (`flat_rim`), for the flat window
+the plate extends to the outer diameter; the fillet between cap and flange is not represented.
 The star is at infinity, and the same effective focal length converts focal-plane displacements
 to sky angles in all cases. Window transmission is averaged over light reaching the window; it is
 distinct from the total telescope effective area.

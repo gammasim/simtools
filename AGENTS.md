@@ -120,8 +120,8 @@ modify files: inspect the diff and rerun the complete pre-commit suite afterward
   `schema_version`. Never replace or delete an existing document.
 - Units in model parameters are astropy-compatible data, never part of a name: no `_cm`,
   `_deg` or similar suffixes on parameter, table-column or dict-key names. Use the `unit`
-  field, and `{value, unit}` objects (`length_quantity`, `angle_quantity` in
-  `common_definitions.schema.yml`) inside `dict` parameters; see
+  field of table columns, and `{value, unit}` quantity nodes (`length_quantity`,
+  `angle_quantity` in `schemas/model/definitions.schema.yml`) in record values; see
   `docs/source/data-model/model_parameters.md`.
 - Model versions in new configs are semantic and have no leading `v`. Integration
   names that vary by model version use `by_version`.

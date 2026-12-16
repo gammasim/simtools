@@ -56,6 +56,12 @@ value_schema:
 
 The value shape of a path is therefore read from its descriptor, not from the record.
 
+Units are data, not part of names: parameter paths, record fields and table columns carry no unit
+suffixes such as `_cm` or `_deg`. A physical value in a record is a quantity node with `value`
+and `unit` keys, described in the descriptor with the shared definitions (for example
+`urn:simtools:model:definitions:1.0.0#/$defs/length_quantity`); a table column gives its unit in
+the descriptor's `unit` field.
+
 ## Records
 
 A record stores one value of one path and one parameter version:

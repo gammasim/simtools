@@ -279,16 +279,11 @@ jobs:
       - name: Select simulation model repository
         id: simulation_model_repository
         env:
-          SIMTOOLS_BRANCH: ${{ github.head_ref || github.ref_name }}
           REQUESTED_FLAVOR: ${{ inputs.simulation_model_repository || 'configured' }}
         run: |
           FLAVOR="$REQUESTED_FLAVOR"
           if [[ "$FLAVOR" == configured ]]; then
             FLAVOR="$SIMULATION_MODELS_FLAVOR"
-            # Temporary model source for the LST window feature branch.
-            if [[ "$SIMTOOLS_BRANCH" == lst-window ]]; then
-              FLAVOR=development
-            fi
           fi
           case "$FLAVOR" in
             production)
@@ -315,8 +310,6 @@ jobs:
         id: simulation_model_branch
         env:
           BRANCH: ${{ inputs.simulation_model_branch || '' }}
-          MODEL_FLAVOR: ${{ steps.simulation_model_repository.outputs.flavor }}
-          SIMTOOLS_BRANCH: ${{ github.head_ref || github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           FLAVOR: ${{ steps.simulation_model_repository.outputs.flavor }}
