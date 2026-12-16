@@ -14,10 +14,28 @@ properties:
     pattern: ^\d+\.\d+\.\d+$
   parameter:
     type: string
-    pattern: ^(array|telescope|light_source|software|physics|conditions)(\.[a-z][a-z0-9_]*)+$
+    pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
   description:
     type: string
     minLength: 1
+  legacy_description:
+    description: 'Temporary documentation of the former flat parameters this record replaces: their
+      original names and descriptions. Not used by simtools.'
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - parameter
+      - description
+      properties:
+        parameter:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
   value_schema:
     $ref: https://json-schema.org/draft/2020-12/schema
   optional:
@@ -33,6 +51,10 @@ properties:
     required:
     - values
     properties:
+      field:
+        description: 'Field of the record value that holds the selected value (default: selected).'
+        type: string
+        pattern: ^[a-z][a-z0-9_]*$
       values:
         type: array
         minItems: 1
@@ -45,7 +67,7 @@ properties:
     minProperties: 1
     propertyNames:
       type: string
-      pattern: ^(array|telescope|light_source|software|physics|conditions)(\.[a-z][a-z0-9_]*)+$
+      pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
     additionalProperties:
       type: array
       minItems: 1
@@ -74,6 +96,9 @@ properties:
             name:
               type: string
               pattern: ^[a-zA-Z_][a-zA-Z0-9_]*$
+            description:
+              type: string
+              minLength: 1
             unit:
               description: Astropy-parsable unit string, or null for a dimensionless column.
               type:

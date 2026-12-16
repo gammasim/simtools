@@ -21,7 +21,7 @@ properties:
           overrides: changes of {element: {path: record value}}. A path is a model parameter
           record path (the whole record value is given, for example {value: 0}) or a record
           path with a dotted field below it (only that field is given, for example
-          telescope.camera.trigger.analog_sum.threshold with {value: 220, unit: mV}). Values are
+          telescope.camera.trigger.logic.threshold with {value: 220, unit: mV}). Values are
           validated against the parameter descriptors.
         additionalProperties: false
         required:

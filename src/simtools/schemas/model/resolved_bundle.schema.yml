@@ -35,7 +35,7 @@ properties:
   parameters:
     type: object
     propertyNames:
-      pattern: ^(array|telescope|light_source|software|physics|conditions)(\.[a-z][a-z0-9_]*)+$
+      pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
     additionalProperties:
       $ref: '#/$defs/resolved_parameter'
   absent:
@@ -44,7 +44,7 @@ properties:
     uniqueItems: true
     items:
       type: string
-      pattern: ^(array|telescope|light_source|software|physics|conditions)(\.[a-z][a-z0-9_]*)+$
+      pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
 $defs:
   resolved_parameter:
     type: object

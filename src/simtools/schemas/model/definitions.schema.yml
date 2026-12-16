@@ -52,10 +52,6 @@ $defs:
         type: array
         items:
           $ref: '#/$defs/variation'
-      calibration_errors:
-        type: array
-        items:
-          $ref: '#/$defs/variation'
       systematic_uncertainty:
         type: object
         additionalProperties: false
@@ -204,17 +200,6 @@ $defs:
         unit:
           enum:
           - uT
-  data_size_quantity:
-    $ref: '#/$defs/quantity'
-    required:
-    - value
-    - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - byte
-          - MB
   frequency_quantity:
     $ref: '#/$defs/quantity'
     required:
@@ -238,24 +223,6 @@ $defs:
           enum:
           - mV
           - V
-  nullable_length_quantity:
-    description: Length quantity whose value may be null (not set); the unit is required in both cases.
-    oneOf:
-    - $ref: '#/$defs/length_quantity'
-    - type: object
-      additionalProperties: false
-      required:
-      - value
-      - unit
-      properties:
-        value:
-          type: 'null'
-        unit:
-          enum:
-          - m
-          - cm
-          - mm
-          - nm
   table_reference:
     type: object
     additionalProperties: false
@@ -264,7 +231,7 @@ $defs:
         $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
     required:
     - table
-  normalised_even_polynomial_surface:
+  normalized_even_polynomial_surface:
     type: object
     additionalProperties: false
     required:
@@ -273,7 +240,7 @@ $defs:
     - reference_radius
     properties:
       type:
-        const: normalised_even_polynomial
+        const: normalized_even_polynomial
       coefficients:
         type: object
         additionalProperties: false
@@ -497,16 +464,19 @@ $defs:
         - table
     required:
     - factor
-  mirror_segment_ring:
+  mirror_panel_ring:
     type: object
     additionalProperties: false
     properties:
       kind:
-        type: string
+        description: Ring of annular-sector mirror panels
+        const: ring
       count:
+        description: Number of mirror panels in the ring
         type: integer
         minimum: 1
       r_min:
+        description: Inner radius of the ring
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
@@ -518,6 +488,7 @@ $defs:
               - cm
               - mm
       r_max:
+        description: Outer radius of the ring
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
@@ -529,6 +500,7 @@ $defs:
               - cm
               - mm
       phi0:
+        description: Start angle of the first mirror panel
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
@@ -537,6 +509,7 @@ $defs:
               - deg
               - rad
       dphi:
+        description: Angular extent of each mirror panel
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
@@ -547,6 +520,7 @@ $defs:
               - deg
               - rad
       gap:
+        description: Gap between neighboring mirror panels
         $ref: '#/$defs/quantity'
         allOf:
         - properties:
