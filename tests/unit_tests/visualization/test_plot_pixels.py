@@ -39,7 +39,7 @@ def _raw_pixels(pixel_shape=1):
 def test_resolve_camera_components_reads_layout_and_enabled_pixels():
     records = {
         "telescope.camera.rotation": {"value": 90.0, "unit": "deg"},
-        "telescope.camera.pixel.type": {"value": [{"type_id": 0}]},
+        "telescope.camera.pixel.geometry": {"value": [{"type_id": 0}]},
     }
     tables = {
         "telescope.camera.pixel.layout": Table(

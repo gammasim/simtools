@@ -216,7 +216,7 @@ def camera_repository(report_repository, make_ecsv):
     ]
     records = {
         "telescope.camera.rotation": ({"value": 0.0, "unit": "deg"}, None),
-        "telescope.camera.pixel.type": ({"value": pixel_types}, None),
+        "telescope.camera.pixel.geometry": ({"value": pixel_types}, None),
         "telescope.camera.pixel.layout": ({"table": "layout.ecsv"}, layout),
         "telescope.camera.trigger.group.definition": ({"table": "groups.ecsv"}, groups),
         "telescope.camera.trigger.group.members": ({"table": "members.ecsv"}, members),

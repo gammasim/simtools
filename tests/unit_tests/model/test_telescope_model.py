@@ -140,7 +140,7 @@ def test_camera_is_built_from_model_parameters(
     )
     model_repository.set_record(
         "LSTN-01",
-        "telescope.camera.pixel.type",
+        "telescope.camera.pixel.geometry",
         {
             "value": [
                 {

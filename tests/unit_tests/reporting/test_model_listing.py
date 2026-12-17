@@ -33,7 +33,7 @@ def test_parameter_description_and_section():
     [
         ("array.layout", "Array Layouts"),
         ("array.trigger.configuration", "Array Trigger Configurations"),
-        ("telescope.camera.pixel.type", "Type"),
+        ("telescope.camera.pixel.geometry", "Geometry"),
     ],
 )
 def test_table_heading(path, heading):

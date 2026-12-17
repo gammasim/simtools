@@ -109,12 +109,12 @@ def _convert_camera_pixels(bundle, out):
             bundle,
             "telescope.camera.pixel.layout",
         )
-    if bundle.has("telescope.camera.pixel.type"):
+    if bundle.has("telescope.camera.pixel.geometry"):
         out.put(
             "camera_pixel_types",
             _pixel_types(bundle),
             bundle,
-            "telescope.camera.pixel.type",
+            "telescope.camera.pixel.geometry",
         )
     if bundle.has("telescope.camera.number_of_pixels"):
         out.put(
@@ -238,7 +238,7 @@ def _pixel_types(bundle):
     has_light_guide_table = bundle.has(LIGHT_GUIDE_EFFICIENCY)
     return [
         _pixel_type_row(row, has_light_guide_table)
-        for row in bundle.value("telescope.camera.pixel.type")["value"]
+        for row in bundle.value("telescope.camera.pixel.geometry")["value"]
     ]
 
 

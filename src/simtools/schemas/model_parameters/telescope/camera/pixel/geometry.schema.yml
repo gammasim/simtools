@@ -1,6 +1,6 @@
 ---
 schema_version: 1.0.0
-parameter: telescope.camera.pixel.type
+parameter: telescope.camera.pixel.geometry
 description: >-
   Pixel types of the camera, one entry per type: photocathode and light guide shape and size.
 value_schema:

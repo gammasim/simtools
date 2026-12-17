@@ -515,7 +515,7 @@ def test_pixel_layout_types_rotation_and_light_guide_table(tmp_test_directory, b
             **layout,
             **guide,
             "telescope.camera.rotation": _quantity(0.5, "rad"),
-            "telescope.camera.pixel.type": {
+            "telescope.camera.pixel.geometry": {
                 "value": [
                     {
                         "type_id": 1,

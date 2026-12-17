@@ -15,7 +15,7 @@ CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixel.layout"
 CAMERA_PIXEL_ENABLED_PATH = "telescope.camera.pixel.enabled"
 #: Name suffix of each calibration device type paired with a telescope design.
 CALIBRATION_DEVICE_SUFFIXES = {"flat_fielding": "", "flat_fielding_dc": "-DC"}
-CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixel.type"
+CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixel.geometry"
 CAMERA_ROTATION_PATH = "telescope.camera.rotation"
 EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.derived.effective_focal_length"
 FOCAL_LENGTH_PATH = "telescope.optics.focal_length"

@@ -72,7 +72,7 @@ class Camera:
             Telescope name.
         configuration : dict
             Camera parameters with the keys ``rotate`` (deg), ``pixel_types`` (list of pixel
-            types as in ``telescope.camera.pixel.type``), ``pixels`` (table or list of rows
+            types as in ``telescope.camera.pixel.geometry``), ``pixels`` (table or list of rows
             with ``pixel_id``, ``x`` and ``y`` in cm) and ``enabled`` (mapping of ``pixel_id``
             to on/off status; pixels not listed are on). The first pixel type defines the
             shape and diameter of the light guide, which is used for all pixels.

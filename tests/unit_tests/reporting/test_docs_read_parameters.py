@@ -76,7 +76,7 @@ def test_model_version_rejects_list(model_repository, run_context, report_path):
 
 ROTATION = "telescope.camera.rotation"
 ANGLES = "telescope.camera.window.filter.incidence_angle"
-PIXEL_TYPES = "telescope.camera.pixel.type"
+PIXEL_TYPES = "telescope.camera.pixel.geometry"
 POSITION = "telescope.position"
 
 
@@ -175,7 +175,7 @@ def test_array_element_report_of_design_lists_all_parameters(make_reader, reposi
     assert "based on the design model" not in text
     assert "Parameters specific to" not in text
     assert "90.0 deg" in text
-    assert "## Type" in text
+    assert "## Geometry" in text
     assert "| pixel | kind |" in text
     assert "angles.ecsv" in text
     assert (Path(reader.output_path) / "_data_files" / "angles.md").is_file()
@@ -205,7 +205,7 @@ def test_array_element_report_of_full_update_lists_inherited_parameters(make_rea
     assert "Parameters specific to" not in text
     assert "relative to" not in text
     assert "Telescope structure plot unavailable" in text
-    assert "## Type" in text
+    assert "## Geometry" in text
 
 
 def test_report_base_version_falls_back_to_previous_patch(make_reader, repository):
@@ -235,7 +235,7 @@ def test_model_parameter_reports_of_design_elements(make_reader, repository):
     text = (Path(reader.output_path) / "LSTN-design.md").read_text(encoding="utf-8")
     assert "| 2.0.0 | 8.0.0 | 90.0 deg |" in text
     assert "| 1.0.0 | 7.0.0 | 0.0 deg |" in text
-    assert "### Type" in text
+    assert "### Geometry" in text
     assert "| pixel | kind |" in text
     assert "The latest parameter version is plotted below." in text
 
