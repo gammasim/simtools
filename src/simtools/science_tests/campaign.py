@@ -12,6 +12,7 @@ from simtools.production_configuration.jobs_io import read_job_grid
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.acceptance import UNDERPOWERED, evaluate_products, matched_files
 from simtools.science_tests.comparison_policy import (
+    apply_policy,
     lacks_reference,
     reference_bundles,
     test_bundle,
@@ -178,9 +179,10 @@ def _run_prepared(bundle, prepared, run_id, overwrite, recover, resume):
     remaining = []
     for test in prepared:
         if resume and test.definition.get("affects_production"):
+            evaluated = evaluate_products(test.definition, test.replacements)
             reused.append(
                 test.result
-                | evaluate_products(test.definition, test.replacements)
+                | apply_policy(evaluated, test.definition["comparison"])
                 | {"execution": "reused"}
             )
         else:

@@ -175,6 +175,55 @@ def test_comparison_without_reference_is_reported_but_not_run(campaign, successf
     assert summary["qualified"] is True
 
 
+def test_comparison_without_reference_does_not_satisfy_dependents(campaign, successful_workflow):
+    path = campaign["template_dir"] / "catalogue.yml"
+    tests = yaml.safe_load(path.read_text(encoding=UTF_8))["tests"]
+    tests["summary"] = tests[DERIVE] | {"depends_on": [COMPARE]}
+    update_yaml(path, tests=tests)
+    products = campaign["template_dir"] / "acceptance" / "expected-products.yml"
+    expected = yaml.safe_load(products.read_text(encoding=UTF_8))["tests"]
+    update_yaml(products, tests=expected | {"summary": expected[DERIVE]})
+    for site in (NORTH, "south"):
+        update_yaml(
+            campaign["template_dir"] / "sites" / f"{site}.yml", required_tests=[COMPARE, "summary"]
+        )
+    declare(campaign, {COMPARE: REFERENCE_ONLY})
+    update_yaml(campaign[RELEASE_DIR] / defs.CONTEXT_FILE, **{defs.BASELINE_PATH: None})
+
+    with pytest.raises(RuntimeError, match=r"summary\.north: Dependency failed"):
+        science_campaign.run_release(campaign[RELEASE_DIR], sites=[NORTH])
+
+    summary = json.loads(
+        (campaign[RELEASE_DIR] / "reports" / "release-summary.json").read_text(encoding=UTF_8)
+    )
+    assert statuses(summary)["compare.north"] == "no_reference"
+    assert statuses(summary)["summary.north"] == "blocked"
+
+
+def test_resumed_prerequisite_applies_comparison_policy(campaign, bundle, successful_workflow):
+    for key in (defs.CANDIDATE_PATH, defs.BASELINE_PATH, defs.PRODUCTION_CONFIGURATION_PATH):
+        Path(bundle.context[key]).mkdir(parents=True, exist_ok=True)
+        (Path(bundle.context[key]) / "input").write_text("configured", encoding=UTF_8)
+    path = campaign["template_dir"] / "catalogue.yml"
+    tests = yaml.safe_load(path.read_text(encoding=UTF_8))["tests"]
+    tests[DERIVE]["affects_production"] = True
+    update_yaml(path, tests=tests)
+    update_yaml(campaign[RELEASE_DIR] / defs.RELEASE_FILE, comparisons={DERIVE: REFERENCE_ONLY})
+    for site in (NORTH, "south"):
+        update_yaml(campaign["template_dir"] / "sites" / f"{site}.yml", required_tests=[DERIVE])
+    grid = Path(bundle.context[defs.CANDIDATE_PATH]) / "work/science-tests/north/derive"
+    grid.mkdir(parents=True)
+    (grid / "metrics.json").write_text('{"count": 2}', encoding=UTF_8)
+
+    summary = science_campaign.run_release(
+        campaign[RELEASE_DIR],
+        sites=[NORTH],
+        application_args={"resume_release": True},
+    )
+
+    assert statuses(summary)["derive.north"] == "reference_created"
+
+
 def test_missing_reference_product_blocks_advisory_comparison(campaign, successful_workflow):
     path = campaign["template_dir"] / "catalogue.yml"
     tests = yaml.safe_load(path.read_text(encoding=UTF_8))["tests"]

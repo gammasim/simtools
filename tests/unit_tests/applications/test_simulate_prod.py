@@ -593,6 +593,7 @@ def test_resume_preserves_job_identity(tmp_test_directory):
     ]
     options = ExecutionOptions(backend="htcondor", work_dir=root)
     assert app._remaining_jobs(jobs, options) == jobs
+    assert sorted(path.name for path in root.iterdir()) == ["submission-plan.json"]
     directory = root / "htcondor-1"
     directory.mkdir()
     with pytest.raises(ValueError, match="Missing manifest"):

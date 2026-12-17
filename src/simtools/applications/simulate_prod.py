@@ -277,7 +277,9 @@ def _remaining_jobs(jobs, options):
     elif recorded:
         raise ValueError(f"Existing submissions have no matching plan: {plan}")
     else:
-        plan.write_text(json.dumps(expected), encoding="utf-8")
+        temporary = plan.with_suffix(".tmp")
+        temporary.write_text(json.dumps(expected), encoding="utf-8")
+        temporary.replace(plan)
     if recorded - commands.keys():
         raise ValueError(f"Unexpected jobs outside submission plan: {plan}")
     remaining = [job for job in jobs if job.job_id not in recorded]

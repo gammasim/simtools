@@ -63,6 +63,8 @@ EXECUTION_LOG = "execution.log"
 WORKFLOW_RECORD = "workflow.yml"
 STATUS = "status"
 PASSED = {"pass", "warn", ADVISORY, NO_REFERENCE, REFERENCE_CREATED}
+# A test without reference creates no products, so it cannot satisfy a dependency.
+_DEPENDENCY_PASSED = PASSED - {NO_REFERENCE}
 _APPLICATIONS = "applications"
 _CONFIGURATION = "configuration"
 _RUNTIME_ENVIRONMENT = "runtime_environment"
@@ -221,8 +223,9 @@ def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recove
             f"{name}.{test.site}" for name in defs.dependency_order([test.test_id], catalogue)[:-1]
         }
         upstream_status = {r[STATUS] for r in results if r["id"] in upstream}
-        if upstream_status - PASSED:
-            status = _PENDING if upstream_status <= PASSED | {_SUBMITTED, _PENDING} else "blocked"
+        if upstream_status - _DEPENDENCY_PASSED:
+            waiting = _DEPENDENCY_PASSED | {_SUBMITTED, _PENDING}
+            status = _PENDING if upstream_status <= waiting else "blocked"
             results.append(
                 result
                 | {
