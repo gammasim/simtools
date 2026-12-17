@@ -20,6 +20,7 @@ from simtools.data_model.model_schema import (
     _validate_parameter_value,
     _validate_resolved_model,
     all_descriptors,
+    validate_envelope,
     validate_table,
     validate_table_columns,
     validate_value,
@@ -730,7 +731,7 @@ def test_packaged_variations_reject_negative_widths_and_unknown_fields():
 def test_resolved_bundle_schema_requires_sorted_fields_and_known_format():
     schema = _model_schema("resolved_bundle.schema.yml")
     bundle = {
-        "format": "ctao.simulation-model.resolved",
+        "format": "simulation-model.resolved",
         "format_version": "1.0.0",
         "model_version": "8.0.0",
         "instrument": "LSTN-01",
@@ -751,7 +752,7 @@ def test_resolved_bundle_schema_requires_sorted_fields_and_known_format():
     bundle["format"] = "other"
     with pytest.raises(jsonschema.ValidationError, match="was expected"):
         jsonschema.validate(bundle, schema)
-    bundle["format"] = "ctao.simulation-model.resolved"
+    bundle["format"] = "simulation-model.resolved"
     bundle["parameters"]["telescope.camera.signal_chain.sampling_rate"]["unit"] = "GHz"
     with pytest.raises(jsonschema.ValidationError, match="Additional properties"):
         jsonschema.validate(bundle, schema)
@@ -1357,3 +1358,11 @@ def test_camera_window_geometry_requires_length_quantities(thickness, flange_off
     }
     with pytest.raises(ValueError, match=error):
         validate_value(WINDOW_GEOMETRY, window_parameters)
+
+
+def test_validate_envelope_reports_all_errors():
+    with pytest.raises(ValueError, match=r"parameter_version.*value|value.*parameter_version"):
+        validate_envelope(
+            {"parameter": "telescope.a", "instrument": "X", "schema_version": "1.0.0"},
+            "record.schema.yml",
+        )

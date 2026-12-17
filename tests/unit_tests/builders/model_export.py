@@ -38,10 +38,11 @@ def write_bundle(directory: Path, instrument, parameters, assets=None):
     if "telescope.camera.nsb.pixel_rate" in parameters:
         assets.setdefault(PIXEL_RATE_TABLE, pixel_rate_ecsv())
     model = {
-        "format": "ctao.simulation-model.resolved",
+        "format": "simulation-model.resolved",
         "format_version": "1.0.0",
         "model_version": "8.0.0",
         "instrument": instrument,
+        "design": None,
         "parameters": parameters,
         "absent": [],
     }

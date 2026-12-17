@@ -1,7 +1,7 @@
 """Read the simulation model and resolve production tables to bundles.
 
 Resolution: design inheritance, explicit ``null`` masks and owner attribution. Bundles are
-``model.json`` (format ``ctao.simulation-model.resolved``) plus copies of the referenced assets.
+``model.json`` (format ``simulation-model.resolved``) plus copies of the referenced assets.
 
 Storage layout (relative to the repository root that contains ``simulation-models/``)::
 
@@ -463,6 +463,7 @@ class ModelRepository:
             "parameters": resolved.parameters,
             "absent": resolved.absent,
         }
+        model_schema.validate_envelope(document, "resolved_bundle.schema.yml")
         (output / "model.json").write_bytes(_encode(document))
         return output
 
@@ -534,6 +535,11 @@ class ModelRepository:
         """Return a parameter record (cached; callers must not modify it)."""
         if path not in self._records:
             record = self._read_json(path)
+            if self._validate:
+                try:
+                    model_schema.validate_envelope(record, "record.schema.yml")
+                except ValueError as exc:
+                    raise ModelRepositoryError(f"{path}: invalid record: {exc}") from exc
             self._records[path] = record
         return self._records[path]
 

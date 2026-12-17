@@ -1,6 +1,11 @@
 ---
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: urn:simtools:model:record:1.0.0
+title: Parameter record
+description: Envelope of one stored version of one model parameter (file <leaf>-<parameter_version>.json
+  of an instrument). The envelope identifies the parameter, instrument and versions; the value is
+  validated separately against the descriptor of the parameter path. Checked when records are read
+  from the model repository.
 type: object
 additionalProperties: false
 required:
@@ -11,21 +16,27 @@ required:
 - value
 properties:
   parameter:
+    description: Hierarchical parameter path (dotted); the first element is the namespace.
     type: string
     pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
   instrument:
+    description: Element (telescope, design, site or global table) that holds the record.
     type: string
     minLength: 1
   parameter_version:
+    description: Version of this parameter record (semantic version).
     type: string
     pattern: ^\d+\.\d+\.\d+$
   schema_version:
+    description: Version of the parameter descriptor the value was written for.
     type: string
     pattern: ^\d+\.\d+\.\d+$
-  value: {}
+  value:
+    description: Parameter value; its structure is defined by the descriptor of the parameter path.
   unique_id:
     description: Product ID of the metadata of the record
     type: string
     format: uuid
   provenance:
+    description: Origin of the value (for example the parameter-setting activity).
     type: object

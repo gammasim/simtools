@@ -36,7 +36,13 @@ def model_path(tmp_test_directory):
         root / "model_parameters" / "LSTN-01" / "telescope" / "camera" / "pixel" / "layout"
     )
     record_folder.mkdir(parents=True)
-    record = {"value": {"table": "layout.ecsv"}, "schema_version": "1.0.0"}
+    record = {
+        "parameter": "telescope.camera.pixel.layout",
+        "instrument": "LSTN-01",
+        "parameter_version": "1.0.0",
+        "schema_version": "1.0.0",
+        "value": {"table": "layout.ecsv"},
+    }
     (record_folder / "layout-1.0.0.json").write_text(json.dumps(record), encoding="utf-8")
     (record_folder / "layout.ecsv").write_text(ECSV_TEXT, encoding="utf-8")
     return root.parent

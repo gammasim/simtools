@@ -13,7 +13,7 @@ from astropy.table import Table
 from packaging.version import Version
 
 TABLE_KEY = "table"
-BUNDLE_FORMAT = "ctao.simulation-model.resolved"
+BUNDLE_FORMAT = "simulation-model.resolved"
 BUNDLE_FORMAT_VERSION = "1.0.0"
 MODEL_FILE_NAME = "model.json"
 ASSET_DIRECTORY = "assets"

@@ -2,9 +2,11 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: urn:simtools:model:resolved-bundle:1.0.0
 title: Resolved simulation-model bundle (model.json)
-description: Self-contained resolved model of one production table (instrument, site, design or global).
-  Parameter values are validated against their descriptors; table references are bundle-relative paths
-  under assets/.
+description: Resolved model of one production table (instrument, site, design or global) after
+  design inheritance, written as model.json in a bundle directory. Tables (ECSV files) referenced
+  by parameter values are copied next to model.json under assets/, and the values refer to them by
+  paths relative to the bundle directory. A bundle can therefore be read without the model
+  repository. Checked when a bundle is written; readers accept any 1.x format version.
 type: object
 additionalProperties: false
 required:
@@ -17,7 +19,7 @@ required:
 - absent
 properties:
   format:
-    const: ctao.simulation-model.resolved
+    const: simulation-model.resolved
   format_version:
     const: 1.0.0
   model_version:
@@ -56,8 +58,8 @@ $defs:
     - schema_version
     properties:
       value:
-        description: Parameter value as stored in the record, with table references rewritten to bundle-relative
-          assets/<owner>/<dotted.path>/<file> paths.
+        description: Parameter value as stored in the record. References to table files are replaced by
+          the bundle-relative path assets/<owner>/<dotted.path>/<file>.
       parameter_version:
         type: string
         pattern: ^\d+\.\d+\.\d+$

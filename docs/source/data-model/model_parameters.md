@@ -129,7 +129,7 @@ is written as a directory:
   assets/<owner>/<dotted.path>/<table>.ecsv
 ```
 
-`model.json` has the fields `format` (`ctao.simulation-model.resolved`), `format_version`,
+`model.json` has the fields `format` (`simulation-model.resolved`), `format_version`,
 `model_version`, `instrument`, `design` (`null` for `global`), `parameters` and `absent`.
 Each entry of `parameters` has `value`, `parameter_version`, `owner` (the table that defines
 the record) and `schema_version`. `absent` lists the paths cleared by `null`. Table references in

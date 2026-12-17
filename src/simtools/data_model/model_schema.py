@@ -577,6 +577,41 @@ def validate_table(path: str, table: Table, field: str = _TABLE_FIELD) -> None:
         raise ValueError(f"{path}: table invalid: {'; '.join(errors)}")
 
 
+@functools.cache
+def _envelope_validator(schema_file: str) -> Draft202012Validator:
+    """Return the validator of a shared envelope schema in ``schemas/model/`` (cached)."""
+    return Draft202012Validator(_read_schema_document(Path(MODEL_SCHEMA_PATH) / schema_file))
+
+
+def validate_envelope(instance: Any, schema_file: str) -> None:
+    """Validate a record or bundle file against its envelope schema.
+
+    Parameters
+    ----------
+    instance : dict
+        Content of a parameter record (``record.schema.yml``) or of a resolved bundle
+        ``model.json`` (``resolved_bundle.schema.yml``).
+    schema_file : str
+        File name of the envelope schema in ``schemas/model/``.
+
+    Raises
+    ------
+    ValueError
+        If the instance does not match the schema.
+    """
+    errors = sorted(
+        _envelope_validator(schema_file).iter_errors(instance),
+        key=lambda error: tuple(map(str, error.absolute_path)),
+    )
+    if errors:
+        raise ValueError(
+            "; ".join(
+                f"{'.'.join(map(str, error.absolute_path)) or '$'}: {error.message}"
+                for error in errors
+            )
+        )
+
+
 def validate_value(path: str, value: Any) -> None:
     """Validate a parameter value against the descriptor of its path."""
     _validate_parameter_value(path, value, get_descriptor(path))

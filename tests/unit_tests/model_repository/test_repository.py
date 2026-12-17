@@ -273,7 +273,7 @@ def test_write_bundle_uses_reference_encoding_and_copies_assets(repository, tmp_
     expected_document = {
         "absent": ["telescope.camera.window.global_transmission"],
         "design": "LSTN-design",
-        "format": "ctao.simulation-model.resolved",
+        "format": "simulation-model.resolved",
         "format_version": "1.0.0",
         "instrument": "LSTN-01",
         "model_version": MODEL_VERSION,
@@ -723,3 +723,21 @@ def test_optional_clear_is_retained_in_resolved_absences(tmp_test_directory):
     _add_table(files, "OBS-North", {"array": {"trigger": {"configuration": None}}})
     repo = ModelRepository.from_files(_write_tree(tmp_test_directory, files))
     assert repo.resolve(MODEL_VERSION, "OBS-North").absent == ["array.trigger.configuration"]
+
+
+def test_write_bundle_validates_bundle_schema(tmp_test_directory):
+    repository = ModelRepository(storage=None, validate=False)
+    resolved = type(
+        "Resolved",
+        (),
+        {
+            "assets": {},
+            "model_version": "8.0.0",
+            "instrument": "",
+            "design": None,
+            "parameters": {},
+            "absent": [],
+        },
+    )
+    with pytest.raises(ValueError, match="instrument"):
+        repository._write(resolved, Path(tmp_test_directory) / "bundle")
