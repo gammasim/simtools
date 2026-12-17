@@ -317,6 +317,13 @@ jobs:
         with:
           name: base-simtools-test-resources
           path: base-simtools-tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        if: >-
+          ${{ needs.prepare_simulation_models.outputs.base_models !=
+          needs.prepare_simulation_models.outputs.head_models }}
+        id: head_models
+        with:
+          name: head-models-repo
       - name: Extract simulation models repository
         run: |
           set -euo pipefail
@@ -365,8 +372,14 @@ jobs:
             --selection-checkout . --basetemp ../base-outputs \
             --model-versions "$DIFFERENTIAL_MODEL_VERSIONS"
       - name: Run pull-request outputs
+        env:
+          HEAD_MODELS_DIFFER: ${{ steps.head_models.outcome == 'success' }}
         run: |
           set -euo pipefail
+          if [[ "$HEAD_MODELS_DIFFER" == true ]]; then
+            python -m zipfile -e head-models.git.zip head-models.git
+            export SIMTOOLS_SIMULATION_MODELS_GIT_PATH="$GITHUB_WORKSPACE/head-models.git"
+          fi
           python tests/integration_tests/differential_outputs.py run --checkout . \
             --selection-checkout . --basetemp ../head-outputs \
             --model-versions "$DIFFERENTIAL_MODEL_VERSIONS"
