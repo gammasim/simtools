@@ -17,11 +17,11 @@ inputs:
   simulation-model-branch:
     description: Simulation model branch used by tests.
     required: false
-    default: "202612-simulation-models-refactoring"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+    default: ""
   simtools-tests-branch:
     description: simtools-tests branch used by tests; empty uses the companion branch or main.
     required: false
-    default: "202612-simulation-models-refactoring"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+    default: ""
   extras:
     description: pip extras installed with simtools.
     required: false
@@ -34,11 +34,6 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
         check-latest: true
-
-    - name: Install obdeect from branch
-      if: ${{ inputs.install-dependencies == 'true' }}  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
-      shell: bash -leo pipefail {0}
-      run: bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
 
     - name: Python dependencies
       if: ${{ inputs.install-dependencies == 'true' }}

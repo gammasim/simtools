@@ -345,7 +345,6 @@ jobs:
           git config --global --add safe.directory '*'
           git worktree add ../base "$BASE_SHA"
           cp ../base-runtime.env ../base/.env
-          bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
           # The base commit runs from source and may require dependencies the head dropped.
           mapfile -t base_dependencies < <(python -c \

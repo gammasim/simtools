@@ -27,7 +27,6 @@ jobs:
 
       - name: Install dependencies
         run: |
-          bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           bash .github/scripts/install_python_dependencies.sh '.[doc]'
 
       - name: Check for non-ASCII characters

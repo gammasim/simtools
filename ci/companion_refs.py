@@ -9,8 +9,9 @@ For each companion repository the ref used by CI is, in this order:
    is not ``off``;
 3. the default ref given by the caller (``None`` means no default).
 
-Subcommands: ``resolve`` prints one ref, ``install`` runs one ``pip install`` call and
-``report`` summarises the refs used by a pipeline.
+Subcommands: ``resolve`` prints one ref, ``models-flavor`` prints the simulation-model
+repository (production or development) that holds the companion ref, ``install`` runs one
+``pip install`` call and ``report`` summarises the refs used by a pipeline.
 """
 
 import argparse
@@ -35,6 +36,7 @@ REPOSITORIES = {
     "parameter-setting": ("parameter-setting", "source-url"),
 }
 DEFAULT_BRANCHES = ("main", "master")
+FLAVORS = ("production", "development")
 UNDEFINED_DEFAULT = "-"
 PLACEHOLDER_CLONE_ROOT = Path("<tmpdir>") / "obdeect"
 REF_PATTERN = re.compile(r"[A-Za-z\d._/-]+")
@@ -196,6 +198,25 @@ def command_resolve(args):
     return 0
 
 
+def models_flavor(default):
+    """Return the simulation-model repository flavor of the companion ref.
+
+    "production" if simulation-models has an override or companion branch, else
+    "development" if simulation-models-dev has one, else the default flavor.
+    """
+    if resolve_ref("simulation-models", None)[0] is not None:
+        return "production"
+    if resolve_ref("simulation-models-dev", None)[0] is not None:
+        return "development"
+    return default
+
+
+def command_models_flavor(args):
+    """Print the simulation-model repository flavor on stdout."""
+    print(models_flavor(args.default))
+    return 0
+
+
 def run_command(command, dry_run):
     """Print a command and run it unless dry_run is set."""
     print(shlex.join(command))
@@ -334,7 +355,7 @@ def command_report(args):
 
 
 def build_parser():
-    """Return the argument parser with the three subcommands."""
+    """Return the argument parser with the four subcommands."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -342,6 +363,17 @@ def build_parser():
     resolve.add_argument("repo", choices=sorted(REPOSITORIES))
     resolve.add_argument("--default", default=None, help="ref used when no companion applies")
     resolve.set_defaults(handler=command_resolve)
+
+    flavor = subparsers.add_parser(
+        "models-flavor", help="print the simulation-model repository of the companion ref"
+    )
+    flavor.add_argument(
+        "--default",
+        choices=FLAVORS,
+        default="production",
+        help="flavor used when no companion applies",
+    )
+    flavor.set_defaults(handler=command_models_flavor)
 
     install = subparsers.add_parser("install", help="pip install simtools and obdeect")
     install.add_argument("--simtools-default", default="main", help="simtools ref if no companion")

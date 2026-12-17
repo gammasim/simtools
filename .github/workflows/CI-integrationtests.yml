@@ -29,12 +29,12 @@ on:
         description: 'Simulation model branch'
         required: false
         type: string
-        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+        default: ''
       simtools_tests_branch:
         description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
-        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+        default: ''
   workflow_call:
     inputs:
       simulation_model_repository:
@@ -46,12 +46,12 @@ on:
         description: 'Simulation model branch'
         required: false
         type: string
-        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+        default: ''
       simtools_tests_branch:
         description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
-        default: '202612-simulation-models-refactoring'  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+        default: ''
       container_image:
         description: 'Container image to use for tests'
         required: false
@@ -261,8 +261,6 @@ jobs:
   prepare_simulation_models:
     name: download simulation models
     runs-on: ubuntu-26.04
-    env:
-      SIMULATION_MODELS_FLAVOR: development  # TEMPORARY (simulation-models-refactoring): branch lives in simulation-models-dev; revert to production before merge
 
     defaults:
       run:
@@ -283,7 +281,7 @@ jobs:
         run: |
           FLAVOR="$REQUESTED_FLAVOR"
           if [[ "$FLAVOR" == configured ]]; then
-            FLAVOR="$SIMULATION_MODELS_FLAVOR"
+            FLAVOR=$(python ci/companion_refs.py models-flavor --default production)
           fi
           case "$FLAVOR" in
             production)
@@ -317,8 +315,6 @@ jobs:
           if [[ "$EVENT_NAME" == release ||
                 ( "$EVENT_NAME" == pull_request && "$PR_TITLE" == v*-rc* ) ]]; then
             BRANCH="$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"
-          elif [[ "$EVENT_NAME" == pull_request ]]; then
-            BRANCH=202612-simulation-models-refactoring  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           elif [[ -z "$BRANCH" ]]; then
             REPO_KEY=simulation-models
             if [[ "$FLAVOR" == development ]]; then
@@ -326,7 +322,7 @@ jobs:
             fi
             BRANCH=$(python ci/companion_refs.py resolve "$REPO_KEY" --default main)
           fi
-          BRANCH="${BRANCH:-202612-simulation-models-refactoring}"  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+          BRANCH="${BRANCH:-main}"
           git check-ref-format --branch "$BRANCH"
           echo "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION=$BRANCH" >> "$GITHUB_ENV"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
@@ -497,10 +493,7 @@ jobs:
       - name: Set test resource checkout
         id: test_resources
         env:
-          # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
-          BRANCH: >-
-            ${{ inputs.simtools_tests_branch ||
-            '202612-simulation-models-refactoring' }}
+          BRANCH: ${{ inputs.simtools_tests_branch || '' }}
         run: |
           if [[ -z "$BRANCH" ]]; then
             BRANCH=$(python ci/companion_refs.py resolve simtools-tests --default main)
@@ -636,8 +629,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/simtools-test-env"
           echo "$RUNNER_TEMP/simtools-test-env/bin" >> "$GITHUB_PATH"
           source "$RUNNER_TEMP/simtools-test-env/bin/activate"
-          bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
-          REQUIREMENTS=(-e '.[tests]')  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+          REQUIREMENTS=(-e '.[tests]' "obdeect==$OBDEECT_VERSION")
           if [[ "$BENCHMARK" == true ]]; then
             REQUIREMENTS+=(-e '.[benchmark]')
           else
@@ -793,9 +785,9 @@ jobs:
                 printf "SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH=%s\\n" "$SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH"
               } > .env
               export SIMTOOLS_TESTS_PATH SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH
-              bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
               bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
-                -e ".[tests]" pytest-retry  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
+                -e ".[tests]" "obdeect==$OBDEECT_VERSION" pytest-retry
+              python ci/companion_refs.py install --obdeect-only
               command -v obdeect
               obdeect --help >/dev/null
               MODEL_VERSION_ARGS=()

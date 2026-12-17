@@ -60,7 +60,6 @@ jobs:
 
       - name: Python dependencies
         run: |
-          bash .github/scripts/install_obdeect_branch.sh  # TEMPORARY (simulation-models-refactoring): revert to released obdeect / main before merge
           bash .github/scripts/install_python_dependencies.sh -e '.[tests,dev,doc]'
           pip check
 
