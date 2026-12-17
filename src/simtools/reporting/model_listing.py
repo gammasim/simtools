@@ -64,6 +64,8 @@ def versions_with_element(model_reader, element):
 
 def design_model(model_reader, model_version, element):
     """Return the design production table an element inherits from (None if none)."""
+    if element not in model_reader.production_table_names(model_version):
+        return None
     return model_reader.production_table(model_version, element).get("design")
 
 

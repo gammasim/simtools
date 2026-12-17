@@ -108,3 +108,9 @@ def test_export_table_files_writes_table_under_its_file_name(tmp_test_directory)
     exported = ml.export_table_files(_Reader(), "7.0.0", records, tmp_test_directory)
     assert exported["some.path"].name == "LST-1_table.v2.ecsv"
     assert exported["some.path"].read_bytes() == f"table {reference}".encode()
+
+
+def test_design_model_of_element_without_production_table_is_none():
+    reader = _StubReader(["MSTS-01"], {"MSTS-01": "MSTS-design"})
+    assert ml.design_model(reader, "6.0.0", "MSTS-01") == "MSTS-design"
+    assert ml.design_model(reader, "6.0.0", "MSTS-21") is None
