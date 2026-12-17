@@ -74,7 +74,7 @@ def _inputs(run_context, array_model, chain_items=("obdeect_atmosphere",), **kwa
     return StageInputs(
         array_models=(array_model,),
         simulation_parameters=(),
-        shower_configurations=(),
+        shower_configurations=kwargs.pop("shower_configurations", ()),
         args=kwargs.pop("args", {}),
         context=run_context,
         chain=parse_chain(list(chain_items)),
@@ -459,3 +459,22 @@ def test_calibration_rejects_explicit_qe_envelope(run_context):
 
     with pytest.raises(ValueError, match=r"efficiency envelope.*calibration"):
         ObdeectAtmosphereStage.efficiency_envelope(inputs)
+
+
+@pytest.mark.parametrize(("curved", "expected"), [(True, "corsika"), (False, "none")])
+def test_instances_set_curvature_from_the_corsika_configuration(
+    array_model_north, run_context, curved, expected, monkeypatch
+):
+    monkeypatch.setattr(
+        "simtools.runners.atmosphere_stage.files_of_run", lambda *args, **kwargs: None
+    )
+    inputs = _inputs(
+        run_context,
+        array_model_north,
+        shower_configurations=(SimpleNamespace(use_curved_atmosphere=curved),),
+    )
+    stage = _instance(inputs, run_context)
+
+    assert stage.request.curvature == expected
+    tokens = _tokens(stage.prepare(run_number=1, input_file=STDIN)[0])
+    assert ("--curvature" in tokens) is curved
