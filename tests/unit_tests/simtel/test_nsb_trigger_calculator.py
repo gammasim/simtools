@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from astropy.table import Table
 
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer, table_handler
 from simtools.simtel import nsb_trigger_calculator
 
 
@@ -13,8 +13,8 @@ def _write_fits(file_path, tables, metadata=None):
     """Write compressed FITS tables and optional metadata for tests."""
     for name, table in tables.items():
         table.meta["EXTNAME"] = name
-    table_handler.write_tables(
-        list(tables.values()), file_path, file_type="FITS", metadata_documents=metadata
+    fits_stream_writer.write_table_chunks(
+        [list(tables.values())], file_path, metadata_documents=metadata
     )
 
 
@@ -24,7 +24,7 @@ def _append_metadata(file_path, document):
         _write_fits(file_path, {"SHOWERS": Table({"event_id": []})})
     with table_handler.open_fits(file_path) as hdus:
         tables = {
-            hdu.name: table_handler.read_table_from_fits(file_path, hdu.name)
+            hdu.name: table_handler.read_tables(file_path, [hdu.name])[hdu.name]
             for hdu in hdus
             if hasattr(hdu, "columns")
         }

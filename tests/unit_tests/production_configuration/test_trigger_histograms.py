@@ -14,7 +14,7 @@ from simtools.histogram.fits import (
     read_histograms,
 )
 from simtools.histogram.histogram import Histogram
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer, table_handler
 from simtools.io.ascii_handler import collect_data_from_file
 from simtools.production_configuration.trigger_histograms import (
     TRIGGER_HISTOGRAM_BINS_TABLE,
@@ -170,11 +170,10 @@ def test_event_data_histograms_round_trip_via_fits(tmp_test_directory):
     ]
     metadata_table, bin_table = _create_histogram_tables(reference_specs)
     output_file = tmp_test_directory / "trigger_histograms.fits.zst"
-    table_handler.write_tables(
-        [metadata_table, bin_table],
+    fits_stream_writer.write_table_chunks(
+        [[metadata_table, bin_table]],
         output_file,
         overwrite_existing=True,
-        file_type="FITS",
         extra_hdus=_dense_histogram_hdus(reference_specs),
     )
 
@@ -223,8 +222,7 @@ def test_event_data_histograms_round_trip_via_fits(tmp_test_directory):
     )
 
 
-def test_load_dense_histograms_rejects_invalid_index(tmp_test_directory):
-
+def test_load_dense_histograms_rejects_index_without_images():
     index = Table(
         rows=[
             {
@@ -232,16 +230,14 @@ def test_load_dense_histograms_rejects_invalid_index(tmp_test_directory):
                 "histogram_name": "h",
                 "ndim": 1,
                 "values_extver": 1,
-                "edge_extvers": "[]",
-                "axis_names": "[]",
-                "axis_units": "[]",
+                "axis_names": "null",
+                "axis_units": "null",
             }
         ]
     )
     index_hdu = fits.BinTableHDU(index, name=HISTOGRAM_INDEX)
-    # The reader rejects index dimensionality before resolving referenced HDUs.
 
-    with pytest.raises(ValueError, match="Invalid histogram index"):
+    with pytest.raises(ValueError, match="references a missing image HISTOGRAM_VALUES 1"):
         read_histograms(fits.HDUList([fits.PrimaryHDU(), index_hdu]))
 
 
@@ -301,11 +297,10 @@ def test_event_data_histograms_fits_filter_by_array_name(tmp_test_directory):
     ]
     metadata_table, bin_table = _create_histogram_tables(reference_specs)
     output_file = tmp_test_directory / "trigger_histograms.fits.zst"
-    table_handler.write_tables(
-        [metadata_table, bin_table],
+    fits_stream_writer.write_table_chunks(
+        [[metadata_table, bin_table]],
         output_file,
         overwrite_existing=True,
-        file_type="FITS",
         extra_hdus=_dense_histogram_hdus(reference_specs),
     )
 
@@ -748,8 +743,8 @@ def test_inspect_trigger_histogram_file_reports_reference_mismatches(tmp_test_di
     metadata = Table(rows=[{"reference_id": "ref-1"}, {"reference_id": "ref-2"}])
     metadata.meta["EXTNAME"] = TRIGGER_HISTOGRAM_METADATA_TABLE
     payload = {"energy": Histogram.from_edges([[0.0, 1.0]], values=[1])}
-    table_handler.write_tables(
-        [metadata], file_path, extra_hdus=histogram_hdus({"ref-1": payload, "ref-3": payload})
+    fits_stream_writer.write_table_chunks(
+        [[metadata]], file_path, extra_hdus=histogram_hdus({"ref-1": payload, "ref-3": payload})
     )
 
     report = inspect_trigger_histogram_file(file_path, format_report=False)

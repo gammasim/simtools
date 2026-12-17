@@ -9,7 +9,7 @@ from astropy.tests.helper import assert_quantity_allclose
 import simtools.production_configuration.derive_corsika_limits as derive_corsika_limits
 import simtools.production_configuration.production_event_data_helpers as event_data_helpers
 from simtools.histogram.histogram import Histogram
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 
 # Constants
 SIM_EVENTS_HISTOGRAMS_PATH = (
@@ -36,11 +36,10 @@ def _write_particle_metadata(file_path, particle, viewcone_min=0.0, viewcone_max
         }
     )
     metadata.meta["EXTNAME"] = derive_corsika_limits.TRIGGER_HISTOGRAM_METADATA_TABLE
-    table_handler.write_tables(
-        [metadata],
+    fits_stream_writer.write_table_chunks(
+        [[metadata]],
         file_path,
         overwrite_existing=True,
-        file_type="FITS",
     )
 
 

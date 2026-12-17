@@ -4,7 +4,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer, table_handler
 from simtools.sim_events.writer import EventDataWriter
 
 one_two_three = "LSTN-01,LSTN-02,MSTN-01"
@@ -176,9 +176,9 @@ def test_chunked_output_matches_output_with_smaller_chunks(
     ]
 
     reference_writer = EventDataWriter([input_file])
-    table_handler.write_table_chunks(reference_writer.iter_table_chunks(), reference_file)
+    fits_stream_writer.write_table_chunks(reference_writer.iter_table_chunks(), reference_file)
     chunked_writer = EventDataWriter([input_file])
-    table_handler.write_table_chunks(
+    fits_stream_writer.write_table_chunks(
         chunked_writer.iter_table_chunks(chunk_size=3),
         chunked_file,
     )

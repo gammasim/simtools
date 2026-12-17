@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from astropy.table import Table
 
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 from simtools.production_configuration import monte_carlo_statistics_estimator
 
 _LOAD_HISTOGRAMS = (
@@ -410,7 +410,7 @@ def test_estimator_supports_reference_tables_reloaded_from_fits(
     reference_file = tmp_test_directory / "trigger_histograms.fits.zst"
     metadata.meta["EXTNAME"] = "TRIGGER_REFERENCE_METADATA"
     bins.meta["EXTNAME"] = "TRIGGER_REFERENCE_BINS"
-    table_handler.write_tables([metadata, bins], reference_file, file_type="FITS")
+    fits_stream_writer.write_table_chunks([[metadata, bins]], reference_file)
     reloaded_metadata, reloaded_bins = monte_carlo_statistics_estimator.load_trigger_histograms(
         reference_file
     )
@@ -450,7 +450,7 @@ def test_estimator_selects_reloaded_fits_rows_by_array_layout_name(
     reference_file = tmp_test_directory / "trigger_histograms.fits.zst"
     metadata.meta["EXTNAME"] = "TRIGGER_REFERENCE_METADATA"
     bins.meta["EXTNAME"] = "TRIGGER_REFERENCE_BINS"
-    table_handler.write_tables([metadata, bins], reference_file, file_type="FITS")
+    fits_stream_writer.write_table_chunks([[metadata, bins]], reference_file)
     reloaded_metadata, reloaded_bins = monte_carlo_statistics_estimator.load_trigger_histograms(
         reference_file
     )

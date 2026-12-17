@@ -114,9 +114,9 @@ Read the trigger table with the simtools FITS reader.
 
 .. code-block:: python
 
-    from simtools.io.table_handler import read_table_from_fits
+    from simtools.io.table_handler import read_tables
 
-    triggers = read_table_from_fits("output_file.reduced_event_data.fits.zst", "TRIGGERS")
+    triggers = read_tables("output_file.reduced_event_data.fits.zst", ["TRIGGERS"])["TRIGGERS"]
     print(triggers[:10])
 ```
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 from simtools.sim_events.metadata import build_simulation_metadata, build_standard_metadata
 from simtools.sim_events.writer import EventDataWriter
 
@@ -80,7 +80,7 @@ def main():
             _collect_table_samples(tables, tables_to_print, print_limit)
             yield tables
 
-    table_handler.write_table_chunks(
+    fits_stream_writer.write_table_chunks(
         iter_table_chunks(),
         output_filepath,
         overwrite_existing=True,

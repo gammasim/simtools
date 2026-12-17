@@ -9,7 +9,7 @@ import pytest
 from astropy.io import fits
 from astropy.table import Table
 
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "integration_tests/differential_outputs.py"
 SPEC = importlib.util.spec_from_file_location("differential_outputs", SCRIPT_PATH)
@@ -18,8 +18,8 @@ SPEC.loader.exec_module(DIFFERENTIAL_OUTPUTS)
 
 
 def _write_fits(path, metadata, value=1.0):
-    table_handler.write_tables(
-        [Table({"id": [1]}, meta={"EXTNAME": "TEST"})],
+    fits_stream_writer.write_table_chunks(
+        [[Table({"id": [1]}, meta={"EXTNAME": "TEST"})]],
         path,
         metadata_documents={"METADATA": metadata},
         extra_hdus=[fits.ImageHDU(np.array([value]), name="VALUES")],

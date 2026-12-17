@@ -25,9 +25,7 @@ _DEFAULT_REDUCED_EVENT_DATA_PATTERN = (
 def extract_run_number(file_path):
     """Extract run number from the FILE_INFO table in the FITS file."""
     try:
-        file_info = table_handler.read_tables(file_path, ["FILE_INFO"], file_type="FITS")[
-            "FILE_INFO"
-        ]
+        file_info = table_handler.read_tables(file_path, ["FILE_INFO"])["FILE_INFO"]
     except OSError, ValueError, KeyError, ImportError:
         _logger.exception(f"Failed to read FILE_INFO from {file_path}")
         return None

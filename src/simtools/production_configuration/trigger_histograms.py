@@ -13,7 +13,7 @@ from astropy.table import Table, vstack
 
 from simtools.histogram.fits import HISTOGRAM_INDEX, histogram_hdus, read_histograms
 from simtools.histogram.histogram import Histogram
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer, table_handler
 from simtools.io.ascii_handler import write_data_to_file
 from simtools.io.file_type import product_value, validate_file_type
 from simtools.job_execution.execution import map_ordered, options_from_args, submit_jobs
@@ -310,7 +310,6 @@ def inspect_trigger_histogram_file(file_path, format_report=True):
         metadata = table_handler.read_tables(
             file_path,
             [TRIGGER_HISTOGRAM_METADATA_TABLE],
-            file_type="FITS",
         )[TRIGGER_HISTOGRAM_METADATA_TABLE]
         metadata_reference_ids = sorted(str(row["reference_id"]) for row in metadata)
 
@@ -509,16 +508,17 @@ def _write_trigger_histogram_product(
     metadata_table, bin_table = _create_histogram_tables(reference_specs)
     topology_count_table = _create_trigger_topology_count_table(reference_specs)
     subset_histogram_table = _create_trigger_subset_histogram_table(reference_specs)
-    table_handler.write_tables(
+    fits_stream_writer.write_table_chunks(
         [
-            metadata_table,
-            bin_table,
-            topology_count_table,
-            subset_histogram_table,
+            [
+                metadata_table,
+                bin_table,
+                topology_count_table,
+                subset_histogram_table,
+            ]
         ],
         output_file,
         overwrite_existing=True,
-        file_type="FITS",
         extra_hdus=_dense_histogram_hdus(reference_specs),
         metadata_documents={
             "METADATA": build_standard_metadata(
@@ -919,7 +919,6 @@ def load_trigger_histograms(reference_file):
     tables = table_handler.read_tables(
         reference_file,
         [TRIGGER_HISTOGRAM_METADATA_TABLE, TRIGGER_HISTOGRAM_BINS_TABLE],
-        file_type="FITS",
     )
     return tables[TRIGGER_HISTOGRAM_METADATA_TABLE], tables[TRIGGER_HISTOGRAM_BINS_TABLE]
 
@@ -1025,7 +1024,6 @@ def load_event_data_histograms(reference_file, array_names=None, production_indi
     metadata = table_handler.read_tables(
         reference_file,
         [TRIGGER_HISTOGRAM_METADATA_TABLE],
-        file_type="FITS",
     )[TRIGGER_HISTOGRAM_METADATA_TABLE]
 
     if array_names:

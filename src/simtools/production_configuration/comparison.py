@@ -769,7 +769,6 @@ def _collect_metrics_from_trigger_histogram_file(
             TRIGGER_TOPOLOGY_COUNTS_TABLE,
             TRIGGER_SUBSET_HISTOGRAMS_TABLE,
         ],
-        file_type="FITS",
     )
     metadata = tables[TRIGGER_HISTOGRAM_METADATA_TABLE]
     topology_counts = tables[TRIGGER_TOPOLOGY_COUNTS_TABLE]

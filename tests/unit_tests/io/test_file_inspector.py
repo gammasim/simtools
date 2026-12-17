@@ -1,9 +1,11 @@
 """Tests for generic simulation-file inspection helpers."""
 
 import json
+from compression import zstd
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 from astropy.io import fits
 from astropy.table import Table
@@ -14,6 +16,8 @@ from simtools.io.file_inspector import (
     _format_key_value_report,
     _format_table_report,
     _format_text_report,
+    _hdu_kind,
+    _is_metadata_hdu,
     _is_truncated,
     _normalize_max_entries,
     _select_inspector,
@@ -23,7 +27,6 @@ from simtools.io.file_inspector import (
     inspect_table_file,
     inspect_text_file,
 )
-from simtools.io.table_handler import write_tables
 
 
 def test_inspect_file_reports_json_structure(tmp_path):
@@ -265,18 +268,76 @@ def test_inspect_fits_entry_formats_table(tmp_test_directory):
 def test_inspect_fits_entry_rejects_missing_extension(tmp_test_directory):
     path = tmp_test_directory / "empty.fits"
     fits.PrimaryHDU().writeto(path)
-    with pytest.raises(KeyError, match="not found"):
+    with pytest.raises(KeyError, match="FITS extension 'MISSING' not found"):
         inspect_file(path, entry_name="MISSING")
+
+
+def test_inspect_fits_entry_returns_image_data(tmp_test_directory):
+    path = tmp_test_directory / "image.fits"
+    fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(data=[1, 2, 3], name="IMAGE")]).writeto(path)
+    result = inspect_file(path, entry_name="IMAGE")[0]
+    assert "1" in result
+    assert "3" in result
+
+
+def test_inspect_fits_entry_returns_empty_string_for_empty_hdu(tmp_test_directory):
+    path = tmp_test_directory / "empty_primary.fits"
+    fits.PrimaryHDU().writeto(path)
+    assert inspect_file(path, entry_name="PRIMARY")[0] == ""
+
+
+def test_is_metadata_hdu(tmp_test_directory):
+    path = tmp_test_directory / "mixed.fits"
+    metadata_hdu = fits.BinTableHDU(Table({"JSON": [b"{}"]}), name="META")
+    metadata_hdu.header["ENCODING"] = "UTF-8"
+    table_hdu = fits.BinTableHDU(Table({"x": [1]}), name="SHOWERS")
+    fits.HDUList([fits.PrimaryHDU(), metadata_hdu, table_hdu]).writeto(path)
+    with fits.open(path) as hdus:
+        assert _is_metadata_hdu(hdus["META"]) is True
+        assert _is_metadata_hdu(hdus["SHOWERS"]) is False
+        assert _is_metadata_hdu(hdus[0]) is False
+
+
+def test_hdu_kind(tmp_test_directory):
+    path = tmp_test_directory / "kinds.fits"
+    fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.ImageHDU(data=[1], name="IMAGE"),
+            fits.BinTableHDU(Table({"x": [1]}), name="TABLE"),
+        ]
+    ).writeto(path)
+    with fits.open(path) as hdus:
+        assert [_hdu_kind(hdu) for hdu in hdus] == ["primary", "image", "table"]
+
+
+def _metadata_hdu(name, metadata):
+    """Build a one-record UTF-8 JSON metadata HDU as stored in simtools FITS products."""
+    payload = json.dumps(metadata).encode("utf-8")
+    column = fits.Column(
+        name="JSON",
+        format=f"{len(payload)}B",
+        array=np.frombuffer(payload, dtype=np.uint8)[np.newaxis, :],
+    )
+    hdu = fits.BinTableHDU.from_columns([column], name=name)
+    hdu.header["ENCODING"] = "UTF-8"
+    hdu.header["CODEC"] = "NONE"
+    hdu.header["JSONLEN"] = len(payload)
+    return hdu
 
 
 def test_inspect_zstd_metadata(tmp_test_directory):
     path = tmp_test_directory / "events.reduced_event_data.fits.zst"
     metadata = {"run": 42, "name": "\u03b1"}
-    write_tables(
-        [Table({"id": [1]}, meta={"EXTNAME": "SHOWERS"})],
-        path,
-        metadata_documents={"SIMULATION_METADATA": metadata},
-    )
+    plain_path = Path(tmp_test_directory) / "plain.fits"
+    fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.BinTableHDU(Table({"id": [1]}), name="SHOWERS"),
+            _metadata_hdu("SIMULATION_METADATA", metadata),
+        ]
+    ).writeto(plain_path)
+    Path(path).write_bytes(zstd.compress(plain_path.read_bytes()))
     assert json.loads(inspect_file(path, entry_name="SIMULATION_METADATA")[0]) == metadata
     assert "SHOWERS" in inspect_file(path)[0]
 

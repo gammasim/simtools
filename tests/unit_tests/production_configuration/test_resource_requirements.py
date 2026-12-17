@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from astropy.table import Table
 
-from simtools.io.table_handler import write_tables
+from simtools.io.fits_stream_writer import write_table_chunks
 from simtools.job_execution import process_accounting
 from simtools.production_configuration import resource_requirements
 from simtools.production_configuration.production_file_selection import (
@@ -182,10 +182,12 @@ def test_collect_resource_requirements_recovers_trigger_count_from_reduced_data(
 ):
     manifest = _manifest(tmp_test_directory)
     reduced_file = manifest.directory / manifest.data[FILES]["reduced_event_data"][0]
-    write_tables(
+    write_table_chunks(
         [
-            Table({"id": range(10)}, meta={"EXTNAME": "SHOWERS"}),
-            Table({"id": range(4)}, meta={"EXTNAME": "TRIGGERS"}),
+            [
+                Table({"id": range(10)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(4)}, meta={"EXTNAME": "TRIGGERS"}),
+            ]
         ],
         reduced_file,
     )
@@ -204,10 +206,12 @@ def test_collect_resource_requirements_does_not_combine_output_counts(mocker, tm
     second_reduced_name = "other_event.reduced_event_data.fits.zst"
     simtel_directory = manifest.directory / SIM_TELARRAY / RUN_DIRECTORY
     (simtel_directory / second_name).write_bytes(b"x" * 10)
-    write_tables(
+    write_table_chunks(
         [
-            Table({"id": range(10)}, meta={"EXTNAME": "SHOWERS"}),
-            Table({"id": range(7)}, meta={"EXTNAME": "TRIGGERS"}),
+            [
+                Table({"id": range(10)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(7)}, meta={"EXTNAME": "TRIGGERS"}),
+            ]
         ],
         simtel_directory / second_reduced_name,
     )

@@ -10,7 +10,7 @@ from astropy.table import Table
 
 from simtools.applications import derive_bias_curves
 from simtools.configuration.commandline_parser import CommandLineParser
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 from simtools.simtel import bias_curve_generator
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
@@ -55,7 +55,7 @@ def _write_file_info_fits(file_path, file_name, threshold=220):
             }
         }
     table = Table({"file_name": [file_name]}, meta={"EXTNAME": "FILE_INFO"})
-    table_handler.write_tables([table], file_path, file_type="FITS", metadata_documents=metadata)
+    fits_stream_writer.write_table_chunks([[table]], file_path, metadata_documents=metadata)
 
 
 def test_calculate_time_window_requires_telescope(tmp_path, run_context):

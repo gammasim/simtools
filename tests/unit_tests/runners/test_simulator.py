@@ -534,15 +534,15 @@ def test_reduced_event_lists_obdeect_camera_without_corsika(
 
 def _mock_reduced_event_table_writer(mocker):
     """Mock table writing while preserving the output-file contract."""
-    table_handler = mocker.patch("simtools.runners.simulator.table_handler")
+    fits_stream_writer = mocker.patch("simtools.runners.simulator.fits_stream_writer")
 
     def _touch_output(*_args, **kwargs):
         output_file = Path(kwargs["output_file"])
         output_file.parent.mkdir(parents=True, exist_ok=True)
         output_file.touch()
 
-    table_handler.write_table_chunks.side_effect = _touch_output
-    return table_handler
+    fits_stream_writer.write_table_chunks.side_effect = _touch_output
+    return fits_stream_writer
 
 
 def test_reduced_event_lists_sim_telarray(array_simulator, mocker, tmp_test_directory):
@@ -563,7 +563,7 @@ def test_reduced_event_lists_sim_telarray(array_simulator, mocker, tmp_test_dire
     mock_simtel_io_writer = mocker.patch(
         "simtools.sim_events.writer.EventDataWriter", return_value=mock_generator
     )
-    mock_table_handler = _mock_reduced_event_table_writer(mocker)
+    mock_stream_writer = _mock_reduced_event_table_writer(mocker)
 
     array_simulator.save_reduced_event_lists()
 
@@ -571,9 +571,9 @@ def test_reduced_event_lists_sim_telarray(array_simulator, mocker, tmp_test_dire
     mock_simtel_io_writer.assert_any_call(["output_file1.simtel.zst"], file_format="eventio")
     mock_simtel_io_writer.assert_any_call(["output_file2.simtel.zst"], file_format="eventio")
 
-    assert mock_table_handler.write_table_chunks.call_count == 2
+    assert mock_stream_writer.write_table_chunks.call_count == 2
     output_files = {
-        call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
+        call.kwargs["output_file"] for call in mock_stream_writer.write_table_chunks.call_args_list
     }
     assert output_files == {
         Path(tmp_test_directory) / "output_file1.reduced_event_data.fits.zst",
@@ -581,7 +581,7 @@ def test_reduced_event_lists_sim_telarray(array_simulator, mocker, tmp_test_dire
     }
     assert all(
         "metadata_documents" in call.kwargs
-        for call in mock_table_handler.write_table_chunks.call_args_list
+        for call in mock_stream_writer.write_table_chunks.call_args_list
     )
 
 
@@ -599,7 +599,7 @@ def test_write_reduced_event_lists_derives_output_files(mocker, tmp_test_directo
     mock_simtel_io_writer = mocker.patch(
         "simtools.sim_events.writer.EventDataWriter", return_value=mock_generator
     )
-    mock_table_handler = _mock_reduced_event_table_writer(mocker)
+    mock_stream_writer = _mock_reduced_event_table_writer(mocker)
 
     Simulator.write_reduced_event_lists(input_files=input_files, output_path=output_path)
 
@@ -611,9 +611,9 @@ def test_write_reduced_event_lists_derives_output_files(mocker, tmp_test_directo
         [str(data_dir / "output_file2.simtel.gz")], file_format="eventio"
     )
 
-    assert mock_table_handler.write_table_chunks.call_count == 2
+    assert mock_stream_writer.write_table_chunks.call_count == 2
     output_files = {
-        call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
+        call.kwargs["output_file"] for call in mock_stream_writer.write_table_chunks.call_args_list
     }
     assert output_files == {
         output_dir / "output_file1.reduced_event_data.fits.zst",
@@ -628,14 +628,14 @@ def test_write_reduced_event_lists_passes_activity_id_to_fits_writer(
     input_file = Path(tmp_test_directory) / "output_file.simtel.zst"
     activity_id = "019d85b6-1f98-715b-b92b-bfbcd06d7cd8"
     mocker.patch("simtools.sim_events.writer.EventDataWriter", return_value=mocker.MagicMock())
-    mock_table_handler = _mock_reduced_event_table_writer(mocker)
+    mock_stream_writer = _mock_reduced_event_table_writer(mocker)
 
     Simulator.write_reduced_event_lists(
         input_files=[input_file],
         context=run_context.replace(args={"activity_id": activity_id}),
     )
 
-    assert mock_table_handler.write_table_chunks.call_args.kwargs["activity_id"] == activity_id
+    assert mock_stream_writer.write_table_chunks.call_args.kwargs["activity_id"] == activity_id
 
 
 @pytest.mark.parametrize(
@@ -683,13 +683,13 @@ def test_write_reduced_event_lists_raises_for_mismatched_explicit_output_files(m
     output_files = ["output_file1.reduced_event_data.fits.zst"]
 
     mock_simtel_io_writer = mocker.patch("simtools.sim_events.writer.EventDataWriter")
-    mock_table_handler = _mock_reduced_event_table_writer(mocker)
+    mock_stream_writer = _mock_reduced_event_table_writer(mocker)
 
     with pytest.raises(ValueError, match="Length mismatch between input_files and output_files"):
         Simulator.write_reduced_event_lists(input_files=input_files, output_files=output_files)
 
     mock_simtel_io_writer.assert_not_called()
-    mock_table_handler.write_table_chunks.assert_not_called()
+    mock_stream_writer.write_table_chunks.assert_not_called()
 
 
 def test_write_reduced_event_lists_from_file_list_in_batches(mocker, tmp_test_directory):
@@ -703,7 +703,7 @@ def test_write_reduced_event_lists_from_file_list_in_batches(mocker, tmp_test_di
     mock_simtel_io_writer = mocker.patch(
         "simtools.sim_events.writer.EventDataWriter", return_value=mock_generator
     )
-    mock_table_handler = _mock_reduced_event_table_writer(mocker)
+    mock_stream_writer = _mock_reduced_event_table_writer(mocker)
 
     Simulator.write_reduced_event_lists(
         input_file_list=input_file_list,
@@ -717,14 +717,14 @@ def test_write_reduced_event_lists_from_file_list_in_batches(mocker, tmp_test_di
         mocker.call(input_files[4:5], file_format="eventio"),
     ]
     assert [
-        call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
+        call.kwargs["output_file"] for call in mock_stream_writer.write_table_chunks.call_args_list
     ] == [
         output_dir / f"simtel_files.part{index:04d}.reduced_event_data.fits.zst"
         for index in range(1, 4)
     ]
     assert all(
         "metadata_documents" in call.kwargs
-        for call in mock_table_handler.write_table_chunks.call_args_list
+        for call in mock_stream_writer.write_table_chunks.call_args_list
     )
 
 
@@ -743,7 +743,7 @@ def test_write_reduced_event_lists_from_file_list_pattern(mocker, tmp_test_direc
     mock_simtel_io_writer = mocker.patch(
         "simtools.sim_events.writer.EventDataWriter", return_value=mock_generator
     )
-    mock_table_handler = _mock_reduced_event_table_writer(mocker)
+    mock_stream_writer = _mock_reduced_event_table_writer(mocker)
 
     Simulator.write_reduced_event_lists(
         input_file_list_pattern=str(tmp_base / "*.txt"),
@@ -756,7 +756,7 @@ def test_write_reduced_event_lists_from_file_list_pattern(mocker, tmp_test_direc
         mocker.call(second_inputs, file_format="eventio"),
     ]
     assert [
-        call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
+        call.kwargs["output_file"] for call in mock_stream_writer.write_table_chunks.call_args_list
     ] == [
         output_dir / "first.part0001.reduced_event_data.fits.zst",
         output_dir / "second.part0001.reduced_event_data.fits.zst",

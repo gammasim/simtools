@@ -12,7 +12,7 @@ from eventio import SimTelFile
 
 from simtools.corsika import output_validation as corsika_output_validation
 from simtools.corsika.corsika_config import corsika_telescope_ids
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 from simtools.io.file_type import product_value
 from simtools.job_execution import execution, runner_services
 from simtools.job_execution.execution import execute_jobs, options_from_args, submit_jobs
@@ -57,7 +57,7 @@ def _write_reduced_event_list_batch(job_spec, context=None):
         file_format=metadata_args.get("simulation_file_format", "eventio"),
         **writer_options,
     )
-    table_handler.write_table_chunks(
+    fits_stream_writer.write_table_chunks(
         table_chunks=generator.iter_table_chunks(),
         output_file=Path(output_file),
         overwrite_existing=True,

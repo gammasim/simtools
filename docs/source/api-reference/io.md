@@ -40,6 +40,15 @@ This module include I/O related functionality.
    :members:
 ```
 
+(io_fits_stream_writer)=
+
+## fits_stream_writer
+
+```{eval-rst}
+.. automodule:: simtools.io.fits_stream_writer
+   :members:
+```
+
 (io_file_inspector)=
 
 ## file_inspector

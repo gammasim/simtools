@@ -48,12 +48,28 @@ def assert_file_type(file_type, file_name):
     return Path(file_name).suffix[1:] == file_type
 
 
+def _named_bintable(hdus, file_name, table_name):
+    """Return the binary table HDU with the given name or raise AssertionError."""
+    try:
+        hdu = hdus[table_name]
+    except KeyError as exc:
+        raise AssertionError(f"FITS file {file_name} has no table named '{table_name}'.") from exc
+    if not isinstance(hdu, BinTableHDU):
+        raise AssertionError(f"FITS file {file_name} entry '{table_name}' is not a binary table.")
+    return hdu
+
+
 def assert_fits_tables(file_name, expected_tables):
     """Assert that a FITS file contains the requested binary table extensions."""
     with table_handler.open_fits(file_name) as hdus:
-        available = [hdu.name for hdu in hdus if isinstance(hdu, BinTableHDU)]
-        missing = [name for name in expected_tables if name not in available]
+        missing = []
+        for table_name in expected_tables:
+            try:
+                _named_bintable(hdus, file_name, table_name)
+            except AssertionError:
+                missing.append(table_name)
         if missing:
+            available = [hdu.name for hdu in hdus if isinstance(hdu, BinTableHDU)]
             raise AssertionError(
                 f"FITS file {file_name} is missing tables {missing}. Available tables: {available}"
             )
@@ -64,16 +80,7 @@ def assert_fits_table_min_rows(file_name, expected_min_rows):
     """Assert that named FITS binary tables meet minimum row counts."""
     with table_handler.open_fits(file_name) as hdus:
         for table_name, minimum_rows in expected_min_rows.items():
-            try:
-                hdu = hdus[table_name]
-            except KeyError as exc:
-                raise AssertionError(
-                    f"FITS file {file_name} has no table named '{table_name}'."
-                ) from exc
-            if not isinstance(hdu, BinTableHDU):
-                raise AssertionError(
-                    f"FITS file {file_name} entry '{table_name}' is not a binary table."
-                )
+            hdu = _named_bintable(hdus, file_name, table_name)
             actual_rows = hdu.header["NAXIS2"]
             if actual_rows < minimum_rows:
                 raise AssertionError(

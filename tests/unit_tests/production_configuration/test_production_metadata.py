@@ -10,7 +10,7 @@ from astropy.table import Table
 from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.io.ascii_handler import write_data_to_file
-from simtools.io.table_handler import write_tables
+from simtools.io.fits_stream_writer import write_table_chunks
 from simtools.production_configuration import jobs_io, production_metadata
 from simtools.production_configuration.production_file_selection import (
     ProductionManifest,
@@ -447,10 +447,12 @@ def test_build_production_job_manifest_records_reduced_event_counts(tmp_test_dir
     output_directory.mkdir()
     (output_directory / "gamma_run000012.simtel.zst").touch()
     reduced_file = output_directory / "gamma_run000012.reduced_event_data.fits.zst"
-    write_tables(
+    write_table_chunks(
         [
-            Table({"id": range(12)}, meta={"EXTNAME": "SHOWERS"}),
-            Table({"id": range(5)}, meta={"EXTNAME": "TRIGGERS"}),
+            [
+                Table({"id": range(12)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(5)}, meta={"EXTNAME": "TRIGGERS"}),
+            ]
         ],
         reduced_file,
     )
@@ -521,10 +523,12 @@ def test_get_sim_telarray_event_counts_keeps_outputs_separate(tmp_test_directory
     first_output.touch()
     second_output.touch()
     first_event_data = output_directory / "gamma_run000001.reduced_event_data.fits.zst"
-    write_tables(
+    write_table_chunks(
         [
-            Table({"id": range(12)}, meta={"EXTNAME": "SHOWERS"}),
-            Table({"id": range(5)}, meta={"EXTNAME": "TRIGGERS"}),
+            [
+                Table({"id": range(12)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(5)}, meta={"EXTNAME": "TRIGGERS"}),
+            ]
         ],
         first_event_data,
     )
@@ -560,10 +564,12 @@ def test_get_sim_telarray_event_counts_matches_exact_output_in_model_directories
         simtel_name = "gamma_run000001.simtel.zst"
         reduced_name = "gamma_run000001.reduced_event_data.fits.zst"
         (model_directory / simtel_name).touch()
-        write_tables(
+        write_table_chunks(
             [
-                Table({"id": range(simulated)}, meta={"EXTNAME": "SHOWERS"}),
-                Table({"id": range(triggered)}, meta={"EXTNAME": "TRIGGERS"}),
+                [
+                    Table({"id": range(simulated)}, meta={"EXTNAME": "SHOWERS"}),
+                    Table({"id": range(triggered)}, meta={"EXTNAME": "TRIGGERS"}),
+                ]
             ],
             model_directory / reduced_name,
         )
@@ -599,10 +605,12 @@ def test_get_sim_telarray_event_counts_matches_same_run_outputs_by_full_basename
         simtel_name = f"{basename}.simtel.zst"
         reduced_name = f"{basename}.reduced_event_data.fits.zst"
         (output_directory / simtel_name).touch()
-        write_tables(
+        write_table_chunks(
             [
-                Table({"id": range(25)}, meta={"EXTNAME": "SHOWERS"}),
-                Table({"id": range(triggered)}, meta={"EXTNAME": "TRIGGERS"}),
+                [
+                    Table({"id": range(25)}, meta={"EXTNAME": "SHOWERS"}),
+                    Table({"id": range(triggered)}, meta={"EXTNAME": "TRIGGERS"}),
+                ]
             ],
             output_directory / reduced_name,
         )
@@ -617,10 +625,12 @@ def test_get_sim_telarray_event_counts_rejects_paths_outside_job_directory(tmp_t
     root = Path(tmp_test_directory)
     job = root / "job"
     job.mkdir()
-    write_tables(
+    write_table_chunks(
         [
-            Table({"id": range(25)}, meta={"EXTNAME": "SHOWERS"}),
-            Table({"id": range(9)}, meta={"EXTNAME": "TRIGGERS"}),
+            [
+                Table({"id": range(25)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(9)}, meta={"EXTNAME": "TRIGGERS"}),
+            ]
         ],
         root / "run000001.reduced_event_data.fits.zst",
     )

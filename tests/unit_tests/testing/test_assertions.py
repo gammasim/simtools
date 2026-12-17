@@ -1,5 +1,6 @@
 import gzip
 import logging
+from compression import zstd
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,6 @@ from astropy.io import fits
 from astropy.table import Table
 
 from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH
-from simtools.io.table_handler import write_tables
 from simtools.testing import assertions
 
 logging.getLogger().setLevel(logging.DEBUG)
@@ -68,19 +68,22 @@ def test_assert_file_type_others(caplog):
 
 
 def test_assert_fits_tables(tmp_test_directory):
-    output_file = tmp_test_directory / "output.fits.zst"
-    write_tables(
-        [Table({"value": [1]}, meta={"EXTNAME": "TABLE"})],
-        output_file,
-        extra_hdus=[fits.ImageHDU(name="IMAGE", data=[1, 2])],
-    )
+    plain_file = Path(tmp_test_directory) / "output.fits"
+    fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.BinTableHDU(Table({"value": [1]}), name="TABLE"),
+            fits.ImageHDU(name="IMAGE", data=[1, 2]),
+        ]
+    ).writeto(plain_file)
+    output_file = Path(tmp_test_directory) / "output.fits.zst"
+    output_file.write_bytes(zstd.compress(plain_file.read_bytes()))
     assert assertions.assert_fits_tables(output_file, ["TABLE"])
-    with pytest.raises(AssertionError, match="missing"):
-        assertions.assert_fits_tables(output_file, ["MISSING"])
-    with pytest.raises(AssertionError, match="missing"):
+    assert assertions.assert_fits_tables(output_file, [])
+    with pytest.raises(AssertionError, match=r"missing tables \['MISSING'\]"):
+        assertions.assert_fits_tables(output_file, ["TABLE", "MISSING"])
+    with pytest.raises(AssertionError, match=r"missing tables \['IMAGE'\]"):
         assertions.assert_fits_tables(output_file, ["IMAGE"])
-    with pytest.raises(AssertionError, match="not a binary table"):
-        assertions.assert_fits_table_min_rows(output_file, {"IMAGE": 1})
 
 
 def test_assert_fits_table_min_rows(tmp_test_directory):
@@ -89,10 +92,21 @@ def test_assert_fits_table_min_rows(tmp_test_directory):
     table.meta["EXTNAME"] = "SHOWERS"
     table.write(output_file, format="fits", overwrite=True)
     assert assertions.assert_fits_table_min_rows(output_file, {"SHOWERS": 2})
-    with pytest.raises(AssertionError, match="expected at least"):
+    assert assertions.assert_fits_table_min_rows(output_file, {"SHOWERS": 1})
+    assert assertions.assert_fits_table_min_rows(output_file, {})
+    with pytest.raises(
+        AssertionError, match=r"'SHOWERS' in .* has 2 row\(s\), expected at least 3"
+    ):
         assertions.assert_fits_table_min_rows(output_file, {"SHOWERS": 3})
-    with pytest.raises(AssertionError, match="no table named"):
+    with pytest.raises(AssertionError, match="has no table named 'MISSING'"):
         assertions.assert_fits_table_min_rows(output_file, {"MISSING": 1})
+
+
+def test_assert_fits_table_min_rows_rejects_image_hdu(tmp_test_directory):
+    output_file = tmp_test_directory / "image.fits"
+    fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(name="IMAGE", data=[1, 2])]).writeto(output_file)
+    with pytest.raises(AssertionError, match="entry 'IMAGE' is not a binary table"):
+        assertions.assert_fits_table_min_rows(output_file, {"IMAGE": 1})
 
 
 @pytest.mark.parametrize(

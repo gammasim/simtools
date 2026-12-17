@@ -57,7 +57,7 @@ def validate_sim_events(data_files, expected_mc_events):
     """
     event_errors = []
     for data_file in value_conversion.ensure_list(data_files):
-        table_handler.read_table_file_type(data_file)
+        table_handler.validate_table_path(data_file)
         try:
             mc_events, _ = table_handler.read_event_counts(data_file)
         except KeyError as exc:
@@ -98,9 +98,7 @@ def validate_reduced_event_data_file(data_file):
         data_file, table_handler.read_table_list(data_file, required_entries), "Reduced event data"
     )
 
-    tables = table_handler.read_tables(
-        data_file, list(_REDUCED_EVENT_TABLE_SCHEMAS), file_type="FITS"
-    )
+    tables = table_handler.read_tables(data_file, list(_REDUCED_EVENT_TABLE_SCHEMAS))
     _validate_tables_against_schemas(tables, _REDUCED_EVENT_TABLE_SCHEMAS)
     _validate_standard_metadata(data_file)
     validate_simulation_metadata(
@@ -112,8 +110,10 @@ def validate_reduced_event_data_file(data_file):
 
 def _check_fits_file(data_file, label):
     """Raise ValueError if a file is not FITS."""
-    if table_handler.read_table_file_type([data_file]) != "FITS":
-        raise ValueError(f"{label} file '{data_file}' must be a FITS file.")
+    try:
+        table_handler.validate_table_path(data_file)
+    except ValueError as exc:
+        raise ValueError(f"{label} file '{data_file}' must be a FITS file.") from exc
 
 
 def _check_entries_present(data_file, available_entries, label):
@@ -161,7 +161,7 @@ def validate_trigger_histogram_file(data_file):
         "Trigger histogram",
     )
     _validate_standard_metadata(data_file)
-    tables = table_handler.read_tables(data_file, list(_TRIGGER_HISTOGRAM_TABLES), file_type="FITS")
+    tables = table_handler.read_tables(data_file, list(_TRIGGER_HISTOGRAM_TABLES))
     _validate_tables_against_schemas(tables, _TRIGGER_HISTOGRAM_TABLE_SCHEMAS)
     reference_ids = _validate_trigger_histogram_table_references(tables, data_file)
     _validate_trigger_histogram_dense_payload(data_file, reference_ids)

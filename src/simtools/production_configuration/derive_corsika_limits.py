@@ -474,7 +474,6 @@ def _particle_name_from_histogram_file(file_path):
     metadata = table_handler.read_tables(
         file_path,
         [TRIGGER_HISTOGRAM_METADATA_TABLE],
-        file_type="FITS",
     )[TRIGGER_HISTOGRAM_METADATA_TABLE]
     missing_columns = [
         column for column in _PARTICLE_METADATA_COLUMNS if column not in metadata.colnames

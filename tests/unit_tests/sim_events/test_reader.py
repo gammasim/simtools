@@ -8,7 +8,7 @@ import pytest
 from astropy.table import Table
 from astropy.tests.helper import assert_quantity_allclose
 
-from simtools.io.table_handler import write_tables
+from simtools.io.fits_stream_writer import write_table_chunks
 from simtools.sim_events.reader import (
     EventDataReader,
 )
@@ -66,10 +66,9 @@ def mock_fits_file(mock_tables, tmp_test_directory):
     test_file = tmp_test_directory / "test.fits.zst"
     shower_table, trigger_table, file_info_table = mock_tables
 
-    write_tables(
-        [shower_table, trigger_table, file_info_table],
+    write_table_chunks(
+        [[shower_table, trigger_table, file_info_table]],
         test_file,
-        file_type="FITS",
     )
 
     return str(test_file)
@@ -143,7 +142,7 @@ def test_shower_coordinate_transformation(mock_tables, tmp_test_directory):
     shower["shower_azimuth"] = [0.0, 0.0]
     shower["shower_altitude"] = [30.0, 30.0]
     path = Path(tmp_test_directory) / "coordinates.fits.zst"
-    write_tables([shower, triggers, file_info], path, file_type="FITS")
+    write_table_chunks([[shower, triggers, file_info]], path)
     reader = EventDataReader(path)
     _, _, triggered_shower, _ = reader.read_event_data(path)
 
@@ -323,10 +322,9 @@ def test_read_event_data_rejects_string_encoded_shower_numeric_columns(
     shower_table["y_core"] = ["150.0", "250.0"]
     shower_table["area_weight"] = ["1.0", "1.0"]
 
-    write_tables(
-        [shower_table, trigger_table, file_info_table],
+    write_table_chunks(
+        [[shower_table, trigger_table, file_info_table]],
         test_file,
-        file_type="FITS",
     )
 
     reader = EventDataReader(str(test_file))
@@ -346,7 +344,7 @@ def test_read_event_data_with_missing_triggers(tmp_test_directory, mock_tables):
     test_file = tmp_test_directory / "test_no_triggers.fits.zst"
     shower_table, _, file_info_table = mock_tables
 
-    write_tables([shower_table, file_info_table], test_file, file_type="FITS")
+    write_table_chunks([[shower_table, file_info_table]], test_file)
 
     reader = EventDataReader(str(test_file))
 
@@ -369,10 +367,9 @@ def test_read_event_data_accepts_empty_triggers_table(tmp_test_directory, mock_t
     shower_table, trigger_table, file_info_table = mock_tables
     trigger_table = trigger_table[:0]
 
-    write_tables(
-        [shower_table, trigger_table, file_info_table],
+    write_table_chunks(
+        [[shower_table, trigger_table, file_info_table]],
         test_file,
-        file_type="FITS",
     )
 
     reader = EventDataReader(str(test_file))

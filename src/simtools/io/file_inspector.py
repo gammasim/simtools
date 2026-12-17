@@ -67,12 +67,7 @@ def inspect_fits_file(file_path, max_entries=50, format_report=True):
     entries = []
     with open_fits(file_path) as hdus:
         for index, hdu in enumerate(hdus):
-            kind = "table"
-            if isinstance(hdu, PrimaryHDU):
-                kind = "primary"
-            elif isinstance(hdu, ImageHDU):
-                kind = "image"
-            entry = {"index": index, "name": hdu.name, "kind": kind}
+            entry = {"index": index, "name": hdu.name, "kind": _hdu_kind(hdu)}
             if isinstance(hdu, BinTableHDU):
                 entry.update(rows=hdu.header["NAXIS2"], columns=hdu.columns.names)
             elif hdu.data is not None:
@@ -96,7 +91,7 @@ def inspect_fits_entry(file_path, entry_name, max_entries=50):
             hdu = hdus[entry_name]
         except KeyError as exc:
             raise KeyError(f"FITS extension '{entry_name}' not found in {file_path}.") from exc
-        if isinstance(hdu, BinTableHDU) and hdu.header.get("ENCODING") == "UTF-8":
+        if _is_metadata_hdu(hdu):
             return json.dumps(metadata_from_hdu(hdu), indent=2, sort_keys=True)
         if isinstance(hdu, BinTableHDU):
             limit = _normalize_max_entries(max_entries)
@@ -198,6 +193,20 @@ def _normalize_max_entries(max_entries):
     if max_entries is None or max_entries <= 0:
         return None
     return max_entries
+
+
+def _is_metadata_hdu(hdu):
+    """Return whether an HDU is a UTF-8 JSON metadata document (binary table)."""
+    return isinstance(hdu, BinTableHDU) and hdu.header.get("ENCODING") == "UTF-8"
+
+
+def _hdu_kind(hdu):
+    """Return the kind label used in FITS structure reports."""
+    if isinstance(hdu, PrimaryHDU):
+        return "primary"
+    if isinstance(hdu, ImageHDU):
+        return "image"
+    return "table"
 
 
 def _is_truncated(values, max_entries):

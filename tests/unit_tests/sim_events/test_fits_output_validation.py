@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import astropy.units as u
@@ -8,7 +7,7 @@ from astropy.io import fits
 from astropy.table import Table
 
 from simtools.histogram.fits import HISTOGRAM_EDGE, HISTOGRAM_INDEX, HISTOGRAM_VALUES
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 from simtools.sim_events import fits_output_validation as validate_run_outputs
 from simtools.sim_events.fits_output_validation import (
     validate_reduced_event_data_file,
@@ -41,10 +40,6 @@ def _reduced_event_tables(trigger_shower_id=1, duplicate_shower=False):
 
 def _mock_reduced_event_dependencies(mocker, tables):
     """Mock file access and table-schema details for reduced-event validator tests."""
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
-        return_value="FITS",
-    )
     mocker.patch(
         "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
         return_value={
@@ -90,13 +85,8 @@ def test_validate_reduced_event_data_file_rejects_missing_entries(mocker):
 
 
 def test_validate_reduced_event_data_file_rejects_non_fits_input(mocker):
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
-        return_value="CSV",
-    )
-
     with pytest.raises(ValueError, match="must be a FITS file"):
-        validate_reduced_event_data_file("events.fits")
+        validate_reduced_event_data_file("events.csv")
 
 
 def test_validate_reduced_event_data_file_rejects_unknown_file_id(mocker):
@@ -190,11 +180,10 @@ def _write_trigger_histogram_file(output_file, topology_reference_id="reference_
         }
     )
     subset.meta["EXTNAME"] = "TRIGGER_SUBSET_HISTOGRAMS"
-    table_handler.write_tables(
-        [metadata, bins, topology, subset],
+    fits_stream_writer.write_table_chunks(
+        [[metadata, bins, topology, subset]],
         output_file,
         extra_hdus=_indexed_histograms(),
-        file_type="FITS",
         metadata_documents={"METADATA": {"cta": {}}},
     )
 
@@ -224,20 +213,11 @@ def test_validate_trigger_histogram_file_rejects_unknown_table_reference(
 
 
 def test_validate_trigger_histogram_file_rejects_non_fits_input(mocker):
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
-        return_value="CSV",
-    )
-
     with pytest.raises(ValueError, match="must be a FITS file"):
-        validate_trigger_histogram_file("trigger_histograms.fits")
+        validate_trigger_histogram_file("trigger_histograms.csv")
 
 
 def test_validate_trigger_histogram_file_rejects_missing_entries(mocker):
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
-        return_value="FITS",
-    )
     mocker.patch(
         "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
         return_value={
@@ -287,10 +267,9 @@ def test_validate_trigger_histogram_file_rejects_missing_table_column(tmp_test_d
         table = Table({"reference_id": ["reference_0"]})
         table.meta["EXTNAME"] = table_name
         tables.append(table)
-    table_handler.write_tables(
-        tables,
+    fits_stream_writer.write_table_chunks(
+        [tables],
         output_file,
-        file_type="FITS",
         metadata_documents={"METADATA": {"cta": {}}},
     )
     mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
@@ -302,7 +281,9 @@ def test_validate_trigger_histogram_file_rejects_missing_table_column(tmp_test_d
 def test_validate_sim_events(tmp_test_directory):
     files = [tmp_test_directory / f"test_{i}.fits.zst" for i in range(2)]
     for path in files:
-        table_handler.write_tables([Table({"id": range(4)}, meta={"EXTNAME": "SHOWERS"})], path)
+        fits_stream_writer.write_table_chunks(
+            [[Table({"id": range(4)}, meta={"EXTNAME": "SHOWERS"})]], path
+        )
     validate_sim_events(files, 4)
     with pytest.raises(ValueError, match="Inconsistent event counts"):
         validate_sim_events(files, 5)
@@ -315,7 +296,9 @@ def test_validate_sim_events_rejects_csv_files(tmp_test_directory):
 
 def test_validate_event_numbers_missing_showers_table(tmp_test_directory):
     path = tmp_test_directory / "test_events.fits.zst"
-    table_handler.write_tables([Table({"id": [1]}, meta={"EXTNAME": "OTHER_TABLE"})], path)
+    fits_stream_writer.write_table_chunks(
+        [[Table({"id": [1]}, meta={"EXTNAME": "OTHER_TABLE"})]], path
+    )
     with pytest.raises(ValueError, match="SHOWERS table not found"):
         validate_sim_events(path, 3)
 
@@ -327,7 +310,6 @@ def _indexed_histograms(include_edge=True):
             "histogram_name": ["energy"],
             "ndim": [1],
             "values_extver": [1],
-            "edge_extvers": [json.dumps([2])],
             "axis_names": ["null"],
             "axis_units": ["null"],
         }

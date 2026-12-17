@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from astropy.table import Table
 
-from simtools.io import table_handler
+from simtools.io import fits_stream_writer
 from simtools.production_configuration import trigger_histograms
 from simtools.production_configuration.production_file_selection import ProductionManifest
 
@@ -50,7 +50,7 @@ def histogram_product(tmp_test_directory):
             trigger_histograms.TRIGGER_HISTOGRAM_BINS_TABLE,
         )
     ]
-    table_handler.write_tables(tables, output, file_type="FITS")
+    fits_stream_writer.write_table_chunks([tables], output)
     group = SimpleNamespace(configuration={_ENERGY_MIN: 30}, run_numbers=[1], file_paths=[source])
     product = ProductionManifest(
         root / "product.yml",
@@ -195,16 +195,17 @@ def test_derived_products_reject_changed_inputs_and_output_coverage(
 def test_derived_products_reject_readable_but_empty_histograms(histogram_product):
     group, product, config, _source, output = histogram_product
     output.unlink()
-    table_handler.write_tables(
+    fits_stream_writer.write_table_chunks(
         [
-            Table({_COUNT: []}, meta={_EXTNAME: name})
-            for name in (
-                trigger_histograms.TRIGGER_HISTOGRAM_METADATA_TABLE,
-                trigger_histograms.TRIGGER_HISTOGRAM_BINS_TABLE,
-            )
+            [
+                Table({_COUNT: []}, meta={_EXTNAME: name})
+                for name in (
+                    trigger_histograms.TRIGGER_HISTOGRAM_METADATA_TABLE,
+                    trigger_histograms.TRIGGER_HISTOGRAM_BINS_TABLE,
+                )
+            ]
         ],
         output,
-        file_type="FITS",
     )
     with pytest.raises(ValueError, match="Empty trigger histogram"):
         trigger_histograms._validate_derived_group(group, product, config)
@@ -213,15 +214,16 @@ def test_derived_products_reject_readable_but_empty_histograms(histogram_product
 def test_derived_products_reject_missing_histogram_table(histogram_product):
     group, product, config, _source, output = histogram_product
     output.unlink()
-    table_handler.write_tables(
+    fits_stream_writer.write_table_chunks(
         [
-            Table(
-                {_COUNT: [1]},
-                meta={"EXTNAME": trigger_histograms.TRIGGER_HISTOGRAM_METADATA_TABLE},
-            )
+            [
+                Table(
+                    {_COUNT: [1]},
+                    meta={"EXTNAME": trigger_histograms.TRIGGER_HISTOGRAM_METADATA_TABLE},
+                )
+            ]
         ],
         output,
-        file_type="FITS",
     )
 
     with pytest.raises(ValueError, match="Unreadable trigger histogram"):
