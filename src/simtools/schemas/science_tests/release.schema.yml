@@ -75,6 +75,45 @@ definitions:
         type: object
         additionalProperties:
           type: object
+      references:
+        description: >-
+          Reference releases by name, in addition to the baseline. Each is a release directory
+          and a data directory beside those of the baseline.
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          properties:
+            release:
+              description: Release label of the reference.
+              type: string
+              pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
+            declared_axis:
+              description: Provenance axis or axes this release varies relative to the reference.
+              oneOf:
+                - $ref: "#/definitions/ProvenanceAxis"
+                - type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    $ref: "#/definitions/ProvenanceAxis"
+          required: [release, declared_axis]
+      comparisons:
+        description: Comparison mode, reference and acceptance policy by test.
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          properties:
+            mode:
+              enum: [regression, cross_chain, absolute, reference_only]
+            reference:
+              description: Name in references; regression uses the baseline by default.
+              type: string
+            acceptance:
+              description: Advisory results require review but do not block qualification.
+              enum: [required, advisory]
+          required: [mode, acceptance]
     required: [required_sites, release_label]
 ---
 $schema: http://json-schema.org/draft-06/schema#

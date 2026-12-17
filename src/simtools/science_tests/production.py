@@ -9,7 +9,7 @@ import hashlib
 import itertools
 import json
 import logging
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from simtools.io.file_type import product_filename
@@ -254,10 +254,15 @@ def check_reviewed_production(definition, replacements):
 
 def _check_completed_submissions(directory):
     """Require completed submissions below a production directory; return their job ids."""
-    submitted = []
+    by_grid = defaultdict(list)
     for path in matched_files(str(Path(directory) / "**" / SUBMISSION_FILE)):
-        submitted.extend(_check_completed_submission(path))
-    return submitted
+        by_grid[path.parent.parent].extend(_check_completed_submission(path))
+    for plan in Path(directory).rglob("submission-plan.json"):
+        expected = json.loads(plan.read_text(encoding=_ENCODING)).get(_JOB_IDS)
+        if not expected:
+            raise ValueError(f"No jobs in submission plan: {plan}")
+        _require_same_ids(set(expected), by_grid[plan.parent], f"planned jobs in {plan}")
+    return list(itertools.chain.from_iterable(by_grid.values()))
 
 
 def _check_job_outputs(manifest):

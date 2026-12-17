@@ -14,6 +14,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import metadata
@@ -38,11 +39,20 @@ from simtools.runners.simtools_runner import (
 )
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.acceptance import evaluate_products
+from simtools.science_tests.comparison_policy import (
+    ADVISORY,
+    NO_REFERENCE,
+    REFERENCE_CREATED,
+    apply_policy,
+    lacks_reference,
+)
 from simtools.science_tests.flasher_scan import expand as expand_flasher_scan
 from simtools.science_tests.production import (
+    SUBMISSION_FILE,
     archive_failed_production,
     check_inputs,
     collect_production,
+    production_directory,
 )
 from simtools.science_tests.reports import write_test_report
 from simtools.utils import names
@@ -52,7 +62,7 @@ from simtools.version import __version__, is_valid_revision
 EXECUTION_LOG = "execution.log"
 WORKFLOW_RECORD = "workflow.yml"
 STATUS = "status"
-PASSED = {"pass", "warn"}
+PASSED = {"pass", "warn", ADVISORY, NO_REFERENCE, REFERENCE_CREATED}
 _APPLICATIONS = "applications"
 _CONFIGURATION = "configuration"
 _RUNTIME_ENVIRONMENT = "runtime_environment"
@@ -67,6 +77,7 @@ _LOG_FILE = "log_file"
 _PROVENANCE_PATH = "provenance_path"
 _WORKFLOW = "workflow"
 _BASELINE = "baseline"
+_COMPARISON = "comparison"
 _RUNTIME = "runtime"
 _OUTPUT_PATHS = "output_paths"
 _PLANNED = "planned"
@@ -135,9 +146,7 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
     workflow = _resolve_workflow(bundle, site, test_id, definition, replacements, args)
     runtime = None if args[_IGNORE_RUNTIME] else workflow.get(_RUNTIME_ENVIRONMENT)
     image = runtime.get(_IMAGE) if runtime else None
-    selected = args
-    if definition.get(_PRODUCES_PRODUCTION) or definition.get(_COLLECT_PRODUCTION):
-        selected, image = _production_inputs(workflow, args, replacements, image)
+    inputs = _runtime_inputs(definition, workflow[_APPLICATIONS], args, replacements, image)
     output_paths = [app[_CONFIGURATION].get("output_path") for app in workflow[_APPLICATIONS]]
     result = {
         "id": f"{test_id}.{site}",
@@ -146,6 +155,7 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
         _WORKFLOW: str(definition[_WORKFLOW]),
         _BASELINE: bundle.release.get(_BASELINE),
         "candidate": bundle.release["release_label"],
+        _COMPARISON: definition[_COMPARISON],
         "execution_provenance": str(work),
         "report": None,
         "run_id": run_id,
@@ -154,16 +164,12 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
             "simtools": __version__,
             "simulation_models": args.get(defs.MODELS_GIT_REVISION),
         },
-        "provenance": _provenance(args, image),
+        **inputs,
         _OUTPUT_PATHS: list(dict.fromkeys(filter(None, output_paths)))
         or [replacements[defs.CANDIDATE_SITE_PATH]],
         _EXECUTION: _PLANNED,
         STATUS: _PLANNED,
     }
-    if definition.get(_PRODUCES_PRODUCTION):
-        result["dependency_compatibility"] = preview(
-            selected, image or replacements.get("__SCIENCE_CONTAINER_IMAGE_PATH__")
-        )
     return PreparedTest(
         site=site,
         test_id=test_id,
@@ -201,6 +207,16 @@ def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recove
     results = []
     for test in tests:
         result = test.result
+        if lacks_reference(test.definition):
+            result.update(
+                {
+                    STATUS: NO_REFERENCE,
+                    _EXECUTION: "not_run",
+                    _REASON: "The release declares that no reference exists for this comparison.",
+                }
+            )
+            results.append(result)
+            continue
         upstream = {
             f"{name}.{test.site}" for name in defs.dependency_order([test.test_id], catalogue)[:-1]
         }
@@ -243,12 +259,21 @@ def run_test(test, release_dir, run_id, overwrite=False, recover_production=Fals
             archive_failed_production(
                 definition, replacements, run_id, (test.work, test.report_root)
             )
+        if definition.get(_PRODUCES_PRODUCTION) and test.args.get("resume_release"):
+            _prepare_resumption(test)
+            definition = definition | {_PRODUCES_PRODUCTION: False}
         check_inputs(definition, replacements)
         validate_comparison_inputs(
             test.workflow[_APPLICATIONS],
             [replacements[defs.CANDIDATE_SITE_PATH], replacements[defs.BASELINE_SITE_PATH]],
         )
-        result.update(_execute(test, overwrite, recover_production))
+        previous = _completed_submissions(test)
+        evaluated = _execute(test, overwrite, recover_production)
+        if previous and evaluated[STATUS] in PASSED and previous == _completed_submissions(test):
+            evaluated[_EXECUTION] = "reused"
+            if test.definition.get(_PRODUCES_PRODUCTION):
+                evaluated[_REASON] = "Reused completed production."
+        result.update(apply_policy(evaluated, definition[_COMPARISON]))
     except (
         OSError,
         ValueError,
@@ -277,11 +302,54 @@ def _log_test(result, action):
     logger.info("  Output: %s", ", ".join(result[_OUTPUT_PATHS]))
 
 
+def _completed_submissions(test):
+    """Identify completed manifests before and after submission plan reconciliation."""
+    if not test.args.get("resume_release") or not (
+        test.definition.get(_PRODUCES_PRODUCTION) or test.definition.get(_COLLECT_PRODUCTION)
+    ):
+        return {}
+    directory = production_directory(test.definition, test.replacements)
+    manifests = {}
+    for path in directory.rglob(SUBMISSION_FILE):
+        data = path.read_bytes()
+        if json.loads(data).get("metadata", {}).get("state") != "completed":
+            return {}
+        manifests[path] = hashlib.sha256(data).hexdigest()
+    return manifests
+
+
+def _prepare_resumption(test):
+    """Delegate duplicate protection to the persistent per-grid submission plan."""
+    for application in test.workflow[_APPLICATIONS]:
+        config = application[_CONFIGURATION]
+        if (
+            application["application"] != "simtools-simulate-prod"
+            or config.get("backend") != "htcondor"
+            or not config.get("job_grid_file")
+            or config.get("wait")
+        ):
+            raise ValueError("Resumption requires asynchronous HTCondor production grids.")
+        config["resume_submission"] = True
+
+
+def _collect(test, recover):
+    """Poll a resumed production until completion or the release wait deadline."""
+    deadline = time.monotonic() + 86400
+    while True:
+        result = collect_production(test.definition, test.replacements, recover=recover)
+        if result.get(STATUS) != _PENDING or not test.args.get("resume_release"):
+            return result
+        if time.monotonic() >= deadline:
+            return result | {_REASON: "Wait limit reached. Resume to continue collection."}
+        logger.info("Waiting for production jobs for %s", test.test_id)
+        time.sleep(60)
+
+
 def _execute(test, overwrite, recover_production=False):
     """Collect, reuse, or execute the workflow and return its evaluated status."""
     definition, replacements, args = test.definition, test.replacements, test.args
     if definition.get(_COLLECT_PRODUCTION):
-        collected = collect_production(definition, replacements, recover=recover_production)
+        collected = _collect(test, recover_production)
         if collected.get(STATUS) == _PENDING:
             return collected
         return evaluate_products(definition, replacements) | collected
@@ -306,9 +374,9 @@ def _execute(test, overwrite, recover_production=False):
     evaluated = evaluate_products(definition, replacements)
     if definition.get(_PRODUCES_PRODUCTION):
         return {
-            STATUS: _SUBMITTED,
+            STATUS: "pass" if test.args.get("resume_release") else _SUBMITTED,
             _EXECUTION: _SUBMITTED,
-            _REASON: "Jobs submitted; run the collection test after they finish.",
+            _REASON: "Jobs submitted. Collection checks job completion and production outputs.",
         }
     return evaluated
 
@@ -500,17 +568,42 @@ def _image_digest(image):
     return digest.hexdigest(), None
 
 
-def _production_inputs(workflow, args, replacements, image):
-    """Resolve the production configuration and image for provenance and preview."""
-    applications = copy.deepcopy(workflow[_APPLICATIONS][:1])
-    resolve_nested_configuration_files(applications, replacements)
-    selected = dict(args)
-    for application in applications:
-        selected.update(application.get(_CONFIGURATION, {}))
-        backend = selected.get("backend_config")
-        if isinstance(backend, dict) and backend.get(_CONTAINER_IMAGE):
-            image = backend[_CONTAINER_IMAGE]
+def _runtime_inputs(definition, applications, args, replacements, image):
+    """Preview each resumed application using its own resolved inputs."""
+    if definition.get(_PRODUCES_PRODUCTION):
+        if not applications:
+            raise ValueError("Production requires at least one application.")
+        result = _production_runtime(applications[0], args, replacements, image)
+        if args.get("resume_release") and len(applications) > 1:
+            result["additional_runtimes"] = [
+                _production_runtime(app, args, replacements, image) for app in applications[1:]
+            ]
+        return result
+    if definition.get(_COLLECT_PRODUCTION) and applications:
+        _, image = _production_inputs(applications[0], args, replacements, image)
+    return {"provenance": _provenance(args, image)}
+
+
+def _production_inputs(application, args, replacements, image):
+    """Resolve one application's backend independently of other workflow steps."""
+    application = copy.deepcopy(application)
+    resolve_nested_configuration_files([application], replacements)
+    selected = args | application.get(_CONFIGURATION, {})
+    backend = selected.get("backend_config")
+    if isinstance(backend, dict) and backend.get(_CONTAINER_IMAGE):
+        image = backend[_CONTAINER_IMAGE]
     return selected, image
+
+
+def _production_runtime(application, args, replacements, image):
+    """Record the same model source and image used for compatibility checks."""
+    selected, image = _production_inputs(application, args, replacements, image)
+    return {
+        "provenance": _provenance(selected, image),
+        "dependency_compatibility": preview(
+            selected, image or replacements.get("__SCIENCE_CONTAINER_IMAGE_PATH__")
+        ),
+    }
 
 
 def _reusable_derived_product(test):

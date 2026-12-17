@@ -51,6 +51,7 @@ _SITES_KEY = "sites"
 _RELEASE_LABEL_KEY = "release_label"
 _REPLACEMENTS_KEY = "replacements"
 _WORKFLOW_KEY = "workflow"
+DECLARED_AXIS_KEY = "declared_axis"
 _REQUIRED_TESTS_KEY = "required_tests"
 
 logger = logging.getLogger(__name__)
@@ -243,7 +244,7 @@ def test_definition(bundle, test_id):
     -------
     dict
         Catalogue entry extended by ``workflow_path``, ``products``, ``rule``,
-        ``uses_baseline``, and release ``configuration_overrides``.
+        ``uses_baseline``, and the release ``configuration_overrides`` and ``comparison``.
     """
     definition = dict(bundle.catalogue[test_id])
     if test_id not in bundle.products:
@@ -259,6 +260,7 @@ def test_definition(bundle, test_id):
         uses_baseline=_BASELINE_PLACEHOLDER
         in workflow.read_text(encoding=_ENCODING) + json.dumps(definition),
         configuration_overrides=bundle.release.get("configuration_overrides", {}).get(test_id, {}),
+        comparison=bundle.release.get("comparisons", {}).get(test_id, {}),
     )
     return definition
 
@@ -349,7 +351,7 @@ def site_replacements(bundle, site, report_path):
             "__SCIENCE_SITE__": suite.get("site_label", site.title()),
             "__SCIENCE_ARRAY_LAYOUT__": suite["array_layout_name"],
             CANDIDATE_SITE_PATH: str(Path(context.get(CANDIDATE_PATH, "")) / site),
-            BASELINE_SITE_PATH: str(Path(context.get(BASELINE_PATH, "")) / site),
+            BASELINE_SITE_PATH: str(Path(context.get(BASELINE_PATH) or "") / site),
             REPORT_PATH: str(report_path),
             CANDIDATE_REPORTS_PATH: str(bundle.release_dir / "reports" / site),
         }

@@ -3,6 +3,9 @@
 """Generate simulation configuration and run simulations."""
 
 import argparse
+import fcntl
+import hashlib
+import json
 import sys
 import time
 from pathlib import Path
@@ -13,9 +16,11 @@ from simtools.configuration.argument_helpers import bounded_int
 from simtools.constants import CORSIKA_MAX_SEED
 from simtools.corsika.build_options import get_corsika_build_report
 from simtools.io.ascii_handler import write_data_to_file
+from simtools.io.file_type import product_filename
 from simtools.job_execution.backends.registry import get_backend
 from simtools.job_execution.execution import (
     execute_jobs,
+    load_submission,
     options_from_args,
     submit_jobs,
     wait_for_submission,
@@ -137,6 +142,12 @@ _ARGUMENTS = (
         help="Wait for submitted backend jobs to finish before exiting.",
     ),
     cli.ArgumentDefinition(
+        "resume_submission",
+        action="store_true",
+        default=False,
+        help="Record a resumable HTCondor grid plan and submit only unrecorded jobs.",
+    ),
+    cli.ArgumentDefinition(
         "submission_burst_size",
         help="Maximum number of job-grid jobs submitted per burst.",
         type=bounded_int(1, 1000000),
@@ -173,6 +184,12 @@ def _post_parse(args_dict, config_sources, parser):
     if args_dict["list_available_corsika_models"]:
         _list_available_corsika_models(args_dict, parser)
     resolve_job_grid_arguments(args_dict, config_sources, parser)
+    if args_dict.get("resume_submission") and (
+        args_dict.get("backend") != "htcondor"
+        or not args_dict.get("_job_grid_rows")
+        or args_dict.get("wait")
+    ):
+        parser.error("--resume_submission requires an HTCondor grid without --wait.")
     _validate_single_interaction_models(args_dict, parser)
     args_dict["_defer_simulation_dependency_validation"] = bool(
         args_dict.get("backend", "local") != "local" and args_dict.get("_job_grid_rows")
@@ -196,10 +213,84 @@ def _execute_job_grid(args_dict):
     delay = args_dict.get("submission_burst_delay_seconds", _DEFAULT_SUBMISSION_BURST_DELAY)
     if burst_size < 1 or delay < 0:
         raise ValueError("Submission burst size must be positive and delay must be non-negative.")
+    if args_dict.get("resume_submission"):
+        _resume_grid(job_specs, options, burst_size, delay)
+    else:
+        _submit_bursts(job_specs, options, burst_size, delay, wait=args_dict.get("wait", False))
+
+
+def _resume_grid(job_specs, options, burst_size, delay):
+    """Serialize plan reconciliation and submission for each production directory."""
+    options.work_dir.mkdir(parents=True, exist_ok=True)
+    with (options.work_dir / "submission.lock").open("a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError(f"Submission already running in {options.work_dir}.") from exc
+        remaining = _remaining_jobs(job_specs, options)
+        _submit_bursts(remaining, options, burst_size, delay, wait=False)
+
+
+def _recorded_jobs(directory):
+    """Refuse ambiguous scheduler state, including interrupted manifest writes."""
+    recorded = set()
+    for path in directory.glob("htcondor-*"):
+        manifest = path / product_filename("submission_manifest")
+        if not manifest.is_file():
+            raise ValueError(f"Check HTCondor before resuming. Missing manifest: {manifest}")
+        submission = load_submission(manifest)
+        jobs = set(submission.job_ids)
+        if (
+            submission.backend != "htcondor"
+            or submission.work_dir.resolve() != path.resolve()
+            or submission.scheduler_id is None
+        ):
+            raise ValueError(f"Unrecognized HTCondor submission: {manifest}")
+        if (
+            not jobs
+            or len(jobs) != len(submission.job_ids)
+            or jobs != submission.process_ids.keys()
+            or len(set(submission.process_ids.values())) != len(jobs)
+            or recorded.intersection(jobs)
+        ):
+            raise ValueError(f"Ambiguous HTCondor submission: {manifest}")
+        recorded.update(jobs)
+    return recorded
+
+
+def _remaining_jobs(jobs, options):
+    """Persist the complete job identity before the first scheduler request."""
+    directory = options.work_dir
+    recorded = _recorded_jobs(directory)
+    plan = directory / "submission-plan.json"
+    commands = {job.job_id: job.command for job in jobs}
+    inputs = {}
+    for key in ("container_image", "environment_file"):
+        if source := options.backend_config.get(key):
+            with Path(source).open("rb") as stream:
+                inputs[key] = hashlib.file_digest(stream, "sha256").hexdigest()
+    data = json.dumps([commands, options.backend_config, inputs], default=str, sort_keys=True)
+    expected = {"job_ids": list(commands), "sha256": hashlib.sha256(data.encode()).hexdigest()}
+    if plan.exists():
+        if json.loads(plan.read_text(encoding="utf-8")) != expected:
+            raise ValueError(f"Submission plan changed. Check the grid and backend against {plan}.")
+    elif recorded:
+        raise ValueError(f"Existing submissions have no matching plan: {plan}")
+    else:
+        plan.write_text(json.dumps(expected), encoding="utf-8")
+    if recorded - commands.keys():
+        raise ValueError(f"Unexpected jobs outside submission plan: {plan}")
+    remaining = [job for job in jobs if job.job_id not in recorded]
+    if any(path.exists() for job in remaining for path in job.output_paths):
+        raise ValueError(f"Unrecorded job outputs in {directory}. Check HTCondor before resuming.")
+    return remaining
+
+
+def _submit_bursts(job_specs, options, burst_size, delay, *, wait):
+    """Submit jobs in paced bursts and optionally wait for scheduler completion."""
     bursts = [
         job_specs[index : index + burst_size] for index in range(0, len(job_specs), burst_size)
     ]
-    wait = args_dict.get("wait", False)
     scheduler = getattr(get_backend(options.backend), "supports_submit_only", False)
     submissions = []
     for index, burst in enumerate(bursts):

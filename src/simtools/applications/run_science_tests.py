@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """Run the reusable release science-test catalogue."""
 
+import subprocess
+
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import argument_helpers
 from simtools.configuration import arguments as cli
@@ -14,6 +16,10 @@ BASELINE_VERSION = "baseline_version"
 
 def _post_parse(args_dict, _config_sources, parser):
     """Keep validation-only commands free of log-file writes."""
+    if RELEASE_DIR in args_dict and not (args_dict[RELEASE_DIR] or "").strip():
+        parser.error("--release_dir requires a non-empty path.")
+    if args_dict.get("resume_release") and (args_dict.get("setup") or args_dict.get("overwrite")):
+        parser.error("--resume_release cannot be combined with --setup or --overwrite.")
     if args_dict.get("max_workers") is not None and args_dict["max_workers"] < 2:
         parser.error("--max_workers must be at least 2 for separate flasher intensity runs.")
     if args_dict.get("dry_run"):
@@ -59,7 +65,7 @@ APPLICATION = ApplicationDefinition.for_module(
             nargs="+",
             help=(
                 "Select one or more tests to execute; can be repeated. Prerequisites must be "
-                "selected explicitly."
+                "selected explicitly unless using --resume_release."
             ),
         ),
         cli.ArgumentDefinition(
@@ -85,11 +91,19 @@ APPLICATION = ApplicationDefinition.for_module(
                 "successful jobs are retained."
             ),
         ),
+        cli.ArgumentDefinition(
+            "resume_release",
+            action="store_true",
+            help=(
+                "Resolve dependencies, check reviewed grids and baseline inputs, and wait for "
+                "production. Submission requires --allow_production."
+            ),
+        ),
         cli.ArgumentDefinition("dry_run", action="store_true", help="Validate without writes."),
         cli.ArgumentDefinition(
             "allow_production",
             action="store_true",
-            help="Allow explicitly selected production after grid review.",
+            help="Allow selected or resumed production after grid review.",
         ),
         cli.ArgumentDefinition(
             "preflight",
@@ -111,6 +125,17 @@ APPLICATION = ApplicationDefinition.for_module(
 def main():
     """Parse the small release-runner interface and execute it."""
     args = APPLICATION.start().args
+    try:
+        _run(args)
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr or f"exit status {exc.returncode}"
+        raise SystemExit(f"Science-test command {exc.cmd[0]} failed: {detail}") from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from exc
+
+
+def _run(args):
+    """Dispatch a validated setup or release request."""
     if args.get("setup"):
         setup_release(
             args[RELEASE_DIR],

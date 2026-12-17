@@ -1,0 +1,152 @@
+"""Test independent samples from per-run gamma and NSB products."""
+
+from pathlib import Path
+
+import h5py
+import numpy as np
+import pytest
+from astropy.table import Table
+
+from simtools.io.ascii_handler import write_data_to_file
+from simtools.science_tests import equivalence_comparison_report
+from simtools.science_tests import equivalence_samples as samples
+
+
+def _write_rates(directory, duration=2, threshold=22):
+    path = directory / "bias_curves" / "MSTN-01"
+    path.mkdir(parents=True)
+    table = Table(
+        {
+            "threshold": [threshold, 24],
+            "run1": [95, 10],
+            "run2": [105, 12],
+            "Time (s)": [duration, duration],
+            "Rate (Hz)": [100, 11],
+        }
+    )
+    table.write(path / "nsb_rates.ecsv", format="ascii.ecsv")
+
+
+def _write_run(directory):
+    job = directory.parent / "gamma" / "job-000001"
+    job.mkdir(parents=True)
+    path = job / "gamma_run000001.reduced_event_data.hdf5"
+    with h5py.File(path, "w") as data:
+        data["SHOWERS"] = np.arange(4)
+        data["TRIGGERS"] = np.array(
+            [(b"A,B",), (b"A",), (b"B,B",)], dtype=[("telescope_list", "S3")]
+        )
+    simtel = job / "gamma_run000001.simtel.zst"
+    simtel.touch()
+    write_data_to_file(
+        {
+            "schema_name": "simulate_prod_job_metadata",
+            "schema_version": "2.0.0",
+            "product_type": "simulate_prod_job",
+            "job_id": job.name,
+            "status": "complete",
+            "catalog_metadata": {"runNumber": 1},
+            "configuration": {
+                "run_number": 1,
+                "primary": "gamma",
+                "site": "North",
+                "array_layout_name": "CTAO-North-Alpha",
+                "model_version": "8.0.0",
+                "simulation_software": ["corsika", "sim_telarray"],
+                "azimuth_angle": {"value": 180, "unit": "deg"},
+                "zenith_angle": {"value": 20, "unit": "deg"},
+                "energy_min": {"value": 30, "unit": "GeV"},
+                "energy_max": {"value": 3, "unit": "TeV"},
+                "view_cone_min": {"value": 0, "unit": "deg"},
+                "view_cone_max": {"value": 0, "unit": "deg"},
+                "cores_per_shower": 1,
+                "core_scatter_max": {"value": 500, "unit": "m"},
+                "showers_per_run": 4,
+                "model_parameter_overrides": {},
+                "atmosphere": {},
+            },
+            "files": {"reduced_event_data": [path.name], "sim_telarray": [simtel.name]},
+        },
+        job / "simulate_prod_job_metadata.yml",
+    )
+
+
+def test_extract_samples(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    paths = [root / label / "north" / "derived" for label in ("baseline", "candidate")]
+    for directory in paths:
+        _write_rates(directory)
+        _write_run(directory)
+    reference, current = samples.extract_samples(*paths)
+    assert reference == current
+    assert reference["North"] == {
+        "nsb_bias_rate/MSTN-01/22": {"method": "unpaired_ratio", "values": [95, 105]},
+        "triggered_count_ratio/0.03TeV/3TeV/20deg/180deg/4x1": {
+            "method": "unpaired_ratio",
+            "values": [1],
+        },
+        "trigger_probability/0.03TeV/3TeV/20deg/180deg/4x1": {
+            "method": "unpaired_difference",
+            "values": [pytest.approx(0.25)],
+        },
+    }
+
+
+def test_invalid_products(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    north = root / "north" / "derived"
+    with pytest.raises(ValueError, match="Different sites"):
+        samples.extract_samples(north, root / "south" / "derived")
+    north.mkdir(parents=True)
+    with pytest.raises(ValueError, match="Different sites"):
+        equivalence_comparison_report.compare(
+            {"baseline_path": north, "candidate_path": root / "south" / "derived"}, {}, {}, None
+        )
+    with pytest.raises(ValueError, match="No NSB run tables"):
+        samples._nsb_samples(north)
+    with pytest.raises(ValueError, match="No gamma run products"):
+        samples._gamma_samples(root, "North")
+    with pytest.raises(ValueError, match="Invalid gamma run counts"):
+        samples._run_counts([])
+
+
+@pytest.mark.parametrize(("duration", "message"), [(0, "Invalid NSB"), (1, "Inconsistent")])
+def test_bad_rates(tmp_test_directory, duration, message):
+    directory = Path(tmp_test_directory)
+    _write_rates(directory, duration)
+    with pytest.raises(ValueError, match=message):
+        samples._nsb_samples(directory)
+
+
+def test_unmatched_thresholds(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    paths = [root / label / "north" / "derived" for label in ("baseline", "candidate")]
+    for directory, threshold in zip(paths, [21, 22], strict=True):
+        _write_rates(directory, threshold=threshold)
+        _write_run(directory)
+    reference, current = samples.extract_samples(*paths)
+    assert reference["North"].keys() - current["North"].keys() == {"nsb_bias_rate/MSTN-01/21"}
+    assert current["North"].keys() - reference["North"].keys() == {"nsb_bias_rate/MSTN-01/22"}
+
+
+@pytest.mark.parametrize(
+    ("writer", "margin", "expected"),
+    [
+        (_write_rates, "nsb_bias_rate", "nsb_bias_rate/MSTN-01/22"),
+        (_write_rates, "nsb_bias_rate/MSTN-01/22", "nsb_bias_rate/MSTN-01/22"),
+        (_write_run, "trigger_probability", "trigger_probability/0.03TeV/3TeV/20deg/180deg/4x1"),
+        (
+            _write_run,
+            "triggered_count_ratio",
+            "triggered_count_ratio/0.03TeV/3TeV/20deg/180deg/4x1",
+        ),
+    ],
+)
+def test_selected_products(tmp_test_directory, writer, margin, expected):
+    root = Path(tmp_test_directory)
+    paths = [root / label / "north" / "derived" for label in ("baseline", "candidate")]
+    for directory in paths:
+        writer(directory)
+    reference, current = samples.extract_samples(*paths, margins={margin: 0.02})
+    assert reference == current
+    assert set(reference["North"]) == {expected}

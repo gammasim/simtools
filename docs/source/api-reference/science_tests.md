@@ -33,6 +33,13 @@ their reports.
    :members:
 ```
 
+## comparison_policy
+
+```{eval-rst}
+.. automodule:: science_tests.comparison_policy
+   :members:
+```
+
 ## definitions
 
 ```{eval-rst}
@@ -110,6 +117,13 @@ components, camera response, and night-sky-background rates.
 
 ```{eval-rst}
 .. automodule:: science_tests.equivalence_report
+   :members:
+```
+
+## equivalence_samples
+
+```{eval-rst}
+.. automodule:: science_tests.equivalence_samples
    :members:
 ```
 

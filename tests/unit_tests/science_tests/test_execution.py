@@ -186,6 +186,21 @@ def test_prepare_test_adds_shared_runtime_and_production_preview(bundle, mocker)
     assert test.result["provenance"]["container_image"]["path"] == PRODUCTION_SIF
     assert RUNTIME_ENVIRONMENT not in test.workflow
 
+    second = bundle.template_dir / "second.yml"
+    second.write_text(yaml.safe_dump({"container_image": "second.sif"}), encoding=UTF_8)
+    write_workflow(
+        bundle,
+        WORKFLOW_YML,
+        *[
+            {APPLICATION: "simtools-simulate-prod", CONFIGURATION: {"backend_config": str(path)}}
+            for path in (backend, second)
+        ],
+    )
+    resumed = prepare(bundle, args={"resume_release": True})
+    assert [call.args[1] for call in preview.call_args_list[-2:]] == [PRODUCTION_SIF, "second.sif"]
+    runtime = resumed.result["additional_runtimes"][0]
+    assert runtime["provenance"]["container_image"]["path"] == "second.sif"
+
 
 def test_run_test_executes_workflow_and_publishes_report(bundle, successful_workflow):
     test = prepare(bundle)
@@ -745,3 +760,63 @@ def test_simtools_commit_ignores_git_repository_without_simtools_project(tmp_pat
     monkeypatch.setattr(metadata, "distribution", missing)
 
     assert execution._simtools_commit() is None
+
+
+def test_resume_release_restricts_submission(bundle, successful_workflow):
+    test = prepare(bundle, args={"resume_release": True})
+    test.definition[PRODUCES_PRODUCTION] = True
+    with pytest.raises(ValueError, match="asynchronous HTCondor"):
+        execution._prepare_resumption(test)
+    application = test.workflow[APPLICATIONS][0]
+    application[APPLICATION] = "simtools-simulate-prod"
+    application[CONFIGURATION].update(backend="htcondor", job_grid_file="grid.ecsv")
+    execution.run_test(test, bundle.release_dir, "run")
+    assert application[CONFIGURATION]["resume_submission"]
+    assert test.result[STATUS] == "pass"
+    assert test.result["execution"] == SUBMITTED
+
+
+def test_collection_wait_timeout(bundle, mocker):
+    test = prepare(bundle, args={"resume_release": True})
+    directory = Path(test.replacements[defs.CANDIDATE_SITE_PATH]) / "htcondor-1"
+    directory.mkdir(parents=True)
+    data = {
+        "backend": "htcondor",
+        "work_dir": str(directory),
+        "job_ids": ["job"],
+        "scheduler_id": 1,
+        "process_ids": {"job": 0},
+        "metadata": {"state": SUBMITTED},
+    }
+    (directory / "submission.json").write_text(json.dumps(data), encoding=UTF_8)
+    scheduler = mocker.Mock()
+    scheduler.Schedd.return_value.query.return_value = [{"ProcId": 0, "JobStatus": 2}]
+    mocker.patch.dict("sys.modules", {"htcondor2": scheduler})
+    clock = mocker.patch.object(execution, "time")
+    clock.monotonic.side_effect = [0, 60, 86401]
+    result = execution._collect(test, recover=False)
+    assert result[STATUS] == PENDING
+    assert "Wait limit" in result["reason"]
+    clock.sleep.assert_called_once_with(60)
+
+
+@pytest.mark.parametrize(("state", "expected"), [("completed", "reused"), (SUBMITTED, SUBMITTED)])
+def test_resumed_submission_recognizes_completed_production(
+    bundle, successful_workflow, state, expected
+):
+    test = prepare(bundle, args={"resume_release": True})
+    test.definition[PRODUCES_PRODUCTION] = True
+    test.workflow[APPLICATIONS] = [
+        {
+            APPLICATION: "simtools-simulate-prod",
+            CONFIGURATION: {"backend": "htcondor", "job_grid_file": "grid.yml"},
+        }
+    ]
+    directory = execution.production_directory(test.definition, test.replacements)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / execution.SUBMISSION_FILE).write_text(
+        json.dumps({"metadata": {"state": state}}), encoding=UTF_8
+    )
+    execution.run_test(test, bundle.release_dir, RUN_ID)
+    assert test.result["execution"] == expected
+    assert len(successful_workflow) == 1

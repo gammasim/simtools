@@ -4,7 +4,8 @@ Expected products are file patterns that must match non-empty files. Acceptance 
 apply numerical limits to values read from JSON documents or from selected rows of CSV
 result tables. A valid value outside a hard limit (minimum, maximum) is a failure, a valid
 value beyond a warning limit (warning_maximum) is a warning, and missing or invalid evidence
-is an error.
+is an error. A limit can declare that its violation means insufficient statistical precision
+(violation_status underpowered) rather than a failure.
 """
 
 import csv
@@ -22,6 +23,7 @@ REASON_KEY = "reason"
 WARNINGS_KEY = "acceptance_warnings"
 FAILURES_KEY = "acceptance_failures"
 _ENCODING = "utf-8"
+UNDERPOWERED = "underpowered"
 _PASS = "pass"
 _FAIL = "fail"
 _WARN = "warn"
@@ -96,13 +98,15 @@ def evaluate_products(definition, replacements):
     Returns
     -------
     dict
-        ``status`` (pass, warn or fail) with reason. A hard limit violation gives ``fail`` with
-        the violations under ``FAILURES_KEY``; warnings are listed under ``WARNINGS_KEY``.
+        ``status`` (pass, warn, underpowered or fail) with reason. A hard limit violation gives
+        ``fail``, or ``underpowered`` if all violated limits declare it, with the violations
+        under ``FAILURES_KEY``; warnings are listed under ``WARNINGS_KEY``.
         Advisory rules never fail: their violations are reported as warnings.
     """
     for pattern in definition.get("products", []):
         matched_files(replace_placeholders_recursively(pattern, replacements))
     failures, warnings = [], []
+    violated = set()
     if definition.get(_RESULT_STATUS_FILE):
         path = Path(replace_placeholders_recursively(definition[_RESULT_STATUS_FILE], replacements))
         warnings.extend(_result_status_warnings(path))
@@ -113,13 +117,15 @@ def evaluate_products(definition, replacements):
             metric_failures, metric_warnings = _evaluate_metric(path, metric)
             failures.extend(metric_failures)
             warnings.extend(metric_warnings)
+            if metric_failures:
+                violated.add(metric.get("violation_status", _FAIL))
     if rule.get("mode") == _ADVISORY:
         warnings.extend(failures)
         failures = []
         warnings.append("Numerical acceptance is advisory; review required.")
     if failures:
         result = {
-            STATUS_KEY: _FAIL,
+            STATUS_KEY: UNDERPOWERED if violated == {UNDERPOWERED} else _FAIL,
             REASON_KEY: f"Acceptance failure ({len(failures)}): {failures[0]}",
             FAILURES_KEY: failures,
         }
