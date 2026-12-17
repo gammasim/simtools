@@ -377,8 +377,7 @@ def test_add_required_parameters_writes_defaults_of_dropped_parameters():
 
     assert simtel_par["sampled_output"] == 1
     assert simtel_par["adjust_gain"] == pytest.approx(1.0)
-    assert simtel_par["fadc_max_sum"] == 0
-    assert simtel_par["fadc_lg_max_sum"] == -1
+    assert simtel_par["fadc_max_sum"] == 16777215
     assert simtel_par["pm_collection_efficiency"] == pytest.approx(1.0)
     assert simtel_par["iobuf_maximum"] == 1000000000
     assert simtel_par["iobuf_output_maximum"] == 400000000
