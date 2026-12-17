@@ -16,9 +16,9 @@ applications:
   - application: simtools-get-model-parameter
     configuration:
       model_version: 8.0.0
-      output_file: array.layout-3.0.0.json
-      parameter: array.layout
-      parameter_version: 3.0.0
+      output_file: array.location-2.0.0.json
+      parameter: array.location
+      parameter_version: 2.0.0
       site: North
   - application: simtools-get-model-parameter
     configuration:

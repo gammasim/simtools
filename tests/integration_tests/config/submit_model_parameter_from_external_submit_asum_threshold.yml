@@ -13,7 +13,13 @@ applications:
     parameter: telescope.camera.trigger.logic
     parameter_version: 0.1.0
     site: North
-    value: '{"type": "analog_sum", "clipping": {"value": 9999.0, "unit": "mV"}, "shaping_offset": {"value": 0.0, "unit": "ns"}, "threshold": {"value": 200, "unit": "mV"}, "delay_compensation": {"value": 0.0, "unit": "ns"}}'
+    value: >-
+      {"type": "analog_sum", "clipping": {"value": 9999.0, "unit": "mV"},
+      "shaping_offset": {"value": 0.0, "unit": "ns"},
+      "threshold": {"value": 200, "unit": "mV"},
+      "delay_compensation": {"value": 0.0, "unit": "ns"},
+      "minimum_signal_sum": {"value": 7.8, "unit": "mV ns"},
+      "minimum_time": {"value": 0.5, "unit": "ns"}}
   test_name: submit_asum_threshold
   test_use_case: UC-150-2.1.1
 schema_name: application_workflow.metaschema
