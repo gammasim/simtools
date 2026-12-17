@@ -213,6 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
+          python ci/companion_refs.py install --obdeect-only
           mapfile -t base_dependencies < <(python - <<'PY'
           import tomllib
 
@@ -346,6 +347,7 @@ jobs:
           git worktree add ../base "$BASE_SHA"
           cp ../base-runtime.env ../base/.env
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
+          python ci/companion_refs.py install --obdeect-only
           # The base commit runs from source and may require dependencies the head dropped.
           mapfile -t base_dependencies < <(python -c \
             'import tomllib; print(*tomllib.load(open("../base/pyproject.toml", "rb"))["project"]["dependencies"], sep="\n")')

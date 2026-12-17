@@ -44,6 +44,7 @@ jobs:
       - name: Installation
         run: |
           bash .github/scripts/install_python_dependencies.sh -e '.[tests]'
+          python ci/companion_refs.py install --obdeect-only
 
       - name: Check for files without the suffix *.schema.yml or *.part.yml
         run: |

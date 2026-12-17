@@ -28,6 +28,7 @@ jobs:
       - name: Install dependencies
         run: |
           bash .github/scripts/install_python_dependencies.sh '.[doc]'
+          python ci/companion_refs.py install --obdeect-only
 
       - name: Check for non-ASCII characters
         run: |
