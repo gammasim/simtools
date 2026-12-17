@@ -20,12 +20,15 @@ from simtools.runners import simtools_runner
 logger = logging.getLogger(__name__)
 _WORKFLOW_THREAD = threading.local()
 STATIC_MANIFEST = "static_manifest.yml"
+# Scratch directory below the integration-test directory (not the system temporary directory).
+SCRATCH_DIRECTORY = "tmp"
+APPLICATION_OUTPUT_DIRECTORY = "tmp_application_output"
 _PRESERVED_INTEGRATION_TEST_DIRECTORIES = {
     "config_files",
     "generated",
     "log_files",
     "static",
-    "tmp_application_output",
+    APPLICATION_OUTPUT_DIRECTORY,
 }
 
 
@@ -288,14 +291,16 @@ def _run_workflows_in_parallel(workflow_configs, run_workflow, n_workers):
 def _workflow_paths(workflow_config, replacements):
     """Expand workflow scratch paths before their shared directory prefixes."""
     root = Path(replacements["__INTEGRATION_TESTS_DIRECTORY__"])
-    scratch = root / "tmp" / f"{workflow_config.stem}-{uuid.uuid4().hex}"
+    scratch = root / SCRATCH_DIRECTORY / f"{workflow_config.stem}-{uuid.uuid4().hex}"
     paths = {}
     for prefix in (
         "__INTEGRATION_TESTS_DIRECTORY__",
         "__TEST_DIRECTORY__/simtools-tests/__SIMTOOLS_VERSION__/integration_tests",
     ):
-        paths[f"{prefix}/tmp/"] = f"{scratch}/"
-        paths[f"{prefix}/tmp_application_output"] = str(scratch / "tmp_application_output")
+        paths[f"{prefix}/{SCRATCH_DIRECTORY}/"] = f"{scratch}/"
+        paths[f"{prefix}/{APPLICATION_OUTPUT_DIRECTORY}"] = str(
+            scratch / APPLICATION_OUTPUT_DIRECTORY
+        )
     return paths | {key: value for key, value in replacements.items() if key not in paths}
 
 
