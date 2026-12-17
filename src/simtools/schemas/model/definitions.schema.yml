@@ -4,6 +4,7 @@ $id: urn:simtools:model:definitions:1.0.0
 title: Canonical physical value definitions
 $defs:
   unit:
+    description: Unit of a quantity; null, '1' and 'dimensionless' stand for no unit.
     type:
     - string
     - 'null'
@@ -39,6 +40,7 @@ $defs:
     - MeV
     - TeV
   quantity:
+    description: Number with an optional unit, optional variations and optional systematic uncertainty.
     type: object
     additionalProperties: false
     required:
@@ -69,6 +71,7 @@ $defs:
             type: number
             minimum: 0
   distribution:
+    description: Gaussian distribution (sigma, optional mean), optionally truncated by bounds.
     type: object
     additionalProperties: false
     required:
@@ -102,6 +105,8 @@ $defs:
         - required:
           - upper_bound
   variation:
+    description: 'Random variation of a value: the scope it applies to, whether it is relative, and its
+      distribution.'
     type: object
     additionalProperties: false
     required:
@@ -137,101 +142,107 @@ $defs:
       reported:
         type: boolean
   table_file:
+    description: Path of a table file relative to the record; absolute paths, URL schemes and parent directories
+      are not allowed.
     type: string
     minLength: 1
     pattern: ^(?!/)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
   frame:
+    description: Name of a coordinate frame.
     type: string
     minLength: 1
   length_quantity:
+    description: Length with a unit (m, cm, mm or nm).
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - m
-          - cm
-          - mm
-          - nm
+    properties:
+      unit:
+        enum:
+        - m
+        - cm
+        - mm
+        - nm
   angle_quantity:
+    description: Angle with a unit (deg or rad).
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - deg
-          - rad
+    properties:
+      unit:
+        enum:
+        - deg
+        - rad
   time_quantity:
+    description: Time with a unit (s, ms, us or ns).
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - s
-          - ms
-          - us
-          - ns
+    properties:
+      unit:
+        enum:
+        - s
+        - ms
+        - us
+        - ns
   grammage_quantity:
+    description: Column density with the unit g/cm2.
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - g/cm2
+    properties:
+      unit:
+        enum:
+        - g/cm2
   magnetic_field_quantity:
+    description: Magnetic flux density with the unit uT.
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - uT
+    properties:
+      unit:
+        enum:
+        - uT
   frequency_quantity:
+    description: Frequency with a unit (Hz, MHz or GHz).
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - Hz
-          - MHz
-          - GHz
+    properties:
+      unit:
+        enum:
+        - Hz
+        - MHz
+        - GHz
   voltage_quantity:
+    description: Voltage with a unit (mV or V).
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - mV
-          - V
+    properties:
+      unit:
+        enum:
+        - mV
+        - V
   table_reference:
+    description: 'Reference to a table file: {table: <file>}.'
     type: object
     additionalProperties: false
     properties:
       table:
-        $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+        $ref: '#/$defs/table_file'
     required:
     - table
   normalized_even_polynomial_surface:
+    description: Surface given by an even polynomial with 20 coefficients (p0 to p19) of the radius normalized
+      to the reference radius (m).
     type: object
     additionalProperties: false
     required:
@@ -244,206 +255,22 @@ $defs:
       coefficients:
         type: object
         additionalProperties: false
-        required:
-        - p0
-        - p1
-        - p2
-        - p3
-        - p4
-        - p5
-        - p6
-        - p7
-        - p8
-        - p9
-        - p10
-        - p11
-        - p12
-        - p13
-        - p14
-        - p15
-        - p16
-        - p17
-        - p18
-        - p19
-        properties:
-          p0:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p1:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p2:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p3:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p4:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p5:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p6:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p7:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p8:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p9:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p10:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p11:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p12:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p13:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p14:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p15:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p16:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p17:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p18:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
-          p19:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            properties:
-              value:
-                type: number
+        required: [p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19]
+        patternProperties:
+          ^p([0-9]|1[0-9])$:
+            $ref: '#/$defs/polynomial_coefficient'
       reference_radius:
-        type: object
-        additionalProperties: false
-        required:
-        - value
-        - unit
+        $ref: '#/$defs/metre_value'
         properties:
           value:
-            type: number
             exclusiveMinimum: 0
-          unit:
-            const: m
   mirror_degradation:
+    description: Mirror degradation factor (0 to 1) with an optional frame and an optional map table.
     type: object
     additionalProperties: false
     properties:
       frame:
-        $ref: urn:simtools:model:definitions:1.0.0#/$defs/frame
+        $ref: '#/$defs/frame'
       factor:
         type: object
         additionalProperties: false
@@ -455,16 +282,11 @@ $defs:
         required:
         - value
       map:
-        type: object
-        additionalProperties: false
-        properties:
-          table:
-            $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
-        required:
-        - table
+        $ref: '#/$defs/table_reference'
     required:
     - factor
   mirror_panel_ring:
+    description: Ring of annular-sector mirror panels.
     type: object
     additionalProperties: false
     properties:
@@ -477,60 +299,31 @@ $defs:
         minimum: 1
       r_min:
         description: Inner radius of the ring
-        $ref: '#/$defs/quantity'
-        allOf:
-        - properties:
-            value:
-              minimum: 0
-            unit:
-              enum:
-              - m
-              - cm
-              - mm
+        $ref: '#/$defs/panel_length_quantity'
+        properties:
+          value:
+            minimum: 0
       r_max:
         description: Outer radius of the ring
-        $ref: '#/$defs/quantity'
-        allOf:
-        - properties:
-            value:
-              minimum: 0
-            unit:
-              enum:
-              - m
-              - cm
-              - mm
+        $ref: '#/$defs/panel_length_quantity'
+        properties:
+          value:
+            minimum: 0
       phi0:
         description: Start angle of the first mirror panel
-        $ref: '#/$defs/quantity'
-        allOf:
-        - properties:
-            unit:
-              enum:
-              - deg
-              - rad
+        $ref: '#/$defs/panel_angle_quantity'
       dphi:
         description: Angular extent of each mirror panel
-        $ref: '#/$defs/quantity'
-        allOf:
-        - properties:
-            value:
-              exclusiveMinimum: 0
-            unit:
-              enum:
-              - deg
-              - rad
+        $ref: '#/$defs/panel_angle_quantity'
+        properties:
+          value:
+            exclusiveMinimum: 0
       gap:
         description: Gap between neighboring mirror panels
-        $ref: '#/$defs/quantity'
-        allOf:
-        - properties:
-            value:
-              minimum: 0
-            unit:
-              enum:
-              - m
-              - cm
-              - mm
+        $ref: '#/$defs/panel_length_quantity'
+        properties:
+          value:
+            minimum: 0
     required:
     - kind
     - count
@@ -599,38 +392,11 @@ $defs:
             - North
             - South
           x:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-              unit:
-                const: m
+            $ref: '#/$defs/metre_value'
           y:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-              unit:
-                const: m
+            $ref: '#/$defs/metre_value'
           z:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-              unit:
-                const: m
+            $ref: '#/$defs/metre_value'
       utm:
         type: object
         additionalProperties: false
@@ -651,72 +417,50 @@ $defs:
             - North
             - South
           x:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-              unit:
-                const: m
+            $ref: '#/$defs/metre_value'
           y:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-              unit:
-                const: m
+            $ref: '#/$defs/metre_value'
           z:
-            type: object
-            additionalProperties: false
-            required:
-            - value
-            - unit
-            properties:
-              value:
-                type: number
-              unit:
-                const: m
+            $ref: '#/$defs/metre_value'
   energy_quantity:
+    description: Energy with a unit (MeV, GeV or TeV).
     $ref: '#/$defs/quantity'
     required:
     - value
     - unit
-    allOf:
-    - properties:
-        unit:
-          enum:
-          - MeV
-          - GeV
-          - TeV
+    properties:
+      unit:
+        enum:
+        - MeV
+        - GeV
+        - TeV
   cherenkov_wavelength:
+    description: Wavelength of Cherenkov light, 100 to 2000 nm.
     $ref: '#/$defs/length_quantity'
     quantity_range:
       unit: nm
       minimum: 100
       maximum: 2000
   effective_focal_length:
+    description: Effective focal length, 0 to 100 m.
     $ref: '#/$defs/length_quantity'
     quantity_range:
       unit: m
       minimum: 0
       maximum: 100
   trigger_time_range:
+    description: Range of a trigger time, 0 to 100 ns.
     quantity_range:
       unit: ns
       minimum: 0
       maximum: 100
   trigger_time:
+    description: Trigger time (0 to 100 ns).
     allOf:
     - $ref: '#/$defs/time_quantity'
     - $ref: '#/$defs/trigger_time_range'
   trigger_time_variation:
+    description: Variation of a trigger time; an absolute variation is limited to 0 to 100 ns.
     $ref: '#/$defs/variation'
     if:
       properties:
@@ -733,3 +477,41 @@ $defs:
               - us
               - ms
               - s
+  panel_length_quantity:
+    description: Optional-unit length of a mirror panel dimension (m, cm or mm).
+    $ref: '#/$defs/quantity'
+    properties:
+      unit:
+        enum:
+        - m
+        - cm
+        - mm
+  panel_angle_quantity:
+    description: Optional-unit angle of a mirror panel dimension (deg or rad).
+    $ref: '#/$defs/quantity'
+    properties:
+      unit:
+        enum:
+        - deg
+        - rad
+  polynomial_coefficient:
+    description: 'Coefficient of a polynomial: {value: <number>}.'
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: number
+  metre_value:
+    description: 'Length in metres: {value, unit: m}.'
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+      unit:
+        const: m
