@@ -28,6 +28,7 @@ applications:
     - path_descriptor: output_path
       file: ray_tracing_North_LSTN-01_d11.0km_za20.0deg_validate_optics.ecsv
       output_sub_path: results
+  model_version_use_current: true
   test_name: run_obdeect_window
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0
