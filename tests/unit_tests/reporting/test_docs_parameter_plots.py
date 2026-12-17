@@ -495,3 +495,17 @@ def test_write_array_layouts_section_links_resolved_figures(
     assert "| [LSTN-01](LSTN-01.md) |" in text
     assert "![alpha Layout](/_images/" in text
     assert "No resolved array layout for beta" in caplog.text
+
+
+def test_records_by_version_passes_site_for_design_elements(monkeypatch):
+    calls = []
+    monkeypatch.setattr(plots.ml, "versions_with_element", lambda reader, element: ["8.0.0"])
+    monkeypatch.setattr(
+        plots.ml,
+        "resolved_parameters",
+        lambda reader, version, element, site=None: calls.append((version, element, site)) or {},
+    )
+
+    plots._records_by_version(object(), "MSTx-NectarCam", "North")
+
+    assert calls == [("8.0.0", "MSTx-NectarCam", "North")]

@@ -148,10 +148,10 @@ def _table_axis_units(table_config, model_reader, context):
         return None
 
 
-def _records_by_version(model_reader, element):
+def _records_by_version(model_reader, element, site=None):
     """Return the resolved parameter records of an element for every model version."""
     return {
-        version: ml.resolved_parameters(model_reader, version, element)
+        version: ml.resolved_parameters(model_reader, version, element, site)
         for version in ml.versions_with_element(model_reader, element)
     }
 
@@ -432,7 +432,7 @@ class ParameterPlotMixin:  # pylint: disable=too-few-public-methods
             or len(current_data) != 1
         ):
             return []
-        all_versions = _records_by_version(self.model_reader, telescope)
+        all_versions = _records_by_version(self.model_reader, telescope, site)
         candidates = _parameter_plot_candidates(
             all_versions, parameter, parameter_version, model_version
         )
