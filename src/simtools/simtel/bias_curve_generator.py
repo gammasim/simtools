@@ -25,11 +25,11 @@ _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_s
 
 
 def generate_bias_curves(args, context=None):
-    """Generate bias curves from NSB/proton reduced event-data HDF5 files."""
+    """Generate bias curves from NSB/proton reduced event-data FITS files."""
     time_window = _calculate_time_window(args, context)
     _logger.info(f"Calculated time window: {time_window * 1e9:.2f} ns")
 
-    _logger.info("Extracting NSB trigger rates from HDF5 files...")
+    _logger.info("Extracting NSB trigger rates from FITS files...")
     nsb_stats = _extract_nsb_rates(args, time_window)
     if not nsb_stats:
         raise FileNotFoundError(f"No NSB input files found in {args['event_data_directory']}")
@@ -131,18 +131,18 @@ def _calculate_time_window(args, context):
 
 
 def _extract_nsb_rates(args, time_window):
-    """Extract NSB trigger rates from gamma reduced event-data HDF5 files."""
+    """Extract NSB trigger rates from gamma reduced event-data FITS files."""
     data_dir = Path(args["event_data_directory"])
-    gamma_hdf5_files = list(data_dir.rglob(f"gamma*{_REDUCED_EVENT_DATA_SUFFIX}"))
-    if gamma_hdf5_files:
-        _logger.info(f"Found {len(gamma_hdf5_files)} gamma HDF5 file(s)")
+    gamma_fits_files = list(data_dir.rglob(f"gamma*{_REDUCED_EVENT_DATA_SUFFIX}"))
+    if gamma_fits_files:
+        _logger.info(f"Found {len(gamma_fits_files)} gamma FITS file(s)")
         return _run_nsb_trigger_derivation(data_dir, args, time_window)
 
     raise FileNotFoundError(f"No gamma*{_REDUCED_EVENT_DATA_SUFFIX} files found in {data_dir}")
 
 
 def _run_nsb_trigger_derivation(root_dir, args, time_window):
-    """Run NSB trigger derivation on gamma reduced event-data HDF5 files."""
+    """Run NSB trigger derivation on gamma reduced event-data FITS files."""
     nsb_args = {
         "root_dir": root_dir,
         "pattern": f"gamma*{_REDUCED_EVENT_DATA_SUFFIX}",
@@ -155,21 +155,21 @@ def _run_nsb_trigger_derivation(root_dir, args, time_window):
 
 def _extract_proton_rates(args, context):
     """
-    Extract proton trigger rates from HDF5 files.
+    Extract proton trigger rates from FITS files.
 
     Thresholds and run numbers are extracted from file names.
     """
     data_dir = Path(args["event_data_directory"])
-    proton_files = _group_hdf5_files_by_threshold_and_run(data_dir)
+    proton_files = _group_fits_files_by_threshold_and_run(data_dir)
 
     if not proton_files:
-        raise FileNotFoundError(f"No proton HDF5 files with threshold metadata found in {data_dir}")
+        raise FileNotFoundError(f"No proton FITS files with threshold metadata found in {data_dir}")
 
-    _logger.info(f"Found proton HDF5 files for {len(proton_files)} thresholds")
+    _logger.info(f"Found proton FITS files for {len(proton_files)} thresholds")
 
     proton_stats = {}
     for threshold, run_files in sorted(proton_files.items()):
-        _logger.info(f"Processing threshold {threshold}: {len(run_files)} HDF5 file(s)")
+        _logger.info(f"Processing threshold {threshold}: {len(run_files)} FITS file(s)")
         proton_stats[threshold] = _calculate_proton_statistics_for_threshold(
             run_files, args, context
         )
@@ -177,21 +177,21 @@ def _extract_proton_rates(args, context):
     return proton_stats
 
 
-def _group_hdf5_files_by_threshold_and_run(proton_dir):
-    """Group proton HDF5 files by metadata threshold and run number."""
+def _group_fits_files_by_threshold_and_run(proton_dir):
+    """Group proton FITS files by metadata threshold and run number."""
     threshold_files = {}
 
-    for hdf5_file in sorted(proton_dir.rglob(f"*{_REDUCED_EVENT_DATA_SUFFIX}")):
-        if "proton" not in hdf5_file.name.lower():
+    for fits_file in sorted(proton_dir.rglob(f"*{_REDUCED_EVENT_DATA_SUFFIX}")):
+        if "proton" not in fits_file.name.lower():
             continue
 
-        threshold = extract_threshold(hdf5_file)
-        run = extract_run_number(hdf5_file)
+        threshold = extract_threshold(fits_file)
+        run = extract_run_number(fits_file)
 
         if threshold is None or run is None:
             _logger.warning(
                 f"Skipping proton file with missing threshold or run: "
-                f"{hdf5_file} (threshold={threshold}, run={run})"
+                f"{fits_file} (threshold={threshold}, run={run})"
             )
             continue
 
@@ -199,9 +199,9 @@ def _group_hdf5_files_by_threshold_and_run(proton_dir):
         if run in run_files:
             raise ValueError(
                 f"Duplicate proton input for threshold {threshold}, run {run}: "
-                f"{run_files[run]} and {hdf5_file}"
+                f"{run_files[run]} and {fits_file}"
             )
-        run_files[run] = hdf5_file
+        run_files[run] = fits_file
 
     return threshold_files
 
@@ -210,8 +210,8 @@ def _calculate_proton_statistics_for_threshold(run_files, args, context):
     """Calculate mean proton trigger rate and error for one threshold."""
     run_rates = {}
 
-    for run, hdf5_file in sorted(run_files.items()):
-        rate = _calculate_proton_rate_for_file(hdf5_file, args, context)
+    for run, fits_file in sorted(run_files.items()):
+        rate = _calculate_proton_rate_for_file(fits_file, args, context)
         if rate is not None:
             run_rates[run] = rate
 
@@ -236,14 +236,14 @@ def _calculate_proton_statistics_for_threshold(run_files, args, context):
     }
 
 
-def _calculate_proton_rate_for_file(hdf5_file, args, context):
+def _calculate_proton_rate_for_file(fits_file, args, context):
     """
-    Calculate proton trigger rate for a single HDF5 file.
+    Calculate proton trigger rate for a single FITS file.
 
     Parameters
     ----------
-    hdf5_file : Path
-        Path to HDF5 file.
+    fits_file : Path
+        Path to FITS file.
     args : dict
         Arguments with telescope configuration.
 
@@ -257,7 +257,7 @@ def _calculate_proton_rate_for_file(hdf5_file, args, context):
         return None
 
     trigger_args = {key: args[key] for key in ("telescope", "site", "model_version")}
-    trigger_args.update({"event_data_file": str(hdf5_file), "plot_histograms": False})
+    trigger_args.update({"event_data_file": str(fits_file), "plot_histograms": False})
 
     try:
         results = telescope_trigger_rates(trigger_args, context=context)
@@ -271,14 +271,14 @@ def _calculate_proton_rate_for_file(hdf5_file, args, context):
 
     except TypeError as e:
         if "NoneType" in str(e):
-            _logger.info(f"No triggered event data found in {hdf5_file}; using 0 Hz")
+            _logger.info(f"No triggered event data found in {fits_file}; using 0 Hz")
             return 0.0
 
-        _logger.debug(f"Error calculating rate for {hdf5_file}: {e}")
+        _logger.debug(f"Error calculating rate for {fits_file}: {e}")
         return None
 
     except (OSError, KeyError, ValueError, AttributeError) as e:
-        _logger.debug(f"Error calculating rate for {hdf5_file}: {e}")
+        _logger.debug(f"Error calculating rate for {fits_file}: {e}")
         return None
 
 

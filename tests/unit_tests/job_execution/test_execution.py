@@ -358,7 +358,7 @@ def test_submission_handle_round_trip(tmp_test_directory):
         job_ids=("job-000000",),
         scheduler_id=17,
         process_ids={"job-000000": 0},
-        metadata={"expected_outputs": [str(Path(tmp_test_directory) / "output.hdf5")]},
+        metadata={"expected_outputs": [str(Path(tmp_test_directory) / "output.fits.zst")]},
     )
     assert SubmissionHandle.from_dict(handle.as_dict()) == handle
 
@@ -496,7 +496,7 @@ def test_htcondor_preserves_artifacts_when_expected_output_is_missing(
         process_ids={"job-000000": 0},
         metadata={
             "indices": {"job-000000": 0},
-            "expected_outputs": {"job-000000": [str(work_dir / "missing.hdf5")]},
+            "expected_outputs": {"job-000000": [str(work_dir / "missing.fits.zst")]},
         },
     )
     backend = HTCondorBackend()

@@ -63,12 +63,12 @@ The Testing module provides tools for testing the code. This might be part of th
    :members:
 ```
 
-(outputvalidationhdf5module)=
+(outputvalidationfitsmodule)=
 
-## output_validation.hdf5
+## output_validation.fits
 
 ```{eval-rst}
-.. automodule:: testing.output_validation.hdf5
+.. automodule:: testing.output_validation.fits
    :members:
 ```
 

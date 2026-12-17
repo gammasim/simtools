@@ -13,8 +13,8 @@ def test_add_arguments_accepts_multi_pattern_and_binning_options():
     args = parser.parse_args(
         [
             "--event_data_files",
-            "a*.hdf5",
-            "b*.hdf5",
+            "a*.fits.zst",
+            "b*.fits.zst",
             "--energy_bins_per_decade",
             "8",
             "--angular_distance_bin_width",
@@ -24,7 +24,7 @@ def test_add_arguments_accepts_multi_pattern_and_binning_options():
         ]
     )
 
-    assert args.event_data_files == ["a*.hdf5", "b*.hdf5"]
+    assert args.event_data_files == ["a*.fits.zst", "b*.fits.zst"]
     assert args.energy_bins_per_decade == 8
     assert args.angular_distance_bin_width.value == pytest.approx(0.25)
     assert args.core_distance_bin_width.value == pytest.approx(25.0)
@@ -35,7 +35,7 @@ def test_add_arguments_uses_default_angular_distance_bin_width():
     parser = CommandLineParser()
     parser.add_argument_definitions(write_trigger_histograms._ARGUMENTS)
 
-    args = parser.parse_args(["--event_data_files", "a*.hdf5"])
+    args = parser.parse_args(["--event_data_files", "a*.fits.zst"])
 
     assert args.angular_distance_bin_width.value == pytest.approx(0.5)
     assert args.core_distance_bin_width.value == pytest.approx(20.0)
@@ -46,7 +46,7 @@ def test_add_arguments_accepts_max_workers():
     parser = CommandLineParser()
     parser.add_argument_definitions(write_trigger_histograms._ARGUMENTS)
 
-    args = parser.parse_args(["--event_data_files", "a*.hdf5", "--max_workers", "24"])
+    args = parser.parse_args(["--event_data_files", "a*.fits.zst", "--max_workers", "24"])
 
     assert args.max_workers == 24
 
@@ -92,7 +92,7 @@ def test_post_parse_rejects_default_output_path_for_directory_mode(mocker):
         {
             "event_data_directory": "reduced_event_data",
             "array_layout_name": ["CTAO-North-Alpha"],
-            "output_file": "write_trigger_histograms.hdf5",
+            "output_file": "write_trigger_histograms.fits.zst",
             "output_file_from_default": True,
         },
         {"output_path": "default"},
@@ -112,7 +112,7 @@ def test_post_parse_accepts_explicit_output_path_for_directory_mode(mocker, sour
         {
             "event_data_directory": "reduced_event_data",
             "array_layout_name": ["CTAO-North-Alpha"],
-            "output_file": "write_trigger_histograms.hdf5",
+            "output_file": "write_trigger_histograms.fits.zst",
             "output_file_from_default": True,
         },
         {"output_path": source},
@@ -129,7 +129,7 @@ def test_post_parse_rejects_explicit_output_file_for_directory_mode(mocker):
         {
             "event_data_directory": "reduced_event_data",
             "array_layout_name": ["CTAO-North-Alpha"],
-            "output_file": "trigger_histograms.hdf5",
+            "output_file": "trigger_histograms.fits.zst",
             "output_file_from_default": False,
         },
         {"output_path": "cli"},
@@ -147,7 +147,7 @@ def test_post_parse_allows_production_metadata_without_layout_selection(mocker):
     write_trigger_histograms._post_parse(
         {
             "production_path": "production",
-            "output_file": "write_trigger_histograms.hdf5",
+            "output_file": "write_trigger_histograms.fits.zst",
             "output_file_from_default": True,
         },
         {"output_path": "cli"},

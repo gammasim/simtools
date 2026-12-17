@@ -5,7 +5,7 @@ applications:
     title: Estimate Monte Carlo statistics from uncertainty
     summary: Determine event statistics for a target relative uncertainty over an energy range.
   configuration:
-    trigger_histogram_file: ${generated:gamma_diffuse_run000010_za20deg_azm000deg_North_CTAO-North-Alpha_7.0.0_test.trigger_histograms.hdf5}
+    trigger_histogram_file: ${generated:gamma_diffuse_run000010_za20deg_azm000deg_North_CTAO-North-Alpha_7.0.0_test.trigger_histograms.fits.zst}
     optimization_energy_max: 100 TeV
     optimization_energy_min: 0.1 TeV
     reduced_core_radius: 200 m

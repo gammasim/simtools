@@ -1,14 +1,16 @@
 """Tests for generic simulation-file inspection helpers."""
 
+import json
+from pathlib import Path
 from unittest.mock import patch
 
-import h5py
 import pytest
+from astropy.io import fits
 from astropy.table import Table
 
 from simtools.io import ascii_handler
 from simtools.io.file_inspector import (
-    _format_hdf5_report,
+    _format_fits_report,
     _format_key_value_report,
     _format_table_report,
     _format_text_report,
@@ -16,84 +18,12 @@ from simtools.io.file_inspector import (
     _normalize_max_entries,
     _select_inspector,
     inspect_file,
-    inspect_hdf5_entry,
-    inspect_hdf5_file,
     inspect_json_or_yaml_file,
     inspect_sim_telarray_file,
     inspect_table_file,
     inspect_text_file,
 )
 from simtools.io.table_handler import write_tables
-
-
-def test_inspect_file_reports_generic_hdf5_structure(tmp_path):
-    file_path = tmp_path / "generic.hdf5"
-    with h5py.File(file_path, "w") as hdf5_file:
-        hdf5_file.create_group("group_a")
-        hdf5_file.create_dataset("group_a/dataset_b", data=[1, 2, 3])
-
-    reports = inspect_file(file_path, max_entries=10, format_report=False)
-    report = reports[0]
-
-    assert len(reports) == 1
-    assert report["file_type"] == "hdf5"
-    assert "group_a" in report["root_entries"]
-    assert report["dataset_count"] == 1
-    assert report["group_count"] >= 1
-
-
-def test_inspect_file_prints_json_hdf5_entry(tmp_test_directory):
-    file_path = tmp_test_directory / "metadata.hdf5"
-    with h5py.File(file_path, "w") as hdf5_file:
-        dataset = hdf5_file.create_dataset(
-            "METADATA",
-            shape=(1,),
-            dtype=h5py.string_dtype(encoding="utf-8"),
-            data=['{"value": 3}'],
-        )
-        dataset.attrs["format"] = "json"
-
-    reports = inspect_file(file_path, entry_name="METADATA")
-
-    assert reports == ['{\n  "value": 3\n}']
-
-
-def test_inspect_hdf5_entry_reads_table_with_limit(tmp_test_directory):
-    file_path = tmp_test_directory / "table.hdf5"
-    table = Table(
-        {
-            "first_column": [1, 2],
-            "second_column": [3, 4],
-            "third_column": [5, 6],
-        }
-    )
-    table.meta["EXTNAME"] = "SHOWERS"
-    write_tables([table], file_path, file_type="HDF5")
-
-    report = inspect_hdf5_entry(file_path, "SHOWERS", max_entries=1)
-
-    assert "first_column" in report
-    assert "second_column" in report
-    assert "third_column" in report
-    assert "  1" in report
-    assert "  2" not in report
-
-
-def test_inspect_hdf5_entry_rejects_missing_root_entry(tmp_test_directory):
-    file_path = tmp_test_directory / "empty.hdf5"
-    h5py.File(file_path, "w").close()
-
-    with pytest.raises(KeyError, match="not found"):
-        inspect_hdf5_entry(file_path, "MISSING")
-
-
-def test_inspect_hdf5_entry_rejects_root_group(tmp_test_directory):
-    file_path = tmp_test_directory / "group.hdf5"
-    with h5py.File(file_path, "w") as hdf5_file:
-        hdf5_file.create_group("GROUP")
-
-    with pytest.raises(ValueError, match="not a dataset"):
-        inspect_hdf5_entry(file_path, "GROUP")
 
 
 def test_inspect_file_reports_json_structure(tmp_path):
@@ -117,7 +47,6 @@ def test_inspect_file_reports_ecsv_structure(tmp_path):
     assert len(reports) == 1
     assert reports[0]["file_type"] == "ecsv"
     assert reports[0]["row_count"] == 2
-    assert reports[0]["column_count"] == 2
     assert reports[0]["columns"] == ["alpha", "beta"]
 
 
@@ -129,8 +58,8 @@ def test_inspect_file_reports_fits_gz_structure(tmp_path):
 
     assert len(reports) == 1
     assert reports[0]["file_type"] == "fits"
-    assert reports[0]["row_count"] == 2
-    assert reports[0]["column_count"] == 2
+    assert reports[0]["entries"][1]["rows"] == 2
+    assert reports[0]["entries"][1]["columns"] == ["alpha", "beta"]
 
 
 def test_inspect_file_reports_simtel_file_size(tmp_path):
@@ -214,29 +143,6 @@ def test_select_inspector_rejects_unknown_binary_file(tmp_path):
         _select_inspector(file_path)
 
 
-def test_inspect_file_appends_trigger_histogram_report(tmp_path):
-    file_path = tmp_path / "generic.hdf5"
-    with h5py.File(file_path, "w") as hdf5_file:
-        hdf5_file.create_dataset("dataset", data=[1])
-
-    with patch(
-        "simtools.io.file_inspector._inspect_trigger_histogram_file",
-        return_value={"kind": "trigger"},
-    ):
-        reports = inspect_file(file_path, format_report=False)
-
-    assert reports[1] == {"kind": "trigger"}
-
-
-def test_inspect_hdf5_file_rejects_non_hdf5_container(tmp_path, mocker):
-    file_path = tmp_path / "invalid.hdf5"
-    file_path.write_text("not hdf5", encoding="utf-8")
-    mocker.patch("simtools.io.file_inspector.h5py.is_hdf5", return_value=False)
-
-    with pytest.raises(ValueError, match="not a valid HDF5 container"):
-        inspect_hdf5_file(file_path)
-
-
 def test_inspect_json_or_yaml_file_formats_list_payload(tmp_path):
     file_path = tmp_path / "data.yaml"
     ascii_handler.write_data_to_file([1, 2, 3], file_path, sort_keys=False)
@@ -284,23 +190,18 @@ def test_inspect_text_file_formats_truncated_preview(tmp_path):
 
 
 def test_format_helpers_cover_optional_branches(tmp_path):
-    hdf5_report = _format_hdf5_report(
+    fits_report = _format_fits_report(
         {
-            "file_path": tmp_path / "data.hdf5",
-            "file_type": "hdf5",
-            "root_entries": ["group_a"],
-            "group_count": 1,
-            "dataset_count": 1,
+            "file_path": tmp_path / "data.fits",
+            "hdu_count": 2,
             "entries": [
-                {"path": "/group_a", "kind": "group"},
-                {"path": "/group_a/data", "kind": "dataset", "shape": (2,), "dtype": "int64"},
+                {"index": 1, "name": "SHOWERS", "kind": "table", "rows": 2, "columns": ["x"]}
             ],
             "entries_truncated": True,
-            "total_entries": 3,
         }
     )
-    assert "shape=(2,) dtype=int64" in hdf5_report
-    assert "- ... output truncated ..." in hdf5_report
+    assert "rows=2" in fits_report
+    assert "output truncated" in fits_report
 
     key_value_report = _format_key_value_report(
         {
@@ -336,3 +237,52 @@ def test_format_helpers_cover_optional_branches(tmp_path):
         }
     )
     assert "- ... output truncated ..." in text_report
+
+
+def test_inspect_file_reports_fits_hdus(tmp_test_directory):
+    path = tmp_test_directory / "generic.fits"
+    fits.HDUList(
+        [fits.PrimaryHDU(), fits.BinTableHDU(Table({"x": [1, 2]}), name="SHOWERS")]
+    ).writeto(path)
+    report = inspect_file(path, format_report=False)[0]
+    assert report["file_type"] == "fits"
+    assert report["hdu_count"] == 2
+    assert report["entries"][1]["name"] == "SHOWERS"
+    assert report["entries"][1]["rows"] == 2
+
+
+def test_inspect_fits_entry_formats_table(tmp_test_directory):
+    path = tmp_test_directory / "table.fits"
+    fits.BinTableHDU(Table({"first": [1, 2]}), name="SHOWERS").writeto(path)
+    result = inspect_file(path, entry_name="SHOWERS")[0]
+    assert "first" in result
+    assert "1" in result
+    assert "2" in result
+    preview = inspect_file(path, entry_name="SHOWERS", max_entries=1)[0]
+    assert "2" not in preview
+
+
+def test_inspect_fits_entry_rejects_missing_extension(tmp_test_directory):
+    path = tmp_test_directory / "empty.fits"
+    fits.PrimaryHDU().writeto(path)
+    with pytest.raises(KeyError, match="not found"):
+        inspect_file(path, entry_name="MISSING")
+
+
+def test_inspect_zstd_metadata(tmp_test_directory):
+    path = tmp_test_directory / "events.reduced_event_data.fits.zst"
+    metadata = {"run": 42, "name": "\u03b1"}
+    write_tables(
+        [Table({"id": [1]}, meta={"EXTNAME": "SHOWERS"})],
+        path,
+        metadata_documents={"SIMULATION_METADATA": metadata},
+    )
+    assert json.loads(inspect_file(path, entry_name="SIMULATION_METADATA")[0]) == metadata
+    assert "SHOWERS" in inspect_file(path)[0]
+
+
+def test_inspect_corrupt_zstd_stream(tmp_test_directory):
+    path = Path(tmp_test_directory) / "corrupt.fits.zst"
+    path.write_bytes(b"invalid")
+    with pytest.raises(OSError, match="Invalid Zstandard FITS"):
+        inspect_file(path)

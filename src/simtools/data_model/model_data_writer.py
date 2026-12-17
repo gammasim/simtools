@@ -670,5 +670,7 @@ class ModelDataWriter:
 
         """
         if product_data_format is None and output_file is not None:
+            if str(output_file).lower().endswith(".fits.zst"):
+                return "fits"
             product_data_format = Path(output_file).suffix.lstrip(".")
         return "ascii.ecsv" if product_data_format == "ecsv" else product_data_format

@@ -2,7 +2,7 @@
 # File formats and products that are not specific to one simulation program. The files of the
 # simulation programs are in simulation_software.yml (merged into this catalog when loaded).
 formats:
-  hdf5: [.hdf5, .h5]
+  fits: [.fits, .fits.gz, .fits.zst]
   json_or_yaml: [.json, .yml, .yaml]
   table: [.ecsv, .fits, .fits.gz]
 products:
@@ -47,7 +47,7 @@ products:
     role: diagnostic
     retention: persistent
   production_sim_telarray_histogram:
-    suffixes: [.hdata, .hdata.gz, .hdata.zst, .histogram, .histogram.gz, .histogram.zst, .histogram.hdf5, .histogram.hdf5.gz, .histogram.hdf5.zst]
+    suffixes: [.hdata, .hdata.gz, .hdata.zst, .histogram, .histogram.gz, .histogram.zst, .histogram.fits.zst]
     role: result
     retention: persistent
   production_corsika:
@@ -59,7 +59,7 @@ products:
     role: diagnostic
     retention: persistent
   trigger_histograms:
-    suffixes: [.trigger_histograms.hdf5, .trigger_histograms.hdf5.gz, .trigger_histograms.hdf5.zst]
+    suffixes: [.trigger_histograms.fits.zst]
     role: result
     retention: persistent
   submission_manifest:

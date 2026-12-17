@@ -495,7 +495,10 @@ def _production_descriptor_pairs_from_metadata(args_dict):
 
 def _comparison_pair_output_stem(production_descriptors):
     """Return a readable directory stem from the paired histogram filenames."""
-    input_stems = [Path(descriptor.input_files[0]).stem for descriptor in production_descriptors]
+    input_stems = [
+        Path(descriptor.input_files[0]).name.removesuffix(".fits.zst")
+        for descriptor in production_descriptors
+    ]
     if len(set(input_stems)) == 1:
         return input_stems[0]
     return "-vs-".join(input_stems)
@@ -757,7 +760,7 @@ def _collect_single_production_histogram_metrics(production_descriptor, array_na
 def _collect_metrics_from_trigger_histogram_file(
     trigger_histogram_file, accumulators, array_names=None
 ):
-    """Collect metrics from one trigger-histogram HDF5 file."""
+    """Collect metrics from one trigger-histogram FITS file."""
     dense_payloads = load_dense_histogram_payloads(trigger_histogram_file)
     tables = table_handler.read_tables(
         trigger_histogram_file,
@@ -766,7 +769,7 @@ def _collect_metrics_from_trigger_histogram_file(
             TRIGGER_TOPOLOGY_COUNTS_TABLE,
             TRIGGER_SUBSET_HISTOGRAMS_TABLE,
         ],
-        file_type="HDF5",
+        file_type="FITS",
     )
     metadata = tables[TRIGGER_HISTOGRAM_METADATA_TABLE]
     topology_counts = tables[TRIGGER_TOPOLOGY_COUNTS_TABLE]

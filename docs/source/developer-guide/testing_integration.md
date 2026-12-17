@@ -179,7 +179,7 @@ exist. Add an ordered `validations` list when content also needs validation.
 Validator selection is explicit and does not depend on the filename suffix.
 
 Available validator types are `format`, `reference`, `data_schema`, `table`,
-`metadata`, `hdf5_datasets`, `hdf5_product`, `log`, `simtel`,
+`metadata`, `fits_tables`, `fits_product`, `log`, `simtel`,
 `simtel_config`, and `model_parameter`.
 
 The validation interface has no legacy aliases: output checks must use
@@ -264,7 +264,7 @@ and the pull-request merge commit. Both use the base commit's model snapshot
 and each uses its own test-resource revision. The
 pull request's selection is used for both checkouts; a selected case missing
 from the base commit is an error. Its `diff_report.md` lists changed comparable
-files and up to 20 differences per file. ECSV, FITS, HDF5, JSON, and YAML
+files and up to 20 differences per file. ECSV, FITS, JSON, and YAML
 outputs are compared by their contents. Generated activity and product identifiers,
 timestamps, temporary test paths in provenance, and the simtools software version
 are normalized. Other metadata and scientific values remain significant. Temporary

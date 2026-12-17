@@ -37,7 +37,7 @@ def test_add_arguments_accepts_radius_override_and_energy_ranges():
     args = parser.parse_args(
         [
             "--trigger_histogram_file",
-            "reference.hdf5",
+            "reference.fits.zst",
             "--target_relative_uncertainty",
             "0.05",
             "--reduced_core_radius",
@@ -52,7 +52,7 @@ def test_add_arguments_accepts_radius_override_and_energy_ranges():
         ]
     )
 
-    assert args.trigger_histogram_file == "reference.hdf5"
+    assert args.trigger_histogram_file == "reference.fits.zst"
     assert args.target_relative_uncertainty == pytest.approx(0.05)
     assert args.spectral_index is None
     assert args.reduced_core_radius.value == pytest.approx(80.0)
@@ -69,7 +69,7 @@ def test_add_arguments_accepts_target_triggered_events():
     args = parser.parse_args(
         [
             "--trigger_histogram_file",
-            "reference.hdf5",
+            "reference.fits.zst",
             "--target_triggered_events",
             "25",
         ]

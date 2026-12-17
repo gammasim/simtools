@@ -2,10 +2,12 @@ import gzip
 import logging
 from pathlib import Path
 
-import h5py
 import pytest
+from astropy.io import fits
+from astropy.table import Table
 
 from simtools.constants import MODEL_PARAMETER_SCHEMA_PATH
+from simtools.io.table_handler import write_tables
 from simtools.testing import assertions
 
 logging.getLogger().setLevel(logging.DEBUG)
@@ -65,47 +67,32 @@ def test_assert_file_type_others(caplog):
     )
 
 
-def test_assert_hdf5_datasets(tmp_test_directory):
-    output_file = tmp_test_directory / "output.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        for name in ("FILE_INFO", "METADATA", "SHOWERS"):
-            hdf5_file.create_dataset(name, data=[1])
-        hdf5_file.create_dataset("additional", data=[1])
-
-    assert assertions.assert_hdf5_datasets(output_file, ["FILE_INFO", "METADATA", "SHOWERS"])
-
-    with pytest.raises(AssertionError, match="missing \\['TRIGGERS'\\]"):
-        assertions.assert_hdf5_datasets(output_file, ["TRIGGERS"])
-
-
-def test_assert_hdf5_datasets_rejects_groups(tmp_test_directory):
-    output_file = tmp_test_directory / "output.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        hdf5_file.create_group("METADATA")
-
-    with pytest.raises(AssertionError, match="not datasets \\['METADATA'\\]"):
-        assertions.assert_hdf5_datasets(output_file, ["METADATA"])
+def test_assert_fits_tables(tmp_test_directory):
+    output_file = tmp_test_directory / "output.fits.zst"
+    write_tables(
+        [Table({"value": [1]}, meta={"EXTNAME": "TABLE"})],
+        output_file,
+        extra_hdus=[fits.ImageHDU(name="IMAGE", data=[1, 2])],
+    )
+    assert assertions.assert_fits_tables(output_file, ["TABLE"])
+    with pytest.raises(AssertionError, match="missing"):
+        assertions.assert_fits_tables(output_file, ["MISSING"])
+    with pytest.raises(AssertionError, match="missing"):
+        assertions.assert_fits_tables(output_file, ["IMAGE"])
+    with pytest.raises(AssertionError, match="not a binary table"):
+        assertions.assert_fits_table_min_rows(output_file, {"IMAGE": 1})
 
 
-def test_assert_hdf5_dataset_min_rows(tmp_test_directory):
-    output_file = tmp_test_directory / "output.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        hdf5_file.create_dataset("SHOWERS", data=[1, 2])
-
-    assert assertions.assert_hdf5_dataset_min_rows(output_file, {"SHOWERS": 2})
-    with pytest.raises(AssertionError, match=r"has 2 row\(s\), expected at least 3"):
-        assertions.assert_hdf5_dataset_min_rows(output_file, {"SHOWERS": 3})
-
-
-def test_assert_hdf5_dataset_min_rows_rejects_missing_or_group(tmp_test_directory):
-    output_file = tmp_test_directory / "output.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        hdf5_file.create_group("SHOWERS")
-
-    with pytest.raises(AssertionError, match="no dataset named 'MISSING'"):
-        assertions.assert_hdf5_dataset_min_rows(output_file, {"MISSING": 1})
-    with pytest.raises(AssertionError, match="no dataset named 'SHOWERS'"):
-        assertions.assert_hdf5_dataset_min_rows(output_file, {"SHOWERS": 1})
+def test_assert_fits_table_min_rows(tmp_test_directory):
+    output_file = tmp_test_directory / "output.fits"
+    table = Table({"value": [1, 2]})
+    table.meta["EXTNAME"] = "SHOWERS"
+    table.write(output_file, format="fits", overwrite=True)
+    assert assertions.assert_fits_table_min_rows(output_file, {"SHOWERS": 2})
+    with pytest.raises(AssertionError, match="expected at least"):
+        assertions.assert_fits_table_min_rows(output_file, {"SHOWERS": 3})
+    with pytest.raises(AssertionError, match="no table named"):
+        assertions.assert_fits_table_min_rows(output_file, {"MISSING": 1})
 
 
 @pytest.mark.parametrize(

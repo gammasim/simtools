@@ -25,7 +25,7 @@ Typical outputs are:
 
 - CORSIKA, sim_telarray, and simtools log files
 - sim_telarray eventio files and optional histogram files (`--write_hdata`)
-- reduced event-data HDF5 files (enabled by default; disable with `--reduced_event_lists`)
+- reduced event-data FITS files (enabled by default; disable with `--reduced_event_lists`)
 - `simulate_prod_job_metadata.yml`, containing the resolved job configuration and output inventory
 - output and log file lists when `--save_file_lists` is used
 - copied grid output files, including logs, optional histogram files, model archives, moved event files,

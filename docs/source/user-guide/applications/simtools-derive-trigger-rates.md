@@ -40,7 +40,7 @@ Derive trigger rates for the South Alpha layout:
     simtools-derive-trigger-rates \\
         --site South \\
         --model_version 6.0.0 \\
-        --event_data_file /path/to/event_data_file.h5 \\
+        --event_data_file /path/to/event_data_file.fits.zst \\
         --array_layout_name alpha\\
         --plot_histograms
 
@@ -51,7 +51,7 @@ Derive trigger rates with a user-defined spectrum:
     simtools-derive-trigger-rates \\
         --site South \\
         --model_version 6.0.0 \\
-        --event_data_file /path/to/event_data_file.h5 \\
+        --event_data_file /path/to/event_data_file.fits.zst \\
         --array_layout_name alpha \\
         --cr_spectrum /path/to/spectrum.yml
 ```

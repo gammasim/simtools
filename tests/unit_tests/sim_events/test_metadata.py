@@ -14,8 +14,8 @@ from simtools.sim_events.metadata import (
 
 
 def test_build_standard_metadata_keeps_required_metadata_fields():
-    """Produce a complete standard metadata document for embedded HDF5 output."""
-    metadata = build_standard_metadata({}, "reduced_event_data.hdf5")
+    """Produce a complete standard metadata document for embedded FITS output."""
+    metadata = build_standard_metadata({}, "reduced_event_data.fits.zst")
 
     schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA)
     assert "instrument" in metadata["ctao"]
@@ -26,7 +26,7 @@ def test_build_standard_metadata_keeps_required_metadata_fields():
 def test_build_standard_metadata_uses_requested_product_data_name():
     """Allow products other than reduced-event lists to identify themselves."""
     metadata = build_standard_metadata(
-        {}, "trigger_histograms.hdf5", product_data_name="trigger_histograms"
+        {}, "trigger_histograms.fits.zst", product_data_name="trigger_histograms"
     )
 
     assert metadata["ctao"]["product"]["data"]["model"]["name"] == "trigger_histograms"
@@ -42,7 +42,7 @@ def test_build_standard_metadata_normalizes_instrument_id(mocker):
         )(),
     )
 
-    metadata = build_standard_metadata({}, "output.hdf5")
+    metadata = build_standard_metadata({}, "output.fits.zst")
 
     assert metadata["ctao"]["instrument"] == {"id": "CTA"}
 
@@ -186,7 +186,7 @@ def test_build_standard_metadata_classifies_air_shower_events():
             "configuration_id": "https://example.org/config/production",
             "product_curation": {"license": "CC-BY-SA-4.0"},
         },
-        "reduced_event_data.hdf5",
+        "reduced_event_data.fits.zst",
     )
 
     schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA)

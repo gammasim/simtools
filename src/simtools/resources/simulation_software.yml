@@ -138,8 +138,8 @@ software:
         retention: persistent
         directory: run
       sim_telarray_event_data:
-        suffixes: [.reduced_event_data.hdf5, .reduced_event_data.hdf5.gz, .reduced_event_data.hdf5.zst]
-        default_suffix: .reduced_event_data.hdf5
+        suffixes: [.reduced_event_data.fits.zst]
+        default_suffix: .reduced_event_data.fits.zst
         role: result
         retention: persistent
         directory: run

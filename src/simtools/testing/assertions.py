@@ -4,9 +4,10 @@ import json
 import logging
 from pathlib import Path
 
-import h5py
 import yaml
+from astropy.io.fits import BinTableHDU
 
+from simtools.io import table_handler
 from simtools.io.log_inspector import check_plain_logs, check_tar_logs
 from simtools.simtel import output_validation as validate_run_outputs
 
@@ -47,85 +48,36 @@ def assert_file_type(file_type, file_name):
     return Path(file_name).suffix[1:] == file_type
 
 
-def assert_hdf5_datasets(file_name, expected_datasets):
-    """Assert that an HDF5 file contains the requested root datasets.
-
-    Parameters
-    ----------
-    file_name : str or pathlib.Path
-        HDF5 file to inspect.
-    expected_datasets : sequence of str
-        Names of root-level HDF5 datasets that must be present.
-
-    Returns
-    -------
-    bool
-        ``True`` when all requested datasets are present.
-
-    Raises
-    ------
-    AssertionError
-        If a requested item is missing or is not an HDF5 dataset.
-    OSError
-        If ``file_name`` is not a readable HDF5 file.
-    """
-    with h5py.File(file_name, "r") as hdf5_file:
-        missing = []
-        invalid = []
-        for dataset_name in expected_datasets:
-            if dataset_name not in hdf5_file:
-                missing.append(dataset_name)
-            elif not isinstance(hdf5_file[dataset_name], h5py.Dataset):
-                invalid.append(dataset_name)
-
-        if missing or invalid:
-            details = []
-            if missing:
-                details.append(f"missing {missing}")
-            if invalid:
-                details.append(f"not datasets {invalid}")
+def assert_fits_tables(file_name, expected_tables):
+    """Assert that a FITS file contains the requested binary table extensions."""
+    with table_handler.open_fits(file_name) as hdus:
+        available = [hdu.name for hdu in hdus if isinstance(hdu, BinTableHDU)]
+        missing = [name for name in expected_tables if name not in available]
+        if missing:
             raise AssertionError(
-                f"HDF5 file {file_name} has invalid output structure: "
-                f"{'; '.join(details)}. Available root items: {list(hdf5_file)}"
+                f"FITS file {file_name} is missing tables {missing}. Available tables: {available}"
             )
-
     return True
 
 
-def assert_hdf5_dataset_min_rows(file_name, expected_min_rows):
-    """Assert that named HDF5 datasets contain at least the requested number of rows.
-
-    Parameters
-    ----------
-    file_name : str or pathlib.Path
-        HDF5 file to inspect.
-    expected_min_rows : mapping
-        Mapping from HDF5 dataset names to their minimum required row counts.
-
-    Returns
-    -------
-    bool
-        ``True`` when every requested dataset meets its minimum row count.
-
-    Raises
-    ------
-    AssertionError
-        If a requested item is missing, is not an HDF5 dataset, or contains too few rows.
-    OSError
-        If ``file_name`` is not a readable HDF5 file.
-    """
-    with h5py.File(file_name, "r") as hdf5_file:
-        for dataset_name, minimum_rows in expected_min_rows.items():
-            if dataset_name not in hdf5_file or not isinstance(
-                hdf5_file[dataset_name], h5py.Dataset
-            ):
+def assert_fits_table_min_rows(file_name, expected_min_rows):
+    """Assert that named FITS binary tables meet minimum row counts."""
+    with table_handler.open_fits(file_name) as hdus:
+        for table_name, minimum_rows in expected_min_rows.items():
+            try:
+                hdu = hdus[table_name]
+            except KeyError as exc:
                 raise AssertionError(
-                    f"HDF5 file {file_name} has no dataset named '{dataset_name}'."
+                    f"FITS file {file_name} has no table named '{table_name}'."
+                ) from exc
+            if not isinstance(hdu, BinTableHDU):
+                raise AssertionError(
+                    f"FITS file {file_name} entry '{table_name}' is not a binary table."
                 )
-            actual_rows = len(hdf5_file[dataset_name])
+            actual_rows = hdu.header["NAXIS2"]
             if actual_rows < minimum_rows:
                 raise AssertionError(
-                    f"HDF5 dataset '{dataset_name}' in {file_name} has {actual_rows} row(s), "
+                    f"FITS table '{table_name}' in {file_name} has {actual_rows} row(s), "
                     f"expected at least {minimum_rows}."
                 )
     return True

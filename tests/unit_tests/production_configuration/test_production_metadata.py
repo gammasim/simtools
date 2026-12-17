@@ -5,11 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import astropy.units as u
-import h5py
 import pytest
+from astropy.table import Table
 from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.io.ascii_handler import write_data_to_file
+from simtools.io.table_handler import write_tables
 from simtools.production_configuration import jobs_io, production_metadata
 from simtools.production_configuration.production_file_selection import (
     ProductionManifest,
@@ -316,7 +317,7 @@ def test_build_production_job_manifest_contains_selection_fields(tmp_test_direct
     output_directory = tmp_test_directory / "job-000001"
     output_directory.mkdir()
     simtel_file = output_directory / "gamma_run000012.simtel.zst"
-    event_data_file = output_directory / "gamma_run000012.reduced_event_data.hdf5"
+    event_data_file = output_directory / "gamma_run000012.reduced_event_data.fits.zst"
     simtel_file.touch()
     event_data_file.touch()
     simulator = _simulator("MSTS-01", run_number=12)
@@ -347,7 +348,7 @@ def test_build_production_job_manifest_contains_selection_fields(tmp_test_direct
     assert manifest["configuration"]["zenith_angle"] == 20 * u.deg
     assert manifest["configuration"]["cores_per_shower"] == 10
     assert manifest["files"] == {
-        "reduced_event_data": ["gamma_run000012.reduced_event_data.hdf5"],
+        "reduced_event_data": ["gamma_run000012.reduced_event_data.fits.zst"],
         "sim_telarray": ["gamma_run000012.simtel.zst"],
     }
 
@@ -445,10 +446,14 @@ def test_build_production_job_manifest_records_reduced_event_counts(tmp_test_dir
     output_directory = Path(tmp_test_directory) / "job-000012"
     output_directory.mkdir()
     (output_directory / "gamma_run000012.simtel.zst").touch()
-    reduced_file = output_directory / "gamma_run000012.reduced_event_data.hdf5"
-    with h5py.File(reduced_file, "w") as data_file:
-        data_file.create_dataset("SHOWERS", shape=(12,), dtype="i8")
-        data_file.create_dataset("TRIGGERS", shape=(5,), dtype="i8")
+    reduced_file = output_directory / "gamma_run000012.reduced_event_data.fits.zst"
+    write_tables(
+        [
+            Table({"id": range(12)}, meta={"EXTNAME": "SHOWERS"}),
+            Table({"id": range(5)}, meta={"EXTNAME": "TRIGGERS"}),
+        ],
+        reduced_file,
+    )
 
     manifest = build_production_job_manifest(
         _args(
@@ -499,12 +504,12 @@ def test_get_sim_telarray_event_counts_falls_back_to_log(tmp_test_directory):
 
 def test_matching_output_files_uses_registered_product_suffixes():
     inventory = {
-        "reduced_event_data": ["run.reduced_event_data.hdf5.zst"],
+        "reduced_event_data": ["run.reduced_event_data.fits.zst"],
         "sim_telarray_log": ["run.simtel.log.zst", "run.simtel.err.zst"],
     }
 
     assert production_metadata._matching_output_files("run.simtel.gz", inventory) == {
-        "reduced_event_data": ["run.reduced_event_data.hdf5.zst"],
+        "reduced_event_data": ["run.reduced_event_data.fits.zst"],
         "sim_telarray_log": ["run.simtel.log.zst"],
     }
 
@@ -515,10 +520,14 @@ def test_get_sim_telarray_event_counts_keeps_outputs_separate(tmp_test_directory
     second_output = output_directory / "proton_run000002.simtel.zst"
     first_output.touch()
     second_output.touch()
-    first_event_data = output_directory / "gamma_run000001.reduced_event_data.hdf5"
-    with h5py.File(first_event_data, "w") as data_file:
-        data_file.create_dataset("SHOWERS", shape=(12,), dtype="i8")
-        data_file.create_dataset("TRIGGERS", shape=(5,), dtype="i8")
+    first_event_data = output_directory / "gamma_run000001.reduced_event_data.fits.zst"
+    write_tables(
+        [
+            Table({"id": range(12)}, meta={"EXTNAME": "SHOWERS"}),
+            Table({"id": range(5)}, meta={"EXTNAME": "TRIGGERS"}),
+        ],
+        first_event_data,
+    )
     second_log = output_directory / "proton_run000002.simtel.log"
     second_log.write_text(
         "Sim_telarray finished at time after 1/2/3/4 tel., 80/9 events\n",
@@ -549,11 +558,15 @@ def test_get_sim_telarray_event_counts_matches_exact_output_in_model_directories
         model_directory = output_directory / model_version / "sim_telarray" / "run000001"
         model_directory.mkdir(parents=True)
         simtel_name = "gamma_run000001.simtel.zst"
-        reduced_name = "gamma_run000001.reduced_event_data.hdf5"
+        reduced_name = "gamma_run000001.reduced_event_data.fits.zst"
         (model_directory / simtel_name).touch()
-        with h5py.File(model_directory / reduced_name, "w") as data_file:
-            data_file.create_dataset("SHOWERS", shape=(simulated,), dtype="i8")
-            data_file.create_dataset("TRIGGERS", shape=(triggered,), dtype="i8")
+        write_tables(
+            [
+                Table({"id": range(simulated)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(triggered)}, meta={"EXTNAME": "TRIGGERS"}),
+            ],
+            model_directory / reduced_name,
+        )
         inventory["sim_telarray"].append(
             (Path(model_version) / "sim_telarray" / "run000001" / simtel_name).as_posix()
         )
@@ -584,11 +597,15 @@ def test_get_sim_telarray_event_counts_matches_same_run_outputs_by_full_basename
     for model_version, triggered in (("6.0.2", 16), ("6.1.1", 9)):
         basename = f"gamma_run000001_test_{model_version}_multiple_model_versions"
         simtel_name = f"{basename}.simtel.zst"
-        reduced_name = f"{basename}.reduced_event_data.hdf5"
+        reduced_name = f"{basename}.reduced_event_data.fits.zst"
         (output_directory / simtel_name).touch()
-        with h5py.File(output_directory / reduced_name, "w") as data_file:
-            data_file.create_dataset("SHOWERS", shape=(25,), dtype="i8")
-            data_file.create_dataset("TRIGGERS", shape=(triggered,), dtype="i8")
+        write_tables(
+            [
+                Table({"id": range(25)}, meta={"EXTNAME": "SHOWERS"}),
+                Table({"id": range(triggered)}, meta={"EXTNAME": "TRIGGERS"}),
+            ],
+            output_directory / reduced_name,
+        )
         inventory["sim_telarray"].append(simtel_name)
         inventory["reduced_event_data"].append(reduced_name)
         expected[simtel_name] = {"simulated_events": 25, "triggered_events": triggered}
@@ -600,15 +617,19 @@ def test_get_sim_telarray_event_counts_rejects_paths_outside_job_directory(tmp_t
     root = Path(tmp_test_directory)
     job = root / "job"
     job.mkdir()
-    with h5py.File(root / "run000001.reduced_event_data.hdf5", "w") as data_file:
-        data_file.create_dataset("SHOWERS", shape=(25,), dtype="i8")
-        data_file.create_dataset("TRIGGERS", shape=(9,), dtype="i8")
+    write_tables(
+        [
+            Table({"id": range(25)}, meta={"EXTNAME": "SHOWERS"}),
+            Table({"id": range(9)}, meta={"EXTNAME": "TRIGGERS"}),
+        ],
+        root / "run000001.reduced_event_data.fits.zst",
+    )
     (root / "run000001.simtel.log").write_text(
         "Sim_telarray finished after 1/2/3/4 tel., 100/17 events\n", encoding="utf-8"
     )
     inventory = {
         "sim_telarray": ["../run000001.simtel.zst"],
-        "reduced_event_data": ["../run000001.reduced_event_data.hdf5"],
+        "reduced_event_data": ["../run000001.reduced_event_data.fits.zst"],
         "sim_telarray_log": ["../run000001.simtel.log"],
     }
 

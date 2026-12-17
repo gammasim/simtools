@@ -17,7 +17,7 @@ input_file (str, required)
 max_entries (int, optional)
     Maximum number of entries or preview lines to print. Use 0 for no limit.
 show_entry (str, optional)
-    Print the content of one HDF5 root dataset instead of the file structure report.
+    Print the content of one FITS extension instead of the file structure report.
 ```
 
 ## Command line arguments
@@ -37,7 +37,7 @@ show_entry (str, optional)
 
 ```{eval-rst}
 .. simtools-integration-example::
-    :file: inspect_file_hdf5.yml
+    :file: inspect_file_fits.yml
 ```
 
 ```{eval-rst}

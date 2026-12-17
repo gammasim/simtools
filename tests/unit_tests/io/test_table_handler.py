@@ -1,111 +1,28 @@
+"""Round trips and publication checks for FITS products."""
+
+import json
+from compression import zstd
+from io import BytesIO
 from pathlib import Path
 
 import astropy.units as u
-import h5py
 import numpy as np
 import pytest
 from astropy.io import fits
 from astropy.table import Table
 
 from simtools.io.table_handler import (
-    _read_table_list_fits,
-    _read_table_list_hdf5,
-    _write_table_to_hdf5_file,
     group_table_rows,
+    metadata_from_hdu,
+    open_fits,
     read_metadata_document,
     read_table_file_type,
-    read_table_from_hdf5,
+    read_table_from_fits,
     read_table_list,
     read_tables,
     write_table_chunks,
     write_tables,
 )
-
-# Constants for repeated strings
-TABLE_HANDLER_PATH = "simtools.io.table_handler"
-READ_TABLE_FILE_TYPE = f"{TABLE_HANDLER_PATH}.read_table_file_type"
-ASTROPY_TABLE_READ = "astropy.table.Table.read"
-H5PY_FILE = "h5py.File"
-TEST_TABLE_NAME = "test_table"
-
-# Test file paths
-TEST_FITS = "test.fits"
-TEST_HDF5 = "test.hdf5"
-TEST_H5 = "test.h5"
-TEST_CSV = "test.csv"
-
-
-@pytest.fixture
-def mock_table():
-    """Create a mock table with test data."""
-    table = Table({"col1": [1, 2]})
-    table.meta["EXTNAME"] = TEST_TABLE_NAME
-    return table
-
-
-@pytest.fixture
-def mock_read_type(mocker):
-    """Mock read_table_file_type."""
-    return mocker.patch(READ_TABLE_FILE_TYPE)
-
-
-@pytest.fixture
-def mock_table_read(mocker):
-    """Mock Table.read."""
-    return mocker.patch(ASTROPY_TABLE_READ)
-
-
-@pytest.fixture
-def mock_table_write(mocker):
-    """Mock Table.write."""
-    return mocker.patch("astropy.table.Table.write")
-
-
-@pytest.fixture
-def mock_fits_objects(mocker):
-    """Mock FITS objects and functions."""
-    return {
-        "primary_hdu": mocker.patch("astropy.io.fits.PrimaryHDU"),
-        "table_hdu": mocker.patch("astropy.io.fits.BinTableHDU"),
-        "hdul": mocker.patch("astropy.io.fits.HDUList"),
-    }
-
-
-@pytest.fixture
-def mock_h5py_file(mocker):
-    """Mock h5py.File context manager."""
-    mock_file = mocker.MagicMock()
-    mock_context = mocker.MagicMock()
-    mock_context.__enter__.return_value = mock_file
-    mocker.patch(H5PY_FILE, return_value=mock_context)
-    return mock_file
-
-
-def test_read_table_file_type_empty_list():
-    with pytest.raises(ValueError, match=r"No input files provided."):
-        read_table_file_type([])
-
-
-def test_read_table_file_type_all_fits():
-    input_files = [TEST_FITS, "test2.fits.gz"]
-    assert read_table_file_type(input_files) == "FITS"
-
-
-def test_read_table_file_type_all_hdf5():
-    input_files = [TEST_HDF5, TEST_H5]
-    assert read_table_file_type(input_files) == "HDF5"
-
-
-def test_read_table_file_type_mixed_types():
-    input_files = [TEST_FITS, TEST_HDF5]
-    with pytest.raises(ValueError, match="All input files must be of the same type"):
-        read_table_file_type(input_files)
-
-
-def test_read_table_file_type_unsupported():
-    input_files = ["test.txt"]
-    with pytest.raises(ValueError, match="Unsupported file type"):
-        read_table_file_type(input_files)
 
 
 def test_group_table_rows():
@@ -126,528 +43,137 @@ def test_group_table_rows():
     assert grouped_by_reference_axis[("ref-1", 1)]["value"][0] == 2
 
 
-def test_read_tables_hdf5(mocker):
-    # Mock h5py.File context manager
-    mock_h5file = mocker.MagicMock()
-    mock_h5_context = mocker.MagicMock()
-    mock_h5_context.__enter__.return_value = mock_h5file
-    mocker.patch("h5py.File", return_value=mock_h5_context)
-
-    mock_read = mocker.patch(ASTROPY_TABLE_READ)
-    mock_table = Table({"col1": [1, 2]})
-    mock_read.return_value = mock_table
-
-    mock_file_type = mocker.patch(READ_TABLE_FILE_TYPE)
-    mock_file_type.return_value = "HDF5"
-
-    result = read_tables(TEST_H5, ["table1", "table2"])
-
-    assert len(result) == 2
-    assert all(name in result for name in ["table1", "table2"])
-    assert mock_read.call_count == 2
-    mock_read.assert_has_calls(
-        [mocker.call(TEST_H5, path="table1"), mocker.call(TEST_H5, path="table2")]
-    )
+@pytest.fixture
+def product(tmp_test_directory):
+    return Path(tmp_test_directory) / "events.reduced_event_data.fits.zst"
 
 
-def test_read_tables_hdf5_with_selected_columns(mocker):
-    mock_reader = mocker.patch(f"{TABLE_HANDLER_PATH}.read_table_from_hdf5")
-    mock_reader.return_value = Table({"col1": [1, 2]})
-
-    result = read_tables(
-        TEST_H5,
-        ["table1", "table2"],
-        file_type="HDF5",
-        table_columns={"table1": ["col1"]},
-    )
-
-    assert len(result) == 2
-    mock_reader.assert_has_calls(
-        [
-            mocker.call(TEST_H5, "table1", columns=["col1"]),
-            mocker.call(TEST_H5, "table2", columns=None),
-        ]
-    )
+def _table(extname="SHOWERS", **columns):
+    return Table(columns or {"value": [1]}, meta={"EXTNAME": extname})
 
 
-def test_read_tables_unsupported_format(mocker):
-    mock_file_type = mocker.patch(READ_TABLE_FILE_TYPE)
-    mock_file_type.return_value = "CSV"
+@pytest.mark.parametrize("suffix", [".fits", ".fits.gz", ".fits.zst"])
+def test_formats(product, suffix):
+    path = product.with_name("test" + suffix)
+    write_tables({"a": _table(), "b": _table("SHOWERS_2"), "c": _table("SHOWERS_TEST")}, path)
+    assert read_table_file_type([product, path]) == "FITS"
+    assert read_table_list(path, ["SHOWERS", "MISSING"]) == {"SHOWERS": ["SHOWERS"], "MISSING": []}
+    assert read_table_list(path, ["SHOWERS"], True)["SHOWERS"] == ["SHOWERS", "SHOWERS_2"]
+    with pytest.raises(FileExistsError, match="already exists"):
+        write_tables([_table()], path, overwrite_existing=False)
 
+
+def test_invalid_type(product):
+    with pytest.raises(ValueError, match="No input"):
+        read_table_file_type([])
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        read_table_file_type([product, "bad.csv"])
     with pytest.raises(ValueError, match="Unsupported file format"):
-        read_tables(TEST_CSV, ["table1"])
+        read_tables(product, ["A"], file_type="CSV")
+    with pytest.raises(ValueError, match="Unsupported file format"):
+        write_tables([_table()], product, file_type="CSV")
 
 
-def test_read_tables_explicit_file_type(mocker):
-    mock_read = mocker.patch(ASTROPY_TABLE_READ)
-    mock_table = Table({"col1": [1, 2]})
-    mock_read.return_value = mock_table
+def test_chunks(product):
+    seen = []
 
-    mock_file_type = mocker.patch(READ_TABLE_FILE_TYPE)
+    def chunks():
+        for number, name in [(0, "a"), (2**31, "longer"), (2**32 - 1, "last")]:
+            seen.append(number)
+            yield [
+                _table(
+                    id=np.array([number], dtype="u4"),
+                    name=np.array([name], dtype=object),
+                    energy=[np.pi] * u.TeV,
+                )
+            ]
+        yield _table("TRIGGERS", id=np.array([], dtype="u4"))
 
-    result = read_tables(TEST_FITS, ["table1"], file_type="FITS")
-
-    assert len(result) == 1
-    mock_file_type.assert_not_called()
-    mock_read.assert_called_once_with(TEST_FITS, hdu="table1")
-
-
-def test_write_tables_fits(tmp_path, mock_table, mock_fits_objects):
-    output_file = tmp_path / TEST_FITS
-
-    write_tables([mock_table], output_file, file_type="FITS")
-
-    mock_fits_objects["hdul"].assert_called_once()
-    mock_fits_objects["hdul"].return_value.writeto.assert_called_once_with(
-        output_file, checksum=False
+    write_table_chunks(
+        chunks(),
+        product,
+        metadata_documents=lambda: {
+            "METADATA": {"ids": seen, "label": "\u03b1"},
+            "SIMULATION_METADATA": {"n": np.int64(len(seen))},
+        },
     )
-
-
-def test_write_tables_fits_overwrite_false(tmp_path, mock_table, mock_fits_objects, mocker):
-    output_file = tmp_path / TEST_FITS
-
-    mocker.patch("pathlib.Path.exists", return_value=True)
-
-    with pytest.raises(FileExistsError, match=r"^Output file "):
-        write_tables([mock_table], output_file, overwrite_existing=False, file_type="FITS")
-
-
-def test_write_tables_hdf5(tmp_path, mock_table):
-    output_file = tmp_path / TEST_H5
-    write_tables([mock_table], output_file, file_type="HDF5")
-
-    with h5py.File(output_file, "r") as hdf5_file:
-        assert hdf5_file.attrs["simtools_write_status"] == "complete"
-        assert len(hdf5_file[TEST_TABLE_NAME]) == 2
-        assert hdf5_file[TEST_TABLE_NAME].compression == "gzip"
-        assert hdf5_file[TEST_TABLE_NAME].compression_opts == 6
-    assert not list(tmp_path.glob(f"{TEST_H5}.incomplete-*"))
-
-
-def test_write_tables_hdf5_unicode_string_columns(tmp_path):
-    table = Table({"name": ["hello", "world"], "value": [1, 2]})
-    table.meta["EXTNAME"] = TEST_TABLE_NAME
-    output_file = tmp_path / TEST_H5
-
-    write_tables([table], output_file, file_type="HDF5")
-
-    with h5py.File(output_file, "r") as hdf5_file:
-        dataset = hdf5_file[TEST_TABLE_NAME]
-        assert dataset["name"].dtype.kind == "S"
-        assert dataset["name"][:].tolist() == [b"hello", b"world"]
-
-
-def test_write_tables_hdf5_object_dtype_string_columns(tmp_path):
-    col = np.array(["hello", "world"], dtype=object)
-    table = Table({"name": col, "value": [1, 2]})
-    table.meta["EXTNAME"] = TEST_TABLE_NAME
-    output_file = tmp_path / TEST_H5
-
-    write_tables([table], output_file, file_type="HDF5")
-
-    with h5py.File(output_file, "r") as hdf5_file:
-        dataset = hdf5_file[TEST_TABLE_NAME]
-        assert dataset["name"].dtype.kind == "S"
-
-
-def test_write_tables_hdf5_object_dtype_non_string_raises(tmp_path):
-    col = np.array(["hello", None], dtype=object)
-    table = Table({"name": col, "value": [1, 2]})
-    table.meta["EXTNAME"] = TEST_TABLE_NAME
-    output_file = tmp_path / TEST_H5
-
-    with pytest.raises(TypeError, match="non-string or missing values"):
-        write_tables([table], output_file, file_type="HDF5")
-
-
-def test_write_table_chunks_appends_and_widens_strings(tmp_path):
-    first = Table({"name": ["a"], "value": [1]})
-    second = Table({"name": ["a-longer-name"], "value": [2]})
-    for table in (first, second):
-        table.meta["EXTNAME"] = TEST_TABLE_NAME
-
-    output_file = tmp_path / TEST_H5
-    write_table_chunks([[first], [second]], output_file)
-
-    with h5py.File(output_file) as hdf5_file:
-        dataset = hdf5_file[TEST_TABLE_NAME]
-        assert dataset["name"][:].tolist() == [b"a", b"a-longer-name"]
-        assert dataset["value"][:].tolist() == [1, 2]
-        assert dataset.dtype["name"].itemsize == len("a-longer-name")
-        assert hdf5_file.attrs["simtools_write_status"] == "complete"
-
-
-def test_write_table_chunks_failure_preserves_existing_output(tmp_path, mock_table):
-    output_file = tmp_path / TEST_H5
-    output_file.write_bytes(b"existing output")
-
-    def failing_chunks():
-        yield [mock_table]
-        raise RuntimeError("injected chunk failure")
-
-    with pytest.raises(RuntimeError, match="injected chunk failure"):
-        write_table_chunks(failing_chunks(), output_file)
-
-    assert output_file.read_bytes() == b"existing output"
-    incomplete_files = list(tmp_path.glob(f"{TEST_H5}.incomplete-*"))
-    assert len(incomplete_files) == 1
-    with h5py.File(incomplete_files[0]) as hdf5_file:
-        assert hdf5_file.attrs["simtools_write_status"] == "incomplete"
-        assert TEST_TABLE_NAME in hdf5_file
-
-
-def test_write_tables_dict_input(tmp_path, mock_table):
-    tables_dict = {"table1": mock_table}
-    output_file = tmp_path / TEST_H5
-    write_tables(tables_dict, output_file, file_type="HDF5")
-
-    with h5py.File(output_file, "r") as hdf5_file:
-        assert TEST_TABLE_NAME in hdf5_file
-
-
-def test_write_and_read_named_metadata_documents(tmp_path, mock_table):
-    output_file = tmp_path / TEST_H5
-    write_tables(
-        [mock_table],
-        output_file,
-        file_type="HDF5",
-        metadata_documents={"METADATA": {"value": np.int64(3)}},
-    )
-
-    assert read_metadata_document(output_file, "METADATA") == {"value": 3}
-    with h5py.File(output_file, "r") as hdf5_file:
-        assert hdf5_file["METADATA"].shape == (1,)
-        assert hdf5_file.attrs["simtools_write_status"] == "complete"
-
-
-def test_write_tables_hdf5_failure_preserves_existing_output(tmp_path, mock_table, mocker):
-    output_file = tmp_path / TEST_H5
-    output_file.write_bytes(b"existing output")
-    second_table = mock_table.copy()
-    second_table.meta["EXTNAME"] = "second_table"
-    original_writer = _write_table_to_hdf5_file
-    write_count = 0
-
-    def fail_after_first_table(table, hdf5_file, table_name):
-        nonlocal write_count
-        write_count += 1
-        if write_count == 2:
-            raise RuntimeError("injected write failure")
-        original_writer(table, hdf5_file, table_name)
-
-    mocker.patch(
-        f"{TABLE_HANDLER_PATH}._write_table_to_hdf5_file",
-        side_effect=fail_after_first_table,
-    )
-
-    with pytest.raises(RuntimeError, match="injected write failure"):
-        write_tables([mock_table, second_table], output_file, file_type="HDF5")
-
-    assert output_file.read_bytes() == b"existing output"
-    incomplete_files = list(tmp_path.glob(f"{TEST_H5}.incomplete-*"))
-    assert len(incomplete_files) == 1
-    with h5py.File(incomplete_files[0], "r") as hdf5_file:
-        assert hdf5_file.attrs["simtools_write_status"] == "incomplete"
-        assert TEST_TABLE_NAME in hdf5_file
-        assert "second_table" not in hdf5_file
-
-
-def test_write_table_chunks_includes_activity_id_in_incomplete_filename(
-    tmp_test_directory, mock_table, mocker
-):
-    """Retained incomplete files can be matched to the application log."""
-    output_file = Path(tmp_test_directory) / TEST_H5
-    activity_id = "019d85b6-1f98-715b-b92b-bfbcd06d7cd8"
-    write_id = "019d85b6-1f98-715b-b92b-bfbcd06d7cd9"
-
-    mocker.patch(f"{TABLE_HANDLER_PATH}.general.get_uuid", return_value=write_id)
-
-    def failing_chunks():
-        yield [mock_table]
-        raise RuntimeError("injected chunk failure")
-
-    with pytest.raises(RuntimeError, match="injected chunk failure"):
-        write_table_chunks(failing_chunks(), output_file, activity_id=activity_id)
-
-    incomplete_file = output_file.with_name(
-        f"{output_file.name}.incomplete-{activity_id}-{write_id}"
-    )
-    assert incomplete_file.is_file()
-
-
-def test_write_tables_existing_file(tmp_path, mocker):
-    mock_table = Table({"col1": [1, 2]})
-    mock_table.meta["EXTNAME"] = TEST_TABLE_NAME
-
-    output_file = tmp_path / TEST_FITS
-    output_file.touch()  # Create the file
-
-    mocker.patch("astropy.io.fits.PrimaryHDU")
-    mocker.patch("astropy.io.fits.BinTableHDU")
-    mock_hdul = mocker.patch("astropy.io.fits.HDUList")
-
-    write_tables([mock_table], output_file, file_type="FITS")
-
-    assert not output_file.exists()  # File should be deleted before writing
-    mock_hdul.assert_called_once()
-
-
-def test_write_tables_no_file_type(tmp_path, mock_table, mock_read_type, mock_fits_objects):
-    mock_read_type.return_value = "FITS"
-    output_file = tmp_path / TEST_FITS
-
-    write_tables([mock_table], output_file)
-
-    mock_read_type.assert_called_once_with([output_file])
-    mock_fits_objects["hdul"].assert_called_once()
-
-
-def test_read_table_list_hdf5(mocker):
-    mock_read_type = mocker.patch(READ_TABLE_FILE_TYPE, return_value="HDF5")
-    mock_read_hdf5 = mocker.patch(
-        "simtools.io.table_handler._read_table_list_hdf5",
-        return_value={"table1": ["table1"], "table2": ["table2"]},
-    )
-
-    result = read_table_list(TEST_H5, ["table1", "table2"])
-
-    mock_read_type.assert_called_once_with(TEST_H5)
-    mock_read_hdf5.assert_called_once_with(TEST_H5, ["table1", "table2"], False)
-    assert result == {"table1": ["table1"], "table2": ["table2"]}
-
-
-def test_read_table_list_fits(mocker):
-    mock_read_type = mocker.patch(READ_TABLE_FILE_TYPE, return_value="FITS")
-    mock_read_fits = mocker.patch(
-        "simtools.io.table_handler._read_table_list_fits",
-        return_value={"table1": ["table1"], "table2": ["table2"]},
-    )
-
-    result = read_table_list(TEST_FITS, ["table1", "table2"], True)
-
-    mock_read_type.assert_called_once_with(TEST_FITS)
-    mock_read_fits.assert_called_once_with(TEST_FITS, ["table1", "table2"], True)
-    assert result == {"table1": ["table1"], "table2": ["table2"]}
-
-
-def test_read_table_list_unsupported_format(mocker):
-    mock_read_type = mocker.patch(READ_TABLE_FILE_TYPE, return_value="CSV")
-
-    result = read_table_list(TEST_CSV, ["table1"])
-
-    mock_read_type.assert_called_once_with(TEST_CSV)
-    assert result is None
-
-
-def test_read_table_list_hdf5_basic(mocker, mock_h5py_file):
-    # Mock datasets
-    dataset1 = mocker.MagicMock(spec=h5py.Dataset)
-    dataset2 = mocker.MagicMock(spec=h5py.Dataset)
-    mock_h5py_file.visititems.side_effect = lambda x: [
-        x("table1", dataset1),
-        x("table2", dataset2),
-    ]
-
-    result = _read_table_list_hdf5(TEST_H5, ["table1", "table2"], False)
-
-    assert result == {"table1": ["table1"], "table2": ["table2"]}
-
-
-def test_read_table_list_hdf5_with_indexed(mocker, mock_h5py_file):
-    # Mock datasets
-    datasets = {
-        "table1": mocker.MagicMock(spec=h5py.Dataset),
-        "table1_0": mocker.MagicMock(spec=h5py.Dataset),
-        "table1_1": mocker.MagicMock(spec=h5py.Dataset),
-        "table2": mocker.MagicMock(spec=h5py.Dataset),
-        "table2_0": mocker.MagicMock(spec=h5py.Dataset),
-    }
-
-    def mock_visititems(visitor):
-        for name, dataset in datasets.items():
-            visitor(name, dataset)
-
-    mock_h5py_file.visititems.side_effect = mock_visititems
-
-    result = _read_table_list_hdf5(TEST_H5, ["table1", "table2"], True)
-
-    assert result == {
-        "table1": ["table1", "table1_0", "table1_1"],
-        "table2": ["table2", "table2_0"],
-    }
-
-
-def test_read_table_list_hdf5_ignore_non_datasets(mocker, mock_h5py_file):
-    # Mock a group (not a dataset)
-    group = mocker.MagicMock(spec=h5py.Group)
-    dataset = mocker.MagicMock(spec=h5py.Dataset)
-
-    def mock_visititems(visitor):
-        visitor("table1", group)  # Should be ignored
-        visitor("table1", dataset)  # Should be included
-
-    mock_h5py_file.visititems.side_effect = mock_visititems
-
-    result = _read_table_list_hdf5(TEST_H5, ["table1"], False)
-
-    assert result == {"table1": ["table1"]}
-
-
-def test_read_table_list_fits_basic(mocker):
-    mock_primary = mocker.MagicMock(spec=fits.PrimaryHDU)
-    mock_primary.name = "PRIMARY"
-
-    mock_table1 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table1.name = "table1"
-    mock_table1.is_image = False
-
-    mock_table2 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table2.name = "table2"
-    mock_table2.is_image = False
-
-    mock_table3 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table3.name = "table3"
-    mock_table3.is_image = False
-
-    mock_table4 = mocker.MagicMock(spec=fits.TableHDU)
-    mock_table4.name = "table4"
-    mock_table4.is_image = False
-
-    mock_hdul = [mock_primary, mock_table1, mock_table2, mock_table3, mock_table4]
-
-    # Create a context manager mock that returns our HDU list
-    mock_fits_open = mocker.MagicMock()
-    mock_fits_open.__enter__ = mocker.Mock(return_value=mock_hdul)
-    mock_fits_open.__exit__ = mocker.Mock(return_value=None)
-
-    mocker.patch("astropy.io.fits.open", return_value=mock_fits_open)
-
-    result = _read_table_list_fits(TEST_FITS, ["table1", "table2"], False)
-
-    assert result == {"table1": ["table1"], "table2": ["table2"]}
-
-
-def test_read_table_list_fits_with_indexed(mocker):
-    mock_primary = mocker.MagicMock(spec=fits.PrimaryHDU)
-    mock_primary.name = "PRIMARY"
-
-    mock_table1 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table1.name = "table1"
-    mock_table1.is_image = False
-
-    mock_table1_0 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table1_0.name = "table1_0"
-    mock_table1_0.is_image = False
-
-    mock_table1_1 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table1_1.name = "table1_1"
-    mock_table1_1.is_image = False
-
-    mock_table2 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table2.name = "table2"
-    mock_table2.is_image = False
-
-    mock_table2_0 = mocker.MagicMock(spec=fits.BinTableHDU)
-    mock_table2_0.name = "table2_0"
-    mock_table2_0.is_image = False
-
-    mock_hdul = [
-        mock_primary,
-        mock_table1,
-        mock_table1_0,
-        mock_table1_1,
-        mock_table2,
-        mock_table2_0,
-    ]
-
-    # Create a context manager mock that returns our HDU list
-    mock_fits_open = mocker.MagicMock()
-    mock_fits_open.__enter__ = mocker.Mock(return_value=mock_hdul)
-    mock_fits_open.__exit__ = mocker.Mock(return_value=None)
-
-    mocker.patch("astropy.io.fits.open", return_value=mock_fits_open)
-
-    result = _read_table_list_fits(TEST_FITS, ["table1", "table2"], True)
-
-    assert result == {
-        "table1": ["table1", "table1_0", "table1_1"],
-        "table2": ["table2", "table2_0"],
-    }
-
-
-def test_read_table_from_hdf5_with_units(tmp_test_directory):
-    path = tmp_test_directory / "table.hdf5"
-    Table({"col1": [1.0, 2.0]}).write(path, path=TEST_TABLE_NAME)
-    with h5py.File(path, "a") as handle:
-        handle[TEST_TABLE_NAME].attrs["col1_unit"] = "m"
-
-    result = read_table_from_hdf5(path, TEST_TABLE_NAME)
-
-    assert result["col1"].unit == u.m
-    np.testing.assert_array_equal(result["col1"], [1.0, 2.0])
-
-
-def test_read_table_from_hdf5_with_selected_columns(mocker):
-    mock_file = mocker.MagicMock()
-    mock_dataset = mocker.MagicMock()
-    mock_dataset.dtype.names = ("col1", "col2")
-    mock_dataset.attrs = {"col1_unit": "m"}
-
-    selected_data = np.array([(1.0,), (2.0,)], dtype=[("col1", "f8")])
-    fields_accessor = mocker.MagicMock()
-    fields_accessor.__getitem__.return_value = selected_data
-    mock_dataset.fields.return_value = fields_accessor
-
-    mock_file.__getitem__.return_value = mock_dataset
-    mock_context = mocker.MagicMock()
-    mock_context.__enter__.return_value = mock_file
-    mocker.patch(H5PY_FILE, return_value=mock_context)
-    mock_table_read = mocker.patch(ASTROPY_TABLE_READ)
-
-    result = read_table_from_hdf5(TEST_H5, TEST_TABLE_NAME, columns=["col1"])
-
-    mock_table_read.assert_not_called()
-    mock_dataset.fields.assert_called_once_with(["col1"])
-    assert result.colnames == ["col1"]
-    assert result["col1"].unit == u.Unit("m")
+    assert read_metadata_document(product, "SIMULATION_METADATA") == {"n": 3}
+    with zstd.open(product, "rb") as stream, fits.open(BytesIO(stream.read())) as hdus:
+        hdus.verify("exception")
+        assert hdus["TRIGGERS"].header["NAXIS2"] == 0
+        assert hdus["SHOWERS"].columns["name"].format == "6A"
+        assert json.loads(hdus["METADATA"].data["JSON"][0].tobytes()) == {
+            "ids": seen,
+            "label": "\u03b1",
+        }
+    table = read_table_from_fits(product, "SHOWERS")
+    np.testing.assert_array_equal(table["id"], [0, 2**31, 2**32 - 1])
+    assert table["id"].dtype == np.uint32
+    assert list(table["name"]) == ["a", "longer", "last"]
+    assert table["energy"].unit == u.TeV
+    np.testing.assert_array_equal(table["energy"], [np.pi] * 3)
+    assert read_table_from_fits(product, "SHOWERS", ["name", "id"]).colnames == ["name", "id"]
+    with pytest.raises(KeyError, match="not found"):
+        read_table_from_fits(product, "SHOWERS", ["absent"])
+
+
+def test_metadata_validation(product):
+    write_tables([_table()], product, metadata_documents={"METADATA": {"a": 1}})
+    with pytest.raises(KeyError, match="not found"):
+        read_metadata_document(product, "MISSING")
+    with open_fits(product) as hdus:
+        with pytest.raises(ValueError, match="one record"):
+            metadata_from_hdu(hdus[0])
+        hdu = hdus["METADATA"]
+        hdu.header["JSONLEN"] = 0
+        with pytest.raises(ValueError, match="length"):
+            metadata_from_hdu(hdu)
+        hdu.header["CODEC"] = "UNKNOWN"
+        with pytest.raises(ValueError, match="encoding"):
+            metadata_from_hdu(hdu)
 
 
 @pytest.mark.parametrize(
-    ("dtype", "expected"),
+    ("tables", "message"),
     [
-        ([("col1", "S3")], ["abc", "def"]),
-        ([("col1", object)], ["abc", "def"]),
+        ([], "without tables"),
+        ([Table({"x": [1]})], "EXTNAME"),
+        ([_table(), _table()], "Duplicate output"),
+        ([_table("FILE_INFO", file_id=[0]), _table(file_id=[1])], "Unknown file_id"),
     ],
 )
-def test_read_table_from_hdf5_decodes_selected_string_columns(mocker, dtype, expected):
-    mock_file = mocker.MagicMock()
-    mock_dataset = mocker.MagicMock()
-    mock_dataset.dtype.names = ("col1",)
-    mock_dataset.attrs = {}
-
-    selected_data = np.array([(b"abc",), (b"def",)], dtype=dtype)
-    mock_dataset.fields.return_value = selected_data
-
-    mock_file.__getitem__.return_value = mock_dataset
-    mock_context = mocker.MagicMock()
-    mock_context.__enter__.return_value = mock_file
-    mocker.patch(H5PY_FILE, return_value=mock_context)
-
-    result = read_table_from_hdf5(TEST_H5, TEST_TABLE_NAME, columns=["col1"])
-
-    assert list(result["col1"]) == expected
-    assert result["col1"].dtype.kind == "U"
+def test_invalid_tables(product, tables, message):
+    with pytest.raises(ValueError, match=message):
+        write_tables(tables, product)
+    assert not product.exists()
 
 
-def test_read_table_from_hdf5_with_missing_selected_columns(mocker):
-    mock_file = mocker.MagicMock()
-    mock_dataset = mocker.MagicMock()
-    mock_dataset.dtype.names = ("col1",)
-    mock_dataset.attrs = {}
-    mock_file.__getitem__.return_value = mock_dataset
-    mock_context = mocker.MagicMock()
-    mock_context.__enter__.return_value = mock_file
-    mocker.patch(H5PY_FILE, return_value=mock_context)
+def test_invalid_chunks(product):
+    with pytest.raises(TypeError, match="non-string or missing"):
+        write_tables([_table(text=np.array(["x", None], dtype=object))], product)
+    with pytest.raises(ValueError, match="Inconsistent type"):
+        write_table_chunks([_table(), _table(value=[1.5])], product)
+    with pytest.raises(ValueError, match="Inconsistent columns or units"):
+        write_table_chunks([_table(), _table(value=[1] * u.m)], product)
 
-    with pytest.raises(KeyError, match="not found in table"):
-        read_table_from_hdf5(TEST_H5, TEST_TABLE_NAME, columns=["col2"])
+
+@pytest.mark.parametrize(
+    ("documents", "error"),
+    [([], TypeError), ({"SHOWERS": {}}, ValueError), ({"a/b": {}}, ValueError)],
+)
+def test_invalid_documents(product, documents, error):
+    with pytest.raises(error, match="metadata"):
+        write_tables([_table()], product, metadata_documents=documents)
+
+
+def test_interrupted_write(product):
+    product.write_bytes(b"existing")
+
+    def failing_chunks():
+        yield [_table()]
+        raise RuntimeError("interrupted")
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        write_table_chunks(failing_chunks(), product, activity_id="abc/123")
+    assert product.read_bytes() == b"existing"
+    assert len(list(product.parent.glob(product.name + ".incomplete-abc_123-*"))) == 1

@@ -20,7 +20,7 @@ _ARGUMENTS = (
     ),
     cli.ArgumentDefinition(
         "show_entry",
-        help="Print one HDF5 root dataset, for example SIMULATION_METADATA or SHOWERS.",
+        help="Print one FITS extension, for example SIMULATION_METADATA or SHOWERS.",
         default=None,
         type=str,
     ),

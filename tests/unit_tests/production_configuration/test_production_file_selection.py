@@ -49,7 +49,7 @@ def _write_manifest(base, job_name, run_number, he_interaction="qgs3", zenith=No
     base = Path(base)
     job_directory = base / job_name
     job_directory.mkdir()
-    data_file = job_directory / f"gamma_run{run_number:06d}.reduced_event_data.hdf5"
+    data_file = job_directory / f"gamma_run{run_number:06d}.reduced_event_data.fits.zst"
     simtel_file = job_directory / f"gamma_run{run_number:06d}.simtel.zst"
     data_file.touch()
     simtel_file.touch()
@@ -109,8 +109,8 @@ def test_select_file_groups_filters_quantities_and_orders_runs(tmp_test_director
     assert result["configuration_groups"] == 1
     assert result["groups"][0].run_numbers == [1, 2]
     assert [path.name for path in result["groups"][0].file_paths] == [
-        "gamma_run000001.reduced_event_data.hdf5",
-        "gamma_run000002.reduced_event_data.hdf5",
+        "gamma_run000001.reduced_event_data.fits.zst",
+        "gamma_run000002.reduced_event_data.fits.zst",
     ]
 
 
@@ -141,7 +141,7 @@ def test_select_file_groups_reports_missing_runs(tmp_test_directory):
 
 def test_select_file_groups_keeps_multiple_files_from_one_run(tmp_test_directory):
     manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
-    second_file = manifest_path.parent / "gamma_run000001.part0002.reduced_event_data.hdf5"
+    second_file = manifest_path.parent / "gamma_run000001.part0002.reduced_event_data.fits.zst"
     second_file.touch()
     manifest = collect_data_from_file(manifest_path)
     manifest["files"]["reduced_event_data"].append(second_file.name)
@@ -151,8 +151,8 @@ def test_select_file_groups_keeps_multiple_files_from_one_run(tmp_test_directory
 
     assert result["groups"][0].run_numbers == [1]
     assert [path.name for path in result["groups"][0].file_paths] == [
-        "gamma_run000001.reduced_event_data.hdf5",
-        "gamma_run000001.part0002.reduced_event_data.hdf5",
+        "gamma_run000001.reduced_event_data.fits.zst",
+        "gamma_run000001.part0002.reduced_event_data.fits.zst",
     ]
 
 
@@ -219,7 +219,7 @@ def test_check_manifest_rejects_paths_outside_job_directory(tmp_test_directory):
 
 def test_check_manifest_rejects_missing_files(tmp_test_directory):
     manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
-    (manifest_path.parent / "gamma_run000001.reduced_event_data.hdf5").unlink()
+    (manifest_path.parent / "gamma_run000001.reduced_event_data.fits.zst").unlink()
 
     with pytest.raises(FileNotFoundError, match="references missing file"):
         check_manifest(manifest_path)
@@ -271,17 +271,19 @@ def test_inventory_production_files_discovers_nested_simulation_outputs(tmp_test
     simtel_file = job_directory / "sim_telarray" / "run000001" / "gamma_run000001.simtel.zst"
     log_file = job_directory / "sim_telarray" / "run000001" / "gamma_run000001.simtel.log.gz"
     reduced_file = (
-        job_directory / "sim_telarray" / "run000001" / "gamma_run000001.reduced_event_data.hdf5"
+        job_directory / "sim_telarray" / "run000001" / "gamma_run000001.reduced_event_data.fits.zst"
     )
     simtel_file.parent.mkdir(parents=True)
     simtel_file.touch()
     log_file.touch()
     reduced_file.touch()
-    (job_directory / "trigger.trigger_histograms.hdf5").touch()
+    (job_directory / "trigger.trigger_histograms.fits.zst").touch()
     (job_directory / "unrecognized.txt").touch()
 
     assert inventory_production_files(job_directory) == {
-        "reduced_event_data": ["sim_telarray/run000001/gamma_run000001.reduced_event_data.hdf5"],
+        "reduced_event_data": [
+            "sim_telarray/run000001/gamma_run000001.reduced_event_data.fits.zst"
+        ],
         "sim_telarray": ["sim_telarray/run000001/gamma_run000001.simtel.zst"],
         SIM_TELARRAY_LOG_TYPE: ["sim_telarray/run000001/gamma_run000001.simtel.log.gz"],
     }
@@ -335,7 +337,7 @@ def test_check_manifest_rejects_mismatched_embedded_simtel_metadata(tmp_test_dir
 def test_validate_required_production_outputs_rejects_incomplete_job(tmp_test_directory):
     with pytest.raises(ValueError, match="no 'sim_telarray' output"):
         validate_required_production_outputs(
-            {"reduced_event_data": ["gamma.reduced_event_data.hdf5"]},
+            {"reduced_event_data": ["gamma.reduced_event_data.fits.zst"]},
             ["corsika", "sim_telarray"],
             tmp_test_directory,
         )
@@ -598,7 +600,7 @@ def test_manifest_path_and_file_suffix_validation(tmp_test_directory):
 @pytest.mark.parametrize(
     ("file_type", "suffix"),
     [
-        ("reduced_event_data", ".reduced_event_data.hdf5"),
+        ("reduced_event_data", ".reduced_event_data.fits.zst"),
         ("sim_telarray", ".simtel"),
         (SIM_TELARRAY_LOG_TYPE, ".simtel.log"),
         (SIM_TELARRAY_LOG_TYPE, ".simtel.err"),
@@ -606,13 +608,21 @@ def test_manifest_path_and_file_suffix_validation(tmp_test_directory):
         (CORSIKA_SOFTWARE, ".corsika"),
         (CORSIKA_LOG_TYPE, ".corsika.log"),
         (CORSIKA_LOG_TYPE, ".corsika.err"),
-        ("trigger_histograms", ".trigger_histograms.hdf5"),
+        ("trigger_histograms", ".trigger_histograms.fits.zst"),
     ],
 )
 @pytest.mark.parametrize("compression", ["", ".gz", ".zst"])
 def test_all_production_file_types_accept_compression_suffixes(
     file_type, suffix, compression, tmp_test_directory
 ):
+    if suffix.endswith(".fits.zst") and compression:
+        with pytest.raises(ValueError, match="suffix is inconsistent"):
+            _validate_file_type(
+                Path(tmp_test_directory) / f"run000001{suffix}{compression}",
+                file_type,
+                "manifest.yml",
+            )
+        return
     _validate_file_type(
         Path(tmp_test_directory) / f"run000001{suffix}{compression}",
         file_type,

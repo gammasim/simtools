@@ -132,7 +132,7 @@ def validate_file_type(file_path, file_type):
     file_path : str or Path
         Path to the file to validate.
     file_type : str
-        Registered file type name, e.g., "hdf5", "json_or_yaml",
+        Registered file type name, e.g., "fits", "json_or_yaml",
     """
     path = Path(file_path)
     expected_suffixes = _suffixes_for_file_type(file_type)

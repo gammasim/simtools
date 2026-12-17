@@ -104,4 +104,4 @@ callers; new workflows should use the physical settings and event records.
 `EventDataWriter` creates typed tables, validates records, and writes bounded
 chunks independently of native parsing. Format readers must keep their own
 buffers bounded; `EventioReader` retains at most one shower's reuse positions.
-The HDF5 product and its units remain the same when an input reader changes.
+The FITS product and its units remain the same when an input reader changes.

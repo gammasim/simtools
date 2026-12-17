@@ -27,7 +27,7 @@ _OUTPUT_ARGUMENTS = (
 _ARGUMENTS = (
     cli.ArgumentDefinition(
         "trigger_histogram_file",
-        help="Trigger-histogram HDF5 file or glob from simtools-write-trigger-histograms.",
+        help="Trigger-histogram FITS file or glob from simtools-write-trigger-histograms.",
         type=str,
         exclusive_group="trigger_histogram_input",
         exclusive_group_required=True,
@@ -35,7 +35,7 @@ _ARGUMENTS = (
     cli.ArgumentDefinition(
         "trigger_histogram_directory",
         help=(
-            "Directory containing precomputed trigger-histogram HDF5 products. "
+            "Directory containing precomputed trigger-histogram FITS products. "
             "Each supported particle is processed into its own output subdirectory."
         ),
         type=str,

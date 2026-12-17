@@ -23,8 +23,8 @@ def mock_reader(mocker):
 
 
 @pytest.fixture
-def hdf5_file_name():
-    return "test_file.h5"
+def fits_file_name():
+    return "test_file.fits.zst"
 
 
 @pytest.fixture
@@ -43,16 +43,16 @@ def reduced_file_info():
     }
 
 
-def test_init(mock_reader, hdf5_file_name):
+def test_init(mock_reader, fits_file_name):
     test_telescope_list = [1, 2]
-    histograms = EventDataHistograms(hdf5_file_name, "test_array", test_telescope_list)
+    histograms = EventDataHistograms(fits_file_name, "test_array", test_telescope_list)
 
-    assert histograms.event_data_file == hdf5_file_name
-    mock_reader.assert_called_once_with(hdf5_file_name, telescope_list=test_telescope_list)
+    assert histograms.event_data_file == fits_file_name
+    mock_reader.assert_called_once_with(fits_file_name, telescope_list=test_telescope_list)
 
 
-def test_energy_bins(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_energy_bins(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     mock_reader.return_value.triggered_shower_data.simulated_energy = np.array([1, 10, 100])
     bins = histograms.energy_bins
     assert isinstance(bins, np.ndarray)
@@ -82,8 +82,8 @@ def test_energy_bins_reject_empty_simulated_range():
         _ = histograms.energy_bins
 
 
-def test_core_distance_bins(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_core_distance_bins(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     mock_reader.return_value.triggered_shower_data.core_distance_shower = np.array([10, 20, 30])
     bins = histograms.core_distance_bins
     np.testing.assert_allclose(bins, np.linspace(0.0, 1.0e5, 100))
@@ -104,15 +104,15 @@ def test_core_distance_bin_width_must_be_positive():
         EventDataHistograms.create_accumulator(core_distance_bin_width=0.0 * u.m)
 
 
-def test_view_cone_bins(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_view_cone_bins(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     mock_reader.return_value.triggered_data.angular_distance = np.array([0.5, 1.0, 1.5])
     bins = histograms.view_cone_bins
     np.testing.assert_allclose(bins, np.linspace(0.0, 20.0, 100))
 
 
-def test_release_event_data_handles_non_1d_none_event_data(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_release_event_data_handles_non_1d_none_event_data(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     histograms._fill_state.histogram_specs = {
         "energy": {"1d": True, "event_data": mock_reader.return_value},
         "reuse_mean_vs_core_distance_vs_energy": {"1d": False, "event_data": None},
@@ -137,8 +137,8 @@ def test_release_event_data_handles_non_1d_none_event_data(mock_reader, hdf5_fil
     )
 
 
-def test_fill_populates_primary_particle(mock_reader, hdf5_file_name, mocker, reduced_file_info):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_fill_populates_primary_particle(mock_reader, fits_file_name, mocker, reduced_file_info):
+    histograms = EventDataHistograms(fits_file_name)
 
     mock_reader.return_value.data_sets = ["test_dataset"]
     mock_reader.return_value.read_event_data.return_value = (
@@ -159,7 +159,7 @@ def test_fill_populates_primary_particle(mock_reader, hdf5_file_name, mocker, re
 
 
 def test_fill_reads_multiple_files_sequentially(mock_reader, mocker):
-    histograms = EventDataHistograms(["test_file_1.h5", "test_file_2.h5"])
+    histograms = EventDataHistograms(["test_file_1.fits.zst", "test_file_2.fits.zst"])
 
     mock_file_info = mocker.Mock()
     mock_event_data = mocker.Mock()
@@ -188,7 +188,7 @@ def test_fill_reads_multiple_files_sequentially(mock_reader, mocker):
     histograms.fill()
 
     opened_files = [call.args[0] for call in mock_reader.call_args_list]
-    assert set(opened_files) >= {"test_file_1.h5", "test_file_2.h5"}
+    assert set(opened_files) >= {"test_file_1.fits.zst", "test_file_2.fits.zst"}
     assert all(call.kwargs == {"telescope_list": None} for call in mock_reader.call_args_list)
 
     read_calls = mock_reader.return_value.read_event_data.call_args_list
@@ -200,18 +200,18 @@ def test_fill_reads_multiple_files_sequentially(mock_reader, mocker):
 def test_iter_readers_skips_unreadable_files_when_enabled(mocker, exception):
     mocker.patch(
         "simtools.sim_events.histograms.resolve_file_patterns",
-        return_value=["bad_file.h5"],
+        return_value=["bad_file.fits.zst"],
     )
     mocker.patch("simtools.sim_events.histograms.EventDataReader", side_effect=exception)
 
-    histograms = EventDataHistograms("*.h5", skip_invalid_event_data_files=True)
+    histograms = EventDataHistograms("*.fits.zst", skip_invalid_event_data_files=True)
 
     assert list(histograms._iter_readers()) == []
 
 
 @pytest.mark.parametrize("exception", [OSError("bad file"), KeyError("missing dataset")])
-def test_fill_skips_read_errors_when_enabled(mock_reader, mocker, hdf5_file_name, exception):
-    histograms = EventDataHistograms(hdf5_file_name, skip_invalid_event_data_files=True)
+def test_fill_skips_read_errors_when_enabled(mock_reader, mocker, fits_file_name, exception):
+    histograms = EventDataHistograms(fits_file_name, skip_invalid_event_data_files=True)
     mock_reader.return_value.data_sets = ["test_dataset"]
     mock_reader.return_value.read_event_data.side_effect = exception
     mocker.patch.object(histograms, "print_summary")
@@ -222,14 +222,14 @@ def test_fill_skips_read_errors_when_enabled(mock_reader, mocker, hdf5_file_name
         histograms.fill()
 
     mock_reader.return_value.read_event_data.assert_called_once_with(
-        hdf5_file_name, table_name_map="test_dataset"
+        fits_file_name, table_name_map="test_dataset"
     )
 
 
 def test_fill_accumulates_histograms_across_data_sets(
-    mock_reader, hdf5_file_name, mocker, reduced_file_info
+    mock_reader, fits_file_name, mocker, reduced_file_info
 ):
-    histograms = EventDataHistograms(hdf5_file_name)
+    histograms = EventDataHistograms(fits_file_name)
 
     mock_reader.return_value.data_sets = ["dataset_0", "dataset_1"]
     mock_reader.return_value.read_event_data.return_value = (
@@ -274,24 +274,24 @@ def test_fill_accumulates_histograms_across_data_sets(
 
     np.testing.assert_array_equal(histograms.histograms["energy"].values, np.array([2, 1]))
     assert mock_reader.return_value.read_event_data.call_args_list == [
-        mocker.call(hdf5_file_name, table_name_map="dataset_0"),
-        mocker.call(hdf5_file_name, table_name_map="dataset_1"),
+        mocker.call(fits_file_name, table_name_map="dataset_0"),
+        mocker.call(fits_file_name, table_name_map="dataset_1"),
     ]
 
 
 def test_update_file_info_rejects_mixed_exposure_metadata(
-    mock_reader, hdf5_file_name, reduced_file_info
+    mock_reader, fits_file_name, reduced_file_info
 ):
-    histograms = EventDataHistograms(hdf5_file_name)
-    histograms._update_file_info(reduced_file_info, source_file="first.h5")
+    histograms = EventDataHistograms(fits_file_name)
+    histograms._update_file_info(reduced_file_info, source_file="first.fits.zst")
 
     different_info = dict(reduced_file_info, scatter_area=2.0 * u.cm**2)
-    with pytest.raises(ValueError, match=r"first\.h5.*second\.h5.*scatter_area"):
-        histograms._update_file_info(different_info, source_file="second.h5")
+    with pytest.raises(ValueError, match=r"first\.fits.zst.*second\.fits.zst.*scatter_area"):
+        histograms._update_file_info(different_info, source_file="second.fits.zst")
 
 
-def test_merge_histograms_rejects_different_bin_edges(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_merge_histograms_rejects_different_bin_edges(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     histograms.histograms = {
         "energy": Histogram.from_edges([np.array([0.0, 1.0, 2.0])], values=np.array([1, 2]))
     }
@@ -302,8 +302,8 @@ def test_merge_histograms_rejects_different_bin_edges(mock_reader, hdf5_file_nam
         )
 
 
-def test_triggered_reuse_counts_repeat_per_triggered_event(mock_reader, hdf5_file_name, mocker):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_triggered_reuse_counts_repeat_per_triggered_event(mock_reader, fits_file_name, mocker):
+    histograms = EventDataHistograms(fits_file_name)
     triggered_data = mocker.Mock(
         file_id=np.array([0, 0, 0]),
         shower_id=np.array([1, 1, 2]),
@@ -355,7 +355,7 @@ def test_accumulate_reuse_bin_values_vectorized_1d_and_2d():
 
 
 def test_accumulate_reuse_histograms_match_triggered_event_phase_space(
-    mock_reader, hdf5_file_name, mocker
+    mock_reader, fits_file_name, mocker
 ):
     histograms = EventDataHistograms.create_accumulator(
         energy_bins_per_decade=1,
@@ -448,11 +448,11 @@ def mock_histograms(mocker):
         side_effect=lambda file_names: file_names if isinstance(file_names, list) else [file_names],
     )
     mocker.patch("simtools.sim_events.histograms.EventDataReader")
-    return EventDataHistograms("dummy_file.h5", "test_array")
+    return EventDataHistograms("dummy_file.fits.zst", "test_array")
 
 
-def test_view_cone_bins_from_bin_width(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name, angular_distance_bin_width=0.5 * u.deg)
+def test_view_cone_bins_from_bin_width(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name, angular_distance_bin_width=0.5 * u.deg)
     histograms.file_info = {
         "viewcone_min": 0.25 * u.deg,
         "viewcone_max": 1.5 * u.deg,
@@ -461,8 +461,8 @@ def test_view_cone_bins_from_bin_width(mock_reader, hdf5_file_name):
     np.testing.assert_allclose(histograms.view_cone_bins, [0.25, 0.75, 1.25, 1.5])
 
 
-def test_calculate_cumulative_data(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_calculate_cumulative_data(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     histograms.reader.data_sets = [{"TRIGGERS": "TRIGGERS"}]
 
     # Seed the public histogram mapping with values and bin edges.
@@ -513,8 +513,8 @@ def test_calculate_cumulative_data(mock_reader, hdf5_file_name):
     )
 
 
-def test_calculate_efficiency_data(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_calculate_efficiency_data(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     histograms.reader.data_sets = [{"TRIGGERS": "TRIGGERS"}]
 
     # Mock histograms for triggered and simulated events.
@@ -543,8 +543,8 @@ def test_calculate_efficiency_data(mock_reader, hdf5_file_name):
     )
 
 
-def test_calculate_efficiency_data_shape_mismatch(mock_reader, hdf5_file_name, caplog):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_calculate_efficiency_data_shape_mismatch(mock_reader, fits_file_name, caplog):
+    histograms = EventDataHistograms(fits_file_name)
     histograms.reader.data_sets = [{"TRIGGERS": "TRIGGERS"}]
     histograms.histograms = {
         "energy": Histogram.from_edges([np.arange(3)], values=np.array([10, 20])),
@@ -562,8 +562,8 @@ def test_calculate_efficiency_data_shape_mismatch(mock_reader, hdf5_file_name, c
     )
 
 
-def test_calculate_efficiency_data_missing_histograms(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_calculate_efficiency_data_missing_histograms(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     histograms.reader.data_sets = [{"TRIGGERS": "TRIGGERS"}]
 
     # Mock histograms with missing triggered histogram (as dict)
@@ -575,8 +575,8 @@ def test_calculate_efficiency_data_missing_histograms(mock_reader, hdf5_file_nam
     assert "energy_eff" not in efficiency_data
 
 
-def test_view_cone_bins_min_equals_max(mock_reader, hdf5_file_name):
-    histograms = EventDataHistograms(hdf5_file_name)
+def test_view_cone_bins_min_equals_max(mock_reader, fits_file_name):
+    histograms = EventDataHistograms(fits_file_name)
     histograms.file_info = {
         "viewcone_min": 5.0 * u.deg,
         "viewcone_max": 5.0 * u.deg,
@@ -588,7 +588,7 @@ def test_view_cone_bins_min_equals_max(mock_reader, hdf5_file_name):
     assert bins[-1] == pytest.approx(5.5)
 
 
-def test_accumulate_tracks_angular_distance_range(mock_reader, hdf5_file_name, mocker):
+def test_accumulate_tracks_angular_distance_range(mock_reader, fits_file_name, mocker):
     histograms = EventDataHistograms.create_accumulator()
     triggered_data = mocker.Mock(angular_distance=np.array([0.1, 0.1]))
     mocker.patch.object(histograms, "_update_file_info")

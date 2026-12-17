@@ -7,12 +7,11 @@ from collections import Counter
 from pathlib import Path
 
 import astropy.units as u
-import h5py
 import numpy as np
 from astropy.io.registry import IORegistryError
 from astropy.table import Table, vstack
 
-from simtools.histogram.hdf5 import read_histograms, write_histograms
+from simtools.histogram.fits import HISTOGRAM_INDEX, histogram_hdus, read_histograms
 from simtools.histogram.histogram import Histogram
 from simtools.io import table_handler
 from simtools.io.ascii_handler import write_data_to_file
@@ -41,7 +40,6 @@ from simtools.sim_events.histograms import EventDataHistograms
 from simtools.sim_events.metadata import build_standard_metadata
 from simtools.sim_events.trigger_histogram_format import (
     TRIGGER_HISTOGRAM_BINS_TABLE,
-    TRIGGER_HISTOGRAM_DENSE_GROUP,
     TRIGGER_HISTOGRAM_METADATA_TABLE,
     TRIGGER_SUBSET_HISTOGRAMS_TABLE,
     TRIGGER_TOPOLOGY_COUNTS_TABLE,
@@ -74,7 +72,6 @@ _DEFAULT_HISTOGRAM_SETTINGS = {
 
 _logger = logging.getLogger(__name__)
 
-_DENSE_HISTOGRAM_FORMAT_VERSION = 2
 
 _DERIVED_HISTOGRAM_SUFFIXES = ("_eff", "_cumulative")
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
@@ -263,39 +260,25 @@ def _create_metadata_table(
     return metadata
 
 
-def _write_dense_histogram_payload(reference_specs, output_file):
-    """Write persisted histogram arrays and bin edges as dense HDF5 datasets."""
-    with h5py.File(output_file, "a") as hdf5_file:
-        dense_group = hdf5_file.require_group(TRIGGER_HISTOGRAM_DENSE_GROUP)
-        dense_group.attrs["format_version"] = _DENSE_HISTOGRAM_FORMAT_VERSION
-        for spec in reference_specs:
-            reference_group = dense_group.create_group(str(spec["reference_id"]))
-            persisted = {
-                name: histogram
-                for name, histogram in spec["histograms"].histograms.items()
-                if not name.endswith(_DERIVED_HISTOGRAM_SUFFIXES)
-                and isinstance(histogram, Histogram)
-            }
-            write_histograms(reference_group, persisted)
+def _dense_histogram_hdus(reference_specs):
+    """Build FITS image and index HDUs for non-derived histograms."""
+    payloads = {}
+    for spec in reference_specs:
+        reference_id = str(spec["reference_id"])
+        if reference_id in payloads:
+            raise ValueError(f"Duplicate histogram reference ID '{reference_id}'.")
+        payloads[reference_id] = {
+            name: histogram
+            for name, histogram in spec["histograms"].histograms.items()
+            if not name.endswith(_DERIVED_HISTOGRAM_SUFFIXES) and isinstance(histogram, Histogram)
+        }
+    return histogram_hdus(payloads)
 
 
 def load_dense_histogram_payloads(reference_file):
-    """Load dense histograms grouped by reference id."""
-    with h5py.File(reference_file, "r") as hdf5_file:
-        if TRIGGER_HISTOGRAM_DENSE_GROUP not in hdf5_file:
-            return {}
-
-        dense_group = hdf5_file[TRIGGER_HISTOGRAM_DENSE_GROUP]
-        version = dense_group.attrs.get("format_version")
-        if version != _DENSE_HISTOGRAM_FORMAT_VERSION:
-            raise ValueError(
-                f"Unsupported trigger histogram format in '{reference_file}': found "
-                f"{version}, supported version is {_DENSE_HISTOGRAM_FORMAT_VERSION}."
-            )
-        return {
-            reference_id: read_histograms(reference_group)
-            for reference_id, reference_group in dense_group.items()
-        }
+    """Load dense histograms grouped by reference ID."""
+    with table_handler.open_fits(reference_file) as hdulist:
+        return read_histograms(hdulist)
 
 
 def inspect_trigger_histogram_file(file_path, format_report=True):
@@ -315,27 +298,19 @@ def inspect_trigger_histogram_file(file_path, format_report=True):
         Formatted report string, structured report dictionary, or None if the file
         does not contain trigger-histogram products.
     """
-    with h5py.File(file_path, "r") as hdf5_file:
-        has_metadata = TRIGGER_HISTOGRAM_METADATA_TABLE in hdf5_file
-        has_dense_group = TRIGGER_HISTOGRAM_DENSE_GROUP in hdf5_file
-        if not has_metadata and not has_dense_group:
+    with table_handler.open_fits(file_path) as hdulist:
+        has_metadata = TRIGGER_HISTOGRAM_METADATA_TABLE in hdulist
+        has_index = HISTOGRAM_INDEX in hdulist
+        if not has_metadata and not has_index:
             return None
-
-        dense_reference_ids = (
-            sorted(
-                str(reference_id)
-                for reference_id in hdf5_file[TRIGGER_HISTOGRAM_DENSE_GROUP].keys()
-            )
-            if has_dense_group
-            else []
-        )
+        dense_reference_ids = sorted(read_histograms(hdulist)) if has_index else []
 
     metadata_reference_ids = []
     if has_metadata:
         metadata = table_handler.read_tables(
             file_path,
             [TRIGGER_HISTOGRAM_METADATA_TABLE],
-            file_type="HDF5",
+            file_type="FITS",
         )[TRIGGER_HISTOGRAM_METADATA_TABLE]
         metadata_reference_ids = sorted(str(row["reference_id"]) for row in metadata)
 
@@ -453,7 +428,7 @@ def discover_event_data_groups(event_data_directory):
     Parameters
     ----------
     event_data_directory : str or pathlib.Path
-        Directory containing direct-child reduced event-data HDF5 files.
+        Directory containing direct-child reduced event-data FITS files.
 
     Returns
     -------
@@ -498,7 +473,7 @@ def _write_trigger_histogram_product(
 ):
     """Build and write one trigger-histogram product from production sources."""
     telescope_configs = telescope_configs or _resolve_telescope_configs(args_dict, context)
-    output_file = validate_file_type(output_file, file_type="hdf5")
+    output_file = validate_file_type(output_file, file_type="fits")
 
     reference_specs = []
     job_specs = [
@@ -543,7 +518,8 @@ def _write_trigger_histogram_product(
         ],
         output_file,
         overwrite_existing=True,
-        file_type="HDF5",
+        file_type="FITS",
+        extra_hdus=_dense_histogram_hdus(reference_specs),
         metadata_documents={
             "METADATA": build_standard_metadata(
                 args_dict,
@@ -553,7 +529,6 @@ def _write_trigger_histogram_product(
             ),
         },
     )
-    _write_dense_histogram_payload(reference_specs, output_file)
     if product_metadata is not None:
         _write_trigger_histogram_metadata(args_dict, output_file, product_metadata)
     return metadata_table, bin_table
@@ -627,8 +602,8 @@ def _write_directory_products(args_dict, context=None):
     jobs = []
     for index, (group_name, event_data_files) in enumerate(groups):
         output_file = validate_file_type(
-            output_directory / f"{group_name}.trigger_histograms.hdf5",
-            file_type="hdf5",
+            output_directory / f"{group_name}.trigger_histograms.fits.zst",
+            file_type="fits",
         )
         jobs.append(
             _group_job(
@@ -689,8 +664,8 @@ def _write_production_selection_products(args_dict, context=None):
                 include_hash=True,
             )
         output_file = validate_file_type(
-            output_directory / f"{output_stem}.trigger_histograms.hdf5",
-            file_type="hdf5",
+            output_directory / f"{output_stem}.trigger_histograms.fits.zst",
+            file_type="fits",
         )
         metadata_file = output_file.with_suffix(".yml")
         if output_file.exists() or metadata_file.exists():
@@ -737,7 +712,7 @@ def write_trigger_histograms(args_dict, context=None):
     Raises
     ------
     ValueError
-        If the output file does not use an HDF5 suffix or no supported telescope
+        If the output file does not use a FITS suffix or no supported telescope
         selection is provided.
     """
     context = with_resolved_model_reader(context or RunContext.from_environment())
@@ -929,12 +904,12 @@ def _histogram_settings(args_dict):
 
 def load_trigger_histograms(reference_file):
     """
-    Load trigger-histogram metadata and bin tables from HDF5.
+    Load trigger-histogram metadata and bin tables from FITS.
 
     Parameters
     ----------
     reference_file : str or pathlib.Path
-        Path to the trigger-histogram HDF5 file.
+        Path to the trigger-histogram FITS file.
 
     Returns
     -------
@@ -944,7 +919,7 @@ def load_trigger_histograms(reference_file):
     tables = table_handler.read_tables(
         reference_file,
         [TRIGGER_HISTOGRAM_METADATA_TABLE, TRIGGER_HISTOGRAM_BINS_TABLE],
-        file_type="HDF5",
+        file_type="FITS",
     )
     return tables[TRIGGER_HISTOGRAM_METADATA_TABLE], tables[TRIGGER_HISTOGRAM_BINS_TABLE]
 
@@ -997,7 +972,7 @@ def _as_float_degrees(value):
 
 
 def _histograms_from_reference_row_dense(row, loaded_histograms):
-    """Reconstruct finalized EventDataHistograms from dense HDF5 payloads."""
+    """Reconstruct finalized EventDataHistograms from dense FITS payloads."""
     histograms = EventDataHistograms.create_accumulator(
         array_name=row["array_name"],
         telescope_list=list(filter(None, str(row["telescope_ids"]).split(","))),
@@ -1030,12 +1005,12 @@ def _histograms_from_reference_row_dense(row, loaded_histograms):
 
 def load_event_data_histograms(reference_file, array_names=None, production_indices=None):
     """
-    Load finalized EventDataHistograms objects from a trigger-histogram HDF5 file.
+    Load finalized EventDataHistograms objects from a trigger-histogram FITS file.
 
     Parameters
     ----------
     reference_file : str or pathlib.Path
-        Path to the trigger-histogram HDF5 file.
+        Path to the trigger-histogram FITS file.
     array_names : list[str], optional
         Restrict loaded histograms to these array names.
     production_indices : list[int], optional
@@ -1050,7 +1025,7 @@ def load_event_data_histograms(reference_file, array_names=None, production_indi
     metadata = table_handler.read_tables(
         reference_file,
         [TRIGGER_HISTOGRAM_METADATA_TABLE],
-        file_type="HDF5",
+        file_type="FITS",
     )[TRIGGER_HISTOGRAM_METADATA_TABLE]
 
     if array_names:

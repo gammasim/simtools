@@ -13,13 +13,13 @@ core distance distributions.
 **Command line arguments**
 
 trigger_histogram_file (str, required)
-    Precomputed trigger-histogram HDF5 file from ``simtools-write-trigger-histograms``.
+    Precomputed trigger-histogram FITS file from ``simtools-write-trigger-histograms``.
     A glob pattern selects a threshold scan; each product must have its matching
     trigger-histogram metadata YAML file. Set ``array_layout_name`` for a scan.
     Triggered energy, core-distance and angular-distance plots are written under
     one ``threshold-<value><unit>`` directory per threshold.
 array_layout_name (str, optional)
-    Optional array layout name to select from a precomputed trigger-histogram HDF5 file.
+    Optional array layout name to select from a precomputed trigger-histogram FITS file.
 output_path (str, required)
     Output directory for the generated plots.
 
@@ -30,7 +30,7 @@ Generate plots from a precomputed trigger-histogram file:
 .. code-block:: console
 
     simtools-plot-simulated-event-distributions \
-        --trigger_histogram_file trigger_histograms.hdf5 \
+        --trigger_histogram_file trigger_histograms.fits.zst \
         --array_layout_name alpha \
         --output_path simtools_output
 ```

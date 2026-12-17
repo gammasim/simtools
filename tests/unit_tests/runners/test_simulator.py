@@ -480,7 +480,7 @@ def test_reduced_event_lists_obdeect_camera(array_simulator, mocker, tmp_test_di
     kwargs = mock_write.call_args.kwargs
     assert kwargs["input_files"] == camera_files
     assert len(kwargs["output_files"]) == 2
-    assert all(str(f).endswith(".reduced_event_data.hdf5") for f in kwargs["output_files"])
+    assert all(str(f).endswith(".reduced_event_data.fits.zst") for f in kwargs["output_files"])
     assert all(f.parent == tmp_test_directory for f in kwargs["output_files"])
     assert array_simulator.file_list["sim_telarray_event_data"] == kwargs["output_files"]
 
@@ -548,8 +548,8 @@ def _mock_reduced_event_table_writer(mocker):
 def test_reduced_event_lists_sim_telarray(array_simulator, mocker, tmp_test_directory):
     mock_output_files = ["output_file1.simtel.zst", "output_file2.simtel.zst"]
     mock_event_data_files = [
-        tmp_test_directory / "output_file1.reduced_event_data.hdf5",
-        tmp_test_directory / "output_file2.reduced_event_data.hdf5",
+        tmp_test_directory / "output_file1.reduced_event_data.fits.zst",
+        tmp_test_directory / "output_file2.reduced_event_data.fits.zst",
     ]
     mocker.patch.object(
         array_simulator,
@@ -576,8 +576,8 @@ def test_reduced_event_lists_sim_telarray(array_simulator, mocker, tmp_test_dire
         call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
     }
     assert output_files == {
-        Path(tmp_test_directory) / "output_file1.reduced_event_data.hdf5",
-        Path(tmp_test_directory) / "output_file2.reduced_event_data.hdf5",
+        Path(tmp_test_directory) / "output_file1.reduced_event_data.fits.zst",
+        Path(tmp_test_directory) / "output_file2.reduced_event_data.fits.zst",
     }
     assert all(
         "metadata_documents" in call.kwargs
@@ -616,15 +616,15 @@ def test_write_reduced_event_lists_derives_output_files(mocker, tmp_test_directo
         call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
     }
     assert output_files == {
-        output_dir / "output_file1.reduced_event_data.hdf5",
-        output_dir / "output_file2.reduced_event_data.hdf5",
+        output_dir / "output_file1.reduced_event_data.fits.zst",
+        output_dir / "output_file2.reduced_event_data.fits.zst",
     }
 
 
-def test_write_reduced_event_lists_passes_activity_id_to_hdf5_writer(
+def test_write_reduced_event_lists_passes_activity_id_to_fits_writer(
     mocker, tmp_test_directory, run_context
 ):
-    """Pass the application activity ID to retained incomplete HDF5 filenames."""
+    """Pass the application activity ID to retained incomplete FITS filenames."""
     input_file = Path(tmp_test_directory) / "output_file.simtel.zst"
     activity_id = "019d85b6-1f98-715b-b92b-bfbcd06d7cd8"
     mocker.patch("simtools.sim_events.writer.EventDataWriter", return_value=mocker.MagicMock())
@@ -653,7 +653,7 @@ def test_write_reduced_event_list_batch_passes_file_info_overrides(
 ):
     """The batch writer forwards FILE_INFO overrides from the job metadata to EventDataWriter."""
     input_files = [str(Path(tmp_test_directory) / "run1.camera.simtel.zst")]
-    output_file = str(Path(tmp_test_directory) / "run1.reduced_event_data.hdf5")
+    output_file = str(Path(tmp_test_directory) / "run1.reduced_event_data.fits.zst")
     mock_writer_class = mocker.patch(
         "simtools.sim_events.writer.EventDataWriter", return_value=mocker.MagicMock()
     )
@@ -680,7 +680,7 @@ def test_write_reduced_event_lists_warns_for_long_output_filename(
 
 def test_write_reduced_event_lists_raises_for_mismatched_explicit_output_files(mocker):
     input_files = ["output_file1.simtel.zst", "output_file2.simtel.zst"]
-    output_files = ["output_file1.reduced_event_data.hdf5"]
+    output_files = ["output_file1.reduced_event_data.fits.zst"]
 
     mock_simtel_io_writer = mocker.patch("simtools.sim_events.writer.EventDataWriter")
     mock_table_handler = _mock_reduced_event_table_writer(mocker)
@@ -719,7 +719,7 @@ def test_write_reduced_event_lists_from_file_list_in_batches(mocker, tmp_test_di
     assert [
         call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
     ] == [
-        output_dir / f"simtel_files.part{index:04d}.reduced_event_data.hdf5"
+        output_dir / f"simtel_files.part{index:04d}.reduced_event_data.fits.zst"
         for index in range(1, 4)
     ]
     assert all(
@@ -758,8 +758,8 @@ def test_write_reduced_event_lists_from_file_list_pattern(mocker, tmp_test_direc
     assert [
         call.kwargs["output_file"] for call in mock_table_handler.write_table_chunks.call_args_list
     ] == [
-        output_dir / "first.part0001.reduced_event_data.hdf5",
-        output_dir / "second.part0001.reduced_event_data.hdf5",
+        output_dir / "first.part0001.reduced_event_data.fits.zst",
+        output_dir / "second.part0001.reduced_event_data.fits.zst",
     ]
 
 
@@ -791,8 +791,8 @@ def test_write_reduced_event_lists_submits_htcondor_without_waiting(mocker, tmp_
     """HTCondor reduced-event batches can be submitted without waiting."""
     mock_submit = mocker.patch("simtools.runners.simulator.submit_jobs")
     output_files = [
-        Path(tmp_test_directory) / "part0001.hdf5",
-        Path(tmp_test_directory) / "part0002.hdf5",
+        Path(tmp_test_directory) / "part0001.fits.zst",
+        Path(tmp_test_directory) / "part0002.fits.zst",
     ]
 
     Simulator.write_reduced_event_lists(
@@ -1811,7 +1811,7 @@ def test_validate_simulations_with_reduced_event_lists(array_simulator, mocker, 
 
     mock_output_files = ["output_file.simtel.zst"]
     mock_log_files = ["log_file.log.gz"]
-    mock_event_data_files = ["output_file.reduced_event_data.hdf5"]
+    mock_event_data_files = ["output_file.reduced_event_data.fits.zst"]
 
     mocker.patch.object(
         array_simulator,
@@ -1847,7 +1847,7 @@ def test_telescope_only_does_not_create_shower_configuration(array_simulator, mo
 )
 def test_reduced_filename_is_independent_of_input_format(file_name):
     assert Simulator._build_output_file_for_input_batch("output", [file_name]) == Path(
-        "output/run.reduced_event_data.hdf5"
+        "output/run.reduced_event_data.fits.zst"
     )
 
 

@@ -109,7 +109,7 @@ def test_accumulate_histograms_by_telescope_config_accumulates_and_finalizes(moc
     ]
 
     result = helpers.accumulate_histograms_by_telescope_config(
-        "prod*.hdf5",
+        "prod*.fits.zst",
         [
             {"array_name": "alpha", "telescope_ids": ["LSTN-01"]},
             {"array_name": "all", "telescope_ids": []},

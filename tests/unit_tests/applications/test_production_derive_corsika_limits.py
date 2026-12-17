@@ -9,7 +9,7 @@ def test_parser_accepts_compact_loss_configuration_and_array_selection():
     args = production_derive_corsika_limits.APPLICATION.build_parser().parse_args(
         [
             "--trigger_histogram_file",
-            "trigger_histograms.hdf5",
+            "trigger_histograms.fits.zst",
             "--array_layout_name",
             "CTAO-North-Alpha",
             "CTAO-North-Beta",
@@ -24,7 +24,7 @@ def test_parser_accepts_compact_loss_configuration_and_array_selection():
         ]
     )
 
-    assert args.trigger_histogram_file == "trigger_histograms.hdf5"
+    assert args.trigger_histogram_file == "trigger_histograms.fits.zst"
     assert args.array_layout_name == ["CTAO-North-Alpha", "CTAO-North-Beta"]
     assert args.allowed_losses == ["all,0.001,10"]
     assert args.differential_loss_bins_per_decade == 5
@@ -50,7 +50,7 @@ def test_parser_accepts_selected_plot_layouts():
     args = production_derive_corsika_limits.APPLICATION.build_parser().parse_args(
         [
             "--trigger_histogram_file",
-            "trigger_histograms.hdf5",
+            "trigger_histograms.fits.zst",
             "--allowed_losses",
             "all,0.001,10",
             "--plot_histograms",
@@ -66,7 +66,7 @@ def test_parser_accepts_bare_plot_histograms_flag_as_all_layouts():
     args = production_derive_corsika_limits.APPLICATION.build_parser().parse_args(
         [
             "--trigger_histogram_file",
-            "trigger_histograms.hdf5",
+            "trigger_histograms.fits.zst",
             "--allowed_losses",
             "all,0.001,10",
             "--plot_histograms",
@@ -80,7 +80,7 @@ def test_parser_accepts_reduced_histogram_plot_flag():
     args = production_derive_corsika_limits.APPLICATION.build_parser().parse_args(
         [
             "--trigger_histogram_file",
-            "trigger_histograms.hdf5",
+            "trigger_histograms.fits.zst",
             "--allowed_losses",
             "all,0.001,10",
             "--plot_histograms",
@@ -134,7 +134,7 @@ def test_parser_rejects_negative_differential_loss_bins(capsys):
         production_derive_corsika_limits.APPLICATION.build_parser().parse_args(
             [
                 "--trigger_histogram_file",
-                "trigger_histograms.hdf5",
+                "trigger_histograms.fits.zst",
                 "--allowed_losses",
                 "all,0.001,10",
                 "--differential_loss_bins_per_decade",

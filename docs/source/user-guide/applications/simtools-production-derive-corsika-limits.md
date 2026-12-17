@@ -54,8 +54,8 @@ projection include the derived maximum distance and minimum energy limits as red
 
 | Role | Argument | Format | Description |
 | --- | --- | --- | --- |
-| Input | `trigger_histogram_file` | HDF5 or glob | Product from `simtools-write-trigger-histograms`, or a glob matching several products. |
-| Input | `trigger_histogram_directory` | Directory | Site-specific directory of existing trigger-histogram HDF5 products; processed one particle at a time. |
+| Input | `trigger_histogram_file` | FITS or glob | Product from `simtools-write-trigger-histograms`, or a glob matching several products. |
+| Input | `trigger_histogram_directory` | Directory | Site-specific directory of existing trigger-histogram FITS products; processed one particle at a time. |
 | Output | `output_file` | ECSV | Derived limits for single-file or merged-glob mode. |
 | Output | `output_path` | Directory | Limits and optional diagnostic plots; directory mode creates one subdirectory per particle. |
 
@@ -72,7 +72,7 @@ layouts that are not available at every pointing or zenith angle to coexist in o
 product; valid layouts continue to produce limits.
 
 Use `trigger_histogram_directory` when all existing trigger-histogram products for one site are
-stored together. The application scans direct-child `*.trigger_histograms.hdf5` files and groups
+stored together. The application scans direct-child `*.trigger_histograms.fits.zst` files and groups
 them using their `TRIGGER_REFERENCE_METADATA` tables, then writes
 `<output_path>/<particle>/corsika_limits.ecsv` for each particle. New primary particles are
 discovered automatically. Gamma products with a zero-to-zero viewcone are labelled

@@ -5,7 +5,7 @@ applications:
     title: Derive CORSIKA limits from trigger histograms
     summary: Estimate ERANGE, CSCAT, and VIEWCONE limits with differential loss bins.
   configuration:
-    trigger_histogram_file: ${generated:gamma_diffuse_run000010_za20deg_azm000deg_North_CTAO-North-Alpha_7.0.0_test*.trigger_histograms.hdf5}
+    trigger_histogram_file: ${generated:gamma_diffuse_run000010_za20deg_azm000deg_North_CTAO-North-Alpha_7.0.0_test*.trigger_histograms.fits.zst}
     allowed_losses:
     - core_distance,0.001,10
     - angular_distance,0.001,10
@@ -65,6 +65,6 @@ applications:
         - ctao.context
         - ctao.product
   differential_test: true
-  test_name: hdf5
+  test_name: fits
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

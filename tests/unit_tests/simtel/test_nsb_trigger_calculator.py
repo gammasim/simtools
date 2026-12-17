@@ -1,38 +1,57 @@
 """Unit tests for nsb_trigger_calculator."""
 
-import json
 from unittest.mock import patch
 
-import h5py
 import pytest
 from astropy.table import Table
 
+from simtools.io import table_handler
 from simtools.simtel import nsb_trigger_calculator
 
 
-def _write_nsb_hdf5(file_path, n_showers=0, n_triggers=None, threshold=None):
-    """Create a minimal reduced event-data HDF5 file for NSB calculator tests."""
-    showers_table = Table({"event_id": list(range(n_showers))})
-    showers_table.write(file_path, path="SHOWERS", format="hdf5", overwrite=True)
+def _write_fits(file_path, tables, metadata=None):
+    """Write compressed FITS tables and optional metadata for tests."""
+    for name, table in tables.items():
+        table.meta["EXTNAME"] = name
+    table_handler.write_tables(
+        list(tables.values()), file_path, file_type="FITS", metadata_documents=metadata
+    )
 
+
+def _append_metadata(file_path, document):
+    """Rewrite a FITS fixture with one metadata document."""
+    if not file_path.exists():
+        _write_fits(file_path, {"SHOWERS": Table({"event_id": []})})
+    with table_handler.open_fits(file_path) as hdus:
+        tables = {
+            hdu.name: table_handler.read_table_from_fits(file_path, hdu.name)
+            for hdu in hdus
+            if hasattr(hdu, "columns")
+        }
+    _write_fits(file_path, tables, {"SIMULATION_METADATA": document})
+
+
+def _write_nsb_fits(file_path, n_showers=0, n_triggers=None, threshold=None):
+    """Create a minimal reduced event-data FITS file for NSB calculator tests."""
+    tables = {"SHOWERS": Table({"event_id": list(range(n_showers))})}
     if n_triggers is not None:
-        triggers_table = Table({"event_id": list(range(n_triggers))})
-        triggers_table.write(file_path, path="TRIGGERS", format="hdf5", append=True)
-
+        tables["TRIGGERS"] = Table({"event_id": list(range(n_triggers))})
+    file_info_name = (
+        f"gamma_run000001_asum{threshold}.simtel.zst"
+        if threshold is not None
+        else "gamma_run000001.simtel.zst"
+    )
+    tables["FILE_INFO"] = Table({"file_name": [file_info_name]})
+    metadata = None
     if threshold is not None:
-        file_info_name = f"gamma_run000001_asum{threshold}.simtel.zst"
-    else:
-        file_info_name = "gamma_run000001.simtel.zst"
-
-    file_info_table = Table({"file_name": [file_info_name]})
-    file_info_table.write(file_path, path="FILE_INFO", format="hdf5", append=True)
-    if threshold is not None:
-        _write_threshold_metadata(file_path, "AnalogSum", "asum_threshold", threshold)
+        metadata = {
+            "SIMULATION_METADATA": _threshold_document("AnalogSum", "asum_threshold", threshold)
+        }
+    _write_fits(file_path, tables, metadata)
 
 
-def _write_threshold_metadata(file_path, trigger, parameter, threshold):
-    """Write per-telescope threshold metadata without relying on a filename."""
-    metadata = {
+def _threshold_document(trigger, parameter, threshold):
+    return {
         "inputs": {
             "files": [
                 {
@@ -43,101 +62,101 @@ def _write_threshold_metadata(file_path, trigger, parameter, threshold):
             ]
         }
     }
-    with h5py.File(file_path, "a") as file:
-        file.create_dataset("SIMULATION_METADATA", data=[json.dumps(metadata)])
+
+
+def _write_threshold_metadata(file_path, trigger, parameter, threshold):
+    _append_metadata(file_path, _threshold_document(trigger, parameter, threshold))
 
 
 def test_extract_run_number_returns_none_when_missing(tmp_path):
-    missing = tmp_path / "subdir" / "file.reduced_event_data.hdf5"
+    missing = tmp_path / "subdir" / "file.reduced_event_data.fits.zst"
     assert nsb_trigger_calculator.extract_run_number(missing) is None
 
 
 def test_extract_run_number_decodes_bytes_and_returns_none_without_run(tmp_path):
-    hdf5_file = tmp_path / "no_run.reduced_event_data.hdf5"
-    Table({"file_name": [b"gamma_asum220.simtel.zst"]}).write(
-        hdf5_file, path="FILE_INFO", format="hdf5", overwrite=True
-    )
+    fits_file = tmp_path / "no_run.reduced_event_data.fits.zst"
+    _write_fits(fits_file, {"FILE_INFO": Table({"file_name": [b"gamma_asum220.simtel.zst"]})})
 
-    assert nsb_trigger_calculator.extract_run_number(hdf5_file) is None
+    assert nsb_trigger_calculator.extract_run_number(fits_file) is None
 
 
 def test_extract_threshold_returns_none_when_file_info_missing(tmp_path):
-    missing = tmp_path / "subdir" / "file.reduced_event_data.hdf5"
+    missing = tmp_path / "subdir" / "file.reduced_event_data.fits.zst"
     assert nsb_trigger_calculator.extract_threshold(missing) is None
 
 
-def test_parse_nsb_hdf5_file_returns_parsed_data(tmp_path):
-    hdf5_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.hdf5"
-    _write_nsb_hdf5(hdf5_file, n_showers=200, n_triggers=20, threshold=220)
+def test_parse_nsb_fits_file_returns_parsed_data(tmp_path):
+    fits_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.fits.zst"
+    _write_nsb_fits(fits_file, n_showers=200, n_triggers=20, threshold=220)
 
-    result = nsb_trigger_calculator.parse_nsb_hdf5_file(hdf5_file)
+    result = nsb_trigger_calculator.parse_nsb_fits_file(fits_file)
 
     assert result == {
         "run": 1,
         "threshold": 220,
         "triggers": 20,
         "events": 200,
-        "file_path": str(hdf5_file),
+        "file_path": str(fits_file),
     }
 
 
-def test_parse_nsb_hdf5_file_uses_zero_when_triggers_table_missing(tmp_path):
-    hdf5_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.hdf5"
-    _write_nsb_hdf5(hdf5_file, n_showers=200, n_triggers=None, threshold=220)
+def test_parse_nsb_fits_file_uses_zero_when_triggers_table_missing(tmp_path):
+    fits_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.fits.zst"
+    _write_nsb_fits(fits_file, n_showers=200, n_triggers=None, threshold=220)
 
-    result = nsb_trigger_calculator.parse_nsb_hdf5_file(hdf5_file)
+    result = nsb_trigger_calculator.parse_nsb_fits_file(fits_file)
 
     assert result["triggers"] == 0
     assert result["events"] == 200
 
 
-def test_parse_nsb_hdf5_file_returns_none_when_events_table_missing(tmp_path):
-    hdf5_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.hdf5"
-    Table({"event_id": [1]}).write(hdf5_file, path="TRIGGERS", format="hdf5", overwrite=True)
+def test_parse_nsb_fits_file_returns_none_when_events_table_missing(tmp_path):
+    fits_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.fits.zst"
+    _write_fits(fits_file, {"TRIGGERS": Table({"event_id": [1]})})
 
-    assert nsb_trigger_calculator.parse_nsb_hdf5_file(hdf5_file) is None
-
-
-def test_parse_nsb_hdf5_file_returns_none_when_critical_info_is_missing(tmp_path):
-    hdf5_file = tmp_path / "gamma_run000001.reduced_event_data.hdf5"
-    _write_nsb_hdf5(hdf5_file, n_showers=100, n_triggers=10)
-
-    assert nsb_trigger_calculator.parse_nsb_hdf5_file(hdf5_file) is None
+    assert nsb_trigger_calculator.parse_nsb_fits_file(fits_file) is None
 
 
-def test_parse_nsb_hdf5_files_filters_failed_parses(tmp_path):
-    files = [tmp_path / "good.hdf5", tmp_path / "bad.hdf5"]
+def test_parse_nsb_fits_file_returns_none_when_critical_info_is_missing(tmp_path):
+    fits_file = tmp_path / "gamma_run000001.reduced_event_data.fits.zst"
+    _write_nsb_fits(fits_file, n_showers=100, n_triggers=10)
+
+    assert nsb_trigger_calculator.parse_nsb_fits_file(fits_file) is None
+
+
+def test_parse_nsb_fits_files_filters_failed_parses(tmp_path):
+    files = [tmp_path / "good.fits.zst", tmp_path / "bad.fits.zst"]
 
     with patch(
-        "simtools.simtel.nsb_trigger_calculator.parse_nsb_hdf5_file",
+        "simtools.simtel.nsb_trigger_calculator.parse_nsb_fits_file",
         side_effect=[
             {"run": 1, "threshold": 220, "triggers": 10, "events": 100},
             None,
         ],
     ):
-        assert nsb_trigger_calculator.parse_nsb_hdf5_files(files) == [
+        assert nsb_trigger_calculator.parse_nsb_fits_files(files) == [
             {"run": 1, "threshold": 220, "triggers": 10, "events": 100}
         ]
 
 
-def test_parse_nsb_hdf5_files_raises_when_all_parses_fail(tmp_path):
-    with patch("simtools.simtel.nsb_trigger_calculator.parse_nsb_hdf5_file", return_value=None):
-        with pytest.raises(ValueError, match="No HDF5 files could be parsed successfully"):
-            nsb_trigger_calculator.parse_nsb_hdf5_files([tmp_path / "bad.hdf5"])
+def test_parse_nsb_fits_files_raises_when_all_parses_fail(tmp_path):
+    with patch("simtools.simtel.nsb_trigger_calculator.parse_nsb_fits_file", return_value=None):
+        with pytest.raises(ValueError, match="No FITS files could be parsed successfully"):
+            nsb_trigger_calculator.parse_nsb_fits_files([tmp_path / "bad.fits.zst"])
 
 
-def test_find_hdf5_files_raises_for_missing_root(tmp_path):
+def test_find_fits_files_raises_for_missing_root(tmp_path):
     with pytest.raises(FileNotFoundError, match="No files found"):
-        nsb_trigger_calculator.find_hdf5_files(tmp_path / "missing")
+        nsb_trigger_calculator.find_fits_files(tmp_path / "missing")
 
 
-def test_find_hdf5_files_returns_sorted_matches(tmp_path):
-    first = tmp_path / "gamma_run000001_asum220.reduced_event_data.hdf5"
-    second = tmp_path / "gamma_run000002_asum220.reduced_event_data.hdf5"
+def test_find_fits_files_returns_sorted_matches(tmp_path):
+    first = tmp_path / "gamma_run000001_asum220.reduced_event_data.fits.zst"
+    second = tmp_path / "gamma_run000002_asum220.reduced_event_data.fits.zst"
     second.touch()
     first.touch()
 
-    matches = nsb_trigger_calculator.find_hdf5_files(tmp_path)
+    matches = nsb_trigger_calculator.find_fits_files(tmp_path)
     assert matches == [first, second]
 
 
@@ -162,7 +181,7 @@ def test_group_by_threshold_and_run():
 
 
 def test_group_by_threshold_and_run_rejects_duplicate_runs():
-    with pytest.raises(ValueError, match=r"Duplicate NSB input.*first\.hdf5.*second\.hdf5"):
+    with pytest.raises(ValueError, match=r"Duplicate NSB input.*first\.fits.zst.*second\.fits.zst"):
         nsb_trigger_calculator.group_by_threshold_and_run(
             [
                 {
@@ -170,14 +189,14 @@ def test_group_by_threshold_and_run_rejects_duplicate_runs():
                     "run": 1,
                     "triggers": 10,
                     "events": 100,
-                    "file_path": "first.hdf5",
+                    "file_path": "first.fits.zst",
                 },
                 {
                     "threshold": 220,
                     "run": 1,
                     "triggers": 20,
                     "events": 100,
-                    "file_path": "second.hdf5",
+                    "file_path": "second.fits.zst",
                 },
             ]
         )
@@ -304,9 +323,9 @@ def test_derive_nsb_triggers_pipeline_output_toggle(tmp_path, write_output):
         args["output"] = output_file
 
     with (
-        patch("simtools.simtel.nsb_trigger_calculator.find_hdf5_files", return_value=["f1"]),
+        patch("simtools.simtel.nsb_trigger_calculator.find_fits_files", return_value=["f1"]),
         patch(
-            "simtools.simtel.nsb_trigger_calculator.parse_nsb_hdf5_files",
+            "simtools.simtel.nsb_trigger_calculator.parse_nsb_fits_files",
             return_value=[{"threshold": 220, "run": 1, "triggers": 10, "events": 100}],
         ),
         patch(
@@ -366,7 +385,7 @@ def test_derive_nsb_triggers_raises_for_non_numeric_time_window(tmp_path):
 )
 @pytest.mark.parametrize("threshold", [0, 7, 7.2, 7.4, 8, 9])
 def test_extract_threshold_preserves_decimals(tmp_test_directory, trigger, parameter, threshold):
-    file_path = tmp_test_directory / "events.hdf5"
+    file_path = tmp_test_directory / "events.fits.zst"
     _write_threshold_metadata(file_path, trigger, parameter, threshold)
     assert nsb_trigger_calculator.extract_threshold(file_path) == pytest.approx(threshold)
 
@@ -374,9 +393,9 @@ def test_extract_threshold_preserves_decimals(tmp_test_directory, trigger, param
 def test_nsb_grouping_preserves_decimal_thresholds(tmp_test_directory):
     parsed = []
     for threshold in (7, 7.2, 7.4):
-        file_path = tmp_test_directory / f"gamma_asum{threshold}.hdf5"
-        _write_nsb_hdf5(file_path, n_showers=10, n_triggers=2, threshold=threshold)
-        parsed.append(nsb_trigger_calculator.parse_nsb_hdf5_file(file_path))
+        file_path = tmp_test_directory / f"gamma_asum{threshold}.fits.zst"
+        _write_nsb_fits(file_path, n_showers=10, n_triggers=2, threshold=threshold)
+        parsed.append(nsb_trigger_calculator.parse_nsb_fits_file(file_path))
     grouped = nsb_trigger_calculator.group_by_threshold_and_run(parsed)
     assert set(grouped) == {7, 7.2, 7.4}
     assert all(data[1]["triggers"] == 2 for data in grouped.values())
@@ -384,15 +403,15 @@ def test_nsb_grouping_preserves_decimal_thresholds(tmp_test_directory):
 
 @pytest.mark.parametrize("threshold", ["bad", "nan", "inf", "-inf", -1])
 def test_extract_threshold_rejects_invalid_values(tmp_test_directory, threshold):
-    file_path = tmp_test_directory / "gamma_run000001_asum220.hdf5"
+    file_path = tmp_test_directory / "gamma_run000001_asum220.fits.zst"
     _write_threshold_metadata(file_path, "AnalogSum", "asum_threshold", threshold)
     assert nsb_trigger_calculator.extract_threshold(file_path) is None
 
 
 def test_extract_threshold_does_not_fall_back_to_filename(tmp_test_directory):
-    file_path = tmp_test_directory / "gamma_run000001_asum220.hdf5"
-    Table({"file_name": ["gamma_run000001_asum220.simtel.zst"]}).write(
-        file_path, path="FILE_INFO", format="hdf5"
+    file_path = tmp_test_directory / "gamma_run000001_asum220.fits.zst"
+    _write_fits(
+        file_path, {"FILE_INFO": Table({"file_name": ["gamma_run000001_asum220.simtel.zst"]})}
     )
     assert nsb_trigger_calculator.extract_threshold(file_path) is None
 
@@ -412,9 +431,8 @@ def test_extract_threshold_rejects_incomplete_metadata(tmp_test_directory, value
     metadata = {
         "inputs": {"files": [{"sim_telarray_telescope_metadata": {"1": {"values": values}}}]}
     }
-    file_path = tmp_test_directory / "events.hdf5"
-    with h5py.File(file_path, "w") as file:
-        file.create_dataset("SIMULATION_METADATA", data=[json.dumps(metadata)])
+    file_path = tmp_test_directory / "events.fits.zst"
+    _write_fits(file_path, {"SHOWERS": Table({"event_id": []})}, {"SIMULATION_METADATA": metadata})
     assert nsb_trigger_calculator.extract_threshold(file_path) is None
 
 
@@ -434,9 +452,8 @@ def test_extract_threshold_validates_all_inputs(tmp_test_directory, sources, exp
             "files": [{"sim_telarray_telescope_metadata": telescopes} for telescopes in sources]
         }
     }
-    file_path = tmp_test_directory / "events.hdf5"
-    with h5py.File(file_path, "w") as file:
-        file.create_dataset("SIMULATION_METADATA", data=[json.dumps(metadata)])
+    file_path = tmp_test_directory / "events.fits.zst"
+    _write_fits(file_path, {"SHOWERS": Table({"event_id": []})}, {"SIMULATION_METADATA": metadata})
     result = nsb_trigger_calculator.extract_threshold(file_path)
     if expected is None:
         assert result is None
@@ -473,12 +490,12 @@ def test_extract_threshold_validates_all_telescopes(
             ]
         }
     }
-    file_path = tmp_test_directory / "events.hdf5"
-    Table({"file_name": ["gamma_run000001_asum999.simtel.zst"]}).write(
-        file_path, path="FILE_INFO", format="hdf5"
+    file_path = tmp_test_directory / "events.fits.zst"
+    _write_fits(
+        file_path,
+        {"FILE_INFO": Table({"file_name": ["gamma_run000001_asum999.simtel.zst"]})},
+        {"SIMULATION_METADATA": metadata},
     )
-    with h5py.File(file_path, "a") as file:
-        file.create_dataset("SIMULATION_METADATA", data=[json.dumps(metadata)])
     result = nsb_trigger_calculator.extract_threshold(file_path)
     if expected is None:
         assert result is None
@@ -488,7 +505,6 @@ def test_extract_threshold_validates_all_telescopes(
 
 @pytest.mark.parametrize("document", ["not-json", "null", "{}"])
 def test_extract_threshold_rejects_malformed_document(tmp_test_directory, document):
-    file_path = tmp_test_directory / "events.hdf5"
-    with h5py.File(file_path, "w") as file:
-        file.create_dataset("SIMULATION_METADATA", data=[document])
+    file_path = tmp_test_directory / "events.fits.zst"
+    _write_fits(file_path, {"SHOWERS": Table({"event_id": []})}, {"SIMULATION_METADATA": document})
     assert nsb_trigger_calculator.extract_threshold(file_path) is None

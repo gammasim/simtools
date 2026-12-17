@@ -93,7 +93,7 @@ simtools-compare-productions \
 
 | Role | Argument or file | Format | Description |
 | --- | --- | --- | --- |
-| Input | `production` | HDF5 | Repeated label and comma-separated file-pattern pairs. |
+| Input | `production` | FITS | Repeated label and comma-separated file-pattern pairs. |
 | Input | `array_layout_name` | Array-layout or telescope name(s) | Optional selection for event-level layouts or signal-level telescopes. |
 | Output | `output_path` | Directory | Directory for figures and the statistics report. |
 | Output | `comparison_statistics.json` | JSON | Machine-readable comparison statistics. |

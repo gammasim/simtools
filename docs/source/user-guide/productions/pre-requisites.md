@@ -21,13 +21,13 @@ Example command:
 
 ```bash
 simtools-write-trigger-histograms \
-    --event_data_files "reduced_event_data/gamma_20deg_0deg_run*.hdf5" \
+    --event_data_files "reduced_event_data/gamma_20deg_0deg_run*.fits.zst" \
     --array_layout_name LSTN-01 \
     --site North \
     --model_version 7.0.0 \
     --energy_bins_per_decade 10 \
     --angular_distance_bin_width "0.5 deg" \
-    --output_file trigger_histograms.hdf5
+    --output_file trigger_histograms.fits.zst
 ```
 
 For a directory that contains partitioned reduced event-data products, submit one independent
@@ -44,7 +44,7 @@ simtools-write-trigger-histograms \
     --backend_config htcondor.yml
 ```
 
-Files with names that differ only by `.part<digits>` are accumulated into one output HDF5 file.
+Files with names that differ only by `.part<digits>` are accumulated into one output FITS file.
 
 ## Derivation of CORSIKA Limits
 
@@ -53,7 +53,7 @@ the lower CORSIKA energy limit, the maximum core scatter radius, and the maximum
 All these limits depend on observation parameters like zenith angle and the integrated NSB rate.
 Limits are derived for each array layout from distributions of triggered events.
 
-Input for the derivation is a trigger-histogram HDF5 file generated with
+Input for the derivation is a trigger-histogram FITS file generated with
 [simtools-write-trigger-histograms][build-trigger-histograms] from reduced event-data files.
 
 [simtools-production-derive-corsika-limits][derive-corsika-limits] reads the trigger-histogram
@@ -75,7 +75,7 @@ Example command:
 
 ```bash
 simtools-production-derive-corsika-limits \
-    --trigger_histogram_file trigger_histograms.hdf5 \
+    --trigger_histogram_file trigger_histograms.fits.zst \
     --array_layout_name LSTN-01 \
     --allowed_losses core_distance,1e-3,10 \
     --allowed_losses angular_distance,1e-3,10 \
@@ -105,7 +105,7 @@ broad-range reduced event-data files. This workflow optimizes trigger statistics
 not estimate post-cut reconstruction or DL2 analysis statistics.
 
 [simtools-production-derive-monte-carlo-statistics][estimate-monte-carlo-statistics] reads this
-HDF5 product and solves for the total number of thrown events needed to reach a requested
+FITS product and solves for the total number of thrown events needed to reach a requested
 relative Poisson uncertainty in every estimable bin of the optimization energy range.
 
 The estimator supports an optional `reduced_core_radius`. The builder always writes histograms
@@ -120,7 +120,7 @@ Example command:
 
 ```bash
 simtools-production-derive-monte-carlo-statistics \
-    --trigger_histogram_file trigger_histograms.hdf5 \
+    --trigger_histogram_file trigger_histograms.fits.zst \
     --target_relative_uncertainty 0.1 \
     --optimization_energy_min "0.1 TeV" \
     --optimization_energy_max "10 TeV" \

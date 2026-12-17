@@ -4,15 +4,26 @@ import importlib.util
 import json
 from pathlib import Path
 
-import h5py
 import numpy as np
 import pytest
+from astropy.io import fits
 from astropy.table import Table
+
+from simtools.io import table_handler
 
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "integration_tests/differential_outputs.py"
 SPEC = importlib.util.spec_from_file_location("differential_outputs", SCRIPT_PATH)
 DIFFERENTIAL_OUTPUTS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DIFFERENTIAL_OUTPUTS)
+
+
+def _write_fits(path, metadata, value=1.0):
+    table_handler.write_tables(
+        [Table({"id": [1]}, meta={"EXTNAME": "TEST"})],
+        path,
+        metadata_documents={"METADATA": metadata},
+        extra_hdus=[fits.ImageHDU(np.array([value]), name="VALUES")],
+    )
 
 
 def test_normalize_text_preserves_dates_hashes_and_ids():
@@ -89,7 +100,7 @@ def test_compare_product_checksums_preserves_content_changes(tmp_test_directory,
     assert DIFFERENTIAL_OUTPUTS.normalize_value(other) == other
 
 
-@pytest.mark.parametrize("suffix", [".ecsv", ".yml", ".hdf5"])
+@pytest.mark.parametrize("suffix", [".ecsv", ".yml", ".fits.zst"])
 def test_compare_resource_checkout_paths(tmp_test_directory, suffix):
     root = Path(tmp_test_directory)
     base, head = root / f"base{suffix}", root / f"head{suffix}"
@@ -101,8 +112,7 @@ def test_compare_resource_checkout_paths(tmp_test_directory, suffix):
         elif suffix == ".yml":
             path.write_text(json.dumps(metadata), encoding="utf-8")
         else:
-            with h5py.File(path, "w") as output:
-                output.create_dataset("METADATA", data=np.array([json.dumps(metadata).encode()]))
+            _write_fits(path, metadata)
 
     assert DIFFERENTIAL_OUTPUTS._compare_file(base, head) == []
 
@@ -142,19 +152,18 @@ def test_compare_structured_and_text_files(
     assert expected in "\n".join(DIFFERENTIAL_OUTPUTS._compare_file(base, head))
 
 
-def test_compare_hdf5_dataset_values(tmp_test_directory):
-    base = Path(tmp_test_directory) / "base.hdf5"
-    head = Path(tmp_test_directory) / "head.hdf5"
+def test_compare_fits_dataset_values(tmp_test_directory):
+    base = Path(tmp_test_directory) / "base.fits.zst"
+    head = Path(tmp_test_directory) / "head.fits.zst"
     for path, value in ((base, 1.0), (head, 2.0)):
-        with h5py.File(path, "w") as output:
-            output.create_dataset("values", data=np.array([value]))
+        _write_fits(path, {}, value)
 
-    assert "values: numeric values differ" in DIFFERENTIAL_OUTPUTS._hdf5_differences(base, head)
+    assert "VALUES: numeric values differ" in DIFFERENTIAL_OUTPUTS._fits_differences(base, head)
 
 
-def test_compare_hdf5_preserves_meaningful_json_metadata(tmp_test_directory):
-    base = Path(tmp_test_directory) / "base.hdf5"
-    head = Path(tmp_test_directory) / "head.hdf5"
+def test_compare_fits_preserves_meaningful_json_metadata(tmp_test_directory):
+    base = Path(tmp_test_directory) / "base.fits.zst"
+    head = Path(tmp_test_directory) / "head.fits.zst"
     metadata = [
         json.dumps(
             {
@@ -172,11 +181,10 @@ def test_compare_hdf5_preserves_meaningful_json_metadata(tmp_test_directory):
         ),
     ]
     for path, value in zip((base, head), metadata):
-        with h5py.File(path, "w") as output:
-            output.create_dataset("METADATA", data=np.array([value.encode()]))
+        _write_fits(path, json.loads(value))
 
-    assert "METADATA: values differ" in DIFFERENTIAL_OUTPUTS._hdf5_differences(base, head)
-    assert any("['path']" in item for item in DIFFERENTIAL_OUTPUTS._hdf5_differences(base, head))
+    assert "METADATA: values differ" in DIFFERENTIAL_OUTPUTS._fits_differences(base, head)
+    assert any("['path']" in item for item in DIFFERENTIAL_OUTPUTS._fits_differences(base, head))
 
 
 def test_report_identifies_nested_metadata_differences(tmp_test_directory):
@@ -188,8 +196,7 @@ def test_report_identifies_nested_metadata_differences(tmp_test_directory):
         metadata = {"ctao": {"inputs": [source], "password": source}}
         Table({"value": [1]}, meta=metadata).write(directory / "result.ecsv")
         (directory / "result.yml").write_text(json.dumps(metadata), encoding="utf-8")
-        with h5py.File(directory / "result.hdf5", "w") as output:
-            output.create_dataset("METADATA", data=np.array([json.dumps(metadata).encode()]))
+        _write_fits(directory / "result.fits.zst", metadata)
 
     report = root / "report.md"
     assert DIFFERENTIAL_OUTPUTS.compare_trees(base, head, report) == 1

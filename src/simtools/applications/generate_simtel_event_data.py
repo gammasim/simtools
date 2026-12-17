@@ -64,10 +64,10 @@ def main():
         raise FileNotFoundError(f"No matching input files found for '{input_pattern}'.")
 
     output_filepath = app_context.paths.get_output_file(app_context.args["output_file"])
-    if output_filepath.suffix.lower() not in (".hdf5", ".h5"):
+    if not output_filepath.name.lower().endswith(".reduced_event_data.fits.zst"):
         raise ValueError(
             f"Unsupported reduced event data format for '{output_filepath}'. "
-            "Only HDF5 files with suffix '.hdf5' or '.h5' are supported."
+            "Expected suffix '.reduced_event_data.fits.zst'."
         )
     generator = EventDataWriter(files, app_context.args["max_files"])
 
@@ -80,11 +80,10 @@ def main():
             _collect_table_samples(tables, tables_to_print, print_limit)
             yield tables
 
-    table_handler.write_tables(
+    table_handler.write_table_chunks(
         iter_table_chunks(),
         output_filepath,
         overwrite_existing=True,
-        file_type="HDF5",
         metadata_documents=lambda: {
             "METADATA": build_standard_metadata(
                 app_context.args, output_filepath, context=app_context

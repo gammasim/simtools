@@ -4,7 +4,7 @@ SHA-256 checksums of data product files.
 The checksum is the SHA-256 digest of the file bytes. For files that embed their metadata
 (ecsv ``# meta:`` header), the single header line ``sha256: <64 hex digits>`` (optionally
 quoted and prefixed by ``#``) is removed, including its line ending, before hashing, so the
-checksum can be written into the file it describes. Other files (json, yml, hdf5, ...) are
+checksum can be written into the file it describes. Other files (json, yml, FITS, ...) are
 hashed in full and their checksum is stored in the sidecar metadata
 (``ctao.product.sha256``). Plots and markdown reports carry no checksum.
 """

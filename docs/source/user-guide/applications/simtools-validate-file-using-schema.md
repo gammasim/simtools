@@ -14,7 +14,7 @@ relative name; absolute paths always refer to the specified file.
 
 ## Overview
 
-This application validates YAML, JSON, ECSV, and supported structured HDF5 products against
+This application validates YAML, JSON, ECSV, and supported structured FITS products against
 simtools schemas. Use `file_name` for one file, or use `file_directory` where supported to validate
 files in a directory.
 
@@ -27,8 +27,8 @@ model-parameter schemas. The `data_type` option selects the validation mode:
 | `metadata` | Validate metadata files. |
 | `schema` | Validate a schema document against a metaschema. |
 | `model_parameter` | Validate model-parameter files using the model-parameter schemas. |
-| `reduced_event_data` | Validate a reduced-event HDF5 product. |
-| `trigger_histograms` | Validate a trigger-histogram HDF5 product. |
+| `reduced_event_data` | Validate a reduced-event FITS product. |
+| `trigger_histograms` | Validate a trigger-histogram FITS product. |
 
 Pass `schema_file` when the schema is not selected automatically. Use `check_exact_data_type` to
 require the exact declared data type, and `ignore_software_version` to skip software-version

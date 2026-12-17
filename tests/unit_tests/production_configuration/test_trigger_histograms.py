@@ -2,37 +2,40 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import astropy.units as u
-import h5py
 import numpy as np
 import pytest
+from astropy.io import fits
 from astropy.table import Table
 
+from simtools.histogram.fits import (
+    HISTOGRAM_INDEX,
+    HISTOGRAM_VALUES,
+    histogram_hdus,
+    read_histograms,
+)
 from simtools.histogram.histogram import Histogram
 from simtools.io import table_handler
 from simtools.io.ascii_handler import collect_data_from_file
 from simtools.production_configuration.trigger_histograms import (
     TRIGGER_HISTOGRAM_BINS_TABLE,
-    TRIGGER_HISTOGRAM_DENSE_GROUP,
     TRIGGER_HISTOGRAM_METADATA_TABLE,
     TRIGGER_SUBSET_HISTOGRAMS_TABLE,
     TRIGGER_TOPOLOGY_COUNTS_TABLE,
     _create_histogram_tables,
     _create_trigger_subset_histogram_table,
     _create_trigger_topology_count_table,
+    _dense_histogram_hdus,
     _execute_production_job,
-    _format_trigger_histogram_inspection,
     _group_job,
     _group_output_stem,
     _relative_to_directory,
     _resolve_group_telescope_configs,
-    _write_dense_histogram_payload,
     _write_directory_group_job,
     _write_directory_products,
     _write_production_selection_products,
     _write_trigger_histogram_metadata,
     discover_event_data_groups,
     inspect_trigger_histogram_file,
-    load_dense_histogram_payloads,
     load_event_data_histograms,
     write_trigger_histograms,
 )
@@ -153,7 +156,7 @@ def test_create_histogram_tables_contains_expected_metadata_and_bins():
     assert np.all(bin_table["trigger_efficiency"] >= 0.0)
 
 
-def test_event_data_histograms_round_trip_via_hdf5(tmp_test_directory):
+def test_event_data_histograms_round_trip_via_fits(tmp_test_directory):
     histograms = _full_fake_histograms()
     reference_specs = [
         {
@@ -166,14 +169,14 @@ def test_event_data_histograms_round_trip_via_hdf5(tmp_test_directory):
         }
     ]
     metadata_table, bin_table = _create_histogram_tables(reference_specs)
-    output_file = tmp_test_directory / "trigger_histograms.hdf5"
+    output_file = tmp_test_directory / "trigger_histograms.fits.zst"
     table_handler.write_tables(
         [metadata_table, bin_table],
         output_file,
         overwrite_existing=True,
-        file_type="HDF5",
+        file_type="FITS",
+        extra_hdus=_dense_histogram_hdus(reference_specs),
     )
-    _write_dense_histogram_payload(reference_specs, output_file)
 
     loaded = load_event_data_histograms(output_file)
 
@@ -194,14 +197,18 @@ def test_event_data_histograms_round_trip_via_hdf5(tmp_test_directory):
         assert actual.axis_units == definition.axis_units
         for actual_edges, expected_edges in zip(actual.edges, definition.edges, strict=True):
             np.testing.assert_array_equal(actual_edges, expected_edges)
-    with h5py.File(output_file) as hdf5_file:
-        dense = hdf5_file[TRIGGER_HISTOGRAM_DENSE_GROUP]
-        assert dense.attrs["format_version"] == 2
-        for name, group in dense["ref-1"].items():
-            histogram = histograms.histograms[name]
-            assert set(group) == {"values", *(f"edges_{axis}" for axis in range(histogram.ndim))}
-            assert group["values"].dtype == histogram.values.dtype
-            np.testing.assert_array_equal(group["values"][()], histogram.values)
+    with table_handler.open_fits(output_file) as hdus:
+        assert HISTOGRAM_INDEX in hdus
+        values = [hdu for hdu in hdus if hdu.name == HISTOGRAM_VALUES]
+        index = hdus[HISTOGRAM_INDEX].data
+        assert len(values) == len(index)
+        for hdu in values:
+            name = next(
+                row["histogram_name"] for row in index if int(row["values_extver"]) == hdu.ver
+            )
+            if isinstance(name, bytes):
+                name = name.decode("utf-8").rstrip()
+            np.testing.assert_array_equal(hdu.data, histograms.histograms[name].values)
     np.testing.assert_allclose(loaded_histograms.energy_bins, histograms.energy_bins)
     np.testing.assert_allclose(
         loaded_histograms.histograms["angular_distance_vs_energy_vs_core_distance"].values,
@@ -215,17 +222,27 @@ def test_event_data_histograms_round_trip_via_hdf5(tmp_test_directory):
         histograms.histograms["reuse_mean_vs_energy"].values,
     )
 
-    with h5py.File(output_file, "r") as hdf5_file:
-        assert TRIGGER_HISTOGRAM_DENSE_GROUP in hdf5_file
 
+def test_load_dense_histograms_rejects_invalid_index(tmp_test_directory):
 
-def test_load_dense_histograms_rejects_unsupported_format_version(tmp_test_directory):
-    file_path = tmp_test_directory / "old_histograms.hdf5"
-    with h5py.File(file_path, "w") as hdf5_file:
-        hdf5_file.create_group(TRIGGER_HISTOGRAM_DENSE_GROUP).attrs["format_version"] = 1
+    index = Table(
+        rows=[
+            {
+                "reference_id": "ref",
+                "histogram_name": "h",
+                "ndim": 1,
+                "values_extver": 1,
+                "edge_extvers": "[]",
+                "axis_names": "[]",
+                "axis_units": "[]",
+            }
+        ]
+    )
+    index_hdu = fits.BinTableHDU(index, name=HISTOGRAM_INDEX)
+    # The reader rejects index dimensionality before resolving referenced HDUs.
 
-    with pytest.raises(ValueError, match=r"old_histograms\.hdf5.*found 1.*supported version is 2"):
-        load_dense_histogram_payloads(file_path)
+    with pytest.raises(ValueError, match="Invalid histogram index"):
+        read_histograms(fits.HDUList([fits.PrimaryHDU(), index_hdu]))
 
 
 def test_trigger_topology_tables_are_created_from_reference_specs():
@@ -262,7 +279,7 @@ def test_trigger_topology_tables_are_created_from_reference_specs():
     assert np.sum(subset_histogram_table["count"]) == 6
 
 
-def test_event_data_histograms_hdf5_filter_by_array_name(tmp_test_directory):
+def test_event_data_histograms_fits_filter_by_array_name(tmp_test_directory):
     histograms = _full_fake_histograms()
     reference_specs = [
         {
@@ -283,14 +300,14 @@ def test_event_data_histograms_hdf5_filter_by_array_name(tmp_test_directory):
         },
     ]
     metadata_table, bin_table = _create_histogram_tables(reference_specs)
-    output_file = tmp_test_directory / "trigger_histograms.hdf5"
+    output_file = tmp_test_directory / "trigger_histograms.fits.zst"
     table_handler.write_tables(
         [metadata_table, bin_table],
         output_file,
         overwrite_existing=True,
-        file_type="HDF5",
+        file_type="FITS",
+        extra_hdus=_dense_histogram_hdus(reference_specs),
     )
-    _write_dense_histogram_payload(reference_specs, output_file)
 
     loaded = load_event_data_histograms(output_file, array_names=["MSTS-01"])
 
@@ -311,7 +328,7 @@ def test_execute_production_job_returns_one_result_per_telescope_config(mocker):
     result = _execute_production_job(
         {
             "production_index": 3,
-            "production_pattern": "prod_a/*.hdf5",
+            "production_pattern": "prod_a/*.fits.zst",
             "site": "North",
             "telescope_configs": [{"array_name": "alpha", "telescope_ids": ["LSTN-01"]}],
             "energy_bins_per_decade": 4,
@@ -337,13 +354,13 @@ def test_discover_event_data_groups_collects_parts(tmp_test_directory):
     input_directory = Path(tmp_test_directory) / "reduced_event_data"
     input_directory.mkdir()
     for file_name in (
-        "gamma.part0002.reduced_event_data.hdf5",
-        "gamma.part0001.reduced_event_data.hdf5",
-        "proton.reduced_event_data.hdf5",
-        "ignored.hdf5",
+        "gamma.part0002.reduced_event_data.fits.zst",
+        "gamma.part0001.reduced_event_data.fits.zst",
+        "proton.reduced_event_data.fits.zst",
+        "ignored.fits.zst",
     ):
         (input_directory / file_name).touch()
-    (input_directory / "not-a-file.reduced_event_data.hdf5").mkdir()
+    (input_directory / "not-a-file.reduced_event_data.fits.zst").mkdir()
 
     groups = discover_event_data_groups(input_directory)
 
@@ -351,11 +368,11 @@ def test_discover_event_data_groups_collects_parts(tmp_test_directory):
         (
             "gamma",
             [
-                "gamma.part0001.reduced_event_data.hdf5",
-                "gamma.part0002.reduced_event_data.hdf5",
+                "gamma.part0001.reduced_event_data.fits.zst",
+                "gamma.part0002.reduced_event_data.fits.zst",
             ],
         ),
-        ("proton", ["proton.reduced_event_data.hdf5"]),
+        ("proton", ["proton.reduced_event_data.fits.zst"]),
     ]
 
 
@@ -374,9 +391,9 @@ def test_write_directory_products_submits_one_job_per_group(
     input_directory = tmp_test_directory / "reduced_event_data"
     input_directory.mkdir()
     for file_name in (
-        "gamma.part0001.reduced_event_data.hdf5",
-        "gamma.part0002.reduced_event_data.hdf5",
-        "proton.reduced_event_data.hdf5",
+        "gamma.part0001.reduced_event_data.fits.zst",
+        "gamma.part0002.reduced_event_data.fits.zst",
+        "proton.reduced_event_data.fits.zst",
     ):
         (input_directory / file_name).touch()
     run_context.paths.output_path["default"] = tmp_test_directory / "output"
@@ -399,12 +416,12 @@ def test_write_directory_products_submits_one_job_per_group(
         "trigger-histograms-000001",
     ]
     assert [job.output_paths[0].name for job in jobs] == [
-        "gamma.trigger_histograms.hdf5",
-        "proton.trigger_histograms.hdf5",
+        "gamma.trigger_histograms.fits.zst",
+        "proton.trigger_histograms.fits.zst",
     ]
     assert jobs[0].item["event_data_files"] == [
-        str(input_directory / "gamma.part0001.reduced_event_data.hdf5"),
-        str(input_directory / "gamma.part0002.reduced_event_data.hdf5"),
+        str(input_directory / "gamma.part0001.reduced_event_data.fits.zst"),
+        str(input_directory / "gamma.part0002.reduced_event_data.fits.zst"),
     ]
     assert jobs[0].mount_paths == (input_directory.resolve(),)
     assert jobs[1].mount_paths == (input_directory.resolve(),)
@@ -419,8 +436,8 @@ def test_write_directory_group_job_uses_local_inner_execution(mocker):
     _write_directory_group_job(
         {
             "args_dict": {"backend": "htcondor", "max_workers": 8, "backend_config": {}},
-            "event_data_files": ["gamma.part0001.reduced_event_data.hdf5"],
-            "output_file": "gamma.trigger_histograms.hdf5",
+            "event_data_files": ["gamma.part0001.reduced_event_data.fits.zst"],
+            "output_file": "gamma.trigger_histograms.fits.zst",
         }
     )
 
@@ -434,8 +451,8 @@ def test_trigger_histogram_metadata_uses_portable_paths_and_resolved_array_selec
     tmp_test_directory,
 ):
     base_directory = Path(tmp_test_directory)
-    input_file = base_directory / "grid-output" / "job-000001" / "gamma.hdf5"
-    output_file = base_directory / "trigger_histograms" / "gamma.trigger_histograms.hdf5"
+    input_file = base_directory / "grid-output" / "job-000001" / "gamma.fits.zst"
+    output_file = base_directory / "trigger_histograms" / "gamma.trigger_histograms.fits.zst"
     input_file.parent.mkdir(parents=True)
     output_file.parent.mkdir()
     input_file.touch()
@@ -458,7 +475,9 @@ def test_trigger_histogram_metadata_uses_portable_paths_and_resolved_array_selec
     )
 
     metadata = collect_data_from_file(output_file.with_suffix(".yml"))
-    assert metadata["input_files"]["reduced_event_data"] == ["../grid-output/job-000001/gamma.hdf5"]
+    assert metadata["input_files"]["reduced_event_data"] == [
+        "../grid-output/job-000001/gamma.fits.zst"
+    ]
     assert metadata["array_selection"][0]["array_name"] == "CTAO-North-Alpha"
 
 
@@ -528,7 +547,7 @@ def test_production_selection_controls_hash_for_number_of_outputs(
     groups = [
         SimpleNamespace(
             configuration=configuration,
-            file_paths=[Path("input.hdf5")],
+            file_paths=[Path("input.fits.zst")],
             run_numbers=[1],
             missing_run_numbers=[],
         )
@@ -581,10 +600,10 @@ def test_production_selection_controls_hash_for_number_of_outputs(
 
 def test_relative_to_directory_handles_sibling_directories(tmp_test_directory):
     base_directory = Path(tmp_test_directory)
-    path = base_directory / "grid-output" / "job-000001" / "file.hdf5"
+    path = base_directory / "grid-output" / "job-000001" / "file.fits.zst"
     directory = base_directory / "trigger_histograms"
 
-    assert _relative_to_directory(path, directory) == "../grid-output/job-000001/file.hdf5"
+    assert _relative_to_directory(path, directory) == "../grid-output/job-000001/file.fits.zst"
 
 
 def test_production_group_telescope_configs_come_from_metadata(mocker, run_context):
@@ -672,7 +691,7 @@ def test_write_trigger_histograms_dispatches_one_job_per_pattern(
 
     metadata_table, _ = write_trigger_histograms(
         {
-            "event_data_files": ["prod_a/*.hdf5", "prod_b/*.hdf5"],
+            "event_data_files": ["prod_a/*.fits.zst", "prod_b/*.fits.zst"],
             "array_element_list": ["LSTN-01"],
             "energy_bins_per_decade": 4,
             "angular_distance_bin_width": 1.0 * u.deg,
@@ -680,7 +699,7 @@ def test_write_trigger_histograms_dispatches_one_job_per_pattern(
             "skip_invalid_event_data_files": False,
             "max_workers": 24,
             "site": "North",
-            "output_file": "trigger_histograms.hdf5",
+            "output_file": "trigger_histograms.fits.zst",
         },
         context=run_context,
     )
@@ -690,8 +709,8 @@ def test_write_trigger_histograms_dispatches_one_job_per_pattern(
     job_specs = mock_process_pool.call_args.args[1]
     assert [job_spec["production_index"] for job_spec in job_specs] == [0, 1]
     assert [job_spec["production_pattern"] for job_spec in job_specs] == [
-        "prod_a/*.hdf5",
-        "prod_b/*.hdf5",
+        "prod_a/*.fits.zst",
+        "prod_b/*.fits.zst",
     ]
     assert all(
         job_spec["core_distance_bin_width"].to_value(u.m) == pytest.approx(20.0)
@@ -702,7 +721,7 @@ def test_write_trigger_histograms_dispatches_one_job_per_pattern(
     assert "event_data_file" not in metadata_table.colnames
     mock_metadata.assert_called_once_with(
         {
-            "event_data_files": ["prod_a/*.hdf5", "prod_b/*.hdf5"],
+            "event_data_files": ["prod_a/*.fits.zst", "prod_b/*.fits.zst"],
             "array_element_list": ["LSTN-01"],
             "energy_bins_per_decade": 4,
             "angular_distance_bin_width": 1.0 * u.deg,
@@ -710,35 +729,35 @@ def test_write_trigger_histograms_dispatches_one_job_per_pattern(
             "skip_invalid_event_data_files": False,
             "max_workers": 24,
             "site": "North",
-            "output_file": "trigger_histograms.hdf5",
+            "output_file": "trigger_histograms.fits.zst",
         },
-        Path(tmp_test_directory) / "trigger_histograms.hdf5",
+        Path(tmp_test_directory) / "trigger_histograms.fits.zst",
         product_data_name="trigger_histograms",
         context=run_context,
     )
     assert (
         table_handler.read_metadata_document(
-            Path(tmp_test_directory) / "trigger_histograms.hdf5", "METADATA"
+            Path(tmp_test_directory) / "trigger_histograms.fits.zst", "METADATA"
         )
         == metadata_document
     )
 
 
-def test_inspect_trigger_histogram_file_reports_reference_mismatches(tmp_path):
-    file_path = tmp_path / "trigger_histograms.hdf5"
+def test_inspect_trigger_histogram_file_reports_reference_mismatches(tmp_test_directory):
+    file_path = tmp_test_directory / "trigger_histograms.fits.zst"
     metadata = Table(rows=[{"reference_id": "ref-1"}, {"reference_id": "ref-2"}])
     metadata.meta["EXTNAME"] = TRIGGER_HISTOGRAM_METADATA_TABLE
-    table_handler.write_tables([metadata], file_path, file_type="HDF5")
-    with h5py.File(file_path, "a") as hdf5_file:
-        dense_group = hdf5_file.create_group(TRIGGER_HISTOGRAM_DENSE_GROUP)
-        dense_group.create_group("ref-1")
-        dense_group.create_group("ref-3")
+    payload = {"energy": Histogram.from_edges([[0.0, 1.0]], values=[1])}
+    table_handler.write_tables(
+        [metadata], file_path, extra_hdus=histogram_hdus({"ref-1": payload, "ref-3": payload})
+    )
 
     report = inspect_trigger_histogram_file(file_path, format_report=False)
-    formatted = _format_trigger_histogram_inspection(report)
-
+    assert report["metadata_reference_count"] == 2
+    assert report["dense_reference_count"] == 2
     assert report["missing_dense_reference_ids"] == ["ref-2"]
     assert report["orphan_dense_reference_ids"] == ["ref-3"]
+    formatted = inspect_trigger_histogram_file(file_path)
     assert "missing dense payloads for metadata ids: ref-2" in formatted
     assert "orphan dense payload ids without metadata rows: ref-3" in formatted
 

@@ -43,7 +43,7 @@ def mock_tables():
     # Create FILE_INFO table
     file_info_table = Table()
     file_info_table.meta["EXTNAME"] = "FILE_INFO"
-    file_info_table["file_name"] = ["test.hdf5"]
+    file_info_table["file_name"] = ["test.fits.zst"]
     file_info_table["file_id"] = [0]
     file_info_table["particle_id"] = [1]
     file_info_table["spectral_index"] = [-2.0]
@@ -61,55 +61,55 @@ def mock_tables():
 
 
 @pytest.fixture
-def mock_hdf5_file(mock_tables, tmp_test_directory):
-    """Create a mock HDF5 file with test data."""
-    test_file = tmp_test_directory / "test.hdf5"
+def mock_fits_file(mock_tables, tmp_test_directory):
+    """Create a mock FITS file with test data."""
+    test_file = tmp_test_directory / "test.fits.zst"
     shower_table, trigger_table, file_info_table = mock_tables
 
     write_tables(
         [shower_table, trigger_table, file_info_table],
         test_file,
-        file_type="HDF5",
+        file_type="FITS",
     )
 
     return str(test_file)
 
 
-def test_reader_initialization(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
+def test_reader_initialization(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
     data_sets = reader.data_sets
 
     assert len(data_sets) > 0
     assert all("SHOWERS" in ds and "TRIGGERS" in ds for ds in data_sets)
 
 
-def test_reader_rejects_fits_file(tmp_test_directory):
-    test_file = tmp_test_directory / "test.fits"
+def test_reader_rejects_csv_file(tmp_test_directory):
+    test_file = tmp_test_directory / "test.csv"
 
-    with pytest.raises(ValueError, match="Only HDF5 files"):
+    with pytest.raises(ValueError, match="Unsupported file type"):
         EventDataReader(test_file)
 
 
-def test_telescope_filtering(mock_hdf5_file):
+def test_telescope_filtering(mock_fits_file):
     # Should only keep events with telescope 1
-    reader = EventDataReader(mock_hdf5_file, telescope_list=["LSTN-01"])
-    _, _, _, triggered_data = reader.read_event_data(mock_hdf5_file)
+    reader = EventDataReader(mock_fits_file, telescope_list=["LSTN-01"])
+    _, _, _, triggered_data = reader.read_event_data(mock_fits_file)
 
     assert len(triggered_data.telescope_list) == 1
     assert "LSTN-01" in triggered_data.telescope_list[0]
 
     # Should keep both events (all have telescope "LSTN-03")
-    reader = EventDataReader(mock_hdf5_file, telescope_list=["LSTN-03"])
-    _, _, _, triggered_data = reader.read_event_data(mock_hdf5_file)
+    reader = EventDataReader(mock_fits_file, telescope_list=["LSTN-03"])
+    _, _, _, triggered_data = reader.read_event_data(mock_fits_file)
 
     assert len(triggered_data.telescope_list) == 2
     for tel_list in triggered_data.telescope_list:
         assert "LSTN-03" in tel_list
 
 
-def test_telescope_filtering_requires_minimum_layout_multiplicity(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
-    _, _, triggered_shower, triggered_data = reader.read_event_data(mock_hdf5_file)
+def test_telescope_filtering_requires_minimum_layout_multiplicity(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
+    _, _, triggered_shower, triggered_data = reader.read_event_data(mock_fits_file)
     triggered_data.telescope_list = [
         ["LSTN-01", "LSTN-02"],
         ["LSTN-01", "MSTN-01"],
@@ -125,9 +125,9 @@ def test_telescope_filtering_requires_minimum_layout_multiplicity(mock_hdf5_file
     assert filtered_data.telescope_list == [["LSTN-01", "LSTN-02"]]
 
 
-def test_telescope_filtering_rejects_zero_minimum(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
-    _, _, triggered_shower, triggered_data = reader.read_event_data(mock_hdf5_file)
+def test_telescope_filtering_rejects_zero_minimum(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
+    _, _, triggered_shower, triggered_data = reader.read_event_data(mock_fits_file)
 
     with pytest.raises(ValueError, match="must be at least 1"):
         reader.filter_by_telescopes(
@@ -142,8 +142,8 @@ def test_shower_coordinate_transformation(mock_tables, tmp_test_directory):
     shower, triggers, file_info = mock_tables
     shower["shower_azimuth"] = [0.0, 0.0]
     shower["shower_altitude"] = [30.0, 30.0]
-    path = Path(tmp_test_directory) / "coordinates.hdf5"
-    write_tables([shower, triggers, file_info], path, file_type="HDF5")
+    path = Path(tmp_test_directory) / "coordinates.fits.zst"
+    write_tables([shower, triggers, file_info], path, file_type="FITS")
     reader = EventDataReader(path)
     _, _, triggered_shower, _ = reader.read_event_data(path)
 
@@ -154,9 +154,9 @@ def test_shower_coordinate_transformation(mock_tables, tmp_test_directory):
     )
 
 
-def test_get_reduced_simulation_info(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
-    file_info, _, _, _ = reader.read_event_data(mock_hdf5_file)
+def test_get_reduced_simulation_info(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
+    file_info, _, _, _ = reader.read_event_data(mock_fits_file)
     info = reader.get_reduced_simulation_file_info(file_info)
 
     assert info["primary_particle"] == "gamma"
@@ -166,12 +166,12 @@ def test_get_reduced_simulation_info(mock_hdf5_file):
     assert info["nsb_level"] == pytest.approx(1.0)
 
 
-def test_energy_only_histograms_match_full_results(mock_hdf5_file):
+def test_energy_only_histograms_match_full_results(mock_fits_file):
     from simtools.sim_events.histograms import EventDataHistograms
 
-    full = EventDataHistograms(mock_hdf5_file)
+    full = EventDataHistograms(mock_fits_file)
     full.fill()
-    energy_only = EventDataHistograms(mock_hdf5_file)
+    energy_only = EventDataHistograms(mock_fits_file)
     energy_only.energy_only = True
     energy_only.fill()
     for name in ("energy", "energy_mc", "energy_eff"):
@@ -181,9 +181,9 @@ def test_energy_only_histograms_match_full_results(mock_hdf5_file):
     assert "core_distance" not in energy_only.histograms
 
 
-def test_get_reduced_simulation_info_preserves_energy_bounds(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
-    file_info, _, _, _ = reader.read_event_data(mock_hdf5_file)
+def test_get_reduced_simulation_info_preserves_energy_bounds(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
+    file_info, _, _, _ = reader.read_event_data(mock_fits_file)
     file_info["energy_min"] = [0.00002] * u.TeV
     file_info["energy_max"] = [0.000025] * u.TeV
 
@@ -194,13 +194,13 @@ def test_get_reduced_simulation_info_preserves_energy_bounds(mock_hdf5_file):
 
 
 @patch("simtools.sim_events.reader.PrimaryParticle")
-def test_get_reduced_simulation_info_with_warning(mock_primary_particle, mock_hdf5_file, caplog):
+def test_get_reduced_simulation_info_with_warning(mock_primary_particle, mock_fits_file, caplog):
 
-    reader = EventDataReader(mock_hdf5_file)
+    reader = EventDataReader(mock_fits_file)
 
     new_file_info = Table()
     new_file_info.meta["EXTNAME"] = "FILE_INFO"
-    new_file_info["file_name"] = ["test1.hdf5", "test2.hdf5"]
+    new_file_info["file_name"] = ["test1.fits.zst", "test2.fits.zst"]
     new_file_info["file_id"] = [0, 1]
     new_file_info["particle_id"] = [1, 1]  # Same value, no warning
     new_file_info["spectral_index"] = [-2.0, -2.0]
@@ -226,12 +226,12 @@ def test_get_reduced_simulation_info_with_warning(mock_primary_particle, mock_hd
     assert info["zenith"] == pytest.approx(20.0)  # Should use first value
 
 
-def test_get_reduced_simulation_info_with_string_encoded_numeric_values(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
+def test_get_reduced_simulation_info_with_string_encoded_numeric_values(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
 
     file_info = Table()
     file_info.meta["EXTNAME"] = "FILE_INFO"
-    file_info["file_name"] = ["test.hdf5"]
+    file_info["file_name"] = ["test.fits.zst"]
     file_info["file_id"] = [0]
     file_info["particle_id"] = [b"1"]
     file_info["spectral_index"] = [b"-2.0"]
@@ -252,8 +252,8 @@ def test_get_reduced_simulation_info_with_string_encoded_numeric_values(mock_hdf
     assert info["nsb_level"] == pytest.approx(0.24)
 
 
-def test_convert_numeric_column_decodes_object_bytes(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
+def test_convert_numeric_column_decodes_object_bytes(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
 
     values = np.array([b" 1.5 ", b"2.0"], dtype=object)
     result = reader._convert_numeric_column(values, key="nsb_level", dtype=np.float64)
@@ -261,8 +261,8 @@ def test_convert_numeric_column_decodes_object_bytes(mock_hdf5_file):
     np.testing.assert_allclose(result, np.array([1.5, 2.0]))
 
 
-def test_convert_numeric_column_raises_on_invalid_values(mock_hdf5_file):
-    reader = EventDataReader(mock_hdf5_file)
+def test_convert_numeric_column_raises_on_invalid_values(mock_fits_file):
+    reader = EventDataReader(mock_fits_file)
 
     values = np.array(["not-a-number"], dtype=np.str_)
 
@@ -273,9 +273,9 @@ def test_convert_numeric_column_raises_on_invalid_values(mock_hdf5_file):
         reader._convert_numeric_column(values, key="nsb_level", dtype=np.float64)
 
 
-def test_get_triggered_shower_data_no_matches(mock_hdf5_file, caplog):
-    reader = EventDataReader(mock_hdf5_file)
-    _, shower_data, triggered_shower, _ = reader.read_event_data(mock_hdf5_file)
+def test_get_triggered_shower_data_no_matches(mock_fits_file, caplog):
+    reader = EventDataReader(mock_fits_file)
+    _, shower_data, triggered_shower, _ = reader.read_event_data(mock_fits_file)
 
     with caplog.at_level(logging.WARNING):
         triggered_shower = reader._get_triggered_shower_data(
@@ -291,10 +291,10 @@ def test_get_triggered_shower_data_no_matches(mock_hdf5_file, caplog):
 
 
 def test_get_triggered_shower_data_numpy_matching_preserves_order_and_duplicates(
-    mock_hdf5_file, caplog
+    mock_fits_file, caplog
 ):
-    reader = EventDataReader(mock_hdf5_file)
-    _, shower_data, _, _ = reader.read_event_data(mock_hdf5_file)
+    reader = EventDataReader(mock_fits_file)
+    _, shower_data, _, _ = reader.read_event_data(mock_fits_file)
 
     for attribute, values in vars(shower_data).items():
         if not attribute.endswith("_unit") and isinstance(values, np.ndarray):
@@ -316,7 +316,7 @@ def test_get_triggered_shower_data_numpy_matching_preserves_order_and_duplicates
 def test_read_event_data_rejects_string_encoded_shower_numeric_columns(
     tmp_test_directory, mock_tables
 ):
-    test_file = tmp_test_directory / "test_string_encoded_showers.hdf5"
+    test_file = tmp_test_directory / "test_string_encoded_showers.fits.zst"
     shower_table, trigger_table, file_info_table = mock_tables
     shower_table["event_id"] = ["100", "101"]
     shower_table["x_core"] = ["100.0", "200.0"]
@@ -326,7 +326,7 @@ def test_read_event_data_rejects_string_encoded_shower_numeric_columns(
     write_tables(
         [shower_table, trigger_table, file_info_table],
         test_file,
-        file_type="HDF5",
+        file_type="FITS",
     )
 
     reader = EventDataReader(str(test_file))
@@ -343,10 +343,10 @@ def test_read_event_data_rejects_string_encoded_shower_numeric_columns(
 
 def test_read_event_data_with_missing_triggers(tmp_test_directory, mock_tables):
 
-    test_file = tmp_test_directory / "test_no_triggers.hdf5"
+    test_file = tmp_test_directory / "test_no_triggers.fits.zst"
     shower_table, _, file_info_table = mock_tables
 
-    write_tables([shower_table, file_info_table], test_file, file_type="HDF5")
+    write_tables([shower_table, file_info_table], test_file, file_type="FITS")
 
     reader = EventDataReader(str(test_file))
 
@@ -365,14 +365,14 @@ def test_read_event_data_with_missing_triggers(tmp_test_directory, mock_tables):
 
 
 def test_read_event_data_accepts_empty_triggers_table(tmp_test_directory, mock_tables):
-    test_file = tmp_test_directory / "test_empty_triggers.hdf5"
+    test_file = tmp_test_directory / "test_empty_triggers.fits.zst"
     shower_table, trigger_table, file_info_table = mock_tables
     trigger_table = trigger_table[:0]
 
     write_tables(
         [shower_table, trigger_table, file_info_table],
         test_file,
-        file_type="HDF5",
+        file_type="FITS",
     )
 
     reader = EventDataReader(str(test_file))

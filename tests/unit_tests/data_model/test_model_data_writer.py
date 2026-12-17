@@ -163,12 +163,12 @@ def test_validate_and_transform(num_gains_schema_file):
 
 
 def test_derive_data_format():
-    assert writer.ModelDataWriter._derive_data_format("hdf5") == "hdf5"
+    assert writer.ModelDataWriter._derive_data_format("fits") == "fits"
     assert writer.ModelDataWriter._derive_data_format("ecsv") == ascii_format
     assert writer.ModelDataWriter._derive_data_format(ascii_format) == ascii_format
     assert writer.ModelDataWriter._derive_data_format(None) is None
     assert writer.ModelDataWriter._derive_data_format(None, output_file="file.ecsv") == ascii_format
-    assert writer.ModelDataWriter._derive_data_format(None, output_file="file.hdf5") == "hdf5"
+    assert writer.ModelDataWriter._derive_data_format(None, output_file="file.fits.zst") == "fits"
 
 
 def test_write_model_parameter_does_not_write_metadata_on_validation_failure(tmp_test_directory):

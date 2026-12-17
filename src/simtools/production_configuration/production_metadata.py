@@ -7,11 +7,11 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
-import h5py
 from astropy import units as u
 
 from simtools.io.ascii_handler import write_data_to_file
 from simtools.io.file_type import product_suffixes
+from simtools.io.table_handler import read_event_counts
 from simtools.model.model_utils import read_overwrite_model_parameter_dict
 from simtools.production_configuration.jobs_io import (
     job_grid_row_to_simulate_prod_args,
@@ -320,7 +320,7 @@ def get_sim_telarray_event_counts(output_directory, file_inventory):
     dict or None
         Mapping with an ``outputs`` key whose value maps each sim_telarray output
         path to its ``simulated_events`` and ``triggered_events`` counts. Returns
-        None when counts cannot be recovered from matching reduced-event HDF5
+        None when counts cannot be recovered from matching reduced-event FITS
         files or sim_telarray logs.
     """
     output_directory = Path(output_directory)
@@ -364,7 +364,7 @@ def _strip_known_suffix(filename, suffixes):
 
 
 def _reduced_event_counts(output_directory, file_inventory):
-    """Read event counts from associated reduced-event HDF5 tables."""
+    """Read event counts from associated reduced-event FITS tables."""
     paths = file_inventory.get("reduced_event_data", [])
     if not paths:
         return None
@@ -372,10 +372,9 @@ def _reduced_event_counts(output_directory, file_inventory):
     try:
         for relative_path in paths:
             file_path = resolve_relative_manifest_path(output_directory, relative_path)
-            with h5py.File(file_path, "r") as data_file:
-                simulated_events += len(data_file["SHOWERS"])
-                if (trigger_table := data_file.get("TRIGGERS")) is not None:
-                    triggered_events += len(trigger_table)
+            simulated, triggered = read_event_counts(file_path)
+            simulated_events += simulated
+            triggered_events += triggered
     except KeyError, OSError, TypeError, ValueError:
         return None
     return {"simulated_events": simulated_events, "triggered_events": triggered_events}

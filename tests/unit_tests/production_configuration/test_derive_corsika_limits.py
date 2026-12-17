@@ -40,7 +40,7 @@ def _write_particle_metadata(file_path, particle, viewcone_min=0.0, viewcone_max
         [metadata],
         file_path,
         overwrite_existing=True,
-        file_type="HDF5",
+        file_type="FITS",
     )
 
 
@@ -110,7 +110,7 @@ def test_generate_corsika_limits_grid_from_trigger_histogram_file(
     mocker, mock_args_dict, tmp_test_directory, run_context
 ):
     args = mock_args_dict.copy()
-    args["trigger_histogram_file"] = "trigger_histograms.hdf5"
+    args["trigger_histogram_file"] = "trigger_histograms.fits.zst"
     args["array_layout_name"] = ["alpha"]
 
     metadata = Table(
@@ -138,7 +138,7 @@ def test_generate_corsika_limits_grid_from_trigger_histogram_file(
 
     derive_corsika_limits.generate_corsika_limits_grid(args, context=run_context)
 
-    mock_load.assert_called_once_with("trigger_histograms.hdf5", array_names=["alpha"])
+    mock_load.assert_called_once_with("trigger_histograms.fits.zst", array_names=["alpha"])
     mock_derive.assert_called_once()
     assert mock_derive.call_args.args[5] == tmp_test_directory
     result = mock_write.call_args[0][0][0]
@@ -150,7 +150,7 @@ def test_generate_corsika_limits_grid_uses_all_arrays_when_array_names_not_given
     mocker, mock_args_dict, tmp_test_directory, run_context
 ):
     args = mock_args_dict.copy()
-    args["trigger_histogram_file"] = "trigger_histograms.hdf5"
+    args["trigger_histogram_file"] = "trigger_histograms.fits.zst"
     args["array_layout_name"] = None
 
     metadata = Table(
@@ -184,7 +184,7 @@ def test_generate_corsika_limits_grid_uses_all_arrays_when_array_names_not_given
 
     derive_corsika_limits.generate_corsika_limits_grid(args, context=run_context)
 
-    mock_load.assert_called_once_with("trigger_histograms.hdf5", array_names=None)
+    mock_load.assert_called_once_with("trigger_histograms.fits.zst", array_names=None)
     assert mock_derive.call_count == 2
     results = mock_write.call_args[0][0]
     assert [result["array_name"] for result in results] == ["alpha", "beta"]
@@ -196,7 +196,7 @@ def test_generate_corsika_limits_grid_skips_empty_energy_histograms(
     mocker, mock_args_dict, tmp_test_directory, run_context
 ):
     args = mock_args_dict.copy()
-    args["trigger_histogram_file"] = "trigger_histograms.hdf5"
+    args["trigger_histogram_file"] = "trigger_histograms.fits.zst"
 
     metadata = Table(
         rows=[
@@ -247,7 +247,7 @@ def test_generate_corsika_limits_grid_plots_only_selected_array_layouts(
     mocker, mock_args_dict, tmp_test_directory, run_context
 ):
     args = mock_args_dict.copy()
-    args["trigger_histogram_file"] = "trigger_histograms.hdf5"
+    args["trigger_histogram_file"] = "trigger_histograms.fits.zst"
     args["plot_histograms"] = ["alpha"]
 
     metadata = Table(
@@ -287,11 +287,11 @@ def test_generate_corsika_limits_grid_expands_trigger_histogram_glob(
     mocker, mock_args_dict, tmp_test_directory, run_context
 ):
     args = mock_args_dict.copy()
-    first_file = Path(tmp_test_directory) / "electron_20.hdf5"
-    second_file = Path(tmp_test_directory) / "electron_40.hdf5"
+    first_file = Path(tmp_test_directory) / "electron_20.fits.zst"
+    second_file = Path(tmp_test_directory) / "electron_40.fits.zst"
     first_file.touch()
     second_file.touch()
-    args["trigger_histogram_file"] = str(Path(tmp_test_directory) / "electron*.hdf5")
+    args["trigger_histogram_file"] = str(Path(tmp_test_directory) / "electron*.fits.zst")
 
     metadata = Table(
         rows=[
@@ -329,12 +329,14 @@ def test_generate_corsika_limits_grid_writes_one_file_per_particle(
 ):
     input_directory = Path(tmp_test_directory) / "trigger_histograms"
     input_directory.mkdir()
-    _write_particle_metadata(input_directory / "electron_z20.trigger_histograms.hdf5", "electron")
     _write_particle_metadata(
-        input_directory / "gamma-diffuse_z20.trigger_histograms.hdf5", "gamma", 0.0, 10.0
+        input_directory / "electron_z20.trigger_histograms.fits.zst", "electron"
     )
     _write_particle_metadata(
-        input_directory / "gamma_z20.trigger_histograms.hdf5", "gamma", 0.0, 0.0
+        input_directory / "gamma-diffuse_z20.trigger_histograms.fits.zst", "gamma", 0.0, 10.0
+    )
+    _write_particle_metadata(
+        input_directory / "gamma_z20.trigger_histograms.fits.zst", "gamma", 0.0, 0.0
     )
 
     args = mock_args_dict.copy()
@@ -356,9 +358,9 @@ def test_generate_corsika_limits_grid_writes_one_file_per_particle(
 
     output_root = Path(tmp_test_directory) / "output"
     assert [call.kwargs["histogram_files"] for call in mock_generate.call_args_list] == [
-        [str(input_directory / "electron_z20.trigger_histograms.hdf5")],
-        [str(input_directory / "gamma-diffuse_z20.trigger_histograms.hdf5")],
-        [str(input_directory / "gamma_z20.trigger_histograms.hdf5")],
+        [str(input_directory / "electron_z20.trigger_histograms.fits.zst")],
+        [str(input_directory / "gamma-diffuse_z20.trigger_histograms.fits.zst")],
+        [str(input_directory / "gamma_z20.trigger_histograms.fits.zst")],
     ]
     assert [call.args[1]["output_file"] for call in mock_write.call_args_list] == [
         str(output_root / "electron" / "corsika_limits.ecsv"),
@@ -787,7 +789,7 @@ def mock_args_dict():
         "config_file": "dummy_config.yml",
         "steps": None,
         "ignore_runtime_environment": False,
-        "trigger_histogram_file": "trigger_histograms.hdf5",
+        "trigger_histogram_file": "trigger_histograms.fits.zst",
         "array_layout_name": None,
         "output_file": "corsika_limits.ecsv",
         "allowed_losses": [

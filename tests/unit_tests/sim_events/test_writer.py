@@ -1,7 +1,6 @@
 from pathlib import Path
 from unittest.mock import patch
 
-import h5py
 import numpy as np
 import pytest
 
@@ -165,8 +164,8 @@ def test_chunked_output_matches_output_with_smaller_chunks(
     tmp_test_directory,
 ):
     input_file = lookup_table_generator.input_files[0]
-    reference_file = Path(tmp_test_directory) / "reference.hdf5"
-    chunked_file = Path(tmp_test_directory) / "chunked.hdf5"
+    reference_file = Path(tmp_test_directory) / "reference.fits.zst"
+    chunked_file = Path(tmp_test_directory) / "chunked.fits.zst"
     eventio_file = mocker.patch("simtools.sim_events.formats.eventio_reader.EventIOFile")
     eventio_file.return_value.__enter__.return_value = [
         eventio_objects["run_header"](),
@@ -187,13 +186,14 @@ def test_chunked_output_matches_output_with_smaller_chunks(
     assert chunked_writer.shower_data == []
     assert chunked_writer.trigger_data == []
     assert chunked_writer.file_info == []
-    with h5py.File(reference_file) as reference, h5py.File(chunked_file) as chunked:
-        assert set(reference) == set(chunked)
-        assert dict(reference.attrs) == dict(chunked.attrs)
-        for table_name in reference:
-            assert reference[table_name].dtype == chunked[table_name].dtype
-            np.testing.assert_array_equal(reference[table_name][:], chunked[table_name][:])
-            assert dict(reference[table_name].attrs) == dict(chunked[table_name].attrs)
+    names = ["SHOWERS", "TRIGGERS", "FILE_INFO"]
+    reference = table_handler.read_tables(reference_file, names)
+    chunked = table_handler.read_tables(chunked_file, names)
+    for name in names:
+        assert reference[name].dtype == chunked[name].dtype
+        np.testing.assert_array_equal(reference[name].as_array(), chunked[name].as_array())
+        for column in reference[name].colnames:
+            assert reference[name][column].unit == chunked[name][column].unit
 
 
 def create_test_data():

@@ -5,9 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import h5py
 import pytest
+from astropy.table import Table
 
+from simtools.io.table_handler import write_tables
 from simtools.job_execution import process_accounting
 from simtools.production_configuration import resource_requirements
 from simtools.production_configuration.production_file_selection import (
@@ -92,7 +93,7 @@ def _manifest(tmp_test_directory):
         )
     outputs = {
         SIM_TELARRAY: "event.simtel.zst",
-        "reduced_event_data": "event.reduced_event_data.hdf5",
+        "reduced_event_data": "event.reduced_event_data.fits.zst",
         "sim_telarray_histogram": "events.hdata.zst",
     }
     for output_type, file_name in outputs.items():
@@ -181,9 +182,13 @@ def test_collect_resource_requirements_recovers_trigger_count_from_reduced_data(
 ):
     manifest = _manifest(tmp_test_directory)
     reduced_file = manifest.directory / manifest.data[FILES]["reduced_event_data"][0]
-    with h5py.File(reduced_file, "w") as data_file:
-        data_file.create_dataset("SHOWERS", shape=(10,), dtype="i8")
-        data_file.create_dataset("TRIGGERS", shape=(4,), dtype="i8")
+    write_tables(
+        [
+            Table({"id": range(10)}, meta={"EXTNAME": "SHOWERS"}),
+            Table({"id": range(4)}, meta={"EXTNAME": "TRIGGERS"}),
+        ],
+        reduced_file,
+    )
     mocker.patch.object(resource_requirements, DISCOVER_MANIFESTS, return_value=[manifest])
 
     rows, diagnostics = resource_requirements.collect_resource_requirements(PRODUCTION)
@@ -196,12 +201,16 @@ def test_collect_resource_requirements_recovers_trigger_count_from_reduced_data(
 def test_collect_resource_requirements_does_not_combine_output_counts(mocker, tmp_test_directory):
     manifest = _manifest(tmp_test_directory)
     second_name = "other_event.simtel.zst"
-    second_reduced_name = "other_event.reduced_event_data.hdf5"
+    second_reduced_name = "other_event.reduced_event_data.fits.zst"
     simtel_directory = manifest.directory / SIM_TELARRAY / RUN_DIRECTORY
     (simtel_directory / second_name).write_bytes(b"x" * 10)
-    with h5py.File(simtel_directory / second_reduced_name, "w") as data_file:
-        data_file.create_dataset("SHOWERS", shape=(10,), dtype="i8")
-        data_file.create_dataset("TRIGGERS", shape=(7,), dtype="i8")
+    write_tables(
+        [
+            Table({"id": range(10)}, meta={"EXTNAME": "SHOWERS"}),
+            Table({"id": range(7)}, meta={"EXTNAME": "TRIGGERS"}),
+        ],
+        simtel_directory / second_reduced_name,
+    )
     manifest.data[FILES][SIM_TELARRAY].append(f"sim_telarray/{RUN_DIRECTORY}/{second_name}")
     manifest.data[FILES]["reduced_event_data"].append(
         f"sim_telarray/{RUN_DIRECTORY}/{second_reduced_name}"

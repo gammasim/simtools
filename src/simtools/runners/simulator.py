@@ -29,7 +29,7 @@ from simtools.runners.stages import StageInputs
 from simtools.runtime import software_catalog
 from simtools.runtime.context import RunContext
 from simtools.sim_events import file_info, writer
-from simtools.sim_events.hdf5_output_validation import validate_sim_events
+from simtools.sim_events.fits_output_validation import validate_sim_events
 from simtools.sim_events.metadata import build_simulation_metadata, build_standard_metadata
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simtel import output_validation as simtel_output_validation

@@ -1,10 +1,8 @@
 """Unit tests for bias_curve_generator."""
 
-import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import h5py
 import numpy as np
 import pytest
 from astropy import units as u
@@ -12,6 +10,7 @@ from astropy.table import Table
 
 from simtools.applications import derive_bias_curves
 from simtools.configuration.commandline_parser import CommandLineParser
+from simtools.io import table_handler
 from simtools.simtel import bias_curve_generator
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
@@ -33,31 +32,30 @@ def _base_args(tmp_path):
     }
 
 
-def _write_file_info_hdf5(file_path, file_name, threshold=220):
-    """Create an HDF5 file with run and explicit telescope threshold metadata."""
-    Table({"file_name": [file_name]}).write(
-        file_path, path="FILE_INFO", format="hdf5", overwrite=True
-    )
-
+def _write_file_info_fits(file_path, file_name, threshold=220):
+    """Create a FITS file with run and explicit telescope threshold metadata."""
+    metadata = None
     if threshold is not None:
         metadata = {
-            "inputs": {
-                "files": [
-                    {
-                        "sim_telarray_telescope_metadata": {
-                            "1": {
-                                "values": {
-                                    "default_trigger": "AnalogSum",
-                                    "asum_threshold": str(threshold),
+            "SIMULATION_METADATA": {
+                "inputs": {
+                    "files": [
+                        {
+                            "sim_telarray_telescope_metadata": {
+                                "1": {
+                                    "values": {
+                                        "default_trigger": "AnalogSum",
+                                        "asum_threshold": str(threshold),
+                                    }
                                 }
                             }
                         }
-                    }
-                ]
+                    ]
+                }
             }
         }
-        with h5py.File(file_path, "a") as file:
-            file.create_dataset("SIMULATION_METADATA", data=[json.dumps(metadata)])
+    table = Table({"file_name": [file_name]}, meta={"EXTNAME": "FILE_INFO"})
+    table_handler.write_tables([table], file_path, file_type="FITS", metadata_documents=metadata)
 
 
 def test_calculate_time_window_requires_telescope(tmp_path, run_context):
@@ -91,10 +89,10 @@ def test_calculate_time_window_reads_telescope_model(
     assert time_window == pytest.approx(effective_bins / (1024 * 1e6))
 
 
-def test_extract_nsb_rates_uses_gamma_hdf5(tmp_path):
+def test_extract_nsb_rates_uses_gamma_fits(tmp_path):
     args = _base_args(tmp_path)
-    hdf5_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.hdf5"
-    hdf5_file.touch()
+    fits_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.fits.zst"
+    fits_file.touch()
 
     with patch(
         "simtools.simtel.bias_curve_generator._run_nsb_trigger_derivation",
@@ -111,54 +109,54 @@ def test_extract_nsb_rates_raises_when_no_logs(tmp_path):
 
     with pytest.raises(
         FileNotFoundError,
-        match=r"No gamma\*\.reduced_event_data\.hdf5 files found",
+        match=r"No gamma\*\.reduced_event_data\.fits.zst files found",
     ):
         bias_curve_generator._extract_nsb_rates(args, time_window=0.001)
 
 
 @pytest.mark.parametrize("include_proton", [False, True])
-def test_group_hdf5_files_by_threshold_and_run(tmp_test_directory, include_proton):
+def test_group_fits_files_by_threshold_and_run(tmp_test_directory, include_proton):
     directory = Path(tmp_test_directory)
-    valid = directory / "proton_run000001_asum220.reduced_event_data.hdf5"
+    valid = directory / "proton_run000001_asum220.reduced_event_data.fits.zst"
     if include_proton:
-        _write_file_info_hdf5(valid, "proton_run000001_asum220.simtel.zst")
-    _write_file_info_hdf5(
-        directory / "gamma_run000001_asum220.reduced_event_data.hdf5",
+        _write_file_info_fits(valid, "proton_run000001_asum220.simtel.zst")
+    _write_file_info_fits(
+        directory / "gamma_run000001_asum220.reduced_event_data.fits.zst",
         "gamma_run000001_asum220.simtel.zst",
     )
-    _write_file_info_hdf5(
-        directory / "proton_missing_threshold.reduced_event_data.hdf5",
+    _write_file_info_fits(
+        directory / "proton_missing_threshold.reduced_event_data.fits.zst",
         "proton_run000001.simtel.zst",
         threshold=None,
     )
 
-    grouped = bias_curve_generator._group_hdf5_files_by_threshold_and_run(directory)
+    grouped = bias_curve_generator._group_fits_files_by_threshold_and_run(directory)
 
     assert grouped == ({220: {1: valid}} if include_proton else {})
 
 
-def test_group_hdf5_files_by_threshold_and_run_rejects_duplicates(tmp_path):
-    first = tmp_path / "a" / "proton_run000001_asum220.reduced_event_data.hdf5"
-    second = tmp_path / "b" / "proton_run000001_asum220.reduced_event_data.hdf5"
+def test_group_fits_files_by_threshold_and_run_rejects_duplicates(tmp_path):
+    first = tmp_path / "a" / "proton_run000001_asum220.reduced_event_data.fits.zst"
+    second = tmp_path / "b" / "proton_run000001_asum220.reduced_event_data.fits.zst"
     first.parent.mkdir()
     second.parent.mkdir()
-    _write_file_info_hdf5(first, "proton_run000001_asum220.simtel.zst")
-    _write_file_info_hdf5(second, "proton_run000001_asum220.simtel.zst")
+    _write_file_info_fits(first, "proton_run000001_asum220.simtel.zst")
+    _write_file_info_fits(second, "proton_run000001_asum220.simtel.zst")
 
     with pytest.raises(ValueError, match=r"Duplicate proton input.*a.*b"):
-        bias_curve_generator._group_hdf5_files_by_threshold_and_run(tmp_path)
+        bias_curve_generator._group_fits_files_by_threshold_and_run(tmp_path)
 
 
 def test_extract_proton_rates_raises_when_no_files(tmp_path, run_context):
     args = _base_args(tmp_path)
 
     with patch(
-        "simtools.simtel.bias_curve_generator._group_hdf5_files_by_threshold_and_run",
+        "simtools.simtel.bias_curve_generator._group_fits_files_by_threshold_and_run",
         return_value={},
     ):
         with pytest.raises(
             FileNotFoundError,
-            match="No proton HDF5 files with threshold metadata found",
+            match="No proton FITS files with threshold metadata found",
         ):
             bias_curve_generator._extract_proton_rates(args, run_context)
 
@@ -166,13 +164,13 @@ def test_extract_proton_rates_raises_when_no_files(tmp_path, run_context):
 def test_extract_proton_rates_calculates_statistics_per_threshold(tmp_path, run_context):
     args = _base_args(tmp_path)
     grouped_files = {
-        240: {2: tmp_path / "run2.hdf5"},
-        220: {1: tmp_path / "run1.hdf5", 3: tmp_path / "run3.hdf5"},
+        240: {2: tmp_path / "run2.fits.zst"},
+        220: {1: tmp_path / "run1.fits.zst", 3: tmp_path / "run3.fits.zst"},
     }
 
     with (
         patch(
-            "simtools.simtel.bias_curve_generator._group_hdf5_files_by_threshold_and_run",
+            "simtools.simtel.bias_curve_generator._group_fits_files_by_threshold_and_run",
             return_value=grouped_files,
         ),
         patch(
@@ -195,7 +193,11 @@ def test_extract_proton_rates_calculates_statistics_per_threshold(tmp_path, run_
 
 
 def test_calculate_proton_statistics_for_threshold_uses_non_none_rates(tmp_path, run_context):
-    files = {1: tmp_path / "run1.hdf5", 2: tmp_path / "run2.hdf5", 3: tmp_path / "run3.hdf5"}
+    files = {
+        1: tmp_path / "run1.fits.zst",
+        2: tmp_path / "run2.fits.zst",
+        3: tmp_path / "run3.fits.zst",
+    }
 
     with patch(
         "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
@@ -217,7 +219,7 @@ def test_calculate_proton_statistics_for_threshold_returns_nan_when_no_rates(tmp
         return_value=None,
     ):
         stats = bias_curve_generator._calculate_proton_statistics_for_threshold(
-            {1: tmp_path / "run1.hdf5"}, {}, run_context
+            {1: tmp_path / "run1.fits.zst"}, {}, run_context
         )
 
     assert stats["runs"] == {}
@@ -235,7 +237,7 @@ def test_calculate_proton_rate_for_file_with_array_layout(tmp_path, run_context)
     ):
         assert (
             bias_curve_generator._calculate_proton_rate_for_file(
-                tmp_path / "events.hdf5", args, run_context
+                tmp_path / "events.fits.zst", args, run_context
             )
             == 5
         )
@@ -252,7 +254,7 @@ def test_calculate_proton_rate_for_file_returns_zero_for_missing_trigger_histogr
     ):
         assert (
             bias_curve_generator._calculate_proton_rate_for_file(
-                tmp_path / "events.hdf5", args, run_context
+                tmp_path / "events.fits.zst", args, run_context
             )
             == 0
         )
@@ -263,7 +265,7 @@ def test_calculate_proton_rate_for_file_returns_none_without_telescope_config(
 ):
     assert (
         bias_curve_generator._calculate_proton_rate_for_file(
-            tmp_path / "events.hdf5", {}, run_context
+            tmp_path / "events.fits.zst", {}, run_context
         )
         is None
     )
@@ -623,7 +625,7 @@ def test_run_nsb_trigger_derivation(tmp_path):
     mock_derive.assert_called_once_with(
         {
             "root_dir": tmp_path,
-            "pattern": "gamma*.reduced_event_data.hdf5",
+            "pattern": "gamma*.reduced_event_data.fits.zst",
             "output": tmp_path / "nsb.ecsv",
             "time_window": 0.001,
             "verbose": False,
@@ -633,7 +635,7 @@ def test_run_nsb_trigger_derivation(tmp_path):
 
 def test_calculate_proton_statistics_single_run(tmp_path, run_context):
     """Test _calculate_proton_statistics_for_threshold with a single run."""
-    files = {1: tmp_path / "run1.hdf5"}
+    files = {1: tmp_path / "run1.fits.zst"}
 
     with patch(
         "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
@@ -660,20 +662,20 @@ def test_calculate_proton_rate_for_file_returns_none_for_errors(tmp_path, run_co
         side_effect=error,
     ):
         result = bias_curve_generator._calculate_proton_rate_for_file(
-            tmp_path / "events.hdf5", args, run_context
+            tmp_path / "events.fits.zst", args, run_context
         )
         assert result is None
 
 
-def test_group_hdf5_files_skips_missing_metadata(tmp_test_directory):
-    """Test that _group_hdf5_files_by_threshold_and_run skips files with missing metadata."""
+def test_group_fits_files_skips_missing_metadata(tmp_test_directory):
+    """Test that _group_fits_files_by_threshold_and_run skips files with missing metadata."""
     from pathlib import Path
 
     tmp_path = Path(str(tmp_test_directory))
     # Create a file without proper metadata
-    (tmp_path / "proton_run000001.reduced_event_data.hdf5").touch()
+    (tmp_path / "proton_run000001.reduced_event_data.fits.zst").touch()
 
-    result = bias_curve_generator._group_hdf5_files_by_threshold_and_run(tmp_path)
+    result = bias_curve_generator._group_fits_files_by_threshold_and_run(tmp_path)
     assert result == {}  # File skipped due to missing threshold/run
 
 
@@ -691,11 +693,11 @@ def test_group_proton_files_preserves_decimal_thresholds(tmp_test_directory):
     tmp_test_directory = Path(tmp_test_directory)
     expected = {}
     for threshold in (7, 7.2, 7.4, 8, 9):
-        file_path = tmp_test_directory / f"proton_asum{threshold}.reduced_event_data.hdf5"
-        _write_file_info_hdf5(file_path, "proton_run000001_asum999.simtel.zst", threshold=threshold)
+        file_path = tmp_test_directory / f"proton_asum{threshold}.reduced_event_data.fits.zst"
+        _write_file_info_fits(file_path, "proton_run000001_asum999.simtel.zst", threshold=threshold)
         expected[threshold] = {1: file_path}
     assert (
-        bias_curve_generator._group_hdf5_files_by_threshold_and_run(tmp_test_directory) == expected
+        bias_curve_generator._group_fits_files_by_threshold_and_run(tmp_test_directory) == expected
     )
 
 

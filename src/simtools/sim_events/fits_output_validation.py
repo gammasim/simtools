@@ -1,17 +1,16 @@
-"""Validation of reduced event and trigger-histogram HDF5 products."""
+"""Validation of reduced event and trigger-histogram FITS products."""
 
 import logging
 
-import h5py
 import numpy as np
 
 from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH
 from simtools.data_model import schema, validate_data
+from simtools.histogram.fits import HISTOGRAM_INDEX, read_histograms
 from simtools.io import table_handler
 from simtools.sim_events.metadata import validate_simulation_metadata
 from simtools.sim_events.trigger_histogram_format import (
     TRIGGER_HISTOGRAM_BINS_TABLE,
-    TRIGGER_HISTOGRAM_DENSE_GROUP,
     TRIGGER_HISTOGRAM_METADATA_TABLE,
     TRIGGER_SUBSET_HISTOGRAMS_TABLE,
     TRIGGER_TOPOLOGY_COUNTS_TABLE,
@@ -52,20 +51,15 @@ def validate_sim_events(data_files, expected_mc_events):
     Parameters
     ----------
     data_files: str, Path, list
-        Reduced event list files (HDF5).
+        Reduced event list files (FITS).
     expected_mc_events: int
         Expected number of simulated MC events.
     """
     event_errors = []
     for data_file in value_conversion.ensure_list(data_files):
-        if table_handler.read_table_file_type([data_file]) != "HDF5":
-            raise ValueError(
-                f"Unsupported reduced event data format for '{data_file}'. "
-                "Only HDF5 files with suffix '.hdf5' or '.h5' are supported."
-            )
-        tables = table_handler.read_tables(data_file, ["SHOWERS"], file_type="HDF5")
+        table_handler.read_table_file_type(data_file)
         try:
-            mc_events = len(tables["SHOWERS"])
+            mc_events, _ = table_handler.read_event_counts(data_file)
         except KeyError as exc:
             raise ValueError(f"SHOWERS table not found in reduced event list {data_file}.") from exc
 
@@ -91,21 +85,21 @@ def validate_reduced_event_data_file(data_file):
     Parameters
     ----------
     data_file: str or pathlib.Path
-        HDF5 reduced-event file to validate.
+        FITS reduced-event file to validate.
 
     Returns
     -------
     bool
         True when the file passes all checks.
     """
-    _check_hdf5_file(data_file, "Reduced event data")
+    _check_fits_file(data_file, "Reduced event data")
     required_entries = [*_REDUCED_EVENT_TABLE_SCHEMAS, "METADATA", "SIMULATION_METADATA"]
     _check_entries_present(
         data_file, table_handler.read_table_list(data_file, required_entries), "Reduced event data"
     )
 
     tables = table_handler.read_tables(
-        data_file, list(_REDUCED_EVENT_TABLE_SCHEMAS), file_type="HDF5"
+        data_file, list(_REDUCED_EVENT_TABLE_SCHEMAS), file_type="FITS"
     )
     _validate_tables_against_schemas(tables, _REDUCED_EVENT_TABLE_SCHEMAS)
     _validate_standard_metadata(data_file)
@@ -116,10 +110,10 @@ def validate_reduced_event_data_file(data_file):
     return True
 
 
-def _check_hdf5_file(data_file, label):
-    """Raise ValueError if a file is not an HDF5 file."""
-    if table_handler.read_table_file_type([data_file]) != "HDF5":
-        raise ValueError(f"{label} file '{data_file}' must be an HDF5 file.")
+def _check_fits_file(data_file, label):
+    """Raise ValueError if a file is not FITS."""
+    if table_handler.read_table_file_type([data_file]) != "FITS":
+        raise ValueError(f"{label} file '{data_file}' must be a FITS file.")
 
 
 def _check_entries_present(data_file, available_entries, label):
@@ -141,7 +135,7 @@ def _validate_tables_against_schemas(tables, schema_files):
 
 
 def _validate_standard_metadata(data_file):
-    """Validate the standard METADATA document of an HDF5 file."""
+    """Validate the standard METADATA document of a FITS file."""
     standard_metadata = table_handler.read_metadata_document(data_file, "METADATA")
     schema.validate_dict_using_schema(standard_metadata, schema_file=METADATA_JSON_SCHEMA)
 
@@ -153,21 +147,21 @@ def validate_trigger_histogram_file(data_file):
     Parameters
     ----------
     data_file: str or pathlib.Path
-        HDF5 trigger-histogram file to validate.
+        FITS trigger-histogram file to validate.
 
     Returns
     -------
     bool
         True when the file passes all checks.
     """
-    _check_hdf5_file(data_file, "Trigger histogram")
+    _check_fits_file(data_file, "Trigger histogram")
     _check_entries_present(
         data_file,
         table_handler.read_table_list(data_file, list(_TRIGGER_HISTOGRAM_TABLES)),
         "Trigger histogram",
     )
     _validate_standard_metadata(data_file)
-    tables = table_handler.read_tables(data_file, list(_TRIGGER_HISTOGRAM_TABLES), file_type="HDF5")
+    tables = table_handler.read_tables(data_file, list(_TRIGGER_HISTOGRAM_TABLES), file_type="FITS")
     _validate_tables_against_schemas(tables, _TRIGGER_HISTOGRAM_TABLE_SCHEMAS)
     reference_ids = _validate_trigger_histogram_table_references(tables, data_file)
     _validate_trigger_histogram_dense_payload(data_file, reference_ids)
@@ -207,59 +201,13 @@ def _validate_trigger_histogram_table_references(tables, data_file):
 
 
 def _validate_trigger_histogram_dense_payload(data_file, reference_ids):
-    """Validate dense histogram groups and their links to reference metadata."""
+    """Validate histogram index links to values and edge image extensions."""
     prefix = f"Trigger histogram file '{data_file}'"
-    with h5py.File(data_file, "r") as hdf5_file:
-        if TRIGGER_HISTOGRAM_DENSE_GROUP not in hdf5_file:
-            raise ValueError(f"{prefix} has no dense payload group.")
-        dense_group = hdf5_file[TRIGGER_HISTOGRAM_DENSE_GROUP]
-        if not isinstance(dense_group, h5py.Group):
-            raise ValueError(f"{prefix} dense payload is not a group.")
-        dense_reference_ids = set(dense_group.keys())
-        if dense_reference_ids != reference_ids:
-            raise ValueError(
-                f"{prefix} dense reference IDs do not match metadata: "
-                f"metadata={sorted(reference_ids)}, dense={sorted(dense_reference_ids)}."
-            )
-        for reference_id, reference_group in dense_group.items():
-            if not isinstance(reference_group, h5py.Group) or not reference_group:
-                raise ValueError(f"{prefix} reference '{reference_id}' has no payload.")
-            for histogram_name, histogram_group in reference_group.items():
-                _validate_dense_histogram_payload(histogram_name, histogram_group, data_file)
-
-
-def _validate_dense_histogram_payload(histogram_name, histogram_group, data_file):
-    """Validate one dense histogram's values and bin-edge datasets."""
-    prefix = f"Trigger histogram file '{data_file}' payload '{histogram_name}'"
-    if not isinstance(histogram_group, h5py.Group):
-        raise ValueError(f"{prefix} is not a group.")
-    values = histogram_group.get("values")
-    if not isinstance(values, h5py.Dataset):
-        raise ValueError(f"{prefix} has no values dataset.")
-    if values.ndim == 0 or not np.issubdtype(values.dtype, np.number):
-        raise ValueError(f"{prefix} has invalid values data.")
-
-    edge_names = [name for name in histogram_group if name != "values"]
-    expected_edge_names = [f"edges_{axis_index}" for axis_index in range(values.ndim)]
-    if set(edge_names) != set(expected_edge_names):
-        raise ValueError(
-            f"{prefix} has invalid bin-edge datasets: expected {expected_edge_names}, "
-            f"found {sorted(edge_names)}."
-        )
-    for axis_index, edge_name in enumerate(expected_edge_names):
-        edges = histogram_group[edge_name]
-        if not isinstance(edges, h5py.Dataset) or edges.ndim != 1:
-            raise ValueError(
-                f"{prefix} edge dataset '{edge_name}' is not a one-dimensional dataset."
-            )
-        if not np.issubdtype(edges.dtype, np.number):
-            raise ValueError(f"{prefix} edge dataset '{edge_name}' is not numeric.")
-        expected_length = values.shape[axis_index] + 1
-        if len(edges) != expected_length:
-            raise ValueError(
-                f"{prefix} edge dataset '{edge_name}' has {len(edges)} values, "
-                f"expected {expected_length}."
-            )
+    with table_handler.open_fits(data_file) as hdulist:
+        if HISTOGRAM_INDEX not in hdulist:
+            raise ValueError(f"{prefix} has no histogram index table.")
+        if set(read_histograms(hdulist)) != {str(value) for value in reference_ids}:
+            raise ValueError(f"{prefix} histogram index references do not match metadata.")
 
 
 def _validate_reduced_event_table_references(tables, data_file):

@@ -133,16 +133,14 @@ def test_registry_passes_selected_model_reader(mocker):
     )
 
 
-def test_registry_delegates_hdf5_validators(mocker):
-    """Delegate HDF5 dataset and product validation."""
-    artifact = OutputArtifact(Path("output.hdf5"), {})
-    datasets = mocker.patch.object(registry.hdf5, "validate_datasets")
-    product = mocker.patch.object(registry.hdf5, "validate_product")
+def test_registry_delegates_fits_validators(mocker):
+    """Delegate FITS table and product validation."""
+    artifact = OutputArtifact(Path("output.fits.zst"), {})
+    datasets = mocker.patch.object(registry.fits, "validate_datasets")
+    product = mocker.patch.object(registry.fits, "validate_product")
 
-    registry.validate_hdf5_datasets(
-        artifact, {"required": ["DATA"], "minimum_rows": {"DATA": 1}}, {}
-    )
-    registry.validate_hdf5_product(artifact, {"product": "reduced_event_data"}, {})
+    registry.validate_fits_tables(artifact, {"required": ["DATA"], "minimum_rows": {"DATA": 1}}, {})
+    registry.validate_fits_product(artifact, {"product": "reduced_event_data"}, {})
 
     datasets.assert_called_once_with(artifact.path, required=["DATA"], minimum_rows={"DATA": 1})
     product.assert_called_once_with(artifact.path, "reduced_event_data")

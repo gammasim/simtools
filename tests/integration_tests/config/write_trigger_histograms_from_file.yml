@@ -3,14 +3,14 @@ applications:
 - application: simtools-write-trigger-histograms
   docs:
     title: Build trigger histograms from reduced events
-    summary: Aggregate reduced event data into an HDF5 product for limit and statistics studies.
+    summary: Aggregate reduced event data into a FITS product for limit and statistics studies.
   configuration:
     array_element_list:
     - MSTN-01
     - MSTN-03
-    event_data_files: ${generated:proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.reduced_event_data.hdf5}
+    event_data_files: ${generated:proton_run000001_za20deg_azm180deg_North_CTAO-North-Alpha_7.0.0_test.reduced_event_data.fits.zst}
     model_version: 7.0.0
-    output_file: trigger_histograms.hdf5
+    output_file: trigger_histograms.fits.zst
     output_path: simtools-output
     site: South
     energy_bins_per_decade: 10
@@ -20,9 +20,9 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: trigger_histograms.hdf5
+      file: trigger_histograms.fits.zst
       validations:
-      - type: hdf5_datasets
+      - type: fits_tables
         required:
         - METADATA
         - TRIGGER_REFERENCE_METADATA
@@ -33,9 +33,9 @@ applications:
           METADATA: 1
           TRIGGER_REFERENCE_METADATA: 1
           TRIGGER_REFERENCE_BINS: 1
-      - type: hdf5_product
+      - type: fits_product
         product: trigger_histograms
   differential_test: true
   test_name: write_trigger_histograms
 schema_name: application_workflow.metaschema
-schema_version: 0.5.0
+schema_version: 0.8.0

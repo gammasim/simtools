@@ -31,7 +31,6 @@ dependencies = [
   "astropy",
   "ctao-dpps-cosmic-ray-spectra",
   "eventio",
-  "h5py",
   "jsonschema",
   "matplotlib",
   "numpy",

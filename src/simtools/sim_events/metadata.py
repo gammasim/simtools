@@ -13,14 +13,14 @@ def build_standard_metadata(
     args_dict, output_file, product_data_name="reduced_event_data", context=None
 ):
     """
-    Collect standard metadata for an embedded HDF5 product.
+    Collect standard metadata for an embedded FITS product.
 
     Parameters
     ----------
     args_dict : dict
         Application configuration used to populate metadata.
     output_file : str or pathlib.Path
-        Output HDF5 file represented by the metadata.
+        Output FITS file represented by the metadata.
     product_data_name : str, optional
         Product data-model name.
     context : RunContext, optional
@@ -42,7 +42,7 @@ def build_standard_metadata(
     metadata_args.update(
         {
             "output_file": str(output_file),
-            "output_file_format": "HDF5",
+            "output_file_format": "FITS",
             "metadata_product_data_name": product_data_name,
         }
     )
@@ -53,7 +53,7 @@ def build_standard_metadata(
             "association": "Array",
             "type": "AirShowerSim",
         }
-        # The compound HDF5 layout follows the Simtools writer release.
+        # The FITS table layout follows the Simtools writer release.
         metadata_args["metadata_product_data_version"] = version.__version__
     metadata = MetadataCollector(
         args_dict=metadata_args, clean_meta=False, context=context

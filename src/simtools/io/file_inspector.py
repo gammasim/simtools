@@ -4,7 +4,7 @@ import json
 from importlib import import_module
 from pathlib import Path
 
-import h5py
+from astropy.io.fits import BinTableHDU, ImageHDU, PrimaryHDU
 from astropy.table import Table
 
 from simtools.io import ascii_handler
@@ -15,7 +15,7 @@ from simtools.io.file_type import (
     product_suffixes,
     validate_file_type,
 )
-from simtools.io.table_handler import read_metadata_document, read_table_from_hdf5
+from simtools.io.table_handler import metadata_from_hdu, open_fits
 
 INSPECTORS = {
     "sim_telarray_output": ("simtools.simtel.file_inspector", "inspect_sim_telarray_file"),
@@ -36,22 +36,22 @@ def inspect_file(file_path, max_entries=50, format_report=True, entry_name=None)
     format_report : bool, optional
         Return formatted strings instead of raw dictionaries.
     entry_name : str, optional
-        Print one root HDF5 dataset instead of the structure report.
+        Print one named FITS extension instead of the structure report.
 
     Returns
     -------
     list[str] or list[dict]
-        Inspection reports. HDF5 trigger-histogram files may yield both a generic
-        HDF5 report and a trigger-histogram-specific consistency report.
+        Inspection reports. FITS trigger-histogram files may yield both a generic
+        FITS report and a trigger-histogram-specific consistency report.
     """
     file_path = Path(file_path)
     max_entries = _normalize_max_entries(max_entries)
     if entry_name is not None:
-        return [inspect_hdf5_entry(file_path, entry_name, max_entries)]
+        return [inspect_fits_entry(file_path, entry_name, max_entries)]
     inspector = _select_inspector(file_path)
     reports = [inspector(file_path, max_entries=max_entries, format_report=format_report)]
 
-    if is_file_type(file_path, "hdf5"):
+    if is_file_type(file_path, "fits"):
         trigger_histogram_report = _inspect_trigger_histogram_file(
             file_path,
             format_report=format_report,
@@ -61,85 +61,49 @@ def inspect_file(file_path, max_entries=50, format_report=True, entry_name=None)
     return reports
 
 
-def inspect_hdf5_file(file_path, max_entries=50, format_report=True):
-    """Inspect one HDF5 file and return a report."""
-    file_path = validate_file_type(file_path, "hdf5")
-    if not h5py.is_hdf5(file_path):
-        raise ValueError(f"File '{file_path}' is not a valid HDF5 container.")
-
-    with h5py.File(file_path, "r") as hdf5_file:
-        entries = _collect_hdf5_entries(hdf5_file)
-        root_entries = sorted(hdf5_file.keys())
-
+def inspect_fits_file(file_path, max_entries=50, format_report=True):
+    """Inspect the HDUs in one FITS product."""
+    file_path = validate_file_type(file_path, "fits")
+    entries = []
+    with open_fits(file_path) as hdus:
+        for index, hdu in enumerate(hdus):
+            kind = "table"
+            if isinstance(hdu, PrimaryHDU):
+                kind = "primary"
+            elif isinstance(hdu, ImageHDU):
+                kind = "image"
+            entry = {"index": index, "name": hdu.name, "kind": kind}
+            if isinstance(hdu, BinTableHDU):
+                entry.update(rows=hdu.header["NAXIS2"], columns=hdu.columns.names)
+            elif hdu.data is not None:
+                entry["shape"] = tuple(hdu.data.shape)
+            entries.append(entry)
     report = {
         "file_path": Path(file_path),
-        "file_type": "hdf5",
-        "root_entries": root_entries,
-        "group_count": sum(1 for entry in entries if entry["kind"] == "group"),
-        "dataset_count": sum(1 for entry in entries if entry["kind"] == "dataset"),
+        "file_type": "fits",
+        "hdu_count": len(entries),
         "entries": entries[:max_entries],
         "entries_truncated": _is_truncated(entries, max_entries),
-        "total_entries": len(entries),
     }
-    return _format_hdf5_report(report) if format_report else report
+    return _format_fits_report(report) if format_report else report
 
 
-def inspect_hdf5_entry(file_path, entry_name, max_entries=50):
-    """Return the content of one HDF5 root dataset.
-
-    JSON metadata datasets are decoded as formatted JSON. Compound datasets are read through
-    the existing HDF5 table reader; other datasets are displayed using their scalar or array
-    representation.
-
-    Parameters
-    ----------
-    file_path : str or Path
-        Path to the HDF5 file.
-    entry_name : str
-        Root dataset name to read.
-    max_entries : int, optional
-        Maximum number of table rows to print. Non-positive values disable truncation.
-
-    Returns
-    -------
-    str
-        Formatted dataset content.
-
-    Raises
-    ------
-    ValueError
-        If the file is not a valid HDF5 container or the root entry is not a dataset.
-    KeyError
-        If the requested root entry does not exist.
-    """
-    file_path = validate_file_type(file_path, "hdf5")
-    if not h5py.is_hdf5(file_path):
-        raise ValueError(f"File '{file_path}' is not a valid HDF5 container.")
-
-    with h5py.File(file_path, "r") as hdf5_file:
-        if entry_name not in hdf5_file:
-            raise KeyError(f"HDF5 root dataset '{entry_name}' not found in {file_path}.")
-        dataset = hdf5_file[entry_name]
-        if not isinstance(dataset, h5py.Dataset):
-            raise ValueError(f"HDF5 root entry '{entry_name}' is not a dataset.")
-        data_format = dataset.attrs.get("format")
-        if isinstance(data_format, bytes):
-            data_format = data_format.decode("utf-8")
-        is_table = dataset.dtype.names is not None
-
-    if data_format == "json":
-        return json.dumps(read_metadata_document(file_path, entry_name), indent=2, sort_keys=True)
-    if is_table:
-        table = read_table_from_hdf5(file_path, entry_name)
-        max_entries = _normalize_max_entries(max_entries)
-        table = table if max_entries is None else table[:max_entries]
-        return "\n".join(table.pformat(max_lines=-1, max_width=-1))
-
-    with h5py.File(file_path, "r") as hdf5_file:
-        value = hdf5_file[entry_name][()]
-    if isinstance(value, bytes):
-        value = value.decode("utf-8")
-    return str(value)
+def inspect_fits_entry(file_path, entry_name, max_entries=50):
+    """Return the content of one named FITS extension."""
+    file_path = validate_file_type(file_path, "fits")
+    with open_fits(file_path) as hdus:
+        try:
+            hdu = hdus[entry_name]
+        except KeyError as exc:
+            raise KeyError(f"FITS extension '{entry_name}' not found in {file_path}.") from exc
+        if isinstance(hdu, BinTableHDU) and hdu.header.get("ENCODING") == "UTF-8":
+            return json.dumps(metadata_from_hdu(hdu), indent=2, sort_keys=True)
+        if isinstance(hdu, BinTableHDU):
+            limit = _normalize_max_entries(max_entries)
+            data = hdu.data[:limit]
+            table = Table({name: data[name] for name in hdu.columns.names})
+            return "\n".join(table.pformat(max_lines=-1, max_width=-1))
+        return "" if hdu.data is None else str(hdu.data)
 
 
 def inspect_json_or_yaml_file(file_path, max_entries=50, format_report=True):
@@ -203,8 +167,8 @@ def _select_inspector(file_path):
     inspector = _select_product_inspector(file_path)
     if inspector is not None:
         return inspector
-    if is_file_type(file_path, "hdf5"):
-        return inspect_hdf5_file
+    if is_file_type(file_path, "fits"):
+        return inspect_fits_file
     if is_file_type(file_path, "json_or_yaml"):
         return inspect_json_or_yaml_file
     if is_file_type(file_path, "table"):
@@ -241,23 +205,20 @@ def _is_truncated(values, max_entries):
     return max_entries is not None and len(values) > max_entries
 
 
-def _format_hdf5_report(report):
-    """Format an HDF5 inspection report."""
+def _format_fits_report(report):
+    """Format a FITS extension report."""
     lines = [
         f"File: {report['file_path']}",
-        f"Detected file type: {report['file_type']}",
-        f"Root entries ({len(report['root_entries'])}):",
+        "Detected file type: fits",
+        f"HDUs ({report['hdu_count']}):",
     ]
-    lines.extend(f"- {entry}" for entry in report["root_entries"])
-    lines.append(
-        f"Contained objects: {report['group_count']} groups, {report['dataset_count']} datasets"
-    )
-    lines.append(f"Listing first {len(report['entries'])} of {report['total_entries']} entries:")
     for entry in report["entries"]:
-        line = f"- {entry['path']} [{entry['kind']}]"
-        if entry["kind"] == "dataset":
-            line += f" shape={entry['shape']} dtype={entry['dtype']}"
-        lines.append(line)
+        details = f"{entry['index']}: {entry['name']} [{entry['kind']}]"
+        if "rows" in entry:
+            details += f" rows={entry['rows']} columns={entry['columns']}"
+        elif "shape" in entry:
+            details += f" shape={entry['shape']}"
+        lines.append(details)
     if report["entries_truncated"]:
         lines.append("- ... output truncated ...")
     return "\n".join(lines)
@@ -303,25 +264,3 @@ def _format_text_report(report):
     if report["preview_truncated"]:
         lines.append("- ... output truncated ...")
     return "\n".join(lines)
-
-
-def _collect_hdf5_entries(hdf5_file):
-    """Collect all groups and datasets from one HDF5 file."""
-    entries = []
-
-    def _visitor(name, obj):
-        path = f"/{name}"
-        if isinstance(obj, h5py.Group):
-            entries.append({"path": path, "kind": "group"})
-        elif isinstance(obj, h5py.Dataset):
-            entries.append(
-                {
-                    "path": path,
-                    "kind": "dataset",
-                    "shape": tuple(obj.shape),
-                    "dtype": str(obj.dtype),
-                }
-            )
-
-    hdf5_file.visititems(_visitor)
-    return entries

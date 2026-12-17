@@ -15,7 +15,7 @@ from simtools.visualization import plot_simtel_event_histograms
 _ARGUMENTS = (
     cli.ArgumentDefinition(
         "trigger_histogram_file",
-        help="Trigger-histogram HDF5 file or threshold-scan glob pattern.",
+        help="Trigger-histogram FITS file or threshold-scan glob pattern.",
         type=str,
         required=True,
     ),

@@ -433,7 +433,7 @@ def _discover_trigger_histogram_groups(trigger_histogram_directory):
     Parameters
     ----------
     trigger_histogram_directory : str or pathlib.Path
-        Directory containing finalized trigger-histogram HDF5 products.
+        Directory containing finalized trigger-histogram FITS products.
 
     Returns
     -------
@@ -453,7 +453,7 @@ def _discover_trigger_histogram_groups(trigger_histogram_directory):
         raise FileNotFoundError(f"Trigger-histogram directory not found: {directory}")
 
     groups = {}
-    for file_path in sorted(directory.glob("*.trigger_histograms.hdf5")):
+    for file_path in sorted(directory.glob("*.trigger_histograms.fits.zst")):
         if not file_path.is_file():
             continue
         try:
@@ -465,7 +465,7 @@ def _discover_trigger_histogram_groups(trigger_histogram_directory):
         groups.setdefault(particle_name, []).append(str(file_path))
 
     if not groups:
-        raise ValueError(f"No valid trigger-histogram HDF5 products found in {directory}.")
+        raise ValueError(f"No valid trigger-histogram FITS products found in {directory}.")
     return {particle_name: groups[particle_name] for particle_name in sorted(groups)}
 
 
@@ -474,7 +474,7 @@ def _particle_name_from_histogram_file(file_path):
     metadata = table_handler.read_tables(
         file_path,
         [TRIGGER_HISTOGRAM_METADATA_TABLE],
-        file_type="HDF5",
+        file_type="FITS",
     )[TRIGGER_HISTOGRAM_METADATA_TABLE]
     missing_columns = [
         column for column in _PARTICLE_METADATA_COLUMNS if column not in metadata.colnames

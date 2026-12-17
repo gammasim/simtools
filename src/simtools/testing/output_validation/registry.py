@@ -1,7 +1,7 @@
 """Validator registry and handlers for integration-test outputs."""
 
 from simtools.testing import assertions
-from simtools.testing.output_validation import hdf5, model_parameters, reference, simtel, table
+from simtools.testing.output_validation import fits, model_parameters, reference, simtel, table
 
 
 def validate_format(artifact, rule, _context):
@@ -51,18 +51,18 @@ def validate_metadata(artifact, rule, _context):
     table.validate_metadata(artifact.path, rule)
 
 
-def validate_hdf5_datasets(artifact, rule, _context):
-    """Validate required HDF5 datasets and minimum row counts."""
-    hdf5.validate_datasets(
+def validate_fits_tables(artifact, rule, _context):
+    """Validate required FITS tables and minimum row counts."""
+    fits.validate_datasets(
         artifact.path,
         required=rule.get("required"),
         minimum_rows=rule.get("minimum_rows"),
     )
 
 
-def validate_hdf5_product(artifact, rule, _context):
-    """Validate a registered structured HDF5 product."""
-    hdf5.validate_product(artifact.path, rule["product"])
+def validate_fits_product(artifact, rule, _context):
+    """Validate a registered structured FITS product."""
+    fits.validate_product(artifact.path, rule["product"])
 
 
 def validate_log(artifact, rule, _context):
@@ -102,8 +102,8 @@ VALIDATORS = {
     "data_schema": validate_data_schema,
     "table": validate_table,
     "metadata": validate_metadata,
-    "hdf5_datasets": validate_hdf5_datasets,
-    "hdf5_product": validate_hdf5_product,
+    "fits_tables": validate_fits_tables,
+    "fits_product": validate_fits_product,
     "log": validate_log,
     "simtel": validate_simtel,
     "simtel_config": validate_simtel_config,

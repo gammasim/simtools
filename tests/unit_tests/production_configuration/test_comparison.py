@@ -29,9 +29,9 @@ _MATCHED_PAIR_COUNT = "matched_pair_count"
 _METRIC_SCOPES = "metric_scopes"
 _TRIGGER_HISTOGRAMS = "trigger_histograms"
 
-_BASELINE_HDF5 = "baseline.hdf5"
+_BASELINE_FITS = "baseline.fits.zst"
 _BASELINE_PATH = "baseline_path"
-_CANDIDATE_HDF5 = "candidate.hdf5"
+_CANDIDATE_FITS = "candidate.fits.zst"
 _CANDIDATE_PATH = "candidate_path"
 _LABEL = "label"
 _PRODUCTION = "production"
@@ -121,7 +121,7 @@ def test_write_production_comparison_writes_each_selected_array_layout(mocker, t
 
     production_comparison.write_production_comparison(
         {
-            _PRODUCTION: [BASELINE_KEY, _BASELINE_HDF5, _CANDIDATE, _CANDIDATE_HDF5],
+            _PRODUCTION: [BASELINE_KEY, _BASELINE_FITS, _CANDIDATE, _CANDIDATE_FITS],
             ARRAY_LAYOUT_KEY: [_FIRST, _SECOND],
             "figure_format": ["png"],
         },
@@ -176,7 +176,7 @@ def test_production_descriptor_pairs_from_metadata_matches_configurations(
                 "histogram_settings": {"minimum_triggered_telescopes": 2},
                 "array_selection": [{"array_name": _ALPHA, "telescope_ids": ["LSTN-01"]}],
                 _FILES_KEY: {
-                    _TRIGGER_HISTOGRAMS: [f"{interaction}_{zenith}.trigger_histograms.hdf5"]
+                    _TRIGGER_HISTOGRAMS: [f"{interaction}_{zenith}.trigger_histograms.fits.zst"]
                 },
             },
         )
@@ -212,8 +212,8 @@ def test_write_production_comparison_uses_metadata_pair_output_directory(
     pairing_key = {CONFIGURATION_KEY: {"primary": "gamma"}}
     input_stem = "gamma-za67.5-qgs3-energy-min-30-gev-ctao-north-alpha.trigger_histograms"
     descriptors = [
-        ProductionDescriptor(BASELINE_KEY, [f"{input_stem}.hdf5"]),
-        ProductionDescriptor(_CANDIDATE, [f"{input_stem}.hdf5"]),
+        ProductionDescriptor(BASELINE_KEY, [f"{input_stem}.fits.zst"]),
+        ProductionDescriptor(_CANDIDATE, [f"{input_stem}.fits.zst"]),
     ]
     mocker.patch(
         "simtools.production_configuration.comparison._production_descriptor_pairs_from_metadata",
@@ -243,8 +243,8 @@ def test_write_production_comparison_uses_metadata_pair_output_directory(
 def test_compact_metadata_comparison_writes_one_site_report(mocker, tmp_test_directory):
     output_directory = Path(tmp_test_directory) / "comparison"
     descriptors = [
-        ProductionDescriptor(BASELINE_KEY, [_BASELINE_HDF5]),
-        ProductionDescriptor(_CANDIDATE, [_CANDIDATE_HDF5]),
+        ProductionDescriptor(BASELINE_KEY, [_BASELINE_FITS]),
+        ProductionDescriptor(_CANDIDATE, [_CANDIDATE_FITS]),
     ]
     mocker.patch(
         "simtools.production_configuration.comparison._production_descriptor_pairs_from_metadata",
@@ -288,8 +288,8 @@ def test_write_production_comparison_uses_hash_only_for_duplicate_input_stems(
     output_directory = Path(tmp_test_directory) / "comparison"
     input_stem = "gamma-za67.5-qgs3-energy-min-30-gev-ctao-north-alpha.trigger_histograms"
     descriptors = [
-        ProductionDescriptor(BASELINE_KEY, [f"{input_stem}.hdf5"]),
-        ProductionDescriptor(_CANDIDATE, [f"{input_stem}.hdf5"]),
+        ProductionDescriptor(BASELINE_KEY, [f"{input_stem}.fits.zst"]),
+        ProductionDescriptor(_CANDIDATE, [f"{input_stem}.fits.zst"]),
     ]
     mocker.patch(
         "simtools.production_configuration.comparison._production_descriptor_pairs_from_metadata",
@@ -317,7 +317,7 @@ def test_write_production_comparison_uses_hash_only_for_duplicate_input_stems(
 def test_production_descriptor_pairs_rejects_unmatched_metadata(mocker, tmp_test_directory):
     manifest = ProductionManifest(
         path=Path(tmp_test_directory) / "baseline.yml",
-        data={CONFIGURATION_KEY: {}, _FILES_KEY: {_TRIGGER_HISTOGRAMS: [_BASELINE_HDF5]}},
+        data={CONFIGURATION_KEY: {}, _FILES_KEY: {_TRIGGER_HISTOGRAMS: [_BASELINE_FITS]}},
     )
     mocker.patch(
         "simtools.production_configuration.comparison._selected_trigger_histogram_manifests",
@@ -340,7 +340,7 @@ def test_write_production_comparison_writes_matched_pairs_before_reporting_unmat
             path=base_directory / directory / f"{zenith}.yml",
             data={
                 CONFIGURATION_KEY: {"zenith_angle": {"value": zenith, "unit": "deg"}},
-                _FILES_KEY: {_TRIGGER_HISTOGRAMS: [f"{directory}_{zenith}.hdf5"]},
+                _FILES_KEY: {_TRIGGER_HISTOGRAMS: [f"{directory}_{zenith}.fits.zst"]},
             },
         )
 
@@ -369,8 +369,12 @@ def test_write_production_comparison_writes_matched_pairs_before_reporting_unmat
     assert "pairs" not in inventory
     descriptors = mock_write.call_args.args[0]
     assert [descriptor.label for descriptor in descriptors] == [BASELINE_KEY, _CANDIDATE]
-    assert descriptors[0].input_files == [str(base_directory / BASELINE_KEY / "baseline_20.hdf5")]
-    assert descriptors[1].input_files == [str(base_directory / _CANDIDATE / "candidate_20.hdf5")]
+    assert descriptors[0].input_files == [
+        str(base_directory / BASELINE_KEY / "baseline_20.fits.zst")
+    ]
+    assert descriptors[1].input_files == [
+        str(base_directory / _CANDIDATE / "candidate_20.fits.zst")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -394,7 +398,7 @@ def test_pairing_normalizes_only_single_equivalent_layouts(layout, matches):
 
 
 def test_single_trigger_histogram_file_handles_absolute_and_invalid_manifests(tmp_test_directory):
-    absolute_file = Path(tmp_test_directory) / "trigger_histograms.hdf5"
+    absolute_file = Path(tmp_test_directory) / "trigger_histograms.fits.zst"
     manifest = ProductionManifest(
         path=Path(tmp_test_directory) / "manifest.yml",
         data={_FILES_KEY: {_TRIGGER_HISTOGRAMS: [str(absolute_file)]}},

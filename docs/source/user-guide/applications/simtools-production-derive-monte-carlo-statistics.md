@@ -24,7 +24,7 @@ Events can be re-weighted to a different power-law spectrum using the `spectral_
 
 | Role | Argument or file | Format | Description |
 | --- | --- | --- | --- |
-| Input | `trigger_histogram_file` | HDF5 | Product from `simtools-write-trigger-histograms`. |
+| Input | `trigger_histogram_file` | FITS | Product from `simtools-write-trigger-histograms`. |
 | Output | `output_file` | ECSV | Estimated Monte Carlo statistics. |
 | Output | `output_path` | Directory | Result and optional diagnostic plots. |
 

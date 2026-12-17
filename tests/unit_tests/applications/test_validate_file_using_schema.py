@@ -17,7 +17,7 @@ def test_main_validates_reduced_event_data(mock_start, mock_output_validator):
     logger = Mock()
     mock_start.return_value = SimpleNamespace(
         args={
-            "file_name": "reduced_event_data.hdf5",
+            "file_name": "reduced_event_data.fits.zst",
             "file_directory": None,
             "schema_file": None,
             "data_type": "reduced_event_data",
@@ -29,10 +29,10 @@ def test_main_validates_reduced_event_data(mock_start, mock_output_validator):
     validate_file_using_schema.main()
 
     mock_output_validator.validate_reduced_event_data_file.assert_called_once_with(
-        "reduced_event_data.hdf5"
+        "reduced_event_data.fits.zst"
     )
     logger.info.assert_called_once_with(
-        "Successful validation of reduced event data reduced_event_data.hdf5"
+        "Successful validation of reduced event data reduced_event_data.fits.zst"
     )
 
 
@@ -42,7 +42,7 @@ def test_main_validates_trigger_histograms(mock_start, mock_output_validator):
     logger = Mock()
     mock_start.return_value = SimpleNamespace(
         args={
-            "file_name": "trigger_histograms.hdf5",
+            "file_name": "trigger_histograms.fits.zst",
             "file_directory": None,
             "schema_file": None,
             "data_type": "trigger_histograms",
@@ -54,8 +54,8 @@ def test_main_validates_trigger_histograms(mock_start, mock_output_validator):
     validate_file_using_schema.main()
 
     mock_output_validator.validate_trigger_histogram_file.assert_called_once_with(
-        "trigger_histograms.hdf5"
+        "trigger_histograms.fits.zst"
     )
     logger.info.assert_called_once_with(
-        "Successful validation of trigger histograms trigger_histograms.hdf5"
+        "Successful validation of trigger histograms trigger_histograms.fits.zst"
     )

@@ -22,13 +22,13 @@ _APPLICATION_KEY = "application"
 _CONFIGURATION_KEY = "configuration"
 _COUNT = "count"
 _ENERGY_MIN = "energy_min"
-_EVENT_FILE = "events.hdf5"
+_EVENT_FILE = "events.fits.zst"
 _GROUPS_KEY = "groups"
 _HISTOGRAM_SETTINGS_KEY = "histogram_settings"
 _INPUT_FILES_KEY = "input_files"
 _INPUT_RUN_NUMBERS_KEY = "input_run_numbers"
 _OUTPUT_PATH_KEY = "output_path"
-_PRODUCT_FILE = "product.hdf5"
+_PRODUCT_FILE = "product.fits.zst"
 _PRODUCTION = "production"
 _PRODUCTION_PATH_KEY = "production_path"
 _REDUCED_EVENT_DATA = "reduced_event_data"
@@ -50,7 +50,7 @@ def histogram_product(tmp_test_directory):
             trigger_histograms.TRIGGER_HISTOGRAM_BINS_TABLE,
         )
     ]
-    table_handler.write_tables(tables, output, file_type="HDF5")
+    table_handler.write_tables(tables, output, file_type="FITS")
     group = SimpleNamespace(configuration={_ENERGY_MIN: 30}, run_numbers=[1], file_paths=[source])
     product = ProductionManifest(
         root / "product.yml",
@@ -77,7 +77,7 @@ def test_derived_group_checks_readability_runs_settings_and_freshness(histogram_
     with pytest.raises(ValueError, match="run coverage"):
         trigger_histograms._validate_derived_group(group, product, config)
     product.data[_INPUT_RUN_NUMBERS_KEY] = [1]
-    output.write_bytes(b"not HDF5")
+    output.write_bytes(b"not FITS")
     with pytest.raises(ValueError, match="Unreadable trigger histogram"):
         trigger_histograms._validate_derived_group(group, product, config)
 
@@ -182,9 +182,9 @@ def test_derived_products_reject_changed_inputs_and_output_coverage(
 ):
     group, product, config, source, output = histogram_product
     if change == _INPUTS:
-        product.data[_INPUT_FILES_KEY][_REDUCED_EVENT_DATA] = ["other-events.hdf5"]
+        product.data[_INPUT_FILES_KEY][_REDUCED_EVENT_DATA] = ["other-events.fits.zst"]
     elif change == _OUTPUTS:
-        product.data[_FILES_KEY][_TRIGGER_HISTOGRAMS].append("other-product.hdf5")
+        product.data[_FILES_KEY][_TRIGGER_HISTOGRAMS].append("other-product.fits.zst")
     else:
         newer = output.stat().st_mtime_ns + 1_000_000
         os.utime(source, ns=(newer, newer))
@@ -204,7 +204,7 @@ def test_derived_products_reject_readable_but_empty_histograms(histogram_product
             )
         ],
         output,
-        file_type="HDF5",
+        file_type="FITS",
     )
     with pytest.raises(ValueError, match="Empty trigger histogram"):
         trigger_histograms._validate_derived_group(group, product, config)
@@ -221,7 +221,7 @@ def test_derived_products_reject_missing_histogram_table(histogram_product):
             )
         ],
         output,
-        file_type="HDF5",
+        file_type="FITS",
     )
 
     with pytest.raises(ValueError, match="Unreadable trigger histogram"):

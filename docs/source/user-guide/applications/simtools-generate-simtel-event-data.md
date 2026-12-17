@@ -11,7 +11,7 @@ Processes sim_telarray output files (typically of type '.simtel.zst') and create
 reduced datasets containing shower information, array-level parameters, and data about
 triggered telescopes.
 
-The output consists of an HDF5 file containing the following tables:
+The output consists of a FITS file containing the following tables:
 
 **FILE_INFO**
 
@@ -105,23 +105,19 @@ Generate a reduced dataset from input files and save the result.
     simtools-production-extract-mc-event-data \\
     simtools-generate-simtel-event-data \\
         --simtel_file 'path/to/input_files/gamma_*dark*.simtel.zst' \\
-        --output_file output_file.hdf5 \\
+        --output_file output_file.reduced_event_data.fits.zst \\
         --max_files 50 \\
         --print_dataset_information 10
 
 
-To read a reduced event data file, use the following command reading on of the test files:
+Read the trigger table with the simtools FITS reader.
 
-.. code-block:: console
+.. code-block:: python
 
-    import h5py
+    from simtools.io.table_handler import read_table_from_fits
 
-    test_file = "tests/resources/proton_za20deg_azm000deg_North_alpha_6.0.0_reduced_event_data.hdf5"
-
-    with h5py.File(test_file, "r") as f:
-        triggers = f["/TRIGGERS"]
-        for row in triggers:
-            print({name: row[name] for name in row.dtype.names})
+    triggers = read_table_from_fits("output_file.reduced_event_data.fits.zst", "TRIGGERS")
+    print(triggers[:10])
 ```
 
 ## Command line arguments
@@ -136,5 +132,5 @@ To read a reduced event data file, use the following command reading on of the t
 
 ```{eval-rst}
 .. simtools-integration-example::
-    :file: generate_simtel_event_data_hdf5.yml
+    :file: generate_simtel_event_data_fits.yml
 ```

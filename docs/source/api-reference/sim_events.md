@@ -67,7 +67,7 @@ Provide tools for reading, writing, and processing simulated shower and telescop
 (sim_events_validators-1)=
 
 ```{eval-rst}
-.. automodule:: simtools.sim_events.hdf5_output_validation
+.. automodule:: simtools.sim_events.fits_output_validation
    :members:
 ```
 

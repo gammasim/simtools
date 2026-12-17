@@ -8,12 +8,12 @@
 
 ## Overview
 
-Reads reduced event-data HDF5 files and writes trigger histograms. The products
+Reads reduced event-data FITS files and writes trigger histograms. The products
 contain simulated and triggered event distributions used for production checks, CORSIKA-limit
 derivation, and Monte Carlo statistics estimates.
 
 Use one or more input files or glob patterns. Files from each selected production are accumulated
-into the output HDF5 file. `model_version`, `site`, and the array-layout selection describe the
+into the output FITS file. `model_version`, `site`, and the array-layout selection describe the
 simulation model associated with the input data.
 
 By default, only events triggering at least two telescopes contribute to the trigger histograms.
@@ -21,8 +21,8 @@ Set `minimum_triggered_telescopes: 1` (or use `--minimum_triggered_telescopes 1`
 telescope triggers must be included, for example for a single-telescope layout.
 
 For a directory of reduced event-data products, use `event_data_directory`. The application scans
-direct-child `*.reduced_event_data.hdf5` files and groups files whose names differ only by a
-`.part<digits>` suffix. It writes one `<group>.trigger_histograms.hdf5` product per group below
+direct-child `*.reduced_event_data.fits.zst` files and groups files whose names differ only by a
+`.part<digits>` suffix. It writes one `<group>.trigger_histograms.fits.zst` product per group below
 `output_path`. With the `htcondor` backend, one job is submitted per group and the command returns
 after writing the submission manifest.
 
@@ -36,11 +36,11 @@ must agree with that metadata.
 
 | Role | Argument | Format | Description |
 | --- | --- | --- | --- |
-| Input | `event_data_files` | HDF5 | Reduced event-data files or glob patterns. |
+| Input | `event_data_files` | FITS | Reduced event-data files or glob patterns. |
 | Input | `event_data_directory` | Directory | Direct-child reduced event-data files. |
 | Input | `production_path` | Directory | Production job manifests and their reduced event-data files. |
 | Input | `select` | `KEY=VALUE` | Optional repeated metadata selection. |
-| Output | `output_file` | HDF5 | Trigger-histogram product. |
+| Output | `output_file` | FITS | Trigger-histogram product. |
 
 The output can be passed to the CORSIKA-limit and Monte Carlo-statistics applications.
 

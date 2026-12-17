@@ -12,7 +12,7 @@ This application supports the `local` (default) and `htcondor` execution backend
 ## Overview
 
 Converts sim_telarray event files (``*.simtel.zst``) into a
-compact, analysis-oriented HDF5 product. It removes waveform- and pixel-level
+compact, analysis-oriented FITS product. It removes waveform- and pixel-level
 data while retaining the event-level quantities needed for trigger-rate,
 effective-area, and Monte Carlo statistics studies. Input files can be supplied
 directly, through one text file, or through a glob pattern matching several text
@@ -31,7 +31,7 @@ Each output file contains the following root-level datasets:
 
 The ``file_id`` column joins ``SHOWERS`` and ``TRIGGERS`` to ``FILE_INFO``;
 ``TRIGGERS`` can contain fewer rows than ``SHOWERS`` because it records only
-triggered events. Tables are stored as HDF5 compound datasets, with physical
+triggered events. Tables are stored as FITS binary tables, with physical
 columns carrying their Astropy units.
 
 ## Input and output
@@ -41,13 +41,13 @@ columns carrying their Astropy units.
 | Input | `input_files` | sim_telarray | One or more `*.simtel.zst` files. |
 | Input | `input_file_list` | Text file | One sim_telarray output file per line. |
 | Input | `input_file_list_pattern` | Glob pattern | Text files containing one sim_telarray output file per line. |
-| Output | `output_path` | Directory | Reduced-event HDF5 files with embedded metadata. |
+| Output | `output_path` | Directory | Reduced-event FITS files with embedded metadata. |
 
 Provide exactly one of `input_files`, `input_file_list`, or `input_file_list_pattern`. A pattern
 processes each matching list independently and submits all resulting output batches together. Use
 `max_workers` to control parallel output-file processing.
 
-If an HDF5 write fails, the retained incomplete file includes the application activity ID and
+If a FITS write fails, the retained incomplete file includes the application activity ID and
 the per-write staging ID in its name. The activity ID matches the UUID in the generated
 `write_reduced_event_lists_<activity_id>.log` file.
 
@@ -79,7 +79,7 @@ python src/simtools/applications/write_reduced_event_lists.py \
 
 `simulation_file_format` selects the reader used for the input simulation files.
 The default `eventio` supports current CORSIKA IACT and sim_telarray files,
-including their supported compression formats. The reduced HDF5 tables keep
+including their supported compression formats. The reduced FITS tables keep
 fixed fields and units independently of the input format.
 
 See [configuration and file formats](../../developer-guide/simulation_formats.md)

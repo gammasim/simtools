@@ -245,7 +245,7 @@ def test_config_from_file_resolves_test_resource_paths_from_environment(
                 "configuration": {
                     "model_version": "7.0.0",
                     "trigger_histogram_file": (
-                        "${generated:gamma_diffuse_run000010.trigger_histograms.hdf5}"
+                        "${generated:gamma_diffuse_run000010.trigger_histograms.fits.zst}"
                     ),
                     "plot_config": "${static:plot_config.yml}",
                     "table_data_path": "${downloaded:table_data}",
@@ -262,7 +262,7 @@ def test_config_from_file_resolves_test_resource_paths_from_environment(
 
     resource_path = tmp_test_directory / "simtools-tests" / "v0.38.0" / "integration_tests"
     assert loaded_config["trigger_histogram_file"] == str(
-        resource_path / "generated/gamma_diffuse_run000010.trigger_histograms.hdf5"
+        resource_path / "generated/gamma_diffuse_run000010.trigger_histograms.fits.zst"
     )
     assert loaded_config["plot_config"] == str(resource_path / "static/plot_config.yml")
     assert loaded_config["table_data_path"] == str(resource_path / "downloaded/table_data")

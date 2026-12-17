@@ -243,7 +243,7 @@ def test_reduced_event_metadata_validates_as_ctao_product():
             "user_email": "producer@example.org",
             "_application_description": "Reduced CTAO air-shower simulation events.",
         },
-        "reduced_event_data.hdf5",
+        "reduced_event_data.fits.zst",
     )
     product = Product.model_validate(build_ctao_product_metadata(metadata))
 

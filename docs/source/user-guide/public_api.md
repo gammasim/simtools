@@ -11,7 +11,7 @@ Everything else may change in any release.
   Removed or renamed options are announced in the release notes.
 - **Configuration and result files**: the model-parameter, application-workflow and
   data-product schemas (`simtools/schemas`) and the file formats written by the applications
-  (production tables, job-grid files, HDF5 histogram files).
+  (production tables, job-grid files, FITS histogram files).
 - **Simulation model repository layout** as read by `simtools.model_repository`.
 - **Extension points**: the interfaces described in the developer guide for simulation
   stages (shower and telescope simulators), ray-tracing backends, event readers, execution

@@ -15,7 +15,7 @@ def test_parse_production_arguments_requires_baseline_and_candidate(mocker):
     )
 
     with pytest.raises(ValueError, match="At least two productions"):
-        production_comparison.parse_production_arguments([["baseline", "base.h5"]])
+        production_comparison.parse_production_arguments([["baseline", "base.fits.zst"]])
 
 
 def test_parse_production_arguments_resolves_flattened_pairs(mocker):
@@ -25,13 +25,13 @@ def test_parse_production_arguments_resolves_flattened_pairs(mocker):
     )
 
     descriptors = production_comparison.parse_production_arguments(
-        ["baseline", "base_*.h5", "candidate", "cand_*.h5"]
+        ["baseline", "base_*.fits.zst", "candidate", "cand_*.fits.zst"]
     )
 
     assert [descriptor.label for descriptor in descriptors] == ["baseline", "candidate"]
 
-    assert descriptors[0].input_files == ["base_*.h5"]
-    assert descriptors[1].input_files == ["cand_*.h5"]
+    assert descriptors[0].input_files == ["base_*.fits.zst"]
+    assert descriptors[1].input_files == ["cand_*.fits.zst"]
 
 
 def test_parse_production_arguments_rejects_duplicate_labels(mocker):
@@ -41,19 +41,21 @@ def test_parse_production_arguments_rejects_duplicate_labels(mocker):
     )
 
     with pytest.raises(ValueError, match="labels must be unique"):
-        production_comparison.parse_production_arguments([["same", "a.h5"], ["same", "b.h5"]])
+        production_comparison.parse_production_arguments(
+            [["same", "a.fits.zst"], ["same", "b.fits.zst"]]
+        )
 
 
 @pytest.mark.parametrize(
     ("arguments", "error_match"),
     [
         ([], "At least two productions are required"),
-        (["baseline", "base.h5", "dangling"], "label/file pairs"),
+        (["baseline", "base.fits.zst", "dangling"], "label/file pairs"),
         (
-            [["baseline", "  ,   "], ["candidate", "candidate.h5"]],
+            [["baseline", "  ,   "], ["candidate", "candidate.fits.zst"]],
             "has no input_file pattern",
         ),
-        ([["baseline", "a.h5"], ["candidate", 1]], "label/file pairs"),
+        ([["baseline", "a.fits.zst"], ["candidate", 1]], "label/file pairs"),
     ],
 )
 def test_parse_production_arguments_error_paths(mocker, arguments, error_match):
@@ -73,7 +75,7 @@ def test_parse_production_arguments_rejects_unresolved_patterns(mocker):
 
     with pytest.raises(ValueError, match="does not resolve to any files"):
         production_comparison.parse_production_arguments(
-            [["baseline", "missing_*.h5"], ["candidate", "candidate.h5"]]
+            [["baseline", "missing_*.fits.zst"], ["candidate", "candidate.fits.zst"]]
         )
 
 
@@ -84,7 +86,7 @@ def test_parse_production_arguments_accepts_nested_flattened_strings(mocker):
     )
 
     descriptors = production_comparison.parse_production_arguments(
-        [["baseline", "a.h5", "candidate", "b.h5"]]
+        [["baseline", "a.fits.zst", "candidate", "b.fits.zst"]]
     )
 
     assert [descriptor.label for descriptor in descriptors] == ["baseline", "candidate"]
@@ -97,9 +99,9 @@ def test_main_delegates_to_production_comparison_workflow(mocker, tmp_test_direc
         "comparison_level": "events",
         "production": [
             "baseline",
-            "baseline.hdf5",
+            "baseline.fits.zst",
             "candidate",
-            "candidate.hdf5",
+            "candidate.fits.zst",
         ],
         "array_layout_name": ["CTAO-North-Alpha"],
         "figure_format": ["pdf"],
@@ -177,10 +179,10 @@ def test_comparison_level_argument_accepts_events():
         [
             "--production",
             "baseline",
-            "baseline.hdf5",
+            "baseline.fits.zst",
             "--production",
             "candidate",
-            "candidate.hdf5",
+            "candidate.fits.zst",
             "--comparison_level",
             "events",
             "--telescope_name",
@@ -223,10 +225,10 @@ def test_application_parses_productions_without_select(monkeypatch):
             "compare_productions.py",
             "--production",
             "baseline",
-            "baseline.hdf5",
+            "baseline.fits.zst",
             "--production",
             "candidate",
-            "candidate.hdf5",
+            "candidate.fits.zst",
             "--output_path",
             "output",
         ],

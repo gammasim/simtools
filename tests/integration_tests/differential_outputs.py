@@ -10,10 +10,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import h5py
 import numpy as np
 import yaml
+from astropy.io import fits
 from astropy.table import Table
+
+from simtools.io import table_handler
 
 IGNORED_SUFFIXES = {".log", ".log_gz"}
 BINARY_SUFFIXES = {".zst", ".simtel", ".png", ".jpg", ".jpeg", ".pdf"}
@@ -152,6 +154,11 @@ def _read_table(path):
 def _compare_tables(base_path, head_path):
     """Return table differences for column metadata, values, and metadata."""
     base, head = _read_table(base_path), _read_table(head_path)
+    return _table_differences(base, head)
+
+
+def _table_differences(base, head):
+    """Compare ordered columns, units, row values and table metadata."""
     differences = []
     if base.colnames != head.colnames:
         differences.append(f"columns: {base.colnames!r} != {head.colnames!r}")
@@ -176,78 +183,39 @@ def _compare_tables(base_path, head_path):
     return differences[:20]
 
 
-def _compare_hdf5_attributes(name, item, other):
-    """Return differences for one HDF5 object's attributes."""
+def _compare_extension(left, right):
+    """Compare decoded metadata, binary tables or histogram images."""
+    if type(left) is not type(right):
+        return ["extension type differs"]
+    if "JSONLEN" in left.header:
+        base, head = (
+            normalize_value(table_handler.metadata_from_hdu(hdu)) for hdu in (left, right)
+        )
+        if _equal_values(base, head):
+            return []
+        return ["values differ", *_value_differences(base, head)]
+    if isinstance(left, fits.BinTableHDU):
+        return _table_differences(
+            *(Table.read(hdu, format="fits", mask_invalid=False) for hdu in (left, right))
+        )
+    if left.data.shape != right.data.shape:
+        return ["image shape differs"]
+    if not np.array_equal(left.data, right.data, equal_nan=True):
+        return ["numeric values differ"]
+    return []
+
+
+def _fits_differences(base_path, head_path):
+    """Compare the logical contents of all versioned FITS extensions."""
     differences = []
-    if set(item.attrs) != set(other.attrs):
-        differences.append(f"{name} attribute names differ")
-    for key, value in item.attrs.items():
-        left_value = _normalize_hdf5_value(value)
-        right_value = _normalize_hdf5_value(other.attrs[key]) if key in other.attrs else None
-        if key not in other.attrs or not _equal_values(left_value, right_value):
-            differences.append(f"{name} attribute {key!r} differs")
-            if key in other.attrs and not re.search(
-                r"password|secret|token|api.?key|credential", str(key), re.IGNORECASE
-            ):
-                differences.extend(_value_differences(left_value, right_value))
-    return differences
-
-
-def _normalize_hdf5_value(value):
-    """Normalize strings and JSON-encoded HDF5 metadata recursively."""
-    if isinstance(value, np.ndarray):
-        return [_normalize_hdf5_value(item) for item in value.tolist()]
-    if isinstance(value, np.generic):
-        return _normalize_hdf5_value(value.item())
-    if isinstance(value, bytes):
-        value = value.decode("utf-8", errors="replace")
-    if isinstance(value, str):
-        try:
-            return normalize_value(json.loads(value))
-        except json.JSONDecodeError:
-            return normalize_text(value)
-    return normalize_value(value)
-
-
-def _compare_hdf5_dataset(name, item, other):
-    """Return differences for one HDF5 dataset."""
-    if not isinstance(other, h5py.Dataset):
-        return [f"{name}: dataset type differs"]
-    left, right = item[()], other[()]
-    if left.shape != right.shape:
-        differences = [f"{name}: shape {left.shape} != {right.shape}"]
-    elif left.dtype.kind in "iufc" and right.dtype.kind in "iufc":
-        equal = np.all(np.isclose(left, right, rtol=1e-12, atol=0, equal_nan=True))
-        differences = [] if equal else [f"{name}: numeric values differ"]
-    else:
-        base_value, head_value = _normalize_hdf5_value(left), _normalize_hdf5_value(right)
-        differences = []
-        if not _equal_values(base_value, head_value):
-            differences = [f"{name}: values differ"]
-            differences.extend(_value_differences(base_value, head_value))
-    return differences
-
-
-def _hdf5_differences(base_path, head_path):
-    """Compare HDF5 datasets and attributes, applying numeric tolerance."""
-    differences = []
-    with h5py.File(base_path, "r") as base, h5py.File(head_path, "r") as head:
-
-        def visit(name, item):
-            if name not in head:
-                differences.append(f"missing dataset/group: {name}")
-            else:
-                differences.extend(_compare_hdf5_attributes(name, item, head[name]))
-                if isinstance(item, h5py.Dataset):
-                    differences.extend(_compare_hdf5_dataset(name, item, head[name]))
-
-        base.visititems(visit)
-
-        def check_extra(name, _item):
-            if name not in base:
-                differences.append(f"extra dataset/group: {name}")
-
-        head.visititems(check_extra)
+    with table_handler.open_fits(base_path) as base, table_handler.open_fits(head_path) as head:
+        keys = [(hdu.name, hdu.ver) for hdu in base[1:]]
+        if sorted(keys) != sorted((hdu.name, hdu.ver) for hdu in head[1:]):
+            return ["FITS extensions differ"]
+        for key in keys:
+            differences.extend(
+                f"{key[0]}: {item}" for item in _compare_extension(base[key], head[key])
+            )
     return differences[:20]
 
 
@@ -256,8 +224,8 @@ def _compare_file(base_path, head_path):
     suffix = base_path.suffix.lower()
     if suffix in {".ecsv", ".fits", ".fit"}:
         return _compare_tables(base_path, head_path)
-    if suffix in {".h5", ".hdf5"}:
-        return _hdf5_differences(base_path, head_path)
+    if base_path.name.lower().endswith(".fits.zst"):
+        return _fits_differences(base_path, head_path)
     if suffix == ".json":
         base, head = (
             normalize_value(json.loads(base_path.read_text())),
@@ -336,7 +304,9 @@ def compare_trees(base_dir, head_dir, report_path):
     binary_notes = []
     for relative in sorted(base_files.keys() | head_files.keys()):
         base_path, head_path = base_files.get(relative), head_files.get(relative)
-        if relative.suffix.lower() in BINARY_SUFFIXES:
+        if relative.suffix.lower() in BINARY_SUFFIXES and not relative.name.lower().endswith(
+            ".fits.zst"
+        ):
             binary_notes.append(_binary_note(relative, base_path, head_path))
             continue
         try:

@@ -1,4 +1,4 @@
-"""Calculate NSB trigger rates from reduced event-data HDF5 files."""
+"""Calculate NSB trigger rates from reduced event-data FITS files."""
 
 import logging
 import re
@@ -6,10 +6,10 @@ from collections import defaultdict
 from pathlib import Path
 
 import astropy.units as u
-import h5py
 import numpy as np
 from astropy.table import Table
 
+from simtools.io import table_handler
 from simtools.io.file_type import product_value
 from simtools.io.table_handler import read_metadata_document
 from simtools.model.telescope_model import trigger_threshold_parameter
@@ -23,9 +23,11 @@ _DEFAULT_REDUCED_EVENT_DATA_PATTERN = (
 
 
 def extract_run_number(file_path):
-    """Extract run number from the FILE_INFO table in the HDF5 file."""
+    """Extract run number from the FILE_INFO table in the FITS file."""
     try:
-        file_info = Table.read(file_path, path="FILE_INFO", format="hdf5")
+        file_info = table_handler.read_tables(file_path, ["FILE_INFO"], file_type="FITS")[
+            "FILE_INFO"
+        ]
     except OSError, ValueError, KeyError, ImportError:
         _logger.exception(f"Failed to read FILE_INFO from {file_path}")
         return None
@@ -50,7 +52,7 @@ def extract_threshold(file_path):
     Parameters
     ----------
     file_path : Path or str
-        Reduced event-data HDF5 file containing SIMULATION_METADATA.
+        Reduced event-data FITS file containing SIMULATION_METADATA.
 
     Returns
     -------
@@ -103,14 +105,14 @@ def _active_telescope_threshold(values):
     return parameter, threshold
 
 
-def parse_nsb_hdf5_file(file_path):
+def parse_nsb_fits_file(file_path):
     """
-    Parse one NSB reduced event-data HDF5 file.
+    Parse one NSB reduced event-data FITS file.
 
     Parameters
     ----------
     file_path : Path or str
-        Path to the HDF5 file.
+        Path to the FITS file.
 
     Returns
     -------
@@ -121,9 +123,7 @@ def parse_nsb_hdf5_file(file_path):
     file_path = Path(file_path)
 
     try:
-        with h5py.File(file_path, "r") as file:
-            events = len(file["SHOWERS"])
-            triggers = len(file["TRIGGERS"]) if "TRIGGERS" in file else 0
+        events, triggers = table_handler.read_event_counts(file_path)
     except OSError, ValueError, KeyError:
         _logger.exception(f"Failed to read event counts from {file_path}")
         return None
@@ -147,14 +147,14 @@ def parse_nsb_hdf5_file(file_path):
     }
 
 
-def parse_nsb_hdf5_files(file_list):
+def parse_nsb_fits_files(file_list):
     """
-    Parse multiple NSB reduced event-data HDF5 files.
+    Parse multiple NSB reduced event-data FITS files.
 
     Parameters
     ----------
     file_list : list of Path
-        List of HDF5 file paths to parse.
+        List of FITS file paths to parse.
 
     Returns
     -------
@@ -170,23 +170,23 @@ def parse_nsb_hdf5_files(file_list):
 
     for file_path in file_list:
         _logger.debug(f"Parsing {file_path}")
-        result = parse_nsb_hdf5_file(file_path)
+        result = parse_nsb_fits_file(file_path)
         if result is not None:
             data.append(result)
 
     if not data:
-        raise ValueError("No HDF5 files could be parsed successfully")
+        raise ValueError("No FITS files could be parsed successfully")
 
-    _logger.info(f"Parsed {len(data)} out of {len(file_list)} HDF5 files")
+    _logger.info(f"Parsed {len(data)} out of {len(file_list)} FITS files")
 
     return data
 
 
-def find_hdf5_files(
+def find_fits_files(
     root_dir,
     pattern=_DEFAULT_REDUCED_EVENT_DATA_PATTERN,
 ):
-    """Recursively find reduced event-data HDF5 files matching the pattern."""
+    """Recursively find reduced event-data FITS files matching the pattern."""
     return sorted(general.resolve_file_patterns(Path(root_dir) / "**" / pattern))
 
 
@@ -197,7 +197,7 @@ def group_by_threshold_and_run(data):
     Parameters
     ----------
     data : list of dict
-        List of parsed HDF5 file data.
+        List of parsed FITS file data.
 
     Returns
     -------
@@ -416,14 +416,14 @@ def generate_ecsv_output(statistics, output_file, time_window):
 
 def derive_nsb_triggers(args):
     """
-    Derive NSB trigger rates from reduced event-data HDF5 files.
+    Derive NSB trigger rates from reduced event-data FITS files.
 
     Parameters
     ----------
     args : dict
         Configuration parameters with keys:
-        - root_dir: Root directory to search for reduced event-data HDF5 files
-        - pattern: Glob pattern for HDF5 files, default: ``*.reduced_event_data.hdf5``
+        - root_dir: Root directory to search for reduced event-data FITS files
+        - pattern: Glob pattern for FITS files, default: ``*.reduced_event_data.fits.zst``
         - output: Output ECSV file path (optional, if None, no file is written)
         - time_window: Time window per event in seconds (required; telescope-dependent)
         - verbose: Enable verbose logging (optional)
@@ -441,7 +441,7 @@ def derive_nsb_triggers(args):
     Raises
     ------
     FileNotFoundError
-        If root directory doesn't exist or no matching HDF5 files are found.
+        If root directory doesn't exist or no matching FITS files are found.
     ValueError
         If time_window is missing/invalid or if no files could be parsed successfully.
     """
@@ -468,13 +468,13 @@ def derive_nsb_triggers(args):
     if args.get("output"):
         _logger.info(f"Output file: {args['output']}")
 
-    _logger.info("Searching for reduced event-data HDF5 files...")
-    hdf5_files = find_hdf5_files(args["root_dir"], pattern)
-    _logger.info(f"Found {len(hdf5_files)} HDF5 files")
+    _logger.info("Searching for reduced event-data FITS files...")
+    fits_files = find_fits_files(args["root_dir"], pattern)
+    _logger.info(f"Found {len(fits_files)} FITS files")
 
-    _logger.info("Parsing HDF5 files...")
-    parsed_data = parse_nsb_hdf5_files(hdf5_files)
-    _logger.info(f"Successfully parsed {len(parsed_data)} HDF5 files")
+    _logger.info("Parsing FITS files...")
+    parsed_data = parse_nsb_fits_files(fits_files)
+    _logger.info(f"Successfully parsed {len(parsed_data)} FITS files")
 
     _logger.info("Grouping data by threshold and run...")
     grouped_data = group_by_threshold_and_run(parsed_data)

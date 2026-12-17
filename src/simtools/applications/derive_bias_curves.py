@@ -17,7 +17,7 @@ _ARGUMENTS = (
         type=Path,
         required=True,
         help=(
-            "Directory containing NSB/proton reduced event-data HDF5 files "
+            "Directory containing NSB/proton reduced event-data FITS files "
             "(e.g. gamma* and proton*)."
         ),
     ),

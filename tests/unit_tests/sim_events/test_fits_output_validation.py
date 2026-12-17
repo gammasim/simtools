@@ -1,19 +1,20 @@
+import json
 from pathlib import Path
 
 import astropy.units as u
-import h5py
 import numpy as np
 import pytest
+from astropy.io import fits
 from astropy.table import Table
 
+from simtools.histogram.fits import HISTOGRAM_EDGE, HISTOGRAM_INDEX, HISTOGRAM_VALUES
 from simtools.io import table_handler
-from simtools.sim_events import hdf5_output_validation as validate_run_outputs
-from simtools.sim_events.hdf5_output_validation import (
+from simtools.sim_events import fits_output_validation as validate_run_outputs
+from simtools.sim_events.fits_output_validation import (
     validate_reduced_event_data_file,
     validate_sim_events,
     validate_trigger_histogram_file,
 )
-from simtools.sim_events.trigger_histogram_format import TRIGGER_HISTOGRAM_DENSE_GROUP
 
 
 def _reduced_event_tables(trigger_shower_id=1, duplicate_shower=False):
@@ -41,32 +42,32 @@ def _reduced_event_tables(trigger_shower_id=1, duplicate_shower=False):
 def _mock_reduced_event_dependencies(mocker, tables):
     """Mock file access and table-schema details for reduced-event validator tests."""
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_file_type",
-        return_value="HDF5",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
+        return_value="FITS",
     )
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_list",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
         return_value={
             name: [name]
             for name in ("SHOWERS", "TRIGGERS", "FILE_INFO", "METADATA", "SIMULATION_METADATA")
         },
     )
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_tables", return_value=tables
+        "simtools.sim_events.fits_output_validation.table_handler.read_tables", return_value=tables
     )
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_metadata_document",
+        "simtools.sim_events.fits_output_validation.table_handler.read_metadata_document",
         return_value={},
     )
-    mocker.patch("simtools.sim_events.hdf5_output_validation.schema.validate_dict_using_schema")
-    mocker.patch("simtools.sim_events.hdf5_output_validation.validate_simulation_metadata")
-    return mocker.patch("simtools.sim_events.hdf5_output_validation.validate_data.DataValidator")
+    mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
+    mocker.patch("simtools.sim_events.fits_output_validation.validate_simulation_metadata")
+    return mocker.patch("simtools.sim_events.fits_output_validation.validate_data.DataValidator")
 
 
 def test_validate_reduced_event_data_file_validates_all_tables(mocker):
     mock_validator = _mock_reduced_event_dependencies(mocker, _reduced_event_tables())
 
-    assert validate_reduced_event_data_file("events.hdf5") is True
+    assert validate_reduced_event_data_file("events.fits.zst") is True
     assert mock_validator.call_count == 3
 
 
@@ -74,27 +75,27 @@ def test_validate_reduced_event_data_file_rejects_unmatched_trigger(mocker):
     _mock_reduced_event_dependencies(mocker, _reduced_event_tables(trigger_shower_id=3))
 
     with pytest.raises(ValueError, match="triggers without matching showers"):
-        validate_reduced_event_data_file("events.hdf5")
+        validate_reduced_event_data_file("events.fits.zst")
 
 
 def test_validate_reduced_event_data_file_rejects_missing_entries(mocker):
     _mock_reduced_event_dependencies(mocker, _reduced_event_tables())
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_list",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
         return_value={"SHOWERS": ["SHOWERS"], "TRIGGERS": [], "FILE_INFO": ["FILE_INFO"]},
     )
 
     with pytest.raises(ValueError, match="missing required entries: TRIGGERS"):
-        validate_reduced_event_data_file("events.hdf5")
+        validate_reduced_event_data_file("events.fits.zst")
 
 
-def test_validate_reduced_event_data_file_rejects_non_hdf5_input(mocker):
+def test_validate_reduced_event_data_file_rejects_non_fits_input(mocker):
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_file_type",
-        return_value="FITS",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
+        return_value="CSV",
     )
 
-    with pytest.raises(ValueError, match="must be an HDF5 file"):
+    with pytest.raises(ValueError, match="must be a FITS file"):
         validate_reduced_event_data_file("events.fits")
 
 
@@ -104,14 +105,14 @@ def test_validate_reduced_event_data_file_rejects_unknown_file_id(mocker):
     _mock_reduced_event_dependencies(mocker, tables)
 
     with pytest.raises(ValueError, match=r"references unknown file_id values: \[3\]"):
-        validate_reduced_event_data_file("events.hdf5")
+        validate_reduced_event_data_file("events.fits.zst")
 
 
 def test_validate_reduced_event_data_file_rejects_duplicate_shower_key(mocker):
     _mock_reduced_event_dependencies(mocker, _reduced_event_tables(duplicate_shower=True))
 
     with pytest.raises(ValueError, match="duplicate shower composite keys"):
-        validate_reduced_event_data_file("events.hdf5")
+        validate_reduced_event_data_file("events.fits.zst")
 
 
 def _write_trigger_histogram_file(output_file, topology_reference_id="reference_0"):
@@ -192,23 +193,18 @@ def _write_trigger_histogram_file(output_file, topology_reference_id="reference_
     table_handler.write_tables(
         [metadata, bins, topology, subset],
         output_file,
-        file_type="HDF5",
+        extra_hdus=_indexed_histograms(),
+        file_type="FITS",
         metadata_documents={"METADATA": {"cta": {}}},
     )
-    import h5py
-
-    with h5py.File(output_file, "a") as hdf5_file:
-        histogram_group = hdf5_file.create_group("TRIGGER_HISTOGRAM_DENSE/reference_0/energy")
-        histogram_group.create_dataset("values", data=[1])
-        histogram_group.create_dataset("edges_0", data=[0.1, 1.0])
 
 
 def test_validate_trigger_histogram_file_validates_references_and_payload(
     tmp_test_directory, mocker
 ):
-    output_file = Path(tmp_test_directory) / "trigger_histograms.hdf5"
+    output_file = Path(tmp_test_directory) / "trigger_histograms.fits.zst"
     _write_trigger_histogram_file(output_file)
-    mocker.patch("simtools.sim_events.hdf5_output_validation.schema.validate_dict_using_schema")
+    mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
 
     assert validate_trigger_histogram_file(output_file) is True
 
@@ -216,9 +212,9 @@ def test_validate_trigger_histogram_file_validates_references_and_payload(
 def test_validate_trigger_histogram_file_rejects_unknown_table_reference(
     tmp_test_directory, mocker
 ):
-    output_file = Path(tmp_test_directory) / "trigger_histograms.hdf5"
+    output_file = Path(tmp_test_directory) / "trigger_histograms.fits.zst"
     _write_trigger_histogram_file(output_file, topology_reference_id="missing")
-    mocker.patch("simtools.sim_events.hdf5_output_validation.schema.validate_dict_using_schema")
+    mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
 
     with pytest.raises(
         ValueError,
@@ -227,23 +223,23 @@ def test_validate_trigger_histogram_file_rejects_unknown_table_reference(
         validate_trigger_histogram_file(output_file)
 
 
-def test_validate_trigger_histogram_file_rejects_non_hdf5_input(mocker):
+def test_validate_trigger_histogram_file_rejects_non_fits_input(mocker):
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_file_type",
-        return_value="FITS",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
+        return_value="CSV",
     )
 
-    with pytest.raises(ValueError, match="must be an HDF5 file"):
+    with pytest.raises(ValueError, match="must be a FITS file"):
         validate_trigger_histogram_file("trigger_histograms.fits")
 
 
 def test_validate_trigger_histogram_file_rejects_missing_entries(mocker):
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_file_type",
-        return_value="HDF5",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_file_type",
+        return_value="FITS",
     )
     mocker.patch(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_table_list",
+        "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
         return_value={
             "TRIGGER_REFERENCE_METADATA": [],
             "TRIGGER_REFERENCE_BINS": ["TRIGGER_REFERENCE_BINS"],
@@ -253,7 +249,7 @@ def test_validate_trigger_histogram_file_rejects_missing_entries(mocker):
     )
 
     with pytest.raises(ValueError, match="missing required entries: TRIGGER_REFERENCE_METADATA"):
-        validate_trigger_histogram_file("trigger_histograms.hdf5")
+        validate_trigger_histogram_file("trigger_histograms.fits.zst")
 
 
 @pytest.mark.parametrize(
@@ -275,65 +271,11 @@ def test_validate_trigger_histogram_table_references_rejects_invalid_ids(
     }
 
     with pytest.raises(ValueError, match=message):
-        validate_run_outputs._validate_trigger_histogram_table_references(tables, "output.hdf5")
-
-
-def test_dense_histogram_group_validation_rejects_missing_group(tmp_test_directory):
-    output_file = Path(tmp_test_directory) / "missing_group.hdf5"
-    with h5py.File(output_file, "w"):
-        pass
-    with pytest.raises(ValueError, match="no dense payload group"):
-        validate_run_outputs._validate_trigger_histogram_dense_payload(output_file, {"reference_0"})
-
-
-def test_dense_histogram_group_validation_rejects_non_group(tmp_test_directory):
-    output_file = Path(tmp_test_directory) / "invalid_group.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        hdf5_file.create_dataset(TRIGGER_HISTOGRAM_DENSE_GROUP, data=[1])
-    with pytest.raises(ValueError, match="dense payload is not a group"):
-        validate_run_outputs._validate_trigger_histogram_dense_payload(output_file, {"reference_0"})
-
-
-def test_dense_histogram_validation_rejects_reference_mismatch(tmp_test_directory):
-    output_file = Path(tmp_test_directory) / "reference_mismatch.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        hdf5_file.create_group(TRIGGER_HISTOGRAM_DENSE_GROUP).create_group("other")
-    with pytest.raises(ValueError, match="do not match metadata"):
-        validate_run_outputs._validate_trigger_histogram_dense_payload(output_file, {"reference_0"})
-
-
-def test_dense_histogram_validation_rejects_empty_reference_payload(tmp_test_directory):
-    output_file = Path(tmp_test_directory) / "empty_reference.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        hdf5_file.create_group(TRIGGER_HISTOGRAM_DENSE_GROUP).create_dataset(
-            "reference_0", data=[1]
-        )
-    with pytest.raises(ValueError, match="has no payload"):
-        validate_run_outputs._validate_trigger_histogram_dense_payload(output_file, {"reference_0"})
-
-
-@pytest.mark.parametrize("payload_kind", ["not_group", "no_values", "invalid_values"])
-def test_dense_histogram_validation_rejects_invalid_payload(tmp_test_directory, payload_kind):
-    output_file = Path(tmp_test_directory) / f"{payload_kind}.hdf5"
-    with h5py.File(output_file, "w") as hdf5_file:
-        if payload_kind == "not_group":
-            payload = hdf5_file.create_dataset("payload", data=[1])
-            expected_message = "is not a group"
-        else:
-            payload = hdf5_file.create_group("payload")
-            if payload_kind == "invalid_values":
-                payload.create_dataset("values", data=1)
-                expected_message = "invalid values data"
-            else:
-                expected_message = "has no values dataset"
-        with pytest.raises(ValueError, match=expected_message):
-            validate_run_outputs._validate_dense_histogram_payload(
-                "histogram", payload, output_file
-            )
+        validate_run_outputs._validate_trigger_histogram_table_references(tables, "output.fits.zst")
 
 
 def test_validate_trigger_histogram_file_rejects_missing_table_column(tmp_test_directory, mocker):
-    output_file = Path(tmp_test_directory) / "trigger_histograms.hdf5"
+    output_file = Path(tmp_test_directory) / "trigger_histograms.fits.zst"
     table_names = (
         "TRIGGER_REFERENCE_METADATA",
         "TRIGGER_REFERENCE_BINS",
@@ -348,86 +290,71 @@ def test_validate_trigger_histogram_file_rejects_missing_table_column(tmp_test_d
     table_handler.write_tables(
         tables,
         output_file,
-        file_type="HDF5",
+        file_type="FITS",
         metadata_documents={"METADATA": {"cta": {}}},
     )
-    mocker.patch("simtools.sim_events.hdf5_output_validation.schema.validate_dict_using_schema")
+    mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
 
     with pytest.raises(KeyError, match="Missing required column production_index"):
         validate_trigger_histogram_file(output_file)
 
 
-@pytest.mark.parametrize("malformation", ["name", "length", "group", "nonnumeric"])
-def test_validate_trigger_histogram_file_rejects_malformed_edges(
-    tmp_test_directory, mocker, malformation
-):
-    output_file = Path(tmp_test_directory) / f"trigger_histograms_{malformation}.hdf5"
-    _write_trigger_histogram_file(output_file)
-    mocker.patch("simtools.sim_events.hdf5_output_validation.schema.validate_dict_using_schema")
-
-    import h5py
-
-    with h5py.File(output_file, "a") as hdf5_file:
-        histogram_group = hdf5_file["TRIGGER_HISTOGRAM_DENSE/reference_0/energy"]
-        del histogram_group["edges_0"]
-        if malformation == "name":
-            histogram_group.create_dataset("edges_bad", data=[0.1, 1.0])
-        elif malformation == "length":
-            histogram_group.create_dataset("edges_0", data=[0.1])
-        elif malformation == "nonnumeric":
-            histogram_group.create_dataset("edges_0", data=np.array(["a", "b"], dtype="S1"))
-        else:
-            histogram_group.create_group("edges_0")
-
-    with pytest.raises(ValueError, match=r"bin-edge|one-dimensional|expected|numeric"):
-        validate_trigger_histogram_file(output_file)
+def test_validate_sim_events(tmp_test_directory):
+    files = [tmp_test_directory / f"test_{i}.fits.zst" for i in range(2)]
+    for path in files:
+        table_handler.write_tables([Table({"id": range(4)}, meta={"EXTNAME": "SHOWERS"})], path)
+    validate_sim_events(files, 4)
+    with pytest.raises(ValueError, match="Inconsistent event counts"):
+        validate_sim_events(files, 5)
 
 
-def test_validate_sim_events_calls_validate_sim_events(tmp_path, monkeypatch):
-    test_files = [tmp_path / f"test_{i}.hdf5" for i in range(2)]
-    for f in test_files:
-        f.touch()
+def test_validate_sim_events_rejects_csv_files(tmp_test_directory):
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        validate_sim_events(tmp_test_directory / "test_events.csv", 3)
 
-    mock_tables = {"SHOWERS": [1, 2, 3, 4]}
-    monkeypatch.setattr(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_tables",
-        lambda *args, **kwargs: mock_tables,
+
+def test_validate_event_numbers_missing_showers_table(tmp_test_directory):
+    path = tmp_test_directory / "test_events.fits.zst"
+    table_handler.write_tables([Table({"id": [1]}, meta={"EXTNAME": "OTHER_TABLE"})], path)
+    with pytest.raises(ValueError, match="SHOWERS table not found"):
+        validate_sim_events(path, 3)
+
+
+def _indexed_histograms(include_edge=True):
+    index = Table(
+        {
+            "reference_id": ["reference_0"],
+            "histogram_name": ["energy"],
+            "ndim": [1],
+            "values_extver": [1],
+            "edge_extvers": [json.dumps([2])],
+            "axis_names": ["null"],
+            "axis_units": ["null"],
+        }
     )
-
-    assert validate_sim_events(test_files, 4) is None
-
-
-def test_validate_sim_events_rejects_fits_files(tmp_path):
-    test_file = tmp_path / "test_events.fits"
-    test_file.touch()
-
-    with pytest.raises(ValueError, match="Only HDF5 files"):
-        validate_sim_events(str(test_file), 3)
+    hdus = [
+        fits.BinTableHDU(index, name=HISTOGRAM_INDEX),
+        fits.ImageHDU(np.array([1.0, 2.0]), name=HISTOGRAM_VALUES, ver=1),
+    ]
+    if include_edge:
+        hdus.append(fits.ImageHDU(np.array([0.0, 1.0, 2.0]), name=HISTOGRAM_EDGE, ver=2))
+    return hdus
 
 
-def test_validate_event_numbers_single_file_mismatch(tmp_path, monkeypatch):
-    test_file = tmp_path / "test_events.hdf5"
-    test_file.touch()
-
-    mock_tables = {"SHOWERS": [1, 2, 3]}
-    monkeypatch.setattr(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_tables",
-        lambda *args, **kwargs: mock_tables,
-    )
-
-    with pytest.raises(ValueError, match="Inconsistent event counts found in reduced event lists"):
-        validate_sim_events(str(test_file), 5)
+def _indexed_histogram_file(path, include_edge=True):
+    fits.HDUList([fits.PrimaryHDU(), *_indexed_histograms(include_edge)]).writeto(path)
 
 
-def test_validate_event_numbers_missing_showers_table(tmp_path, monkeypatch):
-    test_file = tmp_path / "test_events.hdf5"
-    test_file.touch()
+def test_fits_histogram_payload_accepts_indexed_image_extensions(tmp_test_directory):
+    path = tmp_test_directory / "histograms.fits"
+    _indexed_histogram_file(path)
 
-    mock_tables = {"OTHER_TABLE": [1, 2, 3]}
-    monkeypatch.setattr(
-        "simtools.sim_events.hdf5_output_validation.table_handler.read_tables",
-        lambda *args, **kwargs: mock_tables,
-    )
+    validate_run_outputs._validate_trigger_histogram_dense_payload(path, {"reference_0"})
 
-    with pytest.raises(ValueError, match="SHOWERS table not found in reduced event list"):
-        validate_sim_events(str(test_file), 3)
+
+def test_fits_histogram_payload_rejects_missing_image_extension(tmp_test_directory):
+    path = tmp_test_directory / "histograms.fits"
+    _indexed_histogram_file(path, include_edge=False)
+
+    with pytest.raises(ValueError, match="references a missing image"):
+        validate_run_outputs._validate_trigger_histogram_dense_payload(path, {"reference_0"})

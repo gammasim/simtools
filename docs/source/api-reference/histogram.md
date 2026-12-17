@@ -9,9 +9,9 @@ Array helpers for constructing and comparing histograms.
    :members:
 ```
 
-HDF5 storage for histograms.
+FITS storage for histograms.
 
 ```{eval-rst}
-.. automodule:: simtools.histogram.hdf5
+.. automodule:: simtools.histogram.fits
    :members:
 ```

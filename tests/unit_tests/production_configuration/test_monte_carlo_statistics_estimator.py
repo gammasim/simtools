@@ -269,7 +269,7 @@ def test_estimator_radius_override_changes_required_events(mocker, tmp_test_dire
     )
 
     common_args = {
-        "input": "unused.hdf5",
+        "input": "unused.fits.zst",
         "spectral_index": -2.0,
         "target_relative_uncertainty": 0.1,
         "target_triggered_events": None,
@@ -318,7 +318,7 @@ def test_estimator_writes_diagnostic_plots(mocker, tmp_test_directory, run_conte
 
     monte_carlo_statistics_estimator.estimate_monte_carlo_statistics(
         {
-            "input": "unused.hdf5",
+            "input": "unused.fits.zst",
             "spectral_index": -2.0,
             "target_relative_uncertainty": 0.1,
             "target_triggered_events": None,
@@ -354,7 +354,7 @@ def test_estimator_logs_overall_trigger_probability_for_target_triggered_events(
 
     monte_carlo_statistics_estimator.estimate_monte_carlo_statistics(
         {
-            "input": "unused.hdf5",
+            "input": "unused.fits.zst",
             "spectral_index": -2.0,
             "target_relative_uncertainty": None,
             "target_triggered_events": 25,
@@ -389,7 +389,7 @@ def test_estimator_rejects_reduced_radius_for_legacy_2d_histograms(
     with pytest.raises(ValueError, match="Core-distance-binned trigger histograms are required"):
         monte_carlo_statistics_estimator.estimate_monte_carlo_statistics(
             {
-                "input": "unused.hdf5",
+                "input": "unused.fits.zst",
                 "spectral_index": -2.0,
                 "target_relative_uncertainty": 0.1,
                 "target_triggered_events": None,
@@ -403,14 +403,14 @@ def test_estimator_rejects_reduced_radius_for_legacy_2d_histograms(
         )
 
 
-def test_estimator_supports_reference_tables_reloaded_from_hdf5(
+def test_estimator_supports_reference_tables_reloaded_from_fits(
     mocker, tmp_test_directory, run_context
 ):
     metadata, bins = _build_reference_tables()
-    reference_file = tmp_test_directory / "trigger_histograms.hdf5"
+    reference_file = tmp_test_directory / "trigger_histograms.fits.zst"
     metadata.meta["EXTNAME"] = "TRIGGER_REFERENCE_METADATA"
     bins.meta["EXTNAME"] = "TRIGGER_REFERENCE_BINS"
-    table_handler.write_tables([metadata, bins], reference_file, file_type="HDF5")
+    table_handler.write_tables([metadata, bins], reference_file, file_type="FITS")
     reloaded_metadata, reloaded_bins = monte_carlo_statistics_estimator.load_trigger_histograms(
         reference_file
     )
@@ -442,15 +442,15 @@ def test_estimator_supports_reference_tables_reloaded_from_hdf5(
     assert result["estimated_total_events"][0] > 0.0
 
 
-def test_estimator_selects_reloaded_hdf5_rows_by_array_layout_name(
+def test_estimator_selects_reloaded_fits_rows_by_array_layout_name(
     mocker, tmp_test_directory, run_context
 ):
     metadata, bins = _build_reference_tables()
     metadata["array_name"] = ["CTAO-North-Alpha"]
-    reference_file = tmp_test_directory / "trigger_histograms.hdf5"
+    reference_file = tmp_test_directory / "trigger_histograms.fits.zst"
     metadata.meta["EXTNAME"] = "TRIGGER_REFERENCE_METADATA"
     bins.meta["EXTNAME"] = "TRIGGER_REFERENCE_BINS"
-    table_handler.write_tables([metadata, bins], reference_file, file_type="HDF5")
+    table_handler.write_tables([metadata, bins], reference_file, file_type="FITS")
     reloaded_metadata, reloaded_bins = monte_carlo_statistics_estimator.load_trigger_histograms(
         reference_file
     )
@@ -490,7 +490,7 @@ def test_estimator_view_cone_override_changes_required_events(
     )
 
     common_args = {
-        "input": "unused.hdf5",
+        "input": "unused.fits.zst",
         "spectral_index": -2.0,
         "target_relative_uncertainty": 0.1,
         "target_triggered_events": None,
@@ -534,7 +534,7 @@ def test_estimator_uses_histogram_spectral_index_when_no_override_is_given(
 
     result = monte_carlo_statistics_estimator.estimate_monte_carlo_statistics(
         {
-            "input": "unused.hdf5",
+            "input": "unused.fits.zst",
             "spectral_index": None,
             "target_relative_uncertainty": None,
             "target_triggered_events": 25,
@@ -564,7 +564,7 @@ def test_estimator_warns_and_falls_back_when_histogram_spectral_index_is_missing
 
     result = monte_carlo_statistics_estimator.estimate_monte_carlo_statistics(
         {
-            "input": "unused.hdf5",
+            "input": "unused.fits.zst",
             "spectral_index": None,
             "target_relative_uncertainty": None,
             "target_triggered_events": 25,
