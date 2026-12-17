@@ -1,5 +1,6 @@
 """Test independent samples from per-run gamma and NSB products."""
 
+import shutil
 from pathlib import Path
 
 import h5py
@@ -125,8 +126,20 @@ def test_unmatched_thresholds(tmp_test_directory):
         _write_rates(directory, threshold=threshold)
         _write_run(directory)
     reference, current = samples.extract_samples(*paths)
-    assert reference["North"].keys() - current["North"].keys() == {"nsb_bias_rate/MSTN-01/21"}
+    assert reference["North"].keys() - current["North"].keys() == set()
     assert current["North"].keys() - reference["North"].keys() == {"nsb_bias_rate/MSTN-01/22"}
+
+
+def test_baseline_only_telescope_is_kept(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    baseline, candidate = (root / label / "north" / "derived" for label in ("baseline", "cand"))
+    _write_rates(baseline)
+    _write_rates(candidate)
+    shutil.move(candidate / "bias_curves" / "MSTN-01", candidate / "bias_curves" / "LSTN-01")
+    reference, current = {}, {}
+    samples._add_nsb_samples(baseline, candidate, reference, current)
+    assert "nsb_bias_rate/MSTN-01/22" in reference
+    assert "nsb_bias_rate/MSTN-01/22" not in current
 
 
 @pytest.mark.parametrize(

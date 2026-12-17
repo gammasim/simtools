@@ -247,11 +247,31 @@ def _validate_runtime(release, result):
     models = provenance["simulation_models"]
     version = release.get("simtools_version")
     runtime = result["dependency_compatibility"]["target_simtools"]
-    if version and Version(runtime).base_version != version:
+    if version and not _matches_release_version(runtime, version, "Production image"):
         raise ValueError(f"Production image runs simtools {runtime}, expected {version}.")
     revision = release.get(defs.MODELS_GIT_REVISION)
     if revision and (models["requested_revision"] != revision or not models["resolved_commit"]):
         raise ValueError(f"Cannot verify model revision {revision}: {models['reason']}")
+
+
+def _matches_release_version(observed, expected, source):
+    """Return whether simtools ``observed`` may produce release ``expected``.
+
+    Untagged builds made before the release tag (local, development or post-release versions
+    of the previous minor release) are accepted with a warning.
+    """
+    observed_version, expected_version = Version(observed), Version(expected)
+    if observed_version.base_version == expected:
+        return True
+    untagged = observed_version.local or observed_version.is_devrelease
+    untagged = untagged or observed_version.is_postrelease
+    previous_minor = (expected_version.major, expected_version.minor - 1)
+    if untagged and (observed_version.major, observed_version.minor) == previous_minor:
+        logger.warning(
+            f"{source} runs untagged simtools {observed}; accepted for release {expected}."
+        )
+        return True
+    return False
 
 
 def _validate_grid(release, site, path, rows, metadata):
@@ -265,6 +285,9 @@ def _validate_grid(release, site, path, rows, metadata):
     software = ctao.get("activity", {}).get("software", {})
     configuration = ctao.get("context", {}).get("application_configuration", {})
     version = software.get("version")
+    if version and expected["simtools"]:
+        if _matches_release_version(version, expected["simtools"], f"Grid {path}"):
+            version = expected["simtools"]
     observed = {
         "simtools": Version(version).base_version if version else None,
         "models_revision": configuration.get("arguments", {}).get(defs.MODELS_GIT_REVISION),

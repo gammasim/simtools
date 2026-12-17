@@ -1,5 +1,6 @@
 """Extract independent run samples from site production products."""
 
+import logging
 import math
 import re
 from statistics import mean
@@ -11,6 +12,7 @@ from astropy.table import Table
 from simtools.production_configuration.production_file_selection import select_file_groups
 from simtools.utils.names import validate_site_name
 
+_logger = logging.getLogger(__name__)
 _MINIMUM_NSB_RATE = 100 * u.Hz
 _RATIO = "unpaired_ratio"
 
@@ -56,10 +58,22 @@ def _selected(samples, margins):
 
 
 def _add_nsb_samples(baseline, candidate, reference, current):
-    """Apply the reference threshold cut to both sides."""
+    """Apply the reference threshold cut to both sides.
+
+    Baseline thresholds that the candidate did not simulate for a telescope it did simulate
+    are skipped, so a candidate may scan a subset of the baseline thresholds.
+    """
     reference_rates = _nsb_samples(baseline)
     current_rates = _nsb_samples(candidate)
-    for name in reference_rates.keys() | current_rates.keys():
+    telescopes = {name.split("/")[1] for name in current_rates}
+    skipped = sorted(
+        name
+        for name in reference_rates.keys() - current_rates.keys()
+        if name.split("/")[1] in telescopes
+    )
+    if skipped:
+        _logger.info(f"Skipping {len(skipped)} baseline-only NSB thresholds: {skipped}")
+    for name in (reference_rates.keys() | current_rates.keys()) - set(skipped):
         if name in reference_rates:
             values = reference_rates[name]
             if mean(values) * u.Hz < _MINIMUM_NSB_RATE:

@@ -387,14 +387,14 @@ def test_resume_rejects_missing_paths_and_overwrite(campaign):
 def test_validate_grid_all_rows_and_provenance():
     release = PROVENANCE | {
         "declared_axis": "simtools",
-        "simtools_version": "1.0.0",
+        "simtools_version": "1.1.0",
         "interaction_model": "epos/urqmd",
     }
     metadata = {
         "site": "North",
         "simulation_software": ["corsika", "sim_telarray"],
         "ctao": {
-            "activity": {"software": {"version": "1.0.0.dev0"}},
+            "activity": {"software": {"version": "1.1.0.dev0"}},
             "context": {
                 "application_configuration": {
                     "arguments": {defs.MODELS_GIT_REVISION: MODEL_REVISION}
@@ -410,6 +410,11 @@ def test_validate_grid_all_rows_and_provenance():
     validate = campaign_runner._validate_grid
     validate(release, NORTH, "grid", [row], metadata)
     validate({}, NORTH, "grid", [row], metadata)
+    untagged = {"activity": {"software": {"version": "1.0.1.dev4+gabc"}}}
+    validate(release, NORTH, "grid", [row], metadata | {"ctao": metadata["ctao"] | untagged})
+    tagged = {"activity": {"software": {"version": "1.0.0"}}}
+    with pytest.raises(ValueError, match="simtools is '1\\.0\\.0'"):
+        validate(release, NORTH, "grid", [row], metadata | {"ctao": metadata["ctao"] | tagged})
     with pytest.raises(ValueError, match="non-empty grid"):
         validate(release, SOUTH, "grid", [row], metadata)
     with pytest.raises(ValueError, match="row 2: interaction_model"):
@@ -424,17 +429,26 @@ def test_validate_grid_all_rows_and_provenance():
         )
 
 
-def test_validate_runtime_matches_release():
-    release = PROVENANCE | {"simtools_version": "1.0.0"}
+def test_validate_runtime_matches_release(caplog):
+    release = PROVENANCE | {"simtools_version": "1.1.0"}
     image = {"sha256": "digest"}
     models = {"requested_revision": MODEL_REVISION, "resolved_commit": "commit"}
     result = {
         "provenance": {"container_image": image, "simulation_models": models},
-        "dependency_compatibility": {"target_simtools": "1.0.0.dev1"},
+        "dependency_compatibility": {"target_simtools": "1.1.0.dev1"},
     }
     campaign_runner._validate_runtime(release, result)
     with pytest.raises(ValueError, match="image runs simtools"):
         campaign_runner._validate_runtime(release | {"simtools_version": "2.0.0"}, result)
+    result["dependency_compatibility"]["target_simtools"] = "1.0.0+g5599188"
+    with caplog.at_level(logging.WARNING):
+        campaign_runner._validate_runtime(release, result)
+    assert "untagged simtools 1.0.0+g5599188" in caplog.text
+    for rejected in ("1.0.0", "0.9.0+g5599188", "1.2.0.dev3"):
+        result["dependency_compatibility"]["target_simtools"] = rejected
+        with pytest.raises(ValueError, match="image runs simtools"):
+            campaign_runner._validate_runtime(release, result)
+    result["dependency_compatibility"]["target_simtools"] = "1.1.0.dev1"
     models.update(resolved_commit=None, reason="unknown revision")
     with pytest.raises(ValueError, match="unknown revision"):
         campaign_runner._validate_runtime(release, result)
