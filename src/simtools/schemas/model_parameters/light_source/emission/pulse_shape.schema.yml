@@ -72,21 +72,6 @@ value_schema:
     required:
     - type
     - decay_time
-  - type: object
-    additionalProperties: false
-    properties:
-      offset:
-        description: Time offset of the pulse
-        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
-      sigma:
-        description: RMS of the Gaussian pulse
-        $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
-        properties:
-          value:
-            minimum: 0
-    required:
-    - offset
-    - sigma
 legacy_description:
 - parameter: flasher_pulse_exp_decay
   description: >-
