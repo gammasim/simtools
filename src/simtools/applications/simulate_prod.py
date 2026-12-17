@@ -258,28 +258,31 @@ def _recorded_jobs(directory):
     return recorded
 
 
+def _write_plan(plan, expected):
+    """Write the submission plan atomically."""
+    temporary = plan.with_suffix(".tmp")
+    temporary.write_text(json.dumps(expected), encoding="utf-8")
+    temporary.replace(plan)
+
+
 def _remaining_jobs(jobs, options):
     """Persist the complete job identity before the first scheduler request."""
     directory = options.work_dir
     recorded = _recorded_jobs(directory)
     plan = directory / "submission-plan.json"
     commands = {job.job_id: job.command for job in jobs}
-    inputs = {}
-    for key in ("container_image", "environment_file"):
-        if source := options.backend_config.get(key):
-            with Path(source).open("rb") as stream:
-                inputs[key] = hashlib.file_digest(stream, "sha256").hexdigest()
-    data = json.dumps([commands, options.backend_config, inputs], default=str, sort_keys=True)
+    data = json.dumps([commands, options.backend_config], default=str, sort_keys=True)
     expected = {"job_ids": list(commands), "sha256": hashlib.sha256(data.encode()).hexdigest()}
     if plan.exists():
-        if json.loads(plan.read_text(encoding="utf-8")) != expected:
+        stored = json.loads(plan.read_text(encoding="utf-8"))
+        if stored["job_ids"] != expected["job_ids"]:
             raise ValueError(f"Submission plan changed. Check the grid and backend against {plan}.")
+        if stored != expected:  # same jobs, other commands or backend (e.g. new image)
+            _write_plan(plan, expected)
     elif recorded:
         raise ValueError(f"Existing submissions have no matching plan: {plan}")
     else:
-        temporary = plan.with_suffix(".tmp")
-        temporary.write_text(json.dumps(expected), encoding="utf-8")
-        temporary.replace(plan)
+        _write_plan(plan, expected)
     if recorded - commands.keys():
         raise ValueError(f"Unexpected jobs outside submission plan: {plan}")
     remaining = [job for job in jobs if job.job_id not in recorded]

@@ -641,7 +641,7 @@ def test_resume_completed_grid_and_lock(tmp_test_directory):
         app._resume_grid(jobs, options, 1, 0)
 
 
-def test_resume_requires_identical_image_contents(tmp_test_directory):
+def test_resume_accepts_changed_image_contents(tmp_test_directory):
     root = Path(tmp_test_directory)
     image = root / "container.sif"
     image.write_bytes(b"first")
@@ -651,5 +651,12 @@ def test_resume_requires_identical_image_contents(tmp_test_directory):
     jobs = [JobSpec("job", 0, command=("simulate",))]
     assert app._remaining_jobs(jobs, options) == jobs
     image.write_bytes(b"second")
+    assert app._remaining_jobs(jobs, options) == jobs
+    other = ExecutionOptions(
+        backend="htcondor",
+        work_dir=root,
+        backend_config={"container_image": str(root / "other.sif")},
+    )
+    assert app._remaining_jobs(jobs, other) == jobs
     with pytest.raises(ValueError, match="Submission plan changed"):
-        app._remaining_jobs(jobs, options)
+        app._remaining_jobs([JobSpec("other", 0, command=("simulate",))], other)
