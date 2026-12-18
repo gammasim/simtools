@@ -11,6 +11,7 @@ from pathlib import Path
 from integration_tests.array_config_comparison import _configuration_files, compare_configs
 
 from simtools.model_repository.repository import ModelRepository
+from simtools.simtel.simtel_config_writer import INCOMPATIBLE_SIMTEL_MARKER
 from simtools.version import __version__, resolve_by_version
 
 # Invoke the same entry point as the installed command, checking its source before use.
@@ -96,7 +97,16 @@ def _generate(checkout, destination, case, models=None):
         },
         cwd=destination,
         check=True,
+        capture_output=True,
+        text=True,
     )
+
+
+def _skip_reason(exc):
+    """Return why the installed sim_telarray cannot generate this case, or None."""
+    if INCOMPATIBLE_SIMTEL_MARKER not in (exc.stderr or ""):
+        return None
+    return exc.stderr.rsplit(INCOMPATIBLE_SIMTEL_MARKER, 1)[1].splitlines()[0].strip()
 
 
 def _compare_case(args, case):
@@ -112,11 +122,16 @@ def _compare_case(args, case):
         try:
             _generate(checkout, root / side, case, models)
         except subprocess.CalledProcessError as exc:
-            return [f"Generation failed on {side} (exit {exc.returncode}). See job log."]
+            reason = _skip_reason(exc)
+            if reason:
+                return "Skipped", [f"Not compared on {side}: {reason}"]
+            print(exc.stderr, file=sys.stderr, flush=True)
+            return "Failed", [f"Generation failed on {side} (exit {exc.returncode}). See job log."]
     try:
-        return compare_configs(root / "main", root / "head")
+        differences = compare_configs(root / "main", root / "head")
     except ValueError as exc:
-        return [str(exc)]
+        return "Failed", [str(exc)]
+    return ("Failed", differences) if differences else ("Identical", [])
 
 
 def _validate_case(case):
@@ -126,7 +141,13 @@ def _validate_case(case):
     try:
         _generate(Path.cwd(), root, case)
         _configuration_files(root)
-    except (subprocess.CalledProcessError, ValueError) as exc:
+    except subprocess.CalledProcessError as exc:
+        reason = _skip_reason(exc)
+        if reason:
+            return f"Skipped: {reason}"
+        print(exc.stderr, file=sys.stderr, flush=True)
+        return str(exc)
+    except ValueError as exc:
         return str(exc)
     return None
 
@@ -144,9 +165,11 @@ def _report_validation(path, cases, results):
     with path.open("a", encoding="utf-8") as report:
         report.write("\n## Pull-request model validation\n\n")
         for (version, site, _), error in zip(cases, results, strict=True):
-            status = "Passed" if error is None else f"Failed: {error}"
+            status = "Passed" if error is None else error
+            if error is not None and not error.startswith("Skipped"):
+                status = f"Failed: {error}"
             report.write(f"- {version} {site}: {status}\n")
-    if any(error is not None for error in results):
+    if any(error is not None and not error.startswith("Skipped") for error in results):
         raise SystemExit("Pull-request model generation failed. See array_report.md.")
 
 
@@ -174,11 +197,10 @@ def main():
     # Each worker runs one generator subprocess at a time. Preserve manifest order in the report.
     with ThreadPoolExecutor(max_workers=min(4, os.process_cpu_count() or 1)) as workers:
         results = list(workers.map(partial(_compare_case, args), cases))
-    for (version, site, layout), differences in zip(cases, results, strict=True):
+    for (version, site, layout), (status, differences) in zip(cases, results, strict=True):
+        failures += status == "Failed"
         if differences:
-            failures += 1
             details.extend(["", f"## {version} {site} ({layout})", "", *differences])
-        status = "Failed" if differences else "Identical"
         report.append(f"| {version} | {site} | {status} |")
     report.extend(["", f"{failures} of {len(cases)} cases failed.", *details])
     args.report.write_text("\n".join(report) + "\n", encoding="utf-8")
