@@ -25,6 +25,30 @@ NORMALIZATION_PATTERNS = (
 )
 
 
+ORDER_INSENSITIVE_LINE = re.compile(r"\s*metaparam\s+global\s+set\s+(\S+)")
+
+
+def normalize_config_lines(text):
+    """Return lines without trailing whitespace and with metaparameter blocks in key order.
+
+    Consecutive ``metaparam global set`` lines are order-insensitive for sim_telarray. They are
+    sorted by key (stable, so repeated keys keep their order); all other lines keep their place.
+    """
+    lines = [line.rstrip() for line in text.splitlines()]
+    normalized = []
+    block = []
+    for line in [*lines, None]:
+        match = ORDER_INSENSITIVE_LINE.match(line) if line is not None else None
+        if match:
+            block.append((match.group(1), line))
+            continue
+        normalized.extend(entry for _, entry in sorted(block, key=lambda item: item[0]))
+        block = []
+        if line is not None:
+            normalized.append(line)
+    return normalized
+
+
 def normalize_text(value):
     """Replace volatile values in text using the shared normalization rules."""
     for pattern, replacement in NORMALIZATION_PATTERNS:
@@ -274,8 +298,8 @@ def _compare_file(base_path, head_path):
         if _equal_values(base, head):
             return []
         return ["YAML structures differ", *_value_differences(base, head)]
-    base_lines = normalize_text(base_path.read_text(errors="replace")).splitlines()
-    head_lines = normalize_text(head_path.read_text(errors="replace")).splitlines()
+    base_lines = normalize_config_lines(normalize_text(base_path.read_text(errors="replace")))
+    head_lines = normalize_config_lines(normalize_text(head_path.read_text(errors="replace")))
     return [
         f"line {index + 1}: {left!r} != {right!r}"
         for index, (left, right) in enumerate(zip(base_lines, head_lines))

@@ -9,7 +9,7 @@ import astropy.units as u
 import numpy as np
 
 import simtools.version
-from simtools.constants import SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
+from simtools.constants import METADATA_UNAVAILABLE, SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
 from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
 from simtools.data_model.table_asset import get_simtel_serialization
@@ -553,10 +553,10 @@ class SimtelConfigWriter:
             meta_parameters.extend(
                 [
                     f"site_config_name = {self._site}",
-                    "site_config_variant = ",
+                    "site_config_variant =",
                     f"site_config_version = {self._model_version}",
                     f"array_config_name = {self._layout_name}",
-                    "array_config_variant = ",
+                    "array_config_variant =",
                     f"array_config_version = {self._model_version}",
                     "metaparam global add random_seed",
                 ]
@@ -697,7 +697,7 @@ class SimtelConfigWriter:
                 file.write(f"% {tel_name}\n")
                 file.write(f"#elif TELESCOPE == {count + 1}\n\n")
                 file.write(f"# include <{tel_config_file}>\n\n")
-            file.write("#endif \n\n")  # configuration files need to end with \n\n
+            file.write("#endif\n\n")  # configuration files need to end with \n\n
 
     def _validate_include_file_name_length(self, file_name):
         """Validate include-file names against the sim_telarray parser word-length limit."""
@@ -768,28 +768,34 @@ class SimtelConfigWriter:
             self._validate_config_text(line)
         file.write("".join(f"{line}\n" for line in lines))
 
+    def _get_provenance_metadata(self):
+        """Return dependency and build metadata; unavailable values use a placeholder."""
+        dependency_metadata = dependencies.get_dependency_metadata(context=self._context)
+        meta_items = {
+            key: dependency_metadata.get(key, METADATA_UNAVAILABLE)
+            for key in dependencies.DEPENDENCY_METADATA_KEYS
+        }
+        try:
+            build_opts = dependencies.get_build_options(context=self._context)
+        except FileNotFoundError, TypeError:
+            build_opts = {}  # don't expect build_opts.yml to be present on all systems
+        for key in sorted(dependencies.SIMTEL_METADATA_BUILD_OPTION_KEYS):
+            meta_items[f"simtools_{key}"] = build_opts.get(key, METADATA_UNAVAILABLE)
+        return meta_items
+
     def _write_simtools_parameters(self, file):
         """Write simtools-specific parameters as metadata."""
         meta_items = {
             "simtools_version": simtools.version.__version__,
             "simtools_model_production_version": self._model_version,
-            **dependencies.get_dependency_metadata(context=self._context),
         }
-        try:
-            build_opts = dependencies.get_build_options(context=self._context)
-            for key, value in build_opts.items():
-                if key in dependencies.SIMTEL_METADATA_BUILD_OPTION_KEYS:
-                    meta_items[f"simtools_{key}"] = value
-        except FileNotFoundError, TypeError:
-            pass  # don't expect build_opts.yml to be present on all systems
+        meta_items.update(self._get_provenance_metadata())
 
         # CORSIKA executable without _flat/_curved suffix (do not know here if curved or flat)
-        try:
-            meta_items["simtools_corsika_exec"] = (
-                self._context.software.corsika_exe.name.removesuffix("_flat")
-            )
-        except AttributeError as exc:
-            raise AttributeError("CORSIKA executable path is not set in settings.") from exc
+        corsika_exe = self._context.software.corsika_exe
+        meta_items["simtools_corsika_exec"] = (
+            corsika_exe.name.removesuffix("_flat") if corsika_exe else METADATA_UNAVAILABLE
+        )
 
         file.write(f"{self.TAB}% Simtools parameters\n")
         meta_lines = [
@@ -818,7 +824,7 @@ class SimtelConfigWriter:
             )
             if simtel_name is not None:
                 self._validate_config_text(simtel_value)
-                file.write(f"{self.TAB}{simtel_name} = {simtel_value}\n")
+                file.write(f"{self.TAB}{simtel_name} = {simtel_value}".rstrip() + "\n")
         for meta in self._get_sim_telarray_metadata(
             "site", site_parameters, None, additional_metadata
         ):
