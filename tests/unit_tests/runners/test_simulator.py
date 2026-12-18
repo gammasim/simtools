@@ -2,6 +2,7 @@
 
 import copy
 import gzip
+import json
 import logging
 import shutil
 from pathlib import Path
@@ -10,15 +11,19 @@ from unittest.mock import call
 
 import numpy as np
 import pytest
+from zstandard import ZstdError
 
 from simtools.corsika.corsika_config import CorsikaConfig
+from simtools.io import table_handler
 from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.runners import simulator as simulator_module
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.simulator import Simulator
 from simtools.runners.stages import StageInputs
 from simtools.sim_events import file_info
+from simtools.sim_events.formats.readers import READERS
 from simtools.sim_events.simulation_parameters import SimulationParameters
+from simtools.sim_events.writer import TableSchemas
 from simtools.utils.primary_particle import PrimaryParticle
 
 logger = logging.getLogger()
@@ -665,6 +670,155 @@ def test_write_reduced_event_list_batch_passes_file_info_overrides(
     mock_writer_class.assert_called_once_with(
         input_files, file_format="eventio", **expected_writer_kwargs
     )
+
+
+class SyntheticEventReader:
+    """Emit complete rows, with an optional failure partway through an input."""
+
+    def __init__(self, file):
+        self.file = file
+
+    def iter_records(self, file_id):
+        for name, schema in TableSchemas.schemas.items():
+            row = {key: ("T" if dtype is str else 1) for key, (dtype, _) in schema.items()}
+            row["file_id"] = file_id
+            if name == "FILE_INFO":
+                row["file_name"] = self.file
+            yield name, row
+        if self.file == "bad":
+            raise EOFError("File seems to be truncated")
+        if self.file == "checksum":
+            raise ZstdError("zstd decompress error: Restored data doesn't match checksum")
+        if self.file == "offline":
+            raise OSError("read failed")
+
+    def read_metadata(self):
+        return {"file_name": self.file}
+
+
+@pytest.mark.parametrize(
+    ("bad", "reason"),
+    [
+        ("bad", "EOFError: File seems to be truncated"),
+        ("checksum", "ZstdError: zstd decompress error: Restored data doesn't match checksum"),
+    ],
+)
+def test_reduced_event_recovery_matches_clean_batch(
+    tmp_test_directory, monkeypatch, run_context, bad, reason
+):
+    monkeypatch.setitem(READERS, "synthetic", SyntheticEventReader)
+    output = Path(tmp_test_directory) / "events.fits.zst"
+    reference = output.with_name("reference.fits.zst")
+    args = {"simulation_file_format": "synthetic"}
+    batch = (["first", bad, "last"], output, args)
+    write = simulator_module._write_reduced_event_list_batch
+    with pytest.raises(EOFError, match=f"{bad}.*{reason}"):
+        write(batch, context=run_context)
+    assert not output.exists()
+    assert not Path(f"{output}.skipped.json").exists()
+    write((["first", "last"], reference, args), context=run_context)
+    args["skip_corrupt_files"] = True
+    write(batch, context=run_context)
+    assert not list(output.parent.glob(output.name + ".incomplete-*"))
+    assert json.loads(Path(f"{output}.skipped.json").read_text()) == [
+        {"file": bad, "reason": reason}
+    ]
+    tables = table_handler.read_tables(output, TableSchemas.schemas)
+    expected = table_handler.read_tables(reference, TableSchemas.schemas)
+    for name, table in tables.items():
+        np.testing.assert_array_equal(table.as_array(), expected[name].as_array())
+        assert list(table["file_id"]) == [0, 1]
+    metadata = table_handler.read_metadata_document(output, "SIMULATION_METADATA")
+    assert metadata == table_handler.read_metadata_document(reference, "SIMULATION_METADATA")
+    assert metadata["statistics"] == {"simulated_events": 2, "triggered_events": 2}
+
+
+def test_recovery_keeps_storage_errors_fatal(tmp_test_directory, monkeypatch):
+    monkeypatch.setitem(READERS, "synthetic", SyntheticEventReader)
+    output = Path(tmp_test_directory) / "events.fits.zst"
+    args = {"simulation_file_format": "synthetic", "skip_corrupt_files": True}
+    with pytest.raises(OSError, match="read failed") as error:
+        simulator_module._write_reduced_event_list_batch((["offline"], output, args))
+    assert "offline" in error.value.__notes__[0]
+    assert not Path(f"{output}.skipped.json").exists()
+
+
+def test_write_with_recovery_records_multiple_corrupt_inputs(tmp_test_directory):
+    inputs = ["bad-1.simtel.zst", "good.simtel.zst", "bad-2.simtel.zst"]
+    output = Path(tmp_test_directory) / "events.fits.zst"
+    attempts = []
+
+    def write_batch(files):
+        attempts.append(list(files))
+        for filename in ("bad-1.simtel.zst", "bad-2.simtel.zst"):
+            if filename in files:
+                raise simulator_module.fits_stream_writer.CorruptInputError(filename, "truncated")
+
+    simulator_module._write_with_recovery(inputs, output, write_batch, skip_corrupt=True)
+
+    assert attempts == [inputs, inputs[1:], ["good.simtel.zst"]]
+    assert json.loads(Path(f"{output}.skipped.json").read_text()) == [
+        {"file": "bad-1.simtel.zst", "reason": "truncated"},
+        {"file": "bad-2.simtel.zst", "reason": "truncated"},
+    ]
+
+
+@pytest.mark.parametrize("error", [OSError("read failed"), RuntimeError("bug")])
+def test_write_with_recovery_propagates_unrelated_errors(tmp_test_directory, error):
+    output = Path(tmp_test_directory) / "events.fits.zst"
+
+    def write_batch(_files):
+        raise error
+
+    with pytest.raises(type(error), match=str(error)):
+        simulator_module._write_with_recovery(
+            ["input.simtel.zst"], output, write_batch, skip_corrupt=True
+        )
+
+
+def test_write_with_recovery_fails_when_all_inputs_are_corrupt(tmp_test_directory):
+    inputs = ["bad-1.simtel.zst", "bad-2.simtel.zst"]
+    output = Path(tmp_test_directory) / "events.fits.zst"
+
+    def write_batch(files):
+        raise simulator_module.fits_stream_writer.CorruptInputError(files[0], "truncated")
+
+    with pytest.raises(ValueError, match="No readable inputs"):
+        simulator_module._write_with_recovery(inputs, output, write_batch, skip_corrupt=True)
+
+    assert json.loads(Path(f"{output}.skipped.json").read_text()) == [
+        {"file": "bad-1.simtel.zst", "reason": "truncated"},
+        {"file": "bad-2.simtel.zst", "reason": "truncated"},
+    ]
+
+
+def test_failed_retry_preserves_previous_product_and_report(tmp_test_directory, monkeypatch):
+    monkeypatch.setitem(READERS, "synthetic", SyntheticEventReader)
+    output = Path(tmp_test_directory) / "events.fits.zst"
+    report = Path(f"{output}.skipped.json")
+    output.write_bytes(b"previous")
+    report.write_text("previous report")
+    args = {"simulation_file_format": "synthetic", "skip_corrupt_files": True}
+
+    with pytest.raises(ValueError, match="No readable inputs"):
+        simulator_module._write_reduced_event_list_batch((["bad"], output, args))
+
+    assert output.read_bytes() == b"previous"
+    assert report.read_text() == "previous report"
+    (pending,) = output.parent.glob(report.name + ".incomplete-*")
+    assert json.loads(pending.read_text())[0]["file"] == "bad"
+
+
+def test_write_with_recovery_removes_stale_report_when_no_input_is_skipped(tmp_test_directory):
+    output = Path(tmp_test_directory) / "events.fits.zst"
+    report = Path(f"{output}.skipped.json")
+    report.write_text("stale")
+
+    simulator_module._write_with_recovery(
+        ["good.simtel.zst"], output, lambda _files: None, skip_corrupt=True
+    )
+
+    assert not report.exists()
 
 
 def test_write_reduced_event_lists_warns_for_long_output_filename(

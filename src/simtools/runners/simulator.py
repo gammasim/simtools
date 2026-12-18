@@ -1,9 +1,11 @@
 """Simulator class for managing simulations of showers and array of telescopes."""
 
 import gzip
+import json
 import logging
 import shutil
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 
@@ -49,6 +51,50 @@ def _write_reduced_event_list_batch(job_spec, context=None):
     input_files, output_file = job_spec[:2]
     metadata_args = job_spec[2] if len(job_spec) > 2 else {}
     model_exports = job_spec[3] if len(job_spec) > 3 else []
+    write_batch = partial(
+        _write_reduced_event_inputs,
+        output_file=output_file,
+        metadata_args=metadata_args,
+        model_exports=model_exports,
+        context=context,
+    )
+    _write_with_recovery(
+        input_files, output_file, write_batch, skip_corrupt=metadata_args.get("skip_corrupt_files")
+    )
+
+
+def _write_with_recovery(input_files, output_file, write_batch, *, skip_corrupt):
+    """Retry from scratch with the original order of the surviving inputs."""
+    report = Path(f"{output_file}.skipped.json")
+    remaining = list(input_files)
+    skipped = []
+    pending = None
+    while remaining:
+        try:
+            write_batch(remaining)
+        except fits_stream_writer.CorruptInputError as exc:
+            if not skip_corrupt or exc.file not in remaining:
+                raise
+            remaining = [file for file in remaining if file != exc.file]
+            skipped.append({"file": str(exc.file), "reason": exc.reason})
+            logging.getLogger(__name__).warning("Skipping %s for %s", exc, output_file)
+            # Keep any existing product and its report paired until the retry succeeds.
+            if pending is None:
+                pending = Path(f"{report}.incomplete-{general.get_uuid()}")
+            pending.write_text(json.dumps(skipped, indent=2) + "\n", encoding="utf-8")
+        else:
+            if pending is not None:
+                pending.replace(report)
+            elif report.exists():
+                report.unlink()
+            return
+    if pending is not None and not Path(output_file).exists():
+        pending = pending.replace(report)
+    raise ValueError(f"No readable inputs for {output_file}. See {pending}.")
+
+
+def _write_reduced_event_inputs(input_files, output_file, metadata_args, model_exports, context):
+    """Create fresh event tables and metadata for one complete attempt."""
     writer_options = {}
     if metadata_args.get("file_info_overrides"):
         writer_options["file_info_overrides"] = metadata_args["file_info_overrides"]

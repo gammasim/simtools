@@ -25,6 +25,7 @@ def test_input_file_list_arguments():
 
     assert args.input_file_list == "simtel_files.txt"
     assert args.files_per_reduced_event_file == 10
+    assert args.skip_corrupt_files is False
     assert args.input_files is None
 
 
@@ -33,7 +34,8 @@ def test_input_file_list_pattern_arguments():
     parser = CommandLineParser()
     parser.add_argument_definitions(write_reduced_event_lists._ARGUMENTS)
 
-    args = parser.parse_args(["--input_file_list_pattern", "/data/*.txt"])
+    args = parser.parse_args(["--input_file_list_pattern", "/data/*.txt", "--skip_corrupt_files"])
+    assert args.skip_corrupt_files is True
 
     assert args.input_file_list_pattern == "/data/*.txt"
     assert args.input_files is None

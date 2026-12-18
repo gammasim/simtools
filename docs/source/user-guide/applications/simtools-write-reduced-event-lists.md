@@ -57,8 +57,24 @@ the writer uses `SIMTOOLS_WORKER_SCRATCH_DIRECTORY`, then `_CONDOR_SCRATCH_DIR`,
 the output file's directory. The incomplete product stays beside the final file
 for atomic publication.
 
-If a FITS write fails, the retained incomplete file includes the application activity ID and
-the per-write staging ID in its name. The activity ID matches the UUID in the generated
+By default a corrupt input fails the batch. With `--skip_corrupt_files`, the worker
+discards the partial output and retries without the affected file when the reader
+reports a premature end of input, bad gzip data or a Zstandard corruption or
+checksum error. Each retry rebuilds file IDs, event totals and simulation metadata
+from the remaining inputs in their original order. If no inputs remain, the job
+fails. Other errors, including storage failures, still fail the job. The reader
+does not perform a separate integrity scan.
+
+Review each `<output>.skipped.json` report before using the results. It lists the
+excluded input paths and reasons. A successful job with exclusions covers fewer
+inputs than requested. To restore full coverage, repair the inputs and rerun the
+original batch. A clean successful run removes the previous report. If a retry
+fails, any existing product and its report remain in place. The failed attempt's
+report may have an `.incomplete-<id>` suffix.
+
+For FITS write failures unrelated to input corruption, the retained incomplete
+file includes the application activity ID and the per-write staging ID in its name.
+The activity ID matches the UUID in the generated
 `write_reduced_event_lists_<activity_id>.log` file.
 
 ## Command line arguments

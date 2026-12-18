@@ -6,7 +6,7 @@ import os
 import struct
 import tempfile
 from compression import zstd
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +27,29 @@ FITS_BLOCK_SIZE = 2880
 SPOOL_LIMIT = 32 * 1024**2
 # Space for one 80-byte FITS card, Zstd framing and a skippable frame.
 _COUNT_SLOT = 128
+
+
+class CorruptInputError(EOFError):
+    """An input stream ended prematurely or failed a format integrity check."""
+
+    def __init__(self, file, reason):
+        self.file = file
+        self.reason = reason
+        super().__init__(file, reason)
+
+    def __str__(self):
+        """Identify the input and the original decoder failure."""
+        return f"Corrupt input '{self.file}': {self.reason}"
+
+
+@contextmanager
+def _discard_corrupt_attempt(incomplete):
+    """Remove only the partial output of this attempt after a corrupt input."""
+    try:
+        yield
+    except CorruptInputError:
+        incomplete.unlink(missing_ok=True)
+        raise
 
 
 def _metadata_hdus(documents, names):
@@ -309,6 +332,7 @@ def write_table_chunks(
     extras = list(extra_hdus or [])
     suffix = output_file.suffix.lower()
     with (
+        _discard_corrupt_attempt(incomplete),
         incomplete.open("wb") as file,
         tempfile.SpooledTemporaryFile(max_size=SPOOL_LIMIT, dir=scratch) as spool,
     ):

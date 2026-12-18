@@ -1,13 +1,41 @@
 """Generate a reduced dataset from simulation files (CORSIKA/sim_telarray) using astropy tables."""
 
+import gzip
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import astropy.units as u
 import numpy as np
 from astropy.table import Table
+from zstandard import ZstdError
 
+from simtools.io.fits_stream_writer import CorruptInputError
 from simtools.sim_events.formats.readers import get_reader
+
+
+@contextmanager
+def _reading_input(file):
+    """Distinguish decoder failures from errors in output and metadata generation."""
+    try:
+        yield
+    except Exception as exc:
+        # EventIO uses python-zstandard, whose ZstdError also covers resource failures.
+        if isinstance(exc, (EOFError, gzip.BadGzipFile)) or (
+            isinstance(exc, ZstdError)
+            and str(exc).endswith(
+                ("Data corruption detected", "Restored data doesn't match checksum")
+            )
+        ):
+            raise CorruptInputError(file, f"{type(exc).__name__}: {exc}") from exc
+        exc.add_note(f"While reading simulation input '{file}'")
+        raise
+
+
+def _input_records(reader, file, file_id):
+    """Keep the input exception boundary around the reader alone."""
+    with _reading_input(file):
+        yield from reader.iter_records(file_id=file_id)
 
 
 @dataclass
@@ -124,14 +152,15 @@ class EventDataWriter:
         for file_id, file in enumerate(self.input_files[: self.max_files]):
             self._logger.info(f"Processing file {file_id + 1}/{self.max_files}: {file}")
             self._reset_data()
-            reader = get_reader(file, self.file_format)
+            with _reading_input(file):
+                reader = get_reader(file, self.file_format)
             counts = dict.fromkeys(TableSchemas.schemas, 0)
             data = {
                 "SHOWERS": self.shower_data,
                 "TRIGGERS": self.trigger_data,
                 "FILE_INFO": self.file_info,
             }
-            for table_name, row in reader.iter_records(file_id=file_id):
+            for table_name, row in _input_records(reader, file, file_id):
                 if table_name == "FILE_INFO":
                     row = {**row, **self.file_info_overrides}
                 data[table_name].append(row)
@@ -140,7 +169,8 @@ class EventDataWriter:
                     yield [self._create_chunk(table_name, data[table_name])]
                     data[table_name].clear()
             self._validate_file_chunk_data(file, counts["SHOWERS"], counts["TRIGGERS"])
-            input_metadata = reader.read_metadata()
+            with _reading_input(file):
+                input_metadata = reader.read_metadata()
             input_metadata["simulated_events"] = counts["SHOWERS"]
             input_metadata["triggered_events"] = counts["TRIGGERS"]
             self.input_metadata.append(input_metadata)
