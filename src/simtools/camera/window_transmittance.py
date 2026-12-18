@@ -1,4 +1,4 @@
-"""Camera-window transmittance derived from the measured camera filter."""
+"""Camera-window transmittance derived from the measured filter transmission."""
 
 import logging
 from pathlib import Path
@@ -9,15 +9,18 @@ from astropy.table import Table
 
 import simtools.data_model.model_data_writer as writer
 from simtools.constants import MODEL_PARAMETER_SCHEMA_URL
-from simtools.data_model import schema
+from simtools.data_model import model_schema
 from simtools.data_model.metadata_collector import MetadataCollector
+from simtools.model_repository.asset_names import ECSV_SUFFIX
 
 _logger = logging.getLogger(__name__)
 
-OUTPUT_PARAMETER = "camera_window_transmittance"
+FILTER_PARAMETER = "telescope.camera.window.filter.transmission"
+REFRACTIVE_INDEX_PARAMETER = "telescope.camera.window.traced.refractive_index"
+OUTPUT_PARAMETER = "telescope.camera.window.traced.internal_transmittance"
 THICKNESS_ASSUMPTION = (
-    "The thickness of the window samples measured for camera_filter is not documented; "
-    "it is assumed to equal the window thickness of camera_window_parameters."
+    "The thickness of the window samples measured for the filter transmission is not "
+    "documented; it is assumed to equal the window thickness of the traced geometry."
 )
 
 
@@ -63,10 +66,10 @@ def _response_arrays(table, column, *, name, lower=None, upper=None):
 
 def derive_transmittance(filter_table, refractive_index_table):
     """
-    Derive the window transmittance without surface reflection from the camera filter.
+    Derive the window transmittance without surface reflection from the filter transmission.
 
-    The measured camera filter contains the reflection losses of the two window surfaces and the
-    absorption in the window material. The tracer computes the reflections itself, so the
+    The measured filter transmission contains the reflection losses of the two window surfaces
+    and the absorption in the window material. The tracer computes the reflections itself, so the
     transmittance table must contain only the absorption: the filter divided by the
     transmission (1 - R)**2 of two surfaces, with R from the refractive index at each filter
     wavelength. The refractive index is interpolated linearly and held constant outside its
@@ -76,7 +79,7 @@ def derive_transmittance(filter_table, refractive_index_table):
     Parameters
     ----------
     filter_table: astropy.table.Table
-        Camera filter with columns wavelength (with unit) and transmission.
+        Filter transmission with columns wavelength (with unit) and transmission.
     refractive_index_table: astropy.table.Table
         Refractive index with columns wavelength (with unit) and refractive_index.
 
@@ -87,14 +90,16 @@ def derive_transmittance(filter_table, refractive_index_table):
         clipped to one, and the refractive index used at each filter wavelength.
     """
     if "incidence_angle" in filter_table.colnames:
-        raise ValueError("Normal-incidence derivation requires a wavelength-only camera_filter")
+        raise ValueError(
+            "Normal-incidence derivation requires a wavelength-only filter transmission table"
+        )
     wavelength_nm, transmission = _response_arrays(
-        filter_table, "transmission", name="camera_filter", lower=0.0, upper=1.0
+        filter_table, "transmission", name=FILTER_PARAMETER, lower=0.0, upper=1.0
     )
     index_wavelength_nm, index = _response_arrays(
         refractive_index_table,
         "refractive_index",
-        name="camera_window_refractive_index",
+        name=REFRACTIVE_INDEX_PARAMETER,
         lower=1.0,
     )
     index_at_wavelength = np.interp(wavelength_nm, index_wavelength_nm, index)
@@ -113,12 +118,10 @@ def derive_transmittance(filter_table, refractive_index_table):
 
 
 def _read_model_table(telescope, parameter):
-    """Read the ECSV file of a model parameter; return table and parameter record."""
-    record = telescope.parameters.get(parameter)
-    if not record or not record.get("value"):
+    """Read the table of a model parameter; return the table and its parameter version."""
+    if not telescope.has(parameter):
         raise ValueError(f"Model {telescope.name} has no {parameter} table")
-    path = Path(telescope.config_file_directory) / record["value"]
-    return Table.read(path, format="ascii.ecsv"), record
+    return telescope.table(parameter), telescope.parameter_version(parameter)
 
 
 def load_refractive_index(telescope, args_dict):
@@ -126,7 +129,8 @@ def load_refractive_index(telescope, args_dict):
     Return the refractive-index table and a description of where it came from.
 
     A file given with ``refractive_index_file`` replaces the model parameter
-    ``camera_window_refractive_index``; it is used while the table is not yet in the model.
+    ``telescope.camera.window.traced.refractive_index``; it is used while the table is not yet
+    in the model.
 
     Parameters
     ----------
@@ -144,12 +148,12 @@ def load_refractive_index(telescope, args_dict):
     if index_file:
         return Table.read(Path(index_file), format="ascii.ecsv"), f"file {Path(index_file).name}"
     try:
-        table, record = _read_model_table(telescope, "camera_window_refractive_index")
+        table, version = _read_model_table(telescope, REFRACTIVE_INDEX_PARAMETER)
     except ValueError as error:
         raise ValueError(
             f"{error}; add it to the model or give the table with --refractive_index_file"
         ) from error
-    return table, f"model parameter, version {record.get('parameter_version')}"
+    return table, f"model parameter, version {version}"
 
 
 def derive_and_write(telescope, args_dict, *, context):
@@ -159,8 +163,8 @@ def derive_and_write(telescope, args_dict, *, context):
     Parameters
     ----------
     telescope: simtools.model.telescope_model.TelescopeModel
-        Telescope model with camera_filter (and camera_window_refractive_index, unless a file is
-        given).
+        Telescope model with the filter transmission (and the traced refractive index, unless a
+        file is given).
     args_dict: dict
         Application arguments; ``output_file`` names the product file and the optional
         ``refractive_index_file`` replaces the model's refractive-index table.
@@ -174,7 +178,7 @@ def derive_and_write(telescope, args_dict, *, context):
     """
     if args_dict.get("output_file_format") not in (None, "ecsv", "ascii.ecsv"):
         raise ValueError("Camera-window transmittance output requires ECSV format")
-    filter_table, filter_record = _read_model_table(telescope, "camera_filter")
+    filter_table, filter_version = _read_model_table(telescope, FILTER_PARAMETER)
     index_table, index_source = load_refractive_index(telescope, args_dict)
     table, clipped, _ = derive_transmittance(filter_table, index_table)
     if clipped:
@@ -186,19 +190,20 @@ def derive_and_write(telescope, args_dict, *, context):
             "instrument": telescope.name,
             "site": args_dict.get("site"),
             "model_version": telescope.model_version,
-            "camera_filter": f"version {filter_record.get('parameter_version')}",
-            "camera_window_refractive_index": index_source,
-            "method": "camera_filter / (1 - R)^2 with R = ((n - 1) / (n + 1))^2, clipped to [0, 1]",
+            "filter_transmission": f"version {filter_version}",
+            "refractive_index": index_source,
+            "method": "transmission / (1 - R)^2 with R = ((n - 1) / (n + 1))^2, clipped to [0, 1]",
             "assumption": THICKNESS_ASSUMPTION,
         }
     )
-    output_file = Path(args_dict["output_file"]).with_suffix(".ecsv")
+    model_schema.validate_table(OUTPUT_PARAMETER, table)
+    output_file = Path(args_dict["output_file"]).with_suffix(ECSV_SUFFIX)
     metadata_args = dict(args_dict)
     metadata_args["output_file"] = output_file.name
     metadata_args["output_file_format"] = "ecsv"
     metadata_args["metadata_product_data_name"] = OUTPUT_PARAMETER
     metadata_args["metadata_product_data_url"] = (
-        f"{MODEL_PARAMETER_SCHEMA_URL}/{OUTPUT_PARAMETER}.schema.yml"
+        f"{MODEL_PARAMETER_SCHEMA_URL}/{OUTPUT_PARAMETER.replace('.', '/')}.schema.yml"
     )
     metadata = MetadataCollector(args_dict=metadata_args, context=context)
     writer.ModelDataWriter.write_product_data(
@@ -206,7 +211,6 @@ def derive_and_write(telescope, args_dict, *, context):
         output_file_format="ascii.ecsv",
         metadata=metadata,
         product_data=table,
-        validate_schema_file=schema.get_model_parameter_schema_file(OUTPUT_PARAMETER),
         context=context,
     )
     return table

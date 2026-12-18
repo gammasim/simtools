@@ -1,11 +1,6 @@
 """Serialize model parameter values for CORSIKA input cards."""
 
-from functools import cache
-
-import yaml
 from astropy import units as u
-
-from simtools.constants import SCHEMA_PATH
 
 
 def _first_interaction_height(value, unit):
@@ -18,61 +13,52 @@ def _starting_grammage(value, unit):
     return f"{value * u.Unit(unit).to('g/cm2')}"
 
 
-def _energy_cutoffs(value, unit):
-    """Format the four CORSIKA ECUTS values."""
-    converted = [item * u.Unit(unit).to("GeV") for item in value]
+def _field_quantity(node, target_unit):
+    """Return the number of a named field node ``{value, unit}`` in a target unit."""
+    return node["value"] * u.Unit(node["unit"]).to(target_unit)
+
+
+def _energy_cutoffs(value, _unit):
+    """Format the four CORSIKA ECUTS values (hadrons, muons, electrons, photons).
+
+    The unit of each field is given by its own node.
+    """
+    converted = [
+        _field_quantity(value[name], "GeV") for name in ("hadrons", "muons", "electrons", "photons")
+    ]
     return [" ".join(str(item) for item in converted)]
 
 
-def _longitudinal_step(value, unit):
-    """Format the CORSIKA LONGI value."""
-    return ["T", str(value * u.Unit(unit).to("g/cm2")), "F", "F"]
+def _wavelength_range(value, _unit):
+    """Format the two CORSIKA CWAVLG values (minimum, maximum).
+
+    The unit of each field is given by its own node.
+    """
+    return [str(_field_quantity(value[name], "nm")) for name in ("minimum", "maximum")]
 
 
-def _wavelength_range(value, unit):
-    """Format the two CORSIKA CWAVLG values."""
-    return [str(item * u.Unit(unit).to("nm")) for item in value]
-
-
-def _io_buffer(value, unit):
-    """Format the CORSIKA IO_BUFFER value."""
-    megabytes = value * u.Unit(unit).to("Mbyte")
-    if megabytes.is_integer():
-        return f"{int(megabytes)}MB"
-    return str(int(value * u.Unit(unit).to("byte")))
-
+#: CORSIKA input format of each model parameter path.
+CORSIKA_INPUT_FORMATS = {
+    "physics.cherenkov_photon_wavelength_range": "converter:wavelength_range",
+    "physics.first_interaction_height": "converter:first_interaction_height",
+    "physics.particle_kinetic_energy_cutoff": "converter:energy_cutoffs",
+    "physics.starting_grammage": "converter:starting_grammage",
+}
 
 CONVERTERS = {
     "first_interaction_height": _first_interaction_height,
     "starting_grammage": _starting_grammage,
     "energy_cutoffs": _energy_cutoffs,
-    "longitudinal_step": _longitudinal_step,
     "wavelength_range": _wavelength_range,
-    "io_buffer": _io_buffer,
 }
 
 
-@cache
-def _schema_formats(parameter_name):
-    """Return declared CORSIKA formats from a model-parameter schema."""
-    schema_path = SCHEMA_PATH / "model_parameters" / f"{parameter_name}.schema.yml"
-    with schema_path.open(encoding="utf-8") as schema_file:
-        documents = yaml.safe_load_all(schema_file)
-        schemas = [document for document in documents if document]
-    formats = {}
-    for schema in schemas:
-        for software in schema.get("simulation_software", []):
-            if software.get("name") == "corsika" and software.get("format"):
-                formats[schema["name"]] = software["format"]
-    return formats
-
-
-def format_parameter(parameter_name, value, unit=None):
-    """Format a value using the CORSIKA format declared in its parameter schema."""
+def format_parameter(parameter_path, value, unit=None):
+    """Format a model parameter value using the CORSIKA input format of its path."""
     try:
-        format_name = _schema_formats(parameter_name)[parameter_name]
-    except (KeyError, FileNotFoundError) as exc:
-        raise ValueError(f"No CORSIKA input format is declared for {parameter_name!r}.") from exc
+        format_name = CORSIKA_INPUT_FORMATS[parameter_path]
+    except KeyError as exc:
+        raise ValueError(f"No CORSIKA input format is declared for {parameter_path!r}.") from exc
     return format_value(value, format_name, unit)
 
 

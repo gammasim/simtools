@@ -2,18 +2,24 @@
 applications:
 - application: simtools-submit-model-parameter-from-external
   docs:
-    title: Prepare an analogue-sum threshold for model submission
+    title: Prepare an analogue-sum trigger record for model submission
     summary: >-
-      Update analogue-sum trigger threshold into a versioned model parameter with
-      supplied metadata.
+      Submit the analogue-sum trigger record with a new threshold and no shaping as a
+      versioned model parameter with supplied metadata.
   configuration:
     instrument: LSTN-design
     input_meta: ${downloaded:asum_threshold.meta.yml}
     output_path: simtools-output
-    parameter: asum_threshold
+    parameter: telescope.camera.trigger.logic
     parameter_version: 0.1.0
     site: North
-    value: 200 mV
+    value: >-
+      {"type": "analog_sum", "clipping": {"value": 9999.0, "unit": "mV"},
+      "shaping_offset": {"value": 0.0, "unit": "ns"},
+      "threshold": {"value": 200, "unit": "mV"},
+      "delay_compensation": {"value": 0.0, "unit": "ns"},
+      "minimum_signal_sum": {"value": 7.8, "unit": "mV ns"},
+      "minimum_time": {"value": 0.5, "unit": "ns"}}
   test_name: submit_asum_threshold
   test_use_case: UC-150-2.1.1
 schema_name: application_workflow.metaschema

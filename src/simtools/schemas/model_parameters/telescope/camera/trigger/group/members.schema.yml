@@ -1,0 +1,51 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.group.members
+description: >-
+  Pixels of the camera trigger groups, one row per pixel. Pixels are combined into members (super
+  pixels); the groups are in trigger.group.definition.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: group_id
+    description: >-
+      Trigger group identifier; key to trigger.group.definition.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: member_order
+    description: >-
+      Position of the member (super pixel) in the group.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: pixel_order
+    description: >-
+      Position of the pixel in the member; 0 is the master pixel, others are slave pixels.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: pixel_id
+    description: >-
+      Pixel identifier.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: required
+    description: >-
+      1: the member must have fired for the group to trigger (set on the master pixel only); 0: not required.
+    unit: null
+    datatype: int64
+    minimum: 0
+    maximum: 1
+legacy_description:
+- parameter: camera_trigger_members
+  description: >-
+    Normalized trigger membership used to generate a sim_telarray camera file.

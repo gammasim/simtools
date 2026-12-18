@@ -16,6 +16,8 @@ common identifiers might be stored in a CTAO technical repository.
 
 **Command line arguments**
 
+array_layouts (str, optional)
+    Array-layout parameter file to start from instead of the model's array layouts.
 site (str)
     CTAO site (North or South).
 parameter_version (str)

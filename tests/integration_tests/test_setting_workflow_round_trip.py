@@ -1,26 +1,70 @@
 """Check workflow creation, submission, conflicts, and reruns through the CLI."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
+import jsonschema
 import pytest
 
-from simtools.constants import METADATA_JSON_SCHEMA, MODEL_PARAMETER_METASCHEMA, SCHEMA_PATH
+from simtools.constants import METADATA_JSON_SCHEMA, SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io import ascii_handler
 from simtools.testing import options
 
+_TRIGGER_LOGIC_RECORD = {
+    "type": "analog_sum",
+    "clipping": {"value": 9999.0, "unit": "mV"},
+    "delay_compensation": {"value": 0.0, "unit": "ns"},
+    "minimum_signal_sum": {"value": 7.8, "unit": "mV ns"},
+    "minimum_time": {"value": 0.5, "unit": "ns"},
+    "shaping_offset": {"value": 0.0, "unit": "ns"},
+    "threshold": {"value": 200, "unit": "mV"},
+}
+
+
+def _environment_with_interpreter_scripts():
+    """Return the environment of an activated interpreter, so ``--run`` finds its applications."""
+    path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
+    return {**os.environ, "PATH": path}
+
 
 @pytest.mark.model_version_independent
 @pytest.mark.parametrize(
-    ("parameter", "value", "expected", "unit"),
-    [("min_photons", "121", 121, None), ("asum_threshold", "0.2 V", 200, "mV")],
+    ("parameter", "value", "changed_value", "field", "expected", "unit"),
+    [
+        (
+            "software.telescope_simulation.photon_threshold",
+            '{"value": 121}',
+            '{"value": 122}',
+            None,
+            121,
+            None,
+        ),
+        (
+            "telescope.camera.trigger.logic",
+            json.dumps(_TRIGGER_LOGIC_RECORD),
+            json.dumps({**_TRIGGER_LOGIC_RECORD, "threshold": {"value": 122, "unit": "mV"}}),
+            "threshold",
+            200,
+            "mV",
+        ),
+    ],
 )
 def test_setting_workflow_round_trip(
-    tmp_test_directory, simtools_root_path, request, parameter, value, expected, unit
+    tmp_test_directory,
+    simtools_root_path,
+    request,
+    parameter,
+    value,
+    changed_value,
+    field,
+    expected,
+    unit,
 ):
+    """Create, run, rerun and conflict-check one setting for a whole or grouped record."""
     model_source = _model_source_arguments(request, simtools_root_path)
     if model_source is None:
         pytest.skip("A simulation-models checkout is required.")
@@ -49,7 +93,8 @@ def test_setting_workflow_round_trip(
         *model_source,
         "--disable_log_file",
     ]
-    subprocess.run(command, capture_output=True, text=True, check=True)
+    environment = _environment_with_interpreter_scripts()
+    subprocess.run(command, capture_output=True, text=True, check=True, env=environment)
     (config_file,) = (root / "input").rglob("config.yml")
     metadata_file = config_file.with_name("input.meta.yml")
     runtime = ascii_handler.collect_data_from_file(config_file.with_name("runtime.yml"))
@@ -61,13 +106,18 @@ def test_setting_workflow_round_trip(
         schema_file=SCHEMA_PATH / "application_workflow.metaschema.yml",
         offline=True,
     )
-    subprocess.run([*command, "--run"], capture_output=True, text=True, check=True)
-    (parameter_file,) = (root / "output").rglob(f"{parameter}-99.0.1.json")
+    subprocess.run([*command, "--run"], capture_output=True, text=True, check=True, env=environment)
+    output_file_name = f"{parameter.rsplit('.', 1)[-1]}-99.0.1.json"
+    (parameter_file,) = (root / "output").rglob(output_file_name)
     output = json.loads(parameter_file.read_text(encoding="utf-8"))
-    assert output["value"] == pytest.approx(expected)
-    assert output["unit"] == unit
+    record_value = output["value"] if field is None else output["value"][field]
+    assert record_value["value"] == pytest.approx(expected)
+    assert record_value.get("unit") == unit
     assert output["parameter_version"] == "99.0.1"
-    schema.validate_dict_using_schema(output, schema_file=MODEL_PARAMETER_METASCHEMA, offline=True)
+    jsonschema.validate(
+        output,
+        ascii_handler.collect_data_from_file(SCHEMA_PATH / "model" / "record.schema.yml"),
+    )
     output_metadata = ascii_handler.collect_data_from_file(parameter_file.with_suffix(".meta.yml"))
     schema.validate_dict_using_schema(
         output_metadata, schema_file=METADATA_JSON_SCHEMA, offline=True
@@ -78,16 +128,16 @@ def test_setting_workflow_round_trip(
         in output_metadata["ctao"]["context"]["associated_data"][0]["description"]
     )
     original_output = json.loads(parameter_file.read_text(encoding="utf-8"))
-    subprocess.run([*command, "--run"], capture_output=True, text=True, check=True)
+    subprocess.run([*command, "--run"], capture_output=True, text=True, check=True, env=environment)
     retried_output = json.loads(parameter_file.read_text(encoding="utf-8"))
     original_output.pop("unique_id", None)
     retried_output.pop("unique_id", None)
     assert retried_output == original_output
-    assert len(list((root / "output").rglob(f"{parameter}-99.0.1.json"))) == 1
+    assert len(list((root / "output").rglob(output_file_name))) == 1
     assert (config_file.read_bytes(), metadata_file.read_bytes()) == original_inputs
     changed = list(command)
-    changed[changed.index("--value") + 1] = "122" if unit is None else f"122 {unit}"
-    conflict = subprocess.run(changed, capture_output=True, text=True, check=False)
+    changed[changed.index("--value") + 1] = changed_value
+    conflict = subprocess.run(changed, capture_output=True, text=True, check=False, env=environment)
     assert conflict.returncode != 0
     assert "Conflicting inputs" in conflict.stderr
     assert (config_file.read_bytes(), metadata_file.read_bytes()) == original_inputs

@@ -14,8 +14,9 @@ per-pixel count is the sum of weights, and the map is normalised to a mean of 1 
 with photons. Pixels that are nonexistent, HV-disabled or without photons are 0. The error of each
 pixel is ``sqrt(sum of squared weights) / mean``, which reduces to ``sqrt(N) / mean`` for unit weights.
 
-The output is the list-valued model parameter ``flasher_dc_relative_photons_at_pixel`` (one value per
-pixel, pixel ID = index) in a JSON file. With ``--plot``, the application also writes a camera image and a
+The output is the table of relative photons per pixel (columns ``pixel_id`` and ``relative_photons``) and
+the model record ``light_source.emission.dc_illumination.relative_photons_at_pixel`` of the device, which
+references the table and keeps the pixel rate of the model (``light_source.emission.dc_illumination.pixel_rate``). With ``--plot``, the application also writes a camera image and a
 radial projection of existing pixels against distance from the camera centre in metres.
 
 Pixel assignment uses the camera model: a photon belongs to the nearest pixel centre if it lies inside

@@ -1,0 +1,35 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.aspheric.aperture
+description: >-
+  Outer and central hole diameter of the aspheric primary.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - outer_diameter
+  - hole_diameter
+  properties:
+    outer_diameter:
+      description: Outer diameter
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      properties:
+        value:
+          minimum: 0
+    hole_diameter:
+      description: Diameter of the central non-reflective part; zero if there is none
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      properties:
+        value:
+          minimum: 0
+applies_to:
+  telescope.optics.primary.type:
+  - aspheric
+legacy_description:
+- parameter: primary_mirror_diameter
+  description: >-
+    The outer diameter of the primary reflector. Used only in case mirror_list is not defined (i.e.,
+    mirror_list=none).
+- parameter: primary_mirror_hole_diameter
+  description: >-
+    The diameter of any non-reflective part of the primary mirror.

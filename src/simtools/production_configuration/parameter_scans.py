@@ -8,23 +8,26 @@ via ``model_parameter_set`` and carries the combination name in ``scan_label``.
 
 Bias curves use two scans (NSB and proton), each with a production grid, a scan
 configuration, and the expanded scan grid. NSB and proton scans set
-``min_photons`` to 0 and 50 and ``min_photoelectrons`` to 0 and 10,
-respectively. Both set ``nsb_scaling_factor``.
+``software.telescope_simulation.photon_threshold`` to 0 and 50 and
+``software.telescope_simulation.photoelectron_threshold`` to 0 and 10, respectively. Both set
+``environment.nsb.scaling``.
 """
 
 import itertools
 import logging
 from copy import deepcopy
 from pathlib import Path
+from typing import NamedTuple
 
 from astropy.table import Table
 
-from simtools.data_model import product_checksum, schema
+from simtools.data_model import model_schema, product_checksum, schema
 from simtools.data_model.metadata_collector import MetadataCollector, write_sidecar_metadata
 from simtools.data_model.metadata_keys import LEGACY_OBSERVATORY_KEY, OBSERVATORY_KEY
 from simtools.io import ascii_handler
 from simtools.layout.array_layout_utils import resolve_array_layout_name
-from simtools.model.telescope_model import TelescopeModel, trigger_threshold_parameter
+from simtools.model.model_parameter import split_record_path
+from simtools.model.telescope_model import TelescopeModel
 from simtools.production_configuration.grid import generate_job_grid
 from simtools.production_configuration.jobs_io import read_job_grid, serialize_job_grid
 from simtools.utils.value_conversion import ensure_list
@@ -78,6 +81,26 @@ _CURVES = {
 _logger = logging.getLogger(__name__)
 
 
+class TriggerThreshold(NamedTuple):
+    """Scan label and unit of the threshold of one trigger type."""
+
+    label: str
+    unit: str
+
+
+#: Threshold path shared by all trigger types (the trigger type selects its unit).
+TRIGGER_THRESHOLD_PATH = "telescope.camera.trigger.logic.threshold"
+#: Scan label and unit of the threshold of each camera trigger type (units as in the model).
+TRIGGER_THRESHOLDS = {
+    "analog_sum": TriggerThreshold("asum", "mV"),
+    "digital_sum": TriggerThreshold("dsum", "count"),
+    "majority": TriggerThreshold("discriminator", "mV"),
+}
+MINIMUM_PHOTONS_PATH = "software.telescope_simulation.photon_threshold"
+MINIMUM_PHOTOELECTRONS_PATH = "software.telescope_simulation.photoelectron_threshold"
+NSB_SCALING_PATH = "environment.nsb.scaling"
+
+
 def _format_scan_value(value):
     """Return integral floats as ints for stable YAML and file names."""
     if isinstance(value, float) and value.is_integer():
@@ -90,11 +113,29 @@ def _format_value_for_name(value):
     return str(_format_scan_value(value)).replace(" ", "").replace("/", "-")
 
 
-def _set_nested_parameter(data, path_parts, value, version=None):
-    """Set a model-parameter value at a dotted path, keeping existing metadata.
+def _record_value(value):
+    """Return a scan value as a record value with its number formatted for stable output."""
+    if isinstance(value, dict) and "value" in value:
+        return {**value, "value": _format_scan_value(value["value"])}
+    return value
 
-    Missing intermediate nodes are created as dictionaries. The parameter node is
-    created as ``{version, value}`` (``version`` only if given) or updated in place.
+
+def _split_change_path(path):
+    """Return the ``[changes, element, record path]`` parts of a scan parameter path.
+
+    A record path may contain dots, so only the first two dots separate the parts.
+    """
+    parts = path.split(".", 2)
+    if len(parts) != 3 or parts[0] != "changes":
+        raise ValueError(f"Scan parameter path must be 'changes.<element>.<path>': '{path}'.")
+    return parts
+
+
+def _set_nested_parameter(data, path_parts, value):
+    """Set the record value at a path, creating missing intermediate dictionaries.
+
+    The last path part is a single key (a record path may contain dots). The record value
+    replaces any existing value at that key.
     """
     current = data
     for key in path_parts[:-1]:
@@ -105,12 +146,67 @@ def _set_nested_parameter(data, path_parts, value, version=None):
                 f"Cannot set parameter at '{'.'.join(path_parts)}': '{key}' is not a dict."
             )
         current = current[key]
-    entry = current.get(path_parts[-1])
-    if not isinstance(entry, dict):
-        entry = current[path_parts[-1]] = {}
-    if version is not None:
-        entry["version"] = version
-    entry["value"] = _format_scan_value(value)
+    current[path_parts[-1]] = value
+
+
+def _field_schema(record, value_schema, key):
+    """Return the sub-schema of a field: a property of the value schema or of a selected part.
+
+    Fields of a selected part are found through the ``then`` branches of ``allOf``, where
+    ``$ref`` points to a ``<descriptor>/<name>.part.yml`` file next to the descriptor.
+    """
+    properties = value_schema.get("properties", {})
+    if key in properties:
+        return properties[key]
+    for branch in value_schema.get("allOf", []):
+        reference = branch.get("then", {}).get("$ref")
+        if reference is None:
+            continue
+        part_file = model_schema.get_descriptor_file(record).parent / reference
+        part_properties = ascii_handler.collect_data_from_file(part_file).get("properties", {})
+        if key in part_properties:
+            return part_properties[key]
+    return None
+
+
+def _validate_record_value(path, value):
+    """Validate the value of a record path: a whole record or one field of a record.
+
+    A field value is validated against the sub-schema of the field in the record descriptor.
+
+    Raises
+    ------
+    ValueError
+        If the path is unknown or the value is not valid for the path.
+    """
+    record, field = split_record_path(path)
+    if field is None:
+        model_schema.validate_value(record, value)
+        return
+    descriptor = model_schema.get_descriptor(record)
+    field_schema = descriptor["value_schema"]
+    for key in field.split("."):
+        field_schema = _field_schema(record, field_schema, key)
+        if field_schema is None:
+            raise ValueError(f"{path}: '{field}' is not a field of parameter {record}.")
+    errors = descriptor.field_errors(field_schema, value)
+    if errors:
+        raise ValueError(f"{path}: invalid value: {'; '.join(errors)}")
+
+
+def _validate_overwrite(overwrite):
+    """Validate every change of an overwrite as a record value of its path."""
+    for changes in overwrite["changes"].values():
+        for path, value in changes.items():
+            _validate_record_value(path, _record_value(value))
+
+
+def _validate_scan_parameters(params):
+    """Validate every value of every scan parameter as a record value of its path."""
+    for param in params:
+        record_path = _split_change_path(param["path"])[2]
+        for value in param["values"]:
+            _validate_record_value(record_path, _record_value(value))
 
 
 def _parameter_sets(params, overwrite_base):
@@ -120,13 +216,14 @@ def _parameter_sets(params, overwrite_base):
         overwrite = deepcopy(overwrite_base)
         name_parts = []
         for param, value in zip(params, values):
-            value = _format_scan_value(value)
             _set_nested_parameter(
-                overwrite, param["path"].split("."), value, version=param["version"]
+                overwrite, _split_change_path(param["path"]), _record_value(value)
             )
             label = _format_value_for_name(param["label"])
-            name_parts.append(f"{label}{param['label_separator']}{_format_value_for_name(value)}")
-        parameter_sets.append(("_".join(name_parts), overwrite.get("changes", {})))
+            scan_value = value["value"] if isinstance(value, dict) else value
+            name_value = _format_value_for_name(scan_value)
+            name_parts.append(f"{label}{param['label_separator']}{name_value}")
+        parameter_sets.append(("_".join(name_parts), overwrite["changes"]))
     return parameter_sets
 
 
@@ -136,7 +233,6 @@ def _parse_parameters(param_scan):
         {
             "path": spec["path"],
             "values": ensure_list(spec["values"]),
-            "version": spec.get("version"),
             "label": spec.get("label", spec["name"]),
             "label_separator": spec.get("label_separator", "_"),
         }
@@ -163,10 +259,9 @@ def expand_job_grid_with_scan(base_grid_file, scan_config_path, output_file):
         schema_file="parameter_scan_config.schema.yml",
     )
     param_scan = scan_config["parameter_scan"]
-    schema.validate_dict_using_schema(
-        param_scan["overwrite"], schema_file="simulation_models_info.schema.yml"
-    )
+    _validate_overwrite(param_scan["overwrite"])
     params = _parse_parameters(param_scan)
+    _validate_scan_parameters(params)
     job_grid_updates = param_scan.get("job_grid_updates") or {}
     parameter_sets = _parameter_sets(params, param_scan["overwrite"])
 
@@ -215,33 +310,40 @@ def _threshold_values(trigger_thresholds=None):
     return [minimum + index * step_size for index in range(int(number))]
 
 
-def _threshold_param_name(args, telescope, context):
-    """Return the threshold parameter selected by the telescope's default trigger."""
+def _trigger_type(args, telescope, context):
+    """Return the trigger type (selector of the trigger logic) of the telescope."""
     telescope_model = TelescopeModel(
         site=args["site"],
         telescope_name=telescope,
         model_version=args["model_version"],
         context=context,
     )
-    default_trigger = telescope_model.get_parameter_value("default_trigger")
-    return trigger_threshold_parameter(default_trigger) or "dsum_threshold"
+    return telescope_model.value("telescope.camera.trigger.logic")["type"]
+
+
+def _trigger_threshold(trigger_type):
+    """Return the scan label and unit of the threshold of a trigger type."""
+    try:
+        return TRIGGER_THRESHOLDS[trigger_type]
+    except KeyError as exc:
+        raise ValueError(f"Unknown trigger type '{trigger_type}'.") from exc
 
 
 def _scan_config(curve_name, telescope, args):
     """Build the parameter-scan configuration for one curve."""
     nsb = curve_name == "nsb"
-    threshold_param = args["threshold_parameter"]
+    threshold = _trigger_threshold(args["trigger_type"])
+    threshold_values = [
+        {"value": value, "unit": threshold.unit}
+        for value in _threshold_values(args.get("trigger_thresholds"))
+    ]
     overwrite = {
-        "model_version": args["model_version"],
-        "model_update": "patch_update",
-        "model_version_history": [args["model_version"]],
-        "description": f"Tune for {'NSB' if nsb else 'proton'} telescope trigger scan",
         "changes": {
             telescope: {
-                "min_photons": {"value": 0 if nsb else 50},
-                "min_photoelectrons": {"value": 0 if nsb else 10},
+                MINIMUM_PHOTONS_PATH: {"value": 0 if nsb else 50},
+                MINIMUM_PHOTOELECTRONS_PATH: {"value": 0 if nsb else 10},
             },
-            f"OBS-{args['site']}": {"nsb_scaling_factor": {"value": args["nsb_scaling_factor"]}},
+            f"OBS-{args['site']}": {NSB_SCALING_PATH: {"value": args["nsb_scaling_factor"]}},
         },
     }
     return {
@@ -250,10 +352,10 @@ def _scan_config(curve_name, telescope, args):
             "overwrite": overwrite,
             "parameters": [
                 {
-                    "name": threshold_param,
-                    "path": f"changes.{telescope}.{threshold_param}",
-                    "values": _threshold_values(args.get("trigger_thresholds")),
-                    "label": threshold_param.removesuffix("_threshold"),
+                    "name": TRIGGER_THRESHOLD_PATH,
+                    "path": f"changes.{telescope}.{TRIGGER_THRESHOLD_PATH}",
+                    "values": threshold_values,
+                    "label": threshold.label,
                     "label_separator": "",
                 }
             ],
@@ -319,7 +421,7 @@ def generate_scan_grids(args, io_handler, context=None):
     telescope = resolve_array_layout_name(args["array_layout_name"], args["model_version"])
     generation_args = {
         **args,
-        "threshold_parameter": _threshold_param_name(args, telescope, context),
+        "trigger_type": _trigger_type(args, telescope, context),
     }
     for curve_name, curve_definition in _CURVES.items():
         _generate_scan_grid(

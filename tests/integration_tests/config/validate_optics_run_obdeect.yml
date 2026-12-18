@@ -2,10 +2,10 @@
 applications:
 - application: simtools-validate-optics
   docs:
-    title: Validate the LST optical model with obdeect (camera_filter)
+    title: Validate the LST optical model with obdeect (filter transmission)
     summary: >-
       Ray-trace an LST across field angles with the obdeect backend and derive effective focal
-      length and PSF quantities. The camera window is not traced; camera_filter holds its
+      length and PSF quantities. The camera window is not traced; the filter table holds its
       transmission.
   configuration:
     max_offset: 1.5

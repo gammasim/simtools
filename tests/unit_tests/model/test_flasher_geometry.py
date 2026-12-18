@@ -1,75 +1,127 @@
-"""Tests for focal-plane and flasher geometry."""
+"""Tests for focal-plane and flasher geometry (in-memory models, no model files)."""
 
 import math
 
-import astropy.units as u
 import pytest
 
-from simtools.model import flasher_geometry
+from simtools.model.flasher_geometry import (
+    _vertical_focus_offset_m,
+    flasher_distance_m,
+    flasher_z_m,
+    focal_plane_height_m,
+)
+from simtools.model.mirrors import DUAL_MIRROR_SELECTION, OPTICS_DESIGN_PATH
+from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
+from simtools.model.telescope_geometry import (
+    CAMERA_FOCAL_SURFACE_PATH,
+    FOCAL_LENGTH_PATH,
+    FOCUS_OFFSET_PATH,
+)
+
+FLASHER_POSITION = "light_source.position"
 
 
 class _Model:
-    """Model parameter accessor for geometry tests."""
+    """Model with inline records; ``quantity`` is the one of ``ModelParameter``."""
 
-    def __init__(self, **parameters):
-        self.parameters = parameters
+    quantity = ModelParameter.quantity
 
-    def get_parameter_value(self, name):
-        value = self.parameters.get(name)
-        return value.value if hasattr(value, "unit") else value
+    def __init__(self, **records):
+        self.records = records
 
-    def get_parameter_value_with_unit(self, name):
-        return self.parameters.get(name)
+    def has(self, path):
+        return path in self.records
+
+    def value(self, path):
+        return self.records[path]
 
 
-def test_focal_plane_height_single_mirror_includes_vertical_focus_offset():
-    telescope = _Model(
-        mirror_class=1,
-        focal_length=16 * u.m,
-        focus_offset=[0.1 * u.m, 0 * u.deg, 0 * u.one, 0 * u.one],
+def _q(value, unit):
+    return {"value": value, "unit": unit}
+
+
+def _focus_offset(axial=0.0, cosine=0.0, sine=0.0, reference=0.0):
+    return {
+        "axial_offset": _q(axial, "m"),
+        "cosine_scale": _q(cosine, "m"),
+        "sine_scale": _q(sine, "m"),
+        "reference_zenith_angle": _q(reference, "deg"),
+    }
+
+
+def _single_mirror(focal_length=28.0, **focus_offset):
+    records = {
+        OPTICS_DESIGN_PATH: {"selected": "single_mirror"},
+        FOCAL_LENGTH_PATH: _q(focal_length, "m"),
+        FOCUS_OFFSET_PATH: _focus_offset(**focus_offset),
+    }
+    return _Model(**records)
+
+
+def _dual_mirror(p0=2.5, reference_radius_m=0.01):
+    coefficients = {f"p{index}": _q(0.0, None) for index in range(20)}
+    coefficients["p0"] = _q(p0 / reference_radius_m, None)
+    return _Model(
+        **{
+            OPTICS_DESIGN_PATH: {"selected": DUAL_MIRROR_SELECTION},
+            CAMERA_FOCAL_SURFACE_PATH: {
+                "shape": {
+                    "coefficients": coefficients,
+                    "reference_radius": _q(reference_radius_m, "m"),
+                },
+            },
+            FOCUS_OFFSET_PATH: _focus_offset(),
+        }
     )
-    assert flasher_geometry.focal_plane_height_m(telescope) == pytest.approx(16.1)
 
 
-def test_focal_plane_height_dual_mirror_uses_vertex_and_zenith_focus_offset():
-    telescope = _Model(
-        mirror_class=2,
-        focal_surface_parameters=[2.5, 0.1] * u.m,
-        focus_offset=[0.1 * u.m, 30 * u.deg, 0.2 * u.one, 0.1 * u.one],
-    )
-    expected_offset = 0.1 + (
-        0.2 * (1 - math.cos(math.radians(30))) - 0.1 * math.sin(math.radians(30))
-    )
-    assert flasher_geometry.focal_plane_height_m(telescope) == pytest.approx(2.5 + expected_offset)
+def _flasher(z=None):
+    position = {"x": _q(0.0, "m")} if z is None else {"z": _q(z, "m")}
+    return _Model(**{FLASHER_POSITION: position})
 
 
-@pytest.mark.parametrize(
-    ("parameters", "message"),
-    [
-        (
-            {"mirror_class": 2, "focal_surface_parameters": [] * u.m},
-            "Focal-surface parameters must contain a vertex height",
-        ),
-        (
-            {"mirror_class": 1, "focal_length": 16 * u.m, "focus_offset": []},
-            "Focus offset must contain a vertical offset",
-        ),
-    ],
-)
-def test_focal_plane_height_rejects_empty_geometry_parameters(parameters, message):
-    with pytest.raises(ValueError, match=message):
-        flasher_geometry.focal_plane_height_m(_Model(**parameters))
+def test_focal_plane_height_single_mirror_includes_axial_focus_offset():
+    assert focal_plane_height_m(_single_mirror(28.0, axial=0.0655)) == pytest.approx(28.0655)
 
 
-@pytest.mark.parametrize("position", [None, [0 * u.cm, 0 * u.cm]])
-def test_flasher_z_requires_three_position_coordinates(position):
-    with pytest.raises(ValueError, match="Flasher position must contain x, y, and z coordinates"):
-        flasher_geometry.flasher_z_m(_Model(flasher_position=position))
+def test_focal_plane_height_single_mirror_without_focus_offset():
+    model = _single_mirror(16.0)
+    assert focal_plane_height_m(model) == pytest.approx(16.0)
 
 
-def test_flasher_distance_is_signed_for_single_mirror_and_absolute_for_dual():
-    flasher = _Model(flasher_position=[0 * u.cm, 0 * u.cm, 3 * u.m])
-    single = _Model(mirror_class=1, focal_length=2 * u.m)
-    dual = _Model(mirror_class=2, focal_surface_parameters=[2, 0] * u.m)
-    assert flasher_geometry.flasher_distance_m(flasher, single) == pytest.approx(-1.0)
-    assert flasher_geometry.flasher_distance_m(flasher, dual) == pytest.approx(1.0)
+def test_focal_plane_height_focus_offset_zenith_terms():
+    model = _single_mirror(16.0, axial=0.1, cosine=0.2, sine=0.1, reference=30.0)
+    angle = math.radians(30.0)
+    expected = 16.0 + 0.1 + 0.2 * (1.0 - math.cos(angle)) - 0.1 * math.sin(angle)
+    assert focal_plane_height_m(model) == pytest.approx(expected)
+
+
+def test_focal_plane_height_dual_mirror_uses_vertex():
+    assert focal_plane_height_m(_dual_mirror(p0=2.5888)) == pytest.approx(2.5888)
+
+
+def test_flasher_z():
+    assert flasher_z_m(_flasher(z=3.0)) == pytest.approx(3.0)
+
+
+def test_flasher_z_requires_z_coordinate():
+    with pytest.raises(ValueError, match=r"Flasher position must contain a z coordinate"):
+        flasher_z_m(_flasher())
+
+
+def test_flasher_z_requires_position_record():
+    model = _Model(**{FLASHER_POSITION: {}})
+    with pytest.raises((ValueError, InvalidModelParameterError), match="z coordinate"):
+        flasher_z_m(model)
+
+
+def test_flasher_distance_is_signed_for_single_mirror():
+    assert flasher_distance_m(_flasher(z=3.0), _single_mirror(2.0)) == pytest.approx(-1.0)
+
+
+def test_flasher_distance_is_absolute_for_dual_mirror():
+    assert flasher_distance_m(_flasher(z=3.0), _dual_mirror(p0=2.0)) == pytest.approx(1.0)
+
+
+def test_vertical_focus_offset_is_zero_without_focus_offset():
+    assert _vertical_focus_offset_m(_Model()) == pytest.approx(0.0)

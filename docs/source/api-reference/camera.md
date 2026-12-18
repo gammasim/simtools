@@ -54,7 +54,7 @@ etc.) are required inputs.
 
 ## window_transmittance
 
-Camera-window transmittance derived from the measured camera filter.
+Camera-window transmittance derived from the measured filter transmission.
 
 ```{eval-rst}
 .. automodule:: simtools.camera.window_transmittance
@@ -98,32 +98,10 @@ the sim_telarray backend implements the write contract only.
    :members:
 ```
 
-### obdeect camera model
+### obdeect array trigger
 
-The obdeect exporter translates the simulation model using sim_telarray reference conventions.
-When a model parameter is absent, values taken from the reference defaults are identified in the
-exported provenance by their source and checked source revision. Array trigger groups follow the
-same reference interpretation; its common-multiplicity requirement applies to this export.
-
-```{eval-rst}
-.. automodule:: simtools.camera.backends.obdeect.model
-   :members:
-```
-
-```{eval-rst}
-.. automodule:: simtools.camera.backends.obdeect.model_spe
-   :members:
-```
-
-```{eval-rst}
-.. automodule:: simtools.camera.backends.obdeect.model_geometry
-   :members:
-```
-
-```{eval-rst}
-.. automodule:: simtools.camera.backends.obdeect.model_optics
-   :members:
-```
+Array trigger groups follow the sim_telarray reference interpretation. The common-multiplicity
+requirement applies to this export.
 
 ```{eval-rst}
 .. automodule:: simtools.camera.backends.obdeect.array_trigger

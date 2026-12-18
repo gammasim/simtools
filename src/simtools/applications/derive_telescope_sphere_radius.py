@@ -10,7 +10,7 @@ from simtools.model.model_utils import initialize_simulation_models
 from simtools.model.telescope_sphere import derive_telescope_sphere_radius
 
 _TELESCOPE = "telescope"
-_TELESCOPE_SPHERE_RADIUS = "telescope_sphere_radius"
+_BOUNDING_SPHERE = "telescope.optics.bounding_sphere"
 
 APPLICATION = ApplicationDefinition.for_module(
     __name__,
@@ -21,7 +21,6 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.OVERWRITE_MODEL_PARAMETERS,
         cli.SITE,
         cli.TELESCOPE,
-        cli.IGNORE_EXISTING_PARAMETER_VERSION,
         *cli.OUTPUT_PATH_ARGUMENTS,
     ),
     needs=("model", "corsika"),
@@ -41,15 +40,14 @@ def main():
         context=context,
     )
     radius = derive_telescope_sphere_radius(model)
-    ModelDataWriter.write_model_parameter(
-        parameter_name=_TELESCOPE_SPHERE_RADIUS,
-        value=radius.to_value(u.m),
+    ModelDataWriter.write_model_record(
+        parameter=_BOUNDING_SPHERE,
+        value={"value": float(radius.to_value(u.m)), "unit": "m"},
         instrument=args[_TELESCOPE],
         parameter_version=args["parameter_version"],
-        output_file=f"{_TELESCOPE_SPHERE_RADIUS}.json",
+        output_file=f"{_BOUNDING_SPHERE}-{args['parameter_version']}.json",
         output_path=args.get("output_path"),
         metadata_input_dict=args,
-        unit="m",
         context=context,
     )
     context.logger.info(f"Derived telescope sphere radius: {radius:.3f}")

@@ -86,7 +86,7 @@ def test_run_writes_configuration_report_without_exporting_simulation_files(
     telescope = MagicMock()
     telescope.camera = camera
     telescope.name = TELESCOPE_NAME
-    telescope.get_parameter_table.side_effect = [groups, members]
+    telescope.table.side_effect = [groups, members]
     monkeypatch.setattr(plot_trigger_patches, "TelescopeModel", MagicMock(return_value=telescope))
     monkeypatch.setattr(
         plot_trigger_patches,

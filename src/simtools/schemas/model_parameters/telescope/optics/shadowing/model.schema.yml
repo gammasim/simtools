@@ -1,0 +1,40 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.shadowing.model
+description: >-
+  Modelling selection for the telescope shadowing: parameterized or structure geometry.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    properties:
+      selected:
+        description: Selected shadowing representation
+        type: string
+        enum:
+        - parameterized
+        - structure
+    required:
+    - selected
+  - type: object
+    additionalProperties: false
+    properties:
+      available:
+        description: Shadowing representations available for selection
+        type: array
+        items:
+          enum:
+          - parameterized
+          - structure
+        minItems: 2
+        uniqueItems: true
+      selection_required:
+        description: A selection is required
+        const: true
+    required:
+    - available
+    - selection_required
+selector:
+  values:
+  - parameterized
+  - structure

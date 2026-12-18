@@ -23,7 +23,7 @@ def test_dispatch_cleanup_removes_all_evaluation_files(
     output = Path(tmp_test_directory)
     final = output / "final.ecsv"
     final.write_text(FINAL_RESULT)
-    context = run_context.replace(args={})
+    context = run_context.replace(args={}, model_reader=SimpleNamespace(source_config=None))
     paths = []
     args = {"cleanup": cleanup}
 
@@ -60,8 +60,14 @@ def test_dispatch_cleanup_removes_all_evaluation_files(
 
 @pytest.mark.parametrize("source_key", [None, "path", "repository"])
 def test_dispatch_mounts_external_model_and_output_roots(
-    tmp_test_directory, mocker, source_key, run_context
+    tmp_test_directory, mocker, source_key, run_context, monkeypatch
 ):
+    for name in (
+        "SIMTOOLS_SIMULATION_MODELS_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION",
+    ):
+        monkeypatch.delenv(name, raising=False)
     root = Path(tmp_test_directory).resolve()
     output = root / "external-output"
     model = root / "external-model"
@@ -99,5 +105,5 @@ def test_dispatch_carries_environment_configured_model_source(
     evaluation.dispatch_evaluations([{}], {}, {}, None, output, 1, str, context=context)
 
     job = execute.call_args.args[0][0]
-    assert job.context_spec["model_source"] == {"type": "filesystem", "path": str(model)}
+    assert job.context_spec["model_source"] == {"path": str(model)}
     assert job.mount_paths == (output, model)

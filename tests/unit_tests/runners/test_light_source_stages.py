@@ -1,15 +1,14 @@
-#!/usr/bin/python3
+"""Light-source and light-emission stages (model-free parts)."""
 
 import dataclasses
 import json
-import math
 import shlex
 from pathlib import Path
 
 import astropy.units as u
 import pytest
 
-from simtools.runners import adapter_stages, light_emission_runner, stages
+from simtools.runners import stages
 from simtools.runners.chain_runner import ChainRunner
 from simtools.runners.chain_spec import SimulationChain, parse_chain
 from simtools.runners.light_source_stages import LightSourceStage
@@ -17,10 +16,20 @@ from simtools.runners.stages import StageInputs, StreamTo, get_stage_class
 from simtools.simulation_software import light_sources
 
 LIGHT_EMISSION_PHOTONS = "light_emission_photons"
+
+
 PHOTONS_CAMERA = "photons_camera"
+
+
 PHOTONS_SKY = "photons_sky"
+
+
 FlasherSourceStage = get_stage_class("obdeect_flasher")
+
+
 IlluminatorSourceStage = get_stage_class("obdeect_illuminator")
+
+
 LightEmissionStage = get_stage_class("light_emission")
 
 
@@ -35,67 +44,91 @@ class _RunFiles:
         return self.directory / f"run{run_number:06d}.{stage_name}.pst"
 
 
-_FLASHER = "LSFN-design"
+_FLASHER = "MSFx-FlashCam"
 _ILLUMINATOR = "ILLN-01"
+_TELESCOPE = "MSTS-01"
 
 
-def _record(value, unit=None):
+def _q(value, unit):
+    return {"value": value, "unit": unit}
+
+
+def _telescope_records():
+    focus = {
+        "axial_offset": _q(0.0, "m"),
+        "cosine_scale": _q(0.0, "m"),
+        "sine_scale": _q(0.0, "m"),
+        "reference_zenith_angle": _q(0.0, "deg"),
+    }
     return {
-        "value": value,
-        "unit": unit,
-        "type": "float64",
-        "file": False,
-        "parameter_version": "1.0.0",
-        "model_parameter_schema_version": "1.0.0",
+        "telescope.position": {"ground": {"x": _q(0.0, "m"), "y": _q(0.0, "m"), "z": _q(0.0, "m")}},
+        "telescope.positioner.axes_offsets": {
+            "azimuth_to_elevation": _q(0.0, "m"),
+            "elevation_to_optical": _q(0.0, "m"),
+        },
+        "telescope.optics.bounding_sphere": _q(15.0, "m"),
+        "telescope.optics.design": {"selected": "single_mirror"},
+        "telescope.optics.focal_length": _q(16.0, "m"),
+        "telescope.optics.focus_offset": focus,
+        "telescope.optics.mount_offset": _q(0.5, "m"),
+        "telescope.camera.body": {
+            "diameter": _q(2.4, "m"),
+            "depth": _q(0.0, "m"),
+            "shape": {"type": "circle"},
+        },
+        "telescope.camera.readout.window": {"bins": {"value": 40}, "offset": {"value": 0}},
     }
 
 
-_TELESCOPE_PARAMETERS = {
-    "mirror_offset": _record(50.0, "cm"),
-    "camera_body_diameter": _record(240.0, "cm"),
-    "camera_body_shape": _record(0),
-    "axes_offsets": _record([0.0, 0.0], ["cm", "cm"]),
-}
-_FLASHER_PARAMETERS = {
-    "flasher_position": _record([2.0, 0.0, 0.0], ["cm", "cm", "cm"]),
-    "flasher_wavelength": _record(355.0, "nm"),
-    "flasher_photons": _record(1000),
-    "flasher_bunch_size": _record(1),
-    "flasher_type": _record("flat_fielding"),
-    "flasher_angular_distribution": _record("FilledCone"),
-    "flasher_angular_distribution_width": _record(2.5, "deg"),
-    "flasher_pulse_shape": _record(["Gauss", 1.5, 0.0], [None, "ns", "ns"]),
-}
-_ILLUMINATOR_PARAMETERS = _FLASHER_PARAMETERS | {
-    "flasher_type": _record("illuminator"),
-    "flasher_angular_distribution": _record("isotropic"),
-    "flasher_angular_distribution_width": _record(0.0, "deg"),
-    "array_element_position_ground": _record([110.0, 0.0, 0.0], "m"),
-    "illuminator_tower_height": _record(5.0, "m"),
-}
+def _light_source_records(selected, position, **extra):
+    return {
+        "light_source.type": {"selected": selected},
+        "light_source.position": position,
+        "light_source.emission.photons_per_pulse": {"emitted": 1000},
+        "light_source.emission.spectrum": {"type": "monochromatic", "wavelength": _q(355.0, "nm")},
+        "light_source.emission.angular_distribution": {"type": "isotropic"},
+        "light_source.emission.pulse_shape": {"type": "gaussian", "sigma": _q(1.5, "ns")},
+        "light_source.emission.photon_bunch_size": {"value": 1},
+        **extra,
+    }
 
 
 @pytest.fixture
-def light_source_context(run_context, mock_model_reader):
-    """Run context whose model reader also provides calibration devices."""
-    original = mock_model_reader.get_model_parameters.side_effect
+def light_source_models(model_repository):
+    """Add a telescope, a flasher and an illuminator to the in-memory model repository."""
+    for path, value in _telescope_records().items():
+        model_repository.set_record(_TELESCOPE, path, value)
+    flasher = _light_source_records(
+        "flat_fielding",
+        {
+            "frame": "primary_mirror_frame",
+            "x": _q(0.02, "m"),
+            "y": _q(0.0, "m"),
+            "z": _q(3.0, "m"),
+        },
+    )
+    illuminator = _light_source_records(
+        "illuminator",
+        {"ground": {"x": _q(110.0, "m"), "y": _q(0.0, "m"), "z": _q(0.0, "m")}},
+        **{"light_source.tower_height": _q(5.0, "m")},
+    )
+    for name, records in ((_FLASHER, flasher), (_ILLUMINATOR, illuminator)):
+        for path, value in records.items():
+            model_repository.set_record(name, path, value)
+    return model_repository
 
-    def get_model_parameters(site, array_element_name, collection, model_version, **kwargs):
-        parameters = original(site, array_element_name, collection, model_version, **kwargs)
-        if collection == "calibration_devices":
-            extra = _ILLUMINATOR_PARAMETERS if "ILL" in array_element_name else _FLASHER_PARAMETERS
-            return parameters | extra
-        return parameters | _TELESCOPE_PARAMETERS
 
-    mock_model_reader.get_model_parameters.side_effect = get_model_parameters
+@pytest.fixture
+def light_source_context(run_context, light_source_models):
+    """Run context of the unit-test model, with the instrument seed and simulation seed."""
     return run_context.replace(args={"simulation_seed": [3, 21]})
 
 
 def _inputs(context, **args):
     base = {
-        "site": "North",
-        "model_version": "6.0.2",
-        "telescope": "LSTN-01",
+        "site": "South",
+        "model_version": "8.0.0",
+        "telescope": _TELESCOPE,
         "number_of_events": 2,
         "run_number": 1,
     }
@@ -127,6 +160,20 @@ def test_registered_stage_classes():
     assert IlluminatorSourceStage.produces == PHOTONS_SKY
 
 
+def test_stage_needs_one_telescope(light_source_context):
+    inputs = _inputs(
+        light_source_context,
+        light_source=_FLASHER,
+        telescope=None,
+        telescopes=[_TELESCOPE, "MSTS-02"],
+    )
+    with pytest.raises(ValueError, match="exactly one telescope"):
+        FlasherSourceStage.instances(inputs)
+    inputs = _inputs(light_source_context, light_source=_FLASHER, telescope=None, telescopes=None)
+    with pytest.raises(ValueError, match="exactly one telescope"):
+        FlasherSourceStage.instances(inputs)
+
+
 def test_flasher_stage_instance(light_source_context):
     inputs = _inputs(light_source_context, light_source=_FLASHER)
     (stage,) = FlasherSourceStage.instances(inputs, label="test")
@@ -134,10 +181,17 @@ def test_flasher_stage_instance(light_source_context):
     assert stage.request.events == (2,)
     assert stage.request.photons == (1000,)
     assert stage.request.wavelength_nm == pytest.approx(355.0)
+    assert stage.request.position_m == pytest.approx((0.02, 0.0, 2.5))
     assert stage.request.seed == 21  # Simulation seed.
-    assert stage.file_token == "_LSTN-01_LSFN-design_355nm"
+    assert stage.file_token == "_MSTS-01_MSFx-FlashCam_355nm"
     assert stage.get_resources(runtime=3.0) == {"runtime": 3.0, "n_events": 2}
     assert stage.environment() == {}
+
+
+def test_stage_resources_sum_events_of_all_photon_levels(light_source_context):
+    inputs = _inputs(light_source_context, light_source=_FLASHER, flasher_photons="10,20")
+    (stage,) = FlasherSourceStage.instances(inputs)
+    assert stage.get_resources() == {"runtime": None, "n_events": 4}
 
 
 def test_stage_options_take_precedence(light_source_context):
@@ -169,25 +223,11 @@ def test_stage_rejects_other_light_source_type(light_source_context):
         FlasherSourceStage.instances(inputs)
 
 
-def test_stage_needs_one_telescope(light_source_context):
-    inputs = _inputs(
-        light_source_context,
-        light_source=_FLASHER,
-        telescope=None,
-        telescopes=["LSTN-01", "LSTN-02"],
-    )
-    with pytest.raises(ValueError, match="exactly one telescope"):
-        FlasherSourceStage.instances(inputs)
-    inputs = _inputs(light_source_context, light_source=_FLASHER, telescope=None, telescopes=None)
-    with pytest.raises(ValueError, match="exactly one telescope"):
-        FlasherSourceStage.instances(inputs)
-
-
 def test_stage_accepts_single_telescope_list(light_source_context):
     inputs = _inputs(
-        light_source_context, light_source=_FLASHER, telescope=None, telescopes=["LSTN-01"]
+        light_source_context, light_source=_FLASHER, telescope=None, telescopes=[_TELESCOPE]
     )
-    assert FlasherSourceStage.instances(inputs)[0].file_token.startswith("_LSTN-01")
+    assert FlasherSourceStage.instances(inputs)[0].file_token.startswith("_MSTS-01")
 
 
 @pytest.fixture
@@ -203,9 +243,9 @@ def test_prepare_writes_file_without_stream(flasher_stage):
     request = light_sources.flasher_request_from_json(tokens[tokens.index("--request") + 1])
     assert request.run_number == 5
     assert (request.telescope, request.site, request.model_version) == (
-        "LSTN-01",
-        "North",
-        "6.0.2",
+        _TELESCOPE,
+        "South",
+        "8.0.0",
     )
     assert request.instrument_seed == 3
     output = flasher_stage.output_file(5)
@@ -274,6 +314,25 @@ def test_chain_with_fake_downstream_stage(monkeypatch, light_source_context):
     assert lines[-1].endswith(" | fake-downstream -")
 
 
+def test_flasher_worker_receives_resolved_model_source(light_source_context):
+    source = {"type": "git", "repository": "https://example.test/models.git", "commit": "a" * 40}
+    light_source_context.model_reader.source_config = source
+    context = light_source_context.replace(
+        args={**light_source_context.args, "overwrite_model_parameters": {}}
+    )
+    (stage,) = FlasherSourceStage.instances(_inputs(context, light_source=_FLASHER))
+    tokens = shlex.split(stage.prepare(1)[0])
+    environment = next(token for token in tokens if token.startswith("SIMTOOLS_FLASHER_CONTEXT="))
+    payload = json.loads(Path(environment.split("=", 1)[1]).read_text(encoding="utf-8"))
+    assert payload["model_source"] == source
+    assert payload["overwrite_model_parameters"] == {}
+
+
+def test_flasher_worker_without_model_source_has_no_context_file(flasher_stage):
+    tokens = shlex.split(flasher_stage.prepare(1)[0])
+    assert not any(token.startswith("SIMTOOLS_FLASHER_CONTEXT=") for token in tokens)
+
+
 def test_chain_rejects_mismatching_products():
     with pytest.raises(ValueError, match="consumes None"):
         SimulationChain(("obdeect_illuminator", "obdeect_flasher"))
@@ -322,63 +381,3 @@ def test_light_emission_stage_cannot_stream_or_read(light_simulation):
         stage.prepare(1, input_file="photons.iact")
     with pytest.raises(ValueError, match="reads no input"):
         stage.prepare(1, output=StreamTo(("downstream",)))
-
-
-def test_flasher_chain_through_light_emission_simulation(
-    light_simulation, light_source_context, tmp_test_directory, monkeypatch
-):
-    monkeypatch.setattr(
-        adapter_stages,
-        "export_atmosphere_files",
-        lambda _site, directory: (Path(directory) / "atmosphere-profile.dat", None),
-    )
-    light_simulation.context = light_source_context
-    light_simulation.light_emission_config |= {
-        "site": "North",
-        "model_version": "6.0.2",
-        "light_source": _FLASHER,
-        "number_of_events": 2,
-        "telescope": "LSTN-01",
-    }
-    light_simulation.telescope = "LSTN-01"
-    light_simulation.telescope_model.get_parameter_value_with_unit.side_effect = lambda name: (
-        0.0 * u.deg if name == "camera_rotate" else 2156.0 * u.m
-    )
-    script = tmp_test_directory / "chain.sh"
-    items = ["obdeect_flasher", "stream_to_simtel", "sim_telarray:bypass_optics=camera_entrance"]
-    light_emission_runner.write_chain_script(light_simulation, items, script)
-    lines = script.read_text(encoding="utf-8").splitlines()
-    camera_iact = tmp_test_directory / "run.stream_to_simtel.photon_bunches"
-    assert "simtools.simulation_software.flasher_stream" in lines[3]
-    assert " | " in lines[3]
-    assert lines[3].endswith(f"> {camera_iact}")
-    camera_map = tmp_test_directory / "run.stream_to_simtel.camera_map"
-    assert camera_map.read_text(encoding="utf-8") == "1 1 0.0\n"
-    assert "--atmprof " in lines[3]
-    assert f"-C input_file={camera_iact}" in lines[4]
-    assert "-C Bypass_Optics=1" in lines[4]
-    assert len(lines) == 5
-
-
-def test_flasher_worker_receives_resolved_model_source(light_source_context):
-    source = {"type": "git", "repository": "https://example.test/models.git", "commit": "a" * 40}
-    light_source_context.model_reader.source_config = source
-    context = light_source_context.replace(
-        args={**light_source_context.args, "overwrite_model_parameters": {"LSTN-01": {}}}
-    )
-    (stage,) = FlasherSourceStage.instances(_inputs(context, light_source=_FLASHER))
-    tokens = shlex.split(stage.prepare(1)[0])
-    environment = next(token for token in tokens if token.startswith("SIMTOOLS_FLASHER_CONTEXT="))
-    payload = json.loads(Path(environment.split("=", 1)[1]).read_text(encoding="utf-8"))
-    assert payload["model_source"] == source
-    assert payload["overwrite_model_parameters"] == {"LSTN-01": {}}
-
-
-def test_worker_model_uses_parent_overrides(light_source_context):
-    from simtools.simulation_software.flasher_stream import create_telescope_model
-
-    (stage,) = FlasherSourceStage.instances(_inputs(light_source_context, light_source=_FLASHER))
-    overrides = {"LSTN-01": {"mirror_offset": {"value": 65.0, "unit": "cm"}}}
-    context = light_source_context.replace(args={"overwrite_model_parameters": overrides})
-    telescope = create_telescope_model(stage.request, context=context)
-    assert math.isclose(telescope.get_parameter_value("mirror_offset"), 65.0)

@@ -1,0 +1,36 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.photon_incident_angle
+description: >-
+  Distribution of the photon incidence angle on the secondary, as the fraction of photons at each incidence angle.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
+table:
+  columns:
+  - name: incidence_angle
+    description: Photon incidence angle
+    unit: deg
+    datatype: float64
+  - name: fraction
+    description: Fraction of photons at this incidence angle
+    unit: null
+    datatype: float64
+    minimum: 0
+    maximum: 1
+applies_to:
+  telescope.optics.design:
+  - dual_mirror
+plot_configuration:
+- type: secondary_mirror_incidence_angle
+  title: Secondary mirror incidence angle
+  xtitle: Incident angle [deg]
+  ytitle: Fraction
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.secondary.photon_incident_angle
+    column_x: incidence_angle
+    column_y: fraction
+legacy_description:
+- parameter: secondary_mirror_incidence_angle
+  description: >-
+    Distribution of incidence angle on the SST secondary mirror.

@@ -7,24 +7,22 @@
 ```
 
 ```{eval-rst}
-Input and metadata is validated, and if necessary enriched and converted following
-the model parameter schemas. Model parameter data is written in the simtools-style
-json format, metadata as a yaml file.
+The value is validated against the descriptor of the parameter path and written as a
+model record (JSON) with the parameter path, instrument, parameter version, schema version
+and value. Metadata is written as a yaml sidecar.
 
 **Command line arguments**
 
 parameter (str)
-    model parameter name
-value (str or list of str)
-    Input value. Lists with different element types may be passed as multiple values.
+    Dotted parameter path.
+value (str)
+    Record value as JSON, in the shape given by the parameter descriptor.
 instrument (str)
     instrument name.
 site (str)
     site location.
 parameter_version (str)
     Parameter version.
-model_parameter_schema_version (str, optional)
-    Version of the model-parameter schema to use for validation and value interpretation.
 input_meta (str, optional)
     input meta data file (yml format)
 
@@ -34,9 +32,9 @@ Submit the number of gains for the LSTN-design readout chain:
 
 .. code-block:: console
 
-    simtools-submit-model-parameter-from-external \
-        --parameter num_gains \\
-        --value 2 \\
+    simtools-submit-model-parameter-from-external \\
+        --parameter telescope.camera.signal_chain.gain_channels \\
+        --value '["high_gain", "low_gain"]' \\
         --instrument LSTN-design \\
         --site North \\
         --parameter_version 0.1.0 \\

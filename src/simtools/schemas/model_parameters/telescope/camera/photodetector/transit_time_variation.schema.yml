@@ -1,0 +1,61 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.transit_time_variation
+description: >-
+  Variation of the photodetector signal transit time: random jitter per photoelectron and per
+  event, fixed per-pixel offset and calibration uncertainty.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - photoelectron_jitter
+  - event_jitter
+  - pixel_offset
+  - calibration_uncertainty
+  properties:
+    photoelectron_jitter:
+      description: RMS fluctuation of the transit time of each photoelectron.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
+    event_jitter:
+      description: RMS fluctuation of the signal transit time, drawn for each pixel and event.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
+    pixel_offset:
+      description: >-
+        RMS of the fixed per-pixel transit-time deviation, beyond the voltage-dependent part.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
+    calibration_uncertainty:
+      description: Accuracy with which the signal delay of a pixel can be determined.
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      properties:
+        value:
+          minimum: 0
+legacy_description:
+- parameter: transit_time_calib_error
+  description: >-
+    Accuracy with which the actual signal delay due to transit time variation and corresponding
+    compensation can be determined.
+- parameter: transit_time_error
+  description: >-
+    Errors (r.m.s.) in transit time, additionally to and not related to those depending on applied
+    high voltage. If this parameter is set to $-1$, the readout interval is assumed to be adjusted,
+    pixel by pixel, such that resulting transit time differences are within one readout time slice.
+    For correcting transit times by electronic means with time steps independent of the sampling
+    frequency the par:transit-time-compensate-step and par:transit-time-compensate-error can be
+    used. The resulting transit time difference, after application of compensation if used, is
+    reported in the calibration data block, but only up to a random accuracy defined by
+    par:transit-time-calib-error.
+- parameter: transit_time_jitter
+  description: >-
+    Time jitter (Gaussian r.m.s. spread of random fluctuations) of individual photo-electrons.
+- parameter: transit_time_random
+  description: >-
+    Event-wise and pixel-wise random fluctuations in the signal transit time.

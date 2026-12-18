@@ -1,6 +1,7 @@
 """Tests for the in-process camera-efficiency calculator."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import astropy.units as u
 import numpy as np
@@ -13,71 +14,23 @@ from simtools.camera.camera_efficiency_calculator import (
     _column_values,
     _emission_altitude,
     _interpolate,
+    _is_dual_mirror,
+    _is_parabolic_dish,
     _nearest,
     _parameter_table,
-    _same_table_source,
     _spectral_curve,
     _table_from_file,
     _weights,
 )
 
-
-class FakeCamera:
-    def get_pixel_shape(self):
-        return 1
-
-    def get_pixel_diameter(self):
-        return 0.1
-
-
-class FakeModel:
-    """Model stand-in serving tables, scalar values and quantities by name."""
-
-    def __init__(self, tables=None, values=None, units=None, design_model="SST"):
-        self.tables = tables or {}
-        self.values = values or {}
-        self.units = units or {}
-        self.camera = FakeCamera()
-        self.config_file_directory = None
-        self.design_model = design_model
-
-    def get_parameter_table(self, name):
-        return self.tables[name]
-
-    def get_parameter_value(self, name):
-        return self.values[name]
-
-    def get_parameter_value_with_unit(self, name):
-        return self.units[name]
-
-    def get_telescope_effective_focal_length(self, *_args):
-        return 10.0
-
-
-def _spectrum():
-    return Table({"wavelength": [200.0, 1000.0] * u.nm, "efficiency": [0.5, 0.5]})
-
-
-def _mirror_list():
-    return Table(
-        {
-            "mirror_x": [1.0] * u.cm,
-            "mirror_y": [0.0] * u.cm,
-            "mirror_diameter": [1.0] * u.cm,
-            "shape_type": [0.0],
-            "mirror_z": [0.0] * u.cm,
-        }
-    )
-
-
-def _atmosphere():
-    return Table(
-        {
-            "wavelength": [200.0, 200.0, 1000.0, 1000.0] * u.nm,
-            "altitude": [2.0, 120.0, 2.0, 120.0] * u.km,
-            "extinction": [1.0, 0.0, 1.0, 0.0],
-        }
-    )
+_FACETS_PATH = "telescope.optics.primary.segmented.mirror_panel"
+_LIGHTGUIDE_ANGLE_PATH = "telescope.camera.pixel.light_guide_efficiency"
+_QE_PATH = "telescope.camera.photodetector.detection_efficiency"
+_MIRROR_REFLECTIVITY_PATH = "telescope.optics.primary.reflectivity"
+_PRIMARY_INCIDENCE_PATH = "telescope.optics.primary.photon_incident_angle"
+_SECONDARY_INCIDENCE_PATH = "telescope.optics.secondary.photon_incident_angle"
+_CAMERA_FILTER_PATH = "telescope.camera.window.filter.transmission"
+_CAMERA_FILTER_INCIDENCE_PATH = "telescope.camera.window.filter.incidence_angle"
 
 
 def _profile(bottom_thickness=1000.0):
@@ -89,21 +42,57 @@ def _profile(bottom_thickness=1000.0):
     )
 
 
-def _nsb_spectrum():
-    return Table({"wavelength": [200.0, 1000.0] * u.nm, "differential_photon_rate": [1.0, 1.0]})
-
-
 def _incidence_table(fractions):
     return Table({"incidence_angle": [0.0, 10.0] * u.deg, "fraction": fractions})
 
 
-def _weighting_model(fractions=(0.25, 0.75)):
-    class Model:
-        def get_parameter_table(self, name):
-            assert name == "incidence"
-            return _incidence_table(list(fractions))
+class _TableSource:
+    """Serve one table for any parameter path (the table access of a model)."""
 
-    return Model()
+    def __init__(self, table):
+        self._table = table
+
+    def table(self, _path):
+        return self._table
+
+
+def _weighting_model(fractions=(0.25, 0.75)):
+    return _TableSource(_incidence_table(list(fractions)))
+
+
+class _InMemoryTelescopeModel:
+    """Dict-backed stand-in for a telescope model; parameter tables are read from ECSV files."""
+
+    def __init__(self):
+        self._values = {}
+
+    def has(self, path):
+        return path in self._values
+
+    def set_value(self, path, value):
+        self._values[path] = value
+
+    def table(self, path, field="table"):
+        return Table.read(self._values[path][field], format="ascii.ecsv")
+
+
+@pytest.fixture
+def telescope_model_mst():
+    """In-memory telescope model; the parameter tables are set by the tests."""
+    return _InMemoryTelescopeModel()
+
+
+@pytest.fixture
+def telescope_model_sst():
+    """In-memory telescope model; the parameter tables are set by the tests."""
+    return _InMemoryTelescopeModel()
+
+
+def _set_table(model, path, table, directory):
+    """Write a table to the directory and reference it from the model parameter."""
+    file_path = Path(directory) / f"{path.replace('.', '_')}.ecsv"
+    table.write(file_path, format="ascii.ecsv", overwrite=True)
+    model.set_value(path, {"table": str(file_path)})
 
 
 def test_column_values_handles_quantity_table_columns():
@@ -122,23 +111,16 @@ def test_interpolation_helpers():
     np.testing.assert_array_equal(_nearest([], [], [10.0]), [0.0])
 
 
-def test_same_table_source_compares_loaded_table_metadata(tmp_test_directory):
-    source = Path(tmp_test_directory) / "lightguide.dat"
-    first = Table(meta={"File": source})
-    second = Table(meta={"File": source})
-    different = Table(meta={"File": Path(tmp_test_directory) / "other.dat"})
-
-    assert _same_table_source(first, second)
-    assert not _same_table_source(first, different)
-    assert not _same_table_source(first, Table())
-
-
-@pytest.mark.parametrize(
-    "parameter", ["quantum_efficiency", "correct_nsb_spectrum_to_telescope_altitude"]
-)
-def test_parameter_table_uses_validated_model_table(parameter):
-    model = FakeModel(tables={parameter: Table()})
-    assert _parameter_table(model, parameter) is model.tables[parameter]
+def test_parameter_table_reads_model_table(telescope_model_mst, tmp_test_directory):
+    _set_table(
+        telescope_model_mst,
+        _QE_PATH,
+        Table({"wavelength": [300.0, 400.0] * u.nm, "efficiency": [0.2, 0.3]}),
+        tmp_test_directory,
+    )
+    table = _parameter_table(telescope_model_mst, _QE_PATH)
+    assert {"wavelength", "efficiency"} <= set(table.colnames)
+    assert len(table) > 0
 
 
 def test_table_from_file_accepts_tables_and_reads_paths(tmp_test_directory):
@@ -151,13 +133,10 @@ def test_table_from_file_accepts_tables_and_reads_paths(tmp_test_directory):
 
 
 def test_weights_rejects_invalid_distribution_table():
-    class Model:
-        @staticmethod
-        def get_parameter_table(_):
-            return Table({"incidence_angle": [0.0]})
+    source = _TableSource(Table({"incidence_angle": [0.0]}))
 
     with pytest.raises(ValueError, match="Invalid incidence-angle"):
-        _weights(Model(), "incidence")
+        _weights(source, "incidence")
 
 
 def test_spectral_curve_weighting_and_candidates():
@@ -243,20 +222,28 @@ def test_spectral_curve_rejects_invalid_tables():
         _spectral_curve(incomplete, np.array([400.0, 500.0]))
 
 
-def test_camera_filter_uses_photon_incident_angle_distribution():
-    model = FakeModel(
-        tables={
-            "camera_filter": Table(
-                {
-                    "wavelength": [400.0, 400.0] * u.nm,
-                    "incidence_angle": [0.0, 10.0] * u.deg,
-                    "transmission": [0.8, 0.4],
-                }
-            ),
-            "camera_filter_photon_incident_angle": _incidence_table([0.25, 0.75]),
-        }
+def test_camera_filter_uses_photon_incident_angle_distribution(
+    telescope_model_sst, tmp_test_directory
+):
+    _set_table(
+        telescope_model_sst,
+        _CAMERA_FILTER_PATH,
+        Table(
+            {
+                "wavelength": [400.0, 400.0] * u.nm,
+                "incidence_angle": [0.0, 10.0] * u.deg,
+                "transmission": [0.8, 0.4],
+            }
+        ),
+        tmp_test_directory,
     )
-    result = CameraEfficiencyCalculator(model, model)._camera_filter(np.array([400.0]))
+    _set_table(
+        telescope_model_sst,
+        _CAMERA_FILTER_INCIDENCE_PATH,
+        _incidence_table([0.25, 0.75]),
+        tmp_test_directory,
+    )
+    result = CameraEfficiencyCalculator(telescope_model_sst, None)._camera_filter(np.array([400.0]))
     assert result[0] == pytest.approx(0.5)
 
 
@@ -313,97 +300,306 @@ def test_camera_efficiency_accepts_zenith_below_horizon(mocker):
     assert mock_emission.call_args.args[2] > 0
 
 
-def test_dual_mirror_reflectivity_uses_both_incidence_distributions():
-    spectrum = _spectrum()
-    tables = {
-        "quantum_efficiency": spectrum,
-        "mirror_reflectivity": Table(
+def test_dual_mirror_reflectivity_uses_both_incidence_distributions(
+    telescope_model_sst, tmp_test_directory
+):
+    _set_table(
+        telescope_model_sst,
+        _MIRROR_REFLECTIVITY_PATH,
+        Table(
             {
                 "wavelength": [200.0, 200.0, 1000.0, 1000.0] * u.nm,
                 "incidence_angle": [0.0, 10.0, 0.0, 10.0] * u.deg,
                 "reflectivity": [0.8, 0.4, 0.8, 0.4],
             }
         ),
-        "primary_mirror_incidence_angle": _incidence_table([1.0, 0.0]),
-        "secondary_mirror_incidence_angle": _incidence_table([0.0, 1.0]),
-        "camera_filter": Table({"wavelength": [200.0, 1000.0] * u.nm, "transmission": [1.0, 1.0]}),
-        "lightguide_efficiency_vs_incidence_angle": Table(
-            {"incidence_angle": [0.0, 20.0] * u.deg, "efficiency": [1.0, 1.0]}
-        ),
-        "lightguide_efficiency_vs_wavelength": spectrum,
-        "mirror_list": _mirror_list(),
-        "atmospheric_transmission": _atmosphere(),
-        "atmospheric_profile": _profile(),
-        "nsb_reference_spectrum": _nsb_spectrum(),
+        tmp_test_directory,
+    )
+    _set_table(
+        telescope_model_sst,
+        _PRIMARY_INCIDENCE_PATH,
+        _incidence_table([1.0, 0.0]),
+        tmp_test_directory,
+    )
+    _set_table(
+        telescope_model_sst,
+        _SECONDARY_INCIDENCE_PATH,
+        _incidence_table([0.0, 1.0]),
+        tmp_test_directory,
+    )
+    calculator = CameraEfficiencyCalculator(telescope_model_sst, None)
+    wavelengths = np.array([200.0])
+
+    assert calculator._mirror_reflection(wavelengths, dual_mirror=False)[0] == pytest.approx(0.8)
+    assert calculator._mirror_reflection(wavelengths, dual_mirror=True)[0] == pytest.approx(
+        0.8 * 0.4
+    )
+
+
+def test_result_table_combines_efficiency_components(mocker):
+    telescope_model = mocker.MagicMock()
+    telescope_model.camera.get_pixel_shape.return_value = 1
+    telescope_model.camera.get_pixel_diameter.return_value = 10.0
+    telescope_model.get_telescope_effective_focal_length.return_value = 28.0
+    wavelengths = np.arange(200.0, 1001.0)
+    qe = np.full_like(wavelengths, 0.3)
+    funnel = np.full_like(wavelengths, 0.5)
+    efficiency = qe * 0.8 * 0.9 * funnel
+    optical = {
+        "qe": qe,
+        "reflection": np.full_like(wavelengths, 0.8),
+        "telescope_transmission": 0.9,
+        "filter": np.ones_like(wavelengths),
+        "funnel": funnel,
+        "efficiency": efficiency,
+        "mirror_area": 100.0,
+        "edge": 40.0,
     }
-    telescope = FakeModel(
-        tables,
+    atmosphere = np.full_like(wavelengths, 0.5)
+    nsb = {key: np.ones_like(wavelengths) for key in ("original", "correction", "site")}
+
+    table = CameraEfficiencyCalculator(telescope_model, None)._result_table(
+        wavelengths, optical, atmosphere, nsb
+    )
+
+    assert len(table) == len(wavelengths)
+    assert table.colnames[:3] == ["wl", "eff", "eff_atm"]
+    assert all(table[name].description for name in table.colnames)
+    assert table["wl"].description == "Wavelength in nm."
+    assert table["pixel"].description == "Lightguide collection efficiency."
+    np.testing.assert_allclose(table["eff"], efficiency)
+    np.testing.assert_allclose(table["eff_atm"], efficiency * 0.5)
+    assert table["masts"][0] == pytest.approx(0.9)
+    assert table.meta["mirror_area"] == pytest.approx(100.0)
+    assert table.meta["mirror_edge_angle"] == pytest.approx(40.0)
+
+
+class _OpticsModel(_InMemoryTelescopeModel):
+    """In-memory model that also serves record values and quantities."""
+
+    def __init__(self, focal_length_m=10.0):
+        super().__init__()
+        self._focal_length_m = focal_length_m
+        self.camera = SimpleNamespace(get_pixel_shape=lambda: 1, get_pixel_diameter=lambda: 5.0)
+
+    def value(self, path):
+        return self._values[path]
+
+    def quantity(self, path, field=None):
+        node = self._values[path]
+        return u.Quantity(node[field]["value"] if field else node["value"], "m")
+
+    def get_telescope_effective_focal_length(self, unit, from_parameters):
+        return self._focal_length_m
+
+
+_SHAPE_CODES = {"circle": 0.0, "square": 2.0, "hexagon": 3.0}
+
+
+def _facets(shape=("circle", "square", "hexagon"), with_z=False):
+    columns = {
+        "x": [0.0, 100.0, 0.0] * u.cm,
+        "y": [0.0, 0.0, 200.0] * u.cm,
+        "diameter": [120.0, 120.0, 120.0] * u.cm,
+        "shape_type": [_SHAPE_CODES[name] for name in shape],
+    }
+    if with_z:
+        columns["z"] = [0.0, 1.0, 2.0] * u.cm
+    return Table(columns)
+
+
+def test_mirror_type_helpers():
+    model = _OpticsModel()
+    model.set_value("telescope.optics.design", {"selected": "dual_mirror"})
+    model.set_value("telescope.optics.primary.segmented.dish", {"shape": "parabolic"})
+    assert _is_dual_mirror(model) is True
+    assert _is_parabolic_dish(model) is True
+    model.set_value("telescope.optics.design", {"selected": "single_mirror"})
+    model.set_value("telescope.optics.primary.segmented.dish", {"shape": "spherical"})
+    assert _is_dual_mirror(model) is False
+    assert _is_parabolic_dish(model) is False
+
+
+@pytest.mark.parametrize(
+    ("optics", "shape", "expected"),
+    [("dual_mirror", "x", 4.0), ("single_mirror", "parabolic", 24.0), ("single_mirror", "s", 12.0)],
+)
+def test_curvature_radius(optics, shape, expected):
+    model = _OpticsModel()
+    model.set_value("telescope.optics.design", {"selected": optics})
+    model.set_value(
+        "telescope.optics.primary.segmented.dish", {"shape": shape, "shape_length": {"value": 12.0}}
+    )
+    model.set_value(
+        "telescope.optics.primary.aspheric.aperture", {"outer_diameter": {"value": 4.0}}
+    )
+    assert CameraEfficiencyCalculator(model, None)._curvature_radius() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("with_z", [False, True])
+def test_mirror_geometry_area_and_edge(with_z):
+    model = _OpticsModel(focal_length_m=10.0)
+    model.set_value("telescope.optics.design", {"selected": "single_mirror"})
+    model.set_value(
+        "telescope.optics.primary.segmented.dish",
+        {"shape": "spherical", "shape_length": {"value": 20.0}},
+    )
+    calculator = CameraEfficiencyCalculator(model, None)
+    angle = np.array([0.0, 30.0])
+    area, funnel, edge = calculator._mirror_geometry(
+        _facets(with_z=with_z), angle, np.array([1.0, 0.5])
+    )
+    nominal = np.pi / 4 * 1.2**2 + 1.2**2 + 0.5 * np.sqrt(3) * 1.2**2
+    assert nominal * 0.99 < area <= nominal
+    assert 0.5 < funnel < 1.0
+    assert edge == pytest.approx(np.degrees(np.arctan2(2.0 + 0.6, 10.0)), rel=0.05)
+
+
+def test_mirror_geometry_single_mirror_at_centre_has_unit_funnel():
+    model = _OpticsModel()
+    model.set_value("telescope.optics.design", {"selected": "single_mirror"})
+    model.set_value(
+        "telescope.optics.primary.segmented.dish",
+        {"shape": "spherical", "shape_length": {"value": 20.0}},
+    )
+    centre = Table(
         {
-            "mirror_class": 2,
-            "camera_transmission": 1.0,
-            "telescope_transmission": [0.9],
-            "parabolic_dish": False,
-        },
-        {"primary_mirror_diameter": 10.0 * u.m},
+            "x": [0.0] * u.cm,
+            "y": [0.0] * u.cm,
+            "diameter": [100.0] * u.cm,
+            "shape_type": [0.0],
+        }
     )
-    result = CameraEfficiencyCalculator(telescope, FakeModel(tables)).calculate()
-    assert result["ref"][0] == pytest.approx(0.8 * 0.4)
-
-
-def test_funnel_does_not_apply_same_source_for_angle_and_wavelength():
-    source = Path("lightguide.dat")
-    tables = {
-        "lightguide_efficiency_vs_incidence_angle": Table(
-            {"incidence_angle": [0.0, 20.0] * u.deg, "efficiency": [0.8, 0.8]},
-            meta={"File": source},
-        ),
-        "lightguide_efficiency_vs_wavelength": Table(
-            {"wavelength": [200.0, 1000.0] * u.nm, "efficiency": [0.5, 0.5]},
-            meta={"File": source},
-        ),
-        "mirror_list": _mirror_list(),
-    }
-    model = FakeModel(
-        tables,
-        {"mirror_class": 1, "parabolic_dish": False},
-        {"dish_shape_length": 10.0 * u.m},
+    _, funnel, _ = CameraEfficiencyCalculator(model, None)._mirror_geometry(
+        centre, np.array([0.0, 30.0]), np.array([0.7, 0.5])
     )
-    _, funnel, _ = CameraEfficiencyCalculator(model, model)._funnel_efficiency(np.array([400.0]), 1)
-    assert funnel[0] == pytest.approx(0.8)
+    assert funnel == pytest.approx(1.0)
 
 
-def test_calculator_returns_camera_efficiency_table():
-    spectrum = _spectrum()
-    tables = {
-        "quantum_efficiency": spectrum,
-        "mirror_reflectivity": spectrum.copy(),
-        "camera_filter": Table({"wavelength": [200.0, 1000.0] * u.nm, "transmission": [1.0, 1.0]}),
-        "lightguide_efficiency_vs_incidence_angle": Table(
-            {"incidence_angle": [0.0, 20.0] * u.deg, "efficiency": [0.8, 0.8]}
-        ),
-        "lightguide_efficiency_vs_wavelength": spectrum.copy(),
-        "mirror_list": _mirror_list(),
-        "atmospheric_transmission": _atmosphere(),
-        "atmospheric_profile": _profile(),
-        "nsb_reference_spectrum": _nsb_spectrum(),
-    }
-    telescope = FakeModel(
-        tables,
+def _funnel_model(tmp_test_directory):
+    model = _OpticsModel()
+    model.set_value("telescope.optics.design", {"selected": "single_mirror"})
+    model.set_value(
+        "telescope.optics.primary.segmented.dish",
+        {"shape": "spherical", "shape_length": {"value": 20.0}},
+    )
+    _set_table(model, _FACETS_PATH, _facets(), tmp_test_directory)
+    _set_table(
+        model,
+        _LIGHTGUIDE_ANGLE_PATH,
+        Table({"incidence_angle": [0.0, 30.0] * u.deg, "efficiency": [1.0, 0.5]}),
+        tmp_test_directory,
+    )
+    return model
+
+
+def test_funnel_efficiency_without_wavelength_dependence(tmp_test_directory):
+    model = _funnel_model(tmp_test_directory)
+    wavelengths = np.array([300.0, 400.0, 500.0])
+    area, funnel, edge = CameraEfficiencyCalculator(model, None)._funnel_efficiency(wavelengths)
+    assert area > 0.0
+    assert edge > 0.0
+    assert funnel == pytest.approx(np.full(3, funnel[0]))
+
+
+def test_optical_efficiency_combines_components(tmp_test_directory):
+    model = _funnel_model(tmp_test_directory)
+    flat = Table({"wavelength": [200.0, 1000.0] * u.nm, "efficiency": [0.4, 0.4]})
+    _set_table(model, _QE_PATH, flat, tmp_test_directory)
+    _set_table(
+        model,
+        _MIRROR_REFLECTIVITY_PATH,
+        Table({"wavelength": [200.0, 1000.0] * u.nm, "reflectivity": [0.9, 0.9]}),
+        tmp_test_directory,
+    )
+    model.set_value(
+        "telescope.optics.shadowing.parameterized_transmission", {"on_axis": {"value": 0.8}}
+    )
+    model.quantity = lambda path, field=None: u.Quantity(
+        model._values[path][field]["value"] if field else model._values[path]["value"], "m"
+    )
+    model.set_value("telescope.camera.window.global_transmission", {"value": 0.5})
+    result = CameraEfficiencyCalculator(model, None)._optical_efficiency(np.array([400.0]))
+    funnel = result["funnel"][0]
+    assert result["qe"][0] == pytest.approx(0.4)
+    assert result["reflection"][0] == pytest.approx(0.9)
+    assert result["filter"][0] == pytest.approx(0.5)
+    assert result["efficiency"][0] == pytest.approx(0.4 * 0.9 * 0.8 * 0.5 * funnel)
+    assert result["edge"] > 0.0
+
+
+def _atmosphere(extinction):
+    return Table(
         {
-            "mirror_class": 1,
-            "camera_transmission": 1.0,
-            "telescope_transmission": [0.9],
-            "parabolic_dish": False,
-        },
-        {"dish_shape_length": 10.0 * u.m},
+            "wavelength": [300.0, 300.0, 600.0, 600.0] * u.nm,
+            "altitude": [2.0, 10.0, 2.0, 10.0] * u.km,
+            "extinction": extinction,
+        }
     )
-    site = FakeModel(tables, {}, {"corsika_observation_level": 2.0 * u.km})
 
-    result = CameraEfficiencyCalculator(telescope, site).calculate()
 
-    assert len(result) == 801
-    assert result.colnames[:3] == ["wl", "eff", "eff_atm"]
-    assert all(result[name].description for name in result.colnames)
-    assert result["wl"].description == "Wavelength in nm."
-    assert result["pixel"].description == "Lightguide collection efficiency."
-    assert result["eff"][200] == pytest.approx(0.09)
+def _site_with_spectrum(spectrum):
+    return _TableSource(spectrum)
+
+
+def test_nsb_values_from_site_model_spectrum():
+    spectrum = Table(
+        {
+            "wavelength": [300.0, 700.0] * u.nm,
+            "differential_photon_rate": [1.0, 3.0],
+        }
+    )
+    calculator = CameraEfficiencyCalculator(
+        _TableSource(_atmosphere([0.1, 0.0, 0.1, 0.0])),
+        _site_with_spectrum(spectrum),
+        skip_correction_to_nsb_spectrum=True,
+    )
+    wavelengths = np.array([300.0, 500.0, 700.0])
+    nsb = calculator._nsb_values(_atmosphere([0.1, 0.0, 0.1, 0.0]), wavelengths, 2.0)
+    assert nsb["original"] == pytest.approx([1.0, 2.0, 3.0])
+    assert nsb["correction"] == pytest.approx(1.0)
+    assert nsb["site"] == pytest.approx(nsb["original"] * (0.4 + 0.6 * 2.0))
+
+
+def test_nsb_values_from_file_rescale_per_wavelength_columns(tmp_test_directory):
+    spectrum = Table({"wavelength": [300.0, 700.0] * u.nm, "nsb_lam": [1.0, 1.0]})
+    spectrum_file = Path(tmp_test_directory) / "nsb.ecsv"
+    spectrum.write(spectrum_file, format="ascii.ecsv", overwrite=True)
+    calculator = CameraEfficiencyCalculator(
+        None, None, nsb_spectrum=spectrum_file, skip_correction_to_nsb_spectrum=True
+    )
+    nsb = calculator._nsb_values(None, np.array([642.0]), 1.0)
+    assert nsb["original"] == pytest.approx([1.0])
+
+
+def test_nsb_correction_uses_atmosphere_ratios():
+    site_atmosphere = _atmosphere([0.2, 0.1, 0.2, 0.1])
+    calculator = CameraEfficiencyCalculator(None, None)
+    wavelengths = np.array([300.0, 600.0])
+    correction = calculator._nsb_correction(site_atmosphere, wavelengths, 1.5)
+    inclined = _atmospheric_transmission(site_atmosphere, wavelengths, 100.0, 1.5)
+    vertical = _atmospheric_transmission(site_atmosphere, wavelengths, 120.0, 1.0)
+    assert correction == pytest.approx((inclined / vertical) ** 0.4)
+
+
+def test_nsb_correction_can_be_skipped():
+    calculator = CameraEfficiencyCalculator(None, None, skip_correction_to_nsb_spectrum=True)
+    assert calculator._nsb_correction(None, np.array([300.0, 400.0]), 2.0) == pytest.approx(1.0)
+
+
+def test_spectral_curve_columns_requires_angle_columns():
+    table = Table({"wavelength": [300.0, 400.0] * u.nm, "other": [1.0, 2.0]})
+    with pytest.raises(ValueError, match="does not contain any of"):
+        _spectral_curve(table, np.array([350.0]))
+
+
+def test_angle_averaged_curve_with_unequal_slices_raises():
+    table = Table(
+        {
+            "wavelength": [400.0, 400.0, 500.0] * u.nm,
+            "incidence_angle": [0.0, 10.0, 0.0] * u.deg,
+            "efficiency": [0.8, 0.4, 0.8],
+        }
+    )
+    with pytest.raises(ValueError, match="every incidence angle"):
+        _spectral_curve(table, np.array([400.0]))

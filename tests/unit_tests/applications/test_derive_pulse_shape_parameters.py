@@ -30,13 +30,14 @@ def test_main_converts_fadc_bins_to_nanoseconds(
     }
     mock_application_start.return_value = context
     telescope_model = Mock()
-    telescope_model.get_parameter_value.return_value = 40
-    telescope_model.get_parameter_value_with_unit.return_value = 250 * u.MHz
+    telescope_model.value.return_value = {"bins": {"value": 40}, "offset": {"value": 0}}
+    telescope_model.quantity.return_value = 250 * u.MHz
     mock_initialize_models.return_value = (telescope_model, Mock(), Mock())
     mock_solver.return_value = (1.0, 2.0)
 
     main()
 
+    mock_writer.write_model_record.assert_called_once()
     call = mock_solver.call_args.kwargs
     assert call["t_start_ns"] == pytest.approx(-165.0)
     assert call["t_stop_ns"] == pytest.approx(165.0)
@@ -69,8 +70,8 @@ def test_main_rejects_invalid_fadc_rate(
     }
     mock_application_start.return_value = context
     telescope_model = Mock()
-    telescope_model.get_parameter_value.return_value = 40
-    telescope_model.get_parameter_value_with_unit.return_value = fadc_mhz * u.MHz
+    telescope_model.value.return_value = {"bins": {"value": 40}, "offset": {"value": 0}}
+    telescope_model.quantity.return_value = fadc_mhz * u.MHz
     mock_initialize_models.return_value = (telescope_model, Mock(), Mock())
 
     with pytest.raises(ValueError, match="finite and positive"):

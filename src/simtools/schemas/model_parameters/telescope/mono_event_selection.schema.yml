@@ -1,0 +1,76 @@
+---
+schema_version: 1.0.0
+parameter: telescope.mono_event_selection
+description: >-
+  Conditions under which events triggering a single telescope pass the array stereo selection:
+  muon-ring candidates (many triggered groups) and a random fraction of events.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - muon_ring_candidates
+  - random_fraction
+  properties:
+    muon_ring_candidates:
+      description: Pass events with many triggered groups (muon-ring candidates), or disabled.
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - enabled
+        properties:
+          enabled:
+            const: false
+      - type: object
+        additionalProperties: false
+        required:
+        - enabled
+        - minimum_triggered_groups
+        - minimum_triggered_regions
+        properties:
+          enabled:
+            const: true
+          minimum_triggered_groups:
+            description: Minimum number of triggered groups.
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: integer
+                minimum: 1
+          minimum_triggered_regions:
+            description: Minimum number of triggered regions (collections of groups).
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: integer
+                minimum: 1
+    random_fraction:
+      description: Fraction of triggered events passed at random.
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: number
+          minimum: 0
+          maximum: 1
+legacy_description:
+- parameter: muon_mono_threshold
+  description: >-
+    If the array trigger requires triggers from more than one telescope, the events best suitable
+    for muon-ring calibration purposes, initiated by isolated muons, would be severely suppressed.
+    Events with triggers in an extended area of the camera are a good indicator of muon rings and
+    can be made to pass by stereo event selection. The first parameter is a threshold on the number
+    of trigger groups fired, the second a threshold on the number of - yet to be determined - larger
+    regions in which any trigger groups fired.
+- parameter: random_mono_probability
+  description: >-
+    A certain fraction of triggered telescope events can be made to randomly pass the stereo event
+    selection in a way very similar to muon ring candidates do.

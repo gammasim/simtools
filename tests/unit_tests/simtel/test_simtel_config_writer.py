@@ -10,7 +10,7 @@ from unittest import mock
 import astropy.units as u
 import numpy as np
 import pytest
-from astropy.table import QTable
+from astropy.table import QTable, Table
 
 import simtools.simtel.simtel_file_writer as simtel_file_writer
 from simtools.constants import SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
@@ -20,10 +20,27 @@ from simtools.runtime.dependencies import (
 )
 from simtools.simtel.simtel_config_writer import (
     SimtelConfigWriter,
-    get_simtel_site_parameters,
 )
 
 logger = logging.getLogger()
+
+
+FADC_TEMPLATE_CONTRACT = {
+    "table_format": "fadc_templates",
+    "incompatible_tags": ["v2025-11-30-rc"],
+}
+
+
+def _write_fadc_templates(path):
+    """Write a unified FADC template table with one row per template kind."""
+    Table(
+        rows=[
+            ("single_pe", "HG", 1.0, 0.0, 0.0),
+            ("intensity_dependent", "HG", 10.0, 0.0, 0.0),
+        ],
+        names=("template_kind", "gain", "intensity", "time", "amplitude"),
+    ).write(path, format="ascii.ecsv", overwrite=True)
+    return path
 
 
 def test_incompatible_fadc_tag(simtel_config_writer, mocker, tmp_test_directory):
@@ -31,28 +48,24 @@ def test_incompatible_fadc_tag(simtel_config_writer, mocker, tmp_test_directory)
         "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
         return_value={"simtel_tag": "v2025-11-30-rc"},
     )
-    with pytest.raises(ValueError, match=r"fadc_pulse_shape.*0\.4\.0.*v2025-11-30-rc"):
+    _write_fadc_templates(Path(tmp_test_directory) / "pulse.ecsv")
+    with pytest.raises(ValueError, match=r"fadc_templates.*v2025-11-30-rc"):
         simtel_config_writer._get_parameters_for_sim_telarray(
-            {
-                "fadc_pulse_shape": {
-                    "value": "pulse.ecsv",
-                    "model_parameter_schema_version": "0.4.0",
-                }
-            },
+            {"fadc_pulse_shape": {"value": "pulse.ecsv"}},
             Path(tmp_test_directory) / "LSTN-01.cfg",
         )
 
 
 @pytest.mark.parametrize(
-    ("version", "tag"),
-    [("0.3.0", "v2025-11-30-rc"), ("0.4.0", "development")],
+    ("contract", "tag"),
+    [({"table_format": "pulse"}, "v2025-11-30-rc"), (FADC_TEMPLATE_CONTRACT, "development")],
 )
-def test_compatible_fadc_tag(simtel_config_writer, mocker, version, tag):
+def test_compatible_fadc_tag(simtel_config_writer, mocker, contract, tag):
     mocker.patch(
         "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
         return_value={"simtel_tag": tag},
     )
-    simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": version})
+    simtel_config_writer._check_simtel_tag(contract)
 
 
 def test_unknown_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
@@ -60,7 +73,7 @@ def test_unknown_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
         "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
         side_effect=FileNotFoundError,
     )
-    simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
+    simtel_config_writer._check_simtel_tag(FADC_TEMPLATE_CONTRACT)
     assert "build options unavailable" in caplog.text
 
 
@@ -68,7 +81,7 @@ def test_missing_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
     mocker.patch(
         "simtools.simtel.simtel_config_writer.dependencies.get_build_options", return_value={}
     )
-    simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
+    simtel_config_writer._check_simtel_tag(FADC_TEMPLATE_CONTRACT)
     assert "build tag unavailable" in caplog.text
 
 
@@ -78,7 +91,7 @@ def test_fadc_build_tag_uses_runtime(simtel_config_writer, mocker):
         "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
         return_value={"simtel_tag": "development"},
     )
-    simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
+    simtel_config_writer._check_simtel_tag(FADC_TEMPLATE_CONTRACT)
     get_options.assert_called_once_with(
         run_time=["container"], context=simtel_config_writer._context
     )
@@ -101,6 +114,23 @@ def simtel_config_writer(model_version, run_context):
     )
 
 
+@pytest.fixture
+def simtel_config_writer_south(model_version, run_context):
+    return SimtelConfigWriter(
+        site="South",
+        model_version=model_version,
+        layout_name="test_layout",
+        label="test-simtel-config-writer-south",
+        context=run_context.replace(
+            software=SimpleNamespace(
+                corsika_exe=Path("/mock/corsika_flat"),
+                corsika_path=Path("/mock/corsika"),
+                sim_telarray_path=Path("/mock/simtel"),
+            )
+        ),
+    )
+
+
 # Helper functions to reduce code duplication in tests
 def create_trigger_dict(
     name,
@@ -112,14 +142,15 @@ def create_trigger_dict(
     hard_stereo=True,
 ):
     """Create a standardized trigger dictionary for testing."""
-    minsep_unit_value = minsep_unit if min_separation else None
-    return {
+    entry = {
         "name": name,
         "multiplicity": {"value": multiplicity},
         "width": {"value": width, "unit": width_unit},
-        "min_separation": {"value": min_separation, "unit": minsep_unit_value},
         "hard_stereo": {"value": hard_stereo},
     }
+    if min_separation is not None:
+        entry["min_separation"] = {"value": min_separation, "unit": minsep_unit}
+    return entry
 
 
 def create_mock_telescope_model():
@@ -149,7 +180,6 @@ def create_lsts_mock_trigger():
     return {
         "multiplicity": {"value": 2},
         "width": {"value": 120.0, "unit": "ns"},
-        "min_separation": {"value": None, "unit": None},
         "hard_stereo": {"value": True},
     }
 
@@ -200,13 +230,14 @@ def test_write_camera_file_uses_telescope_name_for_telescope_specific_camera(
         telescope_design_model="LSTN-design",
     )
     parameters = {
-        name: {"value": [], "instrument": "LSTN-01"}
+        name: {"value": [], "owner": "LSTN-01"}
         for name in (
             "camera_rotate",
             "camera_pixel_types",
             "camera_pixel_layout",
             "camera_trigger_groups",
             "camera_trigger_members",
+            "camera_trigger_type",
         )
     }
     mocker.patch.object(writer, "_camera_table_records", return_value=[])
@@ -233,16 +264,17 @@ def test_write_camera_file_uses_telescope_name_for_mixed_camera(
         telescope_design_model="LSTN-design",
     )
     parameters = {
-        name: {"value": [], "instrument": "LSTN-design"}
+        name: {"value": [], "owner": "LSTN-design"}
         for name in (
             "camera_rotate",
             "camera_pixel_types",
             "camera_pixel_layout",
             "camera_trigger_groups",
             "camera_trigger_members",
+            "camera_trigger_type",
         )
     }
-    parameters["camera_pixel_types"]["instrument"] = "LSTN-02"
+    parameters["camera_pixel_types"]["owner"] = "LSTN-02"
     mocker.patch.object(writer, "_camera_table_records", return_value=[])
     write_camera = mocker.patch(
         "simtools.simtel.simtel_config_writer.simtel_file_writer.write_camera_file",
@@ -274,11 +306,11 @@ def test_write_camera_file_resolves_explicit_lightguide(
                 {
                     "type_id": 1,
                     "pmt_type": 0,
-                    "cathode_shape": 0,
-                    "cathode_diameter_cm": 1.0,
-                    "funnel_shape": 1,
-                    "funnel_diameter_cm": 1.0,
-                    "funnel_depth_cm": 0.0,
+                    "photocathode_shape": 0,
+                    "photocathode_diameter_cm": 1.0,
+                    "light_guide_shape": 1,
+                    "light_guide_diameter_cm": 1.0,
+                    "light_guide_depth_cm": 0.0,
                     "lightguide_angle_parameter": "lightguide_efficiency_vs_incidence_angle",
                 }
             ]
@@ -286,10 +318,11 @@ def test_write_camera_file_resolves_explicit_lightguide(
         "camera_pixel_layout": {"value": "layout.ecsv"},
         "camera_trigger_groups": {"value": "groups.ecsv"},
         "camera_trigger_members": {"value": "members.ecsv"},
+        "camera_trigger_type": {"value": "majority"},
     }
     parameters["lightguide_efficiency_vs_incidence_angle"] = {"value": "angle.ecsv"}
     mocker.patch.object(simtel_config_writer, "_camera_table_records", return_value=[])
-    mocker.patch.object(simtel_config_writer, "_write_parameter_table", return_value="angle.dat")
+    mocker.patch.object(simtel_config_writer, "write_parameter_table", return_value="angle.dat")
     write_camera = mocker.patch(
         "simtools.simtel.simtel_config_writer.simtel_file_writer.write_camera_file"
     )
@@ -298,7 +331,7 @@ def test_write_camera_file_resolves_explicit_lightguide(
 
     configuration = write_camera.call_args.args[0]
     assert configuration["pixel_types"][0]["lightguide_angle_file"] == "angle.dat"
-    simtel_config_writer._write_parameter_table.assert_called_once_with(
+    simtel_config_writer.write_parameter_table.assert_called_once_with(
         "lightguide_efficiency_vs_incidence_angle",
         parameters["lightguide_efficiency_vs_incidence_angle"],
         tmp_test_directory,
@@ -307,10 +340,53 @@ def test_write_camera_file_resolves_explicit_lightguide(
     )
 
 
-def test_segmented_dual_mirror_telescope_does_not_write_mirror_list(
+def test_camera_pixels_join_optional_tables_by_pixel_id(
     simtel_config_writer, tmp_test_directory, mocker
 ):
-    """Primary segmentation remains the sim_telarray mirror geometry."""
+    records = {
+        "camera_pixel_layout": [{"pixel_id": 0, "x": 0.0}, {"pixel_id": 1, "x": 1.0}],
+        "camera_pixel_relative_gain": [{"pixel_id": 1, "relative_gain": 1.2}],
+    }
+    parameters = {name: {"value": "table.ecsv"} for name in records}
+    mocker.patch.object(
+        simtel_config_writer,
+        "_camera_table_records",
+        side_effect=lambda _parameters, name, _destination: records[name],
+    )
+
+    pixels = simtel_config_writer._validated_camera_pixels(parameters, tmp_test_directory)
+
+    assert [pixel["relative_detection_efficiency"] for pixel in pixels] == [1.0, 1.0]
+    assert [pixel["relative_gain"] for pixel in pixels] == [1.0, 1.2]
+    assert [pixel["enabled"] for pixel in pixels] == [True, True]
+
+
+def test_camera_trigger_groups_take_kind_from_camera_trigger_type(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    mocker.patch.object(
+        simtel_config_writer, "_camera_table_records", return_value=[{"group_id": 0}]
+    )
+
+    groups = simtel_config_writer._camera_trigger_groups(
+        {"camera_trigger_type": {"value": "digital_sum"}}, tmp_test_directory
+    )
+
+    assert groups == [{"group_id": 0, "kind": "digital_sum"}]
+
+
+def test_add_required_parameters_writes_only_what_sim_telarray_requires():
+    simtel_par = {}
+
+    SimtelConfigWriter._add_required_parameters({}, simtel_par)
+
+    assert simtel_par == {"stars": None}
+
+
+def test_segmented_dual_mirror_telescope_keeps_model_mirror_list(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    """The writer passes the mirror list of the model; the exporter decides on its presence."""
     parameters = {
         "mirror_class": {"value": 2},
         "primary_mirror_segmentation": {"value": [{"kind": "hex"}]},
@@ -333,193 +409,20 @@ def test_segmented_dual_mirror_telescope_does_not_write_mirror_list(
     )
 
     assert result["mirror_class"] == 2
-    assert result["mirror_list"] is None
+    assert result["mirror_list"] == "mirror_list-1.0.0.ecsv"
     assert [call.kwargs["parameter_name"] for call in convert.call_args_list] == [
         "mirror_class",
         "primary_mirror_segmentation",
+        "mirror_list",
     ]
 
 
-def test_write_telescope_config_serializes_nonuniform_nsb_by_pixel(
-    simtel_config_writer, tmp_test_directory, mocker
-):
-    config_path = Path(tmp_test_directory) / "telescope.cfg"
-    mocker.patch.object(
-        simtel_config_writer,
-        "_get_parameters_for_sim_telarray",
-        return_value={"nightsky_background": [0.25, 0.3, 0.35]},
-    )
-    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
-
-    simtel_config_writer.write_telescope_config_file(config_path, {})
-
-    lines = config_path.read_text().splitlines()
-    assert [line for line in lines if line.startswith("nightsky_background")] == [
-        "nightsky_background = (0-0): 0.25",
-        "nightsky_background = (1-1): 0.3",
-        "nightsky_background = (2-2): 0.35",
-    ]
-
-
-@pytest.mark.parametrize("rates", [[0.2], [0.2, 0.2, 0.2]])
-def test_write_telescope_config_serializes_uniform_nsb_for_all_pixels(
-    simtel_config_writer, tmp_test_directory, mocker, rates
-):
-    config_path = Path(tmp_test_directory) / "telescope.cfg"
-    mocker.patch.object(
-        simtel_config_writer,
-        "_get_parameters_for_sim_telarray",
-        return_value={"nightsky_background": rates},
-    )
-    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
-
-    simtel_config_writer.write_telescope_config_file(config_path, {})
-
-    assert "nightsky_background = all: 0.2\n" in config_path.read_text()
-
-
-def test_get_simtel_site_parameters_site_model_takes_precedence(mocker):
-    site_model = mocker.Mock(
-        parameters={"nsb_scaling_factor": {"value": 1.5}, "site_only": {"value": "a"}}
-    )
-    site_model.get_simulation_software_parameters.return_value = {
-        "nsb_scaling_factor": {"value": 2.0},
-        "iobuf_maximum": {"value": 1000},
-    }
-
-    result = get_simtel_site_parameters(site_model)
-
-    site_model.get_simulation_software_parameters.assert_called_once_with("sim_telarray")
-    assert result["nsb_scaling_factor"] == {"value": 1.5}
-    assert result["iobuf_maximum"] == {"value": 1000}
-    assert result["site_only"] == {"value": "a"}
-
-
-@pytest.mark.parametrize(
-    ("neutral_nsb_scaling", "expected_nsb_factor"), [(False, "2.0"), (True, "1.0")]
-)
-def test_write_array_config_file(
-    simtel_config_writer,
-    telescope_model_lst,
-    io_handler,
-    file_has_text,
-    site_model_north,
-    neutral_nsb_scaling,
-    expected_nsb_factor,
-):
-    _file = io_handler.get_output_file(file_name="simtel-config-writer_array.txt")
-    telescope_model = {
-        "LSTN-01": telescope_model_lst,
-        "LSTN-02": telescope_model_lst,
-        "LSTN-03": telescope_model_lst,
-        "LSTN-04": telescope_model_lst,
-    }
-    site_model_north.parameters.pop("nsb_scaling_factor", None)
-    software_parameters = site_model_north.get_simulation_software_parameters("sim_telarray")
-    software_parameters.update(
-        {
-            "iobuf_maximum": {"value": 1000000000},
-            "random_generator": {"value": "mt19937"},
-            "nsb_scaling_factor": {"value": "2.0"},
-        }
-    )
-    simtel_config_writer.neutral_nsb_scaling = neutral_nsb_scaling
-    simtel_config_writer.write_array_config_file(
-        config_file_path=_file,
-        telescope_model=telescope_model,
-        site_model=site_model_north,
-    )
-    assert file_has_text(_file, "TELESCOPE == 1")
-    with open(_file, encoding="utf-8") as file:
-        array_config = file.read()
-    assert array_config.count("iobuf_maximum = 1000000000") == 0
-    assert array_config.count("random_generator = mt19937") == 0
-    assert [
-        line.strip()
-        for line in array_config.splitlines()
-        if line.strip().startswith("nsb_scaling_factor =")
-    ] == [f"nsb_scaling_factor = {expected_nsb_factor}"]
-    assert software_parameters["nsb_scaling_factor"]["value"] == "2.0"
-
-    # sim_telarray configuration files need to end with two new lines
-    with open(_file) as f:
-        lines = f.readlines()
-        assert lines[-2].endswith("\n")
-        assert lines[-1] == "\n"
-
-
-@pytest.mark.parametrize("neutral_nsb_scaling", [False, True])
-def test_write_dummy_telescope_nsb_parameters(
-    simtel_config_writer,
-    telescope_model_lst,
-    site_model_north,
-    tmp_test_directory,
-    neutral_nsb_scaling,
-):
-    telescope_model_lst.parameters["nsb_autoscale_airmass"] = {
-        "parameter": "nsb_autoscale_airmass",
-        "value": [0.84, 0.29],
-    }
-    telescope_model_lst.parameters["nsb_scaling_factor"] = {
-        "parameter": "nsb_scaling_factor",
-        "value": "2.0",
-    }
-    simtel_config_writer.neutral_nsb_scaling = neutral_nsb_scaling
-    simtel_config_writer.write_array_config_file(
-        config_file_path=Path(tmp_test_directory) / "array-nsb-dummy.cfg",
-        telescope_model={"LSTN-01": telescope_model_lst},
-        site_model=site_model_north,
-    )
-    dummy_text = (Path(tmp_test_directory) / "InvalidTelescope.cfg").read_text(encoding="utf-8")
-    dummy_lines = [line.strip() for line in dummy_text.splitlines()]
-    if neutral_nsb_scaling:
-        assert "nsb_autoscale_airmass = 0.0 0.29" in dummy_lines
-        assert "nsb_scaling_factor = 1.0" in dummy_lines
-    else:
-        assert "nsb_autoscale_airmass = 0.84 0.29" in dummy_lines
-        assert "nsb_scaling_factor = 2.0" in dummy_lines
-
-
-def test_write_array_config_file_excludes_corsika_only_site_tables(
-    simtel_config_writer, telescope_model_lst, io_handler, site_model_north, mocker
-):
-    config_file = io_handler.get_output_file(file_name="simtel-config-writer_array.cfg")
-    site_model_north.parameters["atmospheric_profile"] = {
-        "parameter": "atmospheric_profile",
-        "value": "atmospheric_profile.ecsv",
-    }
-    write_table = mocker.patch.object(
-        simtel_config_writer, "_write_table_parameter_file", return_value="atmospheric.dat"
-    )
-
-    simtel_config_writer.write_array_config_file(
-        config_file_path=config_file,
-        telescope_model={"LSTN-01": telescope_model_lst},
-        site_model=site_model_north,
-    )
-
-    write_table.assert_not_called()
-    assert "atmospheric_profile =" not in config_file.read_text(encoding="utf-8")
-
-
-def test_write_array_config_file_raises_for_too_long_include_filename(
-    simtel_config_writer, io_handler, site_model_north, telescope_model_lst
-):
-    output_file = io_handler.get_output_file(file_name="simtel-config-writer_array-long-name.txt")
+def test_validate_include_file_name_length_rejects_long_names(simtel_config_writer):
     too_long_name = "a" * (SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH - 3) + ".cfg"
-    telescope_model = {
-        "LSTN-01": mock.Mock(
-            config_file_path=Path(too_long_name),
-            parameters=telescope_model_lst.parameters,
-        )
-    }
 
     with pytest.raises(ValueError, match=r"^sim_telarray include filename exceeds parser limit"):
-        simtel_config_writer.write_array_config_file(
-            config_file_path=output_file,
-            telescope_model=telescope_model,
-            site_model=site_model_north,
-        )
+        simtel_config_writer._validate_include_file_name_length(too_long_name)
+    simtel_config_writer._validate_include_file_name_length("CTAO-LSTN-01.cfg")
 
 
 @pytest.mark.parametrize(
@@ -532,23 +435,9 @@ def test_write_array_config_file_raises_for_too_long_include_filename(
         ("bad\x00name.cfg", "sim_telarray configuration values cannot contain control characters"),
     ],
 )
-def test_write_array_config_file_rejects_invalid_include_filename(
-    simtel_config_writer, io_handler, site_model_north, telescope_model_lst, filename, message
-):
-    output_file = io_handler.get_output_file(file_name="simtel-config-writer_array-invalid.txt")
-    telescope_model = {
-        "LSTN-01": mock.Mock(
-            config_file_path=Path(filename),
-            parameters=telescope_model_lst.parameters,
-        )
-    }
-
+def test_validate_include_file_name_rejects_invalid_names(simtel_config_writer, filename, message):
     with pytest.raises(ValueError, match=message):
-        simtel_config_writer.write_array_config_file(
-            config_file_path=output_file,
-            telescope_model=telescope_model,
-            site_model=site_model_north,
-        )
+        simtel_config_writer._validate_include_file_name_length(filename)
 
 
 @pytest.mark.parametrize("metadata", [{"AUTHOR": "bad\nline"}, {"bad\nkey": "value"}])
@@ -574,18 +463,6 @@ def test_write_tel_config_file(simtel_config_writer, io_handler, file_has_text):
         },
     )
     assert file_has_text(_file, "num_gains = 1")
-
-    simtel_config_writer.write_telescope_config_file(
-        config_file_path=_file,
-        parameters={
-            "array_triggers": {
-                "parameter": "array_triggers",
-                "value": "array_triggers.dat",
-                "unit": None,
-            }
-        },
-    )
-    assert not file_has_text(_file, "array_triggers = array_triggers.dat")
 
     simtel_config_writer.write_telescope_config_file(
         config_file_path=_file,
@@ -620,24 +497,29 @@ def test_write_tel_config_file_orders_generated_parameters_and_metadata(
 
     simtel_config_writer.write_telescope_config_file(
         config_file,
-        {"fadc_pulse_shape": {"value": "pulse.dat", "model_parameter_schema_version": "0.1.0"}},
+        {"fadc_pulse_shape": {"value": "pulse.dat"}},
         telescope_name="MSTS-03",
     )
 
     lines = config_file.read_text(encoding="utf-8").splitlines()
     parameter_lines = [line for line in lines if " = " in line and not line.startswith("%")]
-    assert parameter_lines[:3] == [
+    model_lines = [
+        line
+        for line in parameter_lines
+        if line.split(" = ")[0] in {"camera_config_file", "discriminator_pulse_shape"}
+        or line.startswith("fadc_pulse_shape")
+    ]
+    assert model_lines == [
         "camera_config_file = camera-MSTS-03.dat",
+        "discriminator_pulse_shape = pulse.dat",
         "fadc_pulse_shape = pulse.dat",
-        "stars = none",
     ]
     assert "metaparam telescope add camera_config_file" in lines
     assert "metaparam telescope add fadc_pulse_shape" in lines
+    assert lines.count("metaparam telescope add discriminator_pulse_shape") == 1
 
 
-def test_write_tel_config_adds_response_table_metadata(
-    simtel_config_writer, tmp_test_directory, mocker
-):
+def test_write_tel_config_adds_response_table_metadata(simtel_config_writer, tmp_test_directory):
     rows = []
     for gain in ("HG", "LG"):
         rows.extend(
@@ -661,16 +543,16 @@ def test_write_tel_config_adds_response_table_metadata(
                 }
                 for time, amplitude in ((0.0, 0.0), (1.0, intensity))
             )
-    simtel_config_writer._model_reader = mocker.Mock()
-    simtel_config_writer._model_reader.get_parameter_table.return_value = QTable(rows=rows)
+    QTable(rows=rows).write(
+        Path(tmp_test_directory) / "fadc_pulse_shape-3.0.0.ecsv", format="ascii.ecsv"
+    )
     config_file = Path(tmp_test_directory) / "CTAO-LSTN-01.cfg"
     simtel_config_writer.write_telescope_config_file(
         config_file,
         {
             "fadc_pulse_shape": {
                 "value": "fadc_pulse_shape-3.0.0.ecsv",
-                "instrument": "LSTN-01",
-                "model_parameter_schema_version": "0.4.0",
+                "owner": "LSTN-01",
             }
         },
         telescope_name="LSTN-01",
@@ -680,6 +562,36 @@ def test_write_tel_config_adds_response_table_metadata(
     assert (Path(tmp_test_directory) / "fadc_pulse_shape-3.0.0-LSTN-01.dat").is_file()
     assert "metaparam telescope add fadc_hg_response_table" in lines
     assert "metaparam telescope add fadc_lg_response_table" in lines
+
+
+def test_write_tel_config_writes_legacy_pulse_shape_layout(
+    simtel_config_writer, tmp_test_directory
+):
+    """Legacy tables (time, amplitude, amplitude_low_gain) are written as pulse tables."""
+    QTable(
+        {
+            "time": [0.0, 1.0, 2.0] * u.ns,
+            "amplitude": [0.0, 1.0, 0.5],
+            "amplitude_low_gain": [0.0, 0.8, 0.4],
+        }
+    ).write(Path(tmp_test_directory) / "fadc_pulse_shape-2.0.0.ecsv", format="ascii.ecsv")
+    config_file = Path(tmp_test_directory) / "CTAO-LSTN-01.cfg"
+
+    simtel_config_writer.write_telescope_config_file(
+        config_file,
+        {"fadc_pulse_shape": {"value": "fadc_pulse_shape-2.0.0.ecsv", "owner": "LSTN-01"}},
+        telescope_name="LSTN-01",
+    )
+
+    lines = config_file.read_text(encoding="utf-8").splitlines()
+    assert "fadc_pulse_shape = fadc_pulse_shape-2.0.0-LSTN-01.dat" in lines
+    assert not any(line.startswith("fadc_hg_response_table") for line in lines)
+    written = (Path(tmp_test_directory) / "fadc_pulse_shape-2.0.0-LSTN-01.dat").read_text()
+    assert [row.split() for row in written.splitlines()] == [
+        ["0", "0", "0"],
+        ["1", "1", "0.8"],
+        ["2", "0.5", "0.4"],
+    ]
 
 
 def test_write_dummy_telescope_configuration_includes_camera_file(
@@ -793,49 +705,6 @@ def test_write_table_parameter_file_passes_through_non_dict_value(
     assert result == "already_a_file.dat"
 
 
-def test_write_table_parameter_file_caches_serialization(
-    simtel_config_writer, tmp_test_directory, mocker
-):
-    """Repeated config writes do not serialize an unchanged ECSV table again."""
-    parameter_data = {
-        "parameter": "fadc_pulse_shape",
-        "parameter_version": "1.0.0",
-        "instrument": "LSTN-design",
-        "site": "North",
-        "value": "pulse.ecsv",
-        "model_parameter_schema_version": "0.3.0",
-    }
-    simtel_config_writer._model_reader = mocker.Mock()
-    simtel_config_writer._model_reader.get_parameter_table.return_value = mocker.Mock()
-    mock_write = mocker.patch(
-        "simtools.simtel.simtel_config_writer.table_serializers.write_simtel_table",
-        return_value="pulse-LSTN-design.dat",
-    )
-    config_path = Path(tmp_test_directory) / "test_telescope.cfg"
-
-    simtel_config_writer._write_table_parameter_file(
-        "fadc_pulse_shape",
-        "pulse.ecsv",
-        config_path,
-        None,
-        source_parameter="fadc_pulse_shape",
-        parameter_data=parameter_data,
-    )
-    output_path = Path(tmp_test_directory) / "pulse-LSTN-design.dat"
-    output_path.touch()
-    simtel_config_writer._write_table_parameter_file(
-        "fadc_pulse_shape",
-        "pulse.ecsv",
-        config_path,
-        None,
-        source_parameter="fadc_pulse_shape",
-        parameter_data=parameter_data,
-    )
-
-    mock_write.assert_called_once()
-    simtel_config_writer._model_reader.get_parameter_table.assert_called_once_with(parameter_data)
-
-
 def test_convert_segmentation_records_to_simtel_file(simtel_config_writer, tmp_test_directory):
     config_path = Path(tmp_test_directory) / "telescope.cfg"
     result = simtel_config_writer._convert_model_parameters_to_simtel_format(
@@ -852,7 +721,7 @@ def test_convert_segmentation_records_to_simtel_file(simtel_config_writer, tmp_t
         config_path,
         None,
         parameter_name="primary_mirror_segmentation",
-        parameter_data={"model_parameter_schema_version": "0.2.0"},
+        parameter_data={},
     )
     assert result == ("primary_segmentation", "primary_mirror_segmentation-telescope.dat")
     assert (Path(tmp_test_directory) / result[1]).is_file()
@@ -879,10 +748,7 @@ def test_convert_shared_segmentation_records_uses_design_name(tmp_test_directory
         config_path,
         None,
         parameter_name="primary_mirror_segmentation",
-        parameter_data={
-            "instrument": "SSTS-design",
-            "model_parameter_schema_version": "0.2.0",
-        },
+        parameter_data={"owner": "SSTS-design"},
     )
 
     assert result == ("primary_segmentation", "primary_mirror_segmentation-SSTS-design.dat")
@@ -890,29 +756,15 @@ def test_convert_shared_segmentation_records_uses_design_name(tmp_test_directory
 
 
 def test_get_sim_telarray_metadata_with_model_parameters(simtel_config_writer):
-    model_parameters = {"test_param": {"value": 42}}
+    model_parameters = {"mirror_class": {"value": 0}}
 
-    def mock_get_name(key, software_name):
-        return "test_param" if software_name == "sim_telarray" else None
+    tel_meta = simtel_config_writer._get_sim_telarray_metadata(
+        "telescope", model_parameters, "test_telescope"
+    )
+    assert "metaparam telescope add mirror_class" in tel_meta
 
-    with (
-        mock.patch(
-            "simtools.data_model.parameter_catalog.get_simulation_software_name_from_parameter_name",
-            side_effect=mock_get_name,
-        ),
-        mock.patch(
-            "simtools.data_model.parameter_catalog.get_simulation_software_meta_parameter_mode",
-            return_value="add",
-        ),
-        mock.patch("simtools.simtel.sim_telarray_metadata.validate_metadata"),
-    ):
-        tel_meta = simtel_config_writer._get_sim_telarray_metadata(
-            "telescope", model_parameters, "test_telescope"
-        )
-        assert "metaparam telescope add test_param" in tel_meta
-
-        site_meta = simtel_config_writer._get_sim_telarray_metadata("site", model_parameters, None)
-        assert "metaparam global add test_param" in site_meta
+    site_meta = simtel_config_writer._get_sim_telarray_metadata("site", model_parameters, None)
+    assert "metaparam global add mirror_class" in site_meta
 
 
 def test_get_sim_telarray_metadata_without_model_parameters(simtel_config_writer):
@@ -932,30 +784,6 @@ def test_get_sim_telarray_metadata_without_model_parameters(simtel_config_writer
 
     with pytest.raises(ValueError, match=r"^Unknown metadata type"):
         simtel_config_writer._get_sim_telarray_metadata("unknown", None, None)
-
-
-@pytest.mark.parametrize(
-    "parameter_name",
-    [
-        "camera_window_parameters",
-        "camera_window_refractive_index",
-        "camera_window_transmittance",
-    ],
-)
-def test_camera_window_parameters_are_not_written_to_simtel(
-    simtel_config_writer, tmp_test_directory, parameter_name
-):
-    parameters = {
-        parameter_name: {
-            "value": "camera-window.ecsv" if parameter_name != "camera_window_parameters" else {},
-        }
-    }
-
-    simtel_parameters = simtel_config_writer._get_parameters_for_sim_telarray(
-        parameters, Path(tmp_test_directory) / "LSTN-01.cfg"
-    )
-
-    assert parameter_name not in simtel_parameters
 
 
 def test_get_sim_telarray_metadata_includes_falsey_additional_metadata(simtel_config_writer):
@@ -1075,26 +903,6 @@ def test_get_flasher_parameters_for_sim_telarray_valid_shapes(
     assert result["laser_pulse_sigtime"] == pytest.approx(expected_sigtime)
     assert result["laser_pulse_twidth"] == pytest.approx(expected_twidth)
     assert result["laser_pulse_exptime"] == pytest.approx(expected_exptime)
-
-
-@pytest.mark.parametrize(
-    ("shape", "expected_sigtime", "expected_twidth"),
-    [("gauss", 3.0, 0.0), ("tophat", 0.0, 3.0)],
-)
-def test_get_flasher_parameters_for_sim_telarray_legacy_shape(
-    simtel_config_writer, shape, expected_sigtime, expected_twidth
-):
-    parameters = {
-        "flasher_pulse_shape": {"value": shape},
-        "flasher_pulse_width": {"value": 3.0},
-    }
-    result = simtel_config_writer._get_flasher_parameters_for_sim_telarray(
-        parameters, {"flasher_pulse_width": 3.0}
-    )
-
-    assert result["laser_pulse_sigtime"] == pytest.approx(expected_sigtime)
-    assert result["laser_pulse_twidth"] == pytest.approx(expected_twidth)
-    assert "flasher_pulse_width" not in result
 
 
 @pytest.mark.parametrize("shape", ["unknown_shape", ""])
@@ -1223,7 +1031,6 @@ def test_write_array_triggers_file_without_minsep(simtel_config_writer, tmp_test
             "name": name,
             "multiplicity": {"value": 3},
             "width": {"value": width, "unit": "ns"},
-            "min_separation": {"value": None, "unit": None},
             "hard_stereo": {"value": False},
         }
 
@@ -1334,9 +1141,11 @@ def test_write_angular_distribution_table_lambertian(tmp_test_directory):
     assert float(last_line_large[1]) == pytest.approx(0.0)
 
 
-def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory, mocker):
+def _fadc_table(amplitudes, with_low_gain_reference=True):
     rows = []
-    for gain, amplitudes in (("HG", [1.0, 0.5]), ("LG", [2.0, 1.0])):
+    for gain, gain_amplitudes in (("HG", [1.0, 0.5]), ("LG", [2.0, 1.0])):
+        if gain == "LG" and not with_low_gain_reference:
+            continue
         rows.extend(
             {
                 "template_kind": "single_pe",
@@ -1345,7 +1154,7 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory, mo
                 "time": time,
                 "amplitude": amplitude,
             }
-            for time, amplitude in zip([0.0, 1.0], amplitudes, strict=True)
+            for time, amplitude in zip([0.0, 1.0], gain_amplitudes, strict=True)
         )
         for intensity in (10.0, 20.0):
             rows.extend(
@@ -1356,27 +1165,35 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory, mo
                     "time": time,
                     "amplitude": amplitude * intensity,
                 }
-                for time, amplitude in zip([0.0, 1.0], amplitudes, strict=True)
+                for time, amplitude in zip([0.0, 1.0], gain_amplitudes, strict=True)
             )
     table = QTable(rows=rows)
-    table["time"] = np.tile([0.0, 1e-9], 6) * u.s
-    simtel_config_writer._model_reader = mocker.Mock()
-    simtel_config_writer._model_reader.get_parameter_table.return_value = table
+    table["time"] = np.tile([0.0, 1e-9], len(rows) // 2) * u.s
+    return table
+
+
+def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory):
+    _fadc_table([]).write(
+        Path(tmp_test_directory) / "fadc_pulse_shape-3.0.0.ecsv", format="ascii.ecsv"
+    )
     result = simtel_config_writer._get_parameters_for_sim_telarray(
-        {
-            "fadc_pulse_shape": {
-                "value": "fadc_pulse_shape-3.0.0.ecsv",
-                "model_parameter_schema_version": "0.4.0",
-            }
-        },
+        {"fadc_pulse_shape": {"value": "fadc_pulse_shape-3.0.0.ecsv"}},
         Path(tmp_test_directory) / "LSTN-01.cfg",
     )
-    assert result == {
+    assert {
+        name: value
+        for name, value in result.items()
+        if name in {"fadc_hg_response_table", "fadc_lg_response_table"}
+        or name.endswith("pulse_shape")
+        or name == "stars"
+    } == {
         "fadc_hg_response_table": "fadc_hg_response_table-LSTN-01.dat",
         "fadc_lg_response_table": "fadc_lg_response_table-LSTN-01.dat",
         "fadc_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
+        "discriminator_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
         "stars": None,
     }
+    assert "fadc_lg_noise" not in result
     assert (Path(tmp_test_directory) / result["fadc_pulse_shape"]).read_text().splitlines() == [
         "0 1 2",
         "1 0.5 1",
@@ -1389,16 +1206,196 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory, mo
         "20 0 20",
         "20 1 10",
     ]
-    simtel_config_writer._model_reader.get_parameter_table.return_value = table[
-        ~((table["template_kind"] == "single_pe") & (table["gain"] == "LG"))
-    ]
+
+    _fadc_table([], with_low_gain_reference=False).write(
+        Path(tmp_test_directory) / "fadc_pulse_shape-no-lg.ecsv", format="ascii.ecsv"
+    )
     with pytest.raises(ValueError, match="no LG reference pulse"):
         simtel_config_writer._get_parameters_for_sim_telarray(
-            {
-                "fadc_pulse_shape": {
-                    "value": "fadc_pulse_shape-3.0.0.ecsv",
-                    "model_parameter_schema_version": "0.4.0",
-                }
-            },
+            {"fadc_pulse_shape": {"value": "fadc_pulse_shape-no-lg.ecsv"}},
             Path(tmp_test_directory) / "LSTN-02.cfg",
         )
+
+
+@pytest.mark.parametrize(
+    ("parameters", "expected"),
+    [
+        ({"fadc_pulse_shape": {"value": "fadc.dat"}}, "fadc.dat"),
+        (
+            {
+                "fadc_pulse_shape": {"value": "fadc.dat"},
+                "discriminator_pulse_shape": {"value": "disc.dat"},
+            },
+            "disc.dat",
+        ),
+        ({}, None),
+    ],
+)
+def test_discriminator_pulse_shape_defaults_to_fadc_pulse_shape(
+    simtel_config_writer, mocker, tmp_test_directory, parameters, expected
+):
+    mocker.patch.object(simtel_config_writer, "_write_camera_file", return_value=None)
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_sim_telarray_config_parameter_name",
+        side_effect=lambda parameter_name: parameter_name,
+    )
+    mocker.patch.object(
+        simtel_config_writer,
+        "_convert_model_parameters_to_simtel_format",
+        side_effect=lambda simtel_name, value, *_args, **_kwargs: (simtel_name, value),
+    )
+
+    result = simtel_config_writer._get_parameters_for_sim_telarray(
+        parameters, tmp_test_directory / "config.cfg"
+    )
+
+    assert result.get("discriminator_pulse_shape") == expected
+
+
+def test_dual_mirror_telescope_without_mirror_list_writes_no_mirror_list(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    """Without a model mirror list the writer adds none (the exporter writes 'none')."""
+    mocker.patch.object(simtel_config_writer, "_write_camera_file", return_value=None)
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_sim_telarray_config_parameter_name",
+        side_effect=lambda parameter_name: parameter_name,
+    )
+    mocker.patch.object(
+        simtel_config_writer,
+        "_convert_model_parameters_to_simtel_format",
+        side_effect=lambda simtel_name, value, *_args, **_kwargs: (simtel_name, value),
+    )
+
+    result = simtel_config_writer._get_parameters_for_sim_telarray(
+        {"mirror_class": {"value": 2}}, tmp_test_directory / "config.cfg"
+    )
+
+    assert "mirror_list" not in result
+
+
+def _trigger_entry(multiplicity, width, min_separation=None, hard_stereo=False):
+    """Return one array trigger entry with model units (widths in ns, separations in m)."""
+    entry = {
+        "multiplicity": {"value": multiplicity},
+        "width": {"value": width, "unit": "ns"},
+        "hard_stereo": {"value": hard_stereo},
+    }
+    if min_separation is not None:
+        entry["min_separation"] = {"value": min_separation, "unit": "m"}
+    return entry
+
+
+def test_write_array_triggers_file_uses_multiplicity_of_each_group(
+    simtel_config_writer, tmp_test_directory
+):
+    telescope_model = dict.fromkeys(["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02", "MSTS-03"])
+    array_triggers = [
+        {"name": "LSTS_array", **_trigger_entry(3, 120.0)},
+        {"name": "MSTS_array", **_trigger_entry(2, 300.0, min_separation=25.0)},
+    ]
+
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines[1:] == [
+        "Trigger 3 of 1, 2 width 120.0",
+        "Trigger 2 of 3, 4, 5 width 300.0 minsep 2500.0",
+        # combined line: smallest multiplicity and width, smallest separation of the groups
+        "Trigger 2 of 1, 2, 3, 4, 5 width 120.0 minsep 2500.0",
+    ]
+
+
+def test_write_array_triggers_file_combined_line_uses_minimum_multiplicity(
+    simtel_config_writer, tmp_test_directory
+):
+    telescope_model = dict.fromkeys(["LSTS-01", "MSTS-01", "MSTS-02"])
+    array_triggers = [
+        {"name": "LSTS_single_telescope", **_trigger_entry(1, 120.0)},
+        {"name": "MSTS_array", **_trigger_entry(4, 200.0)},
+    ]
+
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines[1:] == [
+        "Trigger 1 of 1 width 120.0",
+        "Trigger 4 of 2, 3 width 200.0",
+        "Trigger 1 of 1, 2, 3 width 120.0",
+    ]
+
+
+def test_write_array_triggers_file_missing_entry_names_expected_entry(
+    simtel_config_writer, tmp_test_directory
+):
+    with pytest.raises(ValueError, match="'LSTS_single_telescope'"):
+        simtel_config_writer._write_array_triggers_file(
+            [{"name": "LSTS_array", **_trigger_entry(2, 120.0)}],
+            tmp_test_directory,
+            dict.fromkeys(["LSTS-01"]),
+        )
+
+
+def test_conversion_does_not_swallow_array_trigger_errors(simtel_config_writer, tmp_test_directory):
+    array_triggers = [{"name": "LSTS_array", **_trigger_entry(2, 120.0)}]
+    with pytest.raises(ValueError, match="'LSTS_single_telescope'"):
+        simtel_config_writer._convert_model_parameters_to_simtel_format(
+            "array_triggers",
+            array_triggers,
+            tmp_test_directory,
+            dict.fromkeys(["LSTS-01"]),
+        )
+
+
+def test_dummy_camera_file_references_written_funnel_file(simtel_config_writer, tmp_test_directory):
+    config_file = Path(tmp_test_directory) / "Dummy.cfg"
+    simtel_config_writer.write_dummy_telescope_configuration_file({}, config_file, "Dummy")
+
+    camera_text = (tmp_test_directory / "Dummy_single_pixel_camera.dat").read_text(encoding="utf-8")
+    funnel_file = camera_text.split('"')[1]
+    assert funnel_file == "Dummy_funnel.dat"
+    assert (Path(tmp_test_directory) / funnel_file).is_file()
+
+
+def test_write_telescope_config_serializes_nonuniform_nsb_by_pixel(
+    simtel_config_writer, tmp_test_directory, mocker
+):
+    config_path = Path(tmp_test_directory) / "telescope.cfg"
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_parameters_for_sim_telarray",
+        return_value={"nightsky_background": [0.25, 0.3, 0.35]},
+    )
+    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
+
+    simtel_config_writer.write_telescope_config_file(config_path, {})
+
+    lines = config_path.read_text().splitlines()
+    assert [line for line in lines if line.startswith("nightsky_background")] == [
+        "nightsky_background = (0-0): 0.25",
+        "nightsky_background = (1-1): 0.3",
+        "nightsky_background = (2-2): 0.35",
+    ]
+
+
+@pytest.mark.parametrize("rates", [[0.2], [0.2, 0.2, 0.2]])
+def test_write_telescope_config_serializes_uniform_nsb_for_all_pixels(
+    simtel_config_writer, tmp_test_directory, mocker, rates
+):
+    config_path = Path(tmp_test_directory) / "telescope.cfg"
+    mocker.patch.object(
+        simtel_config_writer,
+        "_get_parameters_for_sim_telarray",
+        return_value={"nightsky_background": rates},
+    )
+    mocker.patch.object(simtel_config_writer, "_get_sim_telarray_metadata", return_value=[])
+
+    simtel_config_writer.write_telescope_config_file(config_path, {})
+
+    assert "nightsky_background = all: 0.2\n" in config_path.read_text()

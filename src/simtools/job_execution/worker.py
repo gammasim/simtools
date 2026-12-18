@@ -23,7 +23,7 @@ from astropy import units as u
 
 from simtools import constants
 from simtools.job_execution.job import CommandOptions, JobSpec
-from simtools.model_repository.reader import create_model_reader_from_source_config
+from simtools.model_repository.source import repository_from_source_config
 from simtools.runtime.context import RunContext
 from simtools.runtime.dependencies import stage_corsika_interaction_tables
 
@@ -259,9 +259,7 @@ def _initialize_runtime(job_spec):
     """Restore the submitting application's runtime for function jobs."""
     if job_spec.context_spec is None:
         return None
-    return RunContext.from_spec(
-        job_spec.context_spec, model_reader=create_model_reader_from_source_config
-    )
+    return RunContext.from_spec(job_spec.context_spec, model_reader=repository_from_source_config)
 
 
 @contextmanager

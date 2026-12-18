@@ -1,0 +1,82 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.pixel.layout
+description: >-
+  Pixel layout of the camera, one row per pixel: pixel type, position, orientation and electronics
+  assignment.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: pixel_id
+    description: >-
+      Pixel identifier.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: type_id
+    description: >-
+      Pixel type identifier.
+    unit: null
+    datatype: int64
+  - name: x
+    description: >-
+      X position in the camera plane, before camera rotation.
+    unit: cm
+    datatype: float64
+  - name: y
+    description: >-
+      Y position in the camera plane, before camera rotation.
+    unit: cm
+    datatype: float64
+  - name: module
+    description: >-
+      Module number of the pixel.
+    unit: null
+    datatype: int64
+  - name: board
+    description: >-
+      Electronics board number.
+    unit: null
+    datatype: int64
+  - name: channel
+    description: >-
+      Input channel on the electronics board.
+    unit: null
+    datatype: int64
+  - name: module_id
+    description: >-
+      Module identifier (hexadecimal) that stays with a module if it is swapped.
+    unit: null
+    datatype: string
+  - name: z_offset
+    description: >-
+      Shift along the optical axis relative to the nominal focal surface; positive towards the
+      incoming light.
+    unit: cm
+    datatype: float64
+  - name: rotation
+    description: >-
+      Pixel rotation angle.
+    unit: deg
+    datatype: float64
+  - name: normal_x
+    description: >-
+      X component of the pixel axis direction (nx, ny, 1); 0 for the standard direction.
+    unit: null
+    datatype: float64
+  - name: normal_y
+    description: >-
+      Y component of the pixel axis direction (nx, ny, 1); 0 for the standard direction.
+    unit: null
+    datatype: float64
+legacy_description:
+- parameter: camera_pixel_layout
+  description: >-
+    Validated pixel layout used to generate a sim_telarray camera file.

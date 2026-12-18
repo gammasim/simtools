@@ -2,18 +2,18 @@
 applications:
 - application: simtools-maintain-simulation-model-write-array-element-positions
   docs:
-    title: Write ground array-element positions to a model repository
+    title: Write array-element positions (ground authoritative) to a model repository
     summary: >-
-      Convert a North-site ground position table into versioned array-element model-parameter files.
+      Write North-site positions (ground and UTM columns) as ground-authoritative records.
   configuration:
-    array_element_positions_file: ${static:telescope_positions-North-ground.ecsv}
+    array_element_positions_file: ${static:telescope_positions-North.ecsv}
     coordinate_system: ground
     output_path: simtools-output
     parameter_version: 0.1.0
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: array_element_position_ground.json
+      file: telescope.position-0.1.0.json
       output_sub_path: LSTN-04
   test_name: ground
 schema_name: application_workflow.metaschema

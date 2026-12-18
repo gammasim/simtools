@@ -1,0 +1,30 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:simtools:model:part:1.0.0
+type: object
+required:
+- type
+- properties
+properties:
+  $schema:
+    type: string
+  title:
+    type: string
+    minLength: 1
+  type:
+    const: object
+  required:
+    type: array
+    items:
+      type: string
+  properties:
+    type: object
+  parameter: false
+  schema_version: false
+  selector: false
+  applies_to: false
+  tables: false
+  plot_configuration: false
+  legacy_description: false
+  value_schema: false
+  optional: false

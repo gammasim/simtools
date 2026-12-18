@@ -9,164 +9,196 @@ description: |
 data:
   LSTN:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: "North"
   MSTN:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: "North"
     design_types: ["FlashCam", "NectarCam", "test"]
   LSTS:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: "South"
   MSTS:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: "South"
     design_types: ["FlashCam", "NectarCam", "test"]
   SSTS:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: "South"
     description: "Small-sized telescope"
   SCTS:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: "South"
     description: "Mid-sized Schwarzschild-Couder telescope"
   MSTx:
     collection: "telescopes"
+    kind: "telescope"
     observatory: "CTAO"
     site: ["North", "South"]
     design_types: ["FlashCam", "NectarCam", "test"]
     description: "Mid-sized telescope"
   ILLN:
     collection: "calibration_devices"
+    kind: "illuminator"
     observatory: "CTAO"
     site: "North"
     description: "Illuminator"
   RLDN:
     collection: "calibration_devices"
+    kind: "raman_lidar"
     observatory: "CTAO"
     site: "North"
     description: "Raman lidar"
   STPN:
     collection: "calibration_devices"
+    kind: "stellar_photometer"
     observatory: "CTAO"
     site: "North"
     description: "Wide-field stellar photometer"
   MSPN:
     collection: "calibration_devices"
+    kind: "sun_moon_photometer"
     observatory: "CTAO"
     site: "North"
     description: "Moon/sun photometer"
   CEIN:
     collection: "calibration_devices"
+    kind: "ceilometer"
     observatory: "CTAO"
     site: "North"
     description: "Ceilometer"
   WSTN:
     collection: "calibration_devices"
+    kind: "weather_station"
     observatory: "CTAO"
     site: "North"
     description: "Weather station"
   ASCN:
     collection: "calibration_devices"
+    kind: "all_sky_camera"
     observatory: "CTAO"
     site: "North"
     description: "All-sky camera"
   DUSN:
     collection: "calibration_devices"
+    kind: "dust_sensor"
     observatory: "CTAO"
     site: "North"
     description: "Dust sensor"
   LISN:
     collection: "calibration_devices"
+    kind: "lightning_sensor"
     observatory: "CTAO"
     site: "North"
     description: "Lightning sensor"
   ILLS:
     collection: "calibration_devices"
+    kind: "illuminator"
     observatory: "CTAO"
     site: "South"
     description: "Illuminator"
   RLDS:
     collection: "calibration_devices"
+    kind: "raman_lidar"
     observatory: "CTAO"
     site: "South"
     description: "Raman lidar"
   STPS:
     collection: "calibration_devices"
+    kind: "stellar_photometer"
     observatory: "CTAO"
     site: "South"
     description: "Wide-field stellar photometer"
   MSPS:
     collection: "calibration_devices"
+    kind: "sun_moon_photometer"
     observatory: "CTAO"
     site: "South"
     description: "Moon/sun photometer"
   CEIS:
     collection: "calibration_devices"
+    kind: "ceilometer"
     observatory: "CTAO"
     site: "South"
     description: "Ceilometer"
   WSTS:
     collection: "calibration_devices"
+    kind: "weather_station"
     observatory: "CTAO"
     site: "South"
     description: "Weather station"
   ASCS:
     collection: "calibration_devices"
+    kind: "all_sky_camera"
     observatory: "CTAO"
     site: "South"
     description: "All-sky camera"
   DUSS:
     collection: "calibration_devices"
+    kind: "dust_sensor"
     observatory: "CTAO"
     site: "South"
     description: "Dust sensor"
   LISS:
     collection: "calibration_devices"
+    kind: "lightning_sensor"
     observatory: "CTAO"
     site: "South"
     description: "Lightning sensor"
   MSFx:
     collection: "calibration_devices"
+    kind: "flat_fielding_device"
     observatory: "CTAO"
     site: ["North", "South"]
-    aliases: ["MSF"]
     design_types: ["FlashCam", "FlashCam-DC", "NectarCam", "test"]
     description: "Flat-fielding device (MST)"
   LSFN:
     collection: "calibration_devices"
+    kind: "flat_fielding_device"
     observatory: "CTAO"
     site: "North"
     description: "Flat-fielding device (LST)"
   LSFS:
     collection: "calibration_devices"
+    kind: "flat_fielding_device"
     observatory: "CTAO"
     site: "South"
     description: "Flat-fielding device (LST)"
   SSFS:
     collection: "calibration_devices"
+    kind: "flat_fielding_device"
     observatory: "CTAO"
     site: "South"
     description: "Flat-fielding device (SST)"
   SCFS:
     collection: "calibration_devices"
+    kind: "flat_fielding_device"
     observatory: "CTAO"
     site: "South"
     description: "Flat-fielding device (SCT)"
   HESS:
     collection: "telescopes"
+    kind: "telescope"
     site: "South"
     observatory: "HESS"
   MAGIC:
     collection: "telescopes"
+    kind: "telescope"
     site: "North"
     observatory: "MAGIC"
   VERITAS:
     collection: "telescopes"
+    kind: "telescope"
     site: "North"
     observatory: "VERITAS"

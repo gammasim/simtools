@@ -1,5 +1,7 @@
 #!/usr/bin/python3
 
+import json
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -58,7 +60,6 @@ def test_get_array_layouts_from_parameter_file_valid(mocker, mock_array_model):
             site="north",
             array_elements=None,
             layout_name="array1",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -67,7 +68,6 @@ def test_get_array_layouts_from_parameter_file_valid(mocker, mock_array_model):
             site="north",
             array_elements=None,
             layout_name="array2",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -144,7 +144,6 @@ def test_get_array_layouts_from_model_repository_with_layout_name(mock_array_mod
         site=site,
         array_elements=None,
         layout_name=layout_name,
-        ignore_software_version=False,
         model_reader=None,
         context=None,
     )
@@ -196,7 +195,6 @@ def test_get_array_layouts_from_model_repository_without_layout_name(mocker, moc
     mock_site_model.assert_called_once_with(
         site=site,
         model_version=model_version,
-        ignore_software_version=False,
         model_reader=None,
         context=None,
     )
@@ -209,7 +207,6 @@ def test_get_array_layouts_from_model_repository_without_layout_name(mocker, moc
             site=site,
             array_elements=None,
             layout_name="layout1",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -218,7 +215,6 @@ def test_get_array_layouts_from_model_repository_without_layout_name(mocker, moc
             site=site,
             array_elements=None,
             layout_name="layout2",
-            ignore_software_version=False,
             model_reader=None,
             context=None,
         ),
@@ -370,3 +366,24 @@ def test_read_array_layouts_from_repository_all_layouts(mocker):
     assert instance.get_array_elements_for_layout.call_count == 2
     instance.get_array_elements_for_layout.assert_any_call("LST")
     instance.get_array_elements_for_layout.assert_any_call("MST")
+
+
+def test_read_array_layouts_file_unwraps_model_record(tmp_test_directory):
+    record = {
+        "instrument": "OBS-North",
+        "parameter": "array.layout",
+        "value": {"value": [{"name": "a", "elements": ["LSTN-01"]}]},
+    }
+    path = Path(tmp_test_directory) / "record.json"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert array_layout_sources.read_array_layouts_file(path) == {
+        "site": "North",
+        "value": [{"name": "a", "elements": ["LSTN-01"]}],
+    }
+
+
+def test_read_array_layouts_file_plain_file(tmp_test_directory):
+    plain = {"site": "South", "value": [{"name": "a", "elements": ["MSTS-01"]}]}
+    path = Path(tmp_test_directory) / "plain.json"
+    path.write_text(json.dumps(plain), encoding="utf-8")
+    assert array_layout_sources.read_array_layouts_file(path) == plain

@@ -9,6 +9,32 @@ from simtools.model.site_model import SiteModel
 from simtools.utils import names, value_conversion
 
 
+def read_array_layouts_file(file_path):
+    """
+    Read array layouts from a file.
+
+    A model-parameter record of ``array.layout`` (as written by the model-parameter
+    applications) is reduced to its layouts and site; any other content is returned unchanged.
+
+    Parameters
+    ----------
+    file_path : str or Path
+        Layout file.
+
+    Returns
+    -------
+    dict
+        Array layouts (``value`` key) and, if known, ``site``.
+    """
+    data = ascii_handler.collect_data_from_file(file_path)
+    if data.get("parameter") == "array.layout" and isinstance(data.get("value"), dict):
+        return {
+            "site": str(data.get("instrument", "")).removeprefix("OBS-") or None,
+            "value": data["value"]["value"],
+        }
+    return data
+
+
 def get_array_layouts_from_parameter_file(
     file_path, model_version, coordinate_system="ground", array_layout_name=None, context=None
 ):
@@ -38,7 +64,7 @@ def get_array_layouts_from_parameter_file(
     ValueError
         If the file has no 'value' key.
     """
-    array_layouts = ascii_handler.collect_data_from_file(file_path)
+    array_layouts = read_array_layouts_file(file_path)
     try:
         value = array_layouts["value"]
     except KeyError as exc:
@@ -64,7 +90,6 @@ def get_array_layouts_from_model_repository(
     site,
     model_version,
     coordinate_system="ground",
-    ignore_software_version=False,
     model_reader=None,
     context=None,
 ):
@@ -81,9 +106,7 @@ def get_array_layouts_from_model_repository(
         Model version to retrieve.
     coordinate_system : str
         Coordinate system for the array elements (default: "ground").
-    ignore_software_version : bool
-        If True, skip the software version compatibility check.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.
@@ -99,7 +122,6 @@ def get_array_layouts_from_model_repository(
         site_model = SiteModel(
             site=site,
             model_version=model_version,
-            ignore_software_version=ignore_software_version,
             model_reader=model_reader,
             context=context,
         )
@@ -112,7 +134,6 @@ def get_array_layouts_from_model_repository(
             None,
             _layout_name,
             coordinate_system,
-            ignore_software_version,
             model_reader=model_reader,
             context=context,
         )
@@ -128,7 +149,6 @@ def get_array_layouts_using_telescope_lists_from_model_repository(
     site,
     model_version,
     coordinate_system="ground",
-    ignore_software_version=False,
     model_reader=None,
     context=None,
 ):
@@ -145,9 +165,7 @@ def get_array_layouts_using_telescope_lists_from_model_repository(
         Model version to retrieve.
     coordinate_system : str
         Coordinate system for the array elements (default: "ground").
-    ignore_software_version : bool
-        If True, skip the software version compatibility check.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.
@@ -181,7 +199,6 @@ def get_array_layouts_using_telescope_lists_from_model_repository(
                 telescope_list,
                 None,
                 coordinate_system,
-                ignore_software_version,
                 model_reader,
                 context=context,
             )
@@ -223,7 +240,6 @@ def _get_array_layout_dict(
     telescope_list,
     layout_name,
     coordinate_system,
-    ignore_software_version=False,
     model_reader=None,
     *,
     context,
@@ -234,7 +250,6 @@ def _get_array_layout_dict(
         site=site,
         array_elements=telescope_list,
         layout_name=layout_name,
-        ignore_software_version=ignore_software_version,
         model_reader=model_reader,
         context=context,
     )
@@ -265,7 +280,7 @@ def get_array_elements_from_model_repository(
         Site name for the array layouts.
     model_version : str
         Model version for the array layouts.
-    model_reader : SimulationModelReader, optional
+    model_reader : ModelRepository, optional
         Model reader.
     context : RunContext, optional
         Run context.

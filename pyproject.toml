@@ -115,12 +115,6 @@ scripts.simtools-inspect-file = "simtools.applications.inspect_file:main"
 scripts.simtools-maintain-simulation-model-add-production = """\
   simtools.applications.maintain_simulation_model_add_production:main\
   """
-scripts.simtools-maintain-simulation-model-compare-production-tables = """\
-  simtools.applications.maintain_simulation_model_compare_production_tables:main\
-  """
-scripts.simtools-maintain-simulation-model-verify-production-tables = """\
-  simtools.applications.maintain_simulation_model_verify_production_tables:main\
-  """
 scripts.simtools-maintain-simulation-model-write-array-element-positions = """\
   simtools.applications.maintain_simulation_model_write_array_element_positions:main\
   """
@@ -169,7 +163,8 @@ package-data.simtools = [
   "resources/*.yml",
   "schemas/*.yml",
   "schemas/input/*.yml",
-  "schemas/model_parameters/*.yml",
+  "schemas/model/*.yml",
+  "schemas/model_parameters/**/*.yml",
   "schemas/science_tests/*.yml",
 ]
 data-files.simtools = [ "dependency_versions.yml" ]
@@ -336,6 +331,10 @@ ini_options.addopts = [
 ]
 ini_options.markers = [
   "model_version_independent: integration test whose commands do not depend on --model_version.",
+  """\
+  real_processes: unit test that needs real multiprocessing worker processes (skipped when a ProcessPool cannot be \
+  created, e.g. in restricted sandboxes).\
+  """,
   "uses_model_repository: test reads simulation-model repository data.",
   "verifies_requirement(name): integration test verifies a requirement.",
   "verifies_usecase(name): integration test verifies a use case.",

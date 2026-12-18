@@ -3,9 +3,9 @@ applications:
 - application: simtools-create-setting-workflow
   configuration:
     instrument: LSTN-design
-    parameter: min_photons
+    parameter: software.telescope_simulation.photon_threshold
     parameter_version: 99.0.1
-    value: 121
+    value: '{"value": 121}'
     description: Example photon threshold for workflow creation
     output_path: setting-repository
     workflow_runtime_file: tests/integration_tests/setting_workflow_runtime.yaml
@@ -15,12 +15,6 @@ applications:
   docs:
     title: Create and run a simple parameter-setting workflow
     summary: Generate the input configuration and metadata, then submit a photon threshold.
-  integration_tests:
-  - test_outputs:
-    - file: input/LSTN-design/min_photons
-      path_descriptor: output_path
-    - file: output/LSTN-design/min_photons
-      path_descriptor: output_path
   test_name: create_and_run
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

@@ -52,6 +52,20 @@ jobs:
             read -r base_repo base_ref
             read -r head_repo head_ref
           } < model-refs
+          # The pull request may need models of a companion branch with its own name.
+          flavor=$(python ci/companion_refs.py models-flavor --default production)
+          companion_key=simulation-models
+          if [[ "$flavor" == development ]]; then
+            companion_key=simulation-models-dev
+            head_repo=$(python - <<'PYTHON'
+          import yaml
+          with open("dependency_versions.yml", encoding="utf-8") as source:
+              print(yaml.safe_load(source)["model-repository"]["development-repository-url"])
+          PYTHON
+          )
+          fi
+          companion_ref=$(python ci/companion_refs.py resolve "$companion_key")
+          if [[ -n "$companion_ref" ]]; then head_ref="$companion_ref"; fi
 
           clone_models() {
             repositories=("$1" "https://github.com/gammasim/${1##*/}")
@@ -213,6 +227,7 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
+          python ci/companion_refs.py install --obdeect-only
           mapfile -t base_dependencies < <(python - <<'PY'
           import tomllib
 
@@ -222,26 +237,34 @@ jobs:
           )
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${base_dependencies[@]}"
           cp src/simtools/_version.py ../base/src/simtools/_version.py
-      - name: Run array configuration comparison
-        shell: bash
-        run: |
-          set -euo pipefail
-          PYTHONPATH=tests python -m integration_tests.differential_array_config \
-            --base ../base --head . --output ../array-outputs --report array_report.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         if: >-
-          ${{ !cancelled() && needs.prepare_simulation_models.outputs.base_models !=
+          ${{ needs.prepare_simulation_models.outputs.base_models !=
           needs.prepare_simulation_models.outputs.head_models }}
         id: head_models
         with:
           name: head-models-repo
+      - name: Run array configuration comparison
+        env:
+          HEAD_MODELS_DIFFER: ${{ steps.head_models.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          head_models_args=()
+          if [[ "$HEAD_MODELS_DIFFER" == true ]]; then
+            python -m zipfile -e head-models.git.zip head-models.git
+            head_models_args=(--head-models "$GITHUB_WORKSPACE/head-models.git")
+          fi
+          PYTHONPATH=tests python -m integration_tests.differential_array_config \
+            --base ../base --head . --output ../array-outputs --report array_report.md \
+            "${head_models_args[@]}"
       - name: Validate configurations with pull-request models
         if: "!cancelled() && steps.head_models.outcome == 'success'"
         env:
           SIMTOOLS_SIMULATION_MODELS_GIT_PATH: ${{ github.workspace }}/head-models.git
         run: |
           set -euo pipefail
-          python -m zipfile -e head-models.git.zip head-models.git
+          [[ -d head-models.git ]] || python -m zipfile -e head-models.git.zip head-models.git
           PYTHONPATH=tests python - <<'PY'
           from integration_tests.differential_array_config import validate_head
           validate_head()
@@ -316,6 +339,13 @@ jobs:
         with:
           name: base-simtools-test-resources
           path: base-simtools-tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        if: >-
+          ${{ needs.prepare_simulation_models.outputs.base_models !=
+          needs.prepare_simulation_models.outputs.head_models }}
+        id: head_models
+        with:
+          name: head-models-repo
       - name: Extract simulation models repository
         run: |
           set -euo pipefail
@@ -346,6 +376,7 @@ jobs:
           git worktree add ../base "$BASE_SHA"
           cp ../base-runtime.env ../base/.env
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
+          python ci/companion_refs.py install --obdeect-only
           # The base commit runs from source and may require dependencies the head dropped.
           mapfile -t base_dependencies < <(python -c \
             'import tomllib; print(*tomllib.load(open("../base/pyproject.toml", "rb"))["project"]["dependencies"], sep="\n")')
@@ -363,8 +394,14 @@ jobs:
             --selection-checkout . --basetemp ../base-outputs \
             --model-versions "$DIFFERENTIAL_MODEL_VERSIONS"
       - name: Run pull-request outputs
+        env:
+          HEAD_MODELS_DIFFER: ${{ steps.head_models.outcome == 'success' }}
         run: |
           set -euo pipefail
+          if [[ "$HEAD_MODELS_DIFFER" == true ]]; then
+            python -m zipfile -e head-models.git.zip head-models.git
+            export SIMTOOLS_SIMULATION_MODELS_GIT_PATH="$GITHUB_WORKSPACE/head-models.git"
+          fi
           python tests/integration_tests/differential_outputs.py run --checkout . \
             --selection-checkout . --basetemp ../head-outputs \
             --model-versions "$DIFFERENTIAL_MODEL_VERSIONS"

@@ -6,54 +6,43 @@
    :exclude-members: main
 ```
 
-```{eval-rst}
-This script is used to maintain the simulation model repository. It allows to create
-new production tables by copying an existing base version and applies modifications
-to production tables and model parameters as provided in a configuration file (see
-the 'info.yml' examples in the simulation models repository).
+Build a simulation-model production from its `info.yml`, or check a stored production against it.
 
-To initialize a production version that does not yet have a directory, provide
-``--initialize_from`` with the existing base version. The command creates an initial
-``info.yml`` for the new version and exits without generating production tables. For example:
+The production tables of the new version are copied from its base version (the last entry of
+`model_version_history`) and changed as listed under `changes:`. Each entry is one of:
 
-.. code-block:: console
+- `version` and `activity_id`: the record is copied from the parameter-setting output
+  (`output/<instrument>/<activity path>/<activity_id>/`), optionally with `activity_path`;
+- `version` and `value`: the record is written from the value;
+- `version`: the record must already exist in the model;
+- `version: null`: the record is removed from the element's production table.
 
-    simtools-maintain-simulation-model-add-production \\
-        --simulation_models_path ../simulation-models \\
-        --model_version 7.0.1 \\
-        --initialize_from 7.0.0
+Records are written as JSON with sorted keys and two-space indentation. An existing record file
+must be identical to the new content, unless `--ignore_existing_parameter_version` is given.
 
-Initialization only works when the target production directory does not exist. The
-generated ``info.yml`` starts as a patch update with no changes and identifies the base
-version in ``model_version_history``. Add the desired changes to ``info.yml``, then run the
-command again without ``--initialize_from`` to generate the patch tables and model parameters.
-Use ``--initialize_update_type full_update`` to initialize a full update instead.
+The complete production is resolved and validated after the build.
 
-Two main use cases are covered by this script:
+Setting outputs are read from a local checkout (`--setting_repository_path`) or from the Git
+repository of `info.yml`, at the tag given by `--setting_workflows_git_tag` or the one in
+`info.yml`.
 
-1. full update: create a complete new set of production tables (e.g. for new major or minor
-   versions of the simulation models). This will copy all production tables from the source
-   directory and apply the modifications to the tables that are listed in the modifications file.
-   If the full update is based on a previous patch update, the full history of changes is applied
-   iteratively until the last base version is reached.
+Create the `info.yml` of a new version first with `--initialize_from`, then build it:
 
-2. patch update: create a set of new production tables including the changes defined in the
-   modifications file. No unmodified tables are copied. For new production tables with patch
-   modifications, the key-value pair 'base_model_version: <base_model version>' is added.
+```console
+simtools-maintain-simulation-model-add-production \
+  --simulation_models_path /path/to/repository \
+  --model_version 8.0.1 --initialize_from 8.0.0 --initialize_update_type patch_update
 
-Both use cases will also apply the modifications to the model parameters as defined in the
-modifications file.
-
-**Example**
-
-The following example applies a patch update with changes defined in a YAML file.
-
-.. code-block:: console
-
-    simtools-maintain-simulation-model-add-production \\
-        --simulation_models_path ../simulation-models-dev \\
-        --model_version 6.0.2
+simtools-maintain-simulation-model-add-production \
+  --simulation_models_path /path/to/repository \
+  --model_version 8.0.1 --setting_repository_path /path/to/parameter-setting
 ```
+
+With `--check`, nothing is written. Every production table is resolved through the model reader
+with descriptor validation, and all missing or invalid records are reported (any production). If
+`info.yml` lists a `model_version_history` base, the stored production tables and the records
+referenced by `info.yml` are also compared with the rebuilt content and all differences are
+reported; productions without a base skip only this comparison.
 
 ## Command line arguments
 
@@ -61,4 +50,11 @@ The following example applies a patch update with changes defined in a YAML file
 .. simtools-cli-help::
    :application: maintain_simulation_model_add_production
    :no-heading:
+```
+
+## Examples
+
+```{eval-rst}
+.. simtools-integration-example::
+    :file: maintain_simulation_model_add_production_check.yml
 ```

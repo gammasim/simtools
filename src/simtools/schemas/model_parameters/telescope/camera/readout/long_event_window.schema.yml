@@ -1,0 +1,76 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.readout.long_event_window
+description: >-
+  Long readout window used when at least a minimum number of trigger groups fired: number of summed
+  time bins, offset, and the minimum number of triggered groups. enabled false disables the long
+  readout window.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    properties:
+      enabled:
+        description: Long readout window is not used
+        const: false
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    - minimum_triggered_groups
+    - bins
+    - offset
+    properties:
+      enabled:
+        description: Long readout window is used
+        const: true
+      minimum_triggered_groups:
+        description: Minimum number of triggered groups for the long readout window
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 1
+      bins:
+        description: Number of summed time bins
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 1
+      offset:
+        description: Number of time bins before the trigger time at which the window starts
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+legacy_description:
+- parameter: fadc_long_event_threshold
+  description: >-
+    Number of trigger groups to enable long FADC readout mode. In this case the length of the
+    readout trace is given by fadc_long_sum_bins instead of fadc_sum_bins and the starting point as
+    fadc_long_sum_offset instead of fadc_sum_offset before the trigger time.
+- parameter: fadc_long_sum_bins
+  description: >-
+    Number of bins summed up in ADC sum data or read out in sampled data in case long FADC readout
+    mode is enabled. This number corresponds to the experimental length of the readout window. The
+    start of the readout window starts fadc_long_sum_offset bins before the calculated time of the
+    trigger, as long as the readout window fits fully in the simulated window. With peak sensing
+    readout, the same interval is used for searching the peak signal.
+- parameter: fadc_long_sum_offset
+  description: >-
+    Number of bins before telescope trigger where summing or reading of sampled data starts in case
+    long FADC readout mode is enabled (see also description of fadc_long_sum_bins). With peak
+    sensing readout, the same offset is used for setting the interval for the searching of the peak
+    signal. For negative values, the summing or reading starts after the trigger.

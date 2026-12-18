@@ -149,7 +149,7 @@ def _show_model_versions(args_dict, context=None):
     model_reader = _create_model_reader(args_dict, context=context)
     return ShowOptionsResult(
         option_name="model_version",
-        values=tuple(model_reader.get_model_versions()),
+        values=tuple(model_reader.model_versions()),
     )
 
 

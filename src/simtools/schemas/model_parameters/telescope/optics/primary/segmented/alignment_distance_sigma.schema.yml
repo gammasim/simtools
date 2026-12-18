@@ -1,0 +1,17 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.segmented.alignment_distance_sigma
+description: >-
+  Gaussian RMS spread of the random fluctuation of the aligned distance of the mirror panels from the focus.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  properties:
+    value:
+      minimum: 0
+applies_to:
+  telescope.optics.primary.type:
+  - segmented
+legacy_description:
+- parameter: mirror_align_random_distance
+  description: >-
+    Gaussian r.m.s. spread of random fluctuations in the aligned mirror distance from the focus.

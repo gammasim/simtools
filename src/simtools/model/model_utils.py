@@ -3,9 +3,13 @@
 
 import json
 import math
+from pathlib import Path
+
+import astropy.units as u
 
 from simtools.io import ascii_handler
 from simtools.model.calibration_model import CalibrationModel
+from simtools.model.model_parameter import InvalidModelParameterError, split_record_path
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
 from simtools.model_repository.reader import resolve_model_reader
@@ -13,12 +17,12 @@ from simtools.runtime.context import RunContext
 
 
 def export_model_files(model, destination=None, update_if_necessary=False):
-    """Export the parameter files of a model into its model directory.
+    """Export the sim_telarray table files of a model into its model directory.
 
     Parameters
     ----------
     model : ModelParameter
-        Model whose parameter files are exported.
+        Model whose table files are exported.
     destination : pathlib.Path, optional
         Target directory. Defaults to the model configuration directory.
     update_if_necessary : bool
@@ -26,10 +30,11 @@ def export_model_files(model, destination=None, update_if_necessary=False):
     """
     if update_if_necessary and model.model_files_exported:
         return
-    model.model_reader.export_model_files(
-        parameters=model.parameters,
-        dest=destination or model.config_file_directory,
-    )
+    _, tables = model.sim_telarray_parameters()
+    directory = Path(destination or model.config_file_directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for file_name, table_text in tables.items():
+        (directory / file_name).write_text(table_text, encoding="utf-8")
     model.model_files_exported = True
 
 
@@ -101,70 +106,85 @@ def initialize_simulation_models(
 
 def read_overwrite_model_parameter_dict(overwrite_model_parameters=None, context=None):
     """
-    Read overwrite model parameters dictionary.
+    Read and check the overwrite model parameters dictionary.
+
+    The dictionary has the form ``{element: {path: value}}``, where element is a model
+    element, its design, its site (``OBS-<site>``) or ``global``, and path is a canonical
+    model parameter path. An element without values (``null``) has no overrides. Elements
+    and values are checked where the overrides are applied (see ``ModelParameter``).
 
     Parameters
     ----------
     overwrite_model_parameters: dict or str, optional
-        Either a dictionary with model parameters to overwrite, or a file path.
+        Either a dictionary with model parameters to overwrite, or a JSON string or file path.
 
     Returns
     -------
     dict
-        Dictionary with model parameters to overwrite.
+        Dictionary with model parameters to overwrite (empty if none are given).
+
+    Raises
+    ------
+    ValueError
+        If the overrides do not have the form ``{element: {path: value}}``.
     """
     if overwrite_model_parameters is None:
         context = context or RunContext.from_environment()
         overwrite_model_parameters = context.args.get("overwrite_model_parameters")
-    if overwrite_model_parameters is None:
+    if not overwrite_model_parameters:
         return {}
 
-    if isinstance(overwrite_model_parameters, dict):
-        return _extract_changes_from_dict(overwrite_model_parameters)
-
     if isinstance(overwrite_model_parameters, str):
-        return _extract_changes_from_string(overwrite_model_parameters)
-
-    return {}
-
-
-def _extract_changes_from_dict(overwrite_dict):
-    """Extract changes from a dictionary."""
-    if "changes" in overwrite_dict:
-        return overwrite_dict["changes"]
-    if {"instrument", "parameter", "value"}.issubset(overwrite_dict):
-        entry = {"value": overwrite_dict["value"]}
-        if "unit" in overwrite_dict:
-            entry["unit"] = overwrite_dict["unit"]
-        return {overwrite_dict["instrument"]: {overwrite_dict["parameter"]: entry}}
-    return overwrite_dict
+        overwrite_model_parameters = _read_overwrite_string(overwrite_model_parameters)
+    if not isinstance(overwrite_model_parameters, dict):
+        raise ValueError(
+            "Overwrite model parameters must be a mapping of the form {element: {path: value}}, "
+            f"got {type(overwrite_model_parameters).__name__}."
+        )
+    _validate_overwrite_form(overwrite_model_parameters)
+    return overwrite_model_parameters
 
 
-def _extract_changes_from_string(overwrite_str):
-    """Extract changes from a string (JSON or file path)."""
+def _read_overwrite_string(overwrite_str):
+    """Read overwrite parameters from a JSON string or a file path."""
     try:
         parsed_data = json.loads(overwrite_str)
-        if isinstance(parsed_data, dict):
-            return _extract_changes_from_dict(parsed_data)
     except json.JSONDecodeError:
-        pass
+        parsed_data = ascii_handler.collect_data_from_file(file_name=overwrite_str)
+    if not isinstance(parsed_data, dict):
+        raise ValueError(
+            f"Overwrite model parameters must be a mapping, not {type(parsed_data).__name__}."
+        )
+    return parsed_data
 
-    data = ascii_handler.collect_data_from_file(file_name=overwrite_str)
-    if isinstance(data, dict):
-        return _extract_changes_from_dict(data)
-    return {}
+
+def _validate_overwrite_form(overwrite):
+    """Raise ValueError unless every entry is an element with a mapping of model paths."""
+    for element, values in overwrite.items():
+        if values is None:
+            continue
+        if not isinstance(values, dict):
+            raise ValueError(
+                f"Overwrite entry {element!r} must map model parameter paths to values, not "
+                f"{type(values).__name__}. Expected {{element: {{path: value}}}}."
+            )
+        for path in values:
+            try:
+                split_record_path(path)
+            except InvalidModelParameterError as exc:
+                raise ValueError(f"Overwrite entry {element!r}: {exc}") from exc
 
 
-def compute_telescope_transmission(pars: list[float], off_axis: float) -> float:
+def compute_telescope_transmission(transmission: dict, off_axis: float) -> float:
     """
     Compute telescope transmission (0 < T < 1) for a given off-axis angle.
 
-    The telescope transmission depends on the MC model used.
-
     Parameters
     ----------
-    pars: list of float
-        Parameters of the telescope transmission. Len(pars) should be 5 or 6.
+    transmission: dict
+        Value of the ``telescope.optics.shadowing.parameterized_transmission`` model
+        parameter: ``function`` ("constant" or "angular"), ``on_axis`` and, for the angular
+        function, ``amplitude``, ``angular_scale`` (quantity), and ``exponent``.
     off_axis: float
         Off-axis angle in deg.
 
@@ -173,12 +193,18 @@ def compute_telescope_transmission(pars: list[float], off_axis: float) -> float:
     float
         Telescope transmission.
     """
-    _deg_to_rad = math.pi / 180.0
-    if pars[1] == 0:
-        return pars[0]
+    on_axis = transmission["on_axis"]["value"]
+    if transmission["function"] == "constant":
+        return on_axis
 
-    t = math.sin(off_axis * _deg_to_rad) / (pars[3] * _deg_to_rad)
-    return pars[0] / (1.0 + pars[2] * t ** pars[4])
+    deg_to_rad = math.pi / 180.0
+    angular_scale = u.Quantity(
+        transmission["angular_scale"]["value"], transmission["angular_scale"]["unit"]
+    ).to_value(u.deg)
+    t = math.sin(off_axis * deg_to_rad) / (angular_scale * deg_to_rad)
+    amplitude = transmission["amplitude"]["value"]
+    exponent = transmission["exponent"]["value"]
+    return on_axis / (1.0 + amplitude * t**exponent)
 
 
 def get_array_elements_for_layout(

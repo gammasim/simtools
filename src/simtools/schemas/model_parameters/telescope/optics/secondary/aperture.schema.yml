@@ -1,0 +1,36 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.aperture
+description: >-
+  Outer and central hole diameter of the secondary.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - outer_diameter
+  - hole_diameter
+  properties:
+    outer_diameter:
+      description: Outer diameter
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      properties:
+        value:
+          minimum: 0
+    hole_diameter:
+      description: Diameter of the central non-reflective part; zero if there is none
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      properties:
+        value:
+          minimum: 0
+applies_to:
+  telescope.optics.design:
+  - dual_mirror
+legacy_description:
+- parameter: secondary_mirror_diameter
+  description: >-
+    The outer diameter of the secondary reflector. Used only in case mirror_list is not defined
+    (i.e., mirror_list=none).
+- parameter: secondary_mirror_hole_diameter
+  description: >-
+    The diameter of any non-reflective part of the secondary mirror. For the secondary, this should
+    not be a hole. With a segments defined, it effectively clips the inner edge of the segments

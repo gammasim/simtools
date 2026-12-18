@@ -1,0 +1,451 @@
+"""Light-source, site and global conversion; public sim_telarray export interface."""
+
+from __future__ import annotations
+
+import astropy.units as u
+
+from simtools.model.export_common import (
+    SITE_NAMES,
+    ModelExportError,
+    Output,
+    bundle_table_text,
+    load_bundle,
+    merge_outputs,
+    quantity_value,
+    sim_telarray_unit,
+)
+from simtools.model.export_telescope import (
+    convert_telescope,
+)
+from simtools.model_repository.bundle import Bundle
+
+# ----------------------------------------------------------------------------
+# Light-source conversion (flasher and illuminator instruments)
+# ----------------------------------------------------------------------------
+
+_LIGHT_SOURCE_TYPES = ("illuminator", "flat_fielding")
+_PULSE_SHAPE_NAMES = {
+    "gaussian": "Gauss",
+    "gaussian_exponential": "Gauss-Exponential",
+    "exponential": "Exponential",
+    "top_hat": "TopHat",
+}
+_ANGULAR_DISTRIBUTION_NAMES = {
+    "isotropic": "isotropic",
+    "gaussian": "Gauss",
+    "cone": "Cone",
+    "filled_cone": "FilledCone",
+    "lambertian": "Lambertian",
+    "rayleigh": "Rayleigh",
+    "parallel": "Parallel",
+}
+
+
+def _relative_jitter(node, path):
+    """Return the relative RMS jitter of a photon count (sim_telarray variation)."""
+    if "relative_jitter" not in node:
+        raise ModelExportError(f"{path} needs a relative_jitter to map to a sim_telarray variation")
+    return float(node["relative_jitter"]["value"])
+
+
+def _convert_photon_counts(bundle, out):
+    """Photons per pulse (emitted or at pixel, exactly one) with their relative variation."""
+    path = "light_source.emission.photons_per_pulse"
+    if not bundle.has(path):
+        return
+    node = bundle.value(path)
+    for kind, name, variation_name in (
+        ("emitted", "flasher_photons", "flasher_var_photons"),
+        ("at_pixel", "flasher_photons_at_pixel", "flasher_var_photons_at_pixel"),
+    ):
+        if kind in node:
+            out.put(name, node[kind], bundle, path)
+            out.put(variation_name, _relative_jitter(node, path), bundle, path)
+
+
+def _convert_light_position(bundle, out):
+    """Light-source position: device frame (flasher) or ground and UTM coordinates (illuminator)."""
+    path = "light_source.position"
+    position = bundle.value(path)
+    if position is None:
+        return
+    if "frame" in position:
+        values = [quantity_value(position[axis], "cm") for axis in ("x", "y", "z")]
+        out.put("flasher_position", [*values, position["frame"]], bundle, path)
+        return
+    for field, name in (
+        ("ground", "array_element_position_ground"),
+        ("utm", "array_element_position_utm"),
+    ):
+        if field in position:
+            values = [quantity_value(position[field][axis], "m") for axis in ("x", "y", "z")]
+            out.put(name, values, bundle, path)
+
+
+def _pulse_shape_width(node):
+    """Return the sim_telarray pulse width: the RMS of Gaussian shapes, the top-hat full width."""
+    if node["type"] in ("gaussian", "gaussian_exponential"):
+        return quantity_value(node["sigma"], "ns")
+    if node["type"] == "top_hat":
+        return quantity_value(node["width"], "ns")
+    return 0.0
+
+
+def _convert_pulse_shape(bundle, out):
+    """Pulse shape as sim_telarray ``[shape, width, exponential decay]`` (ns).
+
+    The model ``sigma`` (Gaussian RMS) or ``width`` (top-hat full width) and ``decay_time`` are
+    the second and third sim_telarray fields. Missing fields take the sim_telarray default 0.
+    The sim_telarray writers (``simtel/light_emission_config_writer.py`` and
+    ``simtel/simtel_config_writer.py``) read the width and decay from this list.
+    """
+    path = "light_source.emission.pulse_shape"
+    node = bundle.value(path)
+    if node["type"] not in _PULSE_SHAPE_NAMES:
+        raise ModelExportError(f"{path} type {node['type']!r} has no sim_telarray pulse shape")
+    values = [
+        _PULSE_SHAPE_NAMES[node["type"]],
+        _pulse_shape_width(node),
+        quantity_value(node["decay_time"], "ns") if "decay_time" in node else 0.0,
+    ]
+    out.put("flasher_pulse_shape", values, bundle, path)
+
+
+def _convert_emission(bundle, out):
+    """Emission angle, spectrum, trigger and pulse shape of a flasher or illuminator."""
+    path = "light_source.emission.angular_distribution"
+    angular = bundle.value(path)
+    out.put(
+        "flasher_angular_distribution",
+        _ANGULAR_DISTRIBUTION_NAMES[angular["type"]],
+        bundle,
+        path,
+    )
+    # isotropic, rayleigh and parallel distributions have no width (sim_telarray: 0 deg)
+    width = angular.get("sigma", angular.get("half_angle"))
+    out.put(
+        "flasher_angular_distribution_width",
+        quantity_value(width, "deg") if width is not None else 0.0,
+        bundle,
+        path,
+    )
+    path = "light_source.emission.spectrum"
+    spectrum = bundle.value(path)
+    if "table" in spectrum:
+        wavelengths = bundle.table(path)["wavelength"]
+        if len(wavelengths) != 1:
+            raise ModelExportError(
+                f"{path} is a table of {len(wavelengths)} wavelengths; sim_telarray takes one "
+                "emission wavelength (use a monochromatic spectrum)"
+            )
+        wavelength_nm = float(u.Quantity(wavelengths[0], wavelengths.unit).to_value(u.nm))
+    elif spectrum.get("type") in ("monochromatic", "gaussian"):
+        # sim_telarray emits at one wavelength: the peak of a Gaussian spectrum
+        wavelength_nm = quantity_value(spectrum["wavelength"], "nm")
+    else:
+        raise ModelExportError(
+            f"{path} type {spectrum.get('type')!r} has no sim_telarray wavelength"
+        )
+    out.put("flasher_wavelength", wavelength_nm, bundle, path)
+    path = "light_source.emission.external_trigger"
+    out.put("flasher_external_trigger", bundle.value(path)["value"], bundle, path)
+    _convert_pulse_shape(bundle, out)
+
+
+def _convert_illuminator_height(bundle, out):
+    """Tower height of an illuminator: height of its emission point above the ground."""
+    path = "light_source.tower_height"
+    out.put("illuminator_tower_height", quantity_value(bundle.value(path), "m"), bundle, path)
+
+
+def _convert_light_source(bundle: Bundle, out: Output):
+    """Add the sim_telarray flasher_* entries of a light-source (flasher or illuminator) bundle."""
+    light_type = bundle.value("light_source.type")["selected"]
+    if light_type not in _LIGHT_SOURCE_TYPES:
+        raise ModelExportError(f"light_source.type {light_type!r} has no sim_telarray flasher type")
+    out.put("flasher_type", light_type, bundle, "light_source.type")
+    _convert_light_position(bundle, out)
+    _convert_photon_counts(bundle, out)
+    _convert_emission(bundle, out)
+    path = "light_source.emission.pulse_offset"
+    out.put("flasher_pulse_offset", quantity_value(bundle.value(path), "ns"), bundle, path)
+    path = "light_source.emission.photon_bunch_size"
+    out.put("flasher_bunch_size", bundle.value(path)["value"], bundle, path)
+    if bundle.has("light_source.tower_height"):
+        if light_type != "illuminator":
+            raise ModelExportError("only illuminators have a tower height")
+        _convert_illuminator_height(bundle, out)
+
+
+def _convert_instrument(bundle: Bundle, site_bundle: Bundle, out: Output, config_out):
+    """Add the instrument-scope entries of a telescope, design or light-source bundle.
+
+    Site bundles and bundles without parameters (empty production tables) add no
+    instrument-scope entries; site entries are written from the site bundle.
+    """
+    if bundle.instrument in SITE_NAMES or not bundle.parameters:
+        return
+    if bundle.has("light_source.type"):
+        _convert_light_source(bundle, out)
+    else:
+        convert_telescope(bundle, site_bundle, out, config_out)
+
+
+# ----------------------------------------------------------------------------
+# Site and global conversion
+# ----------------------------------------------------------------------------
+
+
+def _convert_location(bundle, out):
+    """Write the reference point, coordinate system and observation level of a site."""
+    if not bundle.has("array.location"):
+        return
+    location = bundle.value("array.location")
+    path = "array.location"
+    reference = location.get("reference_point", {})
+    for field, name, target in (
+        ("altitude", "reference_point_altitude", "m"),
+        ("latitude", "reference_point_latitude", "deg"),
+        ("longitude", "reference_point_longitude", "deg"),
+        ("utm_east", "reference_point_utm_east", "m"),
+        ("utm_north", "reference_point_utm_north", "m"),
+    ):
+        if field in reference:
+            out.put(name, quantity_value(reference[field], target), bundle, path)
+    if "array_coordinates" in location:
+        out.put(
+            "array_coordinates",
+            quantity_value(location["array_coordinates"], None),
+            bundle,
+            path,
+        )
+    if "coordinate_system" in location:
+        epsg = location["coordinate_system"]["value"]
+        out.put("epsg_code", int(str(epsg).split(":")[1]), bundle, path)
+    if "observation_level" in location:
+        out.put(
+            "corsika_observation_level",
+            quantity_value(location["observation_level"], "m"),
+            bundle,
+            path,
+        )
+
+
+def _convert_geomagnetic_field(bundle, out):
+    """Geomagnetic field of a site."""
+    if not bundle.has("environment.geomagnetic_field"):
+        return
+    field = bundle.value("environment.geomagnetic_field")
+    path = "environment.geomagnetic_field"
+    out.put("geomag_horizontal", quantity_value(field["horizontal"], "uT"), bundle, path)
+    out.put("geomag_vertical", quantity_value(field["vertical"], "uT"), bundle, path)
+    out.put("geomag_rotation", quantity_value(field["declination"], "deg"), bundle, path)
+
+
+def _convert_night_sky_site(bundle, out):
+    """Night-sky background records of a site."""
+    if bundle.has("environment.nsb.reference_brightness"):
+        out.put(
+            "nsb_reference_value",
+            quantity_value(bundle.value("environment.nsb.reference_brightness"), "1 / (ns sr cm2)"),
+            bundle,
+            "environment.nsb.reference_brightness",
+        )
+    if bundle.has("environment.nsb.scaling"):
+        out.put(
+            "nsb_scaling_factor",
+            bundle.value("environment.nsb.scaling")["value"],
+            bundle,
+            "environment.nsb.scaling",
+        )
+    for path, name in (
+        ("environment.nsb.reference_spectrum", "nsb_reference_spectrum"),
+        ("environment.nsb.spectrum", "nsb_spectrum"),
+    ):
+        if bundle.has(path):
+            out.put_file(name, bundle_table_text(bundle, path), bundle, path)
+
+
+def _convert_arrays(bundle, out):
+    """Array layout, trigger and visibility records of a site."""
+    if bundle.has("array.layout"):
+        out.put(
+            "array_layouts",
+            bundle.value("array.layout")["value"],
+            bundle,
+            "array.layout",
+        )
+    if bundle.has("array.trigger.configuration"):
+        out.put(
+            "array_triggers",
+            bundle.value("array.trigger.configuration")["value"],
+            bundle,
+            "array.trigger.configuration",
+        )
+    if bundle.has("array.trigger.coincidence_window"):
+        out.put(
+            "array_window",
+            quantity_value(bundle.value("array.trigger.coincidence_window"), "ns"),
+            bundle,
+            "array.trigger.coincidence_window",
+        )
+    if bundle.has("array.illuminator_visibility"):
+        out.put_file(
+            "illuminator_telescope_visibility",
+            bundle_table_text(bundle, "array.illuminator_visibility"),
+            bundle,
+            "array.illuminator_visibility",
+        )
+
+
+def _convert_site(bundle: Bundle, out: Output):
+    """Site records (OBS-North or OBS-South) to sim_telarray site names."""
+    _convert_location(bundle, out)
+    _convert_geomagnetic_field(bundle, out)
+    for path, name in (
+        ("environment.atmosphere.profile", "atmospheric_profile"),
+        ("environment.atmosphere.transmission", "atmospheric_transmission"),
+    ):
+        if bundle.has(path):
+            out.put_file(name, bundle_table_text(bundle, path), bundle, path)
+    _convert_night_sky_site(bundle, out)
+    _convert_arrays(bundle, out)
+
+
+# CORSIKA ranges and cutoffs: named model fields in the order of the sim_telarray list.
+_GROUPED_GLOBAL = {
+    "physics.cherenkov_photon_wavelength_range": (
+        "corsika_cherenkov_photon_wavelength_range",
+        ("minimum", "maximum"),
+    ),
+    "physics.particle_kinetic_energy_cutoff": (
+        "corsika_particle_kinetic_energy_cutoff",
+        ("hadrons", "muons", "electrons", "photons"),
+    ),
+}
+
+
+def _convert_global(bundle: Bundle, out: Output):
+    """Global software and physics records to sim_telarray corsika_* and sim_telarray names."""
+    for path, (name, fields) in _GROUPED_GLOBAL.items():
+        if bundle.has(path):
+            node = bundle.value(path)
+            value = [quantity_value(node[field], sim_telarray_unit(name)) for field in fields]
+            out.put(name, value, bundle, path)
+    mapping = {
+        "software.sim_telarray.random_generator": "random_generator",
+        "software.corsika.cherenkov_photon_bunch_size": "corsika_cherenkov_photon_bunch_size",
+        "software.corsika.iact_max_bunches": "corsika_iact_max_bunches",
+        "physics.first_interaction_height": "corsika_first_interaction_height",
+        "physics.starting_grammage": "corsika_starting_grammage",
+    }
+    for path, name in mapping.items():
+        if not bundle.has(path):
+            continue
+        node = bundle.value(path)
+        if isinstance(node, dict) and "value" in node:
+            value = quantity_value(node, sim_telarray_unit(name))
+        else:
+            value = node
+        out.put(name, value, bundle, path)
+
+
+# ----------------------------------------------------------------------------
+# Public interface
+# ----------------------------------------------------------------------------
+
+
+def _convert_scopes(telescope_bundle_dir, site_bundle_dir, global_bundle_dir):
+    """Convert the instrument, site and global bundles into one collector per scope."""
+    telescope = load_bundle(telescope_bundle_dir)
+    site_bundle = load_bundle(site_bundle_dir)
+    global_bundle = load_bundle(global_bundle_dir)
+    scopes = {"instrument": Output(), "site": Output(), "global": Output()}
+    _convert_instrument(telescope, site_bundle, scopes["instrument"], scopes["global"])
+    _convert_site(site_bundle, scopes["site"])
+    _convert_global(global_bundle, scopes["global"])
+    return scopes
+
+
+def to_sim_telarray_scopes(telescope_bundle_dir, site_bundle_dir, global_bundle_dir):
+    """Return the sim_telarray entries of an instrument, grouped by owner scope.
+
+    The instrument scope holds the entries of the instrument bundle (telescope, design or
+    light source); the site scope holds the entries of the site bundle; the global scope holds
+    the entries of the global bundle (CORSIKA and sim_telarray configuration).
+
+    Returns
+    -------
+    dict
+        Scope name (``instrument``, ``site``, ``global``) -> ``(parameters, tables)`` as in
+        :func:`to_sim_telarray_parameters`.
+    """
+    scopes = _convert_scopes(telescope_bundle_dir, site_bundle_dir, global_bundle_dir)
+    return {scope: (output.parameters, output.tables) for scope, output in scopes.items()}
+
+
+def to_sim_telarray_parameters(telescope_bundle_dir, site_bundle_dir, global_bundle_dir):
+    """Return sim_telarray parameters and ECSV tables for one telescope.
+
+    Parameters
+    ----------
+    telescope_bundle_dir : str or Path
+        Resolved bundle of the telescope instrument (also a design or light source).
+    site_bundle_dir : str or Path
+        Resolved bundle of the telescope's site (OBS-North or OBS-South).
+    global_bundle_dir : str or Path
+        Resolved bundle of the global software and physics records.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        ``parameters``: sim_telarray name -> entry in the format of
+        ``SimulationModelReader.get_model_parameters``.
+        ``tables``: ECSV file name -> ECSV text for every file parameter.
+    """
+    scopes = _convert_scopes(telescope_bundle_dir, site_bundle_dir, global_bundle_dir)
+    return merge_outputs(list(scopes.values()))
+
+
+def _site_outputs(site_bundle_dir, global_bundle_dir):
+    """Convert the site and global bundles into one collector per scope."""
+    site_bundle = load_bundle(site_bundle_dir)
+    global_bundle = load_bundle(global_bundle_dir)
+    site_output = Output()
+    global_output = Output()
+    _convert_site(site_bundle, site_output)
+    _convert_global(global_bundle, global_output)
+    return {"site": site_output, "global": global_output}
+
+
+def to_sim_telarray_site_scopes(site_bundle_dir, global_bundle_dir):
+    """Return the site and global entries of a site, grouped by owner scope.
+
+    Returns
+    -------
+    dict
+        Scope name (``site``, ``global``) -> ``(parameters, tables)`` as in
+        :func:`to_sim_telarray_parameters`.
+    """
+    outputs = _site_outputs(site_bundle_dir, global_bundle_dir)
+    return {scope: (output.parameters, output.tables) for scope, output in outputs.items()}
+
+
+def to_sim_telarray_site_parameters(site_bundle_dir, global_bundle_dir):
+    """Return sim_telarray site and global parameters and ECSV tables, without a telescope.
+
+    Parameters
+    ----------
+    site_bundle_dir : str or Path
+        Resolved bundle of the site (OBS-North or OBS-South).
+    global_bundle_dir : str or Path
+        Resolved bundle of the global software and physics records.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        Same shape as :func:`to_sim_telarray_parameters`, with ``sites`` and
+        ``configuration_corsika`` / ``configuration_sim_telarray`` entries.
+    """
+    outputs = _site_outputs(site_bundle_dir, global_bundle_dir)
+    return merge_outputs(list(outputs.values()))

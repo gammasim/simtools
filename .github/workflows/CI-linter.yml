@@ -61,6 +61,7 @@ jobs:
       - name: Python dependencies
         run: |
           bash .github/scripts/install_python_dependencies.sh -e '.[tests,dev,doc]'
+          python ci/companion_refs.py install --obdeect-only
           pip check
 
       - name: Dotenv linter

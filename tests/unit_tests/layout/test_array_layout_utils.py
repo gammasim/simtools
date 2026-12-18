@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,30 +16,69 @@ PATCH_ASCII_COLLECT_FILE = "simtools.layout.array_layout_utils.ascii_handler.col
 PATCH_SITEMODEL = "simtools.layout.array_layout_utils.SiteModel"
 
 
-def _write_position_file(tmp_test_directory, coordinate_system):
+def _write_position_file(tmp_test_directory):
     table = QTable()
-    if coordinate_system == "utm":
-        table["asset_code"] = ["MSTN"]
-        table["sequence_number"] = ["03"]
-        table["utm_east"] = [217401.1] * u.m
-        table["utm_north"] = [3185000.0] * u.m
-        table["altitude"] = [2200.0] * u.m
-        file_name = "north-utm.ecsv"
-    else:
-        table["telescope_name"] = ["MSTN-03"]
-        table["position_x"] = [26.86] * u.m
-        table["position_y"] = [-12.5] * u.m
-        table["position_z"] = [2200.0] * u.m
-        file_name = "north-ground.ecsv"
-    file_path = tmp_test_directory / file_name
+    table["telescope_name"] = ["MSTS-01"]
+    table["position_x"] = [26.86] * u.m
+    table["position_y"] = [-12.5] * u.m
+    table["position_z"] = [2200.0] * u.m
+    table["utm_east"] = [217401.1] * u.m
+    table["utm_north"] = [3185000.0] * u.m
+    table["altitude"] = [2200.0] * u.m
+    file_path = tmp_test_directory / "south-positions.ecsv"
     table.write(file_path, format="ascii.ecsv", overwrite=True)
     return file_path
+
+
+def _read_position_record(tmp_test_directory):
+    record_file = Path(tmp_test_directory, "MSTS-01", "telescope.position-5.7.0.json")
+    assert record_file.exists()
+    return ascii_handler.collect_data_from_file(record_file)
 
 
 @pytest.fixture
 def mock_model_data_writer():
     with patch("simtools.layout.array_layout_utils.ModelDataWriter") as mock:
         yield mock
+
+
+_ARRAY_LAYOUT = "array.layout"
+
+
+class _LayoutBundle:
+    """Minimal model bundle holding one array.layout parameter."""
+
+    def __init__(self):
+        self.design = None
+        self.parameters = {
+            _ARRAY_LAYOUT: {
+                "parameter_version": "1.0.0",
+                "schema_version": "1.0.0",
+                "value": {
+                    "value": [
+                        {"name": "test_layout", "elements": ["MSTS-01", "SSTS-01", "MSTS-02"]},
+                        {"name": "1mst", "elements": ["MSTS-01"]},
+                    ]
+                },
+            }
+        }
+
+    def has(self, path):
+        return path in self.parameters
+
+    def value(self, path):
+        return self.parameters[path]["value"]
+
+    def parameter_version(self, path):
+        return self.parameters[path]["parameter_version"]
+
+
+@pytest.fixture
+def layout_model_repository(mocker):
+    """Model repository with an inline South array.layout (no model data files)."""
+    reader = mocker.MagicMock()
+    reader.bundle.return_value = _LayoutBundle()
+    return reader
 
 
 @pytest.fixture
@@ -53,13 +93,13 @@ def test_write_array_layouts(mock_model_data_writer, run_context):
         "updated_parameter_version": "v1",
     }
     output_file = run_context.paths.get_output_file(
-        "array_layouts-v1.json", sub_dir="array_layouts"
+        "layout-v1.json", sub_dir=Path("array", "layout")
     )
     array_layout_utils.write_array_layouts(array_layouts, args_dict, context=run_context)
 
-    mock_model_data_writer.write_model_parameter.assert_called_once_with(
-        parameter_name="array_layouts",
-        value=array_layouts["value"],
+    mock_model_data_writer.write_model_record.assert_called_once_with(
+        parameter="array.layout",
+        value={"value": array_layouts["value"]},
         instrument="OBS-North",
         parameter_version="v1",
         output_file=output_file,
@@ -281,7 +321,7 @@ def test_build_associated_data_from_metadata():
 
 
 def test_validate_array_layouts_with_model_repository_valid():
-    production_table = {"parameters": {"tel1": {}, "tel2": {}, "tel3": {}, "tel4": {}}}
+    model_elements = ["tel1", "tel2", "tel3", "tel4"]
 
     array_layouts = {
         "value": [
@@ -291,13 +331,13 @@ def test_validate_array_layouts_with_model_repository_valid():
     }
 
     result = array_layout_utils.validate_array_layouts_with_model_repository(
-        production_table, array_layouts
+        model_elements, array_layouts
     )
     assert result == array_layouts
 
 
 def test_validate_array_layouts_with_model_repository_invalid():
-    production_table = {"parameters": {"tel1": {}, "tel2": {}}}
+    model_elements = ["tel1", "tel2"]
 
     array_layouts = {
         "value": [
@@ -308,7 +348,7 @@ def test_validate_array_layouts_with_model_repository_invalid():
 
     with pytest.raises(ValueError, match=r"Invalid array elements found: \['tel3', 'tel4'\]"):
         array_layout_utils.validate_array_layouts_with_model_repository(
-            production_table, array_layouts
+            model_elements, array_layouts
         )
 
 
@@ -375,80 +415,59 @@ def test_validate_array_layout_subset_of_reference_duplicate_or_empty():
         )
 
 
-def test_prepare_array_layouts_for_submission_direct(mocker):
-    model_source = mocker.Mock()
-    model_source.get_model_parameter.return_value = {
-        "array_layouts": {
-            "site": "South",
-            "value": [
-                {"name": "hyper_array", "elements": ["MSTS-01", "MSTS-301"]},
-            ],
-        }
-    }
+def test_prepare_array_layouts_for_submission_direct(layout_model_repository):
     args = {
         "array_layouts": None,
         "array_layout_name": "dual-camera",
-        "array_element_list": ["MSTS-01", "MSTS-301"],
-        "reference_array_layout": "hyper_array",
+        "array_element_list": ["MSTS-01", "SSTS-01"],
+        "reference_array_layout": "test_layout",
         "site": "South",
-        "model_version": ["7.0.0"],
-        "parameter_version": "3.0.0",
-        "updated_parameter_version": "3.0.99",
+        "model_version": ["8.0.0"],
+        "parameter_version": "1.0.0",
+        "updated_parameter_version": "1.0.1",
     }
 
     result, model_version = array_layout_utils.prepare_array_layouts_for_submission(
-        model_source, args
+        layout_model_repository, args
     )
 
-    assert model_version == "7.0.0"
-    assert result["value"][-1] == {
-        "name": "dual-camera",
-        "elements": ["MSTS-01", "MSTS-301"],
-    }
-    assert result["value"][0] == {
-        "name": "hyper_array",
-        "elements": ["MSTS-01", "MSTS-301"],
-    }
-    model_source.get_model_parameter.assert_called_once_with(
-        parameter="array_layouts",
-        site="South",
-        array_element_name=None,
-        parameter_version="3.0.0",
-    )
-
-    with pytest.raises(ValueError, match="requires a non-empty telescope list"):
-        array_layout_utils.validate_array_layout_subset_of_reference(
-            layout_name="empty",
-            elements=[],
-            reference_elements=["MSTS-01"],
-            reference_layout_name="hyper_array",
-        )
+    assert model_version == "8.0.0"
+    assert result["value"][-1] == {"name": "dual-camera", "elements": ["MSTS-01", "SSTS-01"]}
+    assert any(layout["name"] == "test_layout" for layout in result["value"])
 
 
-def test_prepare_array_layouts_for_submission_rejects_existing_name(mocker):
-    model_source = mocker.Mock()
-    model_source.get_model_parameter.return_value = {
-        "array_layouts": {
-            "site": "South",
-            "value": [
-                {"name": "hyper_array", "elements": ["MSTS-01", "MSTS-301"]},
-                {"name": "existing-layout", "elements": ["MSTS-01"]},
-            ],
-        }
-    }
+def test_prepare_array_layouts_for_submission_rejects_existing_name(layout_model_repository):
     args = {
         "array_layouts": None,
-        "array_layout_name": "existing layout",
+        "array_layout_name": "1mst",
         "array_element_list": ["MSTS-01"],
-        "reference_array_layout": "hyper_array",
+        "reference_array_layout": "test_layout",
         "site": "South",
-        "model_version": ["7.0.0"],
-        "parameter_version": "3.0.0",
-        "updated_parameter_version": "3.0.99",
+        "model_version": ["8.0.0"],
+        "parameter_version": "1.0.0",
+        "updated_parameter_version": "1.0.1",
     }
 
     with pytest.raises(ValueError, match="already exists"):
-        array_layout_utils.prepare_array_layouts_for_submission(model_source, args)
+        array_layout_utils.prepare_array_layouts_for_submission(layout_model_repository, args)
+
+
+def test_prepare_array_layouts_for_submission_rejects_other_parameter_version(
+    layout_model_repository,
+):
+    args = {
+        "array_layouts": None,
+        "array_layout_name": "dual-camera",
+        "array_element_list": ["MSTS-01"],
+        "reference_array_layout": "hyper_array",
+        "site": "South",
+        "model_version": ["8.0.0"],
+        "parameter_version": "9.9.9",
+        "updated_parameter_version": "9.9.10",
+    }
+
+    with pytest.raises(ValueError, match=r"parameter version 1.0.0, not 9.9.9"):
+        array_layout_utils.prepare_array_layouts_for_submission(layout_model_repository, args)
 
 
 def test_prepare_array_layouts_for_submission_file_input(mocker):
@@ -470,19 +489,89 @@ def test_prepare_array_layouts_for_submission_file_input(mocker):
 
     assert result is layouts
     assert model_version == "7.0.0"
-    model_source.get_model_parameter.assert_not_called()
+    model_source.bundle.assert_not_called()
 
 
-def test_prepare_array_layouts_for_submission_rejects_mixed_input(mocker):
+def write_layout_record(directory, site, layouts):
+    """Write an array.layout record file and return its path."""
+    path = Path(directory) / f"layout-{site}.json"
+    record = {
+        "parameter": "array.layout",
+        "instrument": f"OBS-{site}",
+        "parameter_version": "1.0.0",
+        "value": {"value": layouts},
+    }
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
+
+
+def test_prepare_array_layouts_for_submission_adds_layout_to_file(mocker, tmp_test_directory):
+    file_path = write_layout_record(
+        tmp_test_directory,
+        "South",
+        [{"name": "hyper_array", "elements": ["MSTS-01", "SSTS-01", "SSTS-02"]}],
+    )
+    model_source = mocker.Mock()
+    args = {
+        "array_layouts": str(file_path),
+        "array_layout_name": "dual-camera",
+        "array_element_list": ["MSTS-01", "SSTS-01"],
+        "reference_array_layout": "hyper_array",
+        "site": "South",
+        "model_version": "7.0.0",
+        "updated_parameter_version": "3.0.0",
+    }
+
+    result, model_version = array_layout_utils.prepare_array_layouts_for_submission(
+        model_source, args
+    )
+
+    assert model_version == "7.0.0"
+    assert [layout["name"] for layout in result["value"]] == ["hyper_array", "dual-camera"]
+    model_source.bundle.assert_not_called()
+
+
+def test_prepare_array_layouts_for_submission_file_and_layout_require_version(mocker):
     args = {
         "array_layouts": "array_layouts.json",
         "array_layout_name": "new-layout",
-        "array_element_list": None,
+        "array_element_list": ["MSTS-01"],
+        "site": "South",
         "model_version": "7.0.0",
     }
 
-    with pytest.raises(ValueError, match="Use either array_layouts"):
+    with pytest.raises(ValueError, match=r"requires: updated_parameter_version$"):
         array_layout_utils.prepare_array_layouts_for_submission(mocker.Mock(), args)
+
+
+def test_read_base_array_layouts_from_file(mocker, tmp_test_directory):
+    layouts = [{"name": "alpha", "elements": ["LSTN-01"]}]
+    file_path = write_layout_record(tmp_test_directory, "North", layouts)
+    model_source = mocker.Mock()
+
+    result = array_layout_utils.read_base_array_layouts(
+        model_source, "North", "6.3.0", parameter_version="2.0.0", file_path=file_path
+    )
+
+    assert result == {"value": layouts}
+    model_source.bundle.assert_not_called()
+
+
+def test_read_base_array_layouts_rejects_file_of_other_site(mocker, tmp_test_directory):
+    file_path = write_layout_record(tmp_test_directory, "South", [])
+
+    with pytest.raises(ValueError, match="is for site South, not North"):
+        array_layout_utils.read_base_array_layouts(
+            mocker.Mock(), "North", "6.3.0", file_path=file_path
+        )
+
+
+def test_read_base_array_layouts_from_model(layout_model_repository):
+    result = array_layout_utils.read_base_array_layouts(
+        layout_model_repository, "South", "8.0.0", parameter_version="1.0.0"
+    )
+
+    assert any(layout["name"] == "test_layout" for layout in result["value"])
 
 
 def test_prepare_array_layouts_for_submission_rejects_missing_direct_arguments(mocker):
@@ -564,7 +653,6 @@ def test_read_layouts_with_array_layout_name_background(minimal_args_dict):
                     args["site"],
                     args["model_version"],
                     args["coordinate_system"],
-                    False,
                 ),
             ),
             (
@@ -573,7 +661,6 @@ def test_read_layouts_with_array_layout_name_background(minimal_args_dict):
                     args["site"],
                     args["model_version"],
                     args["coordinate_system"],
-                    False,
                 ),
             ),
         ]
@@ -727,38 +814,47 @@ def test_create_regular_array_errors():
 def test_write_array_elements_from_file_to_repository_utm(tmp_test_directory):
     array_layout_utils.write_array_elements_from_file_to_repository(
         coordinate_system="utm",
-        input_file=_write_position_file(tmp_test_directory, "utm"),
+        input_file=_write_position_file(tmp_test_directory),
         repository_path=tmp_test_directory,
         parameter_version="5.7.0",
     )
-    output = Path(tmp_test_directory, "MSTN-03/array_element_position_utm.json")
+    record = _read_position_record(tmp_test_directory)
 
-    assert output.exists()
+    assert record["parameter"] == "telescope.position"
+    assert record["instrument"] == "MSTS-01"
+    assert record["parameter_version"] == "5.7.0"
+    assert record["value"]["authoritative"] == "utm"
+    assert record["value"]["utm"]["x"]["value"] == pytest.approx(217401.1)
+    assert record["value"]["ground"]["x"]["value"] == pytest.approx(26.86)
 
-    para = ascii_handler.collect_data_from_file(output)
-    assert para["parameter"] == "array_element_position_utm"
-    assert para["parameter_version"] == "5.7.0"
-    assert para["instrument"] == "MSTN-03"
-    assert para["unit"] == "m"
-    assert para["value"][0] == pytest.approx(217401.1)
+
+def test_write_array_elements_from_file_to_repository_requires_both_systems(tmp_test_directory):
+    table = QTable({"telescope_name": ["MSTS-01"], "position_x": [26.86] * u.m})
+    input_file = tmp_test_directory / "ground_only.ecsv"
+    table.write(input_file, format="ascii.ecsv", overwrite=True)
+
+    with pytest.raises(ValueError, match="missing: position_y"):
+        array_layout_utils.write_array_elements_from_file_to_repository(
+            coordinate_system="ground",
+            input_file=input_file,
+            repository_path=tmp_test_directory,
+            parameter_version="5.7.0",
+        )
 
 
 def test_write_array_elements_from_file_to_repository_ground(tmp_test_directory):
     array_layout_utils.write_array_elements_from_file_to_repository(
         coordinate_system="ground",
-        input_file=_write_position_file(tmp_test_directory, "ground"),
+        input_file=_write_position_file(tmp_test_directory),
         repository_path=tmp_test_directory,
         parameter_version="5.7.0",
     )
-    output = Path(tmp_test_directory, "MSTN-03/array_element_position_ground.json")
-    assert output.exists()
+    record = _read_position_record(tmp_test_directory)
 
-    para = ascii_handler.collect_data_from_file(output)
-    assert para["parameter"] == "array_element_position_ground"
-    assert para["parameter_version"] == "5.7.0"
-    assert para["instrument"] == "MSTN-03"
-    assert para["unit"] == "m"
-    assert para["value"][0] == pytest.approx(26.86)
+    assert record["value"]["authoritative"] == "ground"
+    assert record["value"]["ground"]["site"] == "South"
+    assert record["value"]["ground"]["y"] == {"value": pytest.approx(-12.5), "unit": "m"}
+    assert record["value"]["utm"]["reference_point"] == "ground_level"
 
 
 def test_write_array_elements_from_file_to_repository_error(tmp_test_directory):
@@ -767,7 +863,7 @@ def test_write_array_elements_from_file_to_repository_error(tmp_test_directory):
     ):
         array_layout_utils.write_array_elements_from_file_to_repository(
             coordinate_system="invalid",
-            input_file=_write_position_file(tmp_test_directory, "ground"),
+            input_file=_write_position_file(tmp_test_directory),
             repository_path=tmp_test_directory,
             parameter_version="5.7.0",
         )

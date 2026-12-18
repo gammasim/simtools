@@ -745,7 +745,8 @@ def test_inspect_trigger_histogram_file_reports_reference_mismatches(tmp_path):
 
 def test_local_group_job_preserves_model_source(monkeypatch, tmp_test_directory):
     from simtools.job_execution.worker import _initialize_runtime
-    from simtools.model_repository.reader import SimulationModelReader, resolve_model_reader
+    from simtools.model_repository import source
+    from simtools.model_repository.reader import resolve_model_reader
     from simtools.runtime.context import RunContext
 
     monkeypatch.setenv("SIMTOOLS_SIMULATION_MODELS_PATH", "None")
@@ -753,7 +754,7 @@ def test_local_group_job_preserves_model_source(monkeypatch, tmp_test_directory)
         (Path(tmp_test_directory) / "simulation-models" / name).mkdir(parents=True)
     context = RunContext.from_arguments(
         {"output_path": str(tmp_test_directory)},
-        model_reader=SimulationModelReader.from_files(tmp_test_directory),
+        model_reader=source.repository_from_source_config({"path": str(tmp_test_directory)}),
     )
     job = _group_job(0, {"backend": "local"}, context, {}, (), ())
 

@@ -67,6 +67,10 @@ applications:
         - nightsky_background
         - nsb_autoscale_airmass
         - effective_focal_length
+        ignore_parameters_wrong_in_reference:
+        - pm_gain_index
+        - pm_transit_time
+        - pm_voltage_variation
     - path_descriptor: output_path
       output_sub_path: model/run000020/7.0.0
       file: CTAO-South-CTAO-South-Beta.cfg

@@ -19,21 +19,28 @@ SCALAR_ACTIVITY = "9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c02"
 LATER_ACTIVITY = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e03"
 ECSV_BYTES = b"# %ECSV 1.0\n# ---\n"
 PNG_BYTES = b"\x89PNG\r\n\x1a\nfake"
+SCALAR = "software.telescope_simulation.photon_threshold"
+TABLE_PARAMETER = "telescope.camera.nsb.pixel_rate"
+TABLE_FILE = "nsb_pixel_rate-4.0.0.ecsv"
+
+
+def _dotted(parameter):
+    """Return the nested directory of a dotted record path (record files inside an activity)."""
+    return Path(*parameter.split("."))
 
 
 def _write_scalar(root, activity_id, version, value):
-    directory = root / "output" / INSTRUMENT / "min_photons" / activity_id / "min_photons"
+    directory = root / "output" / INSTRUMENT / SCALAR / activity_id / _dotted(SCALAR)
     directory.mkdir(parents=True)
     ascii_handler.write_data_to_file(
         {
             "instrument": INSTRUMENT,
-            "parameter": "min_photons",
+            "parameter": SCALAR,
             "parameter_version": version,
-            "value": value,
-            "unit": "dimensionless",
-            "file": False,
+            "schema_version": "1.0.0",
+            "value": {"value": value},
         },
-        directory / f"min_photons-{version}.json",
+        directory / f"{SCALAR}-{version}.json",
     )
 
 
@@ -43,29 +50,28 @@ def repo_root(tmp_test_directory):
     root.mkdir()
     subprocess.run(["git", "init", "-b", REVIEW_BRANCH, str(root)], check=True)
     subprocess.run(["git", "-C", str(root), "remote", "add", "origin", REMOTE], check=True)
-    derived = root / "output" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY
-    parameter_dir = derived / "asum_threshold"
+    derived = root / "output" / INSTRUMENT / TABLE_PARAMETER / DERIVED_ACTIVITY
+    parameter_dir = derived / _dotted(TABLE_PARAMETER)
     parameter_dir.mkdir(parents=True)
-    (parameter_dir / "asum_threshold-4.0.0.ecsv").write_bytes(ECSV_BYTES)
+    (parameter_dir / TABLE_FILE).write_bytes(ECSV_BYTES)
     ascii_handler.write_data_to_file(
         {
             "instrument": INSTRUMENT,
-            "parameter": "asum_threshold",
+            "parameter": TABLE_PARAMETER,
             "parameter_version": "4.0.0",
-            "value": "asum_threshold-4.0.0.ecsv",
-            "unit": None,
-            "file": True,
+            "schema_version": "1.0.0",
+            "value": {"table": TABLE_FILE},
         },
-        parameter_dir / "asum_threshold-4.0.0.json",
+        parameter_dir / f"{TABLE_PARAMETER}-4.0.0.json",
     )
-    (derived / "asum_plot.png").write_bytes(PNG_BYTES)
-    config_dir = root / "input" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY
+    (derived / "nsb_plot.png").write_bytes(PNG_BYTES)
+    config_dir = root / "input" / INSTRUMENT / TABLE_PARAMETER / DERIVED_ACTIVITY
     config_dir.mkdir(parents=True)
     ascii_handler.write_data_to_file(
         {
             "applications": [
                 {"application": "simtools-submit-model-parameter-from-external"},
-                {"application": "simtools-derive-asum-threshold"},
+                {"application": "simtools-derive-nsb-rate"},
             ]
         },
         config_dir / "config.yml",
@@ -79,10 +85,10 @@ def test_collect_setting_results_scalar(repo_root):
     assert len(results) == 1
     result = results[0]
     assert result["instrument"] == INSTRUMENT
-    assert result["parameter"] == "min_photons"
+    assert result["parameter"] == SCALAR
     assert result["version"] == "2.0.1"
-    assert result["value"] == 120
-    assert result["is_file"] is False
+    assert result["value"] == {"value": 120}
+    assert result["data_files"] == []
     assert result["activity_id"] == SCALAR_ACTIVITY
     assert result["plots"] == []
     assert result["derived"] is False
@@ -92,9 +98,8 @@ def test_collect_setting_results_file_parameter(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     assert len(results) == 1
     result = results[0]
-    assert result["is_file"] is True
-    assert result["value"] == "asum_threshold-4.0.0.ecsv"
-    assert result["data_file"].name == "asum_threshold-4.0.0.ecsv"
+    assert result["value"] == {"table": TABLE_FILE}
+    assert [path.name for path in result["data_files"]] == [TABLE_FILE]
     assert "file_size" not in result
 
 
@@ -102,7 +107,7 @@ def test_collect_setting_results_finds_plots(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     plots = results[0]["plots"]
     assert plots == [
-        repo_root / "output" / INSTRUMENT / "asum_threshold" / DERIVED_ACTIVITY / "asum_plot.png"
+        repo_root / "output" / INSTRUMENT / TABLE_PARAMETER / DERIVED_ACTIVITY / "nsb_plot.png"
     ]
 
 
@@ -111,7 +116,7 @@ def test_collect_setting_results_derived_flag(repo_root):
     assert derived["derived"] is True
     assert derived["applications"] == [
         "simtools-submit-model-parameter-from-external",
-        "simtools-derive-asum-threshold",
+        "simtools-derive-nsb-rate",
     ]
 
 
@@ -124,9 +129,49 @@ def test_production_changes_shape(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
     assert setting_review.production_changes(results) == {
         INSTRUMENT: {
-            "asum_threshold": {"version": "4.0.0", "activity_id": DERIVED_ACTIVITY},
-            "min_photons": {"version": "2.0.1", "activity_id": SCALAR_ACTIVITY},
+            SCALAR: {"version": "2.0.1", "activity_id": SCALAR_ACTIVITY},
+            TABLE_PARAMETER: {"version": "4.0.0", "activity_id": DERIVED_ACTIVITY},
         }
+    }
+
+
+def test_collect_setting_results_activity_path_of_multi_record_activity(repo_root):
+    activity_directory = repo_root / "output" / INSTRUMENT / "telescope" / LATER_ACTIVITY
+    for parameter, version in (("telescope.position", "2.0.0"), ("telescope.optics", "1.0.0")):
+        parameter_directory = activity_directory / _dotted(parameter)
+        parameter_directory.mkdir(parents=True)
+        ascii_handler.write_data_to_file(
+            {
+                "instrument": INSTRUMENT,
+                "parameter": parameter,
+                "parameter_version": version,
+                "schema_version": "1.0.0",
+                "value": {"value": 1},
+            },
+            parameter_directory / f"{parameter.split('.')[-1]}-{version}.json",
+        )
+
+    results = setting_review.collect_setting_results(repo_root, [LATER_ACTIVITY])
+
+    assert sorted(result["parameter"] for result in results) == [
+        "telescope.optics",
+        "telescope.position",
+    ]
+    assert {result["activity_path"] for result in results} == {"telescope"}
+    changes = setting_review.production_changes(results)
+    assert changes[INSTRUMENT]["telescope.position"] == {
+        "version": "2.0.0",
+        "activity_id": LATER_ACTIVITY,
+        "activity_path": "telescope",
+    }
+    assert changes[INSTRUMENT]["telescope.optics"]["activity_path"] == "telescope"
+
+
+def test_production_changes_omit_activity_path_at_record_path(repo_root):
+    results = setting_review.collect_setting_results(repo_root, [SCALAR_ACTIVITY])
+    assert setting_review.production_changes(results)[INSTRUMENT][SCALAR] == {
+        "version": "2.0.1",
+        "activity_id": SCALAR_ACTIVITY,
     }
 
 
@@ -140,8 +185,8 @@ def test_production_changes_two_versions_raise(repo_root):
 def test_review_markdown_table_row(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY, SCALAR_ACTIVITY])
     markdown = setting_review.review_markdown(results)
-    assert "| LSTN-design | min_photons | 2.0.1 | `120` |  |  | set |" in markdown
-    assert "| LSTN-design | asum_threshold | 4.0.0 |" in markdown
+    assert f'| LSTN-design | {SCALAR} | 2.0.1 | `{{"value": 120}}` |  |  | set |' in markdown
+    assert f"| LSTN-design | {TABLE_PARAMETER} | 4.0.0 |" in markdown
     assert "| derived |" in markdown
     assert "Derivation: simtools-submit-model-parameter-from-external -> " in markdown
 
@@ -150,8 +195,8 @@ def test_review_markdown_image_link(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     markdown = setting_review.review_markdown(results)
     assert (
-        f"![asum_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/asum_threshold/"
-        f"{DERIVED_ACTIVITY}/asum_plot.png?ref_type=heads)"
+        f"![nsb_plot]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/telescope.camera.nsb.pixel_rate/"
+        f"{DERIVED_ACTIVITY}/nsb_plot.png?ref_type=heads)"
     ) in markdown
 
 
@@ -268,7 +313,7 @@ def test_update_production_info(tmp_test_directory):
 
     assert actions == [
         "LSTN-design asum_threshold: updated",
-        "LSTN-design fadc_pulse_shape: unchanged",
+        "LSTN-design fadc_pulse_shape: updated",
         "LSTN-design min_photons: added",
         "MSTx-FlashCam telescope_structure: added",
     ]
@@ -278,7 +323,7 @@ def test_update_production_info(tmp_test_directory):
     assert text.endswith("\n")
     data = yaml.safe_load(text)["changes"]
     assert data["LSTN-design"]["asum_threshold"] == {"version": "4.0.0", "activity_id": "new-1"}
-    assert data["LSTN-design"]["fadc_pulse_shape"]["model_parameter_schema_version"] == "0.4.0"
+    assert data["LSTN-design"]["fadc_pulse_shape"] == {"version": "3.0.0", "activity_id": "old-id"}
     assert data["LSTN-design"]["min_photons"]["activity_id"] == "new-2"
     assert "value" in data["LSTN-01"]["nsb_pixel_rate"]
     assert data["MSTx-FlashCam"]["telescope_structure"]["version"] == "1.0.0"
@@ -306,8 +351,8 @@ def test_review_markdown_data_file_is_link(repo_root):
     results = setting_review.collect_setting_results(repo_root, [DERIVED_ACTIVITY])
     markdown = setting_review.review_markdown(results)
     assert (
-        f"[asum_threshold-4.0.0.ecsv]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/"
-        f"asum_threshold/{DERIVED_ACTIVITY}/asum_threshold/asum_threshold-4.0.0.ecsv"
+        f"[{TABLE_FILE}]({WEB_BASE}/-/blob/{REVIEW_BRANCH}/output/{INSTRUMENT}/"
+        f"telescope.camera.nsb.pixel_rate/{DERIVED_ACTIVITY}/telescope/camera/nsb/pixel_rate/{TABLE_FILE}"
         "?ref_type=heads)"
     ) in markdown
     assert "bytes" not in markdown
@@ -319,20 +364,23 @@ def _models_repo(base_directory):
     for version, used in (("6.0.0", "2.0.0"), ("7.0.0", "3.0.0"), ("7.0.1", "3.0.0")):
         table = root / "simulation-models/productions" / version / f"{INSTRUMENT}.json"
         table.parent.mkdir(parents=True)
+        selection = {"telescope": {"camera": {"nsb": {"pixel_rate": used}}}}
         table.write_text(
-            json.dumps({"parameters": {INSTRUMENT: {"asum_threshold": used}}}), encoding="utf-8"
+            json.dumps({"model_version": version, "parameters": selection}), encoding="utf-8"
         )
     (root / "simulation-models/productions/8.0.0").mkdir(parents=True)
-    for version, value in (("2.0.0", 100.0), ("3.0.0", 150.0)):
+    for version in ("2.0.0", "3.0.0"):
         file = (
             root
             / "simulation-models/model_parameters"
             / INSTRUMENT
-            / "asum_threshold"
-            / f"asum_threshold-{version}.json"
+            / "telescope/camera/nsb/pixel_rate"
+            / f"pixel_rate-{version}.json"
         )
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps({"value": value, "unit": "mV"}), encoding="utf-8")
+        file.write_text(
+            json.dumps({"value": {"table": f"nsb_pixel_rate-{version}.ecsv"}}), encoding="utf-8"
+        )
     return root
 
 
@@ -342,38 +390,57 @@ def test_add_previous_values(repo_root, tmp_test_directory):
     setting_review.add_previous_values(results, models, "8.0.0")
 
     by_parameter = {r["parameter"]: r for r in results}
-    previous = by_parameter["asum_threshold"]["previous"]
+    previous = by_parameter[TABLE_PARAMETER]["previous"]
     assert previous["version"] == "3.0.0"
     assert previous["model_version"] == "7.0.1"
-    assert by_parameter["min_photons"]["previous"] is None
+    assert previous["value"] == {"table": "nsb_pixel_rate-3.0.0.ecsv"}
+    assert by_parameter[SCALAR]["previous"] is None
 
     markdown = setting_review.review_markdown(results)
-    assert "| `150.0` mV (3.0.0) | 7.0.1 |" in markdown
-    assert "| `120` |  |  | set |" in markdown
+    assert '| `{"table": "nsb_pixel_rate-3.0.0.ecsv"}` (3.0.0) | 7.0.1 |' in markdown
+    assert '| `{"value": 120}` |  |  | set |' in markdown
 
 
-def test_add_previous_values_global_scope(tmp_test_directory):
+def test_add_previous_values_accepts_the_simulation_models_directory(tmp_test_directory):
     models = _models_repo(tmp_test_directory)
-    # global parameters are stored under the 'global' key of the production table
-    table = models / "simulation-models/productions/7.0.1" / f"{INSTRUMENT}.json"
-    table.write_text(
-        json.dumps({"parameters": {"global": {"iobuf_maximum": "1.0.0"}}}), encoding="utf-8"
-    )
-    global_file = (
-        models / "simulation-models/model_parameters/global/iobuf_maximum/iobuf_maximum-1.0.0.json"
-    )
-    global_file.parent.mkdir(parents=True)
-    global_file.write_text(json.dumps({"value": 1000, "unit": None}), encoding="utf-8")
-    results = [{"instrument": INSTRUMENT, "parameter": "iobuf_maximum", "version": "2.0.0"}]
+    results = [{"instrument": INSTRUMENT, "parameter": TABLE_PARAMETER, "version": "4.0.0"}]
+
+    setting_review.add_previous_values(results, models / "simulation-models", "7.0.1")
+
+    assert results[0]["previous"] == {
+        "version": "3.0.0",
+        "value": {"table": "nsb_pixel_rate-3.0.0.ecsv"},
+        "model_version": "7.0.0",
+    }
+
+
+def test_add_previous_values_without_record_file(tmp_test_directory):
+    models = _models_repo(tmp_test_directory)
+    for record in (models / "simulation-models/model_parameters").rglob("*.json"):
+        record.unlink()
+    results = [{"instrument": INSTRUMENT, "parameter": TABLE_PARAMETER, "version": "4.0.0"}]
 
     setting_review.add_previous_values(results, models, "8.0.0")
 
-    assert results[0]["previous"] == {
-        "version": "1.0.0",
-        "value": 1000,
-        "unit": None,
-        "model_version": "7.0.1",
-    }
+    assert results[0]["previous"] is None
+
+
+@pytest.mark.parametrize(
+    ("selection", "expected"),
+    [
+        ({"a": {"b": "1.0.0"}}, "1.0.0"),
+        ({"a": {"b": None}}, None),
+        ({"a": "1.0.0"}, None),
+        ({}, None),
+    ],
+)
+def test_selected_version(selection, expected):
+    assert setting_review._selected_version(selection, "a.b") == expected
+
+
+def test_table_references_of_nested_values():
+    value = {"table": "a.ecsv", "shaping": {"table": "b.ecsv"}, "list": [{"table": "c.ecsv"}]}
+    assert setting_review._table_references(value) == ["a.ecsv", "b.ecsv", "c.ecsv"]
 
 
 INFO_KEY_WITH_COMMENT = {
@@ -408,3 +475,51 @@ def test_update_production_info_flow_style_parameter(tmp_test_directory):
     assert updated.count("asum_threshold:") == 1
     data = yaml.safe_load(updated)["changes"]["LSTN-design"]["asum_threshold"]
     assert data == {"version": "4.0.0", "activity_id": "n1"}
+
+
+def test_update_production_info_writes_activity_path(tmp_test_directory):
+    info_file = _info_file(tmp_test_directory)
+    changes = {
+        "LSTN-01": {
+            "telescope.position": {
+                "version": "2.0.0",
+                "activity_id": "new-4",
+                "activity_path": "telescope",
+            }
+        }
+    }
+
+    actions = setting_review.update_production_info(info_file, changes)
+
+    assert actions == ["LSTN-01 telescope.position: added"]
+    entry = yaml.safe_load(info_file.read_text(encoding="utf-8"))["changes"]["LSTN-01"]
+    assert entry["telescope.position"] == {
+        "version": "2.0.0",
+        "activity_id": "new-4",
+        "activity_path": "telescope",
+    }
+
+
+def test_update_production_info_replaces_activity_path(tmp_test_directory):
+    info_file = _info_file(tmp_test_directory)
+    setting_review.update_production_info(
+        info_file,
+        {
+            "LSTN-01": {
+                "telescope.position": {
+                    "version": "2.0.0",
+                    "activity_id": "new-4",
+                    "activity_path": "telescope",
+                }
+            }
+        },
+    )
+
+    actions = setting_review.update_production_info(
+        info_file,
+        {"LSTN-01": {"telescope.position": {"version": "2.0.1", "activity_id": "new-5"}}},
+    )
+
+    assert actions == ["LSTN-01 telescope.position: updated"]
+    entry = yaml.safe_load(info_file.read_text(encoding="utf-8"))["changes"]["LSTN-01"]
+    assert entry["telescope.position"] == {"version": "2.0.1", "activity_id": "new-5"}

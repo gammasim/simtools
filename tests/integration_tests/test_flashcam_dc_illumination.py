@@ -8,12 +8,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from astropy.table import Table
 
 from simtools.testing import options
 
 
 def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
-    """The map is a per-pixel list, normalized to mean 1 over existing pixels."""
+    """The map is a per-pixel table, normalized to mean 1 over existing pixels."""
     model_version = request.config.getoption("model_version")
     if model_version and model_version != "8.0.0":
         pytest.skip("The FlashCam illumination workflow uses model 8.0.0")
@@ -50,15 +51,18 @@ def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
         env=environment,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    output = tmp_path / "flasher_dc_relative_photons_at_pixel"
-    stem = "flasher_dc_relative_photons_at_pixel-8.0.0"
+    output = tmp_path / "light_source.emission.dc_illumination.relative_photons_at_pixel"
+    stem = "light_source.emission.dc_illumination.relative_photons_at_pixel-8.0.0"
     assert (tmp_path / f"{stem}.png").is_file()
     assert (tmp_path / f"{stem}_radial.png").is_file()
     assert (output / f"{stem}.meta.yml").is_file()
     with open(output / f"{stem}.json", encoding="utf-8") as file:
-        parameter = json.load(file)
-    rates = np.asarray(parameter["value"], dtype=float)
-    assert len(rates) == 1764
+        record = json.load(file)
+    table_file = record["value"]["table"]
+    assert table_file == "flasher_dc_relative_photons_at_pixel-8.0.0.ecsv"
+    table = Table.read(output / table_file, format="ascii.ecsv")
+    assert list(table["pixel_id"]) == list(range(1764))
+    rates = np.asarray(table["relative_photons"], dtype=float)
     assert np.all(rates >= 0)
     assert np.sum(rates == 0) >= 6
     assert np.mean(rates[rates > 0]) == pytest.approx(1.0)

@@ -64,26 +64,50 @@ def raw_pixels_from_configuration(configuration):
         Keys ``x``, ``y`` (cm) and ``rotate_angle`` (radians).
     """
     return {
-        "x": np.asarray([item["x_cm"] for item in configuration["pixels"]]),
-        "y": np.asarray([item["y_cm"] for item in configuration["pixels"]]),
+        "x": np.asarray([item["x"] for item in configuration["pixels"]]),
+        "y": np.asarray([item["y"] for item in configuration["pixels"]]),
         "rotate_angle": np.deg2rad(float(configuration.get("rotate", 0.0))),
     }
 
 
-def resolve_camera_components(model_reader, parameters):
-    """Resolve camera component model parameters for plotting."""
+def resolve_camera_components(model):
+    """Resolve the camera components of a telescope model for plotting.
+
+    Parameters
+    ----------
+    model : ModelParameter
+        Telescope model (array element) whose camera parameters are read by path.
+
+    Returns
+    -------
+    dict
+        Keys ``rotate`` (deg), ``pixel_types`` (pixel-type records), ``pixels`` (layout
+        rows), ``enabled`` (on/off status by pixel_id), ``triggers`` and ``trigger_members``
+        (table rows as dictionaries).
+    """
     return {
-        "rotate": parameters["camera_rotate"]["value"],
-        "pixel_types": deepcopy(parameters["camera_pixel_types"]["value"]),
-        "pixels": _table_records(model_reader, parameters["camera_pixel_layout"]),
-        "triggers": _table_records(model_reader, parameters["camera_trigger_groups"]),
-        "trigger_members": _table_records(model_reader, parameters["camera_trigger_members"]),
+        "rotate": model.value("telescope.camera.rotation")["value"],
+        "pixel_types": deepcopy(model.value("telescope.camera.pixel.geometry")["value"]),
+        "pixels": _table_records(model, "telescope.camera.pixel.layout"),
+        "enabled": _pixel_enabled(model),
+        "triggers": _table_records(model, "telescope.camera.trigger.group.definition"),
+        "trigger_members": _table_records(model, "telescope.camera.trigger.group.members"),
     }
 
 
-def _table_records(model_reader, parameter):
-    """Convert a model parameter table into scalar records."""
-    table = model_reader.get_parameter_table(parameter)
+def _pixel_enabled(model):
+    """Return the on/off status by pixel_id (pixels without an entry are on)."""
+    if not model.has("telescope.camera.pixel.enabled"):
+        return {}
+    return {
+        record["pixel_id"]: bool(record["enabled"])
+        for record in _table_records(model, "telescope.camera.pixel.enabled")
+    }
+
+
+def _table_records(model, path):
+    """Convert the table of a model parameter path into scalar records."""
+    table = model.table(path)
     return [
         {column: getattr(row[column], "value", row[column]) for column in table.colnames}
         for row in table

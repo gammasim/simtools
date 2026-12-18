@@ -1,0 +1,52 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.focal_surface
+description: >-
+  Focal surface on which the pixels are arranged: its shape and the orientation of the pixels.
+value_schema:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  properties:
+    shape:
+      description: Shape of the focal surface, a normalized even polynomial of the radial distance
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/normalized_even_polynomial_surface
+    pixel_orientation:
+      description: >-
+        Orientation of the pixels: along the focal surface normal, parallel to the optical axis, or
+        per module in a common plane normal to the focal surface at the module center or
+        perpendicular to the optical axis
+      enum:
+      - focal_surface_normal
+      - optical_axis
+      - module_focal_surface_normal
+      - module_optical_axis
+optional: true
+legacy_description:
+- parameter: focal_surface_parameters
+  description: >-
+    Defines the position of the focal surface along the optical axis and its off-axis shape. The
+    par:focus-offset still applies, but with a curved focal surface only in the camera centre, such
+    that star light would be focused on the camera lid surface but light from the typical distance
+    of the shower maximum would be focused on the pixel entrance. Note that this offset may be
+    impractically small with secondary mirrors reducing the plate scale. The direction of the
+    incoming rays is not transformed into the normal plane of the focal surface, thus corresponding
+    to pixels shifted w.r.t.\ to a plane.
+- parameter: focal_surface_ref_radius
+  description: >-
+    The length scale to which the focal_surface_parameters apply.
+- parameter: pixels_parallel
+  description: >-
+    Parameter controlling the orientation of the pixels, setting it to be aligned with the optical
+    axis or the focal surface normal. A value of 0 indicates that the pixel is oriented such that
+    the surface is aligned with the focal surface (pixel axis parallel to focal surface normal). A
+    value of 1 indicates, that pixels are only shifted parallel to the optical axis. Pixel surfaces
+    remain perpendicular to the optical axis. A value of 2 places all pixels belonging to the same
+    module (as configured in the ``Pixels'' lines in the par:camera-config-file) on a common plane,
+    with its orientation along the normal to the focal surface in the module center (c.o.g. of
+    pixels) and with zero mean displacements of pixels along the $z$ axis. A value of 3 (=2+1) has
+    all pixels in a common plane per module and all of the modules (and thus all of the pixels)
+    looking parallel to the optical axis. The 'height' (in z) of the module is again the average of
+    where individually placed pixels would be (zero mean displacement in module). An extension to
+    the camera definition file even allows for pixels to be configured individually and not exactly
+    following the focal surface (in both height and orientation).

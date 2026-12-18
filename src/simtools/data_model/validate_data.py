@@ -11,7 +11,7 @@ from astropy.table import Column, Table, unique
 from astropy.utils.diff import report_diff_values
 from jsonschema import Draft202012Validator
 
-from simtools.data_model import schema, schema_loader
+from simtools.data_model import model_schema, schema, schema_loader
 from simtools.io import ascii_handler
 from simtools.utils import names, value_conversion
 from simtools.version import is_valid_semantic_version
@@ -182,12 +182,8 @@ class DataValidator:
             Validated data dictionary.
         """
         par_name = par_dict.get("parameter") if par_name is None else par_name
-        data_validator = DataValidator(
-            schema_file=schema.get_model_parameter_schema_file(f"{par_name}"),
-            data_dict=par_dict,
-            check_exact_data_type=False,
-        )
-        return data_validator.validate_and_transform(is_model_parameter=True)
+        model_schema.validate_value(par_name, par_dict["value"])
+        return par_dict
 
     @staticmethod
     def validate_data_files(
@@ -221,13 +217,10 @@ class DataValidator:
             return
 
         for data_file in file_list:
-            parameter_name = re.sub(r"-\d+\.\d+\.\d+", "", data_file.stem)
-            schema_path = schema_file or (
-                schema.get_model_parameter_schema_file(parameter_name)
-                if is_model_parameter
-                else schema.get_schema_file_from_file_metadata(data_file)
-                or schema.get_model_parameter_schema_file(parameter_name)
-            )
+            if is_model_parameter and schema_file is None:
+                DataValidator._validate_canonical_model_parameter_file(data_file)
+                continue
+            schema_path = schema_file or schema.get_schema_file_from_file_metadata(data_file)
             data_validator = DataValidator(
                 schema_file=schema_path,
                 data_file=data_file,
@@ -236,14 +229,20 @@ class DataValidator:
             data_validator.validate_and_transform(is_model_parameter)
             data_validator.logger.info(f"Validated data file {data_file} with schema {schema_path}")
 
+    @staticmethod
+    def _validate_canonical_model_parameter_file(data_file):
+        """Validate a model-parameter file against the descriptor of its parameter path."""
+        data_validator = DataValidator(data_file=data_file)
+        data_validator.validate_data_file(is_model_parameter=True)
+        parameter = data_validator.data_dict["parameter"]
+        model_schema.validate_value(parameter, data_validator.data_dict["value"])
+        data_validator.logger.info(f"Validated data file {data_file} for parameter {parameter}")
+
     def _validate_data_dict(self, is_model_parameter=False, lists_as_strings=False):
         """Validate values in a dictionary (names from 'name' or 'parameter' keys)."""
         if is_model_parameter:
             self._prepare_model_parameter()
-        # use 0.1.0 as default; this corresponds to the first definition of the schema
-        self._data_description = self._read_validation_schema(
-            self.schema_file_name, self.data_dict.get("model_parameter_schema_version", "0.1.0")
-        )
+        self._data_description = self._read_validation_schema(self.schema_file_name)
         self._validate_and_assign_values(is_model_parameter)
 
         if self.data_dict.get("instrument"):

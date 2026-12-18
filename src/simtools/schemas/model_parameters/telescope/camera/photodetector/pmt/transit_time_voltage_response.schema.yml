@@ -1,0 +1,81 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.pmt.transit_time_voltage_response
+description: >-
+  PMT transit time at the nominal voltage and its dependence on the voltage, with the relative
+  voltage variation between pixels. The cathode-to-first-dynode time and the two voltages are given
+  together or not at all.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - total
+  properties:
+    total:
+      description: Total transit time at the nominal voltage
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      - type: object
+        properties:
+          value:
+            exclusiveMinimum: 0
+      unevaluatedProperties: false
+    cathode_to_first_dynode:
+      description: Transit time from the cathode to the first dynode
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      - type: object
+        properties:
+          value:
+            minimum: 0
+      unevaluatedProperties: false
+    first_dynode_voltage:
+      description: Voltage between the cathode and the first dynode
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+      - type: object
+        properties:
+          value:
+            minimum: 0
+      unevaluatedProperties: false
+    total_voltage:
+      description: Total nominal voltage
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/voltage_quantity
+      - type: object
+        properties:
+          value:
+            minimum: 0
+      unevaluatedProperties: false
+    voltage_variation:
+      description: Relative RMS fluctuation of the voltage between pixels
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: number
+          minimum: 0
+  dependentRequired:
+    cathode_to_first_dynode:
+    - first_dynode_voltage
+    - total_voltage
+    first_dynode_voltage:
+    - cathode_to_first_dynode
+    - total_voltage
+    total_voltage:
+    - cathode_to_first_dynode
+    - first_dynode_voltage
+applies_to:
+  telescope.camera.photodetector.type:
+  - pmt
+legacy_description:
+- parameter: pm_transit_time
+  description: >-
+    Total transit time of the photodetector at the average voltage.
+- parameter: pm_voltage_variation
+  description: >-
+    Fractional high voltage variation, used to adjust the transit time variations ($\propto
+    1/\sqrt(V)$). The parameter sets the Gaussian r.m.s. spread of random voltage fluctuations,
+    \texttt{V = RandGaus(1., pm_voltage_variation)}.

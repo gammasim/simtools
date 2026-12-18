@@ -1,0 +1,70 @@
+---
+schema_version: 1.0.0
+parameter: array.trigger.configuration
+description: >-
+  Array trigger configurations, one entry per named trigger.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required:
+        - name
+        - width
+        - multiplicity
+        - hard_stereo
+        properties:
+          name:
+            description: Trigger name (telescope type plus _single_telescope or _array)
+            type: string
+            minLength: 1
+          width:
+            description: Coincidence window of the trigger
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+            - type: object
+              properties:
+                value:
+                  exclusiveMinimum: 0
+            unevaluatedProperties: false
+          min_separation:
+            description: Minimum distance between triggering telescopes; omitted if not applied
+            allOf:
+            - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+            - type: object
+              properties:
+                value:
+                  minimum: 0
+            unevaluatedProperties: false
+          multiplicity:
+            description: Minimum number of triggering telescopes
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: integer
+                minimum: 1
+          hard_stereo:
+            description: If true, the trigger forms its own group, not merged with the other telescope types
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            properties:
+              value:
+                type: boolean
+optional: true
+legacy_description:
+- parameter: array_triggers
+  description: >-
+    Array trigger definition. Includes specific coincidence gate widths and telescope
+    multiplicities.

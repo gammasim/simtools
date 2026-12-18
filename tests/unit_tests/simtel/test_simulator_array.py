@@ -25,6 +25,13 @@ def simtel_runner(corsika_config_mock_array_model, run_context):
     )
 
 
+def observation_level_m(simtel_runner):
+    """Return the observation level of the array's site in meters (as written in the command)."""
+    return simtel_runner.array_model.site_model.quantity(
+        "array.location", "observation_level"
+    ).to_value("m")
+
+
 def _set_context_config(simulator, config):
     """Set the simulator context from a test configuration object."""
     simulator.context = simulator.context.replace(args=getattr(config, "args", {}), software=config)
@@ -148,27 +155,17 @@ def test_make_run_command_for_calibration_simulations_basic(simtel_runner, mocke
     mock_config.args = {"run_mode": "pedestals", "number_of_events": 1000}
     _set_context_config(simtel_runner, mock_config)
 
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.side_effect = {
-        "reference_point_altitude": 2177 * u.m,
-        "corsika_observation_level": 2156 * u.m,
-    }.get
-
     result = simtel_runner._make_run_command_for_calibration_simulations()
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.side_effect = None
 
     # Should return a string with configuration options
     assert isinstance(result, list)
-    assert "Altitude=2156.0" in result
+    assert f"Altitude={observation_level_m(simtel_runner)}" in result
 
 
 def test_make_run_command_for_calibration_direct_injection(simtel_runner, mocker):
     mock_config = mocker.Mock()
     mock_config.args = {"run_mode": "direct_injection", "number_of_events": 1000}
     _set_context_config(simtel_runner, mock_config)
-
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
 
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
@@ -274,15 +271,11 @@ def test_make_run_command_for_calibration_simulations_pedestals(simtel_runner, m
     }
     _set_context_config(simtel_runner, mock_config)
 
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
-
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
     assert isinstance(result, list)
     assert "-C" in result
-    assert "Altitude=2200.0" in result
+    assert f"Altitude={observation_level_m(simtel_runner)}" in result
     assert "pedestal_events=500" in result
 
 
@@ -294,10 +287,6 @@ def test_make_run_command_for_calibration_simulations_pedestals_nsb_only(simtel_
         "number_of_pedestal_events": 800,
     }
     _set_context_config(simtel_runner, mock_config)
-
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
 
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
@@ -391,10 +380,6 @@ def test_make_run_command_for_calibration_simulations_pedestals_flasher_dc(simte
     }
     _set_context_config(simtel_runner, mock_config)
 
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
-
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
     assert "pedestal_events=700" in result
@@ -409,10 +394,6 @@ def test_make_run_command_for_calibration_simulations_pedestals_dark(simtel_runn
         "number_of_dark_events": 600,
     }
     _set_context_config(simtel_runner, mock_config)
-
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
 
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
@@ -429,10 +410,6 @@ def test_make_run_command_for_calibration_simulations_with_nsb_scaling(simtel_ru
     }
     _set_context_config(simtel_runner, mock_config)
 
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
-
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
     assert isinstance(result, list)
@@ -447,10 +424,6 @@ def test_make_run_command_for_calibration_simulations_with_stars(simtel_runner, 
         "stars": 0,
     }
     _set_context_config(simtel_runner, mock_config)
-
-    mock_param = mocker.Mock()
-    mock_param.to_value.return_value = 1800.0
-    simtel_runner.array_model.site_model.get_parameter_value_with_unit.return_value = mock_param
 
     result = simtel_runner._make_run_command_for_calibration_simulations()
 
@@ -510,7 +483,7 @@ def test_nsb_settings_use_pointing_zenith_with_bypassed_optics(
     writer = mocker.Mock(
         telescope_model_files_exported=False, array_model_file_exported=False, nsb_settings=None
     )
-    mocker.patch("simtools.simtel.simulator_array.get_model_writer", return_value=writer)
+    simtel_runner.array_model.configuration_writers = {"sim_telarray": writer}
     mocker.patch.object(simtel_runner, "_determine_pointing_option", return_value=False)
     mocker.patch.object(simtel_runner, "_make_run_command_for_shower_simulations", return_value=[])
     mocker.patch.object(
@@ -529,7 +502,7 @@ def test_nsb_settings_rejected_after_telescope_config_export(simtel_runner, mock
     writer = mocker.Mock(
         telescope_model_files_exported=True, array_model_file_exported=False, nsb_settings=None
     )
-    mocker.patch("simtools.simtel.simulator_array.get_model_writer", return_value=writer)
+    simtel_runner.array_model.configuration_writers = {"sim_telarray": writer}
     mocker.patch.object(simtel_runner, "_determine_pointing_option", return_value=False)
     mocker.patch.object(simtel_runner, "_make_run_command_for_shower_simulations", return_value=[])
     mocker.patch.object(

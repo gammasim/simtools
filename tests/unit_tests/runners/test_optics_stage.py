@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from simtools.runners import stages
+from simtools.runners import optics_stage, stages
 from simtools.runners.chain_runner import ChainRunner
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
@@ -66,7 +66,7 @@ def _telescope(type_name, directory):
         model_files_exported=True,
         parameters=parameters,
         config_file_directory=directory,
-        get_parameter_value=lambda name: parameters[name]["value"],
+        value=lambda path: {"selected": "single_mirror"},
     )
 
 
@@ -100,9 +100,20 @@ def run_files(context):
     return _RunFiles(context.paths.get_output_directory())
 
 
+@pytest.fixture(autouse=True)
+def optical_models(mocker, tmp_test_directory):
+    """Optical model files of the telescopes; the compiled models need canonical bundles."""
+
+    def write(request, telescope_model, directory=None):
+        path = Path(tmp_test_directory) / "model" / request.model_file_name
+        path.write_text("{}\n", encoding="utf-8")
+        return path
+
+    return mocker.patch.object(optics_stage, "write_optical_model", side_effect=write)
+
+
 @pytest.fixture
 def array_model(tmp_test_directory):
-    pytest.importorskip("obdeect.ray_tracing")
     names = {"LSTN-01": "LST", "MSTN-01": "MST", "LSTN-02": "LST"}
     directory = Path(tmp_test_directory) / "model"
     return SimpleNamespace(

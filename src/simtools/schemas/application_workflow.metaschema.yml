@@ -532,6 +532,15 @@ definitions:
         items:
           type: string
           minLength: 1
+      ignore_parameters_wrong_in_reference:
+        description: >-
+          Temporary. sim_telarray parameters not compared because the reference configuration
+          is known to be wrong for them (not because their difference is acceptable). Remove
+          an entry once the reference is corrected.
+        type: array
+        items:
+          type: string
+          minLength: 1
     required: [type, reference]
   model_parameter_validator:
     type: object

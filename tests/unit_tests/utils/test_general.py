@@ -6,15 +6,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import simtools.applications.maintain_simulation_model_compare_production_tables as compare_productions
 import simtools.io.log_inspector as log_inspector
 import simtools.utils.general as gen
 from simtools.utils import value_conversion
 
 FAILED_TO_READ_FILE_ERROR = r"^Failed to read file"
-KEY2_ADDED = "['key2']: added in second object"
-KEY1_REMOVED = "['key1']: removed in second object"
-KEY2_REMOVED = "['key2']: removed in second object"
 
 url_desy = "https://www.desy.de"
 url_simtools_main = "https://github.com/gammasim/simtools/"
@@ -400,80 +396,6 @@ def test_remove_key_from_dict():
     input_data = ["value1", {"key_to_remove": "value2"}, "value3"]
     expected_output = ["value1", {}, "value3"]
     assert value_conversion.remove_key_from_dict(input_data, "key_to_remove") == expected_output
-
-
-def test_find_differences_in_json_objects():
-    # Test with identical dictionaries
-    obj1 = {"key1": "value1", "key2": "value2"}
-    obj2 = {"key1": "value1", "key2": "value2"}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == []
-
-    # Test with different types
-    obj1 = {"key1": "value1"}
-    obj2 = ["value1"]
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        ": type changed from dict to list"
-    ]
-
-    # Test with a key added in obj2
-    obj1 = {"key1": "value1"}
-    obj2 = {"key1": "value1", "key2": "value2"}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [KEY2_ADDED]
-
-    # Test with a key removed in obj2
-    obj1 = {"key1": "value1", "key2": "value2"}
-    obj2 = {"key1": "value1"}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [KEY2_REMOVED]
-
-    # Test with nested dictionaries
-    obj1 = {"key1": {"nested_key1": "value1"}}
-    obj2 = {"key1": {"nested_key1": "value2"}}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        "['key1']['nested_key1']: value changed from value1 to value2"
-    ]
-
-    # Test with a key added in a nested dictionary
-    obj1 = {"key1": {"nested_key1": "value1"}}
-    obj2 = {"key1": {"nested_key1": "value1", "nested_key2": "value2"}}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        "['key1']['nested_key2']: added in second object"
-    ]
-
-    # Test with a key removed in a nested dictionary
-    obj1 = {"key1": {"nested_key1": "value1", "nested_key2": "value2"}}
-    obj2 = {"key1": {"nested_key1": "value1"}}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        "['key1']['nested_key2']: removed in second object"
-    ]
-
-    # Test with lists of different lengths
-    obj1 = [1, 2, 3]
-    obj2 = [1, 2]
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        ": list length changed from 3 to 2"
-    ]
-
-    # Test with lists containing different values
-    obj1 = [1, 2, 3]
-    obj2 = [1, 4, 3]
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        "[1]: value changed from 2 to 4"
-    ]
-
-    # Test with completely different structures
-    obj1 = {"key1": "value1"}
-    obj2 = {"key2": "value2"}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        KEY1_REMOVED,
-        KEY2_ADDED,
-    ]
-
-    # Test with deeply nested structures
-    obj1 = {"key1": {"nested_key1": {"deep_key": "value1"}}}
-    obj2 = {"key1": {"nested_key1": {"deep_key": "value2"}}}
-    assert compare_productions.find_differences_in_json_objects(obj1, obj2) == [
-        "['key1']['nested_key1']['deep_key']: value changed from value1 to value2"
-    ]
 
 
 def test_ensure_list():

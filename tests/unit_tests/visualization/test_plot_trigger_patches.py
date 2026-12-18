@@ -51,8 +51,8 @@ def _camera():
 
 def _group_tables():
     groups = Table(
-        rows=[(1, ANALOG_SUM), (2, ANALOG_SUM)],
-        names=[GROUP_ID, "kind"],
+        rows=[(1,), (2,)],
+        names=[GROUP_ID],
     )
     members = Table(
         rows=[
@@ -71,7 +71,9 @@ def _group_tables():
 def test_analyze_trigger_patch_configuration_measures_coverage_and_distances():
     groups, members = _group_tables()
 
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=MAJORITY
+    )
 
     assert pixels[PATCH_COUNT].tolist() == [1, 2, 2, 1, 0]
     assert pixels["patch_ids"].tolist() == ["1", "1,2", "1,2", "2", ""]
@@ -104,7 +106,7 @@ def test_analyze_trigger_patch_configuration_rejects_members_for_unknown_group()
     members[GROUP_ID][0] = 99
 
     with pytest.raises(ValueError, match="unknown trigger group"):
-        analyze_trigger_patch_configuration(_camera(), groups, members)
+        analyze_trigger_patch_configuration(_camera(), groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_members_for_unknown_pixel():
@@ -112,15 +114,15 @@ def test_analyze_trigger_patch_configuration_rejects_members_for_unknown_pixel()
     members[PIXEL_ID][0] = 99
 
     with pytest.raises(ValueError, match="not in the camera"):
-        analyze_trigger_patch_configuration(_camera(), groups, members)
+        analyze_trigger_patch_configuration(_camera(), groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_empty_group():
     groups, members = _group_tables()
-    groups.add_row((3, MAJORITY))
+    groups.add_row((3,))
 
     with pytest.raises(ValueError, match="no members"):
-        analyze_trigger_patch_configuration(_camera(), groups, members)
+        analyze_trigger_patch_configuration(_camera(), groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_duplicate_camera_ids():
@@ -129,7 +131,7 @@ def test_analyze_trigger_patch_configuration_rejects_duplicate_camera_ids():
     groups, members = _group_tables()
 
     with pytest.raises(ValueError, match=UNIQUE_ERROR):
-        analyze_trigger_patch_configuration(camera, groups, members)
+        analyze_trigger_patch_configuration(camera, groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_coordinate_length_mismatch():
@@ -138,7 +140,7 @@ def test_analyze_trigger_patch_configuration_rejects_coordinate_length_mismatch(
     groups, members = _group_tables()
 
     with pytest.raises(ValueError, match="matching lengths"):
-        analyze_trigger_patch_configuration(camera, groups, members)
+        analyze_trigger_patch_configuration(camera, groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_nonfinite_coordinates():
@@ -147,7 +149,7 @@ def test_analyze_trigger_patch_configuration_rejects_nonfinite_coordinates():
     groups, members = _group_tables()
 
     with pytest.raises(ValueError, match="coordinates must be finite"):
-        analyze_trigger_patch_configuration(camera, groups, members)
+        analyze_trigger_patch_configuration(camera, groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_duplicate_group_ids():
@@ -155,23 +157,23 @@ def test_analyze_trigger_patch_configuration_rejects_duplicate_group_ids():
     groups[GROUP_ID][1] = 1
 
     with pytest.raises(ValueError, match="group IDs " + UNIQUE_ERROR):
-        analyze_trigger_patch_configuration(_camera(), groups, members)
+        analyze_trigger_patch_configuration(_camera(), groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_no_groups():
-    groups = Table(names=[GROUP_ID, "kind"], dtype=[int, str])
+    groups = Table(names=[GROUP_ID], dtype=[int])
     members = Table(names=[GROUP_ID, PIXEL_ID], dtype=[int, int])
 
     with pytest.raises(ValueError, match="no trigger groups"):
-        analyze_trigger_patch_configuration(_camera(), groups, members)
+        analyze_trigger_patch_configuration(_camera(), groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_missing_group_table_column():
-    groups = Table(rows=[(1,)], names=[GROUP_ID])
+    groups = Table(rows=[(1,)], names=["group"])
     members = Table(rows=[(1, 10)], names=[GROUP_ID, PIXEL_ID])
 
     with pytest.raises(ValueError, match="missing required column"):
-        analyze_trigger_patch_configuration(_camera(), groups, members)
+        analyze_trigger_patch_configuration(_camera(), groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_rejects_neighbor_count_mismatch():
@@ -180,14 +182,16 @@ def test_analyze_trigger_patch_configuration_rejects_neighbor_count_mismatch():
     groups, members = _group_tables()
 
     with pytest.raises(ValueError, match="neighbor indices"):
-        analyze_trigger_patch_configuration(camera, groups, members)
+        analyze_trigger_patch_configuration(camera, groups, members, trigger_type=MAJORITY)
 
 
 def test_analyze_trigger_patch_configuration_marks_single_member_group_distances_undefined():
-    groups = Table(rows=[(1, MAJORITY)], names=[GROUP_ID, "kind"])
+    groups = Table(rows=[(1,)], names=[GROUP_ID])
     members = Table(rows=[(1, 10)], names=[GROUP_ID, PIXEL_ID])
 
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=MAJORITY
+    )
 
     assert pixels[PATCH_COUNT][0] == 1
     assert np.isnan(pixels[TYPICAL_DISTANCE][0])
@@ -204,14 +208,16 @@ def test_format_pixel_ids_limits_long_lists():
 
 def test_format_trigger_patch_summary_limits_group_details():
     groups = Table(
-        rows=[(group_id, ANALOG_SUM) for group_id in range(1, 7)],
-        names=[GROUP_ID, "kind"],
+        rows=[(group_id,) for group_id in range(1, 7)],
+        names=[GROUP_ID],
     )
     members = Table(
         rows=[(group_id, pixel_id) for group_id in range(1, 7) for pixel_id in (10, 14)],
         names=[GROUP_ID, PIXEL_ID],
     )
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=ANALOG_SUM
+    )
 
     summary = format_trigger_patch_summary(pixels, group_summary)
 
@@ -221,15 +227,17 @@ def test_format_trigger_patch_summary_limits_group_details():
 
 def test_format_trigger_patch_summary_only_lists_outlier_spans():
     groups = Table(
-        rows=[(group_id, ANALOG_SUM) for group_id in range(1, 8)],
-        names=[GROUP_ID, "kind"],
+        rows=[(group_id,) for group_id in range(1, 8)],
+        names=[GROUP_ID],
     )
     members = Table(
         rows=[(group_id, pixel_id) for group_id in range(1, 7) for pixel_id in (10, 11)]
         + [(7, pixel_id) for pixel_id in (10, 14)],
         names=[GROUP_ID, PIXEL_ID],
     )
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=ANALOG_SUM
+    )
 
     summary = format_trigger_patch_summary(pixels, group_summary)
 
@@ -240,14 +248,16 @@ def test_format_trigger_patch_summary_only_lists_outlier_spans():
 
 def test_format_trigger_patch_summary_omits_common_connected_spans():
     groups = Table(
-        rows=[(group_id, ANALOG_SUM) for group_id in range(1, 7)],
-        names=[GROUP_ID, "kind"],
+        rows=[(group_id,) for group_id in range(1, 7)],
+        names=[GROUP_ID],
     )
     members = Table(
         rows=[(group_id, pixel_id) for group_id in range(1, 7) for pixel_id in (10, 11)],
         names=[GROUP_ID, PIXEL_ID],
     )
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=ANALOG_SUM
+    )
 
     summary = format_trigger_patch_summary(pixels, group_summary)
 
@@ -265,9 +275,11 @@ def test_format_trigger_patch_summary_wraps_full_patch_pixel_list():
         },
         get_neighbor_pixels=lambda: [[] for _index in range(len(pixel_ids))],
     )
-    groups = Table(rows=[(1, ANALOG_SUM)], names=[GROUP_ID, "kind"])
+    groups = Table(rows=[(1,)], names=[GROUP_ID])
     members = Table(rows=[(1, pixel_id) for pixel_id in pixel_ids], names=[GROUP_ID, PIXEL_ID])
-    pixels, group_summary = analyze_trigger_patch_configuration(camera, groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        camera, groups, members, trigger_type=ANALOG_SUM
+    )
 
     summary = format_trigger_patch_summary(pixels, group_summary)
 
@@ -278,7 +290,9 @@ def test_format_trigger_patch_summary_wraps_full_patch_pixel_list():
 
 def test_report_keeps_coverage_first_and_adds_distance_page(mocker, tmp_test_directory):
     groups, members = _group_tables()
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=MAJORITY
+    )
 
     class FakePdf:
         """Capture page titles without writing a PDF during this unit test."""
@@ -321,9 +335,11 @@ def test_report_keeps_coverage_first_and_adds_distance_page(mocker, tmp_test_dir
 
 
 def test_report_renders_when_no_pixel_has_a_defined_distance(tmp_test_directory):
-    groups = Table(rows=[(1, MAJORITY)], names=[GROUP_ID, "kind"])
+    groups = Table(rows=[(1,)], names=[GROUP_ID])
     members = Table(rows=[(1, 10)], names=[GROUP_ID, PIXEL_ID])
-    pixels, group_summary = analyze_trigger_patch_configuration(_camera(), groups, members)
+    pixels, group_summary = analyze_trigger_patch_configuration(
+        _camera(), groups, members, trigger_type=MAJORITY
+    )
     pdf_path = Path(tmp_test_directory) / "singleton-patch.pdf"
 
     write_trigger_patch_report(_camera(), pixels, group_summary, pdf_path)

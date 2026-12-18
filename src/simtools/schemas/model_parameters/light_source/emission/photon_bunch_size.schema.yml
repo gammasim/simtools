@@ -1,0 +1,18 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.photon_bunch_size
+description: >-
+  Number of photons per bunch in the light-emission simulation.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: integer
+      minimum: 1
+  required:
+  - value
+legacy_description:
+- parameter: flasher_bunch_size
+  description: >-
+    Photons per bunch for flasher.

@@ -9,14 +9,14 @@ from simtools.applications import plot_simulated_event_distributions as app
 
 
 @pytest.mark.parametrize(
-    ("parameter", "value", "expected"),
+    ("value", "unit", "expected"),
     [
-        ("discriminator_threshold", 28, "threshold-28mV"),
-        ("asum_threshold", 250.5, "threshold-250.5mV"),
-        ("dsum_threshold", 55, "threshold-55count"),
+        (28, "mV", "threshold-28mV"),
+        (250.5, "mV", "threshold-250.5mV"),
+        (55, "count", "threshold-55count"),
     ],
 )
-def test_plot_threshold_scan_groups_by_threshold(tmp_test_directory, parameter, value, expected):
+def test_plot_threshold_scan_groups_by_threshold(tmp_test_directory, value, unit, expected):
     root = Path(tmp_test_directory)
     product = root / "sample.trigger_histograms.hdf5"
     product.touch()
@@ -24,7 +24,13 @@ def test_plot_threshold_scan_groups_by_threshold(tmp_test_directory, parameter, 
         yaml.safe_dump(
             {
                 "configuration": {
-                    "model_parameter_overrides": {"MSTN-01": {parameter: {"value": value}}}
+                    "model_parameter_overrides": {
+                        "MSTN-01": {
+                            "telescope.camera.trigger.logic": {
+                                "threshold": {"value": value, "unit": unit}
+                            }
+                        }
+                    }
                 }
             }
         )
@@ -65,7 +71,11 @@ def test_plot_threshold_scan_selects_middle_threshold(tmp_test_directory):
                 {
                     "configuration": {
                         "model_parameter_overrides": {
-                            "MSTN-01": {"discriminator_threshold": {"value": value}}
+                            "MSTN-01": {
+                                "telescope.camera.trigger.logic": {
+                                    "threshold": {"value": value, "unit": "mV"}
+                                }
+                            }
                         }
                     }
                 }

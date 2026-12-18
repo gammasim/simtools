@@ -222,10 +222,12 @@ Use `--disable_nsb_autoscaling` to disable the zenith-dependent NSB correction.
 ```{eval-rst}
 **FlashCam DC flasher example**
 
-A DC flasher run adds the nominal ``flasher_dc_pixel_rate`` (GHz) times the relative
-photon map (``flasher_dc_relative_photons_at_pixel``) to the NSB rate. sim_telarray
-applies relative pixel detection efficiency to the combined background. Each telescope needs a configured
-``flat_fielding_dc`` device. Use an array layout whose telescopes all have the intended DC device.
+A DC flasher run adds the nominal pixel rate (GHz, ``light_source.emission.dc_illumination.pixel_rate``) times the
+relative photon map of the DC device (``light_source.emission.dc_illumination.relative_photons_at_pixel``)
+to the NSB rate. sim_telarray
+applies relative pixel detection efficiency to the combined background. Each telescope needs a
+``flat_fielding_dc`` device: the flat-fielding device of its design with the suffix ``-DC``
+(e.g. ``MSFx-FlashCam-DC``). Use an array layout whose telescopes all have the intended DC device.
 Use a model version containing the DC device and its pixel map. Run the DC "on" and "off" runs with identical settings. The
 difference isolates the DC light. The DC LED is continuous; each event is a separate
 pedestal readout window sampled while the LED is on or off.

@@ -1,0 +1,39 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.window.filter.incidence_angle
+description: >-
+  Incidence-angle distribution at the camera filter, used with the 2-D filter transmission table.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: incidence_angle
+    description: Photon incidence angle at the filter.
+    unit: deg
+    datatype: float64
+  - name: fraction
+    description: Fraction of photons at this incidence angle.
+    unit: null
+    datatype: float64
+    minimum: 0
+    maximum: 1
+plot_configuration:
+- type: camera_filter_photon_incident_angle
+  title: Photon incident angles
+  xtitle: Photon incident angle [deg]
+  ytitle: Fraction
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.window.filter.incidence_angle
+    column_x: incidence_angle
+    column_y: fraction
+legacy_description:
+- parameter: camera_filter_photon_incident_angle
+  description: >-
+    Distribution of photon incident angles at the camera filter.

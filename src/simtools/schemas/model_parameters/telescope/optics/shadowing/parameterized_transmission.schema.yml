@@ -1,0 +1,110 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.shadowing.parameterized_transmission
+description: >-
+  Parameterized shadowing transmission: constant on-axis transmission, or an angular falloff with
+  amplitude, angular scale and exponents. Also required for ``structure``, as not all consumers
+  can use the structure.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - function
+    - on_axis
+    properties:
+      function:
+        description: Constant transmission
+        const: constant
+      on_axis:
+        description: On-axis transmission
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+            maximum: 1
+  - type: object
+    additionalProperties: false
+    required:
+    - function
+    - on_axis
+    - amplitude
+    - angular_scale
+    - exponent
+    - outer_exponent
+    properties:
+      function:
+        description: Angle-dependent transmission
+        const: angular
+      on_axis:
+        description: On-axis transmission
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+            maximum: 1
+      amplitude:
+        description: Amplitude of the angular falloff
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+      angular_scale:
+        description: Angular scale of the falloff
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+        - type: object
+          properties:
+            value:
+              exclusiveMinimum: 0
+        unevaluatedProperties: false
+      exponent:
+        description: Exponent of the sine of the off-axis angle divided by the angular scale
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+      outer_exponent:
+        description: Exponent applied to the whole falloff term
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: number
+            minimum: 0
+applies_to:
+  telescope.optics.shadowing.model:
+  - parameterized
+  - structure
+legacy_description:
+- parameter: telescope_transmission
+  description: >-
+    Off-axis angle-dependent transmission, accounting for absorption and shadowing by masts. Two
+    types of functions are available, a constant and a variable one ($T(\theta)$), where the former
+    is selected if transmission_function = 0 and the latter if transmission_function = 1. Two
+    options are available for the variable function, it is defined as \[ T(\theta)=p_0/(1.+p_2
+    ((\sin\theta)/r_3)^{p_4}), \] if $p_5=0$, and as \[ T(\theta)=p_0/(1.+p_2
+    ((\sin\theta)/r_3)^{p_4})^{p_5}, \] if $p_5\ne0$. The parameter $r_3$ is defined as $r_3=p_3
+    \pi/180$ and $p_0$, $p_2$, $p_3$, $p_4$ and $p_5$ are the first, third, fourth, fifth and sixth
+    parameters. Default values are $p_4=2$, $p_3=0.5 d/f$ when these are missing/zero. The $p_5$
+    parameter may not be available/supported and is effectively zero/unused if not. A value of $p_0
+    = 0.89$ means that 11\% of all light is assumed to be absorbed by masts. Shadowing by camera
+    body is accounted for later (see parameter par:camera-body-diameter and par:camera-depth).

@@ -1,0 +1,20 @@
+---
+schema_version: 1.0.0
+parameter: software.sim_telarray.random_generator
+description: >-
+  Name of the random-number generator.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: string
+  required:
+  - value
+legacy_description:
+- parameter: random_generator
+  description: >-
+    Random generator used. Unless compiled with -DWITH_GSL_RNG the only valid and known generator is
+    "Ranlux". When using the GNU Scientific Library for random number generators, this can be
+    "Ranlux", "mt19937", "taus", "Ranlxd2", or "GSL:" plus the name of any other GSL-based
+    generator, or "GSL_RNG_TYPE" to obtain the generator from the environment variable of that name.

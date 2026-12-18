@@ -6,9 +6,10 @@ applications:
     summary: Compare North and South profiles and their atmospheric transmission.
   configuration:
     atmosphere:
-    - [North, 1.0.0, 1.0.0]
+    - [North, 1.0.0, 2.0.0]
     - [South, 1.0.0, 1.0.0]
     figure_format: [png]
+    model_version: 8.0.0
     output_path: simtools-output
   integration_tests:
   - test_outputs:

@@ -1,0 +1,147 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.shadowing.structure_geometry
+description: >-
+  Geometry of the opaque telescope structure (camera support masts, quadrupods, dish frame), traced
+  explicitly. One row per element, by its shape. A cylinder is given by the end points 1 and 2 of
+  its axis and its diameter, a convex polyhedron by the convex hull of its corner points 1, 2, ...
+  (at least four). Columns a row does not use are nan, and unused points come last. Coordinates are
+  in the primary mirror frame (z = 0 at the dish vertex, z along the optical axis). If the
+  structure is used, the parameterized shadowing is not applied; the camera body shadow is applied
+  in both cases.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+  required:
+  - table
+table:
+  columns:
+  - name: id
+    description: Element name
+    unit: null
+    datatype: string
+  - name: group
+    description: Structure group (for example camera_support, dish_structure)
+    unit: null
+    datatype: string
+  - name: shape
+    description: Element shape (cylinder or convex polyhedron)
+    unit: null
+    datatype: string
+  - name: diameter
+    description: Cylinder diameter (nan for other shapes)
+    unit: m
+    datatype: float64
+  - name: x1
+    description: X coordinate of point 1
+    unit: m
+    datatype: float64
+  - name: y1
+    description: Y coordinate of point 1
+    unit: m
+    datatype: float64
+  - name: z1
+    description: Z coordinate of point 1
+    unit: m
+    datatype: float64
+  - name: x2
+    description: X coordinate of point 2
+    unit: m
+    datatype: float64
+  - name: y2
+    description: Y coordinate of point 2
+    unit: m
+    datatype: float64
+  - name: z2
+    description: Z coordinate of point 2
+    unit: m
+    datatype: float64
+  - name: x3
+    description: X coordinate of point 3 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: y3
+    description: Y coordinate of point 3 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: z3
+    description: Z coordinate of point 3 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: x4
+    description: X coordinate of point 4 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: y4
+    description: Y coordinate of point 4 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: z4
+    description: Z coordinate of point 4 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: x5
+    description: X coordinate of point 5 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: y5
+    description: Y coordinate of point 5 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: z5
+    description: Z coordinate of point 5 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: x6
+    description: X coordinate of point 6 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: y6
+    description: Y coordinate of point 6 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: z6
+    description: Z coordinate of point 6 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: x7
+    description: X coordinate of point 7 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: y7
+    description: Y coordinate of point 7 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: z7
+    description: Z coordinate of point 7 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: x8
+    description: X coordinate of point 8 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: y8
+    description: Y coordinate of point 8 (nan if unused)
+    unit: m
+    datatype: float64
+  - name: z8
+    description: Z coordinate of point 8 (nan if unused)
+    unit: m
+    datatype: float64
+applies_to:
+  telescope.optics.shadowing.model:
+  - structure
+legacy_description:
+- parameter: telescope_structure
+  description: >-
+    Geometry of the opaque telescope structure (camera support masts, quadrupods, dish frame),
+    traced explicitly by the ray tracing. One row per element, by its shape: a cylinder is given by
+    the end points 1 and 2 of its axis and its diameter; a convex polyhedron is the convex hull of
+    its corner points 1, 2, ... (at least four). Columns a row does not use are nan; unused points
+    come last. Coordinates are in the frame of the mirror list (primary_mirror_frame; z = 0 at the
+    dish vertex, z along the optical axis), declared in the table metadata as coordinate_frame. If a
+    model has this parameter, the parameterised shadowing of telescope_transmission is not applied.
+    The camera body shadow (camera_body_diameter, camera_body_shape) is applied in both cases.

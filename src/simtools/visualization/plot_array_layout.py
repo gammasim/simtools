@@ -60,7 +60,7 @@ def generate_plot_combinations(args_dict, model_reader=None, *, context=None):
         model_reader = resolve_model_reader(model_reader, context)
         if model_reader is None:
             raise RuntimeError("No simulation model reader is configured.")
-        model_versions = model_reader.get_model_versions()
+        model_versions = model_reader.model_versions()
 
     sites = [args_dict.get("site")]
     if args_dict.get("all_sites"):

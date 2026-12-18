@@ -1,0 +1,41 @@
+---
+schema_version: 1.0.0
+parameter: array.layout
+description: >-
+  Named array layouts and their telescope elements.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          name:
+            description: Layout name
+            type: string
+            minLength: 1
+          elements:
+            description: Names of the telescopes in the layout
+            type: array
+            items:
+              type: string
+              minLength: 1
+              array_element_kind: telescope
+            minItems: 1
+            uniqueItems: true
+          comment:
+            description: Free-text comment on the layout
+            type: string
+        required:
+        - name
+        - elements
+      minItems: 1
+  required:
+  - value
+legacy_description:
+- parameter: array_layouts
+  description: >-
+    Array layout definitions.

@@ -1,0 +1,32 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.dc_illumination.relative_photons_at_pixel
+description: >-
+  Relative photon illumination of each pixel by the continuous (DC) illumination, before the light
+  cones. The mean over illuminated pixels is 1; nonexistent, disabled and empty pixels are 0.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
+optional: true
+table:
+  columns:
+  - name: pixel_id
+    description: Pixel identifier
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: relative_photons
+    description: Relative photon illumination of the pixel
+    unit: null
+    datatype: float64
+    minimum: 0
+legacy_description:
+- parameter: flasher_dc_relative_photons_at_pixel
+  description: >-
+    Relative number of photons per pixel of the DC flasher (MSFx-FlashCam-DC), one value per pixel
+    with pixel ID = index. The photons are counted before the light cones (at the camera plane, the
+    light-cone entrance), from obdeect ray tracing of a Lambertian source at 365 nm. Each photon is
+    counted with its obdeect weight in [0, 1]. Values are relative: the mean over existing pixels
+    with photons is 1, and nonexistent, disabled and empty pixels are 0. The error of each value is
+    sqrt(sum of squared weights) / mean (sqrt(N) / mean for unit weights). No quantum efficiency, no
+    light-cone angular acceptance and no shadowing by the camera body or structures are included
+    yet. Used as weights w_i in the per-pixel DC rate flasher_dc_pixel_rate * w_i.

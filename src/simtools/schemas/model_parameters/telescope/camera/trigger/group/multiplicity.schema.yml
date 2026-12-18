@@ -1,0 +1,21 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.trigger.group.multiplicity
+description: >-
+  Number of pixels that must fire in a trigger group; rows of trigger.group.definition can
+  override it.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: integer
+      minimum: 1
+legacy_description:
+- parameter: trigger_pixels
+  description: >-
+    Number of pixels required for single telescope trigger. With flexible camera definitions, this
+    is the default number for the multiplicity required per trigger group. Any definition of trigger
+    groups (e.g., parameter DigitalSumTrigger) overwrites the setting of trigger_pixels.

@@ -34,11 +34,11 @@ def get_export_file_name(parameter_data, fallback_instrument=None):
     ):
         return value
 
-    instrument = parameter_data.get("instrument") or fallback_instrument or "global"
+    owner = parameter_data.get("owner") or fallback_instrument or "global"
     path = Path(value)
-    if path.stem.endswith(f"-{instrument}"):
+    if path.stem.endswith(f"-{owner}"):
         return value
-    return f"{path.stem}-{instrument}{path.suffix}"
+    return f"{path.stem}-{owner}{path.suffix}"
 
 
 def qualify_parameter_file_name(parameter_data, fallback_instrument=None):
@@ -49,6 +49,19 @@ def qualify_parameter_file_name(parameter_data, fallback_instrument=None):
         parameter_data.setdefault(SOURCE_VALUE_KEY, value)
         parameter_data["value"] = qualified_value
     return qualified_value
+
+
+def qualify_exported_tables(parameters, tables):
+    """Qualify ECSV file parameters with their owner and rename their tables accordingly."""
+    renamed = dict(tables)
+    for entry in parameters.values():
+        value = entry.get("value")
+        if not entry.get("file") or not isinstance(value, str) or value not in tables:
+            continue
+        qualified = qualify_parameter_file_name(entry)
+        renamed.pop(value, None)
+        renamed[qualified] = tables[value]
+    return renamed
 
 
 def get_simtel_table_file_name(parameter_data):
@@ -72,7 +85,7 @@ def get_simtel_table_file_name(parameter_data):
     value = parameter_data.get(SOURCE_VALUE_KEY, parameter_data.get("value"))
     if not isinstance(value, str) or not value.lower().endswith(ECSV_SUFFIX):
         return None
-    if not parameter_data.get("instrument") and not parameter_data.get(SOURCE_VALUE_KEY):
+    if not parameter_data.get("owner") and not parameter_data.get(SOURCE_VALUE_KEY):
         return None
     exported_name = get_export_file_name(parameter_data)
     return f"{Path(exported_name).with_suffix('').name}.dat"

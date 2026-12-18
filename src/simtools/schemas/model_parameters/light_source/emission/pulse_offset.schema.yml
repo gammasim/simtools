@@ -1,0 +1,25 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.pulse_offset
+description: >-
+  Position of the light pulse in the readout window of externally triggered events; negative is
+  earlier, positive later.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+legacy_description:
+- parameter: flasher_pulse_offset
+  description: >-
+    Shift position of the flasher pulse in the read-out window.\ The flat-fielding and single-p.e.
+    calibration units are assumed to operate with an external trigger.\ Thus the position of the
+    signal in the read-out window can be shifted \ (negative number: earlier, positive numbers:
+    later).
+- parameter: laser_pulse_offset
+  description: >-
+    The flat-fielding and single-p.e. calibration units are assumed to operate with an external
+    trigger.\ Thus the position of the signal in the read-out window can be shifted \ (negative
+    number: earlier, positive numbers: later).
+- parameter: led_pulse_offset
+  description: >-
+    The flat-fielding and single-p.e. calibration units are assumed to operate with an external
+    trigger.\ Thus the position of the signal in the read-out window can be shifted \ (negative
+    number: earlier, positive numbers: later).

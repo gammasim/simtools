@@ -1,7 +1,7 @@
 # simtools-validate-file-using-schema
 
 For `--schema_file`, use a local file path, a URL, or a name relative to the
-schemas bundled with simtools, such as `model_parameters/num_gains.schema.yml`.
+schemas bundled with simtools, such as `job_grid_density.schema.yml`.
 Bundled schemas work from any working directory without a source checkout.
 An existing local file takes precedence over a bundled schema with the same
 relative name; absolute paths always refer to the specified file.
@@ -58,11 +58,6 @@ checks where appropriate.
 
 ```{eval-rst}
 .. simtools-integration-example::
-    :file: validate_file_using_schema_json_validate_data.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
     :file: validate_file_using_schema_json_validate_data_schema_from_meta.yml
 ```
 
@@ -84,21 +79,6 @@ checks where appropriate.
 ```
 
 ### Schemas
-
-```{eval-rst}
-.. simtools-integration-example::
-    :file: validate_file_using_schema_json_validate_schema-0.2.0.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
-    :file: validate_file_using_schema_json_validate_schema-0.3.0.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
-    :file: validate_file_using_schema_yml_validate_schema.yml
-```
 
 ```{eval-rst}
 .. simtools-integration-example::

@@ -29,9 +29,8 @@ def sample_psf_data():
 def sample_parameters():
     """Create sample parameter dictionary for testing."""
     return {
-        "mirror_reflection_random_angle": [0.006, 0.15, 0.035],
-        "mirror_align_random_horizontal": [0.005, 28.0, 0.0, 0.0],
-        "mirror_align_random_vertical": [0.005, 28.0, 0.0, 0.0],
+        "horizontal": [0.005, 28.0, 0.0, 0.0],
+        "vertical": [0.005, 28.0, 0.0, 0.0],
     }
 
 
@@ -85,8 +84,8 @@ def test_psf_private_helpers(data_to_plot, sample_psf_data, sample_parameters):
         assert result_figure is figure
 
     title = plot_psf._build_parameter_title(sample_parameters, is_best=True)
-    assert "* reflection" in title
-    assert "0.00600" in title
+    assert title.startswith("* align_vertical = 0.00500, 28.00000, 0.00000, 0.00000")
+    assert "align_horizontal = 0.00500" in title
 
     assert plot_psf._format_metric_text(3.5, 0.123, 0.8, None, False) == (
         "D80 = 3.50000 cm\nRMSD = 0.1230"

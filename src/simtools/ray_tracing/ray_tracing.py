@@ -22,13 +22,14 @@ from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.backends import interface
 from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.runtime.context import RunContext
-from simtools.simulation.configuration import get_model_writer
 from simtools.utils import names, random
 from simtools.visualization import visualize
 
 INVALID_KEY_TO_PLOT = "Invalid key to plot"
 DEFAULT_MAX_WORKERS = 8
 BACKEND_METADATA = "ray_tracing_backend"
+OBSCURATION_TRANSMISSION_PATH = "telescope.optics.shadowing.parameterized_transmission"
+UNITY_TRANSMISSION = {"function": "constant", "on_axis": {"value": 1.0}}
 _CARDINAL_OFFSETS = {"N": (0.0, 1.0), "S": (0.0, -1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
 
 
@@ -178,7 +179,9 @@ class RayTracing:
         return {
             0: {
                 "source_distance": source_distance.to("km").value,
-                "focal_length": self.telescope_model.get_parameter_value("focal_length"),
+                "focal_length": self.telescope_model.quantity(
+                    parameter_changes.FOCAL_LENGTH
+                ).to_value(u.cm),
             }
         }
 
@@ -208,16 +211,22 @@ class RayTracing:
 
     def _get_mirror_panel_focal_length(self):
         """Return the mirror panel focal length, with random variation if requested."""
-        _focal_length = self.telescope_model.get_parameter_value("mirror_focal_length")
+        _focal_length = self.telescope_model.quantity(
+            parameter_changes.FACET_FOCAL_LENGTH
+        ).to_value(u.cm)
         if self.use_random_focal_length:
             rng = np.random.default_rng(self.random_focal_length_seed)
-            _random_focal_length = self.telescope_model.get_parameter_value("random_focal_length")
-            if _random_focal_length[0] > 0.0:
-                _focal_length += rng.normal(loc=0, scale=_random_focal_length[0])
-            else:
-                _focal_length += rng.uniform(
-                    low=-1.0 * _random_focal_length[1], high=1.0 * _random_focal_length[1]
-                )
+            gaussian_sigma, maximum_deviation = (
+                self.telescope_model.quantity(
+                    parameter_changes.FOCAL_LENGTH_VARIATION, field
+                ).to_value(u.cm)
+                for field in ("gaussian_sigma", "maximum_deviation")
+            )
+            # Gaussian truncated at +/- maximum_deviation (0: not truncated).
+            deviation = rng.normal(loc=0, scale=gaussian_sigma)
+            while 0.0 < maximum_deviation < abs(deviation):
+                deviation = rng.normal(loc=0, scale=gaussian_sigma)
+            _focal_length += deviation
         return _focal_length
 
     def simulate(
@@ -292,10 +301,11 @@ class RayTracing:
         changes = {}
         if self.single_mirror_mode and for_simulation:
             changes = parameter_changes.single_mirror(
-                get_model_writer(self.telescope_model).get_single_mirror_list_file(
-                    mirror_number, self.use_random_focal_length
+                self.telescope_model,
+                parameter_changes.write_single_mirror_facets(
+                    self.telescope_model, mirror_number, self.use_random_focal_length
                 ),
-                self.telescope_model.get_parameter_value("mirror_focal_length"),
+                self.telescope_model.quantity(parameter_changes.FACET_FOCAL_LENGTH).to_value(u.cm),
                 source_distance * u.km.to(u.cm),
             )
         return StarImageRequest(
@@ -402,14 +412,14 @@ class RayTracing:
                 != self.context.software.ray_tracing_backend
             )
 
-        tel_transmission_pars = (
-            self.telescope_model.get_parameter_value("telescope_transmission")
+        transmission = (
+            self.telescope_model.value(OBSCURATION_TRANSMISSION_PATH)
             if not no_tel_transmission
-            else [1, 0, 0, 0]
+            else UNITY_TRANSMISSION
         )
         self.psf_images = {}
         _rows = self._process_off_axis_and_mirror(
-            tel_transmission_pars,
+            transmission,
             do_analyze,
             use_rx,
             containment_fraction,
@@ -424,7 +434,7 @@ class RayTracing:
 
     def _process_off_axis_and_mirror(
         self,
-        tel_transmission_pars,
+        transmission,
         do_analyze,
         use_rx,
         containment_fraction,
@@ -451,7 +461,7 @@ class RayTracing:
             tel_transmission = (
                 1.0
                 if traced_structure
-                else compute_telescope_transmission(tel_transmission_pars, theta_offset)
+                else compute_telescope_transmission(transmission, theta_offset)
             )
             if keep_images:
                 self.psf_images[(request.off_axis_x, request.off_axis_y)] = copy(image)

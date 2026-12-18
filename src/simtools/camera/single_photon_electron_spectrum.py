@@ -10,15 +10,16 @@ from scipy.optimize import curve_fit
 
 import simtools.data_model.model_data_writer as writer
 from simtools.constants import MODEL_PARAMETER_SCHEMA_URL, SCHEMA_PATH
-from simtools.data_model import schema, validate_data
+from simtools.data_model import model_schema, validate_data
 from simtools.data_model.metadata_collector import MetadataCollector
-from simtools.data_model.table_asset import get_simtel_serialization
 from simtools.model_repository.asset_names import ECSV_SUFFIX
 from simtools.runtime.context import RunContext
 
+HEADERLESS_SPECTRUM_SUFFIXES = (".csv", ".dat")
+
 
 def _read_csv_spectrum(input_file, frequency_column):
-    """Read a headerless CSV spectrum into the schema's named columns."""
+    """Read a headerless comma-separated spectrum into the schema's named columns."""
     return Table.read(
         input_file,
         format="ascii.no_header",
@@ -42,8 +43,7 @@ class SinglePhotonElectronSpectrum:
     afterpulse_error_column = "frequency stdev (afterpulsing)"
 
     input_schema = SCHEMA_PATH / "input" / "single_pe_spectrum.schema.yml"
-    output_parameter = "pm_photoelectron_spectrum"
-    output_schema = schema.get_model_parameter_schema_file(output_parameter)
+    output_parameter = "telescope.camera.photodetector.single_photoelectron_response"
 
     def __init__(self, args_dict, *, context=None):
         """Initialize SinglePhotonElectronSpectrum class."""
@@ -60,7 +60,7 @@ class SinglePhotonElectronSpectrum:
         self.data = ""  # Single photon electron spectrum data (as string)
         self.args_dict["metadata_product_data_name"] = self.output_parameter
         self.args_dict["metadata_product_data_url"] = (
-            MODEL_PARAMETER_SCHEMA_URL + "/pm_photoelectron_spectrum.schema.yml"
+            f"{MODEL_PARAMETER_SCHEMA_URL}/{self.output_parameter.replace('.', '/')}.schema.yml"
         )
         metadata_args = dict(self.args_dict)
         metadata_args["output_file"] = Path(self.args_dict["output_file"]).name
@@ -97,27 +97,28 @@ class SinglePhotonElectronSpectrum:
         output_columns = self._get_output_columns()
         if len(table.colnames) != len(output_columns):
             raise ValueError(
-                "Spectrum output does not match the pm_photoelectron_spectrum "
-                f"schema: expected {len(output_columns)} columns, got {len(table.colnames)}"
+                f"Spectrum output does not match the {self.output_parameter} descriptor: "
+                f"expected {len(output_columns)} columns, got {len(table.colnames)}"
             )
         table.rename_columns(table.colnames, output_columns)
+        model_schema.validate_table(self.output_parameter, table)
 
         writer.ModelDataWriter.write_product_data(
             output_file=self.args_dict["output_file"],
             output_file_format=self.args_dict.get("output_file_format"),
             metadata=self.metadata,
             product_data=table,
-            validate_schema_file=self.output_schema,
             metadata_output_file=metadata_output_file.with_suffix(ECSV_SUFFIX),
             context=self.context,
         )
 
     @classmethod
     def _get_output_columns(cls):
-        """Return the ordered output columns declared by the output schema."""
-        output_schema = schema.get_model_parameter_schema(cls.output_parameter)
-        serialization = get_simtel_serialization(output_schema)
-        return [*serialization["columns"], *serialization.get("optional_columns", [])]
+        """Return the ordered output columns declared by the output descriptor."""
+        return [
+            column["name"]
+            for column in model_schema.get_descriptor(cls.output_parameter)["table"]["columns"]
+        ]
 
     def _derive_spectrum(self, input_spectrum, afterpulse_spectrum, afterpulse_fitted_spectrum):
         """
@@ -244,7 +245,9 @@ class SinglePhotonElectronSpectrum:
         """
         Read input data for spectrum normalization.
 
-        Input is validated using the single_pe_spectrum schema.
+        Input is validated using the single_pe_spectrum schema. ``.csv`` and ``.dat`` files
+        are headerless comma-separated columns (amplitude, frequency); other files are read
+        as tables with named columns.
 
         Parameters
         ----------
@@ -262,7 +265,7 @@ class SinglePhotonElectronSpectrum:
         data_file = None
         data_table = input_table
         if input_table is None:
-            if input_file.suffix == ".csv":
+            if input_file.suffix in HEADERLESS_SPECTRUM_SUFFIXES:
                 data_table = _read_csv_spectrum(input_file, frequency_column)
             else:
                 data_file = input_file

@@ -5,8 +5,8 @@ applications:
     title: Resolve a schema from JSON metadata
     summary: Validate JSON data after resolving its model-parameter schema from document metadata.
   configuration:
-    data_type: data
-    file_name: tests/resources/static/model_parameters/schema-0.2.0/num_gains-1.0.0.json
-  test_name: json_validate_data_schema_from_meta
+    data_type: model_parameter
+    file_name: tests/resources/static/model_parameters/telescope.camera.signal_chain.gain_channels-1.0.0.json
+  test_name: json_validate_gain_channels_schema_from_meta
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

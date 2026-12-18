@@ -206,10 +206,21 @@ def test_run_command_captures_error_output_and_reads_stdin_path(tmp_test_directo
 
 
 def test_map_ordered_returns_input_order():
+    # max_workers=1 runs in-process; the input order is not sorted, so order is verified.
+    assert map_ordered(abs, [-9, -1, -4], max_workers=1) == [9, 1, 4]
+
+
+def test_map_ordered_returns_input_order_from_spawned_workers():
     assert map_ordered(abs, [-9, -1, -4], max_workers=2, mp_start_method="spawn") == [9, 1, 4]
 
 
-def test_map_ordered_serializes_runtime_for_remote_jobs(mocker, run_context):
+def test_map_ordered_serializes_runtime_for_remote_jobs(mocker, run_context, monkeypatch):
+    for name in (
+        "SIMTOOLS_SIMULATION_MODELS_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_PATH",
+        "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION",
+    ):
+        monkeypatch.delenv(name, raising=False)
     execute = mocker.patch("simtools.job_execution.execution.execute_jobs", return_value=[])
     args = {"output_path": "output", "sim_telarray_path": "simtel"}
     context = RunContext.from_arguments(args)

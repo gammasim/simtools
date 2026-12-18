@@ -51,24 +51,21 @@ def _pixel_type_lines(pixel_types):
     for item in pixel_types:
         angle_file = item.get("lightguide_angle_file")
         wavelength_file = item.get("lightguide_wavelength_file")
-        if not angle_file and item.get("funnel_transparency") is None:
-            raise ValueError("Camera pixel type has no resolved lightguide or transparency")
+        if not angle_file:
+            raise ValueError("Camera pixel type has no resolved light guide efficiency table")
         fields = [
             "PixType",
             str(item["type_id"]),
             str(item["pmt_type"]),
-            str(item["cathode_shape"]),
-            str(item["cathode_diameter_cm"]),
-            str(item["funnel_shape"]),
-            str(item["funnel_diameter_cm"]),
-            str(item["funnel_depth_cm"]),
+            str(item["photocathode_shape"]),
+            str(item["photocathode_diameter_cm"]),
+            str(item["light_guide_shape"]),
+            str(item["light_guide_diameter_cm"]),
+            str(item["light_guide_depth_cm"]),
+            f'"{_safe_basename(angle_file, "light guide angle")}"',
         ]
-        if angle_file:
-            fields.append(f'"{_safe_basename(angle_file, "lightguide angle")}"')
-        else:
-            fields.extend((str(item["funnel_transparency"]), str(item["funnel_wall_reflectivity"])))
         if wavelength_file:
-            fields.append(f'"{_safe_basename(wavelength_file, "lightguide wavelength")}"')
+            fields.append(f'"{_safe_basename(wavelength_file, "light guide wavelength")}"')
         lines.append(" ".join(fields) + "\n")
     return lines
 
@@ -80,17 +77,17 @@ def _pixel_lines(pixels):
         values = [
             pixel["pixel_id"],
             pixel["type_id"],
-            pixel["x_cm"],
-            pixel["y_cm"],
+            pixel["x"],
+            pixel["y"],
             pixel["module"],
             pixel["board"],
             pixel["channel"],
             _module_id(pixel["module_id"]),
             int(bool(pixel["enabled"])),
-            pixel["relative_qe"],
+            pixel["relative_detection_efficiency"],
             pixel["relative_gain"],
-            pixel["z_offset_cm"],
-            pixel["rotation_deg"],
+            pixel["z_offset"],
+            pixel["rotation"],
             pixel["normal_x"],
             pixel["normal_y"],
         ]
@@ -109,8 +106,8 @@ def _trigger_line(trigger, index, members_by_group):
     """Build one trigger line."""
     keyword = {
         "majority": "MajorityTrigger",
-        "analogsum": "AnalogSumTrigger",
-        "digitalsum": "DigitalSumTrigger",
+        "analog_sum": "AnalogSumTrigger",
+        "digital_sum": "DigitalSumTrigger",
     }.get(trigger["kind"].lower())
     if keyword is None:
         raise ValueError(f"Unsupported camera trigger kind: {trigger['kind']}")
@@ -160,12 +157,9 @@ def _validate_pixel_types(pixel_types):
     if len(set(type_ids)) != len(type_ids):
         raise ValueError("Camera pixel type IDs must be unique")
     for item in pixel_types:
-        if item.get("lightguide_angle_file"):
-            _safe_basename(item["lightguide_angle_file"], "lightguide angle")
-        elif (
-            item.get("funnel_transparency") is None or item.get("funnel_wall_reflectivity") is None
-        ):
-            raise ValueError("Camera pixel type has no resolved lightguide or transparency")
+        if not item.get("lightguide_angle_file"):
+            raise ValueError("Camera pixel type has no resolved light guide efficiency table")
+        _safe_basename(item["lightguide_angle_file"], "light guide angle")
     return type_ids
 
 
@@ -208,7 +202,7 @@ def _validate_trigger(trigger, members, pixel_ids):
 
 def _validate_trigger_kind(trigger):
     """Validate the trigger kind."""
-    if trigger.get("kind", "").lower() not in {"majority", "analogsum", "digitalsum"}:
+    if trigger.get("kind", "").lower() not in {"majority", "analog_sum", "digital_sum"}:
         raise ValueError(f"Unsupported camera trigger kind: {trigger.get('kind')}")
 
 

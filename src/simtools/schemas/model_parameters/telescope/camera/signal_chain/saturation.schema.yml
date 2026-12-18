@@ -1,0 +1,41 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.saturation
+description: >-
+  Maximum digitized value per time bin, per gain channel.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      description: Values per gain channel
+      type: object
+      minProperties: 1
+      propertyNames:
+        enum:
+        - high_gain
+        - low_gain
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            description: Maximum digitized value per time bin
+            type: integer
+            minimum: 0
+          unit:
+            const: count
+legacy_description:
+- parameter: fadc_lg_max_signal
+  description: >-
+    Maximum value of digitized signal per sample (low-gain channels). For a typical 12-bit ADC this
+    would be 4095.
+- parameter: fadc_max_signal
+  description: >-
+    Maximum value of digitized signal per sample (for high-gain channel for dual-gain readout). For
+    a typical 12-bit ADC this would be 4095.

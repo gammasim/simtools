@@ -1,0 +1,54 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.pixel.light_guide_efficiency
+description: >-
+  Light guide efficiency of the pixels: one value for all incidence angles, or a table of the
+  efficiency as a function of the photon incidence angle at the pixel entrance.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: number
+        minimum: 0
+        maximum: 1
+  - type: object
+    additionalProperties: false
+    required:
+    - table
+    properties:
+      table:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: incidence_angle
+    description: Photon incidence angle at the pixel entrance
+    unit: deg
+    datatype: float64
+  - name: efficiency
+    description: Light guide efficiency
+    unit: null
+    datatype: float64
+    minimum: 0
+    maximum: 1
+plot_configuration:
+- type: light_guide_efficiency_vs_incidence_angle
+  title: Light guide efficiency
+  xtitle: Incident angle [deg]
+  ytitle: Efficiency
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.pixel.light_guide_efficiency
+    column_x: incidence_angle
+    column_y: efficiency
+legacy_description:
+- parameter: lightguide_efficiency_vs_incidence_angle
+  description: >-
+    Lightguide efficiency as a function of incidence angle. The wavelength dependence is averaged
+    over, weighting by the Cherenkov spectrum on the ground.
+- parameter: lightguide_efficiency_vs_wavelength
+  description: >-
+    Lightguide efficiency versus incidence angle and wavelength.

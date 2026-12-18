@@ -1,0 +1,14 @@
+---
+schema_version: 1.0.0
+parameter: telescope.position
+description: >-
+  Position of the telescope in ground coordinates, UTM coordinates, or both.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/framed_ground_utm_position
+legacy_description:
+- parameter: array_element_position_ground
+  description: >-
+    Position of an array element (e.g., a telescope) in ground coordinates.
+- parameter: array_element_position_utm
+  description: >-
+    Position and altitude of an array element (e.g., a telescope) in UTM coordinates.

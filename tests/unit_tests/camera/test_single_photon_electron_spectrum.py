@@ -54,7 +54,6 @@ def test_write_single_pe_spectrum(mock_dump, spe_spectrum, tmp_test_directory):
         output_file_format=None,
         metadata=tmp_spe_spectrum.metadata,
         product_data=mock_dump.call_args.kwargs["product_data"],
-        validate_schema_file=tmp_spe_spectrum.output_schema,
         metadata_output_file=(tmp_test_directory / "output" / "directory" / "output_file.ecsv"),
         context=spe_spectrum.context,
     )
@@ -203,6 +202,19 @@ def test_read_input_data(spe_spectrum, tmp_test_directory):
         )
         np.testing.assert_allclose(amplitude, [0.0, 0.02])
         np.testing.assert_allclose(frequency, [0.4694, 0.46378])
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".dat"])
+def test_read_input_data_headerless(spe_spectrum, tmp_test_directory, suffix):
+    input_file = tmp_test_directory / f"afterpulse_spectrum{suffix}"
+    input_file.write_text("0.05, 0.0001\n1.0, 0.00002\n", encoding="utf-8")
+
+    amplitude, frequency = spe_spectrum._read_input_data(
+        input_file, None, spe_spectrum.afterpulse_column
+    )
+
+    np.testing.assert_allclose(amplitude, [0.05, 1.0])
+    np.testing.assert_allclose(frequency, [0.0001, 0.00002])
 
 
 @patch("simtools.camera.single_photon_electron_spectrum.curve_fit")

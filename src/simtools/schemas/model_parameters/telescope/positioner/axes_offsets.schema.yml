@@ -1,0 +1,26 @@
+---
+schema_version: 1.0.0
+parameter: telescope.positioner.axes_offsets
+description: >-
+  Offsets of the elevation axis from the azimuth axis and from the optical axis. If both are non-zero and
+  equal, the optical axis coincides with the azimuth axis for vertical pointing.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    azimuth_to_elevation:
+      description: Horizontal distance between the vertical azimuth axis and the horizontal elevation axis; positive if the elevation axis is towards the reflector
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+    elevation_to_optical:
+      description: Displacement of the elevation axis perpendicular to the optical axis and to the elevation axis itself; zero if the elevation axis lies on the optical axis
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+  required:
+  - azimuth_to_elevation
+  - elevation_to_optical
+legacy_description:
+- parameter: axes_offsets
+  description: >-
+    Geometric offsets to be used in case that the azimuth, altitude, and optical axes do not
+    intersect at the reference point (the center of the fiducial sphere in CORSIKA simulations). If
+    both values are non-zero but equal, the optical axis coincides with the azimuth axis for
+    vertical pointing.

@@ -11,6 +11,7 @@ from contextlib import nullcontext
 import astropy.units as u
 import numpy as np
 
+from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.ray_tracing import RayTracing
 from simtools.visualization import plot_psf, visualize
 from simtools.visualization.matplotlib_backend import pyplot as plt
@@ -275,8 +276,10 @@ def create_psf_vs_offaxis_plot(
     psf_label_deg = get_psf_diameter_label(fraction, unit="degrees")
     logger.info(f"Creating {psf_label_cm} vs off-axis angle plot with best parameters...")
 
-    for par_name, par_value in best_pars.items():
-        tel_model.overwrite_model_parameter(par_name, par_value)
+    horizontal, vertical = parameter_changes.FACET_AXES
+    parameter_changes.override_facet_orientation(
+        tel_model, best_pars[horizontal], best_pars[vertical]
+    )
 
     max_offset = args_dict.get("max_offset", MAX_OFFSET_DEFAULT * u.deg)
     offset_step = args_dict.get("offset_step", OFFSET_STEPS_DEFAULT * u.deg)
@@ -308,9 +311,9 @@ def create_psf_vs_offaxis_plot(
     parameters_text = (
         f"Best Parameters: \n"
         f"align_horizontal=["
-        f"{', '.join(f'{x:.4f}' for x in best_pars['mirror_align_random_horizontal'])}]\n"
+        f"{', '.join(f'{x:.4f}' for x in best_pars['horizontal'])}]\n"
         f"align_vertical=["
-        f"{', '.join(f'{x:.4f}' for x in best_pars['mirror_align_random_vertical'])}]\n"
+        f"{', '.join(f'{x:.4f}' for x in best_pars['vertical'])}]\n"
     )
     psf_identifier = get_psf_diameter_label(fraction, unit="").lower()  # e.g., "d80", "d95"
     for key in ["psf_cm", "psf_deg"]:

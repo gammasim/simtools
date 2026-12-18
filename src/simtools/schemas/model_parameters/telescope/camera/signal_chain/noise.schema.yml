@@ -1,0 +1,42 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.noise
+description: >-
+  Gaussian white noise (rms) per time bin of the digitization, per gain channel, in digitizer
+  counts.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      description: Values per gain channel
+      type: object
+      minProperties: 1
+      propertyNames:
+        enum:
+        - high_gain
+        - low_gain
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            description: RMS noise per time bin
+            type: number
+            minimum: 0
+          unit:
+            const: count
+legacy_description:
+- parameter: fadc_lg_noise
+  description: >-
+    Gaussian r.m.s. spread of white noise per time bin in digitisation (for low-gain channel, if
+    different gains are used).
+- parameter: fadc_noise
+  description: >-
+    Gaussian r.m.s. spread of white noise per time bin in digitization (for high-gain channel, if
+    different gains are used).

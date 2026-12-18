@@ -1,0 +1,75 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.baffle
+description: >-
+  Secondary-mirror baffle as a cylinder or cone between two axial positions; enabled false when no
+  baffle is present.
+value_schema:
+  oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    properties:
+      enabled:
+        description: No baffle
+        const: false
+  - type: object
+    additionalProperties: false
+    required:
+    - enabled
+    - frame
+    - start
+    - end
+    - start_radius
+    - end_radius
+    - wall_thickness
+    properties:
+      enabled:
+        description: Baffle is present
+        const: true
+      frame:
+        description: Frame of the axial positions, origin at the center of the primary, along the optical axis
+        const: primary_center_optical_axis
+      start:
+        description: Axial position of the start of the baffle
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      end:
+        description: Axial position of the end of the baffle
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+      start_radius:
+        description: Baffle radius at the start
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        - type: object
+          properties:
+            value:
+              exclusiveMinimum: 0
+        unevaluatedProperties: false
+      end_radius:
+        description: Baffle radius at the end
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        - type: object
+          properties:
+            value:
+              minimum: 0
+        unevaluatedProperties: false
+      wall_thickness:
+        description: Baffle wall thickness
+        allOf:
+        - $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+        - type: object
+          properties:
+            value:
+              exclusiveMinimum: 0
+        unevaluatedProperties: false
+applies_to:
+  telescope.optics.design:
+  - dual_mirror
+legacy_description:
+- parameter: secondary_mirror_baffle
+  description: >-
+    Defines a baffle around the secondary mirror to keep NSB light from falling directly onto the
+    camera. Shadowing by the baffle is applied both to incoming photons and to photons reflected
+    from the primary to the secondary mirror. Absence of a baffle is indicated by $r_1=0$.

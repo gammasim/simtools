@@ -1,16 +1,28 @@
 """MC model of a telescope."""
 
 import logging
-from copy import deepcopy
 
+import astropy.units as u
 import numpy as np
 
-import simtools.utils.general as gen
 from simtools.model.camera import Camera
 from simtools.model.mirrors import Mirrors
 from simtools.model.model_parameter import InvalidModelParameterError, ModelParameter
-from simtools.model_repository.asset_names import get_simtel_table_file_name
+from simtools.utils import names
 from simtools.utils.value_conversion import normalize_model_enum
+
+CAMERA_PIXELS_LAYOUT_PATH = "telescope.camera.pixel.layout"
+CAMERA_PIXEL_ENABLED_PATH = "telescope.camera.pixel.enabled"
+#: Name suffix of each calibration device type paired with a telescope design.
+CALIBRATION_DEVICE_SUFFIXES = {"flat_fielding": "", "flat_fielding_dc": "-DC"}
+CAMERA_PIXEL_TYPES_PATH = "telescope.camera.pixel.geometry"
+CAMERA_ROTATION_PATH = "telescope.camera.rotation"
+EFFECTIVE_FOCAL_LENGTH_PATH = "telescope.derived.effective_focal_length"
+FOCAL_LENGTH_PATH = "telescope.optics.focal_length"
+FACETS_PATH = "telescope.optics.primary.segmented.mirror_panel"
+OPTICS_PROPERTIES_PATH = "telescope.derived.optics_properties"
+TELESCOPE_POSITION_PATH = "telescope.position"
+COORDINATE_SYSTEMS = ("ground", "utm")
 
 
 def trigger_threshold_parameter(trigger):
@@ -26,7 +38,8 @@ class TelescopeModel(ModelParameter):
     """
     TelescopeModel represents the MC model of an individual telescope.
 
-    TelescopeModel contains parameter names and values for a specific telescope model.
+    TelescopeModel contains parameter values for a specific telescope model, identified by
+    dotted parameter paths.
 
     Parameters
     ----------
@@ -39,11 +52,13 @@ class TelescopeModel(ModelParameter):
     label: str, optional
         Instance label.
     overwrite_model_parameter_dict: dict, optional
-        Dictionary to overwrite model parameters from the model repository with provided values.
-    ignore_software_version: bool, optional
-        If True, ignore software version checks for deprecated parameters.
+        Dictionary ``{element: {path: value}}`` to overwrite model parameters in memory.
+    model_reader: ModelRepository, optional
+        Model repository. Defaults to the run context or the environment.
     model_directory: pathlib.Path or str, optional
         Directory for generated model assets and sim_telarray configuration files.
+    context: RunContext, optional
+        Run context.
     """
 
     def __init__(
@@ -53,7 +68,6 @@ class TelescopeModel(ModelParameter):
         model_version,
         label=None,
         overwrite_model_parameter_dict=None,
-        ignore_software_version=False,
         model_reader=None,
         model_directory=None,
         context=None,
@@ -65,7 +79,6 @@ class TelescopeModel(ModelParameter):
             model_version=model_version,
             label=label,
             overwrite_model_parameter_dict=overwrite_model_parameter_dict,
-            ignore_software_version=ignore_software_version,
             model_reader=model_reader,
             model_directory=model_directory,
             context=context,
@@ -91,29 +104,14 @@ class TelescopeModel(ModelParameter):
         return self._camera
 
     def _load_mirrors(self):
-        """Load the attribute mirrors by creating a Mirrors object with the mirror list file."""
-        mirror_list_file_name = self.get_parameter_value("mirror_list")
-        self._logger.debug(f"Reading mirror list from {mirror_list_file_name}")
-        try:
-            mirror_list_file = gen.find_file(mirror_list_file_name, self.config_file_directory)
-        except FileNotFoundError:
-            mirror_list_file = gen.find_file(mirror_list_file_name, self.io_handler.model_path)
-            self._logger.warning(
-                "Mirror_list_file was not found in the config directory - "
-                "Using the one found in the model_path"
-            )
-        except TypeError as exc:
-            raise TypeError("Undefined mirror list") from exc
-
-        self._mirrors = Mirrors(mirror_list_file, parameters=self.parameters)
+        """Load the attribute mirrors from the facet table of the primary mirror."""
+        self._mirrors = Mirrors(self.table(FACETS_PATH))
 
     def get_telescope_effective_focal_length(
         self, unit: str = "m", return_focal_length_if_zero: bool = False
     ) -> float:
         """
         Return effective focal length.
-
-        The function ensures backwards compatibility with older sim-telarray versions.
 
         Parameters
         ----------
@@ -127,70 +125,42 @@ class TelescopeModel(ModelParameter):
         float:
             Effective focal length.
         """
-        try:
-            eff_focal_length = self.get_parameter_value_with_unit("effective_focal_length")[0]
-        except TypeError:
-            eff_focal_length = self.get_parameter_value_with_unit("effective_focal_length")
-        try:
-            eff_focal_length = eff_focal_length.to(unit).value
-        except AttributeError:
-            eff_focal_length = 0.0
-        if return_focal_length_if_zero and (
-            eff_focal_length is None or np.isclose(eff_focal_length, 0.0)
-        ):
+        eff_focal_length = self.quantity(EFFECTIVE_FOCAL_LENGTH_PATH, "mean").to_value(unit)
+        if return_focal_length_if_zero and np.isclose(eff_focal_length, 0.0):
             self._logger.warning("Using focal_length because effective_focal_length is 0")
-            return self.get_parameter_value_with_unit("focal_length").to(unit).value
+            return self.quantity(FOCAL_LENGTH_PATH).to_value(unit)
         return eff_focal_length
 
     def _load_camera(self):
-        """Load the camera from its validated component parameters."""
-        configuration = self._resolve_camera_components()
+        """Load the camera from its model parameters."""
+        configuration = {
+            "rotate": self.quantity(CAMERA_ROTATION_PATH).to_value(u.deg),
+            "pixel_types": self.value(CAMERA_PIXEL_TYPES_PATH)["value"],
+            "pixels": self.table(CAMERA_PIXELS_LAYOUT_PATH),
+            "enabled": self._pixel_enabled(),
+        }
         focal_length = self.get_telescope_effective_focal_length("cm", True)
         self._camera = Camera.from_configuration(self.name, configuration, focal_length)
 
-    def _resolve_camera_components(self):
-        """Resolve the independent camera component parameters."""
-        pixel_types = deepcopy(self.get_parameter_value("camera_pixel_types"))
-        for pixel_type in pixel_types:
-            angle_parameter = pixel_type.get("lightguide_angle_parameter")
-            if angle_parameter:
-                parameter_data = self.parameters.get(angle_parameter, {})
-                pixel_type["lightguide_angle_file"] = (
-                    get_simtel_table_file_name(parameter_data)
-                    or f"{angle_parameter}-{self.name}.dat"
-                )
-            wavelength_parameter = pixel_type.get("lightguide_wavelength_parameter")
-            if wavelength_parameter:
-                parameter_data = self.parameters.get(wavelength_parameter, {})
-                pixel_type["lightguide_wavelength_file"] = (
-                    get_simtel_table_file_name(parameter_data)
-                    or f"{wavelength_parameter}-{self.name}.dat"
-                )
-
+    def _pixel_enabled(self):
+        """Return the on/off status by pixel_id (pixels without an entry are on)."""
+        if not self.has(CAMERA_PIXEL_ENABLED_PATH):
+            return {}
         return {
-            "rotate": self.get_parameter_value("camera_rotate"),
-            "pixel_types": pixel_types,
-            "pixels": self.model_reader.get_parameter_table_records(
-                self._get_parameter_dict("camera_pixel_layout")
-            ),
-            "triggers": self.model_reader.get_parameter_table_records(
-                self._get_parameter_dict("camera_trigger_groups")
-            ),
-            "trigger_members": self.model_reader.get_parameter_table_records(
-                self._get_parameter_dict("camera_trigger_members")
-            ),
+            int(row["pixel_id"]): bool(row["enabled"])
+            for row in self.table(CAMERA_PIXEL_ENABLED_PATH)
         }
 
-    def get_on_axis_eff_optical_area(self) -> float:
-        """Return the on-axis effective optical area (derived previously for this telescope)."""
-        ray_tracing_data = self.get_parameter_table("optics_properties")
+    def get_on_axis_eff_optical_area(self) -> u.Quantity:
+        """Return the on-axis effective optical area of this telescope."""
+        ray_tracing_data = self.table(OPTICS_PROPERTIES_PATH)
         if not np.isclose(ray_tracing_data["off_axis_angle"][0], 0):
             msg = (
                 f"No value for the on-axis effective optical area exists."
                 f" The minimum off-axis angle is {ray_tracing_data['off_axis_angle'][0]}"
             )
             raise ValueError(msg)
-        return ray_tracing_data["eff_area"][0]
+        return u.Quantity(ray_tracing_data["eff_area"][0], ray_tracing_data["eff_area"].unit)
 
     def position(self, coordinate_system: str = "ground") -> list:
         """
@@ -199,41 +169,54 @@ class TelescopeModel(ModelParameter):
         Parameters
         ----------
         coordinate_system: str
-            Coordinates system. Default is 'ground'.
+            Coordinates system ('ground' or 'utm'). Default is 'ground'.
 
         Returns
         -------
         list :
-            List of telescope position in the requested coordinate system.
+            List of telescope position (x, y, z) in the requested coordinate system.
 
         Raises
         ------
-        KeyError
+        InvalidModelParameterError
             If the coordinate system is not found.
         """
-        try:
-            return self.get_parameter_value_with_unit(f"array_element_position_{coordinate_system}")
-        except InvalidModelParameterError as exc:
+        if coordinate_system not in COORDINATE_SYSTEMS:
+            raise InvalidModelParameterError(f"Coordinate system {coordinate_system} not found.")
+        if coordinate_system not in self.value(TELESCOPE_POSITION_PATH):
             raise InvalidModelParameterError(
-                f"Coordinate system {coordinate_system} not found."
-            ) from exc
+                f"{TELESCOPE_POSITION_PATH} of {self.name} has no {coordinate_system} coordinates."
+            )
+        return [
+            self.quantity(TELESCOPE_POSITION_PATH, f"{coordinate_system}.{axis}")
+            for axis in ("x", "y", "z")
+        ]
 
     def get_calibration_device_name(self, device_type):
         """
-        Get the calibration device name for this telescope.
+        Get the calibration device name of this telescope.
+
+        The ``flat_fielding`` device is the flat-fielding device of the telescope design (see
+        :func:`utils.names.get_flat_fielding_device_name`); the ``flat_fielding_dc``
+        device (continuous illumination) has the same name with the suffix ``-DC``. A device
+        exists if the model version has a production table for it.
 
         Parameters
         ----------
         device_type: str
-            Type of the calibration device (e.g., 'flasher', 'illuminator')
+            Type of the calibration device ('flat_fielding' or 'flat_fielding_dc').
 
         Returns
         -------
         str or None
-            Calibration device name or None if not defined.
+            Calibration device name or None if there is none.
         """
-        try:
-            devices = self.get_parameter_value("calibration_devices") or {}
-        except InvalidModelParameterError:
+        if device_type not in CALIBRATION_DEVICE_SUFFIXES:
             return None
-        return devices.get(device_type)
+        device_name = names.get_flat_fielding_device_name(self.design_model)
+        if device_name is None:
+            return None
+        device_name += CALIBRATION_DEVICE_SUFFIXES[device_type]
+        if device_name not in self.model_reader.production_table_names(self.model_version):
+            return None
+        return device_name

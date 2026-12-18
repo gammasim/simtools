@@ -1,0 +1,45 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.focus_offset
+description: >-
+  Distance of the starlight focus from the pixel entrance, with its dependence on the zenith angle.
+  The offset is axial_offset + cosine_scale * (cos(z) - cos(z0)) + sine_scale * (sin(z) - sin(z0)),
+  with z the zenith angle and z0 the reference zenith angle. The zenith angle terms apply only if
+  both scales are nonzero.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - axial_offset
+  - cosine_scale
+  - reference_zenith_angle
+  - sine_scale
+  properties:
+    axial_offset:
+      description: Distance of the starlight focus from the pixel entrance at the reference zenith angle
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+    cosine_scale:
+      description: Scale of the dependence on the cosine of the zenith angle
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+    reference_zenith_angle:
+      description: Zenith angle at which the offset equals the axial offset
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+    sine_scale:
+      description: Scale of the dependence on the sine of the zenith angle
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/length_quantity
+legacy_description:
+- parameter: focus_offset
+  description: >-
+    Distance of the starlight focus from the camera pixels (light guides) entry. In telescopes
+    without dynamic focusing capability (either through mirror alignment and camera positioning)
+    this is best set such that starlight gets focused onto the camera lid while showers are focused
+    onto the pixel entry. The offset sets the camera geometry for both starlight and shower light.
+    Zenith angle dependence of the focus offset can be applied and includes the constant value
+    $\Delta_0$ and terms depending on cosine and sine of the zenith angle. The total focus offset is
+    $\Delta = \Delta_0 + \Delta_c + \Delta_s$. Both scaling terms must be nonzero for sim_telarray
+    to apply either zenith angle correction; otherwise the offset is $\Delta_0$. For two-mirror
+    telescopes, a positive offset shifts the focal surface away from the secondary mirror, typically
+    towards the primary mirror when the focal surface lies between the mirrors. The first of the
+    par:focal-surface-parameters values also affects the focal surface position. If that value
+    already accounts for the desired focus at a typical shower maximum distance, use zero offset to
+    avoid applying an additional shift.

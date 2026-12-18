@@ -41,9 +41,9 @@ def test_main_writes_radius_and_metadata(start, initialize, derive, writer):
     main()
 
     derive.assert_called_once_with(model)
-    kwargs = writer.write_model_parameter.call_args.kwargs
-    assert kwargs["value"] == 12
-    assert kwargs["unit"] == "m"
+    kwargs = writer.write_model_record.call_args.kwargs
+    assert kwargs["parameter"] == "telescope.optics.bounding_sphere"
+    assert kwargs["value"] == {"value": 12.0, "unit": "m"}
     assert kwargs[_PARAMETER_VERSION] == context.args[_PARAMETER_VERSION]
     assert kwargs["metadata_input_dict"] == context.args
 
@@ -62,4 +62,4 @@ def test_main_does_not_write_invalid_geometry(start, initialize, derive, writer)
     with pytest.raises(ValueError, match="Required mirror geometry"):
         main()
 
-    writer.write_model_parameter.assert_not_called()
+    writer.write_model_record.assert_not_called()

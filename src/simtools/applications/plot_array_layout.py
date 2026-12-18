@@ -124,7 +124,6 @@ APPLICATION = ApplicationDefinition.for_module(
         *_ARGUMENTS,
         cli.MODEL_VERSION,
         cli.OVERWRITE_MODEL_PARAMETERS,
-        cli.IGNORE_MISSING_DESIGN_MODEL,
         cli.SITE,
         *cli.layout_selection_arguments(
             include_file=True,
@@ -153,7 +152,6 @@ def main():
                 {
                     "model_version": model_version,
                     "site": site,
-                    "ignore_software_version": True,
                 }
             )
             layouts, background_layout = layout_utils.read_layouts(

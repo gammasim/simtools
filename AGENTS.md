@@ -18,6 +18,10 @@ and sim_telarray configuration, applications, validation, reporting, and plottin
   compatibility, scope, or authorization; disclose consequential assumptions.
 - Preserve unrelated edits and generated files: never revert, overwrite, or stage
   them. Report unrelated defects without expanding scope.
+- Under absolutely no circumstances add data files to simtools (model parameter
+  tables and values, ECSV/JSON model data, test model repositories, generated outputs or
+  artifacts). Model data belongs in the simulation-models repository and is referenced by
+  configured paths; tests generate their inputs in `tmp_test_directory`.
 - Perform authorized local edits and checks. Commit, push, open PRs, publish, deploy,
   contact others, or modify shared model data only with user authorization.
   Authorization persists within the task. Ask before destructive actions or
@@ -116,8 +120,8 @@ modify files: inspect the diff and rerun the complete pre-commit suite afterward
   `schema_version`. Never replace or delete an existing document.
 - Units in model parameters are astropy-compatible data, never part of a name: no `_cm`,
   `_deg` or similar suffixes on parameter, table-column or dict-key names. Use the `unit`
-  field, and `{value, unit}` objects (`length_quantity`, `angle_quantity` in
-  `common_definitions.schema.yml`) inside `dict` parameters; see
+  field of table columns, and `{value, unit}` quantity nodes (`length_quantity`,
+  `angle_quantity` in `schemas/model/definitions.schema.yml`) in record values; see
   `docs/source/data-model/model_parameters.md`.
 - Model versions in new configs are semantic and have no leading `v`. Integration
   names that vary by model version use `by_version`.

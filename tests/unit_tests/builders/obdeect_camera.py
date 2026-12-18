@@ -1,18 +1,15 @@
-"""Synthetic camera parameters, tables and export helpers for the obdeect camera configuration tests."""
+"""Synthetic camera parameters, tables and camera models for the camera-backend tests."""
+
+import math
 
 import astropy.units as u
 import numpy as np
 from astropy.table import Table
-
-from simtools.camera.backends.obdeect import model as obdeect_model
+from obdeect.camera import model as camera_schema
 
 HEX_PITCH_CM = 5.0
 HEX_DIAMETER_CM = 5.0
-ANALOG_STEP_NS = 0.5
-TRACE_START_NS = 0.0
-TRACE_LENGTH_NS = 75.0 / 1.024
 PIXEL_IDS = [7, 0, 1, 2, 3, 4, 5]
-BASE_IGNORED = ()
 
 
 def file_entry(name):
@@ -50,33 +47,29 @@ def layout_table():
     columns = {
         "pixel_id": PIXEL_IDS,
         "type_id": [1] * count,
-        "x_cm": x,
-        "y_cm": y,
+        "x": x,
+        "y": y,
         "module": [1] * count,
         "board": [0] * count,
         "channel": list(range(count)),
         "module_id": ["m1"] * count,
-        "enabled": [1] * count,
-        "relative_qe": [1.0] * count,
-        "relative_gain": [1.0] * count,
-        "z_offset_cm": [0.0] * count,
-        "rotation_deg": [0.0] * count,
+        "z_offset": [0.0] * count,
+        "rotation": [0.0] * count,
         "normal_x": [0.0] * count,
         "normal_y": [0.0] * count,
     }
     return with_units(
         columns,
-        {"x_cm": u.cm, "y_cm": u.cm, "z_offset_cm": u.cm, "rotation_deg": u.deg},
+        {"x": u.cm, "y": u.cm, "z_offset": u.cm, "rotation": u.deg},
     )
 
 
-def trigger_groups_table(kind="analogsum"):
-    """Return two trigger groups of one kind; group 0 uses the default multiplicity."""
+def trigger_groups_table():
+    """Return two trigger groups; group 0 uses the default multiplicity."""
     return Table(
         {
             "group_id": [0, 1],
             "group_order": [0, 1],
-            "kind": [kind, kind],
             "use_default_multiplicity": [1, 0],
             "multiplicity": [0, 2],
         }
@@ -111,7 +104,7 @@ def base_camera_tables(kind):
     """Return the tables shared by all trigger kinds."""
     return {
         "camera_pixel_layout.ecsv": layout_table(),
-        "camera_trigger_groups.ecsv": trigger_groups_table(kind),
+        "camera_trigger_groups.ecsv": trigger_groups_table(),
         "camera_trigger_members.ecsv": trigger_members_table(),
         "quantum_efficiency.ecsv": with_units(
             {"wavelength": [300.0, 400.0, 500.0], "efficiency": [0.2, 0.3, 0.25]},
@@ -141,17 +134,17 @@ def base_camera_tables(kind):
     }
 
 
-def camera_pixel_types(funnel_shape=3, funnel_diameter_cm=HEX_DIAMETER_CM):
+def camera_pixel_types(light_guide_shape=3, light_guide_diameter_cm=HEX_DIAMETER_CM):
     """Return the camera pixel types with a light guide reference."""
     return [
         {
             "type_id": 1,
             "pmt_type": 0,
-            "cathode_shape": 0,
-            "cathode_diameter_cm": 2.5,
-            "funnel_shape": funnel_shape,
-            "funnel_diameter_cm": funnel_diameter_cm,
-            "funnel_depth_cm": 5.1,
+            "photocathode_shape": 0,
+            "photocathode_diameter_cm": 2.5,
+            "light_guide_shape": light_guide_shape,
+            "light_guide_diameter_cm": light_guide_diameter_cm,
+            "light_guide_depth_cm": 5.1,
             "lightguide_angle_parameter": "lightguide",
         }
     ]
@@ -194,6 +187,7 @@ def camera_parameters():
         },
         "camera_rotate": scalar_entry(30.0, unit="deg"),
         "camera_trigger_groups": file_entry("camera_trigger_groups.ecsv"),
+        "camera_trigger_type": scalar_entry("analog_sum"),
         "camera_trigger_members": file_entry("camera_trigger_members.ecsv"),
         "lightguide": file_entry("lightguide.ecsv"),
         "quantum_efficiency": file_entry("quantum_efficiency.ecsv"),
@@ -318,50 +312,101 @@ def read_table_stub(tables):
     return read
 
 
-def trace_length_for(params):
-    """Return fadc_bins / sampling rate in ns; the default when they cannot be read in MHz/GHz."""
-    mhz = params.get("fadc_mhz", {})
-    bins = params.get("fadc_bins", {})
-    scale_to_ghz = {"MHz": 1e-3, "GHz": 1.0}.get(mhz.get("unit"))
-    if scale_to_ghz is None or "value" not in mhz or "value" not in bins:
-        return TRACE_LENGTH_NS
-    return float(bins["value"]) / (float(mhz["value"]) * scale_to_ghz)
+def _pulse():
+    x = [0.5 * i for i in range(17)]
+    return {"x": x, "y": [math.exp(-0.5 * (t - 2.0) ** 2) for t in x]}
 
 
-def export_camera_model(parameters=None, tables=None, ignore=BASE_IGNORED, **overrides):
-    """Export the synthetic camera with the default simulation steps.
+def synthetic_camera_model():
+    """Return a valid obdeect camera configuration with seven hexagonal pixels (EventIO tests).
 
-    The trace length is fadc_bins / sampling rate of the parameters unless overridden.
+    The model follows the fixture of the obdeect camera tests; it is not a telescope model.
     """
-    params = camera_parameters() if parameters is None else parameters
-    steps = {
-        "analog_step_ns": ANALOG_STEP_NS,
-        "trace_start_ns": TRACE_START_NS,
-        "trace_length_ns": trace_length_for(params),
-    }
-    steps.update(overrides)
-    return obdeect_model.export_camera_model(
-        params,
-        read_table_stub(camera_tables() if tables is None else tables),
-        "LSTN-01",
-        "7.0.0",
-        ignore_unsupported=ignore,
-        **steps,
-    )
+    xs = [0.0] + [0.05 * math.cos(math.radians(30 + 60 * k)) for k in range(6)]
+    ys = [0.0] + [0.05 * math.sin(math.radians(30 + 60 * k)) for k in range(6)]
+    n = len(xs)
 
-
-def digital_with_members(members, kind="digitalsum", **parameter_updates):
-    """Return (parameters, tables) of a digital-sum camera with replaced trigger members."""
-    parameters = digital_parameters()
-    parameters.update(parameter_updates)
-    tables = camera_tables(kind)
-    tables["camera_trigger_members.ecsv"] = Table(
-        {
-            "group_id": [row[0] for row in members],
-            "member_order": [row[1] for row in members],
-            "pixel_order": [row[2] for row in members],
-            "pixel_id": [row[3] for row in members],
-            "required": [row[4] for row in members],
+    def gain(name, amplitude):
+        return {
+            "name": name,
+            "pulse_shape": _pulse(),
+            "amplitude": amplitude,
+            "pedestal": 400.0,
+            "noise": 0.0,
+            "saturation": 4095.0,
         }
-    )
-    return parameters, tables
+
+    return {
+        "schema": camera_schema.SCHEMA,
+        "schema_version": camera_schema.SCHEMA_VERSION,
+        "name": "test-hex7",
+        "camera": {
+            "pixels": {
+                "shape": "hexagon",
+                "size": 0.05,
+                "rotation": 0.0,
+                "layout": {
+                    "id": list(range(n)),
+                    "module": [0] * n,
+                    "enabled": [1] * n,
+                    "x": xs,
+                    "y": ys,
+                    "z": [0.0] * n,
+                    "nx": [0.0] * n,
+                    "ny": [0.0] * n,
+                    "nz": [1.0] * n,
+                    "relative_qe": [1.0] * n,
+                    "relative_gain": [1.0] * n,
+                    "nsb_rate": [0.0] * n,
+                    "time_offset": [0.0] * n,
+                },
+            },
+            "entrance": {"transmission": 1.0, "window": None},
+            "photodetector": {
+                "type": "sipm",
+                "detection_efficiency": {
+                    "x": [300.0, 400.0, 600.0],
+                    "y": [0.2, 0.3, 0.1],
+                    "relative_sigma": 0.0,
+                },
+                "collection_efficiency": 1.0,
+                "gain": {"value": 1.0, "relative_sigma": 0.0},
+                "sipm": {"cell_count": 0},
+                "pmt": None,
+                "timing": {"measurement_error": 0.0, "photon_jitter": 0.0, "event_sigma": 0.0},
+                "single_pe_response": {
+                    "amplitude_pdf": {"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 0.0]}
+                },
+                "equalisation": {"flatfielding": False},
+            },
+            "signal_chain": {
+                "coupling": False,
+                "gain_channels": [gain("high_gain", 10.0), gain("low_gain", 0.5)],
+            },
+            "digitiser": {"sampling_rate": 1.0},
+            "readout": {"window": {"bins": 40, "offset": -10.0}},
+            "trigger": {
+                "algorithm": "analog_sum",
+                "groups": [
+                    {
+                        "id": 0,
+                        "pixels": list(range(n)),
+                        "required": [0] * n,
+                        "multiplicity": 2,
+                    }
+                ],
+                "delay_compensation": 0.0,
+                "time_step": 0.25,
+                "current_limit": None,
+                "pixel_signal": {"amplitude": 2.0, "coupling": False, "pulse_shape": _pulse()},
+                "analog_sum": {"threshold": 20.0, "clipping": 0.0, "offset": 0.0},
+                "majority": None,
+                "digital_sum": None,
+                "sector_output": None,
+            },
+        },
+        "conditions": {"night_sky": {"airmass_scaling": None}},
+        "run": {"analog_step": 0.25, "trace_start": -20.0, "trace_length": 120.0},
+        "optics": {"focal_length": 28.0, "effective_focal_length": 29.0},
+        "provenance": {"model_version": "test", "telescope": "TEST-01", "parameters": {}},
+    }

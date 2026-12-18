@@ -1,0 +1,42 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.pulse_shape
+description: >-
+  Normalized single-photoelectron pulse shape at the digitizer input versus time.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: time
+    description: Time
+    unit: ns
+    datatype: float64
+  - name: amplitude
+    description: Normalized pulse amplitude
+    unit: null
+    datatype: float64
+plot_configuration:
+- type: fadc_pulse_shape
+  title: FADC pulse shape
+  xtitle: Time [ns]
+  ytitle: Amplitude [a.u.]
+  xscale: linear
+  yscale: linear
+  no_markers: true
+  tables:
+  - parameter: telescope.camera.signal_chain.pulse_shape
+    column_x: time
+    column_y: amplitude
+legacy_description:
+- parameter: fadc_pulse_shape
+  description: >-
+    Linear single-photoelectron reference pulses (template_kind=single_pe, intensity 1, unsmeared)
+    and gain-specific intensity-dependent responses (template_kind=intensity_dependent, complete
+    waveforms including transit-time jitter, each gain on its own intensity grid). Amplitudes are
+    relative to the nominal single-photoelectron peak.

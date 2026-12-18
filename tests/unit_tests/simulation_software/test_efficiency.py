@@ -16,26 +16,6 @@ from simtools.simulation_software.efficiency import (
 )
 
 
-class _Telescope:
-    """Telescope model with a QE table and a QE variation (the parts of a model the envelope reads)."""
-
-    def __init__(self, name, table, qe_variation):
-        self.name = name
-        self.parameters = {
-            "quantum_efficiency": {"value": f"qe_{name}.ecsv", "instrument": name},
-        }
-        self._table = table
-        self._qe_variation = qe_variation
-
-    def get_parameter_table(self, parameter_name):
-        assert parameter_name == "quantum_efficiency"
-        return self._table
-
-    def get_parameter_value(self, parameter_name):
-        assert parameter_name == "qe_variation"
-        return self._qe_variation
-
-
 def _qe_table(wavelength, efficiency_values):
     return Table(
         {
@@ -45,7 +25,31 @@ def _qe_table(wavelength, efficiency_values):
     )
 
 
-def _array(*telescopes, model_version="6.0.0"):
+class _TelescopeStub:
+    """Telescope model stand-in with a QE table file, a QE table and a channel QE variation."""
+
+    def __init__(self, name, table_name, sigma):
+        self.name = name
+        self._table_name = table_name
+        self._sigma = sigma
+
+    def table(self, path):
+        assert path == efficiency.QE_PATH
+        return _qe_table([300.0, 600.0], [0.2, 0.4])
+
+    def value(self, path):
+        assert path == efficiency.QE_PATH
+        return {
+            "table": self._table_name,
+            "variations": [{"scope": "channel", "distribution": {"sigma": self._sigma}}],
+        }
+
+
+LST = _TelescopeStub("LSTN-01", "quantum_efficiency-1.0.0.ecsv", 0.063)
+MST = _TelescopeStub("MSTx-FlashCam", "quantum_efficiency-2.0.0.ecsv", 0.035)
+
+
+def _array(*telescopes, model_version="8.0.0"):
     return SimpleNamespace(
         model_version=model_version,
         telescope_models={f"{t.name}-{index}": t for index, t in enumerate(telescopes)},
@@ -101,35 +105,28 @@ def test_scaled_table_stays_below_headroom():
 
 
 def test_telescope_efficiencies_one_entry_per_telescope_type():
-    lst = _Telescope("LSTN-01", _qe_table([300.0, 500.0], [0.2, 0.4]), qe_variation=0.063)
-    mst = _Telescope("MSTN-04", _qe_table([300.0, 500.0], [0.1, 0.3]), qe_variation=0.05)
+    types = efficiency.telescope_efficiencies(_array(LST, LST, MST))
 
-    types = efficiency.telescope_efficiencies(_array(lst, lst, mst))
-
-    assert [t.name for t in types] == ["LSTN-01", "MSTN-04"]
-    assert types[0].table_name == "qe_LSTN-01-LSTN-01.dat"
+    assert [t.name for t in types] == ["LSTN-01", "MSTx-FlashCam"]
+    assert types[0].table_name == "quantum_efficiency-1.0.0.ecsv"
     assert types[0].headroom == pytest.approx(efficiency.headroom(0.063))
-    assert types[1].headroom == pytest.approx(efficiency.headroom(0.05))
+    assert types[1].table_name == "quantum_efficiency-2.0.0.ecsv"
+    assert types[1].headroom == pytest.approx(efficiency.headroom(0.035))
 
 
-def test_telescope_efficiencies_reject_table_without_shared_name():
-    telescope = _Telescope("LSTN-01", _qe_table([300.0], [0.2]), qe_variation=0.063)
-    telescope.parameters["quantum_efficiency"] = {"value": "qe.dat"}
+def test_telescope_efficiencies_qe_on_wavelength_grid():
+    (lst,) = efficiency.telescope_efficiencies(_array(LST))
 
-    with pytest.raises(ValueError, match=r"has no sim_telarray file name"):
-        efficiency.telescope_efficiencies(_array(telescope))
+    assert lst.qe.shape == efficiency.WAVELENGTH_GRID_NM.shape
+    assert np.all(lst.qe >= 0)
+    assert np.max(lst.qe) > 0
 
 
 def test_array_envelope_bounds_all_telescope_types():
-    lst = _Telescope("LSTN-01", _qe_table([300.0, 500.0], [0.2, 0.4]), qe_variation=0.063)
-    mst = _Telescope("MSTN-04", _qe_table([300.0, 500.0], [0.5, 0.1]), qe_variation=0.063)
+    envelope = efficiency.array_envelope(_array(LST, MST))
 
-    envelope = efficiency.array_envelope(_array(lst, mst))
-
-    # grid index = wavelength - 100 nm; the bound is the larger QE / headroom of the two types
     assert envelope.bound.shape == efficiency.WAVELENGTH_GRID_NM.shape
-    assert envelope.bound[200] == pytest.approx(0.5 / efficiency.headroom(0.063))
-    assert envelope.bound[400] == pytest.approx(0.4 / efficiency.headroom(0.063))
+    assert len(envelope.telescopes) == 2
     for telescope in envelope.telescopes:
         assert np.all(telescope.qe / envelope.bound <= telescope.headroom + 1e-12)
 

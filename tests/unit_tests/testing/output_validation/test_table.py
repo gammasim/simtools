@@ -124,6 +124,21 @@ def test_data_schema_validator(tmp_test_directory):
         table.validate_data_schema(output, schema_file)
 
 
+def test_data_schema_validator_model_parameter_descriptor(tmp_test_directory):
+    """Validate a table against a model-parameter descriptor (table section)."""
+    output = Path(tmp_test_directory) / "table.ecsv"
+    schema_file = (
+        "model_parameters/telescope/camera/photodetector/single_photoelectron_response.schema.yml"
+    )
+    Table({"amplitude": [0.0, 1.0], "response": [0.5, 0.2], "response_with_ap": [0.5, 0.3]}).write(
+        output, format="ascii.ecsv"
+    )
+    table.validate_data_schema(output, schema_file)
+    Table({"amplitude": [0.0]}).write(output, format="ascii.ecsv", overwrite=True)
+    with pytest.raises(AssertionError, match="model-parameter schema"):
+        table.validate_data_schema(output, schema_file)
+
+
 def test_table_validator_rejects_non_numeric_range_column(tmp_test_directory):
     """Reject a range rule applied to a non-numeric column."""
     output = Path(tmp_test_directory) / "table.ecsv"

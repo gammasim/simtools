@@ -1,0 +1,34 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.nsb.pixel_rate
+description: >-
+  Night-sky background (NSB) photoelectron rate of each pixel, including photoelectrons that are
+  not properly amplified.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: pixel_id
+    description: Pixel identifier
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: pixel_rate
+    description: Night-sky background photoelectron rate
+    unit: GHz
+    datatype: float64
+    minimum: 0
+legacy_description:
+- parameter: nsb_pixel_rate
+  description: >-
+    'Number of photo-electrons per nanosecond per pixel due to night-sky background. Note that the
+    number here takes into account all photo-electrons, including those not properly amplified or
+    lost at the first dynode. A range of pixels can be given with nightsky_background = (0-1236):
+    0.2, (1237-1854): 0.15. Alternatively, all pixels can be set with nightsky_background = all:
+    0.2.'

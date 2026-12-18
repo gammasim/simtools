@@ -17,7 +17,7 @@ _PROFILE_COLUMNS = (
     "refractive_index",
     "temperature",
     "pressure",
-    "water_vapor_partial_pressure",
+    "water_vapor_pressure_ratio",
 )
 
 _SITE = "site"
@@ -192,7 +192,7 @@ def _summarize(inputs):
         "reference": reference[_LABEL],
         "emission_altitude_km_asl": float(_SAMPLE_HEIGHT.to_value(u.km)),
         "profile_units": {name: unit.to_string() for name, unit in _UNITS.items()}
-        | {"refractive_index": "n-1", "water_vapor_partial_pressure": "p_w/p"},
+        | {"refractive_index": "n-1", "water_vapor_pressure_ratio": "p_w/p"},
         "transmission_definition": "exp(-vertical optical depth) to each table observation level",
         "atmospheres": data,
     }

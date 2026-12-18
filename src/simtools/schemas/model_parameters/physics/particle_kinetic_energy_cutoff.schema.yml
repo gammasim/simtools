@@ -1,0 +1,43 @@
+---
+schema_version: 1.0.0
+parameter: physics.particle_kinetic_energy_cutoff
+description: >-
+  Low-energy cut-offs of the particle kinetic energy below which particles are no longer followed,
+  separately for hadrons, muons, electrons and photons.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - hadrons
+  - muons
+  - electrons
+  - photons
+  properties:
+    hadrons:
+      description: Cut-off for hadrons
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 50
+    muons:
+      description: Cut-off for muons
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 10
+    electrons:
+      description: Cut-off for electrons and positrons
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 0.05
+    photons:
+      description: Cut-off for photons
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/energy_quantity
+      quantity_range:
+        unit: MeV
+        minimum: 0.05
+legacy_description:
+- parameter: corsika_particle_kinetic_energy_cutoff
+  description: >-
+    Kinetic energy cutoffs for different particle types.

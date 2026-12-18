@@ -1,7 +1,6 @@
 """Tests for the camera-window transmittance derivation."""
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import astropy.units as u
 import numpy as np
@@ -9,6 +8,8 @@ import pytest
 from astropy.table import Table
 
 from simtools.camera.window_transmittance import (
+    FILTER_PARAMETER,
+    REFRACTIVE_INDEX_PARAMETER,
     derive_and_write,
     derive_transmittance,
     load_refractive_index,
@@ -23,6 +24,25 @@ def _filter(wavelength=(300.0, 400.0, 700.0), transmission=(0.5, 0.9, 0.92)):
 
 def _index(wavelength, index):
     return Table({"wavelength": np.array(wavelength) * u.nm, "refractive_index": index})
+
+
+class _Telescope:
+    """Telescope model with the tables of some parameters (all at version 1.0.0)."""
+
+    def __init__(self, tables, name="LSTN-design", model_version="8.0.0"):
+        self.name = name
+        self.model_version = model_version
+        self.tables = tables
+
+    def has(self, path):
+        return path in self.tables
+
+    def table(self, path):
+        return self.tables[path]
+
+    def parameter_version(self, path):
+        del path
+        return "1.0.0"
 
 
 def test_surface_reflectance():
@@ -75,28 +95,18 @@ def test_invalid_input_is_rejected():
 def test_refractive_index_file_replaces_the_model_parameter(tmp_path):
     path = tmp_path / "index.ecsv"
     _index([589.3], [1.49]).write(path, format="ascii.ecsv")
-    telescope = SimpleNamespace(name="LSTN-design", parameters={}, config_file_directory=tmp_path)
+    telescope = _Telescope({})
     table, source = load_refractive_index(telescope, {"refractive_index_file": path})
     assert source == "file index.ecsv"
     assert table["refractive_index"][0] == pytest.approx(1.49)
 
 
-def test_refractive_index_from_model_and_missing_table(tmp_path):
-    _index([589.3], [1.5]).write(tmp_path / "model-index.ecsv", format="ascii.ecsv")
-    telescope = SimpleNamespace(
-        name="LSTN-design",
-        parameters={
-            "camera_window_refractive_index": {
-                "value": "model-index.ecsv",
-                "parameter_version": "1.0.0",
-            }
-        },
-        config_file_directory=tmp_path,
-    )
+def test_refractive_index_from_model_and_missing_table():
+    telescope = _Telescope({REFRACTIVE_INDEX_PARAMETER: _index([589.3], [1.5])})
     table, source = load_refractive_index(telescope, {})
     assert source == "model parameter, version 1.0.0"
     assert table["refractive_index"][0] == pytest.approx(1.5)
-    telescope.parameters = {}
+    telescope.tables = {}
     with pytest.raises(ValueError, match="--refractive_index_file"):
         load_refractive_index(telescope, {})
 
@@ -104,7 +114,7 @@ def test_refractive_index_from_model_and_missing_table(tmp_path):
 def test_derivation_rejects_an_oblique_filter_table():
     table = _filter()
     table["incidence_angle"] = [15, 15, 15] * u.deg
-    with pytest.raises(ValueError, match="requires a wavelength-only camera_filter"):
+    with pytest.raises(ValueError, match="requires a wavelength-only filter transmission"):
         derive_transmittance(table, _index([589.3], [1.49]))
 
 
@@ -113,21 +123,9 @@ def test_derivation_rejects_csv_output():
         derive_and_write(None, {"output_file_format": "ascii.csv"}, context=None)
 
 
-def test_derivation_writes_nested_ecsv_and_sidecar(tmp_test_directory, run_context):
-    model_path = Path(tmp_test_directory) / "model"
-    _filter().write(model_path / "filter.ecsv")
-    _index([589.3], [1.49]).write(model_path / "index.ecsv")
-    telescope = SimpleNamespace(
-        name="LSTN-design",
-        model_version="8.0.0",
-        config_file_directory=model_path,
-        parameters={
-            "camera_filter": {"value": "filter.ecsv", "parameter_version": "1.0.0"},
-            "camera_window_refractive_index": {
-                "value": "index.ecsv",
-                "parameter_version": "1.0.0",
-            },
-        },
+def test_derivation_writes_nested_ecsv_and_sidecar(run_context):
+    telescope = _Telescope(
+        {FILTER_PARAMETER: _filter(), REFRACTIVE_INDEX_PARAMETER: _index([589.3], [1.49])}
     )
     relative_path = Path("nested/window-1.0.0.ecsv")
     args = {

@@ -93,8 +93,8 @@ def test_data_file_mode_plots_lowercased_configuration(tmp_test_directory, calls
 def test_model_parameter_mode_plots_every_generated_configuration(calls):
     app._plot_model_parameter(
         _context(
-            parameter="fadc_pulse_shape",
-            parameter_version="1.0.0",
+            parameter="telescope.camera.signal_chain.pulse_shape",
+            model_version="8.0.0",
             site="North",
             telescope=None,
             plot_type="all",

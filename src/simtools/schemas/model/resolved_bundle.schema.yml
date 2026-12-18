@@ -1,0 +1,71 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:simtools:model:resolved-bundle:1.0.0
+title: Resolved simulation-model bundle (model.json)
+description: Resolved model of one production table (instrument, site, design or global) after
+  design inheritance, written as model.json in a bundle directory. Tables (ECSV files) referenced
+  by parameter values are copied next to model.json under assets/, and the values refer to them by
+  paths relative to the bundle directory. A bundle can therefore be read without the model
+  repository. Checked when a bundle is written; readers accept any 1.x format version.
+type: object
+additionalProperties: false
+required:
+- format
+- format_version
+- model_version
+- instrument
+- design
+- parameters
+- absent
+properties:
+  format:
+    const: simulation-model.resolved
+  format_version:
+    const: 1.0.0
+  model_version:
+    type: string
+    pattern: ^\d+\.\d+\.\d+$
+  instrument:
+    type: string
+    minLength: 1
+  design:
+    description: Design production table of the instrument; null for global tables.
+    type:
+    - string
+    - 'null'
+    minLength: 1
+  parameters:
+    type: object
+    propertyNames:
+      pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
+    additionalProperties:
+      $ref: '#/$defs/resolved_parameter'
+  absent:
+    description: Parameter paths explicitly cleared (null) after inheritance, sorted.
+    type: array
+    uniqueItems: true
+    items:
+      type: string
+      pattern: ^(array|telescope|light_source|software|physics|environment)(\.[a-z][a-z0-9_]*)+$
+$defs:
+  resolved_parameter:
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - parameter_version
+    - owner
+    - schema_version
+    properties:
+      value:
+        description: Parameter value as stored in the record. References to table files are replaced by
+          the bundle-relative path assets/<owner>/<dotted.path>/<file>.
+      parameter_version:
+        type: string
+        pattern: ^\d+\.\d+\.\d+$
+      owner:
+        type: string
+        minLength: 1
+      schema_version:
+        type: string
+        pattern: ^\d+\.\d+\.\d+$

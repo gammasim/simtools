@@ -8,7 +8,7 @@
 
 Summarize executed setting workflows for review. Run from the parameter-setting repository, or
 select its root with `--repository_path`. Pass one or more activity IDs with
-`--setting_activity_id`; these are the directory names below `output/INSTRUMENT/PARAMETER/`.
+`--setting_activity_id`; these are the directory names below `output/INSTRUMENT/<activity path>/`.
 
 ```console
 simtools-prepare-setting-review \
@@ -77,8 +77,8 @@ simtools-prepare-setting-review \
 Only the `changes:` block is edited; comments and other content are preserved. For each
 instrument parameter the log reports `added`, `updated`, or `unchanged`. An existing entry gets
 the new `version` and `activity_id`; a `value` and `unit` on it are removed, because an entry may
-have only one source. Other keys on the entry (for example `model_parameter_schema_version`) are
-kept and should be checked. The result is re-read before the file is written; if it does not
+have only one source. Other keys on the entry are removed; the entry keeps `version`, `activity_id`, and
+`activity_path` (the latter only when the activity output is not stored at the record path). The result is re-read before the file is written; if it does not
 match, the file is left unchanged. Without `--info_file`, `info.yml` is never modified.
 
 ## Next steps

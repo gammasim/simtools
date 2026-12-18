@@ -1,21 +1,42 @@
-import math
+import json
+from pathlib import Path
 
 import pytest
 
 from simtools.applications import submit_model_parameter_from_external as submit_parameter
+from simtools.io.output_paths import OutputPaths
+from simtools.runtime.context import RunContext
 
-PARAMETER_NAME = "flasher_pulse_shape"
-INSTRUMENT_NAME = "LSFN-design"
+PARAMETER_NAME = "telescope.position"
+INSTRUMENT_NAME = "LSTN-01"
 SITE_NAME = "North"
 PARAMETER_VERSION = "1.0.1"
-SCHEMA_VERSION = "0.2.0"
+ACTIVITY_ID = "01a1d4ab-310b-770d-9c6c-63a507e80182"
 VALUE_ARGUMENT = "value"
-PULSE_SHAPE_VALUES = ["Gauss-Exponential", "0.4 ns", "1.59 ns"]
+_METRE_ZERO = {"value": 0.0, "unit": "m"}
+POSITION_VALUE = {
+    "authoritative": "utm",
+    "ground": {
+        "frame": "ground",
+        "site": "North",
+        "x": _METRE_ZERO,
+        "y": _METRE_ZERO,
+        "z": _METRE_ZERO,
+    },
+    "utm": {
+        "frame": "utm",
+        "reference_point": "ground_level",
+        "site": "North",
+        "x": _METRE_ZERO,
+        "y": _METRE_ZERO,
+        "z": _METRE_ZERO,
+    },
+}
 
 
-def test_value_argument_accepts_multiple_values(run_context):
+def _parse(*arguments):
     parser = submit_parameter.APPLICATION.build_parser()
-    args = parser.parse_args(
+    return parser.parse_args(
         [
             "--parameter",
             PARAMETER_NAME,
@@ -26,90 +47,165 @@ def test_value_argument_accepts_multiple_values(run_context):
             "--parameter_version",
             PARAMETER_VERSION,
             "--value",
-            *PULSE_SHAPE_VALUES,
+            *arguments,
         ]
     )
 
-    assert args.value == PULSE_SHAPE_VALUES
-    parameter = submit_parameter.writer.ModelDataWriter(
-        context=run_context
-    ).get_validated_parameter_dict(
-        parameter_name=args.parameter,
-        value=args.value,
-        instrument=args.instrument,
-        parameter_version=args.parameter_version,
-        model_parameter_schema_version=SCHEMA_VERSION,
+
+def test_value_argument_accepts_json_record_value():
+    args = _parse(json.dumps(POSITION_VALUE))
+
+    assert json.loads(args.value[0]) == POSITION_VALUE
+
+
+def test_main_writes_model_record(tmp_test_directory, model_repository, mocker):
+    output_path = Path(tmp_test_directory)
+    context = RunContext.from_arguments(
+        {
+            "parameter": PARAMETER_NAME,
+            "instrument": INSTRUMENT_NAME,
+            "site": SITE_NAME,
+            "parameter_version": PARAMETER_VERSION,
+            VALUE_ARGUMENT: [json.dumps(POSITION_VALUE)],
+            "activity_id": ACTIVITY_ID,
+            "output_path": None,
+        },
+        model_reader=model_repository,
+        paths=OutputPaths(output_path=output_path),
     )
-    assert parameter["value"][0] == PULSE_SHAPE_VALUES[0]
-    assert math.isclose(parameter["value"][1], 0.4)
-    assert math.isclose(parameter["value"][2], 1.59)
-    assert parameter["unit"] == [None, "ns", "ns"]
+    application = mocker.Mock()
+    application.start.return_value = context
+    mocker.patch.object(submit_parameter, "APPLICATION", application)
+
+    submit_parameter.main()
+
+    written = json.loads(
+        (output_path / "telescope" / "position" / f"position-{PARAMETER_VERSION}.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert written["parameter"] == PARAMETER_NAME
+    assert written["instrument"] == INSTRUMENT_NAME
+    assert written["parameter_version"] == PARAMETER_VERSION
+    assert written["schema_version"] == "1.0.0"
+    assert written["value"] == POSITION_VALUE
+    assert written["provenance"] == {"activity_id": ACTIVITY_ID}
 
 
-@pytest.mark.parametrize(
-    ("value", "expected_value"),
-    [
-        (PULSE_SHAPE_VALUES, PULSE_SHAPE_VALUES),
-        (["120"], "120"),
-    ],
-)
-def test_main_passes_value_to_writer(mocker, value, expected_value):
-    context = mocker.Mock()
-    context.args = {
+def _field_context(model_repository, output_path, **overrides):
+    arguments = {
         "parameter": PARAMETER_NAME,
         "instrument": INSTRUMENT_NAME,
         "site": SITE_NAME,
         "parameter_version": PARAMETER_VERSION,
-        "model_parameter_schema_version": SCHEMA_VERSION,
-        VALUE_ARGUMENT: value,
+        VALUE_ARGUMENT: ['{"unit": "m", "value": 3.5}'],
+        "field": "ground.x",
+        "model_version": "8.0.0",
+        "activity_id": ACTIVITY_ID,
         "output_path": None,
-        "check_parameter_version": False,
     }
-    application = mocker.Mock()
-    application.start.return_value = context
-    mocker.patch.object(submit_parameter, "APPLICATION", application)
-    model_data_writer = mocker.patch.object(submit_parameter.writer, "ModelDataWriter")
-    model_data_writer.return_value.get_parameter_type_for_schema.return_value = "float64"
-
-    submit_parameter.main()
-
-    assert (
-        model_data_writer.write_model_parameter.call_args.kwargs[VALUE_ARGUMENT] == expected_value
+    arguments.update(overrides)
+    return RunContext.from_arguments(
+        arguments,
+        model_reader=model_repository,
+        paths=OutputPaths(output_path=output_path),
     )
 
 
-@pytest.mark.parametrize(
-    ("value", "expected_value"),
-    [("true", True), ("True", True), ("false", False), (True, True), (False, False)],
-)
-def test_boolean_value(value, expected_value):
-    assert submit_parameter._boolean_value(value) is expected_value
-
-
-@pytest.mark.parametrize("value", ["1", "0", "maybe", 1])
-def test_boolean_value_rejects_other_values(value):
-    with pytest.raises(ValueError, match="true or false"):
-        submit_parameter._boolean_value(value)
-
-
-def test_main_converts_boolean_parameter_value(mocker):
-    context = mocker.Mock()
-    context.args = {
-        "parameter": "flasher_external_trigger",
-        "instrument": INSTRUMENT_NAME,
-        "site": SITE_NAME,
-        "parameter_version": PARAMETER_VERSION,
-        "model_parameter_schema_version": None,
-        VALUE_ARGUMENT: ["true"],
-        "output_path": None,
-        "check_parameter_version": False,
-    }
+def test_main_field_mode_replaces_field_of_base_record(
+    tmp_test_directory, model_repository, model_version, mocker
+):
+    model_repository.set_record(INSTRUMENT_NAME, PARAMETER_NAME, POSITION_VALUE)
+    output_path = Path(tmp_test_directory)
+    context = _field_context(model_repository, output_path, model_version=model_version)
     application = mocker.Mock()
     application.start.return_value = context
     mocker.patch.object(submit_parameter, "APPLICATION", application)
-    model_data_writer = mocker.patch.object(submit_parameter.writer, "ModelDataWriter")
-    model_data_writer.return_value.get_parameter_type_for_schema.return_value = "boolean"
 
     submit_parameter.main()
 
-    assert model_data_writer.write_model_parameter.call_args.kwargs[VALUE_ARGUMENT] is True
+    written = json.loads(
+        (output_path / "telescope" / "position" / f"position-{PARAMETER_VERSION}.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    expected = json.loads(json.dumps(POSITION_VALUE))
+    expected["ground"]["x"] = {"unit": "m", "value": 3.5}
+    assert written["value"] == expected
+    assert written["provenance"] == {"activity_id": ACTIVITY_ID}
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"model_version": None}, "requires --model_version"),
+        ({"model_version": ["8.0.0", "8.0.1"]}, "exactly one --model_version"),
+        ({"field": "ground.x", "parameter": "telescope.optics.primary.reflectivity"}, "not set"),
+    ],
+)
+def test_main_field_mode_rejects_missing_base(
+    tmp_test_directory, model_repository, mocker, overrides, message
+):
+    model_repository.set_record(INSTRUMENT_NAME, PARAMETER_NAME, POSITION_VALUE)
+    context = _field_context(model_repository, Path(tmp_test_directory), **overrides)
+    application = mocker.Mock()
+    application.start.return_value = context
+    mocker.patch.object(submit_parameter, "APPLICATION", application)
+
+    with pytest.raises(ValueError, match=message):
+        submit_parameter.main()
+
+
+def test_main_rejects_value_not_matching_descriptor(tmp_test_directory, model_repository, mocker):
+    context = RunContext.from_arguments(
+        {
+            "parameter": PARAMETER_NAME,
+            "instrument": INSTRUMENT_NAME,
+            "site": SITE_NAME,
+            "parameter_version": PARAMETER_VERSION,
+            VALUE_ARGUMENT: ['{"authoritative": "other"}'],
+            "activity_id": ACTIVITY_ID,
+            "output_path": None,
+        },
+        model_reader=model_repository,
+        paths=OutputPaths(output_path=Path(tmp_test_directory)),
+    )
+    application = mocker.Mock()
+    application.start.return_value = context
+    mocker.patch.object(submit_parameter, "APPLICATION", application)
+
+    with pytest.raises(ValueError, match=r"telescope\.position: invalid value"):
+        submit_parameter.main()
+
+
+def test_main_field_mode_copies_referenced_tables(
+    tmp_test_directory, model_repository, model_version, mocker, make_ecsv
+):
+    table_text = make_ecsv({"time": ("ns", [0.0, 1.0]), "amplitude": (None, [0.0, 1.0])})
+    model_repository.set_record(
+        INSTRUMENT_NAME,
+        "telescope.camera.signal_chain.pulse_shape",
+        {"table": "pulse.ecsv"},
+        assets={"pulse.ecsv": table_text},
+    )
+    output_path = Path(tmp_test_directory)
+    context = _field_context(
+        model_repository,
+        output_path,
+        parameter="telescope.camera.signal_chain.pulse_shape",
+        field="table",
+        model_version=model_version,
+        **{VALUE_ARGUMENT: ['"pulse.ecsv"']},
+    )
+    application = mocker.Mock()
+    application.start.return_value = context
+    mocker.patch.object(submit_parameter, "APPLICATION", application)
+
+    submit_parameter.main()
+
+    directory = output_path / "telescope" / "camera" / "signal_chain" / "pulse_shape"
+    assert (directory / "pulse.ecsv").read_text(encoding="utf-8") == table_text
+    written = json.loads(
+        (directory / f"pulse_shape-{PARAMETER_VERSION}.json").read_text(encoding="utf-8")
+    )
+    assert written["value"] == {"table": "pulse.ecsv"}

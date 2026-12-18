@@ -7,14 +7,15 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+from astropy.table import Table
 
 import simtools.version
 from simtools.constants import METADATA_UNAVAILABLE, SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
-from simtools.data_model import parameter_catalog as catalog
-from simtools.data_model import schema
-from simtools.data_model.table_asset import get_simtel_serialization
-from simtools.model.mirrors import uses_segmented_dual_mirror_geometry
-from simtools.model_repository.asset_names import get_simtel_table_file_name
+from simtools.model import model_export, sim_telarray_registry
+from simtools.model_repository.asset_names import (
+    get_simtel_table_file_name,
+    qualify_exported_tables,
+)
 from simtools.runtime import dependencies
 from simtools.runtime.context import RunContext
 from simtools.simtel import (
@@ -33,18 +34,31 @@ _CAMERA_COMPONENT_PARAMETERS = (
     "camera_rotate",
     "camera_pixel_types",
     "camera_pixel_layout",
+    "camera_pixel_relative_detection_efficiency",
+    "camera_pixel_relative_gain",
+    "camera_pixel_enabled",
     "camera_trigger_groups",
     "camera_trigger_members",
+    "camera_trigger_type",
 )
-_FLASHER_LEGACY_PARAMETERS = ("flasher_pulse_width", "flasher_pulse_exp_decay")
+# Per-pixel tables joined to the pixel layout by pixel_id: (parameter, column, default).
+# A missing table uses its default, so these parameters are optional.
+_PIXEL_TABLE_JOINS = (
+    ("camera_pixel_relative_detection_efficiency", "relative_detection_efficiency", 1.0),
+    ("camera_pixel_relative_gain", "relative_gain", 1.0),
+    ("camera_pixel_enabled", "enabled", True),
+)
+_REQUIRED_CAMERA_PARAMETERS = frozenset(_CAMERA_COMPONENT_PARAMETERS) - {
+    join[0] for join in _PIXEL_TABLE_JOINS
+}
 _LIGHTGUIDE_KEYS = (
     ("lightguide_angle_parameter", "lightguide_angle_file"),
     ("lightguide_wavelength_parameter", "lightguide_wavelength_file"),
 )
+_SIM_TELARRAY_SITE_DEFAULTS = {"nsb_sky_map": None, "stars": None}
 _SKIPPED_PARAMETERS = (
     *_CAMERA_COMPONENT_PARAMETERS,
     "camera_config_file",
-    *_FLASHER_LEGACY_PARAMETERS,
 )
 # NSB settings without any scaling (factor 1.0, no airmass autoscaling)
 _NEUTRAL_NSB = NsbSettings(zenith_angle=0.0, manual_factor=1.0, autoscale=False)
@@ -52,24 +66,48 @@ _NEUTRAL_NSB = NsbSettings(zenith_angle=0.0, manual_factor=1.0, autoscale=False)
 
 def get_simtel_site_parameters(site_model):
     """
-    Merge sim_telarray software parameters with site model parameters.
-
-    Site model parameters take precedence over sim_telarray software parameters.
+    Return the sim_telarray site and global parameters of a site model.
 
     Parameters
     ----------
     site_model: SiteModel
-        Site model providing sim_telarray software parameters and model parameters.
+        Site model providing its sim_telarray parameters.
 
     Returns
     -------
     dict
-        Merged parameter dictionary.
+        sim_telarray parameter entries by name.
     """
-    return {
-        **(site_model.get_simulation_software_parameters("sim_telarray") or {}),
-        **site_model.parameters,
-    }
+    parameters, _ = site_model.sim_telarray_parameters()
+    return parameters
+
+
+def instrument_and_global_parameters(model):
+    """Return the sim_telarray parameters and tables of an element's own and global scopes.
+
+    Site entries are written with the site configuration, not with the telescope configuration.
+    """
+    bundles = model.bundles
+    if bundles["instrument"] is None:
+        # site models (no instrument bundle): site and global entries
+        scopes = model_export.to_sim_telarray_site_scopes(bundles["site"], bundles["global"])
+        parameters = {**scopes["site"][0], **scopes["global"][0]}
+        tables = {**scopes["site"][1], **scopes["global"][1]}
+        return parameters, qualify_exported_tables(parameters, tables)
+    scopes = model_export.to_sim_telarray_scopes(
+        bundles["instrument"], bundles["site"], bundles["global"]
+    )
+    parameters = {**scopes["instrument"][0], **scopes["global"][0]}
+    tables = {**scopes["instrument"][1], **scopes["global"][1]}
+    return parameters, qualify_exported_tables(parameters, tables)
+
+
+def _global_parameter_names(site_model):
+    """Return the names of the sim_telarray parameters in the global scope of a site model."""
+    scopes = model_export.to_sim_telarray_site_scopes(
+        site_model.bundles["site"], site_model.bundles["global"]
+    )
+    return set(scopes["global"][0])
 
 
 def _write_numeric_columns(output_path, columns):
@@ -84,6 +122,12 @@ def _dimensionless_values(column):
     return u.Quantity(column, unit=column.unit or u.dimensionless_unscaled).to_value(
         u.dimensionless_unscaled
     )
+
+
+def _is_table_reference(parameter_data):
+    """Return whether a parameter entry references an ECSV table."""
+    value = parameter_data.get("value")
+    return isinstance(value, str) and value.lower().endswith(".ecsv")
 
 
 class SimtelConfigWriter:
@@ -116,7 +160,7 @@ class SimtelConfigWriter:
         telescope_model_name=None,
         telescope_design_model=None,
         label=None,
-        model_reader=None,
+        table_reader=None,
         context=None,
     ):
         """Initialize SimtelConfigWriter."""
@@ -126,7 +170,7 @@ class SimtelConfigWriter:
         self._layout_name = layout_name
         self._telescope_model_name = telescope_model_name
         self._telescope_design_model = telescope_design_model
-        self._model_reader = model_reader
+        self._table_reader = table_reader
         self._context = context or RunContext.from_environment()
         self._serialized_table_cache = {}
         self._camera_file_cache = {}
@@ -198,7 +242,13 @@ class SimtelConfigWriter:
                         "fadc_lg_response_table",
                     )
                     if parameter in simtel_par
-                ],
+                ]
+                + (
+                    ["discriminator_pulse_shape"]  # filled in by _add_required_parameters
+                    if "discriminator_pulse_shape" in simtel_par
+                    and "discriminator_pulse_shape" not in parameters
+                    else []
+                ),
             )
             global_lines = []
             for key, value in (global_metadata or {}).items():
@@ -208,6 +258,11 @@ class SimtelConfigWriter:
                     global_lines.append(f"metaparam global set {key}={value}")
             sim_telarray_metadata.validate_metadata(global_lines)
             file.write("".join(f"{meta}\n" for meta in [*metadata, *global_lines]))
+
+    def _table_contract(self, parameter_name, parameter_data, destination):
+        """Return the sim_telarray serialization contract matching the table of a parameter."""
+        table = self._read_parameter_table(parameter_data, destination)
+        return sim_telarray_registry.table_contract(parameter_name, list(table.colnames))
 
     def _write_telescope_parameter(self, file, name, value):
         """Write a telescope parameter, including per-pixel background rates."""
@@ -220,19 +275,6 @@ class SimtelConfigWriter:
                 file.write(f"{name} = ({pixel}-{pixel}): {rate}\n")
             return
         file.write(f"{name} = {self._get_value_string_for_simtel(value)}\n")
-
-    @staticmethod
-    def _uses_unified_fadc_schema(parameter_name, parameter_data):
-        """Check whether an FADC pulse parameter declares unified table rows."""
-        if parameter_name != "fadc_pulse_shape":
-            return False
-        parameter_schema = schema.get_model_parameter_schema(
-            parameter_name, parameter_data.get("model_parameter_schema_version")
-        )
-        return any(
-            entry.get("name") == "sim_telarray" and entry.get("table_format") == "fadc_templates"
-            for entry in parameter_schema.get("simulation_software", [])
-        )
 
     def _get_parameters_for_sim_telarray(self, parameters, config_file_path, telescope_name=None):
         """Convert model parameters to sim_telarray names and values."""
@@ -247,12 +289,9 @@ class SimtelConfigWriter:
         for par, value in parameters.items():
             if par in _SKIPPED_PARAMETERS:
                 continue
-            unified_fadc = self._uses_unified_fadc_schema(par, value)
-            if unified_fadc:
-                simtel_par.update(self._write_fadc_templates(value, config_file_path))
-                continue
-            if par == "mirror_list" and uses_segmented_dual_mirror_geometry(parameters):
-                simtel_par["mirror_list"] = None
+            fadc_outputs = self._fadc_templates_for_sim_telarray(par, value, config_file_path)
+            if fadc_outputs is not None:
+                simtel_par.update(fadc_outputs)
                 continue
             simtel_name, simtel_value = self._convert_model_parameters_to_simtel_format(
                 self._get_sim_telarray_config_parameter_name(par),
@@ -264,17 +303,35 @@ class SimtelConfigWriter:
             )
             if simtel_name:
                 simtel_par[simtel_name] = simtel_value
-        if "stars" not in parameters:  # sim_telarray requires 'stars' to be set
-            simtel_par["stars"] = None
+        self._add_required_parameters(parameters, simtel_par)
 
         return dict(
             sorted(self._get_flasher_parameters_for_sim_telarray(parameters, simtel_par).items())
         )
 
-    def _write_fadc_templates(self, parameter_data, config_file_path):
+    def _fadc_templates_for_sim_telarray(self, par, value, config_file_path):
+        """Return the sim_telarray outputs of a unified FADC table (None for other parameters)."""
+        if par != "fadc_pulse_shape" or not _is_table_reference(value):
+            return None
+        contract = self._table_contract(par, value, Path(config_file_path).parent)
+        if contract["table_format"] != "fadc_templates":
+            return None
+        return self._write_fadc_templates(value, config_file_path, contract)
+
+    @staticmethod
+    def _add_required_parameters(parameters, simtel_par):
+        """Add parameters sim_telarray requires although the model does not define them."""
+        if "stars" not in parameters:  # sim_telarray requires 'stars' to be set
+            simtel_par["stars"] = None
+        if "discriminator_pulse_shape" not in simtel_par and "fadc_pulse_shape" in simtel_par:
+            # sim_telarray reads this file at setup even though the signal is unused for
+            # digital-sum triggers (the model omits it there); reuse the FADC pulse shape.
+            simtel_par["discriminator_pulse_shape"] = simtel_par["fadc_pulse_shape"]
+
+    def _write_fadc_templates(self, parameter_data, config_file_path, contract):
         """Write unified reference and response rows to sim_telarray's three inputs."""
-        self._check_simtel_tag(parameter_data)
-        table = self._read_parameter_table(parameter_data)
+        self._check_simtel_tag(contract)
+        table = self._read_parameter_table(parameter_data, Path(config_file_path).parent)
         destination = Path(config_file_path).parent
         suffix = Path(config_file_path).stem
         outputs = {
@@ -291,20 +348,12 @@ class SimtelConfigWriter:
             self._write_fadc_gain_response(table, gain, destination / outputs[simtel_name])
         return outputs
 
-    def _check_simtel_tag(self, parameter_data):
-        """Reject known incompatible builds for this parameter schema."""
-        version = parameter_data.get("model_parameter_schema_version")
-        definition = schema.get_model_parameter_schema("fadc_pulse_shape", version)
-        incompatible = next(
-            (
-                item.get("incompatible_tags", [])
-                for item in definition.get("simulation_software", [])
-                if item.get("name") == "sim_telarray"
-            ),
-            [],
-        )
+    def _check_simtel_tag(self, contract):
+        """Reject known incompatible builds for the table format of a contract."""
+        incompatible = contract.get("incompatible_tags", [])
         if not incompatible:
             return
+        table_format = contract["table_format"]
         try:
             tag = dependencies.get_build_options(
                 run_time=self._context.run_time, context=self._context
@@ -317,8 +366,8 @@ class SimtelConfigWriter:
             return
         if tag in incompatible:
             raise ValueError(
-                f"{INCOMPATIBLE_SIMTEL_MARKER} fadc_pulse_shape schema {version} "
-                f"is incompatible with sim_telarray {tag}; use a compatible build."
+                f"{INCOMPATIBLE_SIMTEL_MARKER} {table_format} tables are incompatible with "
+                f"sim_telarray {tag}; use a compatible build."
             )
 
     @staticmethod
@@ -360,9 +409,10 @@ class SimtelConfigWriter:
 
     def _write_camera_file(self, parameters, config_file_path, telescope_name=None):
         """Write a sim_telarray camera file from independent camera parameters."""
-        missing = sorted(set(_CAMERA_COMPONENT_PARAMETERS) - set(parameters))
-        if len(missing) == len(_CAMERA_COMPONENT_PARAMETERS):
+        present = [name for name in _CAMERA_COMPONENT_PARAMETERS if name in parameters]
+        if not present:
             return None
+        missing = sorted(_REQUIRED_CAMERA_PARAMETERS - set(parameters))
         if missing:
             raise ValueError(f"Camera component parameters are missing: {missing}")
 
@@ -372,8 +422,7 @@ class SimtelConfigWriter:
             tuple((name, parameters.get(name)) for name in _CAMERA_COMPONENT_PARAMETERS)
         )
         shared_camera = self._telescope_design_model is not None and all(
-            parameters[name].get("instrument") == self._telescope_design_model
-            for name in _CAMERA_COMPONENT_PARAMETERS
+            parameters[name].get("owner") == self._telescope_design_model for name in present
         )
         camera_name = self._telescope_design_model if shared_camera else telescope_name
         output = destination / f"camera-{camera_name}.dat"
@@ -381,13 +430,15 @@ class SimtelConfigWriter:
             return output.name
 
         pixel_types = self._write_lightguide_tables(parameters, destination, telescope_name)
-        pixels = self._validated_camera_pixels(parameters)
+        pixels = self._validated_camera_pixels(parameters, destination)
         configuration = {
             "rotate": self._parameter_value(parameters, "camera_rotate"),
             "pixel_types": pixel_types,
             "pixels": pixels,
-            "triggers": self._camera_table_records(parameters, "camera_trigger_groups"),
-            "trigger_members": self._camera_table_records(parameters, "camera_trigger_members"),
+            "triggers": self._camera_trigger_groups(parameters, destination),
+            "trigger_members": self._camera_table_records(
+                parameters, "camera_trigger_members", destination
+            ),
         }
         result = simtel_file_writer.write_camera_file(configuration, output)
         self._camera_file_cache[output] = cache_key
@@ -404,7 +455,7 @@ class SimtelConfigWriter:
             for parameter_key, output_key in _LIGHTGUIDE_KEYS:
                 parameter_name = pixel_type.pop(parameter_key, None)
                 if parameter_name is not None:
-                    pixel_type[output_key] = self._write_parameter_table(
+                    pixel_type[output_key] = self.write_parameter_table(
                         parameter_name,
                         parameters[parameter_name],
                         destination,
@@ -413,49 +464,74 @@ class SimtelConfigWriter:
                     )
         return pixel_types
 
-    def _validated_camera_pixels(self, parameters):
-        """Return camera pixel rows after checking them against the expected pixel count."""
-        pixels = self._camera_table_records(parameters, "camera_pixel_layout")
+    def _camera_trigger_groups(self, parameters, destination):
+        """Return the trigger groups, each with the camera trigger type as its kind."""
+        kind = self._parameter_value(parameters, "camera_trigger_type")
+        return [
+            {**group, "kind": kind}
+            for group in self._camera_table_records(
+                parameters, "camera_trigger_groups", destination
+            )
+        ]
+
+    def _validated_camera_pixels(self, parameters, destination):
+        """Return camera pixel rows after checking them against the expected pixel count.
+
+        The per-pixel tables are joined by pixel_id; a missing table or pixel uses the default.
+        """
+        pixels = self._camera_table_records(parameters, "camera_pixel_layout", destination)
         expected_pixels = self._parameter_value(parameters, "camera_pixels")
         if expected_pixels is not None and int(expected_pixels) != len(pixels):
             raise ValueError(
                 f"camera_pixels={expected_pixels} does not match camera layout rows={len(pixels)}"
             )
+        for parameter_name, column, default in _PIXEL_TABLE_JOINS:
+            values = self._pixel_table_values(parameters, parameter_name, column, destination)
+            for pixel in pixels:
+                pixel[column] = values.get(pixel["pixel_id"], default)
         return pixels
+
+    def _pixel_table_values(self, parameters, parameter_name, column, destination):
+        """Return the values of one per-pixel table keyed by pixel_id (empty if absent)."""
+        if parameters.get(parameter_name) is None:
+            return {}
+        return {
+            record["pixel_id"]: record[column]
+            for record in self._camera_table_records(parameters, parameter_name, destination)
+        }
 
     @staticmethod
     def _parameter_value(parameters, parameter_name):
         """Return a selected parameter value or ``None`` for an absent optional value."""
         return (parameters.get(parameter_name) or {}).get("value")
 
-    def _camera_table_records(self, parameters, parameter_name):
+    def _camera_table_records(self, parameters, parameter_name, destination):
         """Return the rows of an exported camera component table as scalar dicts."""
         parameter_data = parameters.get(parameter_name)
         if parameter_data is None:
             raise ValueError(f"Camera component parameter is missing: {parameter_name}")
-        table = self._read_parameter_table(parameter_data)
+        table = self._read_parameter_table(parameter_data, destination)
         columns = [[getattr(v, "value", v) for v in table[column]] for column in table.colnames]
         return [dict(zip(table.colnames, row)) for row in zip(*columns)]
 
-    def _read_parameter_table(self, parameter_data):
-        """Return the astropy table of a model parameter via the model reader."""
-        if self._model_reader is None:
-            raise RuntimeError("sim_telarray table serialization requires a model reader")
-        return self._model_reader.get_parameter_table(parameter_data)
+    def _read_parameter_table(self, parameter_data, destination):
+        """Return the astropy table of a sim_telarray file entry (ECSV in the destination)."""
+        if self._table_reader is not None:
+            return self._table_reader(parameter_data)
+        return Table.read(Path(destination) / parameter_data["value"], format="ascii.ecsv")
 
-    def _write_parameter_table(
+    def write_parameter_table(
         self, parameter_name, parameter_data, destination, default_name, require_rows=False
     ):
-        """Write an ECSV model parameter as sim_telarray table unless it is already up to date."""
-        contract = get_simtel_serialization(
-            schema.get_model_parameter_schema(
-                parameter_name, parameter_data.get("model_parameter_schema_version")
-            )
-        )
+        """Write an ECSV model parameter as sim_telarray table unless it is already up to date.
+
+        The ECSV file named by the parameter value is read from ``destination``; the
+        sim_telarray table is written there too. Returns the name of the written table.
+        """
         shared_name = get_simtel_table_file_name(parameter_data)
         output_name = shared_name or default_name
         output_path = Path(destination) / output_name
-        serialization_key = repr(((parameter_name, parameter_data), contract))
+        serialization_key = repr((parameter_name, parameter_data))
         if not (
             output_path.is_file()
             and (
@@ -463,9 +539,10 @@ class SimtelConfigWriter:
                 or self._serialized_table_cache.get(output_path) == serialization_key
             )
         ):
-            table = self._read_parameter_table(parameter_data)
+            table = self._read_parameter_table(parameter_data, destination)
             if require_rows and len(table) == 0:
                 raise ValueError(f"Selected lightguide parameter is empty: {parameter_name}")
+            contract = sim_telarray_registry.table_contract(parameter_name, list(table.colnames))
             table_serializers.write_simtel_table(
                 table, destination, contract=contract, output_name=output_name
             )
@@ -475,12 +552,8 @@ class SimtelConfigWriter:
     @staticmethod
     def _get_sim_telarray_config_parameter_name(parameter_name):
         """Return the sim_telarray name when it is an ordinary config parameter."""
-        simtel_name = catalog.get_simulation_software_name_from_parameter_name(
-            parameter_name, software_name="sim_telarray"
-        )
-        mode = catalog.get_simulation_software_meta_parameter_mode(
-            parameter_name, software_name="sim_telarray"
-        )
+        simtel_name = sim_telarray_registry.config_name(parameter_name)
+        mode = sim_telarray_registry.meta_parameter_mode(parameter_name)
         return None if simtel_name and mode == "set" else simtel_name
 
     def _get_flasher_parameters_for_sim_telarray(self, parameters, simtel_par):
@@ -493,18 +566,8 @@ class SimtelConfigWriter:
             "tophat": "laser_pulse_twidth",
             "gauss-exponential": "laser_pulse_sigtime",
         }
-        shape_value = self._parameter_value(parameters, "flasher_pulse_shape")
-        if isinstance(shape_value, str):
-            shape = shape_value.lower()
-            width = self._parameter_value(parameters, "flasher_pulse_width")
-            width = 0.0 if width is None else width
-            exp_decay = self._parameter_value(parameters, "flasher_pulse_exp_decay")
-            exp_decay = 0.0 if exp_decay is None else exp_decay
-        else:
-            shape, width, exp_decay = shape_value
-            shape = shape.lower()
-        simtel_par.pop("flasher_pulse_width", None)
-        simtel_par.pop("flasher_pulse_exp_decay", None)
+        shape, width, exp_decay = self._parameter_value(parameters, "flasher_pulse_shape")
+        shape = shape.lower()
         simtel_par["laser_pulse_exptime"] = exp_decay if ("exponential" in shape) else 0.0
         simtel_par.update(dict.fromkeys(mapping.values(), 0.0))
         if shape in mapping:
@@ -571,12 +634,8 @@ class SimtelConfigWriter:
         for key, value in (model_parameters or {}).items():
             if key == "camera_config_file":
                 continue
-            simtel_name = catalog.get_simulation_software_name_from_parameter_name(
-                key, software_name="sim_telarray"
-            )
-            mode = catalog.get_simulation_software_meta_parameter_mode(
-                key, software_name="sim_telarray"
-            )
+            simtel_name = sim_telarray_registry.config_name(key)
+            mode = sim_telarray_registry.meta_parameter_mode(key)
             if simtel_name and mode == "add":
                 lines.append(f"{prefix} add {simtel_name}")
             elif simtel_name and mode == "set":
@@ -654,10 +713,11 @@ class SimtelConfigWriter:
 
             self._write_simtools_parameters(file)
 
+            global_names = _global_parameter_names(site_model)
             global_parameters = {
                 name: parameter
                 for name, parameter in get_simtel_site_parameters(site_model).items()
-                if not catalog.is_global_sim_telarray_parameter(name)
+                if name not in global_names
             }
             if self.neutral_nsb_scaling and "nsb_scaling_factor" in global_parameters:
                 global_parameters["nsb_scaling_factor"] = {
@@ -680,7 +740,8 @@ class SimtelConfigWriter:
             invalid_telescope_config = f"{invalid_telescope_name}.cfg"
             self._validate_include_file_name_length(invalid_telescope_config)
             file.write(f"# include <{invalid_telescope_config}>\n\n")
-            dummy_parameters = deepcopy(first_telescope.parameters)
+            dummy_parameters, _ = instrument_and_global_parameters(first_telescope)
+            dummy_parameters = deepcopy(dummy_parameters)
             if self.neutral_nsb_scaling:
                 # telescopes inherit the dummy (default) setup; it must not autoscale NSB
                 dummy_parameters = scale_nsb_parameters(dummy_parameters, _NEUTRAL_NSB, 1.0)
@@ -825,6 +886,9 @@ class SimtelConfigWriter:
             if simtel_name is not None:
                 self._validate_config_text(simtel_value)
                 file.write(f"{self.TAB}{simtel_name} = {simtel_value}".rstrip() + "\n")
+        for name, default in _SIM_TELARRAY_SITE_DEFAULTS.items():
+            if name not in site_parameters:
+                file.write(f"{self.TAB}{name} = {default}\n")
         for meta in self._get_sim_telarray_metadata(
             "site", site_parameters, None, additional_metadata
         ):
@@ -846,18 +910,13 @@ class SimtelConfigWriter:
         if simtel_name in {"primary_segmentation", "secondary_segmentation"} and isinstance(
             value, list
         ):
-            instrument = parameter_data.get("instrument")
-            shared_output = instrument is not None and instrument == self._telescope_design_model
-            suffix = instrument if shared_output else Path(model_path).stem
+            owner = parameter_data.get("owner")
+            shared_output = owner is not None and owner == self._telescope_design_model
+            suffix = owner if shared_output else Path(model_path).stem
             output = Path(model_path).parent / f"{parameter_name}-{suffix}.dat"
             if shared_output and output.is_file():
                 return simtel_name, output.name
-            return simtel_name, segmentation.write_mirror_segmentation(
-                value,
-                output,
-                parameter_name=parameter_name,
-                schema_version=parameter_data["model_parameter_schema_version"],
-            )
+            return simtel_name, segmentation.write_mirror_segmentation(value, output)
         if isinstance(value, str) and value.lower().endswith(".ecsv"):
             return simtel_name, self._write_table_parameter_file(
                 simtel_name, value, model_path, telescope_model, parameter_name, parameter_data
@@ -875,12 +934,8 @@ class SimtelConfigWriter:
                 parameter_data,
             ),
         }
-        try:
+        if simtel_name in conversions:
             value = conversions[simtel_name]()
-        except KeyError:
-            pass
-        except AttributeError:  # covers cases where telescope_model is None
-            return None, None
         return simtel_name, value
 
     def _write_table_parameter_file(
@@ -894,10 +949,8 @@ class SimtelConfigWriter:
     ):
         """Write an ECSV table parameter as sim_telarray table; return its basename or value."""
         if isinstance(value, str) and value.lower().endswith(".ecsv"):
-            if self._model_reader is None:
-                raise RuntimeError("sim_telarray table serialization requires a model reader")
             name = source_parameter or parameter_name
-            return self._write_parameter_table(
+            return self.write_parameter_table(
                 name,
                 parameter_data,
                 Path(model_path).parent,
@@ -917,38 +970,36 @@ class SimtelConfigWriter:
         lines = []
         non_hardstereo_groups = {}
         all_non_hardstereo_tels = []
-        multiplicity = None
         for tel_type, tel_list in trigger_per_telescope_type.items():
-            suffix = "_single_telescope" if len(tel_list) == 1 else "_array"
-            trigger = next((t for t in array_triggers if t["name"] == tel_type + suffix), None)
+            trigger = self._array_trigger_entry(array_triggers, tel_type, len(tel_list))
             width = trigger["width"]["value"] * u.Unit(trigger["width"]["unit"]).to("ns")
-            sep = trigger["min_separation"]
+            sep = trigger.get("min_separation")
             minsep = None
-            if all(sep[key] is not None for key in ["value", "unit"]):
-                # sim_telarray reads the minimum separation in cm
+            if sep is not None:
                 minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
-            multiplicity = trigger["multiplicity"]["value"]  # Store for later use
+            multiplicity = trigger["multiplicity"]["value"]
             if trigger.get("hard_stereo", {}).get("value"):
                 lines.append(self._trigger_line(multiplicity, tel_list, width, minsep, True))
             else:
-                non_hardstereo_groups.setdefault((width, minsep), []).extend(tel_list)
+                non_hardstereo_groups.setdefault((width, minsep, multiplicity), []).extend(tel_list)
                 all_non_hardstereo_tels.extend(tel_list)
 
         # Individual non-hardstereo groups if they have different parameters
         if len(non_hardstereo_groups) > 1:
             lines += [
                 self._trigger_line(multiplicity, tel_list, width, minsep)
-                for (width, minsep), tel_list in non_hardstereo_groups.items()
+                for (width, minsep, multiplicity), tel_list in non_hardstereo_groups.items()
             ]
-        # Combined line with all non-hardstereo telescopes using shortest values
+        # Combined line with all non-hardstereo telescopes using shortest values and the
+        # smallest multiplicity of the combined groups
         if all_non_hardstereo_tels:
             group_keys = list(non_hardstereo_groups)
-            minseps = [minsep for _, minsep in group_keys if minsep is not None]
+            minseps = [minsep for _, minsep, _ in group_keys if minsep is not None]
             lines.append(
                 self._trigger_line(
-                    multiplicity,
+                    min(multiplicity for _, _, multiplicity in group_keys),
                     sorted(all_non_hardstereo_tels),
-                    min(width for width, _ in group_keys),
+                    min(width for width, _, _ in group_keys),
                     min(minseps) if minseps else None,
                 )
             )
@@ -960,6 +1011,18 @@ class SimtelConfigWriter:
             file.write("# Array trigger definition\n" + "".join(f"{line}\n" for line in lines))
 
         return array_triggers_file
+
+    @staticmethod
+    def _array_trigger_entry(array_triggers, tel_type, n_telescopes):
+        """Return the array trigger entry of a telescope type (single telescope or array)."""
+        suffix = "_single_telescope" if n_telescopes == 1 else "_array"
+        name = tel_type + suffix
+        trigger = next((t for t in array_triggers if t["name"] == name), None)
+        if trigger is None:
+            raise ValueError(
+                f"Array trigger entry {name!r} is missing for telescope type {tel_type!r}"
+            )
+        return trigger
 
     @staticmethod
     def _trigger_line(multiplicity, tel_list, width, minsep, hardstereo=False):
@@ -1029,7 +1092,7 @@ class SimtelConfigWriter:
             f"{t}_single_12m_mirror.dat": "0 0 1200 0.0 0\n",
             f"{t}_reflectivity.dat": "".join(f"{w} 0.8\n" for w in range(200, 801, 50)),
             f"{t}_single_pixel_camera.dat": (
-                f'PixType 1   0  0 300   1 300 0.00   "{t}_funnels.dat"\n'
+                f'PixType 1   0  0 300   1 300 0.00   "{t}_funnel.dat"\n'
                 "Pixel 0 1 0. 0.  0  0  0 0x00 1\n"
                 "Trigger 1 of 0\n"
             ),

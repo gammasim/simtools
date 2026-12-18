@@ -1,0 +1,204 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Settings of telescope.camera.trigger.logic of type digital_sum
+type: object
+required:
+- clipping
+- ignore_below
+- input_clipping
+- pedestal_subtraction
+- prescale
+- presum
+- shaping
+- shaping_normalization
+- shaping_offset
+- threshold
+- zero_clipping
+properties:
+  clipping:
+    description: >-
+      Amplitude level (ADC counts above pedestal) at which the digitized signal of each pixel (after optional
+      shaping) is clipped for its contribution to the digital sum.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: integer
+        minimum: 0
+      unit:
+        const: count
+  ignore_below:
+    description: >-
+      Digitized signals (pedestal subtracted and/or shaped) below this value, i.e. in the noise, do not
+      contribute to the digital sum and are set to zero; 0: no lower threshold.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: integer
+        minimum: 0
+      unit:
+        const: count
+  input_clipping:
+    description: >-
+      Amplitude level (ADC counts above pedestal) at which the digitized signal of each pixel (before
+      shaping) is clipped; 0: no clipping. Such clipping is usually not advisable; the digitizer saturation
+      limits the ADC value anyway.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: integer
+        minimum: 0
+      unit:
+        const: count
+  pedestal_subtraction:
+    description: >-
+      If true, the expected pedestal is subtracted before any shaping, scaling or clipping. Without pedestal
+      subtraction, shaping kernels with non-zero sum are not practical.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: boolean
+  prescale:
+    description: >-
+      Scaling of the shaped signals: multiplied by the multiplier (integer) and divided by the divisor
+      (remainder discarded). No scaling if both are equal.
+    type: object
+    additionalProperties: false
+    required:
+    - multiplier
+    - divisor
+    if:
+      properties:
+        divisor:
+          properties:
+            value:
+              const: 0
+    then:
+      properties:
+        multiplier:
+          properties:
+            value:
+              const: 0
+    properties:
+      multiplier:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 0
+      divisor:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 0
+  presum:
+    description: >-
+      Pre-summation of the pixel signals in small patches (super pixels) before the digital sum; the pixels of a super pixel are defined in trigger.group.members.
+    type: object
+    additionalProperties: false
+    required:
+    - bit_shift
+    - maximum
+    properties:
+      maximum:
+        description: >-
+          Maximum value of a pre-sum after the bit shift, to fit the available number of bits; 0: no maximum.
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 0
+      bit_shift:
+        description: >-
+          Number of bits by which the pre-sum is right-shifted to reduce the number of significant bits.
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        properties:
+          value:
+            type: integer
+            minimum: 0
+            maximum: 4
+  shaping:
+    description: >-
+      Shaping (convolution) kernel applied to the digitized signal of each pixel (time step of the ADC
+      samples), from which the digital sum is derived.
+    type: object
+    additionalProperties: false
+    required:
+    - table
+    properties:
+      table:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+  shaping_normalization:
+    description: >-
+      If true, the positive part of the shaping kernel is normalized to a sum of 1.0; if false, the kernel
+      is used as is.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: boolean
+  shaping_offset:
+    description: >-
+      Time offset at which the digital pulse shaping is done. Time intervals at the start and end of the
+      simulated window that are affected by shaping of missing signals outside are not used for the trigger
+      evaluation.
+    $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+    properties:
+      value:
+        minimum: 0
+  threshold:
+    description: Digital sum level (in digitizer counts) above which the trigger fires.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: integer
+        minimum: 0
+      unit:
+        const: count
+  zero_clipping:
+    description: >-
+      Clipping of negative shaped signals at zero: none (negative signals are preserved for the digital
+      sum), after_shaping (clipped immediately) or after_presum (clipped after the presum).
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        enum:
+        - none
+        - after_shaping
+        - after_presum

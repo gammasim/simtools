@@ -98,11 +98,22 @@ def _validate_scan(files, rates):
 
 
 def _read_photon_map(photon_map_file):
-    """Read the relative photon map and validate it."""
-    photon_map = np.asarray(
-        json.loads(Path(photon_map_file).read_text(encoding="utf-8"))["value"], dtype=float
-    )
-    if photon_map.ndim != 1 or not np.any(photon_map > 0) or np.any(photon_map < 0):
+    """Read the relative photon table (``pixel_id``, ``relative_photons``) and validate it.
+
+    Returns the relative photons indexed by pixel ID.
+    """
+    table = Table.read(photon_map_file, format="ascii.ecsv")
+    column = np.asarray(table["pixel_id"])
+    pixel_ids = column.astype(int)
+    if (
+        len(pixel_ids) == 0
+        or not np.array_equal(column, pixel_ids)
+        or not np.array_equal(np.sort(pixel_ids), np.arange(len(pixel_ids)))
+    ):
+        raise ValueError("Photon map must list each pixel ID from 0 once.")
+    photon_map = np.zeros(len(pixel_ids))
+    photon_map[pixel_ids] = np.asarray(table["relative_photons"], dtype=float)
+    if not np.any(photon_map > 0) or np.any(photon_map < 0):
         raise ValueError("Photon map must be a non-negative, non-empty pixel array.")
     return photon_map
 

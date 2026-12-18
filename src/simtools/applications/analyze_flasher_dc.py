@@ -19,7 +19,9 @@ APPLICATION = ApplicationDefinition.for_module(
             help="Nominal DC rates in GHz, in file order; first rate must be zero.",
         ),
         cli.ArgumentDefinition(
-            "photon_map", required=True, help="Relative photon map parameter JSON."
+            "photon_map",
+            required=True,
+            help="Relative photon table of the DC device (ECSV: pixel_id, relative_photons).",
         ),
         cli.TELESCOPE,
         *cli.OUTPUT_PATH_ARGUMENTS,

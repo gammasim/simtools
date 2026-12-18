@@ -1,0 +1,83 @@
+---
+schema_version: 1.0.0
+parameter: telescope.derived.optics_properties
+description: >-
+  Optical properties table.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+  required:
+  - table
+table:
+  columns:
+  - name: off_axis_angle
+    description: Off-axis angle
+    unit: deg
+    datatype: float64
+  - name: d80_length
+    description: Diameter containing 80% of the light (D80), in length units
+    unit: cm
+    datatype: float64
+    minimum: 0
+  - name: d80_angle
+    description: Diameter containing 80% of the light (D80), in angular units
+    unit: deg
+    datatype: float64
+    minimum: 0
+  - name: eff_area
+    description: Effective area
+    unit: m2
+    datatype: float64
+    minimum: 0
+  - name: eff_flen
+    description: Effective focal length
+    unit: cm
+    datatype: float64
+plot_configuration:
+- type: optics_d80_length_vs_off_axis_angle
+  title: D80 versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: D80 [cm]
+  no_markers: true
+  tables:
+  - parameter: telescope.derived.optics_properties
+    label: D80 [cm]
+    column_x: off_axis_angle
+    column_y: d80_length
+- type: optics_d80_angle_vs_off_axis_angle
+  title: Angular D80 versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: D80 [deg]
+  no_markers: true
+  tables:
+  - parameter: telescope.derived.optics_properties
+    label: D80 [deg]
+    column_x: off_axis_angle
+    column_y: d80_angle
+- type: optics_effective_area_vs_off_axis_angle
+  title: Effective area versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: Effective area [m2]
+  no_markers: true
+  tables:
+  - parameter: telescope.derived.optics_properties
+    label: Effective area [m2]
+    column_x: off_axis_angle
+    column_y: eff_area
+- type: optics_effective_focal_length_vs_off_axis_angle
+  title: Effective focal length versus off-axis angle
+  xtitle: Off-axis angle [deg]
+  ytitle: Effective focal length [cm]
+  no_markers: true
+  tables:
+  - parameter: telescope.derived.optics_properties
+    label: Effective focal length [cm]
+    column_x: off_axis_angle
+    column_y: eff_flen
+legacy_description:
+- parameter: optics_properties
+  description: >-
+    Derived properties of the telescope optics.

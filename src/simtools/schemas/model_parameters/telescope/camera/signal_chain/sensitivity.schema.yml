@@ -1,0 +1,57 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.signal_chain.sensitivity
+description: >-
+  Digitizer counts per millivolt for each gain channel, with the pixel-to-pixel variation of the
+  readout sensitivity of a pixel. The variation applies to the pixel and therefore to all of its
+  gain channels alike; differences between the gain channels of a pixel are described by
+  telescope.camera.signal_chain.gain_ratio_variation.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - channels
+  properties:
+    channels:
+      description: Nominal values per gain channel
+      type: object
+      minProperties: 1
+      propertyNames:
+        enum:
+        - high_gain
+        - low_gain
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+        - value
+        - unit
+        properties:
+          value:
+            description: Digitizer counts per millivolt
+            type: number
+            minimum: 0
+          unit:
+            const: ct / mV
+    variations:
+      description: Random pixel-to-pixel variations of the readout sensitivity of a pixel
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/variation
+legacy_description:
+- parameter: fadc_lg_sensitivity
+  description: >-
+    FADC counts per mV voltage (or whatever unit is used for par:fadc-amplitude; for low-gain
+    channels). The definition of '1.0' means that ADC amplitudes have to be given directly in units
+    of the average amplitude of a single photo-electron.
+- parameter: fadc_lg_var_sensitivity
+  description: >-
+    Relative variations in sensitivity (even for FADCs of the same channel; low-gain channels).
+- parameter: fadc_sensitivity
+  description: >-
+    FADC counts per mV voltage (or whatever unit is used for par:fadc-amplitude). The definition of
+    '1.0' means that ADC amplitudes have to be given directly in units of the average amplitude of a
+    single photo-electron (for high-gain channel for dual-gain readout).
+- parameter: fadc_var_sensitivity
+  description: >-
+    Relative variations in sensitivity (even for FADCs of the same channel).

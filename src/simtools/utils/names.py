@@ -29,22 +29,6 @@ from simtools.utils import value_conversion
 _logger = logging.getLogger(__name__)
 
 
-def _canonical_element_type(array_element_type):
-    """Return the canonical element type for a configured alias."""
-    for element_type, properties in array_elements().items():
-        if array_element_type in properties.get("aliases", []):
-            return element_type
-    return array_element_type
-
-
-def model_storage_name(array_element_name):
-    """Return the model repository name, resolving historical element type aliases."""
-    if array_element_name is None or "-" not in array_element_name:
-        return array_element_name
-    element_type, _, element_id = array_element_name.partition("-")
-    return f"{_canonical_element_type(element_type)}-{element_id}"
-
-
 @cache
 def array_elements():
     """
@@ -120,9 +104,7 @@ def array_element_design_types(array_element_type):
     if array_element_type is None:
         return default_types
     try:
-        return array_elements()[_canonical_element_type(array_element_type)].get(
-            "design_types", default_types
-        )
+        return array_elements()[array_element_type].get("design_types", default_types)
     except KeyError as exc:
         raise ValueError(f"Invalid name {array_element_type}") from exc
 
@@ -338,7 +320,7 @@ def validate_array_element_name(array_element_name):
     if _array_element_type == "OBS":
         return f"OBS-{validate_site_name(_array_element_id)}"
     return (
-        _validate_name(_canonical_element_type(_array_element_type), array_elements())
+        _validate_name(_array_element_type, array_elements())
         + "-"
         + validate_array_element_id_name(_array_element_id, _array_element_type)
     )
@@ -388,9 +370,59 @@ def get_array_element_type_from_name(array_element_name):
     except ValueError:  # any other telescope or calibration device
         if array_element_name.startswith("OBS-"):
             return validate_site_name(array_element_name.split("-", maxsplit=1)[1])
-        return _validate_name(
-            _canonical_element_type(array_element_name.split("-")[0]), array_elements()
-        )
+        return _validate_name(array_element_name.split("-")[0], array_elements())
+
+
+def get_array_element_kind(array_element_name):
+    """
+    Get the kind of an array element (e.g. "telescope" or "illuminator") from its name.
+
+    Parameters
+    ----------
+    array_element_name: str
+        Array element name (e.g., MSTN-01, ILLN-02).
+
+    Returns
+    -------
+    str
+        Kind of the array element, as defined in the array element resource file.
+
+    Raises
+    ------
+    ValueError
+        If the name is not a valid array element name (sites are no array elements).
+    """
+    validated_name = validate_array_element_name(array_element_name)
+    if validated_name.startswith("OBS-"):
+        raise ValueError(f"{array_element_name} is a site, not an array element")
+    return array_elements()[get_array_element_type_from_name(validated_name)]["kind"]
+
+
+def get_flat_fielding_device_name(telescope_name):
+    """
+    Get the name of the flat-fielding device paired with a telescope (design) name.
+
+    The device of a telescope type shares the type letters except for the third one, which is
+    ``F`` instead of ``T`` (e.g. LSTN-design -> LSFN-design, MSTx-NectarCam -> MSFx-NectarCam),
+    and the design suffix.
+
+    Parameters
+    ----------
+    telescope_name: str
+        Telescope design name (e.g., LSTN-design, MSTx-FlashCam).
+
+    Returns
+    -------
+    str or None
+        Device name, None if the telescope type has no flat-fielding device type.
+    """
+    element_type, separator, suffix = str(telescope_name).partition("-")
+    if len(element_type) != 4 or element_type[2] != "T" or not suffix:
+        return None
+    device_type = f"{element_type[:2]}F{element_type[3]}"
+    if array_elements().get(device_type, {}).get("kind") != "flat_fielding_device":
+        return None
+    return f"{device_type}{separator}{suffix}"
 
 
 def get_array_element_id_from_name(array_element_name):

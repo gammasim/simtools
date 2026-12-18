@@ -1,6 +1,6 @@
 # simtools-evaluate-camera-window-optics
 
-Compare star images for three cases: no window traced (the `camera_filter` transmission only),
+Compare star images for three cases: no window traced (the filter transmission only),
 a traced flat window, and a traced spherical window. The flat window is a spherical window with
 infinite radius: same thickness, material tables and flange plane (outer face at the flange
 plane). The application uses identical photons for all cases and scans a fixed radial camera
@@ -8,15 +8,18 @@ direction from the centre to the instrumented camera edge. It reports the weight
 D80, window transmission and the ray angles. The wavelength and number of photons are
 configurable.
 
-- **reference:** the window is not refracted. The model's wavelength-only `camera_filter` is
-  applied once as a constant weight (the sim_telarray-style treatment).
-- **flat, spherical:** the window is traced with Snell refraction, Fresnel losses and bulk
-  absorption from the refractive-index and transmittance tables. `camera_filter` is not applied.
+- **reference:** the window is not refracted (`telescope.camera.window.model` selects `filter`).
+  The model's wavelength-only `telescope.camera.window.filter.transmission` is applied once as a
+  constant weight (the sim_telarray-style treatment).
+- **flat, spherical:** the window is traced (`traced`) with Snell refraction, Fresnel losses and
+  bulk absorption from the `telescope.camera.window.traced.*` tables. The filter transmission is
+  not applied.
 
 The main result is the spherical-minus-flat change of centroid and D80
 (`*_vs_flat_*` columns); the `*_vs_reference_*` columns compare each traced window with the
-no-window treatment. The outer window region is treated as transparent and the surface is
-extended to the outer diameter; the actual transition and flat flange are not represented.
+no-window treatment. The ring between aperture and outer diameter is transparent: for the
+spherical window it is a flat ring at the height of the cap edge (`flat_rim`), for the flat window
+the plate extends to the outer diameter; the fillet between cap and flange is not represented.
 The star is at infinity, and the same effective focal length converts focal-plane displacements
 to sky angles in all cases. Window transmission is averaged over light reaching the window; it is
 distinct from the total telescope effective area.

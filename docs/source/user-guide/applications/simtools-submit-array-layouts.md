@@ -12,10 +12,10 @@ This application validates all telescope elements in an array-layout parameter a
 telescope production table for the selected model version, then writes the validated parameter
 and metadata with `updated_parameter_version`.
 
-Use the legacy `array_layouts` option to submit a complete canonical parameter file. Alternatively,
+Use the `array_layouts` option to submit a complete array-layout parameter file. Alternatively,
 define one new layout directly as a subset of an existing reference layout. Direct submission
-reads the requested `parameter_version`, preserves the existing named layouts, and rejects a new
-layout name that already exists.
+starts from the `array_layouts` file if given, or else from the requested `parameter_version`,
+preserves the existing named layouts, and rejects a new layout name that already exists.
 
 ## Direct layout input
 

@@ -89,7 +89,7 @@ repos:
   - id: codespell
     args: [
       "--skip=tests/resources/example_non_utf-8_file.lis",
-      "--ignore-words-list=als,hel,referenc",
+      "--ignore-words-list=als,hel,referenc,objekt",
     ]
 # markdownlint
 - repo: https://github.com/igorshubovych/markdownlint-cli

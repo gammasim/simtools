@@ -121,7 +121,7 @@ def test_format_show_options_result_includes_environment_and_grouped_values():
 
 def test_show_model_versions_uses_selected_reader(monkeypatch):
     class FakeModelReader:
-        def get_model_versions(self):
+        def model_versions(self):
             return ["7.0.0", "7.1.0"]
 
     monkeypatch.setattr(
@@ -136,7 +136,7 @@ def test_show_model_versions_uses_selected_reader(monkeypatch):
 def test_show_model_versions_uses_configured_git_source(mocker):
     """Git source options are forwarded before runtime initialization."""
     reader = mocker.Mock()
-    reader.get_model_versions.return_value = ["7.0.0"]
+    reader.model_versions.return_value = ["7.0.0"]
     create_reader = mocker.patch.object(
         show_options, "create_model_reader_from_configuration", return_value=reader
     )

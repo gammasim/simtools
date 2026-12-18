@@ -4,17 +4,18 @@ applications:
   docs:
     title: Prepare mirror list for model submission
     summary: >-
-      Convert a South FlashCam MST mirror-list filename into a validated model-parameter file.
+      Convert an MST FlashCam mirror-list table reference into a validated model-parameter
+      record for both sites.
   configuration:
     input_meta: null
     instrument: MSTx-FlashCam
     output_path: simtools-output
-    parameter: mirror_list
+    parameter: telescope.optics.primary.segmented.mirror_panel
     parameter_version: 0.1.0
     site:
     - North
     - South
-    value: mirror_CTA-100_1.20-86-0.04.dat
+    value: '{"table": "mirror_CTA-100_1.20-86-0.04.ecsv"}'
   test_name: submit_mirror_list
   test_use_case: UC-150-2.1.1
 schema_name: application_workflow.metaschema

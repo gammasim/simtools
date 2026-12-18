@@ -1,0 +1,43 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.transit_time_compensation
+description: >-
+  Electronic compensation of pixel transit-time differences: step size and RMS uncertainty in
+  determining the number of steps.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - uncertainty
+  - step
+  properties:
+    uncertainty:
+      description: RMS uncertainty in determining the number of compensation steps
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      - type: object
+        properties:
+          value:
+            type: number
+            minimum: 0
+      unevaluatedProperties: false
+    step:
+      description: Step size of the compensation
+      allOf:
+      - $ref: urn:simtools:model:definitions:1.0.0#/$defs/time_quantity
+      - type: object
+        properties:
+          value:
+            type: number
+            minimum: 0
+      unevaluatedProperties: false
+legacy_description:
+- parameter: transit_time_compensate_error
+  description: >-
+    Additional error (r.m.s.) in how well the number of steps for transit time compensation can be
+    determined before the compensation is applied.
+- parameter: transit_time_compensate_step
+  description: >-
+    If signal delays can be compensated independent of the sampling, this is the time step in which
+    this compensation can be done. A value of zero means no compensation is applied. The same
+    compensation is applied to all channels.

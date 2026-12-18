@@ -92,6 +92,9 @@ definitions:
       parameter:
         type: string
         description: "Parameter name to retrieve data for."
+      field:
+        type: string
+        description: "Dotted path of the table reference below the parameter value (default: table)."
       file_name:
         type: string
         description: "Path to the data file."

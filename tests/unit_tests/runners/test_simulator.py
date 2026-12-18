@@ -8,11 +8,13 @@ from pathlib import Path
 from unittest import mock
 from unittest.mock import call
 
+import astropy.units as u
 import numpy as np
 import pytest
+from astropy.table import Table
 
 from simtools.corsika.corsika_config import CorsikaConfig
-from simtools.model.model_parameter import InvalidModelParameterError
+from simtools.model.calibration_model import DC_PIXEL_RATE_PATH, DC_RELATIVE_PHOTONS_PATH
 from simtools.runners import simulator as simulator_module
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.simulator import Simulator
@@ -35,6 +37,75 @@ TEXT_ENCODING = "utf-8"
 STDOUT_LOG_SUFFIX = ".log.gz"
 
 
+class _InlineBundle:
+    def __init__(self, parameters):
+        self.design = None
+        self.parameters = parameters
+
+    def has(self, path):
+        return path in self.parameters
+
+    def value(self, path):
+        return self.parameters[path]["value"]
+
+    def parameter_version(self, path):
+        return self.parameters[path]["parameter_version"]
+
+
+def _q(value, unit="m"):
+    return {"value": value, "unit": unit}
+
+
+class _InlineModelReader:
+    def production_table_names(self, model_version):
+        return ["LSTN-01", "OBS-North", "global"]
+
+    def site_of(self, model_version, element):
+        return "OBS-South" if element[3] == "S" else "OBS-North"
+
+    def bundle(self, model_version, element):
+        if element == "global":
+            return _InlineBundle({})
+        if element.startswith("OBS-"):
+            return _InlineBundle(
+                {
+                    "array.location": {
+                        "value": {
+                            "observation_level": _q(2147.0),
+                            "reference_point": {
+                                "altitude": _q(2177.0),
+                                "utm_east": _q(217611.227),
+                                "utm_north": _q(3185066.278),
+                            },
+                            "coordinate_system": {"value": 32628},
+                        },
+                        "parameter_version": "1.0.0",
+                    },
+                    "array.layout": {
+                        "value": {"value": [{"name": "test_layout", "elements": ["LSTN-01"]}]},
+                        "parameter_version": "1.0.0",
+                    },
+                }
+            )
+        return _InlineBundle(
+            {
+                "telescope.positioner.elevation_axis_height": {
+                    "value": _q(12.0),
+                    "parameter_version": "1.0.0",
+                },
+                "telescope.optics.bounding_sphere": {
+                    "value": _q(5.0),
+                    "parameter_version": "1.0.0",
+                },
+            }
+        )
+
+
+@pytest.fixture
+def model_repository():
+    return _InlineModelReader()
+
+
 @pytest.fixture
 def simulations_args_dict(corsika_config_data, model_version):
     """Return a dictionary with the simulation command line arguments."""
@@ -45,6 +116,7 @@ def simulations_args_dict(corsika_config_data, model_version):
     args_dict["array_layout_name"] = "test_layout"
     args_dict["site"] = "North"
     args_dict["keep_seeds"] = False
+    args_dict["sim_telarray_seed_file"] = "sim_telarray_instrument_seeds.txt"
     args_dict["run_number"] = 1
     args_dict["run_number_offset"] = 0
     args_dict["showers_per_run"] = 10
@@ -53,27 +125,8 @@ def simulations_args_dict(corsika_config_data, model_version):
 
 
 @pytest.fixture
-def mock_array_model(model_version):
-    """Create a mock ArrayModel for testing without model repository access."""
-    array_model = mock.MagicMock()
-    array_model.layout_name = "test_layout"
-    array_model.site = "North"
-    array_model.model_version = model_version
-    array_model.site_model = mock.MagicMock()
-    array_model.site_model._parameters = {"geomag_rotation": -4.533}
-
-    def mock_get_parameter_value(par_name):
-        return array_model.site_model._parameters.get(par_name)
-
-    array_model.site_model.get_parameter_value.side_effect = mock_get_parameter_value
-    array_model.pack_model_files.return_value = []
-
-    return array_model
-
-
-@pytest.fixture
-def make_simulator(io_handler, run_context, simulations_args_dict, mock_array_model, mocker):
-    """Return a factory creating a Simulator with the model repository and runner stubbed."""
+def make_simulator(io_handler, run_context, simulations_args_dict, mocker):
+    """Return a factory creating a Simulator with the real unit-test model and runner stubbed."""
 
     def _make(simulation_software, label, add_resources=False, **extra_args):
         args_dict = copy.deepcopy(simulations_args_dict)
@@ -83,7 +136,6 @@ def make_simulator(io_handler, run_context, simulations_args_dict, mock_array_mo
         else:
             args_dict["simulation_software"] = simulation_software
 
-        mocker.patch("simtools.runners.simulator.ArrayModel", return_value=mock_array_model)
         mocker.patch("simtools.runners.simulator.get_shower_configuration")
         runner_service = mocker.patch("simtools.runners.simulator.runner_services.RunnerServices")
         runner_service.return_value.load_files.return_value = {}
@@ -842,90 +894,152 @@ def _dc_simulator(
     return simulator
 
 
-def _set_calibration_values(calibration_model, dc_rate, relative_photons):
-    """Return the DC rate and the relative photon map of a calibration model mock."""
-    values = {
-        "flasher_dc_pixel_rate": dc_rate,
-        "flasher_dc_relative_photons_at_pixel": relative_photons,
-    }
-    calibration_model.get_parameter_value.side_effect = values.__getitem__
+class _DcTelescope:
+    """Telescope model stand-in: sim_telarray parameters, pixel count and NSB pixel-rate table."""
+
+    def __init__(
+        self,
+        directory,
+        nsb_rate,
+        device_name,
+        camera_pixels=3,
+        off_axis_response=False,
+        **simtel_parameters,
+    ):
+        self.name = "LSTN-01"
+        self.config_file_directory = directory
+        self.device_name = device_name
+        self.camera_pixels = camera_pixels
+        self.off_axis_response = off_axis_response
+        rates = nsb_rate if isinstance(nsb_rate, list) else [nsb_rate] * camera_pixels
+        self.nsb_table = Table({"pixel_id": np.arange(len(rates)), "pixel_rate": rates * u.GHz})
+        self.simtel_parameters = {
+            name: {"value": value}
+            for name, value in {
+                "mirror_degraded_reflection": 1.0,
+                **simtel_parameters,
+            }.items()
+            if value is not None
+        }
+        self.overrides = {}
+
+    def get_calibration_device_name(self, device_type):
+        return self.device_name if device_type == "flat_fielding_dc" else None
+
+    def sim_telarray_parameters(self):
+        return self.simtel_parameters, {}
+
+    def has(self, path):
+        assert path == simulator_module.NSB_OFF_AXIS_RESPONSE_PATH
+        return self.off_axis_response
+
+    def value(self, path):
+        assert path == simulator_module.CAMERA_PIXELS_PATH
+        return {"value": self.camera_pixels}
+
+    def table(self, path):
+        assert path == simulator_module.NSB_PIXEL_RATE_PATH
+        return self.nsb_table.copy()
+
+    def override(self, path, value):
+        self.overrides[path] = value
+
+    def new_rates(self):
+        """Return the NSB pixel rates (GHz) of the overriding table."""
+        table_file = self.overrides[simulator_module.NSB_PIXEL_RATE_PATH]["table"]
+        table = Table.read(table_file, format="ascii.ecsv")
+        assert list(table["pixel_id"]) == list(range(len(table)))
+        return list(table["pixel_rate"].quantity.to_value(u.GHz))
 
 
-def _dc_models(mocker, nsb_rate, dc_rate=0.1, device_name="CAL01", **telescope_parameters):
-    """Return (array_model, telescope_model, calibration_model) mocks for one telescope."""
-    parameters = {
-        "nsb_pixel_rate": nsb_rate,
-        "nsb_offaxis": [0.0, 0.0, 0.0, 0.0, 0.0],
-        "nsb_autoscale_airmass": None,
-        "camera_pixels": 3,
-        "mirror_degraded_reflection": 1.0,
-        **telescope_parameters,
-    }
+class _DcDevice:
+    """DC flasher model stand-in: pixel rate and relative photon table."""
 
-    def get_parameter_value(name):
-        if name not in parameters:
-            raise InvalidModelParameterError(f"Parameter {name} not found")
-        return parameters[name]
+    name = "CAL01"
 
-    telescope_model = mocker.Mock()
-    telescope_model.get_calibration_device_name.return_value = device_name
-    telescope_model.get_parameter_value.side_effect = get_parameter_value
+    def __init__(self, dc_rate, relative_photons):
+        self.dc_rate = dc_rate
+        self.relative_photons = relative_photons
 
-    calibration_model = mocker.Mock()
-    _set_calibration_values(calibration_model, dc_rate, [0.5, 1.0, 1.5])
+    def quantity(self, path):
+        assert path == DC_PIXEL_RATE_PATH
+        return self.dc_rate * u.GHz
 
+    def table(self, path, field="table"):
+        assert (path, field) == (DC_RELATIVE_PHOTONS_PATH, "table")
+        return Table(
+            {
+                "pixel_id": np.arange(len(self.relative_photons)),
+                "relative_photons": self.relative_photons,
+            }
+        )
+
+
+def _dc_models(
+    mocker,
+    tmp_test_directory,
+    nsb_rate,
+    dc_rate=0.1,
+    device_name="CAL01",
+    relative_photons=(0.5, 1.0, 1.5),
+    site_parameters=None,
+    **telescope_parameters,
+):
+    """Return (array_model, telescope_model, calibration_model) stand-ins for one telescope."""
+    telescope_model = _DcTelescope(
+        Path(tmp_test_directory), nsb_rate, device_name, **telescope_parameters
+    )
+    calibration_model = _DcDevice(dc_rate, list(relative_photons))
     array_model = mocker.Mock()
-    array_model.site_model.parameters = {}
-    array_model.site_model.get_simulation_software_parameters.return_value = {}
-    array_model.site_model.get_parameter_value.return_value = None
+    array_model.site_model.sim_telarray_parameters.return_value = (site_parameters or {}, {})
     array_model.telescope_models = {"LSTN-01": telescope_model}
     array_model.calibration_models = {"LSTN-01": {device_name: calibration_model}}
     return array_model, telescope_model, calibration_model
 
 
-def test_apply_flasher_dc_pixel_rate_uses_model_values(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_uses_model_values(mocker, run_context, tmp_test_directory):
     simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.2)
+    array_model, telescope_model, _ = _dc_models(mocker, tmp_test_directory, nsb_rate=0.2)
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    calibration_model.get_parameter_value.assert_any_call("flasher_dc_relative_photons_at_pixel")
-    telescope_model.overwrite_model_parameter.assert_called_once()
-    par_name, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert par_name == "nsb_pixel_rate"
-    # Relative map sorted by pixel_id -> [0.5, 1.0, 1.5]; rate 0.1 GHz.
-    assert new_rate == pytest.approx([0.25, 0.3, 0.35])
+    # Relative map [0.5, 1.0, 1.5]; rate 0.1 GHz.
+    assert telescope_model.new_rates() == pytest.approx([0.25, 0.3, 0.35])
 
 
-def test_apply_flasher_dc_pixel_rate_cli_override(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_cli_override(mocker, run_context, tmp_test_directory):
     simulator = _dc_simulator(mocker, run_context, dc_rate=0.5)
-    array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.0)
+    array_model, telescope_model, _ = _dc_models(
+        mocker, tmp_test_directory, nsb_rate=0.0, dc_rate=99.0
+    )
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    assert call("flasher_dc_pixel_rate") not in calibration_model.get_parameter_value.call_args_list
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.25, 0.5, 0.75])
+    assert telescope_model.new_rates() == pytest.approx([0.25, 0.5, 0.75])
 
 
-def test_apply_flasher_dc_pixel_rate_list_nsb(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_per_pixel_nsb(mocker, run_context, tmp_test_directory):
     simulator = _dc_simulator(mocker, run_context, dc_rate=1.0)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=[0.1, 0.2, 0.3])
+    array_model, telescope_model, _ = _dc_models(
+        mocker, tmp_test_directory, nsb_rate=[0.1, 0.2, 0.3]
+    )
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.6, 1.2, 1.8])
+    assert telescope_model.new_rates() == pytest.approx([0.6, 1.2, 1.8])
 
 
-def test_apply_flasher_dc_pixel_rate_compensates_nsb_scaling(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_compensates_nsb_scaling(
+    mocker, run_context, tmp_test_directory
+):
     # zenith 60 deg with autoscale [0.84, 0.29] gives 1.35; mirror degradation 0.8
     simulator = _dc_simulator(mocker, run_context, dc_rate=1.35 * 0.8, zenith_angle=60.0)
     array_model, telescope_model, _ = _dc_models(
         mocker,
+        tmp_test_directory,
         nsb_rate=0.0,
         nsb_autoscale_airmass=[0.84, 0.29],
         mirror_degraded_reflection=0.8,
@@ -934,14 +1048,16 @@ def test_apply_flasher_dc_pixel_rate_compensates_nsb_scaling(mocker, run_context
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.5, 1.0, 1.5], rel=1e-4)
+    assert telescope_model.new_rates() == pytest.approx([0.5, 1.0, 1.5], rel=1e-4)
 
 
-def test_apply_flasher_dc_pixel_rate_compensates_camera_efficiencies(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_compensates_camera_efficiencies(
+    mocker, run_context, tmp_test_directory
+):
     simulator = _dc_simulator(mocker, run_context, dc_rate=0.2)
     array_model, telescope_model, _ = _dc_models(
         mocker,
+        tmp_test_directory,
         nsb_rate=0.0,
         camera_degraded_efficiency=0.5,
         pm_collection_efficiency=0.5,
@@ -950,150 +1066,146 @@ def test_apply_flasher_dc_pixel_rate_compensates_camera_efficiencies(mocker, run
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.4, 0.8, 1.2])
+    assert telescope_model.new_rates() == pytest.approx([0.4, 0.8, 1.2])
 
 
-@pytest.mark.parametrize("sky_map", [None, "", "none"])
-def test_apply_flasher_dc_pixel_rate_accepts_inactive_sky_map(mocker, run_context, sky_map):
+def test_apply_flasher_dc_pixel_rate_checks_camera_pixel_count(
+    mocker, run_context, tmp_test_directory
+):
     simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.2)
-    array_model.site_model.get_parameter_value.return_value = sky_map
-    simulator.array_models = [array_model]
-
-    simulator._apply_flasher_dc_pixel_rate()
-
-    telescope_model.overwrite_model_parameter.assert_called_once()
-
-
-def test_apply_flasher_dc_pixel_rate_rejects_active_sky_map(mocker, run_context):
-    simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.0)
-    array_model.site_model.get_parameter_value.return_value = "sky-map.ecsv"
-    simulator.array_models = [array_model]
-
-    with pytest.raises(ValueError, match="cannot compensate an active 'nsb_sky_map'"):
-        simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
-
-
-def test_apply_flasher_dc_pixel_rate_checks_camera_pixel_count(mocker, run_context):
-    simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.0, camera_pixels=4)
+    array_model, telescope_model, _ = _dc_models(
+        mocker, tmp_test_directory, nsb_rate=0.0, camera_pixels=4
+    )
     simulator.array_models = [array_model]
 
     with pytest.raises(ValueError, match="map has 3 pixels, but the camera has 4"):
         simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
+    assert telescope_model.overrides == {}
 
 
 @pytest.mark.parametrize(
     "relative_rate",
     [[1.0, np.nan, 1.0], [1.0, -1.0, 1.0], [0.0, 0.0, 0.0], [0.5, 0.5, 0.5]],
 )
-def test_apply_flasher_dc_pixel_rate_rejects_invalid_map_values(mocker, run_context, relative_rate):
+def test_apply_flasher_dc_pixel_rate_rejects_invalid_map_values(
+    mocker, run_context, tmp_test_directory, relative_rate
+):
     simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.0)
-    _set_calibration_values(calibration_model, 0.1, relative_rate)
+    array_model, telescope_model, _ = _dc_models(
+        mocker, tmp_test_directory, nsb_rate=0.0, relative_photons=relative_rate
+    )
     simulator.array_models = [array_model]
 
     with pytest.raises(ValueError, match="DC relative pixel rates"):
         simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
+    assert telescope_model.overrides == {}
 
 
-def test_apply_flasher_dc_pixel_rate_accepts_rounding_in_mean(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_accepts_rounding_in_mean(
+    mocker, run_context, tmp_test_directory
+):
     simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, calibration_model = _dc_models(mocker, nsb_rate=0.0)
-    _set_calibration_values(calibration_model, 0.1, [0.5, 1.0, 1.500001])
+    array_model, telescope_model, _ = _dc_models(
+        mocker, tmp_test_directory, nsb_rate=0.0, relative_photons=[0.5, 1.0, 1.500001]
+    )
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.05, 0.1, 0.1500001])
+    assert telescope_model.new_rates() == pytest.approx([0.05, 0.1, 0.1500001])
 
 
-def test_apply_flasher_dc_pixel_rate_manual_nsb_scaling(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_manual_nsb_scaling(mocker, run_context, tmp_test_directory):
     simulator = _dc_simulator(mocker, run_context, dc_rate=5.0, nsb_scaling_factor=5.0)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.0)
+    array_model, telescope_model, _ = _dc_models(mocker, tmp_test_directory, nsb_rate=0.0)
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.5, 1.0, 1.5])
+    assert telescope_model.new_rates() == pytest.approx([0.5, 1.0, 1.5])
 
 
-def test_apply_flasher_dc_pixel_rate_respects_disabled_autoscaling(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_respects_disabled_autoscaling(
+    mocker, run_context, tmp_test_directory
+):
     simulator = _dc_simulator(
         mocker, run_context, dc_rate=0.1, zenith_angle=60.0, disable_nsb_autoscaling=True
     )
     array_model, telescope_model, _ = _dc_models(
-        mocker, nsb_rate=0.2, nsb_autoscale_airmass=[0.84, 0.29]
+        mocker, tmp_test_directory, nsb_rate=0.2, nsb_autoscale_airmass=[0.84, 0.29]
     )
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.25, 0.3, 0.35])
+    assert telescope_model.new_rates() == pytest.approx([0.25, 0.3, 0.35])
 
 
-def test_apply_flasher_dc_pixel_rate_uses_site_scaling(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_uses_site_scaling(mocker, run_context, tmp_test_directory):
     simulator = _dc_simulator(mocker, run_context, dc_rate=0.2)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.1)
-    array_model.site_model.parameters = {"nsb_scaling_factor": {"value": 2.0}}
+    array_model, telescope_model, _ = _dc_models(
+        mocker,
+        tmp_test_directory,
+        nsb_rate=0.1,
+        site_parameters={"nsb_scaling_factor": {"value": 2.0}},
+    )
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    _, new_rate = telescope_model.overwrite_model_parameter.call_args.args
-    assert new_rate == pytest.approx([0.15, 0.2, 0.25])
+    assert telescope_model.new_rates() == pytest.approx([0.15, 0.2, 0.25])
 
 
-def test_apply_flasher_dc_pixel_rate_rejects_offaxis_function(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_rejects_offaxis_function(
+    mocker, run_context, tmp_test_directory
+):
     simulator = _dc_simulator(mocker, run_context)
     array_model, telescope_model, _ = _dc_models(
-        mocker, nsb_rate=0.2, nsb_offaxis=[1.0, 0.5, 1.0, 2.0, 0.0]
+        mocker, tmp_test_directory, nsb_rate=0.2, off_axis_response=True
     )
     simulator.array_models = [array_model]
 
-    with pytest.raises(ValueError, match="requires a constant 'nsb_offaxis'"):
+    with pytest.raises(ValueError, match="requires a constant NSB off-axis response"):
         simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
+    assert telescope_model.overrides == {}
 
 
-def test_apply_flasher_dc_pixel_rate_length_mismatch(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_rejects_incomplete_nsb_table(
+    mocker, run_context, tmp_test_directory
+):
     simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=[0.1, 0.2])
+    array_model, telescope_model, _ = _dc_models(mocker, tmp_test_directory, nsb_rate=[0.1, 0.2])
     simulator.array_models = [array_model]
 
-    with pytest.raises(ValueError, match="NSB pixel rate has 2 entries"):
+    with pytest.raises(ValueError, match="must list pixels 0 to 2"):
         simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
+    assert telescope_model.overrides == {}
 
 
-def test_apply_flasher_dc_pixel_rate_missing_device(mocker, run_context):
+def test_apply_flasher_dc_pixel_rate_missing_device(mocker, run_context, tmp_test_directory):
     simulator = _dc_simulator(mocker, run_context)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.2, device_name=None)
+    array_model, telescope_model, _ = _dc_models(
+        mocker, tmp_test_directory, nsb_rate=0.2, device_name=None
+    )
     array_model.calibration_models = {"LSTN-01": {}}
     simulator.array_models = [array_model]
 
     with pytest.raises(ValueError, match="LSTN-01 has no 'flat_fielding_dc' calibration device"):
         simulator._apply_flasher_dc_pixel_rate()
-    telescope_model.overwrite_model_parameter.assert_not_called()
+    assert telescope_model.overrides == {}
 
 
 @pytest.mark.parametrize("run_mode", ["pedestals", "direct_injection"])
-def test_apply_flasher_dc_pixel_rate_noop_for_other_run_modes(mocker, run_context, run_mode):
+def test_apply_flasher_dc_pixel_rate_noop_for_other_run_modes(
+    mocker, run_context, tmp_test_directory, run_mode
+):
     simulator = _dc_simulator(mocker, run_context, run_mode=run_mode)
-    array_model, telescope_model, _ = _dc_models(mocker, nsb_rate=0.2)
+    array_model, telescope_model, _ = _dc_models(mocker, tmp_test_directory, nsb_rate=0.2)
     simulator.array_models = [array_model]
 
     simulator._apply_flasher_dc_pixel_rate()
 
-    telescope_model.overwrite_model_parameter.assert_not_called()
+    assert telescope_model.overrides == {}
 
 
 def test_overwrite_flasher_photons_for_direct_injection(mocker, run_context):
@@ -1112,21 +1224,22 @@ def test_overwrite_flasher_photons_for_direct_injection(mocker, run_context):
     simulator.array_models = [array_model]
 
     for calib in (calib_1, calib_2):
-        calib.name = "CAL"
-        calib.site = "North"
-        calib.parameters = {
-            "flasher_photons_at_pixel": {
-                "value": 100000,
-                "parameter": "flasher_photons_at_pixel",
-            },
+        calib.value.return_value = {
+            "at_pixel": 100000,
+            "emitted": 5,
+            "relative_jitter": {"value": 0.1},
         }
-        calib.get_parameter_value.side_effect = [100000, 1234567]
 
     simulator._overwrite_flasher_photons_for_direct_injection()
 
-    expected_calls = [call("flasher_photons_at_pixel", 1234567)]
-    assert calib_1.overwrite_model_parameter.call_args_list == expected_calls
-    assert calib_2.overwrite_model_parameter.call_args_list == expected_calls
+    expected_calls = [
+        call(
+            simulator_module.PHOTONS_PER_PULSE_PATH,
+            {"emitted": 5, "relative_jitter": {"value": 0.1}, "at_pixel": 1234567},
+        )
+    ]
+    assert calib_1.override.call_args_list == expected_calls
+    assert calib_2.override.call_args_list == expected_calls
 
 
 def test_overwrite_flasher_photons_for_direct_injection_noop_without_value(mocker, run_context):
@@ -1651,7 +1764,7 @@ def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
 ):
     from obdeect.camera import _core
 
-    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+    from tests.unit_tests.builders.obdeect_camera import synthetic_camera_model
 
     output = Path(tmp_test_directory) / "camera.simtel"
     config = {
@@ -1663,7 +1776,7 @@ def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
     writer = _core.EventioWriter(str(output))
     try:
         writer.write_run(11, 0, "", "", config)
-        writer.write_telescope(export_camera_model(), output_telescope_id)
+        writer.write_telescope(synthetic_camera_model(), output_telescope_id)
     finally:
         writer.close()
 

@@ -46,7 +46,6 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.TELESCOPE(required=True),
         cli.ZENITH_ANGLE,
         cli.AZIMUTH_ANGLE,
-        cli.IGNORE_EXISTING_PARAMETER_VERSION,
         *cli.OUTPUT_PATH_ARGUMENTS,
     ),
     needs=("model", "corsika"),

@@ -1,0 +1,18 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.number_of_pixels
+description: >-
+  Number of pixels of the camera.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - value
+  properties:
+    value:
+      type: integer
+      minimum: 1
+legacy_description:
+- parameter: camera_pixels
+  description: >-
+    Number of pixels in the camera.

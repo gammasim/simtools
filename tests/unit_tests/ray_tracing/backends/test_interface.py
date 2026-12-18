@@ -62,7 +62,7 @@ def test_get_backend_obdeect():
                 ),
             },
         ),
-        (
+        pytest.param(
             "obdeect",
             "ObdeectBackend",
             {

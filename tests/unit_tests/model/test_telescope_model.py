@@ -1,228 +1,209 @@
 #!/usr/bin/python3
 
-import logging
-from unittest.mock import Mock
-
-import astropy.table
+import astropy.units as u
 import pytest
+from astropy.table import Table
+from astropy.tests.helper import assert_quantity_allclose
 
-import simtools.utils.general as gen
 from simtools.model.model_parameter import InvalidModelParameterError
-
-logger = logging.getLogger()
-
-
-def test_position(telescope_model_lst, caplog):
-    tel_model = telescope_model_lst
-    xyz = tel_model.position(coordinate_system="ground")
-    assert xyz[0].value == pytest.approx(-70.91)
-    assert xyz[1].value == pytest.approx(-52.35)
-    assert xyz[2].value == pytest.approx(45.0)
-    utm_xyz = tel_model.position(coordinate_system="utm")
-    assert utm_xyz[0].value == pytest.approx(217659.6)
-    assert utm_xyz[1].value == pytest.approx(3184995.1)
-    assert utm_xyz[2].value == pytest.approx(2185.0)
-    with pytest.raises(InvalidModelParameterError, match=r"Coordinate system invalid not found."):
-        tel_model.position(coordinate_system="invalid")
-
-
-def test_camera(telescope_model_lst, monkeypatch):
-    tel_model = telescope_model_lst
-    load_camera_mock = Mock()
-    monkeypatch.setattr(tel_model, "_load_camera", load_camera_mock)
-
-    # First call should load the camera
-    _ = tel_model.camera
-    assert load_camera_mock.call_count == 1
-
-    # Call count should not increase, at it returns the loaded camera if camera is set
-    tel_model._camera = "camera"
-    _ = tel_model.camera
-    assert load_camera_mock.call_count == 1
-
-
-def test_load_mirrors(telescope_model_lst, monkeypatch, caplog):
-    tel_model = telescope_model_lst
-    mirror_list_file_name = "mirror_list.dat"
-    tel_model.get_parameter_value = Mock(return_value=mirror_list_file_name)
-    find_file_mock = Mock()
-    monkeypatch.setattr(gen, "find_file", find_file_mock)
-    mirrors_mock = Mock()
-    monkeypatch.setattr(tel_model, "_mirrors", None)
-    monkeypatch.setattr("simtools.model.telescope_model.Mirrors", mirrors_mock)
-
-    # Test case 1: File found in config directory
-    find_file_mock.return_value = "path/to/mirror_list.dat"
-    tel_model._load_mirrors()
-    mirrors_mock.assert_called_with("path/to/mirror_list.dat", parameters=tel_model.parameters)
-    assert tel_model._mirrors == mirrors_mock.return_value
-    find_file_mock.reset_mock()
-
-    # Test case 2: File not found in config directory, found in model_path
-    monkeypatch.setattr(tel_model, "_mirrors", None)
-    find_file_mock.side_effect = [FileNotFoundError, "path/to/model/mirror_list.dat"]
-    tel_model.io_handler.model_path = "model_path"
-    with caplog.at_level(logging.WARNING):
-        tel_model._load_mirrors()
-    assert "Mirror_list_file was not found in the config directory" in caplog.text
-    assert "Using the one found in the model_path" in caplog.text
-    assert find_file_mock.call_count == 2
-    mirrors_mock.assert_called_with(
-        "path/to/model/mirror_list.dat", parameters=tel_model.parameters
-    )
-    assert tel_model._mirrors == mirrors_mock.return_value
-
-    # Test case 3: TypeError
-    monkeypatch.setattr(tel_model, "_mirrors", None)
-    find_file_mock.side_effect = TypeError("Undefined mirror list")
-    with pytest.raises(TypeError, match="Undefined mirror list"):
-        tel_model._load_mirrors()
-
-
-def test_load_camera(telescope_model_lst, monkeypatch):
-    tel_model = telescope_model_lst
-    focal_length = 100
-    configuration = {"rotate": 0.0, "pixel_types": [], "pixels": []}
-
-    resolve_mock = Mock(return_value=configuration)
-    monkeypatch.setattr(tel_model, "_resolve_camera_components", resolve_mock)
-    tel_model.get_telescope_effective_focal_length = Mock(return_value=focal_length)
-    camera_mock = Mock()
-    monkeypatch.setattr("simtools.model.telescope_model.Camera", camera_mock)
-
-    tel_model._load_camera()
-
-    resolve_mock.assert_called_once_with()
-    camera_mock.from_configuration.assert_called_once_with(
-        tel_model.name, configuration, focal_length
-    )
-    assert tel_model._camera == camera_mock.from_configuration.return_value
-
-
-def _stub_camera_tables(monkeypatch, telescope_model):
-    """Stub camera table records and their parameter entries."""
-    monkeypatch.setattr(
-        telescope_model.model_reader, "get_parameter_table_records", lambda _data: []
-    )
-    for name in ("camera_pixel_layout", "camera_trigger_groups", "camera_trigger_members"):
-        monkeypatch.setitem(telescope_model.parameters, name, {"value": None})
-
-
-def test_resolve_camera_components_uses_explicit_lightguide(telescope_model_lst, monkeypatch):
-    telescope_model_lst.parameters["camera_pixel_types"] = {
-        "value": [
-            {
-                "type_id": 1,
-                "pmt_type": 0,
-                "cathode_shape": 0,
-                "cathode_diameter_cm": 1.0,
-                "funnel_shape": 1,
-                "funnel_diameter_cm": 1.0,
-                "funnel_depth_cm": 0.0,
-                "lightguide_angle_parameter": "lightguide_efficiency_vs_incidence_angle",
-            }
-        ]
-    }
-    telescope_model_lst.parameters["camera_rotate"] = {"value": 0.0}
-    _stub_camera_tables(monkeypatch, telescope_model_lst)
-
-    result = telescope_model_lst._resolve_camera_components()
-
-    assert result["pixel_types"][0]["lightguide_angle_file"] == (
-        "lightguide_efficiency_vs_incidence_angle-LSTN-01.dat"
-    )
-
-
-def test_get_on_axis_eff_optical_area_ok(telescope_model_lst):
-    fake_table = astropy.table.Table({"off_axis_angle": [0.0], "eff_area": [123.4]})
-    telescope_model_lst.get_parameter_table = Mock(return_value=fake_table)
-    assert telescope_model_lst.get_on_axis_eff_optical_area() == pytest.approx(123.4)
-
-
-def test_get_on_axis_eff_optical_area_wrong_angle(telescope_model_lst):
-    fake_table = astropy.table.Table({"off_axis_angle": [1.0], "eff_area": [123.4]})
-    telescope_model_lst.get_parameter_table = Mock(return_value=fake_table)
-    with pytest.raises(ValueError, match=r"^No value for the on-axis"):
-        telescope_model_lst.get_on_axis_eff_optical_area()
-
-
-def test_get_calibration_device_name(telescope_model_lst):
-    tel_model = telescope_model_lst
-
-    # Test case 1: Parameter exists and device type found
-    mock_devices = {"flasher": "my_flasher_device", "illuminator": "my_illuminator_device"}
-    tel_model.get_parameter_value = Mock(return_value=mock_devices)
-    assert tel_model.get_calibration_device_name("flasher") == "my_flasher_device"
-
-    # Test case 2: Device type not found
-    assert tel_model.get_calibration_device_name("nonexistent_device") is None
-
-    # Test case 3: Parameter is None
-    tel_model.get_parameter_value = Mock(return_value=None)
-    assert tel_model.get_calibration_device_name("flasher") is None
-
-    # Test case 4: Parameter does not exist
-    tel_model.get_parameter_value = Mock(
-        side_effect=InvalidModelParameterError("Parameter not found")
-    )
-    assert tel_model.get_calibration_device_name("flasher") is None
-
-
-def test_mirrors_property(telescope_model_lst, monkeypatch):
-    tel_model = telescope_model_lst
-    load_mirrors_mock = Mock()
-    monkeypatch.setattr(tel_model, "_load_mirrors", load_mirrors_mock)
-
-    # First call should load mirrors
-    _ = tel_model.mirrors
-    assert load_mirrors_mock.call_count == 1
-
-    # Second call should not load again if mirrors already loaded
-    tel_model._mirrors = "mock_mirrors"
-    result = tel_model.mirrors
-    assert result == "mock_mirrors"
-    assert load_mirrors_mock.call_count == 1
-
-
-def test_get_telescope_effective_focal_length(telescope_model_lst):
-    import astropy.units as u
-
-    tel_model = telescope_model_lst
-
-    # Test case 1: Normal case with effective_focal_length
-    mock_value = 2.15 * u.m
-    tel_model.get_parameter_value_with_unit = Mock(return_value=mock_value)
-    result = tel_model.get_telescope_effective_focal_length(unit="m")
-    assert result == pytest.approx(2.15)
-
-    # Test case 2: effective_focal_length returns tuple
-    tel_model.get_parameter_value_with_unit = Mock(return_value=(mock_value,))
-    result = tel_model.get_telescope_effective_focal_length(unit="cm")
-    assert result == pytest.approx(215.0)
-
-    # Test case 3: effective_focal_length is None (AttributeError)
-    tel_model.get_parameter_value_with_unit = Mock(return_value=None)
-    result = tel_model.get_telescope_effective_focal_length(unit="m")
-    assert result == pytest.approx(0.0)
-
-    # Test case 4: return_focal_length_if_zero=True with 0 value
-    tel_model.get_parameter_value_with_unit = Mock(
-        side_effect=[
-            0.0 * u.m,  # effective_focal_length
-            1600.0 * u.cm,  # focal_length fallback
-        ]
-    )
-    result = tel_model.get_telescope_effective_focal_length(
-        unit="m", return_focal_length_if_zero=True
-    )
-    assert result == pytest.approx(16.0)
+from simtools.model.telescope_model import TelescopeModel, trigger_threshold_parameter
 
 
 def test_trigger_threshold_parameter():
-    from simtools.model.telescope_model import trigger_threshold_parameter
+    assert trigger_threshold_parameter("analogsum") == "asum_threshold"
+    assert trigger_threshold_parameter("unknown_trigger") is None
 
-    assert trigger_threshold_parameter("ANALOGSUM") == "asum_threshold"
-    assert trigger_threshold_parameter("digitalsum") == "dsum_threshold"
-    assert trigger_threshold_parameter("Majority") == "discriminator_threshold"
-    assert trigger_threshold_parameter(None) is None
-    assert trigger_threshold_parameter("unknown") is None
+
+def test_get_on_axis_eff_optical_area():
+    table = Table({"off_axis_angle": [0.0, 1.0], "eff_area": [365.0, 360.0]})
+    table["eff_area"].unit = u.m**2
+    model = object.__new__(TelescopeModel)
+    model.table = lambda _path: table
+
+    area = TelescopeModel.get_on_axis_eff_optical_area(model)
+    assert_quantity_allclose(area, 365.0 * u.m**2)
+
+    table["off_axis_angle"][0] = 0.5
+    with pytest.raises(ValueError, match="No value for the on-axis"):
+        TelescopeModel.get_on_axis_eff_optical_area(model)
+
+
+class _Reader:
+    def __init__(self, tables):
+        self.tables = tables
+
+    def production_table_names(self, _model_version):
+        return self.tables
+
+
+@pytest.mark.parametrize(
+    ("device_type", "tables", "expected"),
+    [
+        ("flat_fielding", ["MSFx-FlashCam", "MSFx-FlashCam-DC"], "MSFx-FlashCam"),
+        ("flat_fielding_dc", ["MSFx-FlashCam", "MSFx-FlashCam-DC"], "MSFx-FlashCam-DC"),
+        ("flat_fielding_dc", ["MSFx-FlashCam"], None),
+        ("illuminator", ["MSFx-FlashCam"], None),
+    ],
+)
+def test_get_calibration_device_name(device_type, tables, expected):
+    model = object.__new__(TelescopeModel)
+    model.design_model = "MSTx-FlashCam"
+    model.model_version = "8.0.0"
+    model.model_reader = _Reader(tables)
+    assert model.get_calibration_device_name(device_type) == expected
+
+
+def test_get_calibration_device_name_without_device_type():
+    model = object.__new__(TelescopeModel)
+    model.design_model = "SCTS-design"
+    model.model_version = "8.0.0"
+    model.model_reader = _Reader(["SCTS-design"])
+    assert model.get_calibration_device_name("flat_fielding_dc") is None
+
+
+def _set_optics(model_repository, make_ecsv, effective_focal_length=2800.0):
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.derived.effective_focal_length",
+        {"mean": {"value": effective_focal_length, "unit": "cm"}},
+    )
+    model_repository.set_record(
+        "LSTN-01", "telescope.optics.focal_length", {"value": 28.0, "unit": "m"}
+    )
+    facets = make_ecsv(
+        {
+            "x": ("cm", [0.0, 100.0]),
+            "y": ("cm", [0.0, 0.0]),
+            "diameter": ("cm", [120.0, 120.0]),
+            "focal_length": ("cm", [2800.0, 2800.0]),
+            "shape_type": (None, [1, 1]),
+            "z": ("cm", [0.0, 0.0]),
+            "mirror_panel_id": (None, [1, 2]),
+        }
+    )
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.optics.primary.segmented.mirror_panel",
+        {"table": "facets.ecsv"},
+        assets={"facets.ecsv": facets},
+    )
+
+
+@pytest.fixture
+def lst_model(model_version, run_context, model_repository, make_ecsv):
+    _set_optics(model_repository, make_ecsv)
+    return TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        model_reader=model_repository,
+        context=run_context,
+    )
+
+
+def test_mirrors_are_loaded_once_from_facet_table(lst_model):
+    mirrors = lst_model.mirrors
+    assert mirrors.number_of_mirrors == 2
+    assert lst_model.mirrors is mirrors
+
+
+def test_effective_focal_length_in_requested_unit(lst_model):
+    assert lst_model.get_telescope_effective_focal_length("m") == pytest.approx(28.0)
+    assert lst_model.get_telescope_effective_focal_length("cm") == pytest.approx(2800.0)
+
+
+def test_effective_focal_length_falls_back_to_focal_length(
+    model_version, run_context, model_repository, make_ecsv, caplog
+):
+    _set_optics(model_repository, make_ecsv, effective_focal_length=0.0)
+    model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        model_reader=model_repository,
+        context=run_context,
+    )
+    assert model.get_telescope_effective_focal_length("m") == pytest.approx(0.0)
+    with caplog.at_level("WARNING"):
+        assert model.get_telescope_effective_focal_length("m", True) == pytest.approx(28.0)
+    assert "Using focal_length" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("with_enabled_table", "expected_on"), [(True, [True, False]), (False, [True, True])]
+)
+def test_camera_is_built_from_model_parameters(
+    lst_model, model_repository, make_ecsv, with_enabled_table, expected_on
+):
+    model_repository.set_record(
+        "LSTN-01", "telescope.camera.rotation", {"value": 90.0, "unit": "deg"}
+    )
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.camera.pixel.geometry",
+        {
+            "value": [
+                {
+                    "light_guide_shape": {"type": "hexagon"},
+                    "light_guide_diameter": {"value": 5.0, "unit": "cm"},
+                }
+            ]
+        },
+    )
+    layout = make_ecsv(
+        {
+            "pixel_id": (None, [0, 1]),
+            "x": ("cm", [0.0, 5.0]),
+            "y": ("cm", [0.0, 0.0]),
+        }
+    )
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.camera.pixel.layout",
+        {"table": "layout.ecsv"},
+        assets={"layout.ecsv": layout},
+    )
+    if with_enabled_table:
+        enabled = make_ecsv({"pixel_id": (None, [0, 1]), "enabled": (None, [True, False])})
+        model_repository.set_record(
+            "LSTN-01",
+            "telescope.camera.pixel.enabled",
+            {"table": "enabled.ecsv"},
+            assets={"enabled.ecsv": enabled},
+        )
+    model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=lst_model.model_version,
+        model_reader=model_repository,
+        context=lst_model.context,
+    )
+    camera = model.camera
+    assert camera.pixels["pix_id"] == [0, 1]
+    assert camera.pixels["pix_on"] == expected_on
+    assert camera.focal_length == pytest.approx(2800.0)
+    assert model.camera is camera
+
+
+@pytest.mark.parametrize("system", ["ground", "utm", "unknown"])
+def test_position_coordinate_systems(lst_model, model_repository, system):
+    model_repository.set_record(
+        "LSTN-01",
+        "telescope.position",
+        {
+            "frame": "ground",
+            "ground": {key: {"unit": "m", "value": 1.0} for key in "xyz"},
+        },
+    )
+    model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=lst_model.model_version,
+        model_reader=model_repository,
+        context=lst_model.context,
+    )
+    if system == "ground":
+        assert [v.to_value(u.m) for v in model.position()] == pytest.approx([1.0, 1.0, 1.0])
+    else:
+        with pytest.raises(InvalidModelParameterError, match=system):
+            model.position(system)

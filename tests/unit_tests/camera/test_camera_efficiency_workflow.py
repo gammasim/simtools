@@ -10,16 +10,10 @@ _SUMMARY_FILE_TYPE = "telescope_throughput_summary"
 
 def _fake_model(output):
     """Model stand-in with the attributes used when exporting its model files."""
-    exports = []
-    reader = SimpleNamespace(
-        export_model_files=lambda parameters, dest: exports.append(dest),
-    )
     return SimpleNamespace(
-        model_reader=reader,
-        parameters={},
+        sim_telarray_parameters=lambda: ({}, {}),
         config_file_directory=output,
         model_files_exported=False,
-        exports=exports,
     )
 
 
@@ -92,4 +86,4 @@ def test_run_camera_efficiency_reuses_models_and_exports_products(tmp_test_direc
     assert ("nsb",) in calls
     assert ("muon",) in calls
     assert all(call[-1] is model for call in calls if call[0] == "init")
-    assert model.exports == [output]
+    assert model.model_files_exported is True

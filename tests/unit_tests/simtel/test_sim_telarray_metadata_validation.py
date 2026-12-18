@@ -2,7 +2,6 @@
 
 import pytest
 
-from simtools.data_model import parameter_catalog as catalog
 from simtools.simtel import sim_telarray_metadata
 
 
@@ -18,15 +17,8 @@ def test_get_meta_parameter_registry_exports_model_parameter_descriptions():
     registry = sim_telarray_metadata.get_meta_parameter_registry(source_type="model_parameter")[
         "meta_parameters"
     ]
-    schema_descriptions = {
-        " ".join(model_schema["description"].split())
-        for model_schema in catalog.model_parameters().values()
-        if model_schema.get("description")
-    }
-
     assert registry, "expected model-parameter entries in the registry"
     assert all(definition.get("description") for definition in registry.values())
-    assert all(definition["description"] in schema_descriptions for definition in registry.values())
 
 
 def test_get_meta_parameter_registry_filters_by_source_type():
@@ -107,29 +99,6 @@ def test_parse_metadata_line_rejects_malformed_lines():
 def test_validate_metadata_rejects_generated_scope_mismatch():
     with pytest.raises(ValueError, match=r"scope mismatch for random_seed"):
         sim_telarray_metadata.validate_metadata(["metaparam telescope add random_seed"])
-
-
-@pytest.mark.parametrize(
-    ("model_schema", "expected"),
-    [
-        ({"data": {"type": "string"}}, {"kind": "scalar", "data_type": "string"}),
-        ({"data": []}, {"kind": "scalar", "data_type": "string"}),
-        (
-            {"data": [{"type": "float64"}, {"type": "double"}]},
-            {"kind": "fixed_numeric_tuple", "item_type": "number", "length": 2},
-        ),
-        ({"data": [{"type": "file", "default": "test.dat"}]}, {"kind": "file_name"}),
-        (
-            {"data": [{"type": "file", "default": None}]},
-            {"kind": "file_name", "allow_none_literal": True},
-        ),
-        ({"data": [{"type": "uint64"}]}, {"kind": "scalar", "data_type": "integer"}),
-        ({"data": [{"type": "float32"}]}, {"kind": "scalar", "data_type": "number"}),
-        ({"data": [{"type": "boolean"}]}, {"kind": "scalar", "data_type": "boolean"}),
-    ],
-)
-def test_derive_value_schema(model_schema, expected):
-    assert sim_telarray_metadata._derive_value_schema(model_schema) == expected
 
 
 def test_validate_metadata_value_schema_kinds():

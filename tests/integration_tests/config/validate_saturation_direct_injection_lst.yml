@@ -24,7 +24,8 @@ applications:
     sim_telarray_seed:
     - 101
     - 102
-    overwrite_model_parameters: '{"LSTN-01": {"fadc_bins": 120, "fadc_sum_bins": 100}}'
+    overwrite_model_parameters: '{"LSTN-01": {"telescope.camera.readout.simulated_samples": {"value": 120},
+      "telescope.camera.readout.window": {"bins": {"value": 100}, "offset": {"value": 9}}}}'
   test_name: validate_saturation_direct_injection_lst
 - application: simtools-analyze-flasher-response
   configuration: &analysis
@@ -77,8 +78,10 @@ applications:
     <<: *scan
     label: linear
     output_path: __OUTPUT__/linear_simulation
-    overwrite_model_parameters: '{"LSTN-01": {"fadc_pulse_shape": {"value": null, "version":
-      "2.0.0"}, "fadc_bins": 120, "fadc_sum_bins": 100}}'
+    overwrite_model_parameters: '{"LSTN-01": {"telescope.camera.signal_chain.pulse_shape":
+      {"version": "2.0.0"}, "telescope.camera.readout.simulated_samples": {"value": 120},
+      "telescope.camera.readout.window": {"bins": {"value": 100}, "offset": {"value":
+      9}}}}'
   test_name: linear_control
 - application: simtools-analyze-flasher-response
   configuration:

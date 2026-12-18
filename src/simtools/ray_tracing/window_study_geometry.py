@@ -126,7 +126,7 @@ def panel_ray_angle_range(mirror_table, focal_length_m, parabolic=False):
     Parameters
     ----------
     mirror_table : astropy.table.Table
-        Panel table with ``mirror_x``, ``mirror_y`` and ``mirror_diameter`` columns.
+        Panel table with ``x``, ``y`` and ``diameter`` columns.
     focal_length_m : float
         Effective focal length in metres.
     parabolic : bool
@@ -140,9 +140,9 @@ def panel_ray_angle_range(mirror_table, focal_length_m, parabolic=False):
     if focal_length_m <= 0.0:
         raise ValueError("focal length must be positive")
     unit = u.m
-    x = u.Quantity(mirror_table["mirror_x"]).to_value(unit)
-    y = u.Quantity(mirror_table["mirror_y"]).to_value(unit)
-    half = np.max(u.Quantity(mirror_table["mirror_diameter"]).to_value(unit)) / math.sqrt(3.0)
+    x = u.Quantity(mirror_table["x"]).to_value(unit)
+    y = u.Quantity(mirror_table["y"]).to_value(unit)
+    half = np.max(u.Quantity(mirror_table["diameter"]).to_value(unit)) / math.sqrt(3.0)
     if x.size == 0 or y.size != x.size:
         raise ValueError("mirror table must have matching, non-empty panel positions")
     centre = np.hypot(x, y)

@@ -1,5 +1,6 @@
 """Create and execute versioned workflows for simple model-parameter settings."""
 
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -23,7 +24,7 @@ _RUNTIME_FILE = "runtime.yml"
 _DEFAULT_RUNTIME_FILE = "runtime.default.yml"
 
 
-def create_setting_workflow(args, model_reader=None, context=None):
+def create_setting_workflow(args, context=None):
     """Create validated input files, or reuse an identical setting.
 
     Parameters
@@ -31,9 +32,7 @@ def create_setting_workflow(args, model_reader=None, context=None):
     args : dict
         Parameter, instrument, value, parameter_version, description, and optional
         site, source_url, workflow_runtime_file, output_path (repository root),
-        model_parameter_schema_version, and standard contact arguments.
-    model_reader : object, optional
-        Reader used to check for an already submitted parameter version.
+        and standard contact arguments.
 
     Returns
     -------
@@ -47,17 +46,15 @@ def create_setting_workflow(args, model_reader=None, context=None):
     """
     args = dict(args)
     args["instrument"] = names.validate_array_element_name(args["instrument"])
-    if Path(args["parameter"]).name != args["parameter"] or args["parameter"] in {".", ".."}:
-        raise ValueError("parameter must be a model parameter name, without path separators.")
+    _validate_record_path(args["parameter"])
     args["site"] = _setting_site(args)
     if not is_valid_semantic_version(args["parameter_version"], strict=False):
         raise ValueError("parameter_version must be a semantic version without a leading 'v'.")
     if not args["description"].strip():
         raise ValueError("A scientific description is required.")
 
-    writer = ModelDataWriter(model_reader=model_reader, context=context)
+    writer = ModelDataWriter(context=context)
     parameter = _validated_parameter(writer, args)
-    args["model_parameter_schema_version"] = parameter["model_parameter_schema_version"]
     args["activity_id"] = general.get_uuid()
     config = _workflow_config(args)
     runtime = _runtime_configuration(args)
@@ -69,9 +66,6 @@ def create_setting_workflow(args, model_reader=None, context=None):
         _check_matching_inputs(existing, config, metadata, runtime, writer, parameter)
         return existing
 
-    writer.check_for_existing_parameter(
-        args["parameter"], args["instrument"], args["parameter_version"]
-    )
     activity_id = args["activity_id"]
     metadata[OBSERVATORY_KEY]["activity"]["id"] = activity_id
     config_file = directory / activity_id / "config.yml"
@@ -80,6 +74,16 @@ def create_setting_workflow(args, model_reader=None, context=None):
     ascii_handler.write_data_to_file(metadata, config_file.with_name("input.meta.yml"))
     _write_runtime_file(runtime, config_file.parent)
     return config_file
+
+
+def _validate_record_path(parameter):
+    """Check that a parameter is a dotted record path without empty or special segments."""
+    segments = str(parameter).split(".")
+    if any(
+        not segment or segment in {".", ".."} or "/" in segment or "\\" in segment
+        for segment in segments
+    ):
+        raise ValueError(f"parameter must be a dotted model parameter path: {parameter}")
 
 
 def _setting_site(args):
@@ -99,19 +103,9 @@ def _setting_site(args):
 
 
 def _validated_parameter(writer, args):
-    """Validate simple values through the existing model data writer."""
-    parameter_type = writer.get_parameter_type_for_schema(
-        args["parameter"], args.get("model_parameter_schema_version")
-    )
-    if parameter_type in ("file", "dict"):
-        raise ValueError("Use an existing derivation workflow for file or structured parameters.")
-    parameter = writer.get_validated_parameter_dict(
-        parameter_name=args["parameter"],
-        value=args["value"],
-        instrument=args["instrument"],
-        parameter_version=args["parameter_version"],
-        model_parameter_schema_version=args.get("model_parameter_schema_version"),
-        site=args["site"],
+    """Validate the parameter value against its model parameter descriptor."""
+    parameter = writer.get_model_record(
+        args["parameter"], args["value"], args["instrument"], args["parameter_version"]
     )
     return ascii_handler.to_builtin(parameter)
 
@@ -125,15 +119,14 @@ def _workflow_config(args):
             "site",
             "parameter",
             "parameter_version",
-            "value",
-            "model_parameter_schema_version",
+            "activity_id",
         )
     }
+    configuration["value"] = json.dumps(args["value"])
     configuration.update(
         {
             "input_meta": [f"{_INPUT_PATH}/input.meta.yml"],
             "output_path": f"{_OUTPUT_PATH}/",
-            "check_parameter_version": True,
         }
     )
     config = {
@@ -253,8 +246,11 @@ def _check_matching_inputs(config_file, config, metadata, runtime, writer, param
     existing = ascii_handler.collect_data_from_file(config_file)
     comparison = deepcopy(config)
     previous = existing["applications"][0]["configuration"]
+    comparison["applications"][0]["configuration"]["activity_id"] = previous.get("activity_id")
     # Compare validated values so equivalent units and numeric spellings can be reused.
-    previous_parameter = _validated_parameter(writer, previous)
+    previous_parameter = _validated_parameter(
+        writer, {**previous, "value": json.loads(previous["value"])}
+    )
     previous["value"] = previous_parameter["value"]
     comparison["applications"][0]["configuration"]["value"] = parameter["value"]
     existing_metadata = get_observatory_metadata(
@@ -315,10 +311,8 @@ def run_setting_workflow(config_file, args, context=None):
         Output directory used by this execution.
     """
     config_file = Path(config_file).resolve()
-    relative = Path(*config_file.parent.parts[-3:])
-    input_root = config_file.parents[3]
-    root = input_root.parent
-    output = root / "output" / relative
+    input_root = next(parent for parent in config_file.parents if parent.name == "input")
+    output = input_root.parent / "output" / config_file.parent.relative_to(input_root)
     runner_args = {
         **args,
         "config_file": str(config_file),

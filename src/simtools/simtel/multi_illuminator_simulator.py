@@ -5,10 +5,8 @@ from pathlib import Path
 
 from simtools.job_execution.execution import map_ordered
 from simtools.model.illuminator_visibility import IlluminatorTelescopeVisibility
-from simtools.model_repository.reader import (
-    create_model_reader_from_source_config,
-    resolve_model_reader,
-)
+from simtools.model_repository.reader import resolve_model_reader
+from simtools.model_repository.source import repository_from_source_config
 from simtools.runtime.context import RunContext
 from simtools.simtel.simulator_light_emission import SimulatorLightEmission
 from simtools.utils import value_conversion
@@ -60,7 +58,7 @@ def _simulate_illuminator_telescope_pair(job_spec):
     config = job_spec["config"].copy()
     try:
         context = RunContext.from_spec(
-            job_spec["context"], model_reader=create_model_reader_from_source_config
+            job_spec["context"], model_reader=repository_from_source_config
         )
         model_reader = context.model_reader
 
@@ -185,8 +183,8 @@ class MultiIlluminatorSimulator:
 
         Returns
         -------
-        list of dict or astropy.table.QTable
-            Visibility records or a validated model table.
+        astropy.table.Table
+            Illuminator-telescope visibility table of the site model.
         """
         # Import here to avoid loading SiteModel when visibility_data is provided directly
         from simtools.model.site_model import SiteModel  # pylint: disable=import-outside-toplevel
@@ -197,10 +195,7 @@ class MultiIlluminatorSimulator:
             model_reader=model_reader,
             context=context,
         )
-        parameter = "illuminator_telescope_visibility"
-        if site_model.get_parameter_type(parameter) == "file":
-            return site_model.get_parameter_table(parameter)
-        return site_model.get_parameter_value(parameter)
+        return site_model.table("array.illuminator_visibility")
 
     def simulate(self, wavelengths=None, illuminators=None, telescopes=None):
         """

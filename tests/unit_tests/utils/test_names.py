@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from simtools.constants import SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
-from simtools.data_model import parameter_catalog as catalog
+from simtools.data_model import model_schema
 from simtools.utils import names
 
 logging.getLogger().setLevel(logging.DEBUG)
@@ -17,11 +17,6 @@ ecsv_suffix = ".ecsv"
 @pytest.fixture
 def invalid_name():
     return "Invalid name"
-
-
-def test_site_parameters():
-    assert isinstance(catalog.site_parameters(), dict)
-    assert "altitude" in catalog.site_parameters()
 
 
 def test_get_list_of_array_element_types():
@@ -65,7 +60,6 @@ def test_flashcam_flasher_names(name):
     assert names.validate_array_element_name(name) == name
     assert names.get_array_element_type_from_name(name) == "MSFx"
     assert names.is_design_type(name)
-    assert names.model_storage_name(name) == name
     assert names.get_collection_name_from_array_element_name(name) == "calibration_devices"
 
 
@@ -79,42 +73,6 @@ def test_dc_flasher_design_is_distinct():
 def test_distinct_design_types_do_not_match():
     assert not names.matches_array_element_name_or_design_type("MSTS-FlashCam", "MSTS-NectarCam")
     assert names.matches_array_element_name_or_design_type("MSTS-FlashCam", "MSTS-01")
-
-
-def test_configured_element_type_alias():
-    assert names.validate_array_element_name("MSF-FlashCam") == "MSFx-FlashCam"
-    assert names.get_array_element_type_from_name("MSF-FlashCam") == "MSFx"
-    assert names.model_storage_name("MSF-FlashCam") == "MSFx-FlashCam"
-
-
-def test_element_type_without_model_storage_alias_is_unchanged():
-    assert names.model_storage_name("MSTN-01") == "MSTN-01"
-    assert names.model_storage_name("OBS-North") == "OBS-North"
-    assert names.model_storage_name(None) is None
-
-
-def test_instrument_class_key_to_collection():
-    assert "telescopes" == catalog.instrument_class_key_to_collection("Telescope")
-    assert "calibration_devices" == catalog.instrument_class_key_to_collection("Calibration")
-    assert "sites" == catalog.instrument_class_key_to_collection("Site")
-    assert "configuration_sim_telarray" == catalog.instrument_class_key_to_collection(
-        "configuration_sim_telarray"
-    )
-    assert "configuration_corsika" == catalog.instrument_class_key_to_collection(
-        "configuration_corsika"
-    )
-
-    with pytest.raises(ValueError, match=r"^Class Not_a_class not found"):
-        catalog.instrument_class_key_to_collection("Not_a_class")
-
-
-def test_get_collection_name_from_parameter_name_uses_parameter_schema():
-    assert catalog.get_collection_name_from_parameter_name("atmospheric_profile") == "sites"
-
-
-def test_get_collection_name_from_parameter_name_rejects_unknown_parameter():
-    with pytest.raises(KeyError, match=r"Parameter Not_a_parameter without schema definition"):
-        catalog.get_collection_name_from_parameter_name("Not_a_parameter")
 
 
 def test_validate_array_element_id_name(caplog):
@@ -153,26 +111,6 @@ def test_get_site_from_array_element_name(invalid_name):
     assert "South" == names.get_site_from_array_element_name("South")
 
 
-def test_model_parameter_scope_and_simtelarray_scopes():
-    assert (
-        catalog.get_model_parameter_scope(
-            "configuration_sim_telarray", "LSTN-design", "iobuf_maximum"
-        )
-        == "global"
-    )
-    assert (
-        catalog.get_model_parameter_scope("telescopes", "LSTN-design", "camera_body_diameter")
-        == "LSTN-design"
-    )
-    assert catalog.get_sim_telarray_parameter_scopes("LSTN-01", "LSTN-design") == [
-        "global",
-        "LSTN-design",
-        "LSTN-01",
-    ]
-    with pytest.raises(KeyError, match="Missing design model"):
-        catalog.get_sim_telarray_parameter_scopes("LSTN-01")
-
-
 def test_get_collection_name_from_array_element_name():
     assert "telescopes" == names.get_collection_name_from_array_element_name("LSTN-01")
     assert "telescopes" == names.get_collection_name_from_array_element_name("MSTx-FlashCam")
@@ -189,6 +127,23 @@ def test_get_collection_name_from_array_element_name():
         names.get_collection_name_from_array_element_name("Not_a_collection", False)
 
 
+def test_get_array_element_kind():
+    assert names.get_array_element_kind("LSTN-01") == "telescope"
+    assert names.get_array_element_kind("MSTx-NectarCam") == "telescope"
+    assert names.get_array_element_kind("ILLN-02") == "illuminator"
+    assert names.get_array_element_kind("ILLS-1") == "illuminator"
+    assert names.get_array_element_kind("LSFN-01") == "flat_fielding_device"
+
+    with pytest.raises(ValueError, match="is a site, not an array element"):
+        names.get_array_element_kind("OBS-North")
+    with pytest.raises(ValueError, match="Invalid name"):
+        names.get_array_element_kind("not_an_element")
+
+
+def test_all_array_elements_define_kind():
+    assert all(entry.get("kind") for entry in names.array_elements().values())
+
+
 def test_get_array_element_id_from_name(invalid_name):
     assert names.get_array_element_id_from_name("LSTN-01") == "01"
     assert names.get_array_element_id_from_name("MSTN-02") == "02"
@@ -196,6 +151,8 @@ def test_get_array_element_id_from_name(invalid_name):
     assert names.get_array_element_id_from_name("SCTS-27") == "27"
     assert names.get_array_element_id_from_name("SCTS-design") == "design"
     assert names.get_array_element_id_from_name("MSTx-FlashCam") == "FlashCam"
+    assert names.get_array_element_id_from_name("MSFx-FlashCam-DC") == "FlashCam-DC"
+    assert names.validate_array_element_name("MSFx-FlashCam-DC") == "MSFx-FlashCam-DC"
     assert names.get_array_element_id_from_name("VERITAS-4") == "04"
     for _name in ["", "01", "design", "LST-bdesign"]:
         with pytest.raises(ValueError, match=rf"^{invalid_name}"):
@@ -350,116 +307,6 @@ def test_generate_file_name_ray_tracing(kwargs, expected):
     assert names.generate_file_name(**common, **kwargs) == expected
 
 
-def test_get_simulation_software_name_from_parameter_name():
-    sim_telarray = "sim_telarray"
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "focal_length", software_name=sim_telarray
-        )
-        == "focal_length"
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "telescope_axis_height", software_name=sim_telarray
-        )
-        is None
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "atmospheric_profile", software_name=sim_telarray
-        )
-        is None
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "corsika_observation_level", software_name=sim_telarray
-        )
-        == "altitude"
-    )
-    # Read by obdeect only, never written to the sim_telarray configuration.
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "telescope_structure", software_name=sim_telarray
-        )
-        is None
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "telescope_structure", software_name="obdeect"
-        )
-        == "telescope_structure"
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "corsika_observation_level", software_name="corsika"
-        )
-        == "OBSLEV"
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "reference_point_longitude", software_name=sim_telarray
-        )
-        == "longitude"
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "reference_point_longitude", software_name="corsika"
-        )
-        == "reference_point_longitude"
-    )
-    with pytest.raises(KeyError, match=r"Parameter Not_a_parameter without schema definition"):
-        catalog.get_simulation_software_name_from_parameter_name(
-            "Not_a_parameter", software_name=sim_telarray
-        )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "corsika_observation_level",
-            software_name=None,
-        )
-        is None
-    )
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(
-            "reference_point_longitude", software_name=sim_telarray
-        )
-        == "longitude"
-    )
-    assert (
-        catalog.get_simulation_software_meta_parameter_mode(
-            "reference_point_longitude", software_name=sim_telarray
-        )
-        == "set"
-    )
-
-
-@pytest.mark.parametrize(
-    "parameter_name",
-    [
-        "iobuf_maximum",
-        "iobuf_output_maximum",
-        "min_photoelectrons",
-        "min_photons",
-        "random_generator",
-        "sampled_output",
-        "save_pe_with_amplitude",
-        "store_photoelectrons",
-        "tailcut_scale",
-    ],
-)
-def test_sim_telarray_configuration_parameters_have_explicit_mappings(parameter_name):
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(parameter_name) == parameter_name
-    )
-
-
-def test_nsb_correction_is_not_a_sim_telarray_configuration_parameter():
-    parameter = "correct_nsb_spectrum_to_telescope_altitude"
-    assert catalog.get_simulation_software_name_from_parameter_name(parameter) is None
-    assert (
-        catalog.get_simulation_software_name_from_parameter_name(parameter, "simtools") == parameter
-    )
-
-
 def test_file_name_with_version():
     assert names.file_name_with_version(None, None) is None
     assert names.file_name_with_version("file", None) is None
@@ -470,13 +317,6 @@ def test_file_name_with_version():
 
     assert names.file_name_with_version("file-5.22.0", ".yml") == Path("file-5.22.0.yml")
     assert names.file_name_with_version("file-5.0.0.json", ".yml") == Path("file-5.0.0.yml")
-
-
-def test_collection_to_instrument_class_key():
-    assert catalog.collection_to_instrument_class_key() == ["Structure", "Camera", "Telescope"]
-
-    with pytest.raises(KeyError, match="Invalid collection name no_collection"):
-        catalog.collection_to_instrument_class_key("no_collection")
 
 
 def test_array_element_common_identifiers():
@@ -552,6 +392,34 @@ def test_normalize_array_element_identifier_container():
 )
 def test_is_two_mirror_telescope(telescope_name, expected):
     assert names.is_two_mirror_telescope(telescope_name) == expected
+
+
+def test_model_schema_descriptor_of_parameter_path():
+    descriptor = model_schema.get_descriptor("environment.atmosphere.profile")
+    assert descriptor["parameter"] == "environment.atmosphere.profile"
+
+
+def test_model_schema_rejects_unknown_parameter_path():
+    with pytest.raises(KeyError, match=r"Unknown model parameter path: Not_a_parameter"):
+        model_schema.get_descriptor("Not_a_parameter")
+
+
+@pytest.mark.parametrize(
+    ("telescope", "device"),
+    [
+        ("LSTN-design", "LSFN-design"),
+        ("LSTS-design", "LSFS-design"),
+        ("MSTx-FlashCam", "MSFx-FlashCam"),
+        ("MSTx-NectarCam", "MSFx-NectarCam"),
+        ("SSTS-design", "SSFS-design"),
+        ("SCTS-design", "SCFS-design"),
+        ("MSTN-design", None),
+        ("ILLN-design", None),
+        ("LSTN", None),
+    ],
+)
+def test_get_flat_fielding_device_name(telescope, device):
+    assert names.get_flat_fielding_device_name(telescope) == device
 
 
 def test_site_value():

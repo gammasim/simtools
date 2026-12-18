@@ -42,7 +42,7 @@ telescope (str, required)
 model_version (str, optional)
     Model version.
 parameter_version (str, optional)
-    Parameter version for exporting effective_focal_length as model parameter json.
+    Parameter version for exporting telescope.derived.effective_focal_length as model parameter json.
 source_distance (float or quantity, optional)
     Source distance in km.
 zenith_angle (float or quantity, optional)
@@ -87,11 +87,12 @@ Expected final print-out message:
 
 ## Camera window with the obdeect backend
 
-With `--ray_tracing_backend obdeect`, a model with `camera_window_parameters` is treated
-according to its `camera_filter` parameter. With `camera_filter` set to `none`, the window is
-traced (refraction, Fresnel reflection and bulk absorption). With a transmission table, the
-window is not traced and the table holds its transmission. Use `--overwrite_model_parameters`
-to select the traced window.
+With `--ray_tracing_backend obdeect`, `telescope.camera.window.model` selects the treatment of the
+camera window. With `traced`, the window is traced from the `telescope.camera.window.traced.*`
+records (refraction, Fresnel reflection and bulk absorption). With `filter`, the window is not
+traced and `telescope.camera.window.filter.transmission` holds its transmission. Use
+`--overwrite_model_parameters` to select the traced window, for example
+`{"LSTN-design": {"telescope.camera.window.model": {"selected": "traced"}}}`.
 
 ## Command line arguments
 

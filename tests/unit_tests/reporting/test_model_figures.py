@@ -1,300 +1,371 @@
+import hashlib
+import io
 import logging
-from io import StringIO
+import re
+from pathlib import Path
 
-import astropy.units as u
-import numpy as np
 import pytest
+from astropy import units as u
 from astropy.table import Table
 
-from simtools.reporting.model_figures import (
-    _generate_pulse_samples,
-    _get_flasher_readout_models,
-    _supported_flasher_shape,
-    plot_nsb_altitude_correction,
-    write_flasher_pulse_shape_plots,
-    write_telescope_structure_figure,
+from simtools.model.telescope_model import TelescopeModel
+from simtools.reporting import model_figures
+from simtools.reporting import model_listing as ml
+
+
+@pytest.mark.parametrize(
+    ("shape", "width", "exp_decay", "expected"),
+    [
+        ("gaussian", 2.0, 0.0, ("Gauss", 2.0, 0.0)),
+        ("top_hat", 3.0, 0.0, ("TopHat", 3.0, 0.0)),
+        ("exponential", 0.0, 4.0, ("Exponential", 0.0, 4.0)),
+        ("gaussian_exponential", 2.0, 4.0, ("Gauss-Exponential", 2.0, 4.0)),
+    ],
 )
+def test_supported_flasher_shape_accepts_supported_profiles(shape, width, exp_decay, expected):
+    assert model_figures._supported_flasher_shape(shape, width, exp_decay) == expected
 
 
-def test_plot_nsb_altitude_correction_creates_heatmap(tmp_path):
-    input_file = tmp_path / "altitude-correction.ecsv"
-    Table(
-        rows=[(300.0, 2.5, 0.2), (400.0, 2.5, 0.4), (300.0, 5.0, 0.6), (400.0, 5.0, 0.8)],
-        names=("wavelength", "altitude", "extinction"),
-    ).write(input_file, format="ascii.ecsv")
-
-    plot_names = plot_nsb_altitude_correction(input_file, tmp_path)
-
-    assert len(plot_names) == 1
-    assert plot_names[0].startswith("nsb_altitude_correction_")
-    assert (tmp_path / f"{plot_names[0]}.png").is_file()
+@pytest.mark.parametrize(
+    ("shape", "width", "exp_decay"),
+    [
+        ("gaussian", 0.0, 0.0),  # zero width
+        ("exponential", 0.0, 0.0),  # zero decay
+        ("unknown_shape", 1.0, 1.0),
+    ],
+)
+def test_supported_flasher_shape_rejects_invalid_profiles(shape, width, exp_decay):
+    assert model_figures._supported_flasher_shape(shape, width, exp_decay) is None
 
 
-def test_mirror_plot_identity_ignores_repository_only_metadata(tmp_path):
-    from simtools.reporting.model_figures import _mirror_plot_render_data
+def test_node_number():
+    assert model_figures._node_number({"value": 2, "unit": "ns"}) == pytest.approx(2.0)
+    assert model_figures._node_number(None) == pytest.approx(0.0)
 
+
+def test_latest_model_version():
+    assert model_figures._latest_model_version("6.0.0, 7.0.1, 7.0.0") == "7.0.1"
+
+
+def test_is_design_for_site(model_repository):
+    assert model_figures._is_design_for_site("LSTN-design", "North")
+    assert not model_figures._is_design_for_site("LSTN-design", "South")
+    assert not model_figures._is_design_for_site("LSTN-01", "North")
+
+
+def test_write_flasher_pulse_shape_plots_skips_absent_pulse(
+    model_repository, run_context, tmp_test_directory
+):
+    file = Path(tmp_test_directory) / "flasher.md"
+    with file.open("w", encoding="utf-8") as handle:
+        model_figures.write_flasher_pulse_shape_plots(
+            handle,
+            [{"model_version": "8.0.0", "parameter_version": "1.0.0"}],
+            model_repository,
+            "North",
+            "ILLN-01",
+            run_context,
+        )
+
+    assert file.read_text(encoding="utf-8") == ""
+
+
+def test_plot_camera_config_skips_without_parameter_version(model_repository, run_context):
+    assert (
+        model_figures.plot_camera_config(
+            None, ".", "LSTN-01", "North", "8.0.0", model_repository, context=run_context
+        )
+        == []
+    )
+
+
+def test_plot_mirror_config_skips_without_parameter_version(run_context, tmp_test_directory):
+    assert (
+        model_figures.plot_mirror_config(
+            ml.MIRROR_LIST, None, "x", tmp_test_directory, "LSTN-01", "North", "8.0.0", run_context
+        )
+        == []
+    )
+
+
+def test_plot_camera_config_writes_layout_figure(
+    camera_repository, run_context, tmp_test_directory
+):
+    names = model_figures.plot_camera_config(
+        "1.0.0", tmp_test_directory, "LSTN-01", "North", "8.0.0", camera_repository, run_context
+    )
+
+    assert len(names) == 1
+    assert names[0].startswith("camera_pixel_layout_")
+    assert (Path(tmp_test_directory) / f"{names[0]}.png").is_file()
+    again = model_figures.plot_camera_config(
+        "1.0.0", tmp_test_directory, "LSTN-01", "North", "8.0.0", camera_repository, run_context
+    )
+    assert again == names
+
+
+def _mirror_list_file(directory, header=None):
     table = Table(
         {
-            "mirror_x": [0.0, 10.0] * u.cm,
-            "mirror_y": [0.0, 20.0] * u.cm,
-            "mirror_diameter": [100.0, 100.0] * u.cm,
-            "focal_length": [1000.0, 1000.0] * u.cm,
-            "shape_type": [1, 1],
-            "mirror_panel_id": [0, 1],
-        },
-        meta={"context_from_sim_telarray": "Rmax = 2.0 m Total mirror surface area: 4.0 m**2"},
+            "x": [-100.0, 100.0, 0.0] * u.cm,
+            "y": [0.0, 0.0, 173.2] * u.cm,
+            "diameter": [120.0, 120.0, 120.0] * u.cm,
+            "focal_length": [1500.0, 1500.0, 1500.0] * u.cm,
+            "shape_type": [1.0, 1.0, 1.0],
+            "z": [0.0, 0.0, 0.0] * u.cm,
+            "mirror_panel_id": [1, 2, 3],
+        }
     )
-    first_path = tmp_path / "nectarcam.ecsv"
-    second_path = tmp_path / "flashcam.ecsv"
-    table.write(first_path, format="ascii.ecsv")
-    table.meta["instrument"] = "MSTx-FlashCam"
-    table.write(second_path, format="ascii.ecsv")
-
-    first = _mirror_plot_render_data(first_path, "mirror_list", "MSTx-NectarCam")
-    second = _mirror_plot_render_data(second_path, "mirror_list", "MSTx-FlashCam")
-
-    assert first["statistics"] == second["statistics"]
-    assert first["is_mst"] == second["is_mst"]
-    for column in ("x_cm", "y_cm", "focal_lengths_cm", "panel_ids"):
-        assert np.array_equal(first[column], second[column])
+    if header:
+        table.meta["context_from_sim_telarray"] = header
+    path = Path(directory) / "mirrors.ecsv"
+    table.write(path, format="ascii.ecsv")
+    return path
 
 
-def test_mirror_plot_identity_hashes_non_mirror_input_content(tmp_test_directory):
-    from hashlib import sha256
-    from pathlib import Path
+def test_plot_mirror_config_of_mirror_list(run_context, tmp_test_directory):
+    mirror_file = _mirror_list_file(tmp_test_directory)
 
-    from simtools.reporting.model_figures import _mirror_plot_render_data
+    names = model_figures.plot_mirror_config(
+        ml.MIRROR_LIST,
+        "1.0.0",
+        mirror_file,
+        tmp_test_directory,
+        "MSTN-01",
+        "North",
+        "8.0.0",
+        run_context,
+    )
 
-    source = Path(tmp_test_directory) / "segmentation.ecsv"
-    source.write_text("first input\n", encoding="utf-8")
-    first = _mirror_plot_render_data(source, "primary_mirror_segmentation", "LSTN-design")
-    source.write_text("second input\n", encoding="utf-8")
-    second = _mirror_plot_render_data(source, "primary_mirror_segmentation", "LSTN-design")
-
-    assert first == sha256(b"first input\n").hexdigest()
-    assert second == sha256(b"second input\n").hexdigest()
+    assert names[0].startswith("mirror_config_")
+    assert (Path(tmp_test_directory) / f"{names[0]}.png").is_file()
 
 
-def test_write_telescope_structure_figure_renders_and_reuses_existing_image(
-    tmp_test_directory, run_context
-):
-    from pathlib import Path
-    from types import SimpleNamespace
+def test_plot_mirror_config_of_segmentation_file(run_context, tmp_test_directory):
+    segmentation = Path(tmp_test_directory) / "segmentation.dat"
+    segmentation.write_text("# Ring segmentation\nring 6 100.0 200.0 0 0.0\n", encoding="utf-8")
 
-    run_context.paths.output_path["default"] = Path(tmp_test_directory)
-    telescope_model = SimpleNamespace(
-        name="LSTN-design",
-        model_version="8.0.0",
-        parameters={"focal_length": {"value": 28.0, "unit": "m"}},
-        mirrors=SimpleNamespace(
-            mirror_table=Table(
-                {
-                    "mirror_x": [0.0] * u.m,
-                    "mirror_y": [0.0] * u.m,
-                    "mirror_diameter": [1.0] * u.m,
-                    "shape_type": [1],
-                }
-            )
+    names = model_figures.plot_mirror_config(
+        ml.PRIMARY_SEGMENTATION,
+        "1.0.0",
+        segmentation,
+        tmp_test_directory,
+        "LSTN-01",
+        "North",
+        "8.0.0",
+        run_context,
+    )
+
+    assert (Path(tmp_test_directory) / f"{names[0]}.png").is_file()
+
+
+def test_mirror_plot_render_data_uses_header_statistics(tmp_test_directory):
+    header = "Rmax = 3.5\nTotal mirror surface area: 12.25"
+    mirror_file = _mirror_list_file(tmp_test_directory, header)
+
+    data = model_figures._mirror_plot_render_data(mirror_file, ml.MIRROR_LIST, "MSTN-01")
+
+    assert data["is_mst"]
+    assert data["panel_ids"] == [1, 2, 3]
+    assert "Max radius: 3.50 m" in data["statistics"]
+    assert "Total surface area: 12.25" in data["statistics"]
+
+
+def test_mirror_plot_render_data_computes_missing_statistics(tmp_test_directory):
+    mirror_file = _mirror_list_file(tmp_test_directory)
+
+    data = model_figures._mirror_plot_render_data(mirror_file, ml.MIRROR_LIST, None)
+
+    assert not data["is_mst"]
+    assert "Number of mirrors: 3" in data["statistics"]
+    assert "Max radius: 1.73 m" in data["statistics"]
+
+
+def test_mirror_plot_render_data_of_other_parameters_is_file_digest(tmp_test_directory):
+    path = Path(tmp_test_directory) / "segmentation.dat"
+    path.write_bytes(b"ring 1 2 3 4 5\n")
+
+    digest = model_figures._mirror_plot_render_data(path, ml.PRIMARY_SEGMENTATION, "LSTN-01")
+
+    assert digest == hashlib.sha256(b"ring 1 2 3 4 5\n").hexdigest()
+
+
+def _single_mirror_telescope(repository, make_ecsv):
+    facets = make_ecsv(
+        {
+            "x": ("cm", [-100.0, 100.0, 0.0]),
+            "y": ("cm", [0.0, 0.0, 173.2]),
+            "diameter": ("cm", [120.0, 120.0, 120.0]),
+            "focal_length": ("cm", [2800.0, 2800.0, 2800.0]),
+            "shape_type": (None, [1.0, 1.0, 1.0]),
+            "z": ("cm", [0.0, 0.0, 0.0]),
+            "mirror_panel_id": (None, [1, 2, 3]),
+        }
+    )
+    records = {
+        "telescope.optics.design": ({"selected": "single_mirror"}, None),
+        "telescope.optics.focal_length": ({"value": 28.0, "unit": "m"}, None),
+        "telescope.optics.primary.segmented.dish": (
+            {
+                "shape": "spherical",
+                "shape_length": {"value": 56.0, "unit": "m"},
+            },
+            None,
         ),
-        config_file_directory=Path(tmp_test_directory),
-    )
-    first_output = StringIO()
-    second_output = StringIO()
-
-    write_telescope_structure_figure(
-        first_output, telescope_model, logging.getLogger(__name__), context=run_context
-    )
-    telescope_model.name = "LSTS-design"
-    write_telescope_structure_figure(
-        second_output, telescope_model, logging.getLogger(__name__), context=run_context
-    )
-
-    assert "Telescope structure for LSTN-design." in first_output.getvalue()
-    assert "Telescope structure for LSTS-design." in second_output.getvalue()
-    first_image_path = first_output.getvalue().split("](", maxsplit=1)[1].split(")", maxsplit=1)[0]
-    second_image_path = (
-        second_output.getvalue().split("](", maxsplit=1)[1].split(")", maxsplit=1)[0]
-    )
-    assert first_image_path == second_image_path
-    image_directory = Path(run_context.paths.get_output_directory("_images"))
-    assert len(list(image_directory.glob("telescope_structure_*.png"))) == 1
-
-
-@pytest.mark.parametrize(
-    ("shape", "width", "decay", "expected_first_time"),
-    [
-        ("TopHat", 2.0, 0.0, -1.0),
-        ("Gauss", 2.0, 0.0, -10.0),
-        ("Exponential", 0.0, 2.0, 0.0),
-    ],
-)
-def test_generate_flasher_pulse_samples_for_analytic_shapes(
-    shape, width, decay, expected_first_time
-):
-    times, rates = _generate_pulse_samples(shape, width, decay, 60)
-
-    assert np.isclose(times[0], expected_first_time)
-    assert np.isclose(rates.max(), 1.0)
-    assert len(times) == len(rates)
-    if shape == "Gauss":
-        assert np.isclose(rates[np.flatnonzero(np.isclose(times, 0.0))[0]], 1.0)
-        assert np.isclose(rates[np.argmin(np.abs(times - width))], np.exp(-0.5), atol=0.01)
-    elif shape == "TopHat":
-        assert np.allclose(rates, np.ones_like(rates))
-    else:
-        sample_at_one_decay = np.argmin(np.abs(times - decay))
-        assert np.isclose(rates[sample_at_one_decay], np.exp(-1.0), atol=0.01)
-
-
-def test_generate_flasher_pulse_samples_rejects_unavailable_shape():
-    with pytest.raises(ValueError, match="Pulse shape 'Unknown' has no tabulated profile"):
-        _generate_pulse_samples("Unknown", 1.0, 1.0, 60)
-
-    with pytest.raises(ValueError, match="Pulse shape Exponential has no finite-width profile"):
-        _generate_pulse_samples("Exponential", 0.0, 0.0, 60)
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        ["Gauss", 1.0, 0.0],
-        ["TopHat", 1.0, 0.0],
-        ["Exponential", 0.0, 1.0],
-        ["Gauss-Exponential", 1.0, 1.0],
-    ],
-)
-def test_supported_flasher_shape_accepts_supported_profiles(value):
-    assert _supported_flasher_shape(value) == tuple(value)
-
-
-def test_supported_flasher_shape_skips_zero_width_and_unknown_shapes():
-    assert _supported_flasher_shape(["Gauss", 0.0, 0.0]) is None
-    assert _supported_flasher_shape(["Exponential", 1.0, 0.0]) is None
-    assert _supported_flasher_shape(["Gauss-Exponential", 1.0, -1.0]) is None
-    assert _supported_flasher_shape(["Unknown", 1.0, 0.0]) is None
-
-
-def test_flasher_readout_lookup_skips_other_site_and_missing_parameters(mocker):
-    model_reader = mocker.Mock()
-    model_reader.read_production_table.return_value = {
-        "parameters": {
-            "LSTS-design": {},
-            "LSTN-design": {"calibration_devices": "1.0.0"},
-            "MSTx-NectarCam": {"calibration_devices": "1.0.0"},
-            "LSTN-01": {},
-        }
+        "telescope.optics.mount_offset": ({"value": 0.0, "unit": "m"}, None),
+        "telescope.optics.primary.segmented.mirror_panel": (
+            {"table": "facets.ecsv"},
+            facets,
+        ),
+        "telescope.camera.body": (
+            {
+                "shape": {"type": "circle"},
+                "diameter": {"value": 2.0, "unit": "m"},
+                "depth": {"value": 0.5, "unit": "m"},
+            },
+            None,
+        ),
     }
-
-    def read_parameters(**kwargs):
-        if kwargs["array_element_name"] == "LSTN-design":
-            raise ValueError("No parameters found for telescopes: LSTN-design")
-        return {
-            "calibration_devices": {"value": {"flat_fielding": "MSFx-NectarCam"}},
-            "fadc_sum_bins": {"value": 60},
-        }
-
-    model_reader.get_model_parameters.side_effect = read_parameters
-
-    result = _get_flasher_readout_models(model_reader, "North", "8.0.0", "MSFx-NectarCam")
-
-    assert result == [("MSTx-NectarCam", 60)]
-    assert [
-        call.kwargs["array_element_name"]
-        for call in model_reader.get_model_parameters.call_args_list
-    ] == [
-        "LSTN-design",
-        "MSTx-NectarCam",
-    ]
+    for element in ("LSTN-design", "LSTN-01"):
+        for path, (value, table) in records.items():
+            repository.set_record(
+                "8.0.0",
+                element,
+                path,
+                value,
+                owner="LSTN-design",
+                assets={"facets.ecsv": table} if table else None,
+            )
 
 
-def test_flasher_readout_lookup_propagates_unexpected_parameter_errors(mocker):
-    model_reader = mocker.Mock()
-    model_reader.read_production_table.return_value = {
-        "parameters": {"LSTN-design": {"calibration_devices": "1.0.0"}}
-    }
-    model_reader.get_model_parameters.side_effect = ValueError("metadata is malformed")
-
-    with pytest.raises(ValueError, match="metadata is malformed"):
-        _get_flasher_readout_models(model_reader, "North", "8.0.0", "MSFx-NectarCam")
-
-
-def test_write_flasher_pulse_shape_plots_uses_width_parameters_for_string_shape(
-    tmp_test_directory, run_context
-):
-    from io import StringIO
-    from pathlib import Path
-    from unittest.mock import Mock
-
-    model_reader = Mock()
-    model_reader.get_model_parameters.side_effect = [
-        {
-            "flasher_pulse_shape": {"parameter_version": "1.0.0", "value": "Gauss"},
-            "flasher_pulse_width": {"value": 2.0},
-        },
-        {
-            "calibration_devices": {"value": {"flat_fielding": "MSFx-NectarCam"}},
-            "fadc_sum_bins": {"value": 60},
-        },
-    ]
-    model_reader.read_production_table.return_value = {
-        "parameters": {"LSTN-design": {"calibration_devices": "1.0.0"}}
-    }
-    output = StringIO()
-
-    write_flasher_pulse_shape_plots(
-        output,
-        [{"parameter_version": "1.0.0", "model_version": "8.0.0"}],
-        "calibration_devices",
-        model_reader,
-        "North",
-        "MSFx-NectarCam",
+def _telescope_model(repository, run_context, tmp_test_directory):
+    return TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version="8.0.0",
+        label="reports",
+        model_reader=repository,
+        model_directory=Path(tmp_test_directory) / "model",
         context=run_context,
     )
 
-    assert "Flasher pulse profile for Gauss on LSTN-design" in output.getvalue()
-    images = list(
-        Path(run_context.paths.get_output_directory("_images")).glob("flasher_pulse_shape_*.png")
+
+def test_write_telescope_structure_figure_links_image(
+    report_repository, make_ecsv, run_context, tmp_test_directory
+):
+    _single_mirror_telescope(report_repository, make_ecsv)
+    telescope = _telescope_model(report_repository, run_context, tmp_test_directory)
+    output = io.StringIO()
+
+    model_figures.write_telescope_structure_figure(
+        output, telescope, logging.getLogger(), context=run_context
     )
-    assert len(images) == 1
+
+    match = re.search(r"!\[Telescope structure for LSTN-01\.\]\((.+\.png)\)", output.getvalue())
+    assert match is not None
+    assert Path(match.group(1)).is_file()
 
 
-def test_write_flasher_pulse_shape_plots_skips_unmatched_parameter_version(run_context):
-    from io import StringIO
-    from unittest.mock import Mock
+def test_write_telescope_structure_figure_reports_missing_inputs(
+    report_repository, run_context, tmp_test_directory, caplog
+):
+    telescope = _telescope_model(report_repository, run_context, tmp_test_directory)
+    output = io.StringIO()
 
-    model_reader = Mock()
-    model_reader.get_model_parameters.return_value = {
-        "flasher_pulse_shape": {"parameter_version": "2.0.0", "value": "Gauss"}
+    model_figures.write_telescope_structure_figure(
+        output, telescope, logging.getLogger(), context=run_context
+    )
+
+    assert "**Telescope structure plot unavailable:**" in output.getvalue()
+    assert "Telescope structure plot unavailable for LSTN-01" in caplog.text
+
+
+def _flasher_repository(repository, shape, width=1.5, parameter_version="2.0.0"):
+    width_field = "width" if shape == "top_hat" else "sigma"
+    node = {
+        "type": shape,
+        width_field: {"value": width, "unit": "ns"},
+        "decay_time": {"value": 2.0, "unit": "ns"},
     }
-    output = StringIO()
+    repository.set_record("8.0.0", "MSFx-FlashCam", ml.FLASHER_PULSE_SHAPE, node, parameter_version)
+    repository.set_record(
+        "8.0.0", "MSTx-FlashCam", ml.CAMERA_READOUT_WINDOW, {"bins": {"value": 10}}
+    )
+    return repository
 
-    write_flasher_pulse_shape_plots(
+
+def _flasher_output(repository, run_context, version="2.0.0", site="South"):
+    output = io.StringIO()
+    model_figures.write_flasher_pulse_shape_plots(
         output,
-        [{"parameter_version": "1.0.0", "model_version": "8.0.0"}],
-        "calibration_devices",
-        model_reader,
-        "North",
-        "MSFx-NectarCam",
-        context=run_context,
+        [{"model_version": "8.0.0", "parameter_version": version}],
+        repository,
+        site,
+        "MSFx-FlashCam",
+        run_context,
+    )
+    return output.getvalue()
+
+
+def test_flasher_pulse_plot_of_analytic_profile(report_repository, run_context):
+    _flasher_repository(report_repository, "gaussian")
+
+    text = _flasher_output(report_repository, run_context)
+
+    assert "normalized analytic pulse profile" in text
+    assert "Flasher pulse profile for Gauss on MSTx-FlashCam" in text
+
+
+def test_flasher_pulse_plot_of_gauss_exponential_uses_simtel_table(report_repository, run_context):
+    _flasher_repository(report_repository, "gaussian_exponential")
+
+    text = _flasher_output(report_repository, run_context)
+
+    assert "interpreted as a 10-90 rise time" in text
+    assert "Gauss-Exponential on MSTx-FlashCam" in text
+
+
+@pytest.mark.parametrize(
+    ("shape", "width", "version"),
+    [
+        ("gaussian", 1.5, "1.0.0"),  # parameter version does not match
+        ("unknown", 1.5, "2.0.0"),  # unsupported shape
+        ("gaussian", 0.0, "2.0.0"),  # no width
+    ],
+)
+def test_flasher_pulse_plot_skips_unsupported_records(
+    report_repository, run_context, shape, width, version
+):
+    _flasher_repository(report_repository, shape, width)
+
+    assert _flasher_output(report_repository, run_context, version) == ""
+
+
+def test_flasher_pulse_plot_of_exponential_needs_only_decay(report_repository, run_context):
+    _flasher_repository(report_repository, "gaussian")
+    report_repository.set_record(
+        "8.0.0",
+        "MSFx-FlashCam",
+        ml.FLASHER_PULSE_SHAPE,
+        {"type": "exponential", "decay_time": {"value": 2.0, "unit": "ns"}},
+        "2.0.0",
     )
 
-    assert output.getvalue() == ""
-    model_reader.read_production_table.assert_not_called()
+    text = _flasher_output(report_repository, run_context)
+
+    assert "Exponential on MSTx-FlashCam" in text
 
 
-def test_generate_gauss_exponential_samples_match_requested_edge_widths():
-    times, rates = _generate_pulse_samples("Gauss-Exponential", 1.2879, 2.0961, 60)
-    peak = rates.argmax()
-    rising_low = np.interp(0.1, rates[: peak + 1], times[: peak + 1])
-    rising_high = np.interp(0.9, rates[: peak + 1], times[: peak + 1])
-    falling_high = np.interp(0.9, rates[peak:][::-1], times[peak:][::-1])
-    falling_low = np.interp(0.1, rates[peak:][::-1], times[peak:][::-1])
-
-    assert np.isclose(rates[peak], 1.0)
-    assert np.isclose(rising_high - rising_low, 1.2879, atol=0.15)
-    assert np.isclose(falling_low - falling_high, 2.0961, atol=0.15)
+def test_generate_pulse_samples_rejects_profile_without_finite_width():
+    with pytest.raises(ValueError, match="has no finite-width profile"):
+        model_figures._generate_pulse_samples("Exponential", 0.0, 0.0, 10)
 
 
-def test_supported_gauss_exponential_is_case_insensitive():
-    assert _supported_flasher_shape(["gauss-exponential", 2, 3]) == ("Gauss-Exponential", 2, 3)
-    assert _supported_flasher_shape([None, 2, 3]) is None
+def test_flasher_caption_of_gauss_exponential_mentions_rise_time():
+    assert "10-90 rise time" in model_figures._flasher_caption("Gauss-Exponential")
+    assert "analytic pulse profile" in model_figures._flasher_caption("Gauss")
+
+
+def test_readout_bins_of_missing_record():
+    assert model_figures._readout_bins(None) is None
+    assert model_figures._readout_bins({"value": {"bins": {"value": 7}}}) == 7

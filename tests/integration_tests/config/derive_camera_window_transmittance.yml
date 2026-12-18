@@ -11,15 +11,15 @@ applications:
     site: North
     telescope: LSTN-design
     output_path: simtools-output
-    output_file: window/camera_window_transmittance-1.0.0.ecsv
+    output_file: window/internal_transmittance-1.0.0.ecsv
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
       output_sub_path: window
-      file: camera_window_transmittance-1.0.0.ecsv
+      file: internal_transmittance-1.0.0.ecsv
       validations:
       - type: data_schema
-        schema: model_parameters/camera_window_transmittance.schema.yml
+        schema: model_parameters/telescope/camera/window/traced/internal_transmittance.schema.yml
       - type: table
         minimum_rows: 2
         columns:
@@ -29,7 +29,7 @@ applications:
               maximum: 1
     - path_descriptor: output_path
       output_sub_path: window
-      file: camera_window_transmittance-1.0.0.derive_camera_window_transmittance.meta.yml
+      file: internal_transmittance-1.0.0.derive_camera_window_transmittance.meta.yml
   test_name: lst_window_transmittance
 schema_name: application_workflow.metaschema
 schema_version: 0.7.0

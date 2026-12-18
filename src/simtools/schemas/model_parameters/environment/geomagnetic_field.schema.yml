@@ -1,0 +1,41 @@
+---
+schema_version: 1.0.0
+parameter: environment.geomagnetic_field
+description: >-
+  Horizontal and vertical geomagnetic field components and declination at the array location.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    horizontal:
+      description: Horizontal component of the geomagnetic field, in the direction of magnetic North
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
+      properties:
+        value:
+          minimum: 0
+    vertical:
+      description: Vertical component of the geomagnetic field, positive downwards
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/magnetic_field_quantity
+    declination:
+      description: >-
+        Geomagnetic declination: angle between geographic and geomagnetic North, positive if
+        geomagnetic North lies east of geographic North
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/angle_quantity
+  required:
+  - horizontal
+  - vertical
+  - declination
+legacy_description:
+- parameter: geomag_horizontal
+  description: >-
+    Horizontal component in direction of magnetic North of the geomagnetic field at given site.
+- parameter: geomag_rotation
+  description: >-
+    Geomagnetic declination: angle between geographic North and geomagnetic North at the site,
+    positive if geomagnetic North lies east of geographic North (negative at the CTAO sites).
+    Corresponds to the CORSIKA ARRANG parameter: the angle between the array x-axis (geographic
+    North) and geomagnetic North, which enters the CORSIKA azimuth angle as phi = ARRANG + 180 deg -
+    azimuth.
+- parameter: geomag_vertical
+  description: >-
+    Vertical component in downwards direction of the geomagnetic field at given site.

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, Mock, patch
 import astropy.units as u
 import pytest
 
+from simtools.model_repository.repository import ModelRepository
 from simtools.simtel.multi_illuminator_simulator import (
     MultiIlluminatorSimulator,
     _simulate_illuminator_telescope_pair,
@@ -23,6 +24,14 @@ def simple_visibility_data():
         {"illuminator_id": "ILLS-02", "telescope_id": "MSTS-02", "visible": True},
         {"illuminator_id": "ILLS-02", "telescope_id": "MSTS-03", "visible": True},
     ]
+
+
+@pytest.fixture
+def model_repository(mocker):
+    """Return a model repository mock without a source selection (no model data needed)."""
+    repository = mocker.MagicMock(spec=ModelRepository)
+    repository.source_config = None
+    return repository
 
 
 @pytest.fixture
@@ -335,27 +344,6 @@ def test_simulate_empty_visibility_table(mock_pool, base_config, run_context):
     mock_pool.assert_not_called()
 
 
-@patch("simtools.model.site_model.SiteModel")
-def test_load_visibility_from_site_model(mock_site_model_class, base_config, run_context):
-    mock_site_model = MagicMock()
-    mock_site_model.get_parameter_value.return_value = [
-        {"illuminator_id": "ILLS-01", "telescope_id": "MSTS-01", "visible": True},
-        {"illuminator_id": "ILLS-02", "telescope_id": "MSTS-01", "visible": True},
-    ]
-    mock_site_model_class.return_value = mock_site_model
-
-    simulator = MultiIlluminatorSimulator(context=run_context, config=base_config)
-
-    assert simulator.visibility.n_valid_pairs == 2
-    mock_site_model_class.assert_called_once_with(
-        site="South",
-        model_version="6.0.0",
-        model_reader=simulator.model_reader,
-        context=simulator.context,
-    )
-    mock_site_model.get_parameter_value.assert_called_once_with("illuminator_telescope_visibility")
-
-
 @patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
 @patch("simtools.simtel.simulator_light_emission.SimulatorLightEmission")
 def test_simulate_with_wavelengths_provided(
@@ -650,20 +638,6 @@ def test_simulate_wavelength_labels_formatted_correctly(
     # Verify base label is preserved
     labels = [job["label"] for job in job_specs]
     assert all(label == "mytest" for label in labels)
-
-
-@patch("simtools.model.site_model.SiteModel")
-def test_load_visibility_from_file_parameter(mock_site_model_class, base_config, run_context):
-    from astropy.table import QTable
-
-    site_model = mock_site_model_class.return_value
-    site_model.get_parameter_type.return_value = "file"
-    site_model.get_parameter_table.return_value = QTable(
-        {"illuminator_id": ["ILLS-01"], "telescope_id": ["MSTS-01"], "visible": [True]}
-    )
-    simulator = MultiIlluminatorSimulator(context=run_context, config=base_config)
-    assert simulator.visibility.get_valid_pairs() == [("ILLS-01", "MSTS-01")]
-    site_model.get_parameter_table.assert_called_once_with("illuminator_telescope_visibility")
 
 
 @patch("simtools.simtel.multi_illuminator_simulator.SimulatorLightEmission")

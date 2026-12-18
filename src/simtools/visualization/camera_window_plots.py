@@ -13,7 +13,7 @@ def plot_comparison(offset_deg, cases, output_path, wavelength_nm=None):
     """
     offset = np.asarray(offset_deg, dtype=float)
     labels = {
-        "reference": "No window traced (camera_filter)",
+        "reference": "No window traced (filter transmission)",
         "flat": "Flat window",
         "spherical": "Spherical window",
     }

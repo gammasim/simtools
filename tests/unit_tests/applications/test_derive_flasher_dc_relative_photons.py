@@ -26,7 +26,7 @@ def test_parser_defaults():
     assert args.instrument_seed == 1
     assert args.max_workers == 1
     assert args.simulation_seed == 1
-    assert args.output_file == "flasher_dc_relative_photons_at_pixel.json"
+    assert args.output_file is None
     assert args.parameter_version == "1.0.0"
     assert args.plot is False
 
@@ -91,7 +91,8 @@ def test_main_writes_relative_photons(mocker, tmp_test_directory, run_context):
     count = mocker.patch.object(
         app, "count_flasher_photons", return_value=_photon_counts([2, 6, 4])
     )
-    write = mocker.patch.object(app.ModelDataWriter, "write_model_parameter")
+    write = mocker.patch.object(app.ModelDataWriter, "write_model_record")
+    write_table = mocker.patch.object(app.ModelDataWriter, "write_product_data")
 
     app.main()
 
@@ -103,17 +104,22 @@ def test_main_writes_relative_photons(mocker, tmp_test_directory, run_context):
     assert config["number_of_events"] == 3
     assert config["instrument_seed"] == 5
     assert count.call_args.kwargs == {"seed": 6, "max_workers": 2}
+    output_path = context.paths.get_output_directory() / app.PARAMETER_NAME
     kwargs = write.call_args.kwargs
-    assert kwargs["parameter_name"] == "flasher_dc_relative_photons_at_pixel"
+    assert kwargs["parameter"] == "light_source.emission.dc_illumination.relative_photons_at_pixel"
     assert kwargs["instrument"] == "MSFx-FlashCam-DC"
-    assert kwargs["unit"] == "dimensionless"
-    assert kwargs["output_file"] == (
-        context.paths.get_output_directory() / app.PARAMETER_NAME / "map.json"
-    )
+    assert kwargs["output_file"] == Path("map.json")
+    assert kwargs["output_path"] == output_path
     assert kwargs["metadata_input_dict"] is context.args
-    assert kwargs["model_reader"] is context.model_reader
+    assert kwargs["value"] == {"table": "flasher_dc_relative_photons_at_pixel-1.0.0.ecsv"}
+    table_kwargs = write_table.call_args.kwargs
+    assert table_kwargs["output_file"] == (
+        output_path / "flasher_dc_relative_photons_at_pixel-1.0.0.ecsv"
+    )
+    table = table_kwargs["product_data"]
+    assert list(table["pixel_id"]) == [0, 1, 2]
     # Existing pixels with photons: mean of [2, 6] is 4; the disabled pixel is zero.
-    assert kwargs["value"] == pytest.approx([0.5, 1.5, 0.0])
+    assert list(table["relative_photons"]) == pytest.approx([0.5, 1.5, 0.0])
     # Model files are exported to a temporary directory outside the output and removed after the run.
     model_directory = Path(init.call_args.kwargs["model_directory"])
     assert context.paths.get_output_directory() not in model_directory.parents
@@ -140,7 +146,8 @@ def test_main_plots_relative_photons(mocker, tmp_test_directory, run_context):
     camera = _camera(mocker)
     _patch_models(mocker, camera)
     mocker.patch.object(app, "count_flasher_photons", return_value=_photon_counts([1, 3, 0]))
-    mocker.patch.object(app.ModelDataWriter, "write_model_parameter")
+    mocker.patch.object(app.ModelDataWriter, "write_model_record")
+    mocker.patch.object(app.ModelDataWriter, "write_product_data")
     plot_map = mocker.patch.object(app, "plot_pixel_map")
     plot_radial = mocker.patch.object(app, "plot_radial_map")
 
@@ -177,3 +184,12 @@ def test_main_rejects_missing_calibration_device(mocker, run_context):
 
     with pytest.raises(ValueError, match="No calibration device found for telescope MSTx-FlashCam"):
         app.main()
+
+
+def test_record_file_name_defaults_to_record_and_version():
+    assert app._record_file_name({"output_file": None, "parameter_version": "2.0.0"}) == (
+        "light_source.emission.dc_illumination.relative_photons_at_pixel-2.0.0.json"
+    )
+    assert app._record_file_name({"output_file": "x.json", "parameter_version": "2.0.0"}) == (
+        "x.json"
+    )

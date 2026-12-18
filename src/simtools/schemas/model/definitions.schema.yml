@@ -1,0 +1,517 @@
+---
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:simtools:model:definitions:1.0.0
+title: Canonical physical value definitions
+$defs:
+  unit:
+    description: Unit of a quantity; null, '1' and 'dimensionless' stand for no unit.
+    type:
+    - string
+    - 'null'
+    enum:
+    - null
+    - '1'
+    - dimensionless
+    - m
+    - cm
+    - mm
+    - s
+    - ms
+    - us
+    - ns
+    - nm
+    - deg
+    - rad
+    - uT
+    - GHz
+    - MHz
+    - Hz
+    - mV
+    - V
+    - count
+    - ct / mV
+    - mV ns
+    - uA
+    - byte
+    - MB
+    - g/cm2
+    - GeV
+    - 1/(sr*ns*cm**2)
+    - MeV
+    - TeV
+  quantity:
+    description: Number with an optional unit, optional variations and optional systematic uncertainty.
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: number
+      unit:
+        $ref: '#/$defs/unit'
+      variations:
+        type: array
+        items:
+          $ref: '#/$defs/variation'
+      systematic_uncertainty:
+        type: object
+        additionalProperties: false
+        required:
+        - relative
+        - lower
+        - upper
+        properties:
+          relative:
+            type: boolean
+          lower:
+            type: number
+            minimum: 0
+          upper:
+            type: number
+            minimum: 0
+  distribution:
+    description: Gaussian distribution (sigma, optional mean), optionally truncated by bounds.
+    type: object
+    additionalProperties: false
+    required:
+    - type
+    - sigma
+    properties:
+      type:
+        const: gaussian
+      sigma:
+        type: number
+        minimum: 0
+      mean:
+        type: number
+      unit:
+        $ref: '#/$defs/unit'
+      lower_bound:
+        type: number
+      upper_bound:
+        type: number
+      lower_bound_inclusive:
+        type: boolean
+      upper_bound_inclusive:
+        type: boolean
+      bounds_policy:
+        const: resample
+    dependentSchemas:
+      bounds_policy:
+        anyOf:
+        - required:
+          - lower_bound
+        - required:
+          - upper_bound
+  variation:
+    description: 'Random variation of a value: the scope it applies to, whether it is relative, and its
+      distribution.'
+    type: object
+    additionalProperties: false
+    required:
+    - scope
+    - relative
+    - distribution
+    properties:
+      scope:
+        enum:
+        - photon
+        - channel
+        - event
+        - adc
+        - pulse
+        - run
+        - telescope
+      relative:
+        type: boolean
+      distribution:
+        $ref: '#/$defs/distribution'
+      lifetime:
+        enum:
+        - setup
+        - event
+        - pulse
+        - run
+        - photon
+      shared_across:
+        enum:
+        - telescope_channels
+        - pixel
+        - gain_channels
+      reported:
+        type: boolean
+  table_file:
+    description: Path of a table file relative to the record; absolute paths, URL schemes and parent directories
+      are not allowed.
+    type: string
+    minLength: 1
+    pattern: ^(?!/)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
+  frame:
+    description: Name of a coordinate frame.
+    type: string
+    minLength: 1
+  length_quantity:
+    description: Length with a unit (m, cm, mm or nm).
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - m
+        - cm
+        - mm
+        - nm
+  angle_quantity:
+    description: Angle with a unit (deg or rad).
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - deg
+        - rad
+  time_quantity:
+    description: Time with a unit (s, ms, us or ns).
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - s
+        - ms
+        - us
+        - ns
+  grammage_quantity:
+    description: Column density with the unit g/cm2.
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - g/cm2
+  magnetic_field_quantity:
+    description: Magnetic flux density with the unit uT.
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - uT
+  frequency_quantity:
+    description: Frequency with a unit (Hz, MHz or GHz).
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - Hz
+        - MHz
+        - GHz
+  voltage_quantity:
+    description: Voltage with a unit (mV or V).
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - mV
+        - V
+  table_reference:
+    description: 'Reference to a table file: {table: <file>}.'
+    type: object
+    additionalProperties: false
+    properties:
+      table:
+        $ref: '#/$defs/table_file'
+    required:
+    - table
+  normalized_even_polynomial_surface:
+    description: Surface given by an even polynomial with 20 coefficients (p0 to p19) of the radius normalized
+      to the reference radius (m).
+    type: object
+    additionalProperties: false
+    required:
+    - type
+    - coefficients
+    - reference_radius
+    properties:
+      type:
+        const: normalized_even_polynomial
+      coefficients:
+        type: object
+        additionalProperties: false
+        required: [p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19]
+        patternProperties:
+          ^p([0-9]|1[0-9])$:
+            $ref: '#/$defs/polynomial_coefficient'
+      reference_radius:
+        $ref: '#/$defs/metre_value'
+        properties:
+          value:
+            exclusiveMinimum: 0
+  mirror_degradation:
+    description: Mirror degradation factor (0 to 1) with an optional frame and an optional map table.
+    type: object
+    additionalProperties: false
+    properties:
+      frame:
+        $ref: '#/$defs/frame'
+      factor:
+        type: object
+        additionalProperties: false
+        properties:
+          value:
+            type: number
+            minimum: 0
+            maximum: 1
+        required:
+        - value
+      map:
+        $ref: '#/$defs/table_reference'
+    required:
+    - factor
+  mirror_panel_ring:
+    description: Ring of annular-sector mirror panels.
+    type: object
+    additionalProperties: false
+    properties:
+      kind:
+        description: Ring of annular-sector mirror panels
+        const: ring
+      count:
+        description: Number of mirror panels in the ring
+        type: integer
+        minimum: 1
+      r_min:
+        description: Inner radius of the ring
+        $ref: '#/$defs/panel_length_quantity'
+        properties:
+          value:
+            minimum: 0
+      r_max:
+        description: Outer radius of the ring
+        $ref: '#/$defs/panel_length_quantity'
+        properties:
+          value:
+            minimum: 0
+      phi0:
+        description: Start angle of the first mirror panel
+        $ref: '#/$defs/panel_angle_quantity'
+      dphi:
+        description: Angular extent of each mirror panel
+        $ref: '#/$defs/panel_angle_quantity'
+        properties:
+          value:
+            exclusiveMinimum: 0
+      gap:
+        description: Gap between neighboring mirror panels
+        $ref: '#/$defs/panel_length_quantity'
+        properties:
+          value:
+            minimum: 0
+    required:
+    - kind
+    - count
+    - r_min
+    - r_max
+    - phi0
+    - dphi
+    - gap
+  framed_ground_utm_position:
+    description: 'Position in ground (CORSIKA) and/or UTM coordinates: both (the duplication eases communication;
+      authoritative names the set that defines the position) or only one of them (at least one is required).'
+    type: object
+    additionalProperties: false
+    anyOf:
+    - required:
+      - ground
+    - required:
+      - utm
+    allOf:
+    - if:
+        required:
+        - ground
+        - utm
+      then:
+        required:
+        - authoritative
+    - if:
+        required:
+        - ground
+        not:
+          required:
+          - utm
+      then:
+        properties:
+          authoritative:
+            const: ground
+    - if:
+        required:
+        - utm
+        not:
+          required:
+          - ground
+      then:
+        properties:
+          authoritative:
+            const: utm
+    properties:
+      authoritative:
+        enum:
+        - utm
+        - ground
+      ground:
+        type: object
+        additionalProperties: false
+        required:
+        - frame
+        - site
+        - x
+        - y
+        - z
+        properties:
+          frame:
+            const: ground
+          site:
+            enum:
+            - North
+            - South
+          x:
+            $ref: '#/$defs/metre_value'
+          y:
+            $ref: '#/$defs/metre_value'
+          z:
+            $ref: '#/$defs/metre_value'
+      utm:
+        type: object
+        additionalProperties: false
+        required:
+        - frame
+        - reference_point
+        - site
+        - x
+        - y
+        - z
+        properties:
+          frame:
+            const: utm
+          reference_point:
+            const: ground_level
+          site:
+            enum:
+            - North
+            - South
+          x:
+            $ref: '#/$defs/metre_value'
+          y:
+            $ref: '#/$defs/metre_value'
+          z:
+            $ref: '#/$defs/metre_value'
+  energy_quantity:
+    description: Energy with a unit (MeV, GeV or TeV).
+    $ref: '#/$defs/quantity'
+    required:
+    - value
+    - unit
+    properties:
+      unit:
+        enum:
+        - MeV
+        - GeV
+        - TeV
+  cherenkov_wavelength:
+    description: Wavelength of Cherenkov light, 100 to 2000 nm.
+    $ref: '#/$defs/length_quantity'
+    quantity_range:
+      unit: nm
+      minimum: 100
+      maximum: 2000
+  effective_focal_length:
+    description: Effective focal length, 0 to 100 m.
+    $ref: '#/$defs/length_quantity'
+    quantity_range:
+      unit: m
+      minimum: 0
+      maximum: 100
+  trigger_time_range:
+    description: Range of a trigger time, 0 to 100 ns.
+    quantity_range:
+      unit: ns
+      minimum: 0
+      maximum: 100
+  trigger_time:
+    description: Trigger time (0 to 100 ns).
+    allOf:
+    - $ref: '#/$defs/time_quantity'
+    - $ref: '#/$defs/trigger_time_range'
+  trigger_time_variation:
+    description: Variation of a trigger time; an absolute variation is limited to 0 to 100 ns.
+    $ref: '#/$defs/variation'
+    if:
+      properties:
+        relative:
+          const: false
+    then:
+      properties:
+        distribution:
+          $ref: '#/$defs/trigger_time_range'
+          properties:
+            unit:
+              enum:
+              - ns
+              - us
+              - ms
+              - s
+  panel_length_quantity:
+    description: Optional-unit length of a mirror panel dimension (m, cm or mm).
+    $ref: '#/$defs/quantity'
+    properties:
+      unit:
+        enum:
+        - m
+        - cm
+        - mm
+  panel_angle_quantity:
+    description: Optional-unit angle of a mirror panel dimension (deg or rad).
+    $ref: '#/$defs/quantity'
+    properties:
+      unit:
+        enum:
+        - deg
+        - rad
+  polynomial_coefficient:
+    description: 'Coefficient of a polynomial: {value: <number>}.'
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    properties:
+      value:
+        type: number
+  metre_value:
+    description: 'Length in metres: {value, unit: m}.'
+    type: object
+    additionalProperties: false
+    required:
+    - value
+    - unit
+    properties:
+      value:
+        type: number
+      unit:
+        const: m

@@ -1,7 +1,8 @@
 """Compare star images without a traced window, with a flat and with a spherical window."""
 
+import copy
 import logging
-from copy import deepcopy
+import tempfile
 from pathlib import Path
 
 import astropy.units as u
@@ -9,10 +10,14 @@ import numpy as np
 from astropy.table import Table
 from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
     DETECTED,
-    optical_model_from_records,
+    optical_model_from_bundle,
 )
 
+from simtools.data_model import model_schema
+from simtools.model.mirrors import is_dual_mirror
 from simtools.model.model_utils import initialize_simulation_models
+from simtools.model.telescope_geometry import DISH_PATH
+from simtools.model_repository.obdeect_bundles import write_telescope_bundles
 from simtools.ray_tracing.window_study_analysis import measure_image
 from simtools.ray_tracing.window_study_geometry import camera_edge_angle, panel_ray_angle_range
 from simtools.visualization.camera_window_plots import plot_comparison, plot_image_pairs
@@ -22,74 +27,104 @@ logger = logging.getLogger(__name__)
 # Allowed margin when comparing ray angles with the range the mirror panels deliver.
 ANGLE_TOLERANCE_DEG = 1.0
 
+FILTER_PATH = "telescope.camera.window.filter.transmission"
+WINDOW_MODEL_PATH = "telescope.camera.window.model"
+WINDOW_GEOMETRY_PATH = "telescope.camera.window.traced.geometry"
+WINDOW_PATHS = (
+    WINDOW_GEOMETRY_PATH,
+    "telescope.camera.window.traced.refractive_index",
+    "telescope.camera.window.traced.internal_transmittance",
+)
+
 
 def _reference_filter(telescope, wavelength_nm):
-    """Return the measured normal-incidence camera-filter transmission."""
-    record = telescope.parameters.get("camera_filter")
-    if not record or not record.get("value") or str(record["value"]).strip().lower() == "none":
-        raise ValueError("A measured camera_filter table is required for the reference")
-    table = Table.read(Path(telescope.config_file_directory) / record["value"])
+    """Return the measured normal-incidence filter transmission."""
+    if not telescope.has(FILTER_PATH):
+        raise ValueError(f"A measured filter table ({FILTER_PATH}) is required for the reference")
+    table = telescope.table(FILTER_PATH)
     if "incidence_angle" in table.colnames:
-        raise ValueError("Angular camera_filter tables are not supported by this study")
+        raise ValueError("Angular filter transmission tables are not supported by this study")
     if not {"wavelength", "transmission"}.issubset(table.colnames):
-        raise ValueError("camera_filter requires wavelength and transmission columns")
+        raise ValueError(f"{FILTER_PATH} requires wavelength and transmission columns")
     wave = u.Quantity(table["wavelength"], copy=False).to_value(u.nm)
     transmission = np.asarray(table["transmission"], dtype=float)
     if len(wave) < 2 or not np.all(np.diff(wave) > 0) or not np.all(np.isfinite(transmission)):
-        raise ValueError("camera_filter needs a finite, strictly increasing wavelength table")
+        raise ValueError(f"{FILTER_PATH} needs a finite, strictly increasing wavelength table")
     if np.any((transmission < 0) | (transmission > 1)):
-        raise ValueError("camera_filter transmission must be between zero and one")
+        raise ValueError(f"{FILTER_PATH} transmission must be between zero and one")
     if not wave[0] <= wavelength_nm <= wave[-1]:
-        raise ValueError("Study wavelength is outside the camera_filter wavelength range")
+        raise ValueError(f"Study wavelength is outside the {FILTER_PATH} wavelength range")
     return float(np.interp(wavelength_nm, wave, transmission))
 
 
-def _compile_models(telescope, zenith_deg, instrument_seed):
-    """Compile the three paired models without modifying the telescope's parameter records.
+def _window_geometries(telescope):
+    """Return the spherical and the flat window geometry of the study.
 
-    The reference does not trace the window; the measured filter applies. The flat and spherical
-    windows are traced with the same thickness, flange plane and material tables, and no filter.
+    The ring between aperture and outer diameter is transparent: a flat ring for the dome. The
+    flat window has the same thickness, diameters and flange plane.
     """
-    records = {
-        name: deepcopy(record)
-        for name, record in telescope.parameters.items()
-        if isinstance(record, dict) and "value" in record
-    }
-    if "camera_window_parameters" not in records:
-        raise ValueError("The telescope model requires camera_window_parameters")
-    window = records["camera_window_parameters"]["value"]
-    if window.get("shape") != "sphere":
+    for path in WINDOW_PATHS:
+        if not telescope.has(path):
+            raise ValueError(f"The telescope model requires {path}")
+    spherical = copy.deepcopy(telescope.value(WINDOW_GEOMETRY_PATH))
+    if spherical.get("shape") != "sphere":
         raise ValueError("The camera-window comparison requires spherical input geometry")
-    # The ring between aperture and outer diameter is transparent: flat for the dome.
-    window["opaque_rim"] = False
-    window["flat_rim"] = True
-    directory = Path(telescope.config_file_directory)
+    spherical["opaque_rim"] = False
+    spherical["flat_rim"] = True
+    flat = {
+        key: value
+        for key, value in spherical.items()
+        if key not in ("radius_of_curvature", "flat_rim")
+    }
+    flat["shape"] = "flat"
+    for geometry in (spherical, flat):
+        model_schema.validate_value(WINDOW_GEOMETRY_PATH, geometry)
+    return spherical, flat
 
-    def read_file(name):
-        return (directory / records[name]["value"]).read_text(encoding="utf-8")
 
+def _window_bundle(bundle, selected, geometry, directory):
+    """Write a copy of a telescope bundle with a window selection (and geometry)."""
+    variant = copy.copy(bundle)
+    variant.set_value(WINDOW_MODEL_PATH, {"selected": selected})
+    if geometry is not None:
+        variant.set_value(WINDOW_GEOMETRY_PATH, geometry)
+    return variant.write(directory)
+
+
+def _compile_models(telescope, zenith_deg, instrument_seed):
+    """Compile the three paired models without modifying the telescope model.
+
+    The reference does not trace the window (the filter selection); the measured filter applies.
+    The flat and spherical windows are traced with the same thickness, flange plane and
+    material tables; the filter is not applied.
+    """
+    spherical, flat = _window_geometries(telescope)
     options = {
         "configuration_seed": instrument_seed,
         "propagation_group_index": 1.0,
         "zenith_deg": zenith_deg,
-        "provenance": {"telescope": telescope.name, "model_version": telescope.model_version},
     }
-    reference = optical_model_from_records(records, read_file, camera_window="flat", **options)
-    traced = {}
-    for name, shape in (("flat", "flat"), ("spherical", "sphere")):
-        window_records = deepcopy(records)
-        window_records["camera_filter"]["value"] = None
-        parameters = window_records["camera_window_parameters"]["value"]
-        if shape == "flat":
-            parameters["shape"] = "flat"
-            parameters.pop("radius_of_curvature", None)
-            parameters.pop("flat_rim", None)
-        traced[name] = optical_model_from_records(
-            window_records, read_file, camera_window="sphere", **options
+    cases = {
+        "reference": ("filter", None),
+        "flat": ("traced", flat),
+        "spherical": ("traced", spherical),
+    }
+    with tempfile.TemporaryDirectory(prefix="simtools-camera-window-") as temporary:
+        directory = Path(temporary)
+        _, site_bundle = write_telescope_bundles(
+            telescope.model_version, telescope.name, directory / "model", model=telescope
         )
-    models = {"reference": reference, **traced}
-    for name, model in traced.items():
-        if model.document["sampling"] != reference.document["sampling"]:
+        instrument = telescope.bundles["instrument"]
+        models = {
+            name: optical_model_from_bundle(
+                _window_bundle(instrument, selected, geometry, directory / name),
+                site_bundle,
+                **options,
+            )
+            for name, (selected, geometry) in cases.items()
+        }
+    for name in ("flat", "spherical"):
+        if models[name].document["sampling"] != models["reference"].document["sampling"]:
             raise ValueError(f"Reference and {name} models do not have the same sampling domain")
     return models
 
@@ -293,7 +328,7 @@ def evaluate_window_study(telescope, args, destination):
     step = u.Quantity(args["offset_step"]).to_value(u.deg)
     offsets = _offsets(camera_edge_angle(telescope.camera, azimuth), step)
     filter_transmission = _reference_filter(telescope, wavelength)
-    if telescope.parameters["mirror_class"]["value"] != 0:
+    if is_dual_mirror(telescope):
         raise ValueError("Camera-window study currently supports single-mirror telescopes only")
     focus_m = telescope.camera.focal_length * 0.01
     camera_rotation = np.rad2deg(telescope.camera.pixels.get("rotate_angle", 0.0)) + 90.0
@@ -301,7 +336,7 @@ def evaluate_window_study(telescope, args, destination):
     panel_angles = panel_ray_angle_range(
         telescope.mirrors.mirror_table,
         focus_m,
-        bool(telescope.parameters.get("parabolic_dish", {}).get("value", False)),
+        telescope.value(DISH_PATH)["shape"] == "parabolic",
     )
     settings = {
         "azimuth": azimuth,
@@ -336,14 +371,9 @@ def evaluate_window_study(telescope, args, destination):
         flat_rim=True,
         source="star at infinity",
         angular_conversion="focal-plane displacement / effective focal length",
-        reference_filter_version=telescope.parameters["camera_filter"].get("parameter_version"),
+        reference_filter_version=telescope.parameter_version(FILTER_PATH),
         window_parameter_versions={
-            name: telescope.parameters[name].get("parameter_version")
-            for name in (
-                "camera_window_parameters",
-                "camera_window_refractive_index",
-                "camera_window_transmittance",
-            )
+            path: telescope.parameter_version(path) for path in WINDOW_PATHS
         },
         reference_model_sha256=models["reference"].sha256,
         flat_model_sha256=models["flat"].sha256,

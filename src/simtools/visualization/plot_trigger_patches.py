@@ -25,7 +25,7 @@ REPORT_INK = "#17324d"
 REPORT_MUTED = "#5c7186"
 
 
-def analyze_trigger_patch_configuration(camera, trigger_groups, trigger_members):
+def analyze_trigger_patch_configuration(camera, trigger_groups, trigger_members, *, trigger_type):
     """
     Calculate per-pixel patch distances and per-group spatial summaries.
 
@@ -34,9 +34,11 @@ def analyze_trigger_patch_configuration(camera, trigger_groups, trigger_members)
     camera : Camera
         Camera geometry with pixel IDs and neighbor lookup.
     trigger_groups : astropy.table.Table
-        Group definitions with ``group_id`` and ``kind`` columns.
+        Group definitions with ``group_id`` column.
     trigger_members : astropy.table.Table
         Memberships with ``group_id`` and ``pixel_id`` columns.
+    trigger_type : str
+        Camera trigger type (``telescope.camera.trigger.logic`` type), used as kind of all groups.
 
     Returns
     -------
@@ -52,7 +54,7 @@ def analyze_trigger_patch_configuration(camera, trigger_groups, trigger_members)
     pixel_ids, x_coordinates, y_coordinates = _camera_geometry(camera)
     pixel_indices = {int(pixel_id): index for index, pixel_id in enumerate(pixel_ids)}
     group_ids, group_kinds, group_members = _validated_group_membership(
-        trigger_groups, trigger_members, pixel_indices
+        trigger_groups, trigger_members, pixel_indices, trigger_type
     )
     neighbors = camera.get_neighbor_pixels()
     if len(neighbors) != len(pixel_ids):
@@ -171,10 +173,10 @@ def _camera_geometry(camera):
     return pixel_ids, x_coordinates, y_coordinates
 
 
-def _validated_group_membership(trigger_groups, trigger_members, pixel_indices):
+def _validated_group_membership(trigger_groups, trigger_members, pixel_indices, trigger_type):
     """Validate trigger identifiers and return distinct pixel membership sets."""
     group_ids = _required_column(trigger_groups, GROUP_ID)
-    group_kinds = _required_column(trigger_groups, GROUP_KIND)
+    group_kinds = [trigger_type] * len(group_ids)
     member_groups = _required_column(trigger_members, GROUP_ID)
     member_pixels = _required_column(trigger_members, "pixel_id")
     if len(set(map(int, group_ids))) != len(group_ids):

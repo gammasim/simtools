@@ -10,11 +10,11 @@ applications:
   preparation:
   - application: simtools-get-model-parameter
     configuration:
-      parameter: pm_photoelectron_spectrum
+      model_version: 8.0.0
+      parameter: telescope.camera.photodetector.single_photoelectron_response
       parameter_version: 2.0.0
       site: North
       telescope: LSTN-design
-      export_model_file: true
       export_model_file_as_table: true
       output_file: reference_spectrum.ecsv
   configuration:
@@ -43,7 +43,7 @@ applications:
         # The model reference uses a different afterpulse measurement.
         columns: [amplitude, response]
       - type: data_schema
-        schema: model_parameters/pm_photoelectron_spectrum.schema.yml
+        schema: model_parameters/telescope/camera/photodetector/single_photoelectron_response.schema.yml
       - type: table
         minimum_rows: 2101
         columns:

@@ -621,13 +621,6 @@ PLOT_ALL_LAYOUTS = _argument(
     action="store_true",
 )
 
-IGNORE_MISSING_DESIGN_MODEL = _argument(
-    "ignore_missing_design_model",
-    _SIMULATION_MODEL_GROUP,
-    help="Ignore missing design model definition of model repository",
-    action="store_true",
-)
-
 SIMULATION_SOFTWARE = _argument(
     "simulation_software",
     "simulation software",

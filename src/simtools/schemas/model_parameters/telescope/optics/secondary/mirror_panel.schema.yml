@@ -1,0 +1,26 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.mirror_panel
+description: >-
+  Layout of the mirror panels of the secondary of a dual-mirror telescope, as rings of
+  annular-sector panels. Not set if the secondary is a single piece.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    value:
+      description: Rings of mirror panels
+      type: array
+      items:
+        $ref: urn:simtools:model:definitions:1.0.0#/$defs/mirror_panel_ring
+      minItems: 1
+  required:
+  - value
+optional: true
+applies_to:
+  telescope.optics.design:
+  - dual_mirror
+legacy_description:
+- parameter: secondary_mirror_segmentation
+  description: >-
+    Validated mirror segment and segment-group definitions.

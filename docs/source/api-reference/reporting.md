@@ -75,3 +75,10 @@ The reporting modules read model parameter values and descriptions from the mode
 .. automodule:: reporting.model_figures
    :members:
 ```
+
+## model_listing
+
+```{eval-rst}
+.. automodule:: reporting.model_listing
+   :members:
+```

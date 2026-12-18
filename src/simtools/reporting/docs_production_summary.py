@@ -4,55 +4,46 @@ from pathlib import Path
 
 from packaging.version import Version
 
-from simtools.io import ascii_handler
-from simtools.model_repository import files
+from simtools.reporting import model_listing as ml
 
 
-def collect_production_descriptions(data_path=None, model_reader=None):
-    """Collect production versions and descriptions from simulation-models info files.
+def collect_production_descriptions(model_reader):
+    """Collect production versions and descriptions from the model repository.
 
     Parameters
     ----------
-    data_path : str or Path, optional
-        Path to the simulation-models repository root.
-    model_reader : SimulationModelReader, optional
-        Reader for a filesystem or Git simulation-model source.
+    model_reader : ModelRepository
+        Model repository providing the production versions and their release records.
 
     Returns
     -------
     list[tuple]
-        List with ``(model_version, description)`` pairs from the model source.
+        List with ``(model_version, description)`` pairs, oldest version first.
     """
-    if model_reader is not None:
-        return model_reader.get_production_descriptions()
-    if data_path is None:
-        raise ValueError("A model path or model reader is required.")
-
-    productions_path = Path(data_path) / "simulation-models" / "productions"
-
-    info_files = set(productions_path.glob("*/info.yaml")) | set(
-        productions_path.glob("*/info.yml")
-    )
-    return files.collect_production_descriptions(info_files, ascii_handler.collect_data_from_file)
+    return [
+        (
+            version,
+            str(ml.model_update_info(model_reader, version).get("description", "")).strip(),
+        )
+        for version in model_reader.model_versions()
+    ]
 
 
-def write_production_summary_markdown(data_path=None, output_file=None, model_reader=None):
+def write_production_summary_markdown(output_file=None, model_reader=None):
     """Write a markdown table with production versions and short descriptions.
 
     Parameters
     ----------
-    data_path : str or Path, optional
-        Path to the simulation-models repository root.
-    output_file : str or Path, optional
+    output_file : str or Path
         Markdown file to write.
-    model_reader : SimulationModelReader, optional
-        Reader for a filesystem or Git simulation-model source.
+    model_reader : ModelRepository
+        Model repository providing the production versions and their release records.
     """
     if output_file is None:
         raise ValueError("An output file is required.")
 
     descriptions = sorted(
-        collect_production_descriptions(data_path=data_path, model_reader=model_reader),
+        collect_production_descriptions(model_reader),
         key=lambda item: Version(item[0]),
         reverse=True,
     )

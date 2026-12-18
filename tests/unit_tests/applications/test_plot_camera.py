@@ -66,6 +66,7 @@ def test_main_selects_plot_path(patch_ids, pixel, expected, mocker):
     )
     mocker.patch.object(plot_camera, "APPLICATION").start.return_value = app_context
     mocker.patch.object(plot_camera, "TelescopeModel", return_value=tel_model)
+    mocker.patch.object(plot_camera, "export_model_files")
     mocker.patch.object(plot_camera, "trigger_patches_for_pixel", return_value=[0])
     mock_layout = mocker.patch.object(plot_camera, "plot_pixel_layout")
     mock_read = mocker.patch.object(plot_camera, "read_selected_trigger_patches")

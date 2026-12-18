@@ -110,40 +110,15 @@ def _skip_incompatible_simtel(result):
         pytest.skip(reason)
 
 
+PULSE_SHAPE_PATH = "telescope.camera.signal_chain.pulse_shape"
+
+
 def _pulse_model(source):
     """Read the pulse model selected for the workflow."""
     reader = create_model_reader_from_configuration(source)
     return TelescopeModel(
         site="North", telescope_name="LSTN-01", model_version="8.0.0", model_reader=reader
     )
-
-
-def test_dictionary_pulse_output_validation(tmp_test_directory):
-    """Validate linear-only outputs for an inline pulse parameter."""
-
-    class DictionaryModel:
-        def get_parameter_value(self, _name):
-            return {"columns": ["time", "amplitude"], "rows": [[0, 1]]}
-
-        def get_parameter_version(self, _name):
-            return "2.0.0"
-
-    directory = Path(tmp_test_directory)
-    table = Table(
-        rows=[
-            (gain, LINEAR, level, level, level, level, 1)
-            for gain in ("HG", "LG")
-            for level in (1, 2)
-        ],
-        names=("gain", RESPONSE, INTENSITY, PEAK, ADC_SUM, WIDTH, "event_count"),
-    )
-    table.write(directory / "pulse_response.ecsv")
-    table.write(directory / "pulse_response_summary.ecsv")
-    (directory / "linear").mkdir()
-    table.write(directory / "linear" / "pulse_response_summary.ecsv")
-    model = DictionaryModel()
-    _check_template_rows(directory, model, {"configuration": {"illumination": [1, 2]}})
-    _check_response_curves(directory, True, model)
 
 
 def _check_template_rows(directory, model, application):
@@ -186,13 +161,10 @@ def _check_response_curves(directory, template, model):
         assert np.array_equal(response_hg[INTENSITY], linear_hg[INTENSITY])
         if _has_nonlinear_pulse(model):
             assert not np.allclose(response_hg[PEAK], linear_hg[PEAK])
-        elif model.get_parameter_version("fadc_pulse_shape") == "2.0.0":
+        elif model.parameter_version(PULSE_SHAPE_PATH) == "2.0.0":
             assert np.allclose(response_hg[PEAK], linear_hg[PEAK])
 
 
 def _has_nonlinear_pulse(model):
     """Identify pulse tables containing nonlinear templates."""
-    value = model.get_parameter_value("fadc_pulse_shape")
-    if isinstance(value, dict):
-        return "template_kind" in value["columns"]
-    return "template_kind" in model.get_parameter_table("fadc_pulse_shape").colnames
+    return "template_kind" in model.table(PULSE_SHAPE_PATH).colnames

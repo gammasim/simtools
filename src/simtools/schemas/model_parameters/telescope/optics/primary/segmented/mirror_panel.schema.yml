@@ -1,0 +1,58 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.primary.segmented.mirror_panel
+description: >-
+  Layout of the mirror panels of the primary, one row per panel (for aspheric primaries kept as
+  test data only).
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+  required:
+  - table
+table:
+  columns:
+  - name: x
+    description: Mirror panel x position
+    unit: cm
+    datatype: float64
+  - name: y
+    description: Mirror panel y position
+    unit: cm
+    datatype: float64
+  - name: diameter
+    description: Mirror panel diameter (flat-to-flat for hexagonal and square panels)
+    unit: cm
+    datatype: float64
+    exclusiveMinimum: 0
+  - name: focal_length
+    description: Mirror panel focal length
+    unit: cm
+    datatype: float64
+    minimum: 0
+  - name: shape_type
+    description: Mirror panel shape code
+    unit: null
+    datatype: float64
+  - name: z
+    description: Mirror panel z position
+    unit: cm
+    datatype: float64
+  - name: mirror_panel_id
+    description: Mirror panel number in the original list
+    unit: null
+    datatype: int64
+    minimum: 0
+applies_to:
+  telescope.optics.primary.type:
+  - segmented
+  - aspheric
+legacy_description:
+- parameter: mirror_list
+  description: >-
+    List of mirror positions, diameters, focal lengths, and shape codes.
+- parameter: mirror_panel_2f_measurements
+  description: >-
+    Mirror panel 2F measurements determining panel radius and panel PSF.

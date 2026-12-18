@@ -44,7 +44,7 @@ Plot tabular data for a specific type defined in the schema file:
 .. code-block:: console
 
     simtools-plot-tabular-data \\
-        --parameter atmospheric_profile \\
+        --parameter environment.atmosphere.profile \\
         --parameter_version 1.0.0 \\
         --site North \\
         --plot_type refractive_index_vs_altitude
@@ -54,7 +54,7 @@ Plot tabular data for all types defined in the schema file:
 .. code-block:: console
 
     simtools-plot-tabular-data \\
-        --parameter fadc_pulse_shape \\
+        --parameter telescope.camera.signal_chain.pulse_shape \\
         --parameter_version 1.0.0 \\
         --site North \\
         --telescope LSTN-01 \\

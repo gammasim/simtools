@@ -1,0 +1,37 @@
+---
+schema_version: 1.0.0
+parameter: telescope.optics.secondary.reflectivity
+description: >-
+  Secondary-mirror reflectivity table.
+value_schema:
+  $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_reference
+table:
+  columns:
+  - name: wavelength
+    description: Wavelength
+    unit: nm
+    datatype: float64
+    exclusiveMinimum: 0
+  - name: reflectivity
+    description: Reflectivity
+    unit: null
+    datatype: float64
+    minimum: 0
+    maximum: 1
+applies_to:
+  telescope.optics.design:
+  - dual_mirror
+plot_configuration:
+- type: secondary_mirror_reflectivity
+  title: Secondary mirror reflectivity
+  xtitle: Wavelength [nm]
+  ytitle: Reflectivity
+  no_markers: true
+  tables:
+  - parameter: telescope.optics.secondary.reflectivity
+    column_x: wavelength
+    column_y: reflectivity
+legacy_description:
+- parameter: secondary_mirror_reflectivity
+  description: >-
+    Secondary mirror reflectivity measured directly on the facet as function of wavelength.

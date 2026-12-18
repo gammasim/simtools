@@ -23,7 +23,8 @@ APPLICATION = ApplicationDefinition.for_module(
             "refractive_index_file",
             help=(
                 "ECSV file with the refractive index (columns wavelength and refractive_index) "
-                "to use instead of the camera_window_refractive_index model parameter."
+                "to use instead of the telescope.camera.window.traced.refractive_index model "
+                "parameter."
             ),
             type=Path,
         ),

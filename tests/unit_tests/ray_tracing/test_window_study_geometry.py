@@ -104,9 +104,9 @@ def test_panel_ray_angle_range():
 
     table = Table(
         {
-            "mirror_x": [100.0, 400.0] * u.cm,
-            "mirror_y": [0.0, 300.0] * u.cm,
-            "mirror_diameter": [150.0, 150.0] * u.cm,
+            "x": [100.0, 400.0] * u.cm,
+            "y": [0.0, 300.0] * u.cm,
+            "diameter": [150.0, 150.0] * u.cm,
         }
     )
     low, high = panel_ray_angle_range(table, 10.0)

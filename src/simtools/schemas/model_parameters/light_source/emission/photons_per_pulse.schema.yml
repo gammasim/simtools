@@ -1,0 +1,64 @@
+---
+schema_version: 1.0.0
+parameter: light_source.emission.photons_per_pulse
+description: >-
+  Mean number of photons per pulse, as the photons arriving at the reference pixel and/or as the
+  photons emitted. At least one is given.
+value_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    at_pixel:
+      description: Photons arriving at the reference pixel (used by direct injection)
+      type: integer
+      minimum: 0
+    emitted:
+      description: Photons emitted, counted as for isotropic emission into the full solid angle (used by the full light-emission simulation)
+      type: integer
+      minimum: 0
+    relative_jitter:
+      description: Relative pulse-to-pulse RMS fluctuation of the photon counts
+      type: object
+      additionalProperties: false
+      required:
+      - value
+      properties:
+        value:
+          type: number
+          minimum: 0
+  anyOf:
+  - required:
+    - at_pixel
+  - required:
+    - emitted
+legacy_description:
+- parameter: flasher_photons
+  description: >-
+    Number of photons emitted by the flasher device.
+- parameter: flasher_photons_at_pixel
+  description: >-
+    Number of flasher photons at each photodetector.
+- parameter: flasher_var_photons
+  description: >-
+    Variance on the number of photons per flasher shot.
+- parameter: flasher_var_photons_at_pixel
+  description: >-
+    Variance on the number of photons at each photodetector.
+- parameter: laser_photons
+  description: >-
+    Number of laser photons at each photo detector.
+- parameter: laser_var_photons
+  description: >-
+    Relative variation of laser shots from shot to shot, independent for each telescope.
+- parameter: led_photons
+  description: >-
+    The intensity of LEDs assumed to sit in the camera lid in front of each pixel \ (like originally
+    HESS CT3) when simulating extra calibration-type events (with LED_EVENTS greater than zero).\
+    Typically this would be single-p.e. calibration events without NSB background.
+- parameter: led_var_photons
+  description: >-
+    Variation of the average amplitude of the LEDs in front of each pixel,\ from pixel to pixel (not
+    including the statistical event-to-event fluctuation).
+- parameter: photons_per_run
+  description: >-
+    Number of total emitted photons by the calibration light source per run.

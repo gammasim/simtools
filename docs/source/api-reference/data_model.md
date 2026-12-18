@@ -9,6 +9,13 @@ File-backed model parameters use validated Astropy ECSV assets as their canonica
 representation. Structured JSON records are reserved for non-tabular values such as mirror
 segmentation; sim_telarray text is generated only by the simulator adapters.
 
+## model_schema
+
+```{eval-rst}
+.. automodule:: simtools.data_model.model_schema
+   :members:
+```
+
 (datareader)=
 
 ## data_reader
@@ -88,13 +95,6 @@ segmentation; sim_telarray text is generated only by the simulator adapters.
 
 ```{eval-rst}
 .. automodule:: data_model.schema_loader
-   :members:
-```
-
-## parameter_catalog
-
-```{eval-rst}
-.. automodule:: data_model.parameter_catalog
    :members:
 ```
 

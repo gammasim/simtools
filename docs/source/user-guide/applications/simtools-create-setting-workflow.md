@@ -9,32 +9,33 @@
 Prepare a simple model-parameter setting from a value, version, instrument, and scientific
 description. Run from the parameter-setting repository, or select its root with `--output_path`.
 
-For parameters with multiple typed values, pass a bracketed list and include units for unitful
-values. For example:
+The value is a JSON record value in the shape given by the parameter descriptor, with units
+for unitful fields. For example:
 
 ```console
 simtools-create-setting-workflow \
-  --instrument LSFN-design --parameter flasher_pulse_shape \
-  --value '["Gauss-Exponential", "0.4 ns", "1.59 ns"]' \
+  --instrument LSFN-design --parameter light_source.emission.pulse_shape \
+  --value '{"type": "gaussian_exponential", "decay_time": {"value": 0.4, "unit": "ns"}, "sigma": {"value": 1.59, "unit": "ns"}}' \
   --parameter_version 1.0.1 \
   --description "Set pulse shape, width, and decay time"
 ```
 
 ```console
 simtools-create-setting-workflow \
-  --instrument LSTN-design --parameter min_photons \
-  --value 121 --parameter_version 2.0.1 \
+  --instrument LSTN-design --parameter software.telescope_simulation.photon_threshold \
+  --value '{"value": 121}' --parameter_version 2.0.1 \
   --description "Updated photon threshold" --run
 ```
 
-The command creates `input/INSTRUMENT/PARAMETER/ACTIVITY/config.yml` and `input.meta.yml`.
+The command creates `input/INSTRUMENT/<record path>/ACTIVITY/config.yml` and `input.meta.yml`,
+where the record path of `software.telescope_simulation.photon_threshold` gives the nested directories.
 It generates IDs, timestamps, contact defaults, and an unambiguous site automatically.
 Use `--site` for instruments shared between sites and `--source_url` for a reference.
 The source reference is included in the scientific description and output metadata.
 Select a model repository with the usual `--simulation_models_path` or Git-source options.
 
 Without `--run`, only the inputs are prepared. With it, the existing workflow runner writes
-the parameter JSON and metadata under `output/INSTRUMENT/PARAMETER/ACTIVITY/`.
+the parameter JSON and metadata under `output/INSTRUMENT/<record path>/ACTIVITY/`.
 Identical inputs reuse their workflow; conflicting values, descriptions, contacts, or runtime
 definitions require a new parameter version. Retrying a prepared workflow uses the same
 activity output directory. No additional execution or provenance directories are created.

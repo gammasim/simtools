@@ -1,83 +1,117 @@
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
-from simtools.applications import maintain_simulation_model_add_production as add_production
-
-MODEL_VERSION_KEY = "model_version"
-SIMULATION_MODELS_PATH_KEY = "simulation_models_path"
-SETTING_WORKFLOWS_GIT_TAG_KEY = "setting_workflows_git_tag"
-INITIALIZE_FROM_KEY = "initialize_from"
-INITIALIZE_UPDATE_TYPE_KEY = "initialize_update_type"
-APPLICATION_ATTRIBUTE = "APPLICATION"
-BASE_MODEL_VERSION = "7.0.0"
-NEW_MODEL_VERSION = "7.0.1"
-SECOND_NEW_MODEL_VERSION = "7.0.2"
-PATCH_UPDATE = "patch_update"
-FULL_UPDATE = "full_update"
+from simtools.applications import maintain_simulation_model_add_production as application
 
 
-@pytest.mark.parametrize("update_type", [PATCH_UPDATE, FULL_UPDATE])
-def test_main_initializes_without_generating(mocker, tmp_test_directory, update_type):
-    context = mocker.Mock()
-    context.args = {
-        MODEL_VERSION_KEY: [NEW_MODEL_VERSION],
-        SIMULATION_MODELS_PATH_KEY: tmp_test_directory,
-        SETTING_WORKFLOWS_GIT_TAG_KEY: None,
-        INITIALIZE_FROM_KEY: BASE_MODEL_VERSION,
-        INITIALIZE_UPDATE_TYPE_KEY: update_type,
-    }
-    application = mocker.Mock()
-    application.start.return_value = context
-    mocker.patch.object(add_production, APPLICATION_ATTRIBUTE, application)
-    initialize = mocker.patch.object(add_production.maintenance, "initialize_production")
-    generate = mocker.patch.object(add_production.maintenance, "generate_new_production")
-
-    add_production.main()
-
-    simulation_models_path = add_production.Path(tmp_test_directory)
-    initialize.assert_called_once_with(
-        simulation_models_path, NEW_MODEL_VERSION, BASE_MODEL_VERSION, update_type
+def _context(mocker, args):
+    context = SimpleNamespace(args=args, logger=mocker.Mock())
+    mocker.patch(
+        "simtools.application.definition.ApplicationDefinition.start", return_value=context
     )
-    generate.assert_not_called()
+    return context
 
 
-def test_main_generates_production_without_initialization(mocker, tmp_test_directory):
-    context = mocker.Mock()
-    context.args = {
-        MODEL_VERSION_KEY: [NEW_MODEL_VERSION],
-        SIMULATION_MODELS_PATH_KEY: tmp_test_directory,
-        SETTING_WORKFLOWS_GIT_TAG_KEY: None,
-        INITIALIZE_FROM_KEY: None,
-        INITIALIZE_UPDATE_TYPE_KEY: PATCH_UPDATE,
+def _args(**overrides):
+    args = {
+        "model_version": ["8.0.0"],
+        "simulation_models_path": "/models",
+        "setting_repository_path": None,
+        "setting_workflows_git_tag": None,
+        "initialize_from": None,
+        "initialize_update_type": "patch_update",
+        "check": False,
+        "ignore_existing_parameter_version": False,
     }
-    application = mocker.Mock()
-    application.start.return_value = context
-    mocker.patch.object(add_production, APPLICATION_ATTRIBUTE, application)
-    initialize = mocker.patch.object(add_production.maintenance, "initialize_production")
-    generate = mocker.patch.object(add_production.maintenance, "generate_new_production")
+    args.update(overrides)
+    return args
 
-    add_production.main()
 
-    initialize.assert_not_called()
-    generate.assert_called_once_with(
-        model_version=[NEW_MODEL_VERSION],
-        simulation_models_path=add_production.Path(tmp_test_directory),
+def test_main_builds_production(mocker, tmp_test_directory):
+    _context(mocker, _args(setting_repository_path=Path(tmp_test_directory)))
+    build = mocker.patch.object(application.production_builder, "build_production")
+
+    application.main()
+
+    build.assert_called_once_with(
+        Path("/models"),
+        "8.0.0",
+        setting_repository_path=Path(tmp_test_directory),
         setting_workflows_git_tag=None,
-        context=context,
+        ignore_existing=False,
     )
 
 
-def test_main_rejects_multiple_versions_when_initializing(mocker, tmp_test_directory):
-    context = mocker.Mock()
-    context.args = {
-        MODEL_VERSION_KEY: [NEW_MODEL_VERSION, SECOND_NEW_MODEL_VERSION],
-        SIMULATION_MODELS_PATH_KEY: tmp_test_directory,
-        SETTING_WORKFLOWS_GIT_TAG_KEY: None,
-        INITIALIZE_FROM_KEY: BASE_MODEL_VERSION,
-        INITIALIZE_UPDATE_TYPE_KEY: PATCH_UPDATE,
-    }
-    application = mocker.Mock()
-    application.start.return_value = context
-    mocker.patch.object(add_production, APPLICATION_ATTRIBUTE, application)
+def test_main_passes_git_tag_and_ignore_flag(mocker):
+    _context(
+        mocker,
+        _args(setting_workflows_git_tag="tag-1", ignore_existing_parameter_version=True),
+    )
+    build = mocker.patch.object(application.production_builder, "build_production")
 
-    with pytest.raises(ValueError, match="requires exactly one --model_version"):
-        add_production.main()
+    application.main()
+
+    assert build.call_args.kwargs == {
+        "setting_repository_path": None,
+        "setting_workflows_git_tag": "tag-1",
+        "ignore_existing": True,
+    }
+
+
+def test_main_initializes_production_and_exits(mocker):
+    _context(
+        mocker,
+        _args(model_version="8.0.1", initialize_from="8.0.0", initialize_update_type="full_update"),
+    )
+    initialize = mocker.patch.object(application.production_builder, "initialize_production")
+    build = mocker.patch.object(application.production_builder, "build_production")
+
+    application.main()
+
+    initialize.assert_called_once_with(Path("/models"), "8.0.1", "8.0.0", "full_update")
+    build.assert_not_called()
+
+
+def test_main_checks_production(mocker):
+    _context(mocker, _args(check=True))
+    check = mocker.patch.object(application.production_builder, "check_production")
+    build = mocker.patch.object(application.production_builder, "build_production")
+
+    application.main()
+
+    check.assert_called_once_with(Path("/models"), "8.0.0")
+    build.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("model_version", "message"),
+    [
+        (["8.0.0", "8.0.1"], "Exactly one --model_version"),
+        (None, "--model_version is required"),
+    ],
+)
+def test_main_requires_one_model_version(mocker, model_version, message):
+    _context(mocker, _args(model_version=model_version))
+
+    with pytest.raises(ValueError, match=message):
+        application.main()
+
+
+def test_argument_parser_accepts_check_and_setting_path():
+    parser = application.APPLICATION.build_parser()
+    args = parser.parse_args(
+        [
+            "--model_version",
+            "8.0.0",
+            "--simulation_models_path",
+            "/models",
+            "--setting_repository_path",
+            "/setting",
+            "--check",
+        ]
+    )
+    assert args.check is True
+    assert args.setting_repository_path == Path("/setting")
+    assert args.initialize_update_type == "patch_update"

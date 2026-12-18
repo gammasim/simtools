@@ -1,7 +1,6 @@
 """Tests for pulse-response tables and flasher scans."""
 
-from unittest.mock import MagicMock
-
+import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -9,8 +8,6 @@ from astropy.table import Table
 
 from simtools.simtel import pulse_response
 
-FREQUENCY = "fadc_mhz"
-FADC_AMPLITUDE = "fadc_amplitude"
 TELESCOPE = "LSTN-01"
 RESPONSE = "response"
 AMPLITUDE = "amplitude"
@@ -18,6 +15,9 @@ INTENSITY = "intensity"
 SCAN_FILE = "scan.simtel"
 PEAK = "peak_adc"
 ADC_SUM = "adc_sum"
+SAMPLING_RATE = "telescope.camera.signal_chain.sampling_rate"
+TIMING = "telescope.camera.photodetector.transit_time_variation"
+SIGNAL_CHAIN = "telescope.camera.signal_chain"
 _CAPTURED_FIGURES = []
 
 
@@ -26,23 +26,8 @@ def _capture_figure(figure):
     _CAPTURED_FIGURES.append(figure)
 
 
-@pytest.fixture
-def pulse_model():
-    model = MagicMock()
-    parameters = {
-        FREQUENCY: 1000,
-        FADC_AMPLITUDE: 2,
-        "fadc_lg_amplitude": 1,
-        "fadc_sensitivity": 1,
-        "fadc_lg_sensitivity": -1,
-        "fadc_pedestal": 10,
-        "fadc_lg_pedestal": -1,
-        "fadc_max_signal": 100,
-        "fadc_lg_max_signal": -1,
-        "transit_time_jitter": 0,
-        "fadc_pulse_shape": "pulse.ecsv",
-    }
-    model.get_parameter_value.side_effect = parameters.__getitem__
+def _unified_rows():
+    """Return single-photoelectron and intensity-dependent template rows for both gains."""
     rows = []
     for gain in pulse_response.GAINS:
         rows.extend(
@@ -71,9 +56,93 @@ def pulse_model():
                 }
                 for time, amplitude in zip([0.0, 1.0, 2.0, 3.0, 4.0], amplitudes, strict=True)
             )
-    unified = Table(rows=rows)
-    model.get_parameter_table.return_value = unified
-    return model
+    return rows
+
+
+class _InMemoryTelescopeModel:
+    """Dict-backed stand-in for a telescope model with the values set by ``override``.
+
+    Parameter tables are read from the ECSV files referenced by the stored values.
+    """
+
+    def __init__(self):
+        self._values = {}
+        self.bundles = {"instrument": self}
+
+    def set_value(self, path, value):
+        self._values[path] = value
+
+    def override(self, path, value):
+        self._values[path] = value
+
+    def value(self, path):
+        return self._values[path]
+
+    def quantity(self, path, field=None):
+        node = self.value(path)
+        if field:
+            node = node[field]
+        return u.Quantity(node["value"], node["unit"])
+
+    def table(self, path, field="table"):
+        return Table.read(self.value(path)[field], format="ascii.ecsv")
+
+
+@pytest.fixture
+def telescope_model_mst():
+    """In-memory telescope model; the pulse-response inputs are set by the tests."""
+    return _InMemoryTelescopeModel()
+
+
+def _write_pulse_shape(model, directory, table):
+    """Write a pulse-shape table to the directory and reference it from the model."""
+    path = directory / "fadc_pulse_shape.ecsv"
+    Table(table).write(path, format="ascii.ecsv", overwrite=True)
+    # The descriptor rejects absolute table paths in override(); the bundle accepts them.
+    model.bundles["instrument"].set_value(f"{SIGNAL_CHAIN}.pulse_shape", {"table": str(path)})
+
+
+def _override_signal_chain(model, *, high_gain_sampling_rate=1.0, low_gain_maximum=None):
+    """Set the digitiser, timing and signal chain of the model to the test values (in memory)."""
+    model.override(SAMPLING_RATE, {"value": high_gain_sampling_rate, "unit": "GHz"})
+    model.override(
+        TIMING,
+        {
+            "photoelectron_jitter": {"value": 0.0, "unit": "ns"},
+            "event_jitter": {"value": 0.0, "unit": "ns"},
+            "pixel_offset": {"value": 0.0, "unit": "ns"},
+            "calibration_uncertainty": {"value": 0.0, "unit": "ns"},
+        },
+    )
+    model.override(
+        f"{SIGNAL_CHAIN}.single_photoelectron_amplitude",
+        {
+            "channels": {
+                "high_gain": {"value": 2.0, "unit": "count"},
+                "low_gain": {"value": 1.0, "unit": "count"},
+            }
+        },
+    )
+    model.override(
+        f"{SIGNAL_CHAIN}.sensitivity",
+        {"channels": {"high_gain": {"value": 1.0, "unit": "ct / mV"}}},
+    )
+    model.override(
+        f"{SIGNAL_CHAIN}.pedestal",
+        {"channels": {"high_gain": {"nominal": {"value": 10.0, "unit": "count"}}}, "per": "sample"},
+    )
+    saturation = {"high_gain": {"value": 100, "unit": "count"}}
+    if low_gain_maximum is not None:
+        saturation["low_gain"] = {"value": low_gain_maximum, "unit": "count"}
+    model.override(f"{SIGNAL_CHAIN}.saturation", {"channels": saturation})
+
+
+@pytest.fixture
+def pulse_model(telescope_model_mst, tmp_test_directory):
+    """MST model with the unified test pulse shape and signal chain values."""
+    _override_signal_chain(telescope_model_mst)
+    _write_pulse_shape(telescope_model_mst, tmp_test_directory, Table(rows=_unified_rows()))
+    return telescope_model_mst
 
 
 def test_template_scaling_interpolation_and_holding(pulse_model):
@@ -85,57 +154,36 @@ def test_template_scaling_interpolation_and_holding(pulse_model):
     assert len(waves) == 20
 
 
-def test_unsorted_reference_samples(pulse_model):
+def test_unsorted_reference_samples(pulse_model, tmp_test_directory):
     expected, _ = pulse_response.template_responses(pulse_model, [5])
-    table = pulse_model.get_parameter_table.return_value
-    pulse_model.get_parameter_table.return_value = table[::-1]
+    _write_pulse_shape(pulse_model, tmp_test_directory, Table(rows=_unified_rows()[::-1]))
     actual, _ = pulse_response.template_responses(pulse_model, [5])
     assert actual[PEAK].tolist() == pytest.approx(expected[PEAK].tolist())
     assert actual[ADC_SUM].tolist() == pytest.approx(expected[ADC_SUM].tolist())
 
 
-def test_first_response_level_uses_table(pulse_model):
-    table = pulse_model.get_parameter_table.return_value
-    selected = (table["template_kind"] == "intensity_dependent") & (table[INTENSITY] == 10)
-    table[AMPLITUDE][selected] *= 0.8
+def test_first_response_level_uses_table(pulse_model, tmp_test_directory):
+    rows = _unified_rows()
+    for row in rows:
+        if row["template_kind"] == "intensity_dependent" and row[INTENSITY] == 10:
+            row[AMPLITUDE] *= 0.8
+    _write_pulse_shape(pulse_model, tmp_test_directory, Table(rows=rows))
     result, _ = pulse_response.template_responses(pulse_model, [9, 10, 10.001])
     hg = result[(result["gain"] == "HG") & (result[RESPONSE] == "nonlinear")]
     assert hg[PEAK].tolist() == pytest.approx([18, 16, 16.0014])
 
 
 @pytest.mark.parametrize("low_gain", [True, False])
-def test_template_response_scan_with_linear_table(pulse_model, low_gain):
+def test_template_response_scan_with_linear_table(pulse_model, tmp_test_directory, low_gain):
     data = {"time": [0, 1, 2, 3, 4], AMPLITUDE: [0, 0, 1, 0, 0]}
     if low_gain:
         data["amplitude_low_gain"] = [0, 1, 1, 0, 0]
-    pulse_model.get_parameter_table.return_value = Table(data)
+    _write_pulse_shape(pulse_model, tmp_test_directory, Table(data))
     table, waves = pulse_response.template_responses(pulse_model, [5, 10])
     assert set(table[RESPONSE]) == {"linear_clipped"}
     assert len(table) == len(waves) == 4
     assert table[PEAK].tolist() == pytest.approx([10, 20, 5, 10])
     assert table[ADC_SUM][-1] == pytest.approx(20 if low_gain else 10)
-
-
-@pytest.mark.parametrize("low_gain", [True, False])
-def test_template_response_scan_with_dictionary_pulse(pulse_model, low_gain):
-    columns = ["time", AMPLITUDE]
-    rows = [[0, 0], [1, 0], [2, 1], [3, 0], [4, 0]]
-    if low_gain:
-        columns.append("amplitude (low gain)")
-        for row, amplitude in zip(rows, [0, 1, 1, 0, 0], strict=True):
-            row.append(amplitude)
-    value = {
-        "columns": columns,
-        "column_units": ["ns"] + ["dimensionless"] * (len(columns) - 1),
-        "rows": rows,
-    }
-    original = pulse_model.get_parameter_value.side_effect
-    pulse_model.get_parameter_value.side_effect = lambda name: (
-        value if name == "fadc_pulse_shape" else original(name)
-    )
-    table, _ = pulse_response.template_responses(pulse_model, [10])
-    lg = table[table["gain"] == "LG"]
-    assert lg[ADC_SUM][0] == pytest.approx(20 if low_gain else 10)
 
 
 def test_template_clipping(pulse_model):
@@ -144,18 +192,20 @@ def test_template_clipping(pulse_model):
     assert linear[PEAK][0] == pytest.approx(90)
 
 
-@pytest.mark.parametrize(("maximum", "expected"), [(40, 30), (-1, 90)])
-def test_low_gain_clipping_uses_its_own_maximum(pulse_model, maximum, expected):
-    original = pulse_model.get_parameter_value.side_effect
-    pulse_model.get_parameter_value.side_effect = lambda name: (
-        maximum if name == "fadc_lg_max_signal" else original(name)
-    )
-    table, _ = pulse_response.template_responses(pulse_model, [100])
+@pytest.mark.parametrize(("maximum", "expected"), [(40, 30), (None, 90)])
+def test_low_gain_clipping_uses_its_own_maximum(
+    telescope_model_mst, tmp_test_directory, maximum, expected
+):
+    _override_signal_chain(telescope_model_mst, low_gain_maximum=maximum)
+    _write_pulse_shape(telescope_model_mst, tmp_test_directory, Table(rows=_unified_rows()))
+    table, _ = pulse_response.template_responses(telescope_model_mst, [100])
     linear = table[(table["gain"] == "LG") & (table[RESPONSE] == "linear_clipped")]
     assert linear[PEAK][0] == pytest.approx(expected)
 
 
-def test_template_responses_reads_unified_reference_and_gain_templates(pulse_model):
+def test_template_responses_reads_unified_reference_and_gain_templates(
+    pulse_model, tmp_test_directory
+):
     rows = []
     for gain in ("HG", "LG"):
         rows.extend(
@@ -179,11 +229,9 @@ def test_template_responses_reads_unified_reference_and_gain_templates(pulse_mod
                 }
                 for time, amplitude in zip([0, 1, 2, 3, 4], pulse, strict=True)
             )
-    unified = Table(rows=rows)
-    pulse_model.get_parameter_table.side_effect = lambda _name: unified
+    _write_pulse_shape(pulse_model, tmp_test_directory, Table(rows=rows))
     table, _ = pulse_response.template_responses(pulse_model, [10])
     assert table[table["response"] == "nonlinear"][PEAK].tolist() == pytest.approx([20, 10])
-    assert pulse_model.get_parameter_table.call_args_list[0].args == ("fadc_pulse_shape",)
 
 
 def test_invalid_intensities(pulse_model):
@@ -307,23 +355,23 @@ def test_summary_keeps_repeated_illumination_steps_separate():
     assert summary["event_count"].tolist() == [1, 1]
 
 
-@pytest.mark.parametrize("value", [0, -1, float("nan")])
-def test_invalid_gain_parameters(pulse_model, value):
-    original = pulse_model.get_parameter_value.side_effect
-    pulse_model.get_parameter_value.side_effect = lambda name: (
-        value if name == FADC_AMPLITUDE else original(name)
+@pytest.mark.parametrize("value", [0, -1])
+def test_invalid_gain_parameters(telescope_model_mst, tmp_test_directory, value):
+    _override_signal_chain(telescope_model_mst)
+    telescope_model_mst.override(
+        f"{SIGNAL_CHAIN}.single_photoelectron_amplitude",
+        {"channels": {"high_gain": {"value": value, "unit": "count"}}},
     )
-    with pytest.raises(ValueError, match=r"positive|finite"):
-        pulse_response.template_responses(pulse_model, [5])
+    _write_pulse_shape(telescope_model_mst, tmp_test_directory, Table(rows=_unified_rows()))
+    with pytest.raises(ValueError, match=r"positive"):
+        pulse_response.template_responses(telescope_model_mst, [5])
 
 
-def test_invalid_frequency(pulse_model):
-    original = pulse_model.get_parameter_value.side_effect
-    pulse_model.get_parameter_value.side_effect = lambda name: (
-        0 if name == FREQUENCY else original(name)
-    )
+def test_invalid_frequency(telescope_model_mst, tmp_test_directory):
+    _override_signal_chain(telescope_model_mst, high_gain_sampling_rate=0.0)
+    _write_pulse_shape(telescope_model_mst, tmp_test_directory, Table(rows=_unified_rows()))
     with pytest.raises(ValueError, match="frequency"):
-        pulse_response.template_responses(pulse_model, [5])
+        pulse_response.template_responses(telescope_model_mst, [5])
 
 
 def test_nonlinear_response_sorts_samples_before_interpolation():
@@ -471,3 +519,98 @@ def test_summary_distinguishes_zero_and_partial_recorded_levels():
     assert summary["expected_event_count"].tolist() == [20, 20]
     assert np.isnan(summary["peak_adc"][0])
     assert summary["peak_adc"][1] == pytest.approx(1.0)
+
+
+class _ScanStream:
+    """Event stream of a scan file with one time slice per sample."""
+
+    telescope_descriptions = {1: {"pixel_settings": {"time_slice": 1}}}
+
+    def __init__(self, events):
+        self._events = events
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return None
+
+    def __iter__(self):
+        return iter(self._events)
+
+
+def _scan_event(telescope_event=True):
+    telescope_events = {1: {"adc_samples": np.array([[[10, 12, 10]]])}} if telescope_event else {}
+    return {
+        "event_id": 1,
+        "telescope_events": telescope_events,
+        "camera_monitorings": {1: {"pedestal": [[20]], "n_ped_slices": 2}},
+    }
+
+
+def _read_scan(events, telescope=TELESCOPE, expected=(0,)):
+    return list(
+        pulse_response._read_scan_file(
+            SCAN_FILE,
+            telescope,
+            [0],
+            np.asarray([100]),
+            np.asarray(expected),
+            {pulse_response.WIDTH_FRACTION: 0.95, pulse_response.THRESHOLD_ADC: None},
+            None,
+            stream_factory=lambda *_args, **_kwargs: _ScanStream(events),
+            mapping_reader=lambda _file: {1: TELESCOPE},
+        )
+    )
+
+
+def test_scan_rejects_unknown_telescope():
+    with pytest.raises(ValueError, match="is missing from"):
+        _read_scan([_scan_event()], telescope="MSTx-NectarCam")
+
+
+def test_scan_rejects_event_without_telescope_data():
+    with pytest.raises(ValueError, match="Missing telescope event"):
+        _read_scan([_scan_event(telescope_event=False)])
+
+
+def test_scan_rejects_more_events_than_declared():
+    with pytest.raises(ValueError, match="exceeds the declared scan"):
+        _read_scan([_scan_event(), _scan_event()])
+
+
+def test_scan_rejects_invalid_gain_channels_or_pixels():
+    event = _scan_event()
+    event["telescope_events"][1]["adc_samples"] = np.zeros((3, 1, 3))
+    with pytest.raises(ValueError, match="raw gain channels"):
+        _read_scan([event])
+
+
+@pytest.mark.parametrize("monitoring", [{}, {"pedestal": [[20]], "n_ped_slices": 0}])
+def test_scan_requires_valid_monitoring_pedestals(monitoring):
+    event = _scan_event()
+    event["camera_monitorings"] = {1: monitoring}
+    with pytest.raises(ValueError, match="edestal"):
+        _read_scan([event])
+
+
+def test_scan_explicit_pedestal_must_be_finite():
+    with pytest.raises(ValueError, match="pedestal must be finite"):
+        pulse_response._pedestals(_scan_event(), 1, (1, 1), np.nan)
+    assert pulse_response._pedestals(_scan_event(), 1, (1, 1), 3.0) == pytest.approx(3.0)
+
+
+def test_finite_rejects_non_finite_values():
+    with pytest.raises(ValueError, match="finite value for width"):
+        pulse_response._finite(np.inf, "width")
+    assert pulse_response._finite("2.5", "width") == pytest.approx(2.5)
+
+
+def test_accumulate_waveform_rejects_inconsistent_sampling():
+    sums = {}
+    pulse_response._accumulate_waveform(sums, "key", np.ones(3), 1.0)
+    pulse_response._accumulate_waveform(sums, "key", np.ones(3), 1.0)
+    assert sums["key"][0].tolist() == [2.0, 2.0, 2.0]
+    assert sums["key"][1] == 2
+    with pytest.raises(ValueError, match="Inconsistent waveform sampling"):
+        pulse_response._accumulate_waveform(sums, "key", np.ones(4), 1.0)

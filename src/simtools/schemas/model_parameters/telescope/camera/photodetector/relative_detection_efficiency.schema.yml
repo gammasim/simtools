@@ -1,0 +1,31 @@
+---
+schema_version: 1.0.0
+parameter: telescope.camera.photodetector.relative_detection_efficiency
+description: >-
+  Nominal photon detection efficiency of each pixel relative to the camera value, one row per pixel.
+value_schema:
+  type: object
+  additionalProperties: false
+  required:
+  - table
+  properties:
+    table:
+      $ref: urn:simtools:model:definitions:1.0.0#/$defs/table_file
+table:
+  columns:
+  - name: pixel_id
+    description: >-
+      Pixel identifier.
+    unit: null
+    datatype: int64
+    minimum: 0
+  - name: relative_detection_efficiency
+    description: >-
+      Detection efficiency of the pixel relative to the nominal value.
+    unit: null
+    datatype: float64
+    minimum: 0
+legacy_description:
+- parameter: camera_pixel_layout
+  description: >-
+    Validated pixel layout used to generate a sim_telarray camera file (column QeRel).

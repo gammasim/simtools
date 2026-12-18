@@ -7,7 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import MappingProxyType
 
+import astropy.units as u
 import numpy as np
+from astropy.table import Table
 from eventio import SimTelFile
 
 from simtools.corsika import output_validation as corsika_output_validation
@@ -18,8 +20,8 @@ from simtools.job_execution import execution, runner_services
 from simtools.job_execution.execution import execute_jobs, options_from_args, submit_jobs
 from simtools.job_execution.job import JobSpec
 from simtools.model.array_model import ArrayModel
-from simtools.model.model_parameter import InvalidModelParameterError
-from simtools.model_repository.reader import with_resolved_model_reader
+from simtools.model.calibration_model import dc_pixel_rate, dc_relative_photons
+from simtools.model_repository.reader import resolve_model_reader
 from simtools.runners import chain_spec
 from simtools.runners.camera_stage import ObdeectCameraStage
 from simtools.runners.chain_runner import ChainRunner
@@ -42,6 +44,29 @@ from simtools.utils import general, value_conversion
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
+PHOTONS_PER_PULSE_PATH = "light_source.emission.photons_per_pulse"
+NSB_PIXEL_RATE_PATH = "telescope.camera.nsb.pixel_rate"
+NSB_OFF_AXIS_RESPONSE_PATH = "telescope.camera.nsb.off_axis_response"
+CAMERA_PIXELS_PATH = "telescope.camera.number_of_pixels"
+#: sim_telarray parameters that scale the NSB rate but not the light of a DC flasher.
+_DC_NSB_EFFICIENCY_PARAMETERS = (
+    "mirror_degraded_reflection",
+    "secondary_mirror_degraded_reflection",
+    "camera_degraded_efficiency",
+    "pm_collection_efficiency",
+)
+
+
+def _nsb_pixel_rates_ghz(telescope_model, camera_pixels):
+    """Return the NSB pixel rates (GHz) of a telescope model, ordered by pixel ID."""
+    table = telescope_model.table(NSB_PIXEL_RATE_PATH)
+    table.sort("pixel_id")
+    if list(table["pixel_id"]) != list(range(camera_pixels)):
+        raise ValueError(
+            f"The NSB pixel-rate table of {telescope_model.name} must list pixels 0 to "
+            f"{camera_pixels - 1}."
+        )
+    return table["pixel_rate"].quantity.to_value(u.GHz)
 
 
 def _write_reduced_event_list_batch(job_spec, context=None):
@@ -177,7 +202,7 @@ class Simulator:
         self.context = context or RunContext.from_environment()
         if model_reader is not None and model_reader is not self.context.model_reader:
             self.context = self.context.replace(model_reader=model_reader)
-        self.context = with_resolved_model_reader(self.context)
+        self.context = self.context.replace(model_reader=resolve_model_reader(context=self.context))
         self.model_reader = self.context.model_reader
 
         self.site = self.context.args.get("site", None)
@@ -788,7 +813,7 @@ class Simulator:
         return []
 
     def _overwrite_flasher_photons_for_direct_injection(self):
-        """Overwrite direct-injection photons-per-pixel in calibration models."""
+        """Overwrite direct-injection photons per pixel in calibration models."""
         flasher_photons = self.context.args.get("flasher_photons")
         if self.run_mode != "direct_injection" or flasher_photons is None:
             return
@@ -796,12 +821,13 @@ class Simulator:
         for array_model in value_conversion.ensure_list(self.array_models):
             for calibration_models in array_model.calibration_models.values():
                 for calibration_model in calibration_models.values():
-                    calibration_model.overwrite_model_parameter(
-                        "flasher_photons_at_pixel", flasher_photons
+                    path = PHOTONS_PER_PULSE_PATH
+                    calibration_model.override(
+                        path, {**calibration_model.value(path), "at_pixel": int(flasher_photons)}
                     )
 
     def _apply_flasher_dc_pixel_rate(self):
-        """Add the FlashCam DC flasher rate to the NSB pixel rate of each telescope model."""
+        """Add the DC flasher rate to the NSB pixel rate of each telescope model."""
         if self.run_mode != "pedestals_flasher_dc":
             return
 
@@ -828,46 +854,29 @@ class Simulator:
         """
         Return the sim_telarray NSB factors that do not apply to DC flasher light.
 
-        Divide the DC contribution by sim_telarray's NSB scaling, mirror and camera
-        degradation, and collection efficiency. Relative pixel detection efficiency is
-        still applied by sim_telarray.
+        The factors are taken from the sim_telarray parameters of the telescope model: the
+        NSB scaling, mirror and camera degradation, and collection efficiency divide the DC
+        contribution. The relative pixel detection efficiency is still applied by sim_telarray.
         """
-        offaxis = telescope_model.get_parameter_value("nsb_offaxis")
-        if offaxis and not np.isclose(offaxis[0], 0.0, rtol=0, atol=0):
+        if telescope_model.has(NSB_OFF_AXIS_RESPONSE_PATH):
             raise ValueError(
-                "DC flasher simulation requires a constant 'nsb_offaxis' (function 0); "
-                f"found function {offaxis[0]}."
+                "DC flasher simulation requires a constant NSB off-axis response "
+                f"(no {NSB_OFF_AXIS_RESPONSE_PATH} in the telescope model)."
             )
-        site_model = array_model.site_model
-        try:
-            sky_map = site_model.get_parameter_value("nsb_sky_map")
-        except InvalidModelParameterError:
-            sky_map = None
-        if sky_map not in (None, "", "none"):
-            raise ValueError(
-                "DC flasher simulation cannot compensate an active 'nsb_sky_map'; "
-                "disable it for this run."
-            )
-        auto = telescope_model.get_parameter_value("nsb_autoscale_airmass")
-        nsb_parameters = {"nsb_autoscale_airmass": {"value": auto}} if auto is not None else {}
+        simtel_parameters, _ = telescope_model.sim_telarray_parameters()
         settings = NsbSettings(
             zenith_angle=zenith_angle,
             manual_factor=self.context.args.get("nsb_scaling_factor"),
             autoscale=not self.context.args.get("disable_nsb_autoscaling", False),
         )
         factor = nsb_rate_factor(
-            nsb_parameters, settings, site_nsb_factor(get_simtel_site_parameters(site_model))
+            simtel_parameters,
+            settings,
+            site_nsb_factor(get_simtel_site_parameters(array_model.site_model)),
         )
-        for parameter in ("mirror_degraded_reflection", "secondary_mirror_degraded_reflection"):
-            try:
-                factor *= telescope_model.get_parameter_value(parameter)
-            except InvalidModelParameterError:
-                continue
-        for parameter in ("camera_degraded_efficiency", "pm_collection_efficiency"):
-            try:
-                factor *= telescope_model.get_parameter_value(parameter)
-            except InvalidModelParameterError:
-                continue
+        for parameter in _DC_NSB_EFFICIENCY_PARAMETERS:
+            if parameter in simtel_parameters:
+                factor *= float(simtel_parameters[parameter]["value"])
         return factor
 
     @staticmethod
@@ -877,25 +886,22 @@ class Simulator:
         calibration_model = array_model.calibration_models.get(telescope_name, {}).get(device_name)
         if calibration_model is None:
             raise ValueError(
-                f"Telescope {telescope_name} has no 'flat_fielding_dc' calibration device. "
-                "Add it to the 'calibration_devices' parameter to simulate the DC flasher."
+                f"Telescope {telescope_name} has no 'flat_fielding_dc' calibration device "
+                "(DC flasher model named after its flat-fielding device with the suffix '-DC')."
             )
         return calibration_model
 
     def _add_dc_rate_to_telescope(
         self, telescope_name, telescope_model, calibration_model, dc_rate_override, nsb_factor
     ):
-        """Overwrite the telescope nsb_pixel_rate with the DC flasher rate added per pixel."""
+        """Replace the NSB pixel-rate table of a telescope by one with the DC rate added."""
         dc_rate_ghz = (
             dc_rate_override
             if dc_rate_override is not None
-            else calibration_model.get_parameter_value("flasher_dc_pixel_rate")
+            else float(dc_pixel_rate(calibration_model).to_value(u.GHz))
         )
-        relative_rate = np.asarray(
-            calibration_model.get_parameter_value("flasher_dc_relative_photons_at_pixel"),
-            dtype=float,
-        )
-        camera_pixels = int(telescope_model.get_parameter_value("camera_pixels"))
+        relative_rate = dc_relative_photons(calibration_model)
+        camera_pixels = int(telescope_model.value(CAMERA_PIXELS_PATH)["value"])
         if len(relative_rate) != camera_pixels:
             raise ValueError(
                 f"DC relative photon map has {len(relative_rate)} pixels, but the camera has "
@@ -908,10 +914,22 @@ class Simulator:
             raise ValueError(
                 "DC relative pixel rates must have a mean of 1 over pixels with photons."
             )
-
-        nsb_old = telescope_model.get_parameter_value("nsb_pixel_rate")
-        nsb_new = add_dc_flasher_rate(nsb_old, dc_rate_ghz, relative_rate, nsb_factor)
-        telescope_model.overwrite_model_parameter("nsb_pixel_rate", nsb_new)
+        nsb_new = add_dc_flasher_rate(
+            _nsb_pixel_rates_ghz(telescope_model, camera_pixels),
+            dc_rate_ghz,
+            relative_rate,
+            nsb_factor,
+        )
+        table_file = Path(telescope_model.config_file_directory) / (
+            f"nsb_pixel_rate_flasher_dc-{telescope_name}.ecsv"
+        )
+        Table(
+            {
+                "pixel_id": np.arange(camera_pixels, dtype=np.int64),
+                "pixel_rate": u.Quantity(nsb_new, u.GHz),
+            }
+        ).write(table_file, format="ascii.ecsv", overwrite=True)
+        telescope_model.override(NSB_PIXEL_RATE_PATH, {"table": str(table_file)})
         self.logger.info(
             f"Telescope {telescope_name}: DC flasher rate {dc_rate_ghz} GHz added to NSB pixel "
             f"rate (divided by sim_telarray NSB factor {nsb_factor:.4f})"

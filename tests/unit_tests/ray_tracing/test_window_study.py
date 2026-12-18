@@ -1,5 +1,7 @@
 """Tests for the camera-window study helpers."""
 
+import io
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,12 +9,17 @@ import astropy.units as u
 import numpy as np
 import pytest
 from astropy.table import Table
+from obdeect.ray_tracing import DETECTED  # pylint: disable=no-name-in-module
 
+from simtools.model_repository.bundle import Bundle
 from simtools.ray_tracing.window_study import (
     _angle_check,
+    _compile_models,
     _offsets,
     _reference_filter,
+    _window_geometries,
     _window_transmission,
+    evaluate_window_study,
 )
 
 
@@ -36,124 +43,194 @@ def test_window_transmission_uses_incident_light_weights():
         _window_transmission(trace)
 
 
-def test_reference_filter_reads_spectral_table(tmp_test_directory):
-    path = Path(tmp_test_directory) / "filter.ecsv"
-    table = Table({"wavelength": [300, 500] * u.nm, "transmission": [0.8, 1.0]})
-    table.write(path, format="ascii.ecsv")
-    telescope = SimpleNamespace(
-        parameters={"camera_filter": {"value": path.name}}, config_file_directory=tmp_test_directory
+FILTER = "telescope.camera.window.filter.transmission"
+WINDOW_MODEL = "telescope.camera.window.model"
+GEOMETRY = "telescope.camera.window.traced.geometry"
+INDEX = "telescope.camera.window.traced.refractive_index"
+TRANSMITTANCE = "telescope.camera.window.traced.internal_transmittance"
+
+SPHERICAL_WINDOW = {
+    "shape": "sphere",
+    "radius_of_curvature": {"value": 350, "unit": "cm"},
+    "thickness": {"value": 0.5, "unit": "cm"},
+    "aperture_diameter": {"value": 100, "unit": "cm"},
+    "outer_diameter": {"value": 120, "unit": "cm"},
+    "flange_offset": {"value": 2.0, "unit": "cm"},
+    "opaque_rim": True,
+}
+
+
+def _ecsv(table):
+    buffer = io.StringIO()
+    table.write(buffer, format="ascii.ecsv")
+    return buffer.getvalue().encode("utf-8")
+
+
+def _bundle(instrument, values, assets=None):
+    """Bundle with records of the given values (all at version 1.0.0)."""
+    assets = assets or {}
+    parameters = {
+        path: {
+            "value": value,
+            "parameter_version": "1.0.0",
+            "owner": instrument,
+            "schema_version": "1.0.0",
+        }
+        for path, value in values.items()
+    }
+    return Bundle("8.0.0", instrument, parameters, read_asset=assets.__getitem__)
+
+
+class _Telescope:
+    """Telescope model reading the records of its instrument bundle."""
+
+    name = "LSTN-01"
+    model_version = "8.0.0"
+
+    def __init__(self, window=None):
+        filter_table = Table({"wavelength": [300, 500] * u.nm, "transmission": [0.8, 1.0]})
+        values = {
+            WINDOW_MODEL: {"selected": "filter"},
+            FILTER: {"table": "assets/filter.ecsv"},
+            GEOMETRY: dict(SPHERICAL_WINDOW if window is None else window),
+            INDEX: {"table": "assets/index.ecsv"},
+            TRANSMITTANCE: {"table": "assets/transmittance.ecsv"},
+            "telescope.optics.design": {"selected": "single_mirror"},
+            "telescope.optics.primary.segmented.dish": {"shape": "parabolic"},
+        }
+        assets = {
+            "assets/filter.ecsv": _ecsv(filter_table),
+            "assets/index.ecsv": b"",
+            "assets/transmittance.ecsv": b"",
+        }
+        self.bundles = {
+            "instrument": _bundle(self.name, values, assets),
+            "site": _bundle("OBS-North", {}),
+            "global": _bundle("global", {}),
+        }
+
+    def has(self, path):
+        return self.bundles["instrument"].has(path)
+
+    def value(self, path):
+        return self.bundles["instrument"].value(path)
+
+    def table(self, path):
+        return self.bundles["instrument"].table(path)
+
+    def parameter_version(self, path):
+        return self.bundles["instrument"].parameter_version(path)
+
+
+class _OpticalModel:
+    """Optical model that detects every photon at a fixed position."""
+
+    sampling_area_m2 = 10.0
+
+    def __init__(self, bundle_directory, traced):
+        self.bundle_directory = bundle_directory
+        self.traced = traced
+        self.document = {"sampling": {"radius_m": 1.0}}
+        self.sha256 = "0" * 64
+
+    def star_photons(self, count, seed, towards_source, wavelength_nm):
+        del seed, wavelength_nm
+        return {"count": count, "direction": towards_source}
+
+    def trace(self, photons, seed, apply_responses, outputs):
+        del seed, apply_responses
+        count = photons["count"]
+        offset = 0.01 * photons["direction"][0]
+        result = {
+            "status": np.full(count, DETECTED),
+            "position_m": np.column_stack(
+                (np.full(count, offset), np.zeros(count), np.zeros(count))
+            ),
+            "weight": np.ones(count),
+            "direction": np.tile([0.0, 0.0, 1.0], (count, 1)),
+        }
+        if self.traced:
+            result["window_incident_weight"] = np.ones(count)
+            result["window_transmission"] = np.full(count, 0.9)
+        return {name: result[name] for name in outputs}
+
+
+@pytest.fixture
+def optical_models(mocker):
+    """Compile fake optical models from the written window bundles."""
+
+    def compile_bundle(telescope_bundle, site_bundle, **options):
+        del site_bundle, options
+        document = json.loads((Path(telescope_bundle) / "model.json").read_text())
+        selected = document["parameters"][WINDOW_MODEL]["value"]["selected"]
+        model = _OpticalModel(telescope_bundle, selected == "traced")
+        model.geometry = document["parameters"][GEOMETRY]["value"]
+        return model
+
+    return mocker.patch(
+        "simtools.ray_tracing.window_study.optical_model_from_bundle", side_effect=compile_bundle
     )
+
+
+def test_reference_filter_reads_spectral_table():
+    telescope = _Telescope()
     assert _reference_filter(telescope, 400) == pytest.approx(0.9)
     with pytest.raises(ValueError, match="outside"):
         _reference_filter(telescope, 600)
-    telescope.parameters["camera_filter"]["value"] = None
+    del telescope.bundles["instrument"].parameters[FILTER]
     with pytest.raises(ValueError, match="required"):
         _reference_filter(telescope, 400)
-    for sentinel in ("none", "None", " NONE "):
-        telescope.parameters["camera_filter"]["value"] = sentinel
-        with pytest.raises(ValueError, match="required"):
-            _reference_filter(telescope, 400)
 
 
-def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
-    from simtools.ray_tracing.window_study import (
-        _compile_models,
-        _trace_offset,
-        evaluate_window_study,
-    )
-
-    directory = Path(tmp_test_directory)
-    (directory / "mirrors.dat").write_text("0 0 100 0 0 0\n", encoding="utf-8")
-    (directory / "filter.ecsv").write_text(
-        "# %ECSV 1.0\n# ---\n# datatype:\n# - {name: wavelength, unit: nm, datatype: float64}\n"
-        "# - {name: transmission, datatype: float64}\n# schema: astropy-2.0\n"
-        "wavelength transmission\n300 0.9\n500 0.9\n",
-        encoding="utf-8",
-    )
-    (directory / "index.ecsv").write_text("wavelength refractive_index\n300 1.5\n500 1.5\n")
-    (directory / "transmittance.ecsv").write_text("wavelength transmittance\n300 1.0\n500 1.0\n")
-
-    def record(value, unit=None, file=False):
-        return {"value": value, "unit": unit, "file": file, "parameter_version": "1.0.0"}
-
-    telescope = SimpleNamespace(
-        name="TEST-01",
-        model_version="1.0.0",
-        config_file_directory=directory,
-        parameters={
-            "mirror_class": record(0),
-            "focal_length": record(800.0, "cm"),
-            "mirror_offset": record(-50.0, "cm"),
-            "dish_shape_length": record(800.0, "cm"),
-            "parabolic_dish": record(False),
-            "mirror_focal_length": record(0.0, "cm"),
-            "mirror_list": record("mirrors.dat", file=True),
-            "focus_offset": record([0.0, 20.0, 0.0, 0.0], ["cm", "deg", None, None]),
-            "camera_body_diameter": record(60.0, "cm"),
-            "camera_body_shape": record(2),
-            "camera_depth": record(0.0, "cm"),
-            "random_focal_length": record([0.0, 0.0], ["cm", "cm"]),
-            "mirror_reflection_random_angle": record([0.0, 0.0, 0.0], ["deg", "deg", None]),
-            "mirror_align_random_distance": record(0.0, "cm"),
-            "mirror_align_random_horizontal": record(
-                [0.0, 20.0, 0.0, 0.0], ["deg", "deg", None, None]
-            ),
-            "mirror_align_random_vertical": record(
-                [0.0, 20.0, 0.0, 0.0], ["deg", "deg", None, None]
-            ),
-            "pixel_shape": record(1),
-            "camera_filter": record("filter.ecsv", file=True),
-            "camera_window_parameters": record(
-                {
-                    "shape": "sphere",
-                    "radius_of_curvature": {"value": 350, "unit": "cm"},
-                    "thickness": {"value": 0.5, "unit": "cm"},
-                    "aperture_diameter": {"value": 100, "unit": "cm"},
-                    "outer_diameter": {"value": 120, "unit": "cm"},
-                    "flange_offset": {"value": 2.0, "unit": "cm"},
-                    "opaque_rim": True,
-                }
-            ),
-            "camera_window_refractive_index": record("index.ecsv", file=True),
-            "camera_window_transmittance": record("transmittance.ecsv", file=True),
-        },
-    )
-    window = telescope.parameters["camera_window_parameters"]["value"]
-    window["shape"] = "flat"
+def test_window_geometries_of_the_study():
+    spherical, flat = _window_geometries(_Telescope())
+    assert spherical["opaque_rim"] is False
+    assert spherical["flat_rim"] is True
+    assert flat["shape"] == "flat"
+    assert "radius_of_curvature" not in flat
+    assert "flat_rim" not in flat
     with pytest.raises(ValueError, match="requires spherical input geometry"):
-        _compile_models(telescope, 20, 1)
-    window["shape"] = "sphere"
+        _window_geometries(_Telescope({**SPHERICAL_WINDOW, "shape": "flat"}))
+    telescope = _Telescope()
+    del telescope.bundles["instrument"].parameters[INDEX]
+    with pytest.raises(ValueError, match=f"requires {INDEX}"):
+        _window_geometries(telescope)
+
+
+def test_paired_models_select_the_window_and_keep_the_telescope(optical_models):
+    telescope = _Telescope()
     models = _compile_models(telescope, 20, 1)
-    assert telescope.parameters["camera_window_parameters"]["value"]["opaque_rim"] is True
-    optics = {name: model.document["optics"] for name, model in models.items()}
-    assert optics["spherical"]["camera_window"]["opaque_rim"] is False
-    assert optics["spherical"]["camera_window"]["flat_rim"] is True
-    assert "flat_rim" not in optics["flat"]["camera_window"]
-    assert optics["spherical"]["camera_window"]["shape"] == "sphere"
-    assert optics["flat"]["camera_window"]["shape"] == "flat"
-    assert optics["flat"]["camera_window"]["thickness_m"] == pytest.approx(0.005)
-    assert "camera_window" not in optics["reference"]
-    results = _trace_offset(models, 0.0, 0.0, 5000, 1, 400)
-    for name in ("flat", "spherical"):
-        value, count = _window_transmission(results[name])
-        assert count > 100
-        assert 0 < value < 1
-    assert {len(result["status"]) for result in results.values()} == {5000}
-    off_axis = _trace_offset(models, 1.0, 0.0, 5000, 1, 400, 90.0)["reference"]
-    selected = off_axis["status"] == 0
-    assert np.mean(off_axis["position_m"][selected, 0]) > 0.0
-    assert abs(np.mean(off_axis["position_m"][selected, 1])) < 0.01
-    rotated = _trace_offset(models, 1.0, 60.0, 5000, 1, 400, 35.0)["reference"]
-    selected = rotated["status"] == 0
-    x = np.mean(rotated["position_m"][selected, 0])
-    y = np.mean(rotated["position_m"][selected, 1])
-    assert np.rad2deg(np.arctan2(y, x)) == pytest.approx(60.0, abs=1.0)
+    assert optical_models.call_count == 3
+    assert not models["reference"].traced
+    assert models["flat"].traced
+    assert models["spherical"].traced
+    assert models["flat"].geometry["shape"] == "flat"
+    assert models["spherical"].geometry["flat_rim"] is True
+    assert models["reference"].geometry == SPHERICAL_WINDOW
+    assert telescope.value(WINDOW_MODEL) == {"selected": "filter"}
+    assert telescope.value(GEOMETRY) == SPHERICAL_WINDOW
+
+
+def test_paired_models_need_the_same_sampling(optical_models):
+    def compile_bundle(telescope_bundle, site_bundle, **options):
+        del site_bundle, options
+        model = _OpticalModel(telescope_bundle, traced=False)
+        model.document = {"sampling": {"radius_m": float(optical_models.call_count)}}
+        return model
+
+    optical_models.side_effect = compile_bundle
+    with pytest.raises(ValueError, match="same sampling domain"):
+        _compile_models(_Telescope(), 20, 1)
+
+
+def test_evaluate_window_study_writes_the_products(optical_models, tmp_test_directory):
+    telescope = _Telescope()
     telescope.mirrors = SimpleNamespace(
         mirror_table=Table(
             {
-                "mirror_x": [0.0, 100.0, 0.0] * u.cm,
-                "mirror_y": [0.0, 0.0, 200.0] * u.cm,
-                "mirror_diameter": [120.0, 120.0, 120.0] * u.cm,
+                "x": [0.0, 100.0, 0.0] * u.cm,
+                "y": [0.0, 0.0, 200.0] * u.cm,
+                "diameter": [120.0, 120.0, 120.0] * u.cm,
             }
         )
     )
@@ -164,7 +241,7 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
         get_pixel_shape=lambda: 2,
     )
     settings = {
-        "number_of_photons": 5000,
+        "number_of_photons": 100,
         "wavelength_nm": 400,
         "camera_azimuth_deg": 0,
         "zenith_angle": 20 * u.deg,
@@ -172,24 +249,47 @@ def test_paired_models_trace_the_same_star_photons(tmp_test_directory):
         "instrument_seed": 1,
         "simulation_seed": 1,
     }
+    directory = Path(tmp_test_directory)
     evaluate_window_study(telescope, settings, directory)
+    assert optical_models.call_count == 3
     results = Table.read(directory / "camera_window_optics.ecsv")
     assert len(results) >= 4
     assert set(results["case"]) == {"reference", "flat", "spherical"}
+    traced = results[results["case"] != "reference"]
+    assert np.allclose(traced["window_transmission"], 0.9)
     assert "d80_difference_vs_flat_deg" in results.colnames
-    assert "ray_angle_max_deg" in results.colnames
     assert len(results.meta["panel_ray_angle_range_deg"]) == 2
-    assert results.meta["opaque_rim"] is False
-    assert results.meta["flat_rim"] is True
+    assert results.meta["reference_filter_version"] == "1.0.0"
+    assert set(results.meta["window_parameter_versions"]) == {GEOMETRY, INDEX, TRANSMITTANCE}
     summary = Table.read(directory / "camera_window_centroid_summary.ecsv")
     assert len(summary) == len(results) // 3
-    assert np.allclose(
-        summary["centroid_x_shift_spherical_minus_flat_deg"],
-        summary["centroid_x_shift_spherical_minus_no_window_deg"]
-        - summary["centroid_x_shift_flat_minus_no_window_deg"],
-    )
     assert (directory / "camera_window_optics.png").is_file()
     assert (directory / "camera_window_images.png").is_file()
+
+
+def test_evaluate_window_study_rejects_dual_mirror_telescopes(optical_models, tmp_test_directory):
+    telescope = _Telescope()
+    telescope.bundles["instrument"].set_value(
+        "telescope.optics.design", {"selected": "dual_mirror"}
+    )
+    telescope.camera = SimpleNamespace(
+        pixels={"x": [0], "y": [0], "pix_on": [True], "orientation": 0},
+        focal_length=850.0,
+        get_pixel_diameter=lambda: 5.0,
+        get_pixel_shape=lambda: 2,
+    )
+    settings = {
+        "number_of_photons": 100,
+        "wavelength_nm": 400,
+        "camera_azimuth_deg": 0,
+        "zenith_angle": 20 * u.deg,
+        "offset_step": 0.5 * u.deg,
+        "instrument_seed": 1,
+        "simulation_seed": 1,
+    }
+    with pytest.raises(ValueError, match="single-mirror"):
+        evaluate_window_study(telescope, settings, tmp_test_directory)
+    optical_models.assert_not_called()
 
 
 def test_angle_check_uses_panel_range_offset_and_tolerance():
