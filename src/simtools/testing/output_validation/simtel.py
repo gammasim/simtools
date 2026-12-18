@@ -3,6 +3,7 @@
 import logging
 import re
 
+from simtools.model import sim_telarray_registry
 from simtools.simtel import sim_telarray_metadata
 from simtools.testing import assertions
 
@@ -102,9 +103,39 @@ def _split_lines(lines, file_label):
     return parameters, control_lines
 
 
+def _default_text(value):
+    """Return a sim_telarray default as configuration text."""
+    if isinstance(value, list):
+        return " ".join(str(item) for item in value)
+    return str(value)
+
+
+def _without_unmatched_defaults(reference, output):
+    """Drop parameters present on one side only whose value is the sim_telarray default.
+
+    sim_telarray uses its default for a parameter that is not written, so writing the default
+    and omitting the line configure the same simulation.
+    """
+    defaults = {
+        name: _comparable_value(_default_text(value))
+        for name, value in sim_telarray_registry.default_values().items()
+    }
+
+    def at_default(name, value):
+        return name in defaults and value == defaults[name]
+
+    return (
+        {k: v for k, v in reference.items() if k in output or not at_default(k, v)},
+        {k: v for k, v in output.items() if k in reference or not at_default(k, v)},
+    )
+
+
 def compare_config_files(reference_file, output_file, ignore_parameters=()):
     """
     Compare sim_telarray parameters and control lines.
+
+    Numbers compare by value; a parameter written on one side only compares equal when its
+    value is the sim_telarray default.
 
     Parameters
     ----------
@@ -121,6 +152,11 @@ def compare_config_files(reference_file, output_file, ignore_parameters=()):
             _split_lines(reference, reference_file), ignore_parameters
         )
         output_parts = _without_parameters(_split_lines(output, output_file), ignore_parameters)
+    reference_parameters, output_parameters = _without_unmatched_defaults(
+        reference_parts[0], output_parts[0]
+    )
+    reference_parts = (reference_parameters, reference_parts[1])
+    output_parts = (output_parameters, output_parts[1])
     if reference_parts != output_parts:
         _logger.error(f"sim_telarray configuration differs: {reference_file} != {output_file}")
         return False

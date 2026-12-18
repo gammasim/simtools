@@ -53,6 +53,21 @@ def config_name(name):
     return _registry().get(name, {}).get("config_name")
 
 
+def default_values():
+    """Return the sim_telarray defaults of the parameters that declare one.
+
+    Returns
+    -------
+    dict
+        Defaults keyed by sim_telarray configuration name.
+    """
+    return {
+        entry["config_name"]: entry["default"]
+        for entry in _registry().values()
+        if "default" in entry
+    }
+
+
 def meta_parameter_mode(name):
     """Return the sim_telarray metadata mode (``add``, ``set``) of a parameter, or ``None``."""
     return _registry().get(name, {}).get("meta_mode")

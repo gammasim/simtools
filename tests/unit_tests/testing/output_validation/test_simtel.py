@@ -199,3 +199,28 @@ def test_compare_config_files_ignores_tailcut_scale(tmp_test_directory, mocker):
     mocker.patch.object(simtel, "_assignment_metadata_keys", return_value=set())
 
     assert simtel.compare_config_files(reference_file, output_file)
+
+
+def test_compare_config_files_accepts_one_sided_sim_telarray_defaults(tmp_test_directory, mocker):
+    """A parameter on one side only compares equal when its value is the sim_telarray default."""
+    reference_file = Path(tmp_test_directory) / "reference.cfg"
+    output_file = Path(tmp_test_directory) / "output.cfg"
+    mocker.patch.object(simtel, "_assignment_metadata_keys", return_value=set())
+    mocker.patch.object(
+        simtel.sim_telarray_registry,
+        "default_values",
+        return_value={"adjust_gain": 1.0, "dsum_prescale": [0, 0], "asum_shaping_file": "none"},
+    )
+    reference_file.write_text(
+        "adjust_gain = 1.0\ndsum_prescale = 0 0\nasum_shaping_file = none\nparameter = 1\n",
+        encoding="utf-8",
+    )
+    output_file.write_text("parameter = 1\n", encoding="utf-8")
+    assert simtel.compare_config_files(reference_file, output_file)
+    assert simtel.compare_config_files(output_file, reference_file)
+
+    reference_file.write_text("adjust_gain = 2.0\nparameter = 1\n", encoding="utf-8")
+    assert not simtel.compare_config_files(reference_file, output_file)
+
+    reference_file.write_text("unknown_parameter = 0\nparameter = 1\n", encoding="utf-8")
+    assert not simtel.compare_config_files(reference_file, output_file)

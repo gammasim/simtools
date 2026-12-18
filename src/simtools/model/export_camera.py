@@ -205,6 +205,7 @@ def _convert_camera_signal_chain(bundle, out):
             "telescope.camera.signal_chain.gain_channels",
         )
     _convert_channels(bundle, out, gain_channels)
+    _write_low_gain_equal_to_high_gain(out)
     _convert_sensitivity(bundle, out, gain_channels)
 
     if bundle.has("telescope.camera.signal_chain.ac_coupled"):
@@ -282,6 +283,24 @@ SENSITIVITY = "telescope.camera.signal_chain.sensitivity"
 # sim_telarray: negative low-gain sensitivity and variation give every pixel the high-gain
 # sensitivity draw also for its low gain (common/sim_signal.c, same_sens).
 SAME_AS_HIGH_GAIN = -1.0
+
+
+# Low-gain entries written as SAME_AS_HIGH_GAIN when equal to the high-gain value; sim_telarray
+# then uses the high-gain value (common/sim_signal.c, common/sim_config.c). This keeps the
+# configuration text of these entries in the established form.
+_LOW_GAIN_AS_HIGH_GAIN = ("sysvar_pedestal", "err_pedestal", "max_signal")
+
+
+def _write_low_gain_equal_to_high_gain(out):
+    """Replace low-gain values equal to the high-gain value by the sim_telarray marker."""
+    for suffix in _LOW_GAIN_AS_HIGH_GAIN:
+        low_gain = out.parameters.get(f"fadc_lg_{suffix}")
+        high_gain = out.parameters.get(f"fadc_{suffix}")
+        if low_gain is None or high_gain is None:
+            continue
+        if math.isclose(low_gain["value"], high_gain["value"]):
+            marker = SAME_AS_HIGH_GAIN
+            low_gain["value"] = int(marker) if isinstance(low_gain["value"], int) else marker
 
 
 def _convert_sensitivity(bundle, out, gain_channels):

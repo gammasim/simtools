@@ -35,7 +35,8 @@ def test_saturation_exports_max_signal_without_sum_limit(bundles):
     parameters, _ = model_export.to_sim_telarray_parameters(telescope, site, global_dir)
     assert "fadc_max_sum" not in parameters
     assert "fadc_lg_max_sum" not in parameters
-    assert parameters["fadc_lg_max_signal"]["value"] == 4249
+    assert parameters["fadc_max_signal"]["value"] == 4249
+    assert parameters["fadc_lg_max_signal"]["value"] == -1  # equal to the high gain
 
 
 def test_window_filter_branch_writes_filter_tables(tmp_test_directory, bundles):
@@ -743,6 +744,26 @@ def test_pedestal_compensation_with_and_without_uncertainty(tmp_test_directory, 
     assert parameters["fadc_err_compensate_pedestal"]["value"] == pytest.approx(0.5)
     assert parameters["fadc_lg_compensate_pedestal"]["value"] == pytest.approx(50.0)
     assert parameters["fadc_lg_err_compensate_pedestal"]["value"] == pytest.approx(-1.0)
+
+
+def test_low_gain_saturation_equal_to_high_gain_uses_high_gain_marker(tmp_test_directory, bundles):
+    saturation = "telescope.camera.signal_chain.saturation"
+    for name, low_gain, expected in (("equal", 4095, -1), ("different", 4288, 4288)):
+        parameters, _ = _export(
+            tmp_test_directory,
+            bundles,
+            {
+                saturation: {
+                    "channels": {
+                        "high_gain": {"value": 4095, "unit": "count"},
+                        "low_gain": {"value": low_gain, "unit": "count"},
+                    }
+                }
+            },
+            name=f"saturation-{name}",
+        )
+        assert parameters["fadc_max_signal"]["value"] == 4095
+        assert parameters["fadc_lg_max_signal"]["value"] == expected
 
 
 def test_trigger_group_and_pixel_scalar_records(tmp_test_directory, bundles):

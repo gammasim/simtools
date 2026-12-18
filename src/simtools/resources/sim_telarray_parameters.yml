@@ -1,11 +1,13 @@
 # sim_telarray parameter registry: sim_telarray type, unit and file flag of each exported
 # parameter, its sim_telarray configuration name, metadata mode and table serialization
-# contracts (the first contract whose columns match a table is used).
+# contracts (the first contract whose columns match a table is used), and the sim_telarray default
+# (hess/cta_defaults.h) of parameters a configuration may omit.
 # The camera_* entries (pixel layout, types, rotation, trigger groups and members) are file-only:
 # they are components of the camera configuration file, not sim_telarray configuration names.
 ---
 adjust_gain:
   config_name: adjust_gain
+  default: 1.0
   type: float64
 array_element_position_ground:
   type: float64
@@ -31,6 +33,7 @@ array_window:
   unit: ns
 asum_clipping:
   config_name: asum_clipping
+  default: 0.0
   description: The amplitude level at which the signal from each pixel (after optional shaping) is
     clipped for its contribution to the analog sum trigger.
   meta_mode: add
@@ -42,10 +45,12 @@ asum_clipping:
     kind: scalar
 asum_offset:
   config_name: asum_offset
+  default: 0.0
   type: float64
   unit: ns
 asum_shaping:
   config_name: asum_shaping_file
+  default: none
   description: Shaping (convolution) parameters for an input photo detector signal to the resulting
     signal from which an analog-sum trigger decision may be derived.
   file: true
@@ -57,6 +62,7 @@ asum_shaping:
     kind: file_name
 asum_threshold:
   config_name: asum_threshold
+  default: 0.0
   description: The amplitude level above which an analog sum leads to a telescope trigger.
   meta_mode: add
   scope: telescope
@@ -321,6 +327,7 @@ default_trigger:
     kind: scalar
 disc_ac_coupled:
   config_name: disc_ac_coupled
+  default: 1
   type: boolean
 disc_bins:
   config_name: disc_bins
@@ -334,10 +341,12 @@ discriminator_amplitude:
   unit: mV
 discriminator_fall_time:
   config_name: discriminator_fall_time
+  default: 1.0
   type: float64
   unit: ns
 discriminator_gate_length:
   config_name: discriminator_gate_length
+  default: 2.0
   description: Effective discriminator gate length. To achieve a comparator-type response this gate
     length must match the time over threshold below. Use negative values for strict discriminator
     type, positive values for comparator or updating discriminator type.
@@ -350,14 +359,17 @@ discriminator_gate_length:
     kind: scalar
 discriminator_hysteresis:
   config_name: discriminator_hysteresis
+  default: 0.0
   type: float64
   unit: mV
 discriminator_output_amplitude:
   config_name: discriminator_output_amplitude
+  default: 42.0
   type: float64
   unit: mV
 discriminator_output_var_percent:
   config_name: discriminator_output_var_percent
+  default: 10.0
   type: float64
   unit: '%'
 discriminator_pulse_shape:
@@ -391,13 +403,16 @@ discriminator_pulse_shape:
     kind: file_name
 discriminator_rise_time:
   config_name: discriminator_rise_time
+  default: 1.0
   type: float64
   unit: ns
 discriminator_scale_threshold:
   config_name: discriminator_scale_threshold
+  default: 1.0
   type: float64
 discriminator_sigsum_over_threshold:
   config_name: discriminator_sigsum_over_threshold
+  default: 0.0
   description: Integrated signal required over threshold. See also discriminator_time_over_threshold
     above for combined effects. If discriminator_time_over_threshold is not mV, it scales accordingly.
   meta_mode: add
@@ -419,6 +434,7 @@ discriminator_threshold:
     kind: scalar
 discriminator_time_over_threshold:
   config_name: discriminator_time_over_threshold
+  default: 1.5
   description: Time over threshold required before logic response switches to true. To achieve a
     comparator-type response this time must match the gate length above. Note that in addition a
     minimum signal integral discriminator_sigsum_over_threshold may be set up. If so, both time over
@@ -433,18 +449,22 @@ discriminator_time_over_threshold:
     kind: scalar
 discriminator_var_gate_length:
   config_name: discriminator_var_gate_length
+  default: 0.1
   type: float64
   unit: ns
 discriminator_var_sigsum_over_threshold:
   config_name: discriminator_var_sigsum_over_threshold
+  default: 0.0
   type: float64
   unit: mV ns
 discriminator_var_threshold:
   config_name: discriminator_var_threshold
+  default: 0.2
   type: float64
   unit: mV
 discriminator_var_time_over_threshold:
   config_name: discriminator_var_time_over_threshold
+  default: 0.1
   type: float64
   unit: ns
 dish_shape_length:
@@ -463,6 +483,7 @@ dish_shape_length:
     kind: scalar
 dsum_clipping:
   config_name: dsum_clipping
+  default: 0
   description: The amplitude level (in ADC counts above pedestal) at which the digitized signal from
     each pixel (after optional shaping) is clipped for its contribution to the digital sum trigger.
   meta_mode: add
@@ -474,21 +495,26 @@ dsum_clipping:
     kind: scalar
 dsum_ignore_below:
   config_name: dsum_ignore_below
+  default: 0
   type: int64
   unit: ct
 dsum_offset:
   config_name: dsum_offset
+  default: 0.0
   type: float64
   unit: ns
 dsum_pedsub:
   config_name: dsum_pedsub
+  default: 1
   type: boolean
 dsum_pre_clipping:
   config_name: dsum_pre_clipping
+  default: 0
   type: int64
   unit: ct
 dsum_prescale:
   config_name: dsum_prescale
+  default: [0, 0]
   description: Shaped signals are scaled by first multiplying with the first value (to integer unless
     sim\_telarray was compiled with \texttt{DDSUM_DOUBLE}) and then divided by the second value (discarding
     the remainder). No such scaling is applied if first and second value are equal.
@@ -501,12 +527,15 @@ dsum_prescale:
     length: 2
 dsum_presum_max:
   config_name: dsum_presum_max
+  default: 0
   type: int64
 dsum_presum_shift:
   config_name: dsum_presum_shift
+  default: 0
   type: int64
 dsum_shaping:
   config_name: dsum_shaping_file
+  default: none
   description: Shaping (convolution) parameters for a digitized detector signal (time step of ADC
     time slices) to the resulting signal from which a digital-sum trigger decision may be derived.
     The values are a digital signal processing kernel. For example, a file containing $\left( \begin{smallmatrix}
@@ -534,9 +563,11 @@ dsum_shaping:
     kind: file_name
 dsum_shaping_renormalize:
   config_name: dsum_shaping_renormalize
+  default: 0
   type: boolean
 dsum_threshold:
   config_name: dsum_threshold
+  default: 0.0
   description: The amplitude level above pedestal sum above which a digital sum leads to a telescope
     trigger. Note that, like for discriminator/comparator and analog sum, the signal must exceed
     (\'>\') the threshold here before we declare the telescope triggered. The assigned threshold
@@ -551,6 +582,7 @@ dsum_threshold:
     kind: scalar
 dsum_zero_clip:
   config_name: dsum_zero_clip
+  default: 0
   type: int64
 effective_focal_length:
   config_name: effective_focal_length
@@ -603,51 +635,64 @@ fadc_err_pedestal:
   unit: ct
 fadc_lg_amplitude:
   config_name: fadc_lg_amplitude
+  default: 1.0
   type: float64
   unit: ct
 fadc_lg_compensate_pedestal:
   config_name: fadc_lg_compensate_pedestal
+  default: -1
   type: int64
 fadc_lg_dev_pedestal:
   config_name: fadc_lg_dev_pedestal
+  default: -1.0
   type: float64
 fadc_lg_err_compensate_pedestal:
   config_name: fadc_lg_err_compensate_pedestal
+  default: -1.0
   type: float64
 fadc_lg_err_pedestal:
   config_name: fadc_lg_err_pedestal
+  default: -1.0
   type: float64
   unit: ct
 fadc_lg_max_signal:
   config_name: fadc_lg_max_signal
+  default: -1
   type: int64
   unit: ct
 fadc_lg_max_sum:
   config_name: fadc_lg_max_sum
+  default: -1
   type: int64
   unit: ct
 fadc_lg_noise:
   config_name: fadc_lg_noise
+  default: 1.3
   type: float64
   unit: ct
 fadc_lg_pedestal:
   config_name: fadc_lg_pedestal
+  default: -1.0
   type: float64
   unit: ct
 fadc_lg_sensitivity:
   config_name: fadc_lg_sensitivity
+  default: -1.0
   type: float64
   unit: ct / mV
 fadc_lg_sysvar_pedestal:
   config_name: fadc_lg_sysvar_pedestal
+  default: -1.0
   type: float64
   unit: ct
 fadc_lg_var_pedestal:
   config_name: fadc_lg_var_pedestal
+  default: -1.0
   type: float64
   unit: ct
 fadc_lg_var_sensitivity:
   config_name: fadc_lg_var_sensitivity
+  default: -1.0
   type: float64
 fadc_long_event_threshold:
   config_name: long_event_threshold
@@ -1009,6 +1054,7 @@ mirror_degraded_reflection:
     kind: scalar
 mirror_focal_length:
   config_name: mirror_focal_length
+  default: 0.0
   description: Standard focal length of mirror tiles. This parameter is only used if the focal lengths
     of the mirror tiles in the par:mirror_list are zero. For a parabolic dish any non-zero value
     will then force all mirror tiles to have the same focal lengths (which should then match the
@@ -1102,6 +1148,7 @@ mirror_reflectivity:
   type: file
 multiplicity_offset:
   config_name: multiplicity_offset
+  default: -0.5
   type: float64
 muon_mono_threshold:
   config_name: muon_mono_thresh
@@ -1135,6 +1182,7 @@ nsb_gain_drop_scale:
   unit: GHz
 nsb_offaxis:
   config_name: nsb_offaxis
+  default: [0.0, 0.0, 0.0, 0.0, 0.0]
   type: float64
   unit:
     - null
@@ -1194,12 +1242,14 @@ num_gains:
   type: int64
 only_triggered_telescopes:
   config_name: only_triggered_telescopes
+  default: 1
   type: boolean
 optics_properties:
   file: true
   type: file
 parabolic_dish:
   config_name: parabolic_dish
+  default: 0
   description: Parabolic dish. Mirror tiles still have spherical shape (similar to the Davies-Cotton
     optics), but their focal lengths are adapted to the distance from the focus (since the geometric
     mean of minimum and maximum radius of curvature of the paraboloid is very close to that distance).
@@ -1239,6 +1289,7 @@ pixels_parallel:
     kind: scalar
 pixeltrg_time_step:
   config_name: pixeltrg_time_step
+  default: 0.0
   type: float64
   unit: ns
 pm_average_gain:
@@ -1246,6 +1297,7 @@ pm_average_gain:
   type: float64
 pm_collection_efficiency:
   config_name: pm_collection_efficiency
+  default: 1.0
   type: float64
 pm_gain_index:
   config_name: pm_gain_index
@@ -1685,6 +1737,7 @@ transit_time_jitter:
   unit: ns
 transit_time_random:
   config_name: transit_time_random
+  default: 0.0
   type: float64
   unit: ns
 trigger_current_limit:

@@ -27,6 +27,15 @@ def test_config_name_maps_parameter_to_configuration_key():
     assert sim_telarray_registry.config_name("unknown_parameter") is None
 
 
+def test_default_values_are_keyed_by_configuration_name():
+    defaults = sim_telarray_registry.default_values()
+
+    assert defaults["asum_shaping_file"] == "none"
+    assert defaults["dsum_prescale"] == [0, 0]
+    assert defaults["discriminator_output_amplitude"] == pytest.approx(42.0)
+    assert "camera_config_name" not in defaults
+
+
 def test_meta_parameter_mode_and_metadata_definitions():
     assert sim_telarray_registry.meta_parameter_mode("reference_point_latitude") == "set"
     assert sim_telarray_registry.meta_parameter_mode("camera_pixels") is None
