@@ -1,6 +1,7 @@
 """Validation of reduced event and trigger-histogram FITS products."""
 
 import logging
+from tempfile import TemporaryFile
 
 import numpy as np
 
@@ -94,17 +95,15 @@ def validate_reduced_event_data_file(data_file):
     """
     _check_fits_file(data_file, "Reduced event data")
     required_entries = [*_REDUCED_EVENT_TABLE_SCHEMAS, "METADATA", "SIMULATION_METADATA"]
-    _check_entries_present(
-        data_file, table_handler.read_table_list(data_file, required_entries), "Reduced event data"
-    )
-
-    tables = table_handler.read_tables(data_file, list(_REDUCED_EVENT_TABLE_SCHEMAS))
-    _validate_tables_against_schemas(tables, _REDUCED_EVENT_TABLE_SCHEMAS)
-    _validate_standard_metadata(data_file)
-    validate_simulation_metadata(
-        table_handler.read_metadata_document(data_file, "SIMULATION_METADATA")
-    )
-    _validate_reduced_event_table_references(tables, data_file)
+    with table_handler.open_fits(data_file) as hdus:
+        _check_entries_present(
+            data_file, table_handler.read_table_list(hdus, required_entries), "Reduced event data"
+        )
+        _validate_standard_metadata(hdus)
+        validate_simulation_metadata(
+            table_handler.read_metadata_document(hdus, "SIMULATION_METADATA")
+        )
+        _validate_reduced_event_table_references(hdus, data_file)
     return True
 
 
@@ -155,16 +154,17 @@ def validate_trigger_histogram_file(data_file):
         True when the file passes all checks.
     """
     _check_fits_file(data_file, "Trigger histogram")
-    _check_entries_present(
-        data_file,
-        table_handler.read_table_list(data_file, list(_TRIGGER_HISTOGRAM_TABLES)),
-        "Trigger histogram",
-    )
-    _validate_standard_metadata(data_file)
-    tables = table_handler.read_tables(data_file, list(_TRIGGER_HISTOGRAM_TABLES))
-    _validate_tables_against_schemas(tables, _TRIGGER_HISTOGRAM_TABLE_SCHEMAS)
-    reference_ids = _validate_trigger_histogram_table_references(tables, data_file)
-    _validate_trigger_histogram_dense_payload(data_file, reference_ids)
+    with table_handler.open_fits(data_file) as hdus:
+        _check_entries_present(
+            data_file,
+            table_handler.read_table_list(hdus, list(_TRIGGER_HISTOGRAM_TABLES)),
+            "Trigger histogram",
+        )
+        _validate_standard_metadata(hdus)
+        tables = table_handler.read_tables(hdus, list(_TRIGGER_HISTOGRAM_TABLES))
+        _validate_tables_against_schemas(tables, _TRIGGER_HISTOGRAM_TABLE_SCHEMAS)
+        reference_ids = _validate_trigger_histogram_table_references(tables, data_file)
+        _validate_trigger_histogram_dense_payload(hdus, reference_ids)
     return True
 
 
@@ -210,32 +210,61 @@ def _validate_trigger_histogram_dense_payload(data_file, reference_ids):
             raise ValueError(f"{prefix} histogram index references do not match metadata.")
 
 
-def _validate_reduced_event_table_references(tables, data_file):
-    """Validate file and event references between reduced-event tables."""
-    file_ids = set(np.asarray(tables["FILE_INFO"]["file_id"], dtype=int))
-    for table_name in ("SHOWERS", "TRIGGERS"):
-        unknown_file_ids = set(np.asarray(tables[table_name]["file_id"], dtype=int)).difference(
-            file_ids
-        )
-        if unknown_file_ids:
+_EVENT_KEY = np.dtype([("file_id", "u4"), ("event_id", "u4"), ("shower_id", "u4")])
+_BATCH_ROWS = 100_000
+
+
+def _event_keys(hdu, file_ids, data_file):
+    """Check each batch before packing its three schema-defined uint32 IDs."""
+    for table in table_handler.iter_table_chunks(hdu, _BATCH_ROWS):
+        validate_data.DataValidator(
+            schema_file=_REDUCED_EVENT_TABLE_SCHEMAS[hdu.name], data_table=table
+        ).validate_and_transform()
+        unknown = np.setdiff1d(table["file_id"], file_ids)
+        if unknown.size:
             raise ValueError(
-                f"Reduced event data file '{data_file}' table '{table_name}' references unknown "
-                f"file_id values: {sorted(map(int, unknown_file_ids))}."
+                f"Reduced event data file '{data_file}' table '{hdu.name}' references unknown "
+                f"file_id values: {unknown.tolist()}."
             )
+        keys = np.empty(len(table), dtype=_EVENT_KEY)
+        for name in _EVENT_KEY.names:
+            values = np.asarray(table[name])
+            if values.dtype.kind not in "iu" or np.any(values < 0) or np.any(values > 2**32 - 1):
+                raise ValueError(f"Invalid uint32 identifier in {hdu.name}.{name}.")
+            keys[name] = values
+        yield keys
 
-    def _keys(table):
-        return {
-            tuple(int(row[name]) for name in ("file_id", "event_id", "shower_id")) for row in table
-        }
 
-    shower_ids = _keys(tables["SHOWERS"])
-    if len(shower_ids) != len(tables["SHOWERS"]):
-        raise ValueError(
-            f"Reduced event data file '{data_file}' contains duplicate shower composite keys."
-        )
-    unknown_showers = _keys(tables["TRIGGERS"]).difference(shower_ids)
-    if unknown_showers:
-        raise ValueError(
-            f"Reduced event data file '{data_file}' contains triggers without matching showers: "
-            f"{sorted(unknown_showers)}."
-        )
+def _validate_reduced_event_table_references(hdus, data_file):
+    """Index shower keys on scratch so matches and duplicates span batch boundaries."""
+    info = table_handler.read_tables(hdus, ["FILE_INFO"])["FILE_INFO"]
+    validate_data.DataValidator(
+        schema_file=_REDUCED_EVENT_TABLE_SCHEMAS["FILE_INFO"], data_table=info
+    ).validate_and_transform()
+    file_ids = np.unique(info["file_id"])
+    count = hdus["SHOWERS"].header["NAXIS2"]
+    with TemporaryFile() as scratch:
+        # A zero-length file cannot be mapped. Keep one spare record for an empty table.
+        showers = np.memmap(scratch, dtype=_EVENT_KEY, mode="w+", shape=max(1, count))[:count]
+        offset = 0
+        for keys in _event_keys(hdus["SHOWERS"], file_ids, data_file):
+            showers[offset : offset + len(keys)] = keys
+            offset += len(keys)
+        showers.sort()
+        for start in range(1, count, _BATCH_ROWS):
+            stop = min(start + _BATCH_ROWS, count)
+            if np.any(showers[start:stop] == showers[start - 1 : stop - 1]):
+                raise ValueError(
+                    f"Reduced event data file '{data_file}' contains duplicate shower "
+                    "composite keys."
+                )
+        for keys in _event_keys(hdus["TRIGGERS"], file_ids, data_file):
+            positions = showers.searchsorted(keys)
+            matched = positions < count
+            matched[matched] = showers[positions[matched]] == keys[matched]
+            if not matched.all():
+                raise ValueError(
+                    f"Reduced event data file '{data_file}' contains triggers without "
+                    "matching showers: "
+                    f"{keys[~matched][:5].tolist()}."
+                )

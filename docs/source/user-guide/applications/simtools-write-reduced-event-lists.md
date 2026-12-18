@@ -47,6 +47,16 @@ Provide exactly one of `input_files`, `input_file_list`, or `input_file_list_pat
 processes each matching list independently and submits all resulting output batches together. Use
 `max_workers` to control parallel output-file processing.
 
+`--files_per_reduced_event_file 10` groups up to ten inputs per output within each list.
+The compressed size depends on the event count and trigger content.
+
+The writer streams shower rows to the incomplete output and buffers up to 32 MiB of
+trigger rows in memory. Larger buffers spill to one temporary file per writer. Use
+`--tmpdir` to select an existing writable directory visible to the worker. Otherwise
+the writer uses `SIMTOOLS_WORKER_SCRATCH_DIRECTORY`, then `_CONDOR_SCRATCH_DIR`, then
+the output file's directory. The incomplete product stays beside the final file
+for atomic publication.
+
 If a FITS write fails, the retained incomplete file includes the application activity ID and
 the per-write staging ID in its name. The activity ID matches the UUID in the generated
 `write_reduced_event_lists_<activity_id>.log` file.

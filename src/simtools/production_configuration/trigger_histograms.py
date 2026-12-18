@@ -305,13 +305,13 @@ def inspect_trigger_histogram_file(file_path, format_report=True):
             return None
         dense_reference_ids = sorted(read_histograms(hdulist)) if has_index else []
 
-    metadata_reference_ids = []
-    if has_metadata:
-        metadata = table_handler.read_tables(
-            file_path,
-            [TRIGGER_HISTOGRAM_METADATA_TABLE],
-        )[TRIGGER_HISTOGRAM_METADATA_TABLE]
-        metadata_reference_ids = sorted(str(row["reference_id"]) for row in metadata)
+        metadata_reference_ids = []
+        if has_metadata:
+            metadata = table_handler.read_tables(
+                hdulist,
+                [TRIGGER_HISTOGRAM_METADATA_TABLE],
+            )[TRIGGER_HISTOGRAM_METADATA_TABLE]
+            metadata_reference_ids = sorted(str(row["reference_id"]) for row in metadata)
 
     metadata_reference_id_set = set(metadata_reference_ids)
     dense_reference_id_set = set(dense_reference_ids)
@@ -1020,11 +1020,11 @@ def load_event_data_histograms(reference_file, array_names=None, production_indi
     list[tuple[astropy.table.Row, EventDataHistograms]]
         Metadata row and reconstructed histogram object for each reference.
     """
-    dense_payloads = load_dense_histogram_payloads(reference_file)
-    metadata = table_handler.read_tables(
-        reference_file,
-        [TRIGGER_HISTOGRAM_METADATA_TABLE],
-    )[TRIGGER_HISTOGRAM_METADATA_TABLE]
+    with table_handler.open_fits(reference_file) as hdus:
+        dense_payloads = read_histograms(hdus)
+        metadata = table_handler.read_tables(hdus, [TRIGGER_HISTOGRAM_METADATA_TABLE])[
+            TRIGGER_HISTOGRAM_METADATA_TABLE
+        ]
 
     if array_names:
         metadata = metadata[np.isin(metadata["array_name"].astype(str), array_names)]

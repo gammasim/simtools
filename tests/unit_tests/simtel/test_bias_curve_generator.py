@@ -10,7 +10,7 @@ from astropy.table import Table
 
 from simtools.applications import derive_bias_curves
 from simtools.configuration.commandline_parser import CommandLineParser
-from simtools.io import fits_stream_writer
+from simtools.io import fits_stream_writer, table_handler
 from simtools.simtel import bias_curve_generator
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
@@ -115,7 +115,7 @@ def test_extract_nsb_rates_raises_when_no_logs(tmp_path):
 
 
 @pytest.mark.parametrize("include_proton", [False, True])
-def test_group_fits_files_by_threshold_and_run(tmp_test_directory, include_proton):
+def test_group_fits_files_by_threshold_and_run(tmp_test_directory, include_proton, mocker):
     directory = Path(tmp_test_directory)
     valid = directory / "proton_run000001_asum220.reduced_event_data.fits.zst"
     if include_proton:
@@ -130,7 +130,9 @@ def test_group_fits_files_by_threshold_and_run(tmp_test_directory, include_proto
         threshold=None,
     )
 
+    decompress = mocker.spy(table_handler.zstd, "open")
     grouped = bias_curve_generator._group_fits_files_by_threshold_and_run(directory)
+    assert decompress.call_count == 1 + int(include_proton)
 
     assert grouped == ({220: {1: valid}} if include_proton else {})
 

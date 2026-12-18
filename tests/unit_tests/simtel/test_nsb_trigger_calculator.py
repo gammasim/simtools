@@ -85,12 +85,14 @@ def test_extract_threshold_returns_none_when_file_info_missing(tmp_path):
     assert nsb_trigger_calculator.extract_threshold(missing) is None
 
 
-def test_parse_nsb_fits_file_returns_parsed_data(tmp_path):
-    fits_file = tmp_path / "gamma_run000001_asum220.reduced_event_data.fits.zst"
+def test_parse_nsb_fits_file_returns_parsed_data(tmp_test_directory, mocker):
+    fits_file = tmp_test_directory / "gamma_run000001_asum220.reduced_event_data.fits.zst"
     _write_nsb_fits(fits_file, n_showers=200, n_triggers=20, threshold=220)
+    decompress = mocker.spy(table_handler.zstd, "open")
 
     result = nsb_trigger_calculator.parse_nsb_fits_file(fits_file)
 
+    assert decompress.call_count == 1
     assert result == {
         "run": 1,
         "threshold": 220,

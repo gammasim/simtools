@@ -632,10 +632,11 @@ def test_write_reduced_event_lists_passes_activity_id_to_fits_writer(
 
     Simulator.write_reduced_event_lists(
         input_files=[input_file],
-        context=run_context.replace(args={"activity_id": activity_id}),
+        context=run_context.replace(args={"activity_id": activity_id, "tmpdir": "/worker/scratch"}),
     )
 
     assert mock_stream_writer.write_table_chunks.call_args.kwargs["activity_id"] == activity_id
+    assert mock_stream_writer.write_table_chunks.call_args.kwargs["tmpdir"] == "/worker/scratch"
 
 
 @pytest.mark.parametrize(
@@ -787,7 +788,9 @@ def test_write_reduced_event_lists_parallelizes_output_batches(mocker):
     assert all(job.output_paths for job in jobs)
 
 
-def test_write_reduced_event_lists_submits_htcondor_without_waiting(mocker, tmp_test_directory):
+def test_write_reduced_event_lists_submits_htcondor_without_waiting(
+    mocker, tmp_test_directory, run_context
+):
     """HTCondor reduced-event batches can be submitted without waiting."""
     mock_submit = mocker.patch("simtools.runners.simulator.submit_jobs")
     output_files = [
@@ -800,10 +803,12 @@ def test_write_reduced_event_lists_submits_htcondor_without_waiting(mocker, tmp_
         output_files=output_files,
         backend="htcondor",
         wait_for_completion=False,
+        context=run_context.replace(args={"tmpdir": "/worker/scratch"}),
     )
 
     mock_submit.assert_called_once()
     assert len(mock_submit.call_args.args[0]) == 2
+    assert all(job.item[2]["tmpdir"] == "/worker/scratch" for job in mock_submit.call_args.args[0])
 
 
 @pytest.mark.parametrize("files_per_reduced_event_file", [0, -1])

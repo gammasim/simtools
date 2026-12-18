@@ -100,6 +100,12 @@ def test_add_arguments_registers_job_grid_file_and_row():
     assert args.job_grid_row == 3
 
 
+def test_reduced_event_tmpdir():
+    parser = CommandLineParser()
+    parser.add_argument_definitions(app._ARGUMENTS)
+    assert parser.parse_args(["--tmpdir", "/worker/scratch"]).tmpdir == "/worker/scratch"
+
+
 def test_add_arguments_registers_production_id():
     parser = CommandLineParser()
     parser.add_argument_definitions(app._ARGUMENTS)

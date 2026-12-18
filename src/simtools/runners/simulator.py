@@ -61,6 +61,7 @@ def _write_reduced_event_list_batch(job_spec, context=None):
         table_chunks=generator.iter_table_chunks(),
         output_file=Path(output_file),
         overwrite_existing=True,
+        tmpdir=metadata_args.get("tmpdir"),
         metadata_documents=lambda: {
             "METADATA": build_standard_metadata(metadata_args, output_file, context=context),
             "SIMULATION_METADATA": build_simulation_metadata(

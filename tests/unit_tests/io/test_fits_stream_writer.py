@@ -1,6 +1,7 @@
 """Publication checks for FITS products written by fits_stream_writer."""
 
 import json
+import tempfile
 from compression import zstd
 from io import BytesIO
 from pathlib import Path
@@ -11,8 +12,9 @@ import pytest
 from astropy.io import fits
 from astropy.table import Table
 
+from simtools.io import fits_stream_writer, table_handler
 from simtools.io.fits_stream_writer import write_table_chunks
-from simtools.io.table_handler import read_metadata_document, read_tables
+from simtools.io.table_handler import read_event_counts, read_metadata_document, read_tables
 
 
 @pytest.fixture
@@ -78,6 +80,88 @@ def test_chunks(product):
     np.testing.assert_array_equal(table["energy"], [np.pi] * 3)
 
 
+@pytest.mark.parametrize("limit", [1, 32 * 1024**2])
+def test_direct_zstd_writer_interleaved_tables_and_spill(product, monkeypatch, mocker, limit):
+    scratch = product.parent / "scratch"
+    scratch.mkdir()
+    spills = mocker.spy(tempfile, "TemporaryFile")
+    scratch_dirs = mocker.spy(table_handler, "TemporaryDirectory")
+    monkeypatch.setattr(fits_stream_writer, "SPOOL_LIMIT", limit)
+    seen = []
+
+    def chunks():
+        yield [_table(event_id=np.array([], dtype="u4")), _table("TRIGGERS", label=["a"])]
+        for number, name in [(0, "b"), (2**31, "longer"), (2**32 - 1, "z")]:
+            seen.append(number)
+            yield [
+                _table(event_id=np.array([number], dtype="u4")),
+                _table("TRIGGERS", label=[name]),
+            ]
+        yield [_table("FILE_INFO", file_name=["input"])]
+
+    write_table_chunks(
+        chunks(),
+        product,
+        tmpdir=scratch,
+        metadata_documents=lambda: {"LATE_METADATA": {"ids": seen, "label": "\u03b1"}},
+    )
+    assert read_event_counts(product) == (3, 4)
+    scratch_dirs.assert_not_called()
+    if limit == 1:
+        assert spills.call_count == 1
+        assert spills.call_args.kwargs["dir"] == scratch
+    else:
+        spills.assert_not_called()
+    assert list(scratch.iterdir()) == []
+    with zstd.open(product, "rb") as stream, fits.open(BytesIO(stream.read())) as hdus:
+        hdus.verify("exception")
+        assert hdus[1].name == "SHOWERS"
+        assert list(hdus["SHOWERS"].data["event_id"]) == [0, 2**31, 2**32 - 1]
+        assert list(hdus["TRIGGERS"].data["label"]) == ["a", "b", "longer", "z"]
+        assert list(hdus["FILE_INFO"].data["file_name"]) == ["input"]
+        assert json.loads(hdus["LATE_METADATA"].data["JSON"][0].tobytes()) == {
+            "ids": seen,
+            "label": "\u03b1",
+        }
+
+
+@pytest.mark.parametrize("source", ["explicit", "worker", "condor", "output"])
+def test_spill_directory_precedence(product, monkeypatch, mocker, source):
+    monkeypatch.setattr(fits_stream_writer, "SPOOL_LIMIT", 1)
+    monkeypatch.setenv("TMPDIR", "/unused")
+    for key in ("SIMTOOLS_WORKER_SCRATCH_DIRECTORY", "_CONDOR_SCRATCH_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    roots = {"output": product.parent}
+    for name in ("worker", "condor", "explicit"):
+        roots[name] = product.parent / name
+        roots[name].mkdir()
+    if source != "output":
+        monkeypatch.setenv("_CONDOR_SCRATCH_DIR", str(roots["condor"]))
+    if source in ("explicit", "worker"):
+        monkeypatch.setenv("SIMTOOLS_WORKER_SCRATCH_DIRECTORY", str(roots["worker"]))
+    spills = mocker.spy(tempfile, "TemporaryFile")
+    tmpdir = roots["explicit"] if source == "explicit" else None
+    write_table_chunks([_table(), _table("TRIGGERS")], product, tmpdir=tmpdir)
+    assert spills.call_count == 1
+    assert Path(spills.call_args.kwargs["dir"]) == roots[source]
+
+
+def test_empty_triggers_need_no_scratch(product, monkeypatch, mocker):
+    monkeypatch.setattr(fits_stream_writer, "SPOOL_LIMIT", 1)
+    spills = mocker.spy(tempfile, "TemporaryFile")
+    write_table_chunks([_table(), _table("TRIGGERS", id=np.array([], dtype="u4"))], product)
+    assert read_event_counts(product) == (1, 0)
+    spills.assert_not_called()
+
+
+def test_reject_truncated_payload(product):
+    write_table_chunks([_table()], product)
+    data = zstd.decompress(product.read_bytes())
+    product.write_bytes(zstd.compress(data[:-1]))
+    with pytest.raises(OSError, match="Truncated FITS payload"):
+        read_event_counts(product)
+
+
 def test_chunks_keep_rows_across_batches_and_padding(product):
     values = np.arange(7, dtype="i8")
     batches = [
@@ -124,6 +208,11 @@ def test_invalid_tables(product, tables, message):
     assert not product.exists()
 
 
+def test_rejects_masked_values(product):
+    with pytest.raises(TypeError, match="masked values"):
+        write_table_chunks([_table(value=np.ma.array([1, 2], mask=[False, True]))], product)
+
+
 def test_invalid_chunks(product):
     with pytest.raises(TypeError, match="non-string or missing"):
         write_table_chunks([[_table(text=np.array(["x", None], dtype=object))]], product)
@@ -131,6 +220,16 @@ def test_invalid_chunks(product):
         write_table_chunks([[_table()], [_table(value=[1.5])]], product)
     with pytest.raises(ValueError, match="Inconsistent columns or units"):
         write_table_chunks([[_table()], [_table(value=[1] * u.m)]], product)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [np.array([1], dtype=dtype) for dtype in ("?", "i1", "f2", "c8", "datetime64[D]")]
+    + [np.array([[1, 2]])],
+)
+def test_rejects_unsafe_dtypes(product, values):
+    with pytest.raises(TypeError, match="Unsupported FITS column dtype"):
+        write_table_chunks([[_table(value=values)]], product)
 
 
 @pytest.mark.parametrize(
@@ -142,14 +241,28 @@ def test_invalid_documents(product, documents, error):
         write_table_chunks([[_table()]], product, metadata_documents=documents)
 
 
-def test_interrupted_write(product):
+def test_missing_spill_directory_preserves_product(product, monkeypatch):
     product.write_bytes(b"existing")
+    monkeypatch.setattr(fits_stream_writer, "SPOOL_LIMIT", 1)
+    with pytest.raises(FileNotFoundError):
+        write_table_chunks(
+            [_table(), _table("TRIGGERS")], product, tmpdir=product.parent / "missing"
+        )
+    assert product.read_bytes() == b"existing"
+
+
+def test_interrupted_write(product, monkeypatch):
+    product.write_bytes(b"existing")
+    scratch = product.parent / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(fits_stream_writer, "SPOOL_LIMIT", 1)
 
     def failing_chunks():
-        yield [_table()]
+        yield [_table(), _table("TRIGGERS")]
         raise RuntimeError("interrupted")
 
     with pytest.raises(RuntimeError, match="interrupted"):
-        write_table_chunks(failing_chunks(), product, activity_id="abc/123")
+        write_table_chunks(failing_chunks(), product, activity_id="abc/123", tmpdir=scratch)
+    assert list(scratch.iterdir()) == []
     assert product.read_bytes() == b"existing"
     assert len(list(product.parent.glob(product.name + ".incomplete-abc_123-*"))) == 1

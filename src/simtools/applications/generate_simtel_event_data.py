@@ -29,6 +29,7 @@ _ARGUMENTS = (
         help="Print data set information for the given number of events.",
         default=0,
     ),
+    cli.REDUCED_EVENT_TMPDIR,
 )
 
 
@@ -84,6 +85,7 @@ def main():
         iter_table_chunks(),
         output_filepath,
         overwrite_existing=True,
+        tmpdir=app_context.args.get("tmpdir"),
         metadata_documents=lambda: {
             "METADATA": build_standard_metadata(
                 app_context.args, output_filepath, context=app_context

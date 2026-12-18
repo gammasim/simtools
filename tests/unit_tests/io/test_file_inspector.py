@@ -326,7 +326,7 @@ def _metadata_hdu(name, metadata):
     return hdu
 
 
-def test_inspect_zstd_metadata(tmp_test_directory):
+def test_inspect_zstd_metadata(tmp_test_directory, mocker):
     path = tmp_test_directory / "events.reduced_event_data.fits.zst"
     metadata = {"run": 42, "name": "\u03b1"}
     plain_path = Path(tmp_test_directory) / "plain.fits"
@@ -339,7 +339,9 @@ def test_inspect_zstd_metadata(tmp_test_directory):
     ).writeto(plain_path)
     Path(path).write_bytes(zstd.compress(plain_path.read_bytes()))
     assert json.loads(inspect_file(path, entry_name="SIMULATION_METADATA")[0]) == metadata
+    decompress = mocker.spy(zstd, "open")
     assert "SHOWERS" in inspect_file(path)[0]
+    assert decompress.call_count == 1
 
 
 def test_inspect_corrupt_zstd_stream(tmp_test_directory):

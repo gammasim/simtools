@@ -120,6 +120,9 @@ Read the trigger table with the simtools FITS reader.
     print(triggers[:10])
 ```
 
+For reduced-event FITS output, `--tmpdir` overrides the
+[trigger buffer spill directory](simtools-write-reduced-event-lists.md).
+
 ## Command line arguments
 
 ```{eval-rst}

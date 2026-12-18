@@ -119,6 +119,16 @@ OUTPUT_PATH = _argument(
     default="./simtools-output/",
 )
 
+REDUCED_EVENT_TMPDIR = _argument(
+    "tmpdir",
+    "paths",
+    help=(
+        "Existing directory for reduced-event spill files above 32 MiB. "
+        "Defaults to worker scratch when configured, otherwise the output directory."
+    ),
+    type=str,
+)
+
 SIM_TELARRAY_PATH = _argument(
     "sim_telarray_path",
     "paths",

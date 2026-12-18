@@ -1,15 +1,13 @@
-"""Stream named FITS tables and JSON documents into a non-seekable Zstandard, gzip or FITS product.
-
-Table chunks are staged on disk as NumPy files first, so that the final row count is known
-before each binary table header is written. The product is published under its final name
-only after it has been reopened and checked.
-"""
+"""Write named FITS tables with bounded buffering and atomic publication."""
 
 import gzip
 import json
+import os
+import struct
+import tempfile
 from compression import zstd
+from contextlib import nullcontext
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import numpy as np
 from astropy.io import fits
@@ -19,13 +17,16 @@ from simtools.io import ascii_handler
 from simtools.io.ascii_handler import to_builtin
 from simtools.io.table_handler import (
     INCOMPLETE_SUFFIX,
+    iter_fits_headers,
     metadata_from_hdu,
-    open_fits,
     validate_table_path,
 )
 from simtools.utils import general
 
 FITS_BLOCK_SIZE = 2880
+SPOOL_LIMIT = 32 * 1024**2
+# Space for one 80-byte FITS card, Zstd framing and a skippable frame.
+_COUNT_SLOT = 128
 
 
 def _metadata_hdus(documents, names):
@@ -54,6 +55,13 @@ def _packed_table(table):
     """Encode fixed-width ASCII fields without mutating input tables."""
     table = table.copy(copy_data=False)
     for name, column in table.columns.items():
+        if np.ma.is_masked(column):
+            raise TypeError(f"Cannot serialize masked values in FITS column '{name}'.")
+        if column.ndim != 1 or (
+            column.dtype.kind not in "USO"
+            and column.dtype.str[1:] not in {"u1", "u2", "u4", "u8", "i2", "i4", "i8", "f4", "f8"}
+        ):
+            raise TypeError(f"Unsupported FITS column dtype '{column.dtype}' for '{name}'.")
         if column.dtype.kind == "O" and not all(isinstance(v, str | bytes) for v in column):
             raise TypeError(f"Object-dtype column '{name}' contains non-string or missing values.")
         if column.dtype.kind in "UO":
@@ -61,7 +69,7 @@ def _packed_table(table):
     return table.as_array()
 
 
-def _stage_table(table, layouts, directory):
+def _register_table(table, layouts):
     """Track schema and final dimensions while consuming each input chunk once."""
     name = table.meta["EXTNAME"].upper()
     data = _packed_table(table)
@@ -81,28 +89,22 @@ def _stage_table(table, layouts, directory):
             raise ValueError(f"Inconsistent type for '{name}.{key}'.")
     layout["dtype"] = np.promote_types(layout["dtype"], data.dtype)
     layout["rows"] += len(data)
-    if len(data):
-        path = directory / f"{list(layouts).index(name)}-{len(layout['chunks'])}.npy"
-        np.save(path, data, allow_pickle=False)
-        layout["chunks"].append(path)
+    return layout, data
 
 
-def _stage_chunks(chunks, directory):
-    """Keep empty tables and reject duplicate names within a batch."""
-    layouts = {}
+def _tables(chunks):
+    """Reject duplicate names within a batch, allowing multiple batches per table."""
     for chunk in chunks:
         seen = set()
         for table in [chunk] if isinstance(chunk, Table) else chunk:
             name = table.meta.get("EXTNAME")
             if not name:
                 raise ValueError("Cannot write table without an 'EXTNAME' metadata value.")
-            if name.upper() in seen:
+            name = name.upper()
+            if name in seen:
                 raise ValueError(f"Duplicate output table name '{name}'.")
-            seen.add(name.upper())
-            _stage_table(table, layouts, directory)
-    if not layouts:
-        raise ValueError("Cannot publish a FITS file without tables.")
-    return layouts
+            seen.add(name)
+            yield name, table
 
 
 def _raw_field(field):
@@ -125,8 +127,8 @@ def _fits_rows(data, dtype):
     return raw.tobytes()
 
 
-def _write_extension(stream, name, layout):
-    """Write a binary table header with the final row count, then the staged rows."""
+def _table_header(name, layout):
+    """Build the final FITS header from the packed dtype and units."""
     dtype = layout["dtype"]
     table_hdu = fits.BinTableHDU.from_columns(
         np.empty(0, dtype=dtype), name=name, character_as_bytes=True
@@ -137,38 +139,138 @@ def _write_extension(stream, name, layout):
     if header["NAXIS1"] != dtype.itemsize:
         raise ValueError(f"Expected fixed-width, packed rows in '{name}'.")
     header["NAXIS2"] = layout["rows"]
+    return header
+
+
+def _pad(stream, size):
+    stream.write(bytes(-size % FITS_BLOCK_SIZE))
+
+
+def _write_extension(stream, name, layout, spool):
+    """Promote buffered string columns to their final widths on replay."""
+    header = _table_header(name, layout)
     stream.write(header.tostring().encode("ascii"))
+    for chunk in layout["chunks"]:
+        if isinstance(chunk, np.ndarray):
+            data = chunk
+        else:
+            offset, dtype, size = chunk
+            spool.seek(offset)
+            data = np.frombuffer(spool.read(size), dtype=dtype)
+        stream.write(_fits_rows(data, layout["dtype"]))
+    _pad(stream, header.data_size)
 
-    for path in layout["chunks"]:
-        stream.write(_fits_rows(np.load(path, allow_pickle=False), dtype))
-    stream.write(bytes((-layout["rows"] * dtype.itemsize) % FITS_BLOCK_SIZE))
 
-
-def _output_stream(path, output_file):
-    """Select the compression of the final path for the temporary sibling."""
-    suffix = output_file.suffix.lower()
+def _output_stream(file, suffix):
     if suffix == ".zst":
-        return zstd.open(path, "wb", level=1)
+        return zstd.open(file, "wb", level=1)
     if suffix == ".gz":
-        return gzip.open(path, "wb")
-    return path.open("wb")
+        return gzip.GzipFile(fileobj=file, mode="wb")
+    return nullcontext(file)
 
 
-def _validate_output(path, layouts, documents, extras):
-    """Reopen the completed stream and check its structure before exposing it."""
-    with open_fits(path) as hdus:
-        hdus.verify("exception")
-        if len(hdus) != 1 + len(layouts) + len(documents) + len(extras):
-            raise ValueError(f"Unexpected FITS extension count in {path}.")
-        for name, layout in layouts.items():
-            hdu = hdus[name]
-            if (
-                hdu.header["NAXIS2"] != layout["rows"]
-                or tuple(hdu.columns.names) != layout["dtype"].names
-            ):
-                raise ValueError(f"Invalid output table '{name}'.")
+def _start_showers(file, stream, layout):
+    """Leave a fixed slot for the only card that changes as showers arrive."""
+    primary = fits.PrimaryHDU()
+    primary.header["EXTEND"] = True
+    header = _table_header("SHOWERS", layout)
+    raw = header.tostring()
+    start = header.index("NAXIS2") * fits.Card.length
+    prefix = (primary.header.tostring() + raw[:start]).encode("ascii")
+    file.write(zstd.compress(prefix, level=1))
+    offset = file.tell()
+    file.seek(offset + _COUNT_SLOT)
+    stream.write(raw[start + fits.Card.length :].encode("ascii"))
+    return offset
+
+
+def _seal_showers(file, layout, offset):
+    """Fill the row count slot and pad with a Zstd skippable frame (RFC 8878)."""
+    card = _table_header("SHOWERS", layout).cards["NAXIS2"]
+    frame = zstd.compress(card.image.encode("ascii"), level=1)
+    gap = _COUNT_SLOT - len(frame) - 8
+    if gap < 0:
+        raise ValueError("Compressed FITS row count exceeds reserved space.")
+    file.seek(offset)
+    file.write(frame + struct.pack("<II", 0x184D2A50, gap) + bytes(gap))
+
+
+def _buffer_chunk(spool, layout, data):
+    """Record packed offsets and original widths for later string promotion."""
+    offset = spool.tell()
+    if offset <= SPOOL_LIMIT < offset + data.nbytes:
+        # Roll before writing so even a single wide trigger chunk cannot overfill RAM.
+        spool.rollover()
+    layout["chunks"].append((offset, data.dtype, data.nbytes))
+    spool.write(memoryview(data).cast("B"))
+
+
+def _collect(chunks, layouts, spool, file, stream, direct):
+    """Stream fixed-width showers and retain one shared spool for growing tables."""
+    count_offset = 0
+    single_batch = isinstance(chunks, (list, tuple)) and len(chunks) == 1
+    for name, table in _tables(chunks):
+        layout, data = _register_table(table, layouts)
+        if (
+            direct
+            and name == "SHOWERS"
+            and all(data.dtype[k].kind != "S" for k in data.dtype.names)
+        ):
+            if not count_offset:
+                count_offset = _start_showers(file, stream, layout)
+            stream.write(_fits_rows(data, layout["dtype"]))
+        elif len(data):
+            if name == "FILE_INFO" or (single_batch and name != "TRIGGERS"):
+                layout["chunks"].append(data)
+            else:
+                _buffer_chunk(spool, layout, data)
+    if not layouts:
+        raise ValueError("Cannot publish a FITS file without tables.")
+    return count_offset
+
+
+def _finish_stream(stream, layouts, spool, documents, extras, count_offset):
+    if count_offset:
+        showers = layouts["SHOWERS"]
+        _pad(stream, showers["rows"] * showers["dtype"].itemsize)
+    else:
+        fits.HDUList([fits.PrimaryHDU(), *documents, *extras]).writeto(stream)
+    for name, layout in layouts.items():
+        if not (count_offset and name == "SHOWERS"):
+            _write_extension(stream, name, layout, spool)
+    if count_offset:
+        # Metadata HDUs contain exactly one unscaled vector of UTF-8 bytes.
         for document in documents:
-            metadata_from_hdu(hdus[document.name])
+            stream.write(document.header.tostring().encode("ascii"))
+            stream.write(document.data.tobytes())
+            _pad(stream, document.data.nbytes)
+
+
+def _validate_output(path, suffix, layouts, documents, extras):
+    """Check headers, metadata and payload lengths in one sequential pass."""
+    opener = {".zst": zstd.open, ".gz": gzip.open}.get(suffix, open)
+    expected = {name: _table_header(name, layout) for name, layout in layouts.items()}
+    metadata = {doc.name: doc for doc in documents}
+    with opener(path, "rb") as stream:
+        headers = iter_fits_headers(stream)
+        if not next(headers, {}).get("SIMPLE"):
+            raise ValueError(f"Invalid primary FITS header in {path}.")
+        count = 0
+        for header in headers:
+            count += 1
+            name = header.get("EXTNAME")
+            if name in expected and header != expected.pop(name):
+                raise ValueError(f"Invalid output table '{name}'.")
+            if name in metadata:
+                document = metadata.pop(name)
+                if (
+                    header != document.header
+                    or stream.read(header.data_size) != document.data.tobytes()
+                ):
+                    raise ValueError(f"Invalid output metadata '{name}'.")
+                metadata_from_hdu(document)
+        if expected or metadata or count != len(layouts) + len(documents) + len(extras):
+            raise ValueError(f"Unexpected FITS extensions in {path}.")
 
 
 def write_table_chunks(
@@ -178,11 +280,14 @@ def write_table_chunks(
     metadata_documents=None,
     activity_id=None,
     extra_hdus=None,
+    tmpdir=None,
 ):
-    """Stage table chunks, finalize metadata and atomically publish verified FITS output.
+    """Stream table chunks, finalize metadata and atomically publish verified FITS output.
 
     Each item of ``table_chunks`` is either a single table or a list of tables that share
     the same ``EXTNAME`` values across chunks. Tables with the same name are concatenated.
+    Spill buffered rows above 32 MiB into ``tmpdir``, configured worker scratch,
+    or the output directory, in that order. The incomplete output stays beside its target.
     """
     output_file = Path(output_file)
     validate_table_path(output_file)
@@ -194,14 +299,28 @@ def write_table_chunks(
     incomplete = output_file.with_name(
         f"{output_file.name}{INCOMPLETE_SUFFIX}{activity}{general.get_uuid()}"
     )
-    with TemporaryDirectory() as directory, _output_stream(incomplete, output_file) as stream:
-        layouts = _stage_chunks(table_chunks, Path(directory))
-        extras = list(extra_hdus or [])
-        names = set(layouts) | {hdu.name for hdu in extras}
-        payload = metadata_documents() if callable(metadata_documents) else metadata_documents
-        documents = list(_metadata_hdus(payload, names))
-        fits.HDUList([fits.PrimaryHDU(), *documents, *extras]).writeto(stream)
-        for name, layout in layouts.items():
-            _write_extension(stream, name, layout)
-    _validate_output(incomplete, layouts, documents, extras)
+    scratch = (
+        tmpdir
+        or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY")
+        or os.environ.get("_CONDOR_SCRATCH_DIR")
+        or output_file.parent
+    )
+    layouts = {}
+    extras = list(extra_hdus or [])
+    suffix = output_file.suffix.lower()
+    with (
+        incomplete.open("wb") as file,
+        tempfile.SpooledTemporaryFile(max_size=SPOOL_LIMIT, dir=scratch) as spool,
+    ):
+        with _output_stream(file, suffix) as stream:
+            count_offset = _collect(
+                table_chunks, layouts, spool, file, stream, suffix == ".zst" and not extras
+            )
+            names = set(layouts) | {hdu.name for hdu in extras}
+            payload = metadata_documents() if callable(metadata_documents) else metadata_documents
+            documents = list(_metadata_hdus(payload, names))
+            _finish_stream(stream, layouts, spool, documents, extras, count_offset)
+        if count_offset:
+            _seal_showers(file, layouts["SHOWERS"], count_offset)
+    _validate_output(incomplete, suffix, layouts, documents, extras)
     incomplete.replace(output_file)

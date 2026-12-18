@@ -7,7 +7,7 @@ from astropy.io import fits
 from astropy.table import Table
 
 from simtools.histogram.fits import HISTOGRAM_EDGE, HISTOGRAM_INDEX, HISTOGRAM_VALUES
-from simtools.io import fits_stream_writer
+from simtools.io import fits_stream_writer, table_handler
 from simtools.sim_events import fits_output_validation as validate_run_outputs
 from simtools.sim_events.fits_output_validation import (
     validate_reduced_event_data_file,
@@ -38,50 +38,59 @@ def _reduced_event_tables(trigger_shower_id=1, duplicate_shower=False):
     }
 
 
-def _mock_reduced_event_dependencies(mocker, tables):
-    """Mock file access and table-schema details for reduced-event validator tests."""
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
-        return_value={
-            name: [name]
-            for name in ("SHOWERS", "TRIGGERS", "FILE_INFO", "METADATA", "SIMULATION_METADATA")
-        },
-    )
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_tables", return_value=tables
-    )
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_metadata_document",
-        return_value={},
-    )
+@pytest.fixture
+def reduced_product(tmp_test_directory, mocker, monkeypatch):
+    """Write real compressed batches, isolating reference checks from schema details."""
+    monkeypatch.setattr(validate_run_outputs, "_BATCH_ROWS", 1)
     mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
     mocker.patch("simtools.sim_events.fits_output_validation.validate_simulation_metadata")
-    return mocker.patch("simtools.sim_events.fits_output_validation.validate_data.DataValidator")
+    mocker.patch("simtools.sim_events.fits_output_validation.validate_data.DataValidator")
+
+    def write(tables):
+        path = tmp_test_directory / "events.fits.zst"
+        for name, table in tables.items():
+            table.meta["EXTNAME"] = name
+        fits_stream_writer.write_table_chunks(
+            [list(tables.values())],
+            path,
+            metadata_documents={"METADATA": {}, "SIMULATION_METADATA": {}},
+        )
+        return path
+
+    return write
 
 
-def test_validate_reduced_event_data_file_validates_all_tables(mocker):
-    mock_validator = _mock_reduced_event_dependencies(mocker, _reduced_event_tables())
+def test_validate_reduced_event_data_file_validates_all_tables(reduced_product, mocker):
+    tables = _reduced_event_tables()
+    tables["SHOWERS"].add_row((1, 2, 0))
+    path = reduced_product(tables)
+    decompress = mocker.spy(table_handler.zstd, "open")
+    assert validate_reduced_event_data_file(path) is True
+    assert decompress.call_count == 1
+    assert validate_run_outputs.validate_data.DataValidator.call_count == 4
 
-    assert validate_reduced_event_data_file("events.fits.zst") is True
-    assert mock_validator.call_count == 3
+
+@pytest.mark.parametrize("empty_showers", [True, False])
+def test_validate_empty_triggers(reduced_product, empty_showers):
+    tables = _reduced_event_tables()
+    tables["TRIGGERS"] = tables["TRIGGERS"][:0]
+    if empty_showers:
+        tables["SHOWERS"] = tables["SHOWERS"][:0]
+    assert validate_reduced_event_data_file(reduced_product(tables))
 
 
-def test_validate_reduced_event_data_file_rejects_unmatched_trigger(mocker):
-    _mock_reduced_event_dependencies(mocker, _reduced_event_tables(trigger_shower_id=3))
-
+def test_validate_reduced_event_data_file_rejects_unmatched_trigger(reduced_product):
+    path = reduced_product(_reduced_event_tables(trigger_shower_id=3))
     with pytest.raises(ValueError, match="triggers without matching showers"):
-        validate_reduced_event_data_file("events.fits.zst")
+        validate_reduced_event_data_file(path)
 
 
-def test_validate_reduced_event_data_file_rejects_missing_entries(mocker):
-    _mock_reduced_event_dependencies(mocker, _reduced_event_tables())
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
-        return_value={"SHOWERS": ["SHOWERS"], "TRIGGERS": [], "FILE_INFO": ["FILE_INFO"]},
-    )
-
+def test_validate_reduced_event_data_file_rejects_missing_entries(reduced_product):
+    tables = _reduced_event_tables()
+    del tables["TRIGGERS"]
+    path = reduced_product(tables)
     with pytest.raises(ValueError, match="missing required entries: TRIGGERS"):
-        validate_reduced_event_data_file("events.fits.zst")
+        validate_reduced_event_data_file(path)
 
 
 def test_validate_reduced_event_data_file_rejects_non_fits_input(mocker):
@@ -89,20 +98,26 @@ def test_validate_reduced_event_data_file_rejects_non_fits_input(mocker):
         validate_reduced_event_data_file("events.csv")
 
 
-def test_validate_reduced_event_data_file_rejects_unknown_file_id(mocker):
+def test_validate_reduced_event_data_file_rejects_unknown_file_id(reduced_product):
     tables = _reduced_event_tables()
     tables["TRIGGERS"]["file_id"][0] = 3
-    _mock_reduced_event_dependencies(mocker, tables)
-
+    path = reduced_product(tables)
     with pytest.raises(ValueError, match=r"references unknown file_id values: \[3\]"):
-        validate_reduced_event_data_file("events.fits.zst")
+        validate_reduced_event_data_file(path)
 
 
-def test_validate_reduced_event_data_file_rejects_duplicate_shower_key(mocker):
-    _mock_reduced_event_dependencies(mocker, _reduced_event_tables(duplicate_shower=True))
-
+def test_validate_reduced_event_data_file_rejects_duplicate_shower_key(reduced_product):
+    path = reduced_product(_reduced_event_tables(duplicate_shower=True))
     with pytest.raises(ValueError, match="duplicate shower composite keys"):
-        validate_reduced_event_data_file("events.fits.zst")
+        validate_reduced_event_data_file(path)
+
+
+def test_validate_reduced_event_data_file_rejects_overflow(reduced_product):
+    tables = _reduced_event_tables()
+    tables["TRIGGERS"]["event_id"][0] = 2**32 + 2
+    path = reduced_product(tables)
+    with pytest.raises(ValueError, match="Invalid uint32 identifier"):
+        validate_reduced_event_data_file(path)
 
 
 def _write_trigger_histogram_file(output_file, topology_reference_id="reference_0"):
@@ -195,7 +210,9 @@ def test_validate_trigger_histogram_file_validates_references_and_payload(
     _write_trigger_histogram_file(output_file)
     mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
 
+    decompress = mocker.spy(table_handler.zstd, "open")
     assert validate_trigger_histogram_file(output_file) is True
+    assert decompress.call_count == 1
 
 
 def test_validate_trigger_histogram_file_rejects_unknown_table_reference(
@@ -217,19 +234,11 @@ def test_validate_trigger_histogram_file_rejects_non_fits_input(mocker):
         validate_trigger_histogram_file("trigger_histograms.csv")
 
 
-def test_validate_trigger_histogram_file_rejects_missing_entries(mocker):
-    mocker.patch(
-        "simtools.sim_events.fits_output_validation.table_handler.read_table_list",
-        return_value={
-            "TRIGGER_REFERENCE_METADATA": [],
-            "TRIGGER_REFERENCE_BINS": ["TRIGGER_REFERENCE_BINS"],
-            "TRIGGER_TOPOLOGY_COUNTS": ["TRIGGER_TOPOLOGY_COUNTS"],
-            "TRIGGER_SUBSET_HISTOGRAMS": ["TRIGGER_SUBSET_HISTOGRAMS"],
-        },
-    )
-
+def test_validate_trigger_histogram_file_rejects_missing_entries(tmp_test_directory):
+    path = tmp_test_directory / "trigger_histograms.fits.zst"
+    fits_stream_writer.write_table_chunks([Table({"id": [1]}, meta={"EXTNAME": "OTHER"})], path)
     with pytest.raises(ValueError, match="missing required entries: TRIGGER_REFERENCE_METADATA"):
-        validate_trigger_histogram_file("trigger_histograms.fits.zst")
+        validate_trigger_histogram_file(path)
 
 
 @pytest.mark.parametrize(

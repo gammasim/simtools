@@ -45,6 +45,7 @@ _ARGUMENTS = (
         default=False,
     ),
     cli.SIMULATION_FILE_FORMAT,
+    cli.REDUCED_EVENT_TMPDIR,
     cli.ArgumentDefinition(
         "list_available_corsika_models",
         help="List interaction-model variants available in the CORSIKA installation and exit.",

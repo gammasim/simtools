@@ -24,12 +24,17 @@ def histogram_hdus(histograms_by_reference):
     rows = []
     images = []
     extver = 1
+    keys = set()
     for reference_id, histograms in histograms_by_reference.items():
         for name, histogram in histograms.items():
+            key = (str(reference_id).rstrip(), str(name).rstrip())
+            if key in keys:
+                raise ValueError(f"Duplicate histogram index key {key!r}.")
+            keys.add(key)
             rows.append(
                 {
-                    "reference_id": str(reference_id),
-                    "histogram_name": str(name),
+                    "reference_id": key[0],
+                    "histogram_name": key[1],
                     "ndim": histogram.ndim,
                     "values_extver": extver,
                     "axis_names": json.dumps(histogram.axis_names),
@@ -98,6 +103,10 @@ def read_histograms(hdulist):
         return {}
     output = {}
     for row in hdulist[HISTOGRAM_INDEX].data:
-        group = output.setdefault(_text(row["reference_id"]), {})
-        group[_text(row["histogram_name"])] = _histogram(hdulist, row)
+        reference_id = _text(row["reference_id"])
+        histogram_name = _text(row["histogram_name"])
+        group = output.setdefault(reference_id, {})
+        if histogram_name in group:
+            raise ValueError(f"Duplicate histogram index key {(reference_id, histogram_name)!r}.")
+        group[histogram_name] = _histogram(hdulist, row)
     return output

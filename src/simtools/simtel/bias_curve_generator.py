@@ -8,6 +8,7 @@ from astropy import units as u
 from astropy.table import Table
 
 from simtools.data_model import model_data_writer
+from simtools.io import table_handler
 from simtools.io.file_type import product_value
 from simtools.model.telescope_model import TelescopeModel, trigger_threshold_parameter
 from simtools.runtime.context import RunContext
@@ -185,8 +186,13 @@ def _group_fits_files_by_threshold_and_run(proton_dir):
         if "proton" not in fits_file.name.lower():
             continue
 
-        threshold = extract_threshold(fits_file)
-        run = extract_run_number(fits_file)
+        try:
+            with table_handler.open_fits(fits_file) as hdus:
+                threshold = extract_threshold(hdus)
+                run = extract_run_number(hdus)
+        except OSError, ValueError:
+            _logger.exception(f"Skipping unreadable proton file {fits_file}")
+            continue
 
         if threshold is None or run is None:
             _logger.warning(

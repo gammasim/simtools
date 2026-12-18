@@ -478,10 +478,13 @@ class HTCondorBackend:
         """Reject parent directories that another user can replace or modify."""
         for directory in (root, *root.parents):
             attributes = directory.stat()
-            if attributes.st_uid not in (0, os.geteuid()):
+            sticky = bool(attributes.st_mode & stat.S_ISVTX)
+            # Sticky shared directories (e.g. /tmp) protect entries from other users;
+            # their owner is irrelevant (it is not root in user-namespace containers).
+            if not sticky and attributes.st_uid not in (0, os.geteuid()):
                 raise BackendConfigurationError(f"Untrusted work directory owner: {directory}")
             writable = attributes.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
-            if writable and not attributes.st_mode & stat.S_ISVTX:
+            if writable and not sticky:
                 raise BackendConfigurationError(
                     f"Work directory is writable by others: {directory}"
                 )

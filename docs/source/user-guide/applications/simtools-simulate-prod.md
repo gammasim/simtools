@@ -66,6 +66,9 @@ space of at least that size is required on the temporary-directory file system. 
 released when the fan-out process exits. Without `--sequential`, obdeect streams are fanned out
 concurrently without a spool file. sim_telarray chains do not use the spool.
 
+For reduced-event FITS output, `--tmpdir` overrides the
+[trigger buffer spill directory](simtools-write-reduced-event-lists.md).
+
 ## Command line arguments
 
 ```{eval-rst}

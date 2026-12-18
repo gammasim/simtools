@@ -81,3 +81,17 @@ def test_read_histograms_rejects_non_image_values():
         ValueError, match="Expected a numeric histogram image at HISTOGRAM_VALUES 1"
     ):
         read_histograms(hdus)
+
+
+def test_read_histograms_rejects_duplicate_index_keys():
+    hdus = _single_histogram_hdus(np.array([1, 2]))
+    index = hdus["HISTOGRAM_INDEX"]
+    index.data = np.concatenate([index.data, index.data])
+    with pytest.raises(ValueError, match="Duplicate histogram index key"):
+        read_histograms(hdus)
+
+
+def test_histogram_hdus_rejects_keys_colliding_after_fits_padding():
+    histogram = Histogram.from_edges([np.arange(3)], values=np.array([1, 2]))
+    with pytest.raises(ValueError, match="Duplicate histogram index key"):
+        histogram_hdus({"ref": {"h": histogram, "h ": histogram}})

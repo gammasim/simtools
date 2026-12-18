@@ -49,12 +49,13 @@ def inspect_file(file_path, max_entries=50, format_report=True, entry_name=None)
     if entry_name is not None:
         return [inspect_fits_entry(file_path, entry_name, max_entries)]
     inspector = _select_inspector(file_path)
-    reports = [inspector(file_path, max_entries=max_entries, format_report=format_report)]
+    if inspector is not inspect_fits_file:
+        return [inspector(file_path, max_entries=max_entries, format_report=format_report)]
 
-    if is_file_type(file_path, "fits"):
+    with open_fits(file_path) as hdus:
+        reports = [_fits_report(hdus, file_path, max_entries, format_report)]
         trigger_histogram_report = _inspect_trigger_histogram_file(
-            file_path,
-            format_report=format_report,
+            hdus, format_report=format_report
         )
         if trigger_histogram_report is not None:
             reports.append(trigger_histogram_report)
@@ -64,15 +65,20 @@ def inspect_file(file_path, max_entries=50, format_report=True, entry_name=None)
 def inspect_fits_file(file_path, max_entries=50, format_report=True):
     """Inspect the HDUs in one FITS product."""
     file_path = validate_file_type(file_path, "fits")
-    entries = []
     with open_fits(file_path) as hdus:
-        for index, hdu in enumerate(hdus):
-            entry = {"index": index, "name": hdu.name, "kind": _hdu_kind(hdu)}
-            if isinstance(hdu, BinTableHDU):
-                entry.update(rows=hdu.header["NAXIS2"], columns=hdu.columns.names)
-            elif hdu.data is not None:
-                entry["shape"] = tuple(hdu.data.shape)
-            entries.append(entry)
+        return _fits_report(hdus, file_path, max_entries, format_report)
+
+
+def _fits_report(hdus, file_path, max_entries, format_report):
+    """Describe an open product without re-reading its compressed stream."""
+    entries = []
+    for index, hdu in enumerate(hdus):
+        entry = {"index": index, "name": hdu.name, "kind": _hdu_kind(hdu)}
+        if isinstance(hdu, BinTableHDU):
+            entry.update(rows=hdu.header["NAXIS2"], columns=hdu.columns.names)
+        elif hdu.data is not None:
+            entry["shape"] = tuple(hdu.data.shape)
+        entries.append(entry)
     report = {
         "file_path": Path(file_path),
         "file_type": "fits",

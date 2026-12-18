@@ -32,6 +32,7 @@ _ARGUMENTS = (
         default=1,
         help="Number of input files combined into each reduced event file (default: 1).",
     ),
+    cli.REDUCED_EVENT_TMPDIR,
     cli.MAX_WORKERS,
     cli.ArgumentDefinition(
         "wait",

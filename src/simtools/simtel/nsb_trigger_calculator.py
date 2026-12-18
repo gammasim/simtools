@@ -121,13 +121,13 @@ def parse_nsb_fits_file(file_path):
     file_path = Path(file_path)
 
     try:
-        events, triggers = table_handler.read_event_counts(file_path)
+        with table_handler.open_fits(file_path) as hdus:
+            events, triggers = table_handler.read_event_counts(hdus)
+            run_number = extract_run_number(hdus)
+            threshold = extract_threshold(hdus)
     except OSError, ValueError, KeyError:
         _logger.exception(f"Failed to read event counts from {file_path}")
         return None
-
-    run_number = extract_run_number(file_path)
-    threshold = extract_threshold(file_path)
 
     if run_number is None or threshold is None:
         _logger.warning(

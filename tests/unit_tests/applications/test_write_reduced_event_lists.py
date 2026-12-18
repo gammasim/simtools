@@ -50,6 +50,14 @@ def test_max_workers_option():
     assert args.max_workers == 3
 
 
+def test_tmpdir_option():
+    """Accept an explicit directory for temporary table chunks."""
+    parser = CommandLineParser()
+    parser.add_argument_definitions(write_reduced_event_lists._ARGUMENTS)
+    args = parser.parse_args(["--input_files", "input.simtel.zst", "--tmpdir", "/scratch/job"])
+    assert args.tmpdir == "/scratch/job"
+
+
 def test_wait_option():
     """Allow callers to wait for asynchronous backend jobs."""
     parser = CommandLineParser()

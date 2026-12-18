@@ -15,6 +15,14 @@ def test_max_files_default_and_explicit_value():
     assert parser.parse_args(["--simtel_file", "*.simtel.zst", "--max_files", "12"]).max_files == 12
 
 
+def test_tmpdir_option():
+    """Accept an explicit directory for temporary table chunks."""
+    parser = CommandLineParser()
+    parser.add_argument_definitions(generate_simtel_event_data._ARGUMENTS)
+    args = parser.parse_args(["--simtel_file", "*.simtel.zst", "--tmpdir", "/scratch/job"])
+    assert args.tmpdir == "/scratch/job"
+
+
 def test_main_fails_when_input_glob_matches_no_files(mocker):
     context = mocker.Mock()
     context.args = {"simtel_file": "missing/*.simtel.zst"}
