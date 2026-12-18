@@ -138,7 +138,7 @@ generated_meta_parameters:
   simtools_corsika_build_id:
     scope: global
     mode: set
-    value_schema: {kind: scalar, data_type: integer}
+    value_schema: *string_scalar
   simtools_corsika_source_tag:
     scope: global
     mode: set
@@ -339,7 +339,7 @@ generated_meta_parameters:
   simtools_corsika_build_id:
     scope: global
     mode: set
-    value_schema: {kind: scalar, data_type: integer}
+    value_schema: *string_scalar
   simtools_corsika_source_tag:
     scope: global
     mode: set

@@ -13,6 +13,10 @@ from astropy.table import QTable
 
 import simtools.simtel.simtel_file_writer as simtel_file_writer
 from simtools.constants import SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
+from simtools.runtime.dependencies import (
+    DEPENDENCY_METADATA_KEYS,
+    SIMTEL_METADATA_BUILD_OPTION_KEYS,
+)
 from simtools.simtel.simtel_config_writer import (
     SimtelConfigWriter,
     get_simtel_site_parameters,
@@ -979,9 +983,9 @@ def test_write_simtools_parameters_validates_metadata_lines(simtel_config_writer
     with (
         mock.patch(
             "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
-            return_value={"corsika_build_id": "invalid-int"},
+            return_value={"avx_flag": ""},
         ),
-        pytest.raises(ValueError, match=r"invalid literal for int"),
+        pytest.raises(ValueError, match=r"Empty string metadata value"),
     ):
         simtel_config_writer._write_simtools_parameters(file_obj)
 
@@ -1243,13 +1247,27 @@ def test_write_array_triggers_file_without_minsep(simtel_config_writer, tmp_test
     ]
 
 
-def test_write_simtools_parameters_attribute_error(simtel_config_writer, tmp_test_directory):
-    # Create a mock file to write to
+def test_write_simtools_parameters_without_corsika(
+    simtel_config_writer, tmp_test_directory, file_has_text
+):
     test_file = tmp_test_directory / "test_simtools_params.txt"
     simtel_config_writer._context.software.corsika_exe = None
-    with pytest.raises(AttributeError, match=r"CORSIKA executable path is not set in settings."):
-        with open(test_file, "w") as f:
-            simtel_config_writer._write_simtools_parameters(f)
+    with open(test_file, "w") as f:
+        simtel_config_writer._write_simtools_parameters(f)
+    assert file_has_text(test_file, "metaparam global set simtools_corsika_exec = not_available")
+
+
+def test_write_simtools_parameters_without_build_options(simtel_config_writer, tmp_test_directory):
+    simtel_config_writer._context.software.sim_telarray_path = tmp_test_directory / "nonexistent"
+    simtel_config_writer._context.software.corsika_path = tmp_test_directory / "nonexistent"
+    test_file = tmp_test_directory / "test_simtools_params_no_build.txt"
+    with open(test_file, "w") as f:
+        simtel_config_writer._write_simtools_parameters(f)
+    content = Path(test_file).read_text(encoding="utf-8")
+    for key in SIMTEL_METADATA_BUILD_OPTION_KEYS:
+        assert f"metaparam global set simtools_{key} = not_available" in content
+    for key in DEPENDENCY_METADATA_KEYS:
+        assert f"metaparam global set {key} = " in content
 
 
 def test_write_angular_distribution_table_lambertian(tmp_test_directory):

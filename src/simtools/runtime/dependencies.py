@@ -49,6 +49,11 @@ SIMTEL_METADATA_BUILD_OPTION_KEYS = {
     "simtel_tag",
     "stdtools_tag",
 }
+DEPENDENCY_METADATA_KEYS = (
+    "simtools_dependency_manifest_sha256",
+    "simtools_git_revision",
+    "simtools_python_version",
+)
 LEGACY_BUILD_OPTION_KEYS = {
     "corsika_config_version": "corsika_config_tag",
     "corsika_opt_patch_version": "corsika_opt_patch_tag",
