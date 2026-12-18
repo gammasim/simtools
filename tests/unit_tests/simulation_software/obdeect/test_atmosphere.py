@@ -96,3 +96,12 @@ def test_propagation_command_envelope_option_before_input():
     index = command.index("--envelope")
     assert command[index : index + 2] == ["--envelope", "qe=qe-envelope.dat"]
     assert command[-4:] == ["-i", "-", "-o", "-"]
+
+
+def test_propagation_command_curvature_corsika():
+    tokens = propagation_command(_request(curvature="corsika"))
+    assert tokens[tokens.index("--curvature") + 1] == "corsika"
+
+
+def test_propagation_command_without_curvature_has_no_option():
+    assert "--curvature" not in propagation_command(_request())

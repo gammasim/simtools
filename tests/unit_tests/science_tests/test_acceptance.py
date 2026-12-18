@@ -361,3 +361,27 @@ def test_result_status_file_requires_complete_comparisons(tmp_test_directory):
         evaluate({_STATUS_KEY: COMPLETE, COMPARISONS: {LSTN_01: {CHANGES: {}}}})
     with pytest.raises(ValueError, match="Cannot read result status file"):
         acceptance.evaluate_products({RESULT_STATUS_FILE: "/missing.json"}, {})
+
+
+@pytest.mark.parametrize(
+    ("failed", "underpowered", "status"),
+    [(0, 0, "pass"), (0, 2, "underpowered"), (1, 2, "fail"), (1, 0, "fail")],
+)
+def test_underpowered_limits_are_reported_separately(
+    tmp_test_directory, failed, underpowered, status
+):
+    path = Path(tmp_test_directory) / "verdicts.json"
+    path.write_text(json.dumps({"failed": failed, "underpowered": underpowered}), encoding="utf-8")
+    metrics = [
+        {"file": str(path), "key": "failed", "maximum": 0},
+        {
+            "file": str(path),
+            "key": "underpowered",
+            "maximum": 0,
+            "violation_status": "underpowered",
+        },
+    ]
+
+    result = acceptance.evaluate_products({"rule": {"mode": "thresholds", "metrics": metrics}}, {})
+
+    assert result["status"] == status

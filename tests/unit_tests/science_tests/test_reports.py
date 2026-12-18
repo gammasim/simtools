@@ -234,3 +234,15 @@ def result_for(test, status):
 
 def by_id(summary):
     return {record["id"]: record for record in summary[RESULTS]}
+
+
+@pytest.mark.parametrize("flag", ["affects_production", "produces_production"])
+def test_resume_keeps_evidence_for_reused_production(bundle, flag):
+    bundle.catalogue[DERIVE][flag] = True
+    path = bundle.release_dir / REPORTS / RELEASE_SUMMARY_JSON
+    path.parent.mkdir(parents=True)
+    first = reports.release_summary(bundle, [result_for(COMPARE, "pass")], False, "a")
+    path.write_text(json.dumps(first), encoding=ENCODING)
+    reused = result_for(DERIVE, "pass") | {"execution": "reused"}
+    summary = reports.release_summary(bundle, [reused], False, "a")
+    assert by_id(summary)[COMPARE_NORTH][STATUS] == "pass"

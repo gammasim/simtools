@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from simtools.io import ascii_handler
-from simtools.science_tests import equivalence_report
+from simtools.science_tests import equivalence_report, equivalence_samples
 from simtools.visualization import plot_science_comparison as plots
 
 _BASELINE_PATH = "baseline_path"
@@ -17,11 +17,13 @@ _SUMMARY = "summary"
 
 def compare(args, tolerances, result, pdf_pages):
     """Evaluate equivalence of candidate and reference samples per site and test."""
-    comparison = equivalence_report.build_equivalence_comparison(
-        _read_samples(Path(args[_BASELINE_PATH])),
-        _read_samples(Path(args[_CANDIDATE_PATH])),
-        tolerances,
-    )
+    baseline = Path(args[_BASELINE_PATH])
+    candidate = Path(args[_CANDIDATE_PATH])
+    if baseline.is_dir() or candidate.is_dir():
+        reference, current = equivalence_samples.extract_samples(baseline, candidate, tolerances)
+    else:
+        reference, current = _read_samples(baseline), _read_samples(candidate)
+    comparison = equivalence_report.build_equivalence_comparison(reference, current, tolerances)
     result[_COMPARISONS] = comparison["comparisons"]
     result[_DIAGNOSTICS].extend(comparison["diagnostics"])
     result[_SUMMARY] = comparison["summary"]
@@ -31,14 +33,29 @@ def compare(args, tolerances, result, pdf_pages):
 
 
 def _read_samples(path):
-    """Return ``{site: {test: [floats]}}`` from a YAML or JSON file."""
+    """Return samples by site and test from a YAML or JSON file."""
     samples = ascii_handler.collect_data_from_file(path)
     if not isinstance(samples, dict) or not all(
-        isinstance(tests, dict) and all(isinstance(values, list) for values in tests.values())
-        for tests in samples.values()
+        isinstance(tests, dict) for tests in samples.values()
     ):
         raise ValueError(f"Samples in {path} must map site names to {{test: [floats]}} mappings.")
     return {
-        site: {test: [float(value) for value in values] for test, values in tests.items()}
+        site: {test: _sample(values, f"{path} for {site} {test}") for test, values in tests.items()}
         for site, tests in samples.items()
     }
+
+
+def _sample(sample, label):
+    """Read paired values or an independent sample with its comparison method."""
+    values = sample.get("values") if isinstance(sample, dict) else sample
+    if values is not None and not isinstance(values, list):
+        raise ValueError(
+            f"Samples must map site names to test mappings. Values in {label} must be a list."
+        )
+    try:
+        numbers = [float(value) for value in values or []]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Samples in {label} must be numeric.") from exc
+    if isinstance(sample, dict):
+        return {"method": sample.get("method"), "values": numbers}
+    return numbers

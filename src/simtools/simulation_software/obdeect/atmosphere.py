@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from simtools.simulation_software.atmosphere import CURVATURE_NONE
 from simtools.simulation_software.efficiency import OBDEECT_QE_FACTOR
 from simtools.simulation_software.obdeect.streams import SOFTWARE
 from simtools.simulation_software.programs import STDIO, program_command
@@ -57,6 +58,8 @@ def propagation_command(
         command += ["--wavelength-range", str(low), str(high)]
     for telescope_id, pathlength in request.telescope_pathlen_m.items():
         command += ["--telescope-pathlen", f"{telescope_id}={pathlength}"]
+    if request.curvature != CURVATURE_NONE:
+        command += ["--curvature", request.curvature]
     if envelope_file is not None:
         command += ["--envelope", f"{OBDEECT_QE_FACTOR}={envelope_file}"]
     return [*command, "-i", str(input_file), "-o", str(output_file)]

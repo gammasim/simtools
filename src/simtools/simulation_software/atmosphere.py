@@ -18,6 +18,9 @@ from simtools.model.model_utils import export_model_files
 from simtools.simulation.configuration import get_model_writer
 
 PLANE_PARALLEL = "plane_parallel"
+#: Curvature modes of the photons: none (flat CORSIKA) or applied by CORSIKA CURVED.
+CURVATURE_NONE = "none"
+CURVATURE_CORSIKA = "corsika"
 #: Seed of the thinning if the telescope models give no simulation seed.
 DEFAULT_SEED = 1
 #: Output mode of the thinning: one photon per surviving photon.
@@ -57,6 +60,9 @@ class AtmosphereRequest:
         Path length inside each telescope [m], keyed by the stream telescope id.
     geometry : str
         Atmosphere geometry. Only ``plane_parallel`` is available.
+    curvature : str
+        Earth curvature of the input photons: ``none`` (flat CORSIKA) or ``corsika`` (CORSIKA
+        CURVED has applied the curvature; obdeect then uses the curved slant depth).
     """
 
     site: str
@@ -68,9 +74,15 @@ class AtmosphereRequest:
     wavelength_range_nm: tuple[float, float] | None = None
     telescope_pathlen_m: dict = field(default_factory=dict, hash=False)
     geometry: str = PLANE_PARALLEL
+    curvature: str = CURVATURE_NONE
 
     def __post_init__(self):
-        """Check the geometry."""
+        """Check the geometry and the curvature mode."""
+        if self.curvature not in (CURVATURE_NONE, CURVATURE_CORSIKA):
+            raise ValueError(
+                f"Unsupported curvature mode {self.curvature!r}; "
+                f"use {CURVATURE_NONE!r} or {CURVATURE_CORSIKA!r}."
+            )
         if self.geometry != PLANE_PARALLEL:
             raise ValueError(
                 f"Unsupported atmosphere geometry {self.geometry!r}; use {PLANE_PARALLEL!r}."
@@ -151,6 +163,7 @@ def build_atmosphere_request(
     mode=DEFAULT_MODE,
     wavelength_range_nm=None,
     directory=None,
+    curvature=CURVATURE_NONE,
 ):
     """
     Build the atmosphere request of an array from its site and telescope models.
@@ -171,6 +184,8 @@ def build_atmosphere_request(
         Wavelength range [nm] of photons without a wavelength.
     directory : Path or None
         Directory of the exported transmission table (see :func:`export_atmosphere_files`).
+    curvature : str
+        Curvature mode of the input photons (``none`` or ``corsika``).
 
     Returns
     -------
@@ -193,6 +208,7 @@ def build_atmosphere_request(
         mode=mode,
         wavelength_range_nm=None if wavelength_range_nm is None else tuple(wavelength_range_nm),
         telescope_pathlen_m=pathlengths,
+        curvature=curvature,
     )
 
 

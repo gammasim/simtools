@@ -3,6 +3,7 @@
 """Tests for the simulate_prod application."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -12,6 +13,7 @@ import pytest
 
 import simtools.applications.simulate_prod as app
 from simtools.configuration.commandline_parser import CommandLineParser
+from simtools.job_execution.job import ExecutionOptions, JobSpec, SubmissionHandle
 from simtools.production_configuration import jobs_io
 
 pytestmark = pytest.mark.usefixtures("_mock_settings_env_vars")
@@ -574,3 +576,87 @@ def test_application_parser_registers_base_seed():
 
     assert parser.parse_args([]).base_seed is None
     assert parser.parse_args(["--base_seed", "42"]).base_seed == 42
+
+
+def test_resume_requires_asynchronous_grid(monkeypatch, job_grid_file, capsys):
+    with pytest.raises(SystemExit):
+        _parse_with_args(monkeypatch, _job_grid_args(job_grid_file, "--resume_submission"))
+    assert "requires an HTCondor grid" in capsys.readouterr().err
+
+
+def test_resume_preserves_job_identity(tmp_test_directory):
+    root = Path(tmp_test_directory) / "resume"
+    root.mkdir()
+    jobs = [
+        JobSpec(f"job-{i}", i, command=("simulate", str(i)), output_paths=(root / f"job-{i}",))
+        for i in range(3)
+    ]
+    options = ExecutionOptions(backend="htcondor", work_dir=root)
+    assert app._remaining_jobs(jobs, options) == jobs
+    assert sorted(path.name for path in root.iterdir()) == ["submission-plan.json"]
+    directory = root / "htcondor-1"
+    directory.mkdir()
+    with pytest.raises(ValueError, match="Missing manifest"):
+        app._remaining_jobs(jobs, options)
+    handle = SubmissionHandle("htcondor", directory, ("job-1",), 12, {"job-1": 0})
+    manifest = directory / "submission.json"
+    manifest.write_text(json.dumps(handle.as_dict()), encoding="utf-8")
+    assert app._remaining_jobs(jobs, options) == [jobs[0], jobs[2]]
+    with pytest.raises(ValueError, match="Submission plan changed"):
+        app._remaining_jobs(jobs[:-1], options)
+    jobs[0].output_paths[0].mkdir()
+    with pytest.raises(ValueError, match="Unrecorded job outputs"):
+        app._remaining_jobs(jobs, options)
+    handle.process_ids = {}
+    manifest.write_text(json.dumps(handle.as_dict()), encoding="utf-8")
+    with pytest.raises(ValueError, match="Ambiguous"):
+        app._remaining_jobs(jobs, options)
+
+
+def test_resume_completed_grid_and_lock(tmp_test_directory):
+    root = Path(tmp_test_directory) / "finished"
+    options = ExecutionOptions(backend="htcondor", work_dir=root)
+    jobs = [JobSpec("job", 0, command=("simulate",))]
+    directory = root / "htcondor-1"
+    directory.mkdir(parents=True)
+    handle = SubmissionHandle("htcondor", directory, ("job",), 42, {"job": 0})
+    manifest = directory / "submission.json"
+    manifest.write_text(json.dumps(handle.as_dict()), encoding="utf-8")
+    with pytest.raises(ValueError, match="no matching plan"):
+        app._resume_grid(jobs, options, 1, 0)
+    manifest.unlink()
+    directory.rmdir()
+    app._remaining_jobs(jobs, options)
+    directory.mkdir()
+    manifest.write_text(json.dumps(handle.as_dict()), encoding="utf-8")
+    app._resume_grid(jobs, options, 1, 0)
+    with (root / "submission.lock").open("a", encoding="utf-8") as lock:
+        app.fcntl.flock(lock, app.fcntl.LOCK_EX)
+        with pytest.raises(RuntimeError, match="already running"):
+            app._resume_grid(jobs, options, 1, 0)
+    handle.job_ids = ("unknown",)
+    handle.process_ids = {"unknown": 0}
+    manifest.write_text(json.dumps(handle.as_dict()), encoding="utf-8")
+    with pytest.raises(ValueError, match="Unexpected jobs"):
+        app._resume_grid(jobs, options, 1, 0)
+
+
+def test_resume_accepts_changed_image_contents(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    image = root / "container.sif"
+    image.write_bytes(b"first")
+    options = ExecutionOptions(
+        backend="htcondor", work_dir=root, backend_config={"container_image": str(image)}
+    )
+    jobs = [JobSpec("job", 0, command=("simulate",))]
+    assert app._remaining_jobs(jobs, options) == jobs
+    image.write_bytes(b"second")
+    assert app._remaining_jobs(jobs, options) == jobs
+    other = ExecutionOptions(
+        backend="htcondor",
+        work_dir=root,
+        backend_config={"container_image": str(root / "other.sif")},
+    )
+    assert app._remaining_jobs(jobs, other) == jobs
+    with pytest.raises(ValueError, match="Submission plan changed"):
+        app._remaining_jobs([JobSpec("other", 0, command=("simulate",))], other)

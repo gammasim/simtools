@@ -143,3 +143,24 @@ def test_read_pair_rejects_invalid_grids_and_columns(tmp_test_directory):
     empty.write(root / EMPTY_ECSV, format=ASCII_ECSV)
     with pytest.raises(ValueError, match="non-empty"):
         plots._read_pair(root / EMPTY_ECSV, baseline)
+
+
+def test_flasher_report_includes_unpaired_telescopes():
+    class Report:
+        def __init__(self):
+            self.figures = []
+
+        def add(self, figure):
+            self.figures.append(figure)
+
+    report = Report()
+    comparison = {
+        "summary": {"n_telescopes": 0, "n_skipped_channels": 0},
+        "telescopes": {},
+        "unpaired_telescopes": [{"telescope": "LSTN-01", "present_in": "baseline"}],
+    }
+    plots.plot_flasher_summary(comparison, ("v1", "v2"), report)
+    assert len(report.figures) == 2
+    table = report.figures[1].axes[0].tables[0]
+    assert table[(1, 0)].get_text().get_text() == "LSTN-01"
+    assert table[(1, 1)].get_text().get_text() == "baseline"

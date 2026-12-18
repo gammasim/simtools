@@ -389,3 +389,21 @@ def test_main_equivalence_margins_without_sites_is_incomplete(tmp_test_directory
     assert result[STATUS] == INCOMPLETE
     assert result[COMPARISONS] == {}
     assert any("No sites" in item for item in result[DIAGNOSTICS])
+
+
+@pytest.mark.parametrize("samples", ["North: {rate: 1.0}\n", "North: {rate: [null]}\n"])
+def test_main_reports_malformed_sample_values(tmp_test_directory, mocker, samples):
+    root = Path(tmp_test_directory) / "malformed-samples"
+    root.mkdir(parents=True)
+    (root / "reference.yml").write_text(samples, encoding=UTF_8)
+    (root / "candidate.yml").write_text("North: {rate: [1]}\n", encoding=UTF_8)
+    result = run_main(
+        mocker,
+        root / "comparison",
+        baseline_path=root / "reference.yml",
+        candidate_path=root / "candidate.yml",
+        comparison_type=EQUIVALENCE,
+    )
+    assert result[STATUS] == INCOMPLETE
+    assert "reference.yml" in result[DIAGNOSTICS][0]
+    assert "North rate" in result[DIAGNOSTICS][0]

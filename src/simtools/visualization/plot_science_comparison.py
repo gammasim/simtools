@@ -275,6 +275,14 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
         "Unpaired intensities",
     ]
     _add_table_page(title, columns, rows, pdf_pages)
+    unpaired = comparison.get("unpaired_telescopes", [])
+    if unpaired:
+        _add_table_page(
+            "Unpaired telescopes",
+            ["Telescope", "Present in"],
+            [[item["telescope"], item["present_in"]] for item in unpaired],
+            pdf_pages,
+        )
 
 
 def plot_verdict_table(comparison, labels, pdf_pages):

@@ -66,6 +66,16 @@ space of at least that size is required on the temporary-directory file system. 
 released when the fan-out process exits. Without `--sequential`, obdeect streams are fanned out
 concurrently without a spool file. sim_telarray chains do not use the spool.
 
+## Resume a grid submission
+
+Use `--resume_submission` from the first asynchronous HTCondor grid submission. The
+controller records the planned job IDs and a digest of the worker commands and backend
+configuration in `submission-plan.json` under the output directory. Repeat the same
+command after an interruption to submit the missing rows with their original job IDs.
+Keep the plan, output directories and scheduler manifests together. If a submission
+directory lacks a manifest, reconcile it with the scheduler before retrying.
+Jobs with recorded submissions, including failed jobs, are left for collection and recovery.
+
 ## Command line arguments
 
 ```{eval-rst}

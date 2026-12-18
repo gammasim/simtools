@@ -48,20 +48,47 @@ results under `comparisons`, adds `summary` (`n_telescopes`, `n_skipped_channels
 one input under `unpaired_telescopes`. The report is a table page with one row per telescope.
 Unpaired telescopes do not make the comparison `incomplete`.
 
-Use `--comparison_type equivalence` to test candidate samples against reference samples per site
-and test. Both inputs are YAML or JSON files with the structure `{site: {test_name: [floats]}}`;
-`--baseline_path` holds the reference samples and `--candidate_path` the candidate samples,
-paired by index within each test. Each test needs a relative margin given as
-`--tolerance TEST=MARGIN`. The comparison uses the paired relative difference `candidate /
-reference - 1`, its standard error and an equivalence (TOST) verdict with a power factor of 4:
-`PASS`, `FAIL`, or `UNDERPOWERED`. Every configured margin applies to every site: a test with a margin that has no samples in
-either file also gets verdict `MISSING`, so a requested comparison that did not run is counted in
-`non_pass_count`. A test without a margin, without samples on one side, or with
-different numbers of candidate and reference samples gets verdict `MISSING` and a diagnostic. The
-comparison is `complete` when it runs; verdicts and diagnostics are recorded in the output. The
-JSON file holds `comparisons[site][test]` (value, se, margin, lower, upper, verdict) and `summary`
-with `non_pass_count` in total and per site under `sites`. The report is a table page with one row
-per site and test.
+Use `--comparison_type equivalence` to test candidate samples against reference samples per
+site and test. Supply the reference through `--baseline_path`, the candidate through
+`--candidate_path` and margins through `--tolerance TEST=MARGIN`.
+
+For production products, point both paths at the respective site `derived` directories.
+Supply only the margins for the desired observables. A comparison with only
+`nsb_bias_rate` needs no gamma production. Gamma margins alone need no NSB tables.
+Run numbers alone cannot establish matching seeds, so directory comparisons use
+independent runs. The gamma comparison reads sibling `gamma` production manifests and reduced event files, counting
+events with at least two distinct triggered telescopes. It pools each run across its energy
+range and compares independent runs separately by energy range, pointing and exposure.
+Use `triggered_count_ratio` for relative counts and `trigger_probability` for the absolute
+difference in fractions. For `nsb_bias_rate`, each telescope and threshold with a baseline
+mean of at least 100 Hz is compared using the run counts and equal per-run exposure from
+`bias_curves/*/nsb_rates.ecsv`. Proton rates do not enter this gate.
+
+For sample files, supply YAML or JSON with the structure `{site: {test_name: [floats]}}`.
+Lists are paired by index. The test uses the mean paired relative difference
+`candidate / reference - 1` and a relative margin.
+
+For independent runs, replace the list on each side with a mapping such as
+`{method: unpaired_difference, values: [0.12, 0.13, 0.11]}`. Supply one value per
+independent run after pooling events within each group. Both sides must specify
+the same method but may have different run counts. Use `unpaired_difference`
+for the candidate mean minus the reference mean (absolute probability margin)
+and `unpaired_ratio` for their ratio minus one (relative count or rate margin).
+A ratio requires a positive reference mean. Names like `trigger_probability/low`
+inherit the `trigger_probability` margin unless given their own. The JSON includes
+the method and both run counts. The 90 percent interval uses Welch-Satterthwaite
+degrees of freedom and a Student t quantile. The ratio uses a delta-method
+approximation, which requires a well-determined reference mean. A single run
+on either side yields `UNDERPOWERED`.
+
+The equivalence test uses a power factor of 4. Each comparison receives a verdict of
+`PASS`, `FAIL`, or `UNDERPOWERED`. Every configured margin applies to every site.
+Missing margins, absent samples on either or both sides, and unequal lengths for paired
+samples yield `MISSING` with a diagnostic. The comparison is `complete` when it runs.
+The JSON file holds `comparisons[site][test]` (value, se, margin, lower, upper, verdict)
+and `summary` with `non_pass_count` in total and per site under `sites`. This count includes
+missing comparisons. The total is divided into `underpowered_count` and `failed_count`
+(`FAIL` or `MISSING`). The report table has one row per site and test.
 
 ```console
 simtools-compare-science-results \

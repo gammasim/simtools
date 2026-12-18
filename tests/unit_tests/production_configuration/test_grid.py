@@ -35,6 +35,7 @@ from simtools.production_configuration.grid import (
     scale_energy_max_for_zenith_angle,
 )
 from simtools.production_configuration.jobs_io import build_job_grid_summary
+from simtools.science_tests.seeds import derive_job_seeds
 
 ZENITH_ANGLE_KEY = "zenith_angle"
 COSINE_ZENITH_SCALING = "cosine_zenith"
@@ -1356,3 +1357,12 @@ def test_build_rows_for_point_assigns_run_index_per_energy_range():
     assert [row["run_index"] for row in second_range] == [0, 1]
     assert first_range[0]["grid_point_id"] != second_range[0]["grid_point_id"]
     assert [row["run_number"] for row in rows] == [1, 2, 1, 2]
+
+
+def test_seed_pairing_depends_on_both_interaction_models():
+    reference = derive_job_seeds(42, grid_point_id(_identity_point(), _ENERGY_RANGE), 3)
+    for changes in ({"corsika_he_interaction": "qgs3"}, {"corsika_le_interaction": "fluka"}):
+        point = grid_point_id(_identity_point(**changes), _ENERGY_RANGE)
+        assert derive_job_seeds(42, point, 3) != reference
+    paired = grid_point_id(_identity_point(model_version="8.0.0"), _ENERGY_RANGE)
+    assert derive_job_seeds(42, paired, 3) == reference

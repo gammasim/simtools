@@ -329,3 +329,24 @@ def test_saturating_pixel_sets_telescope_onset_difference():
     assert channel["saturation_onset_candidate"] == pytest.approx(1.0e5)
     assert channel["saturation_onset_baseline"] == pytest.approx(1.0e6)
     assert channel["pixels"][0]["saturation_onset_relative_difference"] is None
+
+
+def test_nonfinite_samples_are_reported_as_unpaired():
+    baseline = _curve(LEVELS)
+    candidate = _curve(LEVELS)
+    candidate["adc_sum"][0] = np.nan
+    candidate["adc_sum_std"][1] = np.nan
+    baseline["adc_sum"][1] = np.nan
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    assert result["telescopes"]["T"]["unpaired_intensities"] == [
+        {"gain": "HG", "illumination": level, "present_in": side}
+        for level in LEVELS[:2]
+        for side in ("baseline", "candidate")
+    ]
+
+
+@pytest.mark.parametrize("fraction", [0.0, 1.0, float("nan"), float("inf")])
+def test_saturation_fraction_rejects_invalid_values(fraction):
+    table = _curve(LEVELS)
+    with pytest.raises(ValueError, match="saturation_fraction must be between"):
+        compare_flasher_response({"T": table}, {"T": table}, saturation_fraction=fraction)

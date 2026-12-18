@@ -6,7 +6,13 @@ import re
 import shutil
 from pathlib import Path
 
-from simtools.science_tests.acceptance import FAILURES_KEY, WARNINGS_KEY
+from simtools.science_tests.acceptance import FAILURES_KEY, UNDERPOWERED, WARNINGS_KEY
+from simtools.science_tests.comparison_policy import (
+    ADVISORY,
+    MODE_KEY,
+    NO_REFERENCE,
+    REFERENCE_CREATED,
+)
 from simtools.science_tests.definitions import dependency_order
 
 REPORTS_DIRECTORY = "reports"
@@ -27,7 +33,17 @@ _QUALIFIED = "qualified"
 _RESULTS = "results"
 _HISTORY = "production_history"
 _UNKNOWN = "unknown"
-_PUBLISHED = {"pass", "warn", "fail", "submitted"}
+_PUBLISHED = {
+    "pass",
+    "warn",
+    "fail",
+    "submitted",
+    UNDERPOWERED,
+    ADVISORY,
+    REFERENCE_CREATED,
+}
+# Statuses that do not block qualification; all but pass require an explicit release policy.
+_QUALIFYING = {"pass", ADVISORY, NO_REFERENCE, REFERENCE_CREATED}
 _ENCODING = "utf-8"
 # Work-directory files kept with the execution record but not published.
 _UNPUBLISHED_FILES = {
@@ -43,7 +59,7 @@ logger = logging.getLogger(__name__)
 
 
 def write_test_report(work, report_root, release_dir, result, publish=True):
-    """Publish the products of a completed test (pass, warn or fail) to the report directory.
+    """Publish the products of a completed test to the report directory.
 
     Parameters
     ----------
@@ -143,7 +159,7 @@ def release_summary(bundle, results, dry_run, signature):
         "required_sites": list(bundle.suites),
         "dry_run": dry_run,
         _SIGNATURE: signature,
-        _QUALIFIED: all(records[key][_STATUS] == "pass" for key in required),
+        _QUALIFIED: all(records[key][_STATUS] in _QUALIFYING for key in required),
         _RESULTS: sorted(records.values(), key=_site_test),
         _HISTORY: sorted(history.values(), key=_site_test),
     }
@@ -168,8 +184,8 @@ def write_summary(report_dir, summary):
         "",
         f"Qualified: {summary[_QUALIFIED]}",
         "",
-        "| Site | Test | Execution | Status | Reason | Report |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Site | Test | Comparison | Execution | Status | Reason | Report |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for result in summary[_RESULTS]:
         reason = result.get("error") or result.get(_REASON) or "-"
@@ -179,8 +195,8 @@ def write_summary(report_dir, summary):
             if result.get(key)
         ]
         lines.append(
-            f"| {result['site']} | {result['test']} | {result[_EXECUTION]} | "
-            f"{result[_STATUS]} | {reason} | {'; '.join(links) or '-'} |"
+            f"| {result['site']} | {result['test']} | {_comparison(result)} | "
+            f"{result[_EXECUTION]} | {result[_STATUS]} | {reason} | {'; '.join(links) or '-'} |"
         )
     if summary[_HISTORY]:
         lines.extend(["", "## Production history", ""])
@@ -194,9 +210,14 @@ def write_summary(report_dir, summary):
 
 def _invalidate_dependents(records, results, catalogue):
     """Mark kept results as not run when upstream evidence of the same site was rerun."""
+    changed = [
+        result
+        for result in results
+        if result.get(_EXECUTION) != "reused" or result[_STATUS] not in _QUALIFYING | {"warn"}
+    ]
     for record in records.values():
         upstream = set(dependency_order([record["test"]], catalogue))
-        for result in results:
+        for result in changed:
             if (
                 result["site"] == record["site"]
                 and result["id"] != record["id"]
@@ -237,6 +258,14 @@ def _publication_size(report_root):
         size["warning"] = "Publication is larger than the compact-report guidance."
         logger.warning("Science-test publication %s is large: %s", report_root, size)
     return size
+
+
+def _comparison(result):
+    """Describe the declared comparison mode and its reference release."""
+    mode = result.get("comparison", {}).get(MODE_KEY)
+    if not mode:
+        return "-"
+    return f"{mode} ({result[_BASELINE]})" if result.get(_BASELINE) else mode
 
 
 def _relative_link(path):

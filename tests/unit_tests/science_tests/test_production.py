@@ -339,3 +339,18 @@ def test_archive_moves_only_own_production(site, mocker):
     assert not bias_dir.exists()
     assert (candidate.parent / ARCHIVE / "run" / NORTH_SITE / BIAS_CURVES / JOB).is_dir()
     assert (gamma_dir / JOB).is_dir()
+
+
+def test_collection_checks_each_grid_plan(site):
+    root = Path(site[SITE_PATH])
+    for scan in ("nsb", "proton"):
+        write_submission(root / scan)
+        plan = root / scan / "submission-plan.json"
+        plan.write_text(json.dumps({"job_ids": [JOB]}), encoding=UTF_8)
+    assert production._check_completed_submissions(root) == [JOB, JOB]
+    plan.write_text(json.dumps({"job_ids": [JOB, "job-000002"]}), encoding=UTF_8)
+    with pytest.raises(ValueError, match=r"Incomplete planned jobs.*job-000002"):
+        production._check_completed_submissions(root)
+    plan.write_text("{}", encoding=UTF_8)
+    with pytest.raises(ValueError, match="No jobs in submission plan"):
+        production._check_completed_submissions(root)

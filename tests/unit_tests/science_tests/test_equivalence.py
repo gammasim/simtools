@@ -120,3 +120,14 @@ def test_summarize_verdicts_unknown_verdict_raises():
 def test_equivalence_matches_original_obdeect_validation(value, se):
     gates = pytest.importorskip("obdeect_validation.gates")
     assert equivalence.equivalence(value, se, 1.0) == gates.equivalence(value, se, 1.0)
+
+
+@pytest.mark.parametrize(("margin", "power_factor"), [(0.0, 4.0), (0.1, 0.0), (0.1, float("nan"))])
+def test_invalid_equivalence_configuration_rejected_without_standard_error(margin, power_factor):
+    with pytest.raises(ValueError, match=r"margin|power_factor"):
+        equivalence.equivalence(0.0, None, margin, power_factor)
+
+
+def test_invalid_independent_method():
+    with pytest.raises(ValueError, match="Choose unpaired_difference"):
+        equivalence.independent_equivalence([1], [1], 1, "unknown")

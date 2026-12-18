@@ -807,3 +807,15 @@ def test_collect_reports_failed_workers(mocker, tmp_test_directory):
     )
     with pytest.raises(BackendExecutionError, match="worker failed"):
         backend.collect(submission)
+
+
+def test_held_process_diagnostic():
+    record = {
+        "ProcId": 2,
+        "JobStatus": 5,
+        "HoldReasonCode": 7,
+        "HoldReasonSubCode": 2,
+        "HoldReason": "Missing executable",
+    }
+    with pytest.raises(BackendExecutionError, match=r"17\.2 held \(7/2\): Missing executable"):
+        HTCondorBackend._check_held_processes([{"JobStatus": 1}, record], 17)

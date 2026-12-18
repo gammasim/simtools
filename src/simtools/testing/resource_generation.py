@@ -13,17 +13,22 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from simtools.io import ascii_handler
+from simtools.job_execution import execution
+from simtools.job_execution.job import JobSpec
 from simtools.runners import simtools_runner
 
 logger = logging.getLogger(__name__)
 _WORKFLOW_THREAD = threading.local()
 STATIC_MANIFEST = "static_manifest.yml"
+# Scratch directory below the integration-test directory (not the system temporary directory).
+SCRATCH_DIRECTORY = "tmp"
+APPLICATION_OUTPUT_DIRECTORY = "tmp_application_output"
 _PRESERVED_INTEGRATION_TEST_DIRECTORIES = {
     "config_files",
     "generated",
     "log_files",
     "static",
-    "tmp_application_output",
+    APPLICATION_OUTPUT_DIRECTORY,
 }
 
 
@@ -142,17 +147,37 @@ def run_configured_applications(
 
     n_workers_requested = args_dict.get("n_workers") or 1
 
-    def run_workflow(workflow_config):
-        _run_workflow(
+    remote = args_dict.get("backend", "local") != "local"
+
+    def workflow_input(workflow_config):
+        return _workflow_input(
             args_dict,
             workflow_config,
             log_dir,
             run_time,
             replacements,
             unique_tmp_directories,
-            context,
-            unique_provenance=n_workers_requested > 1,
+            unique_provenance=remote or n_workers_requested > 1,
         )
+
+    if remote:
+        _check_unique_workflow_names(workflow_configs)
+        options = execution.options_from_args(args_dict, work_dir=log_dir / "jobs")
+        jobs = [
+            JobSpec(
+                job_id=config.name.removesuffix(".config.yml"),
+                index=index,
+                function=_execute_workflow,
+                item=workflow_input(config),
+                context_spec=context.to_spec() if context is not None else None,
+            )
+            for index, config in enumerate(workflow_configs)
+        ]
+        execution.execute_jobs(jobs, options)
+        return
+
+    def run_workflow(workflow_config):
+        _execute_workflow(workflow_input(workflow_config), context=context)
 
     n_workers = min(n_workers_requested, len(workflow_configs))
     if n_workers <= 1:
@@ -263,33 +288,35 @@ def _run_workflows_in_parallel(workflow_configs, run_workflow, n_workers):
         )
 
 
-def _run_workflow(
+def _workflow_paths(workflow_config, replacements):
+    """Expand workflow scratch paths before their shared directory prefixes."""
+    root = Path(replacements["__INTEGRATION_TESTS_DIRECTORY__"])
+    scratch = root / SCRATCH_DIRECTORY / f"{workflow_config.stem}-{uuid.uuid4().hex}"
+    paths = {}
+    for prefix in (
+        "__INTEGRATION_TESTS_DIRECTORY__",
+        "__TEST_DIRECTORY__/simtools-tests/__SIMTOOLS_VERSION__/integration_tests",
+    ):
+        paths[f"{prefix}/{SCRATCH_DIRECTORY}/"] = f"{scratch}/"
+        paths[f"{prefix}/{APPLICATION_OUTPUT_DIRECTORY}"] = str(
+            scratch / APPLICATION_OUTPUT_DIRECTORY
+        )
+    return paths | {key: value for key, value in replacements.items() if key not in paths}
+
+
+def _workflow_input(
     args_dict,
     workflow_config,
     log_dir,
     run_time,
     replacements,
     unique_tmp_directories,
-    context,
-    unique_provenance=False,
+    unique_provenance,
 ):
-    """Run a single resource-generation workflow.
-
-    With ``unique_provenance``, the resolved workflow is written to a file specific to this
-    workflow instead of the shared default location below the output directory.
-    """
-    logger.info("Executing applications configured in %s", workflow_config)
+    """Prepare serializable arguments for one local or scheduled workflow."""
     workflow_replacements = replacements
     if unique_tmp_directories:
-        workflow_tmp = (
-            Path((replacements or {})["__INTEGRATION_TESTS_DIRECTORY__"])
-            / "tmp"
-            / f"{workflow_config.stem}-{uuid.uuid4().hex}"
-        )
-        workflow_replacements = {
-            **(replacements or {}),
-            "__INTEGRATION_TESTS_DIRECTORY__/tmp/": f"{workflow_tmp}/",
-        }
+        workflow_replacements = _workflow_paths(workflow_config, replacements)
     tmp_args_dict = {
         "config_file": str(workflow_config),
         "log_file": str(log_dir / f"{workflow_config.name.removesuffix('.config.yml')}.log"),
@@ -310,8 +337,15 @@ def _run_workflow(
             tmp_args_dict[key] = args_dict[key]
     if "runtime_environment" in args_dict:
         tmp_args_dict["runtime_environment"] = args_dict["runtime_environment"]
+    return tmp_args_dict, run_time, workflow_replacements
+
+
+def _execute_workflow(item, context=None):
+    """Run all steps and collect outputs within a single worker."""
+    args, run_time, replacements = item
+    logger.info("Executing applications configured in %s", args["config_file"])
     simtools_runner.run_applications(
-        tmp_args_dict, run_time=run_time, replacements=workflow_replacements, context=context
+        args, run_time=run_time, replacements=replacements, context=context
     )
 
 
