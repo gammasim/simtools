@@ -66,6 +66,7 @@ applications:
         ignore_parameters:
         - nightsky_background
         - nsb_autoscale_airmass
+        - effective_focal_length
     - path_descriptor: output_path
       output_sub_path: model/run000020/7.0.0
       file: CTAO-South-CTAO-South-Beta.cfg
