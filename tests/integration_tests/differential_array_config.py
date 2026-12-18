@@ -64,9 +64,14 @@ def _productions():
     return versions
 
 
-def _generate(checkout, destination, case):
-    """Run in a fresh directory so a previous run cannot supply missing files."""
+def _generate(checkout, destination, case, models=None):
+    """Run in a fresh directory so a previous run cannot supply missing files.
+
+    ``models`` is the Git repository of simulation models for this checkout; the environment
+    default is used when it is not given.
+    """
     version, site, layout = case
+    models_env = {} if models is None else {"SIMTOOLS_SIMULATION_MODELS_GIT_PATH": str(models)}
     destination.mkdir(parents=True)
     subprocess.run(
         [
@@ -85,6 +90,7 @@ def _generate(checkout, destination, case):
         # Keep release metadata identical even when setuptools_scm reads the two Git trees.
         env={
             **os.environ,
+            **models_env,
             "PYTHONPATH": str(checkout.resolve() / "src"),
             "SETUPTOOLS_SCM_PRETEND_VERSION": __version__,
         },
@@ -98,9 +104,13 @@ def _compare_case(args, case):
     version, site, _ = case
     print(f"Comparing {version} {site} on main and head", flush=True)
     root = args.output.resolve() / version / site
-    for side, checkout in (("main", args.base), ("head", args.head)):
+    # Each side reads the models in the format it expects.
+    for side, checkout, models in (
+        ("main", args.base, None),
+        ("head", args.head, args.head_models),
+    ):
         try:
-            _generate(checkout, root / side, case)
+            _generate(checkout, root / side, case, models)
         except subprocess.CalledProcessError as exc:
             return [f"Generation failed on {side} (exit {exc.returncode}). See job log."]
     try:
@@ -145,6 +155,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("base", "head", "output", "report"):
         parser.add_argument(f"--{option}", type=Path, required=True)
+    parser.add_argument(
+        "--head-models",
+        type=Path,
+        default=None,
+        help="Git repository of simulation models for --head (default: same as --base).",
+    )
     args = parser.parse_args()
     cases = _cases(_productions())
     report = [
