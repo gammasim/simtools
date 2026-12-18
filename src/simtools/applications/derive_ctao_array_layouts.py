@@ -7,12 +7,20 @@ from simtools.configuration import arguments as cli
 from simtools.constants import DEFAULT_COMPUTING_REPO
 from simtools.layout.array_layout_utils import (
     merge_array_layouts,
-    read_array_layouts,
+    read_base_array_layouts,
     retrieve_ctao_array_layouts,
     write_array_layouts,
 )
 
 _ARGUMENTS = (
+    cli.ArgumentDefinition(
+        "array_layouts",
+        type=str,
+        help=(
+            "Array-layout parameter file to start from (default: array.layout of the model, "
+            "selected by model_version and parameter_version)."
+        ),
+    ),
     cli.ArgumentDefinition(
         "repository_url",
         help="URL or path of the CTAO common identifiers repository.",
@@ -54,11 +62,12 @@ def main():
         branch_name=app_context.args["repository_branch"],
     )
 
-    model_layouts = read_array_layouts(
+    model_layouts = read_base_array_layouts(
         app_context.model_reader,
         app_context.args["site"],
         app_context.args["model_version"],
         parameter_version=app_context.args.get("parameter_version"),
+        file_path=app_context.args.get("array_layouts"),
         context=app_context,
     )
     app_context.logger.info(f"Layouts from model parameter repository: {model_layouts}")

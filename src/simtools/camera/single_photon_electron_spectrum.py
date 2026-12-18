@@ -15,9 +15,11 @@ from simtools.data_model.metadata_collector import MetadataCollector
 from simtools.model_repository.asset_names import ECSV_SUFFIX
 from simtools.runtime.context import RunContext
 
+HEADERLESS_SPECTRUM_SUFFIXES = (".csv", ".dat")
+
 
 def _read_csv_spectrum(input_file, frequency_column):
-    """Read a headerless CSV spectrum into the schema's named columns."""
+    """Read a headerless comma-separated spectrum into the schema's named columns."""
     return Table.read(
         input_file,
         format="ascii.no_header",
@@ -243,7 +245,9 @@ class SinglePhotonElectronSpectrum:
         """
         Read input data for spectrum normalization.
 
-        Input is validated using the single_pe_spectrum schema.
+        Input is validated using the single_pe_spectrum schema. ``.csv`` and ``.dat`` files
+        are headerless comma-separated columns (amplitude, frequency); other files are read
+        as tables with named columns.
 
         Parameters
         ----------
@@ -261,7 +265,7 @@ class SinglePhotonElectronSpectrum:
         data_file = None
         data_table = input_table
         if input_table is None:
-            if input_file.suffix == ".csv":
+            if input_file.suffix in HEADERLESS_SPECTRUM_SUFFIXES:
                 data_table = _read_csv_spectrum(input_file, frequency_column)
             else:
                 data_file = input_file

@@ -22,11 +22,11 @@ applications:
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
-      file: array.layout-1.0.98.json
-      output_sub_path: array_layouts
+      file: layout-1.0.98.json
+      output_sub_path: array/layout
     - path_descriptor: output_path
-      file: array.layout-1.0.98.meta.yml
-      output_sub_path: array_layouts
+      file: layout-1.0.98.meta.yml
+      output_sub_path: array/layout
   model_version_use_current: true
   test_name: north
 schema_name: application_workflow.metaschema

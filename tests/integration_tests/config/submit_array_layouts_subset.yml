@@ -18,8 +18,8 @@ applications:
     site: South
     updated_parameter_version: 3.0.99
   integration_tests:
-  - output_file: array_layouts/array.layout-3.0.99.json
-  - output_file: array_layouts/array.layout-3.0.99.meta.yml
+  - output_file: array/layout/layout-3.0.99.json
+  - output_file: array/layout/layout-3.0.99.meta.yml
   model_version_use_current: true
   test_name: subset_of_hyper_array
   xfail_network_error: true

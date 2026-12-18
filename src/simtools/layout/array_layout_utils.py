@@ -204,8 +204,8 @@ def write_array_layouts(array_layouts, args_dict, associated_data=None, *, conte
 
     context = context or RunContext.from_environment()
     output_file = context.paths.get_output_file(
-        f"array.layout-{args_dict['updated_parameter_version']}.json",
-        sub_dir="array_layouts",
+        f"layout-{args_dict['updated_parameter_version']}.json",
+        sub_dir=Path("array", "layout"),
     )
 
     metadata_input_dict = dict(args_dict)
@@ -335,9 +335,10 @@ def prepare_array_layouts_for_submission(model_reader, args_dict):
     """
     Read or construct array layouts for the submit application.
 
-    The legacy file input is returned unchanged. Direct input reads the base
-    parameter, validates the requested layout against its reference layout, and
-    adds the new layout to the base value.
+    The base layouts come from the ``array_layouts`` file, or else from the model
+    (``parameter_version`` of ``array.layout``). Without a new layout the file is returned
+    unchanged. With ``array_layout_name`` and ``array_element_list`` the new layout is
+    validated against the reference layout and added to the base value.
 
     Parameters
     ----------
@@ -359,36 +360,31 @@ def prepare_array_layouts_for_submission(model_reader, args_dict):
     file_input = args_dict.get("array_layouts")
     layout_name = args_dict.get("array_layout_name")
     element_list = args_dict.get("array_element_list")
-    if file_input:
-        if layout_name or element_list:
-            raise ValueError(
-                "Use either array_layouts or array_layout_name/array_element_list, not both."
-            )
+    if file_input and not (layout_name or element_list):
         return read_array_layouts_file(file_input), _get_single_model_version(
             args_dict.get("model_version")
         )
 
-    missing = [
-        name
-        for name in (
-            "array_layout_name",
-            "array_element_list",
-            "site",
-            "model_version",
+    required = ["array_layout_name", "array_element_list", "site", "model_version"]
+    required += (
+        ["updated_parameter_version"]
+        if file_input
+        else [
             "parameter_version",
             "updated_parameter_version",
-        )
-        if not args_dict.get(name)
-    ]
+        ]
+    )
+    missing = [name for name in required if not args_dict.get(name)]
     if missing:
         raise ValueError("Direct layout input requires: " + ", ".join(missing))
 
     model_version = _get_single_model_version(args_dict["model_version"])
-    base_layouts = read_array_layouts(
+    base_layouts = read_base_array_layouts(
         model_reader,
         args_dict["site"],
         model_version,
-        parameter_version=args_dict["parameter_version"],
+        parameter_version=args_dict.get("parameter_version"),
+        file_path=file_input,
     )
 
     reference_name = args_dict.get("reference_array_layout", "hyper_array")
@@ -452,6 +448,48 @@ def read_array_layouts(model_reader, site, model_version, parameter_version=None
             f"{site_model.parameter_version('array.layout')}, not {parameter_version}."
         )
     return copy.deepcopy(site_model.value("array.layout"))
+
+
+def read_base_array_layouts(
+    model_reader, site, model_version, parameter_version=None, file_path=None, context=None
+):
+    """
+    Read the array layouts a derivation or submission starts from.
+
+    Parameters
+    ----------
+    model_reader : ModelRepository
+        Simulation-model repository.
+    site : str
+        Site identifier (North or South).
+    model_version : str
+        Simulation model version (used when no file is given).
+    parameter_version : str, optional
+        Required ``array.layout`` version in the model (used when no file is given).
+    file_path : str or Path, optional
+        Array-layout parameter file; replaces the model as source.
+    context : RunContext, optional
+        Run context.
+
+    Returns
+    -------
+    dict
+        Copy of the layouts, ``{"value": [{"name": ..., "elements": [...]}]}``.
+
+    Raises
+    ------
+    ValueError
+        If the file holds the layouts of another site.
+    """
+    if file_path is None:
+        return read_array_layouts(
+            model_reader, site, model_version, parameter_version=parameter_version, context=context
+        )
+    layouts = read_array_layouts_file(file_path)
+    file_site = layouts.get("site")
+    if file_site and file_site != site:
+        raise ValueError(f"Array-layout file {file_path} is for site {file_site}, not {site}.")
+    return {"value": copy.deepcopy(layouts["value"])}
 
 
 def _get_single_model_version(model_version):

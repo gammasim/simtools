@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -91,7 +92,9 @@ def test_write_array_layouts(mock_model_data_writer, run_context):
         "site": "North",
         "updated_parameter_version": "v1",
     }
-    output_file = run_context.paths.get_output_file("array.layout-v1.json", sub_dir="array_layouts")
+    output_file = run_context.paths.get_output_file(
+        "layout-v1.json", sub_dir=Path("array", "layout")
+    )
     array_layout_utils.write_array_layouts(array_layouts, args_dict, context=run_context)
 
     mock_model_data_writer.write_model_record.assert_called_once_with(
@@ -489,16 +492,86 @@ def test_prepare_array_layouts_for_submission_file_input(mocker):
     model_source.bundle.assert_not_called()
 
 
-def test_prepare_array_layouts_for_submission_rejects_mixed_input(mocker):
+def write_layout_record(directory, site, layouts):
+    """Write an array.layout record file and return its path."""
+    path = Path(directory) / f"layout-{site}.json"
+    record = {
+        "parameter": "array.layout",
+        "instrument": f"OBS-{site}",
+        "parameter_version": "1.0.0",
+        "value": {"value": layouts},
+    }
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
+
+
+def test_prepare_array_layouts_for_submission_adds_layout_to_file(mocker, tmp_test_directory):
+    file_path = write_layout_record(
+        tmp_test_directory,
+        "South",
+        [{"name": "hyper_array", "elements": ["MSTS-01", "SSTS-01", "SSTS-02"]}],
+    )
+    model_source = mocker.Mock()
+    args = {
+        "array_layouts": str(file_path),
+        "array_layout_name": "dual-camera",
+        "array_element_list": ["MSTS-01", "SSTS-01"],
+        "reference_array_layout": "hyper_array",
+        "site": "South",
+        "model_version": "7.0.0",
+        "updated_parameter_version": "3.0.0",
+    }
+
+    result, model_version = array_layout_utils.prepare_array_layouts_for_submission(
+        model_source, args
+    )
+
+    assert model_version == "7.0.0"
+    assert [layout["name"] for layout in result["value"]] == ["hyper_array", "dual-camera"]
+    model_source.bundle.assert_not_called()
+
+
+def test_prepare_array_layouts_for_submission_file_and_layout_require_version(mocker):
     args = {
         "array_layouts": "array_layouts.json",
         "array_layout_name": "new-layout",
-        "array_element_list": None,
+        "array_element_list": ["MSTS-01"],
+        "site": "South",
         "model_version": "7.0.0",
     }
 
-    with pytest.raises(ValueError, match="Use either array_layouts"):
+    with pytest.raises(ValueError, match=r"requires: updated_parameter_version$"):
         array_layout_utils.prepare_array_layouts_for_submission(mocker.Mock(), args)
+
+
+def test_read_base_array_layouts_from_file(mocker, tmp_test_directory):
+    layouts = [{"name": "alpha", "elements": ["LSTN-01"]}]
+    file_path = write_layout_record(tmp_test_directory, "North", layouts)
+    model_source = mocker.Mock()
+
+    result = array_layout_utils.read_base_array_layouts(
+        model_source, "North", "6.3.0", parameter_version="2.0.0", file_path=file_path
+    )
+
+    assert result == {"value": layouts}
+    model_source.bundle.assert_not_called()
+
+
+def test_read_base_array_layouts_rejects_file_of_other_site(mocker, tmp_test_directory):
+    file_path = write_layout_record(tmp_test_directory, "South", [])
+
+    with pytest.raises(ValueError, match="is for site South, not North"):
+        array_layout_utils.read_base_array_layouts(
+            mocker.Mock(), "North", "6.3.0", file_path=file_path
+        )
+
+
+def test_read_base_array_layouts_from_model(layout_model_repository):
+    result = array_layout_utils.read_base_array_layouts(
+        layout_model_repository, "South", "8.0.0", parameter_version="1.0.0"
+    )
+
+    assert any(layout["name"] == "test_layout" for layout in result["value"])
 
 
 def test_prepare_array_layouts_for_submission_rejects_missing_direct_arguments(mocker):
