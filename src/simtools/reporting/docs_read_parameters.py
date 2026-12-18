@@ -402,7 +402,7 @@ class ReadParameters(ParameterDeltaMixin, ParameterPlotMixin):
         output_filename = Path(self.output_path / (telescope_model.name + ".md"))
         output_filename.parent.mkdir(parents=True, exist_ok=True)
         records = ml.resolved_parameters(
-            self.model_reader, self.model_version, telescope_model.name
+            self.model_reader, self.model_version, telescope_model.name, site=self.site
         )
         data, dict_tables = self.get_array_element_parameter_data(telescope_model.name, records)
         is_design_model = telescope_model.name == telescope_model.design_model

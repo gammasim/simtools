@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from simtools.model_repository.repository import ModelRepositoryError
 from simtools.reporting.docs_read_parameters import ReadParameters
 
 
@@ -206,6 +207,24 @@ def test_array_element_report_of_full_update_lists_inherited_parameters(make_rea
     assert "relative to" not in text
     assert "Telescope structure plot unavailable" in text
     assert "## Geometry" in text
+
+
+def test_array_element_report_of_design_without_site_letter_uses_given_site(
+    make_reader, repository
+):
+    for version in ("7.0.0", "8.0.0"):
+        repository.set_record(version, "MSTx-FlashCam", ROTATION, {"value": 0.0, "unit": "deg"})
+    repository.set_release("8.0.0", {"model_update": "full_update"})
+
+    def site_of(_model_version, element):
+        raise ModelRepositoryError(f"cannot determine the site of telescope {element}")
+
+    repository.site_of = site_of
+    reader = make_reader(telescope="MSTx-FlashCam", site="South")
+
+    reader.produce_array_element_report()
+
+    assert (Path(reader.output_path) / "MSTx-FlashCam.md").is_file()
 
 
 def test_report_base_version_falls_back_to_previous_patch(make_reader, repository):

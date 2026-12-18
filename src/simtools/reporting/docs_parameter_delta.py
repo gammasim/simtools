@@ -109,10 +109,14 @@ class ParameterDeltaMixin:  # pylint: disable=too-few-public-methods
         """Write a delta report of one array element or observatory against a base version."""
         if element not in self.model_reader.production_table_names(base_model_version):
             return False
-        base = ml.resolved_parameters(self.model_reader, base_model_version, element)
+        base = ml.resolved_parameters(
+            self.model_reader, base_model_version, element, site=self.site
+        )
         if not base:
             return False
-        current = ml.resolved_parameters(self.model_reader, self.model_version, element)
+        current = ml.resolved_parameters(
+            self.model_reader, self.model_version, element, site=self.site
+        )
         if not current:
             return False
 

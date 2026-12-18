@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from simtools.model_repository.repository import ModelRepositoryError
+
 
 @pytest.fixture
 def reader(make_reader):
@@ -131,6 +133,26 @@ def test_delta_report_of_design_has_no_design_note(delta_repository, reader):
     assert reader._produce_array_element_delta_report("7.0.0")
 
     assert "based on the design model" not in _text(reader, "LSTN-design")
+
+
+def test_delta_report_of_design_without_site_letter_uses_given_site(report_repository, reader):
+    for version, rotation in (("7.0.0", 0.0), ("8.0.0", 90.0)):
+        report_repository.set_record(
+            version,
+            "MSTx-FlashCam",
+            "telescope.camera.rotation",
+            {"value": rotation, "unit": "deg"},
+        )
+
+    def site_of(_model_version, element):
+        raise ModelRepositoryError(f"cannot determine the site of telescope {element}")
+
+    report_repository.site_of = site_of
+    reader.array_element = "MSTx-FlashCam"
+
+    assert reader._produce_array_element_delta_report("7.0.0")
+
+    assert "| 0.0 deg | 90.0 deg |" in _text(reader, "MSTx-FlashCam")
 
 
 def test_delta_report_is_skipped_without_base_element(delta_repository, reader):
