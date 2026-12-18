@@ -200,3 +200,12 @@ def test_same_leaf_records_export_distinct_tables():
         "optics_primary_reflectivity-2.0.0.ecsv",
         "optics_secondary_reflectivity-2.0.0.ecsv",
     }
+
+
+def test_float_parameter_keeps_integer_value_and_unit_conversion_has_no_round_off():
+    assert export_common._cast("float64", 300) == 300
+    assert isinstance(export_common._cast("float64", 300), int)
+    assert export_common._cast("float64", 1) == 1
+    assert isinstance(export_common._cast("float64", 1.5), float)
+    assert str(export_common.convert_unit(6.55, "m", "cm")) == "655.0"
+    assert str(export_common.convert_unit(1608.3, "cm", "mm")) == "16083.0"

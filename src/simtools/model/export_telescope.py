@@ -36,6 +36,7 @@ def convert_telescope(bundle: Bundle, site_bundle: Bundle, out: Output, config_o
     _convert_optics(bundle, out)
     _convert_sim_telarray(bundle, out, config_out)
     _convert_airmass(site_bundle, out)
+    _convert_explicit_settings(bundle, out)
 
 
 def _convert_position(bundle, out):
@@ -499,6 +500,18 @@ def _convert_sim_telarray(bundle, out, config_out):
         window = bundle.value(window_path)
         out.put("disc_bins", window["samples"]["value"], bundle, window_path)
         out.put("disc_start", window["start"]["value"], bundle, window_path)
+
+
+EXPLICIT_SETTINGS = "software.sim_telarray.explicit_settings"
+
+
+def _convert_explicit_settings(bundle, out):
+    """Explicit sim_telarray settings of the instrument; they replace derived values."""
+    if not bundle.has(EXPLICIT_SETTINGS):
+        return
+    for name, value in bundle.value(EXPLICIT_SETTINGS).items():
+        out.parameters.pop(name, None)
+        out.put(name, value, bundle, EXPLICIT_SETTINGS)
 
 
 def _convert_airmass(site_bundle, out):

@@ -8,6 +8,11 @@ from simtools.testing import assertions
 
 _logger = logging.getLogger(__name__)
 _CFG_IGNORE_KEYS = ("config_release", "Label", "simtools_")
+# Image-cleaning scale of the sim_telarray output; not part of the simulation model.
+_CFG_IGNORE_PARAMETERS = ("tailcut_scale",)
+# Significant digits of a numeric comparison (absorbs unit-conversion round-off).
+_NUMERIC_DIGITS = 12
+_MODEL_FILE_NAME = re.compile(r"^\w+-\d+\.\d+\.\d+-(?P<element>[\w-]+\.\w+)$")
 
 
 def validate_output(path, rule):
@@ -32,10 +37,46 @@ def _assignment_metadata_keys():
     }
 
 
+def _model_file_owner(value):
+    """Return the element part of a model file name (``<name>-<version>-<element>.<ext>``).
+
+    TEMPORARY: model file names changed with the hierarchical model; the reference
+    configurations still carry the old names. Only the element the file belongs to and
+    the extension are compared. Other values are returned unchanged.
+    """
+    match = _MODEL_FILE_NAME.match(value)
+    return f"<model file>-{match.group('element')}" if match else value
+
+
+def _numeric_value(value):
+    """Return numeric values in canonical form, or None if a value is not numeric.
+
+    Integers and floats of equal value compare equal ("1" and "1.0"), values are rounded to
+    ``_NUMERIC_DIGITS`` significant digits, and trailing zeros of a list are dropped
+    (sim_telarray reads a missing trailing value as zero).
+    """
+    try:
+        numbers = [float(token) for token in re.split(r"[\s,]+", value.strip()) if token]
+    except ValueError:
+        return None
+    while len(numbers) > 1 and not numbers[-1]:
+        numbers.pop()
+    return tuple(float(f"{number:.{_NUMERIC_DIGITS}g}") for number in numbers)
+
+
+def _comparable_value(value):
+    """Return a value in the form used for comparison."""
+    numeric = _numeric_value(value)
+    return _model_file_owner(value) if numeric is None else numeric
+
+
 def _without_parameters(parts, ignore_parameters):
     """Return the split configuration (parameters, control lines) without ignored parameters."""
     parameters, control_lines = parts
-    return {k: v for k, v in parameters.items() if k not in ignore_parameters}, control_lines
+    ignored = set(ignore_parameters) | set(_CFG_IGNORE_PARAMETERS)
+    return {
+        k: _comparable_value(v) for k, v in parameters.items() if k not in ignored
+    }, control_lines
 
 
 def _split_lines(lines, file_label):

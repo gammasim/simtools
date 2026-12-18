@@ -112,6 +112,36 @@ def test_simtel_config_validator_detects_assignment_difference(tmp_test_director
     assert not simtel.compare_config_files(reference_file, output_file)
 
 
+def test_compare_config_files_compares_element_of_model_file_names(tmp_test_directory, mocker):
+    """Model file names are compared by element and extension, not by name or version."""
+    reference_file = Path(tmp_test_directory) / "reference.cfg"
+    output_file = Path(tmp_test_directory) / "output.cfg"
+    reference_file.write_text(
+        "mirror_list = mirror_list-1.0.0-MSTx-FlashCam.dat\n"
+        "camera_config_file = camera-MSTx-FlashCam.dat\n",
+        encoding="utf-8",
+    )
+    mocker.patch.object(simtel, "_assignment_metadata_keys", return_value=set())
+
+    output_file.write_text(
+        "mirror_list = optics_primary_segmented_mirror_panel-2.0.0-MSTx-FlashCam.dat\n"
+        "camera_config_file = camera-MSTx-FlashCam.dat\n",
+        encoding="utf-8",
+    )
+    assert simtel.compare_config_files(reference_file, output_file)
+
+    for mirror_list, camera in (
+        ("optics_primary_segmented_mirror_panel-1.0.0-MSTx-NectarCam.dat", "MSTx-FlashCam"),
+        ("optics_primary_segmented_mirror_panel-1.0.0-MSTx-FlashCam.ecsv", "MSTx-FlashCam"),
+        ("mirror_list-1.0.0-MSTx-FlashCam.dat", "MSTx-NectarCam"),
+    ):
+        output_file.write_text(
+            f"mirror_list = {mirror_list}\ncamera_config_file = camera-{camera}.dat\n",
+            encoding="utf-8",
+        )
+        assert not simtel.compare_config_files(reference_file, output_file)
+
+
 def test_compare_config_files_ignores_listed_parameters(tmp_test_directory, mocker):
     """Ignore run-dependent parameters only when they are listed."""
     reference_file = Path(tmp_test_directory) / "reference.cfg"
@@ -129,3 +159,43 @@ def test_compare_config_files_ignores_listed_parameters(tmp_test_directory, mock
     assert not simtel.compare_config_files(
         reference_file, output_file, ignore_parameters=["nightsky_background"]
     )
+
+
+def test_compare_config_files_compares_numbers_by_value(tmp_test_directory, mocker):
+    """Numbers compare by value: int/float spelling, round-off and trailing list zeros."""
+    reference_file = Path(tmp_test_directory) / "reference.cfg"
+    output_file = Path(tmp_test_directory) / "output.cfg"
+    reference_file.write_text(
+        "nsb_offaxis = 1.0 0.04478 7.844 2.0282 0.0\n"
+        "telescope_transmission = 0.96 1 0.0368 6.795 0.45\n"
+        "camera_config_name = LST\n",
+        encoding="utf-8",
+    )
+    mocker.patch.object(simtel, "_assignment_metadata_keys", return_value=set())
+
+    output_file.write_text(
+        "nsb_offaxis = 1 0.04478 7.843999999999999 2.0282 0\n"
+        "telescope_transmission = 0.96 1.0 0.0368 6.795 0.45 0.0\n"
+        "camera_config_name = LST\n",
+        encoding="utf-8",
+    )
+    assert simtel.compare_config_files(reference_file, output_file)
+
+    output_file.write_text(
+        "nsb_offaxis = 1 0.04478 7.845 2.0282 0\n"
+        "telescope_transmission = 0.96 1.0 0.0368 6.795 0.45 1.0\n"
+        "camera_config_name = LST\n",
+        encoding="utf-8",
+    )
+    assert not simtel.compare_config_files(reference_file, output_file)
+
+
+def test_compare_config_files_ignores_tailcut_scale(tmp_test_directory, mocker):
+    """The image-cleaning scale is not part of the model and is not compared."""
+    reference_file = Path(tmp_test_directory) / "reference.cfg"
+    output_file = Path(tmp_test_directory) / "output.cfg"
+    reference_file.write_text("tailcut_scale = 2.6\nparameter = 1\n", encoding="utf-8")
+    output_file.write_text("parameter = 1\n", encoding="utf-8")
+    mocker.patch.object(simtel, "_assignment_metadata_keys", return_value=set())
+
+    assert simtel.compare_config_files(reference_file, output_file)

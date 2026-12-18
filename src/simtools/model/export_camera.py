@@ -205,6 +205,7 @@ def _convert_camera_signal_chain(bundle, out):
             "telescope.camera.signal_chain.gain_channels",
         )
     _convert_channels(bundle, out, gain_channels)
+    _convert_sensitivity(bundle, out, gain_channels)
 
     if bundle.has("telescope.camera.signal_chain.ac_coupled"):
         out.put(
@@ -277,21 +278,41 @@ def _put_channel_quantity(bundle, out, path, name, channel_name, target_unit):
         out.put(name, quantity_value(node, target_unit), bundle, path)
 
 
-def _convert_channel_sensitivity(bundle, out, channel_name, prefix):
-    """Gain and its variation for one gain channel."""
-    path = "telescope.camera.signal_chain.sensitivity"
-    node = _channel_node(bundle, path, channel_name)
-    if node is None:
+SENSITIVITY = "telescope.camera.signal_chain.sensitivity"
+# sim_telarray: negative low-gain sensitivity and variation give every pixel the high-gain
+# sensitivity draw also for its low gain (common/sim_signal.c, same_sens).
+SAME_AS_HIGH_GAIN = -1.0
+
+
+def _convert_sensitivity(bundle, out, gain_channels):
+    """Nominal sensitivity per gain channel and the pixel variation common to all gains.
+
+    sim_telarray applies a common pixel draw only to equal nominal values of both gains; other
+    values are rejected.
+    """
+    if not bundle.has(SENSITIVITY):
         return
-    out.put(f"{prefix}sensitivity", node["value"], bundle, path)
+    node = bundle.value(SENSITIVITY)
+    high_gain = node["channels"]["high_gain"]
+    out.put("fadc_sensitivity", high_gain["value"], bundle, SENSITIVITY)
     variations = node.get("variations", [])
     if variations:
         out.put(
-            f"{prefix}var_sensitivity",
-            _variation_sigma(variations[0], node, f"{prefix}var_sensitivity"),
+            "fadc_var_sensitivity",
+            _variation_sigma(variations[0], high_gain, "fadc_var_sensitivity"),
             bundle,
-            path,
+            SENSITIVITY,
         )
+    if "low_gain" not in _gain_channel_names(gain_channels):
+        return
+    low_gain = node["channels"].get("low_gain")
+    if low_gain is None or not math.isclose(low_gain["value"], high_gain["value"]):
+        raise ModelExportError(
+            f"{bundle.instrument}: {SENSITIVITY} needs a low_gain value equal to the high_gain "
+            "value; sim_telarray applies the pixel sensitivity variation to both gains only then."
+        )
+    out.put("fadc_lg_sensitivity", SAME_AS_HIGH_GAIN, bundle, SENSITIVITY)
+    out.put("fadc_lg_var_sensitivity", SAME_AS_HIGH_GAIN, bundle, SENSITIVITY)
 
 
 def _convert_channels(bundle, out, gain_channels):
@@ -322,7 +343,6 @@ def _convert_channels(bundle, out, gain_channels):
             channel_name,
             None,
         )
-        _convert_channel_sensitivity(bundle, out, channel_name, prefix)
         if bundle.has("telescope.camera.signal_chain.pedestal"):
             _convert_pedestal(
                 bundle, out, channel_name, prefix, "telescope.camera.signal_chain.pedestal"
@@ -435,6 +455,10 @@ def _convert_pedestal(bundle, out, channel_name, prefix, path):
 TRIGGER_LOGIC = "telescope.camera.trigger.logic"
 MONO_EVENT_SELECTION = "telescope.mono_event_selection"
 DELAY_COMPENSATION_INDEX = {"majority": 0, "analog_sum": 1, "digital_sum": 2}
+# sim_telarray evaluates every trigger type with an active threshold. Analog- and digital-sum
+# thresholds default to 0 (off); the pixel discriminator (majority trigger) is switched off
+# by a threshold no signal reaches.
+DISABLED_DISCRIMINATOR_THRESHOLD = 99999.0  # mV
 
 
 def _convert_trigger(bundle, out):
@@ -478,7 +502,9 @@ def _convert_trigger_logic(bundle, out, logic):
     out.put("teltrig_min_time", quantity_value(logic["minimum_time"], "ns"), bundle, TRIGGER_LOGIC)
     if trigger_type == "majority":
         _convert_majority(bundle, out, logic)
-    elif trigger_type == "analog_sum":
+        return
+    out.put("discriminator_threshold", DISABLED_DISCRIMINATOR_THRESHOLD, bundle, TRIGGER_LOGIC)
+    if trigger_type == "analog_sum":
         _convert_analog_sum(bundle, out, logic)
     else:
         _convert_digital_sum(bundle, out, logic)
@@ -727,6 +753,7 @@ def _convert_photodetector_pmt(bundle, out):
     """sim_telarray entries of one section of the model record."""
     if bundle.has("telescope.camera.photodetector.pmt.transit_time_voltage_response"):
         _convert_pmt_transit_time(bundle, out)
+    _convert_sipm_voltage_response(bundle, out)
     if bundle.has("telescope.camera.photodetector.sipm.cell_count"):
         out.put(
             "pixel_cells",
@@ -743,6 +770,21 @@ def _convert_photodetector_pmt(bundle, out):
             bundle,
             "telescope.camera.photodetector.sipm.nsb_half_gain_rate",
         )
+
+
+def _convert_sipm_voltage_response(bundle, out):
+    """SiPM cameras: no PMT voltage dependence of transit time and gain.
+
+    Without these lines sim_telarray applies its PMT defaults (transit time 20 ns from a
+    3 % voltage spread and gain index 4), which add a pixel delay spread a SiPM does not have.
+    A zero total transit time makes the voltage-dependent pixel delay zero.
+    """
+    path = "telescope.camera.photodetector.type"
+    if not bundle.has(path) or bundle.value(path)["selected"] != "sipm":
+        return
+    out.put("pm_transit_time", [0.0, 0.0, 0.0, 0.0], bundle, path)
+    out.put("pm_voltage_variation", 0.0, bundle, path)
+    out.put("pm_gain_index", 0.0, bundle, path)
 
 
 def _convert_pmt_transit_time(bundle, out):
@@ -811,7 +853,9 @@ def _convert_photodetector_timing(bundle, out):
         bundle,
         path,
     )
-    out.put("transit_time_random", quantity_value(timing["event_jitter"], "ns"), bundle, path)
+    event_jitter = quantity_value(timing["event_jitter"], "ns")
+    if event_jitter:  # sim_telarray default is 0: no configuration line without jitter
+        out.put("transit_time_random", event_jitter, bundle, path)
 
 
 def _convert_photodetector_delays(bundle, out):

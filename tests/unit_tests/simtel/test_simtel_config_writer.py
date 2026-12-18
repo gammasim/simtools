@@ -370,18 +370,12 @@ def test_camera_trigger_groups_take_kind_from_camera_trigger_type(
     assert groups == [{"group_id": 0, "kind": "digital_sum"}]
 
 
-def test_add_required_parameters_writes_defaults_of_dropped_parameters():
+def test_add_required_parameters_writes_only_what_sim_telarray_requires():
     simtel_par = {}
 
-    SimtelConfigWriter._add_required_parameters({"stars": {"value": None}}, simtel_par)
+    SimtelConfigWriter._add_required_parameters({}, simtel_par)
 
-    assert simtel_par["sampled_output"] == 1
-    assert simtel_par["adjust_gain"] == pytest.approx(1.0)
-    assert simtel_par["fadc_max_sum"] == 16777215
-    assert simtel_par["pm_collection_efficiency"] == pytest.approx(1.0)
-    assert simtel_par["iobuf_maximum"] == 1000000000
-    assert simtel_par["iobuf_output_maximum"] == 400000000
-    assert simtel_par["save_pe_with_amplitude"] == 1
+    assert simtel_par == {"stars": None}
 
 
 def test_segmented_dual_mirror_telescope_keeps_model_mirror_list(
@@ -515,10 +509,9 @@ def test_write_tel_config_file_orders_generated_parameters_and_metadata(
         "discriminator_pulse_shape = pulse.dat",
         "fadc_pulse_shape = pulse.dat",
     ]
-    assert "multiplicity_offset = -0.5" in parameter_lines
-    assert "pixeltrg_time_step = 0.0" in parameter_lines
     assert "metaparam telescope add camera_config_file" in lines
     assert "metaparam telescope add fadc_pulse_shape" in lines
+    assert lines.count("metaparam telescope add discriminator_pulse_shape") == 1
 
 
 def test_write_tel_config_adds_response_table_metadata(simtel_config_writer, tmp_test_directory):
@@ -1164,8 +1157,6 @@ def test_unified_fadc_config_export(simtel_config_writer, tmp_test_directory):
         "discriminator_pulse_shape": "fadc_pulse_shape-LSTN-01.dat",
         "stars": None,
     }
-    assert result["multiplicity_offset"] == pytest.approx(-0.5)
-    assert result["pixeltrg_time_step"] == pytest.approx(0.0)
     assert "fadc_lg_noise" not in result
     assert (Path(tmp_test_directory) / result["fadc_pulse_shape"]).read_text().splitlines() == [
         "0 1 2",

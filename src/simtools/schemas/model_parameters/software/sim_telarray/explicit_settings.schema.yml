@@ -1,0 +1,19 @@
+---
+schema_version: 1.0.0
+parameter: software.sim_telarray.explicit_settings
+description: >-
+  sim_telarray settings that have no place in the hierarchical model but were set explicitly for
+  an instrument, including settings equal to the sim_telarray default. Each entry is written to
+  the sim_telarray configuration under its sim_telarray name and in its sim_telarray unit, and
+  takes precedence over a value derived from other records.
+value_schema:
+  type: object
+  minProperties: 1
+  additionalProperties:
+    oneOf:
+    - type: number
+    - type: string
+    - type: array
+      minItems: 1
+      items:
+        type: number

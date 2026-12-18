@@ -105,7 +105,7 @@ def convert_unit(value, source_unit, target_unit):
         factor = source.to(_unit(target_unit))
     except u.UnitsError as exc:
         raise ModelExportError(f"no conversion from {source_unit!r} to {target_unit!r}") from exc
-    return float(value) * factor
+    return float(f"{float(value) * factor:.15g}")  # drop unit-conversion round-off
 
 
 def put_degradation_map(out, bundle, path, name):
@@ -148,7 +148,7 @@ def _cast(sim_telarray_type, value):
     if sim_telarray_type.startswith(("int", "uint")):
         return round(float(value))
     if sim_telarray_type == "float64":
-        return float(value)
+        return value if isinstance(value, int) and not isinstance(value, bool) else float(value)
     if sim_telarray_type == "boolean":
         return bool(value)
     return value

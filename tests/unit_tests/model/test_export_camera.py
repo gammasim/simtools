@@ -289,6 +289,9 @@ def test_digital_sum_trigger_records_export_sim_telarray_entries(tmp_test_direct
         name="digital_trigger",
     )
     assert parameters["default_trigger"]["value"] == "DigitalSum"
+    assert parameters["discriminator_threshold"]["value"] == pytest.approx(
+        export_camera.DISABLED_DISCRIMINATOR_THRESHOLD
+    )
     assert parameters["dsum_threshold"]["value"] == 62
     assert parameters["dsum_prescale"]["value"] == [84.0, 256.0]
     assert parameters["dsum_presum_max"]["value"] == 127
@@ -606,13 +609,10 @@ def test_signal_chain_records_of_a_single_gain_channel(tmp_test_directory, bundl
             f"{chain}.noise": {"channels": {"high_gain": _quantity(0.3, "count")}},
             f"{chain}.sensitivity": {
                 "channels": {
-                    "high_gain": {
-                        "value": 1.0,
-                        "unit": "ct / mV",
-                        "variations": [{"relative": True, "distribution": {"sigma": 0.03}}],
-                    },
+                    "high_gain": {"value": 1.0, "unit": "ct / mV"},
                     "low_gain": {"value": 0.1, "unit": "ct / mV"},
-                }
+                },
+                "variations": [{"relative": True, "distribution": {"sigma": 0.03}}],
             },
             f"{chain}.ac_coupled": {"value": True},
             f"{chain}.gain_ratio_variation": {"value": 0.2},
@@ -632,16 +632,55 @@ def test_signal_chain_records_of_a_single_gain_channel(tmp_test_directory, bundl
     assert "camera_signal_chain_pulse-1.0.0.ecsv" in tables
 
 
-def test_low_gain_channel_without_sensitivity_record_is_skipped(tmp_test_directory, bundles):
+def test_dual_gain_sensitivity_variation_is_common_to_both_gains(tmp_test_directory, bundles):
+    """Equal nominal values of both gains: the low gain uses the high-gain pixel draw."""
+    sensitivity = "telescope.camera.signal_chain.sensitivity"
+    channels = {
+        "high_gain": {"value": 1.0, "unit": "ct / mV"},
+        "low_gain": {"value": 1.0, "unit": "ct / mV"},
+    }
     parameters, _ = _export(
         tmp_test_directory,
         bundles,
-        {"telescope.camera.signal_chain.sensitivity": {"channels": {"high_gain": {"value": 1.0}}}},
+        {
+            sensitivity: {
+                "channels": channels,
+                "variations": [{"relative": True, "distribution": {"sigma": 0.09}}],
+            }
+        },
     )
 
     assert parameters["fadc_sensitivity"]["value"] == pytest.approx(1.0)
+    assert parameters["fadc_var_sensitivity"]["value"] == pytest.approx(0.09)
+    assert parameters["fadc_lg_sensitivity"]["value"] == pytest.approx(
+        export_camera.SAME_AS_HIGH_GAIN
+    )
+    assert parameters["fadc_lg_var_sensitivity"]["value"] == pytest.approx(
+        export_camera.SAME_AS_HIGH_GAIN
+    )
+
+    parameters, _ = _export(
+        tmp_test_directory, bundles, {sensitivity: {"channels": channels}}, name="no-variation"
+    )
     assert "fadc_var_sensitivity" not in parameters
-    assert "fadc_lg_sensitivity" not in parameters
+
+
+def test_dual_gain_sensitivity_without_equal_low_gain_is_rejected(tmp_test_directory, bundles):
+    sensitivity = "telescope.camera.signal_chain.sensitivity"
+    high_gain = {"value": 1.0, "unit": "ct / mV"}
+    for index, channels in enumerate(
+        (
+            {"high_gain": high_gain},
+            {"high_gain": high_gain, "low_gain": {**high_gain, "value": 0.5}},
+        )
+    ):
+        with pytest.raises(export_common.ModelExportError, match="low_gain value equal"):
+            _export(
+                tmp_test_directory,
+                bundles,
+                {sensitivity: {"channels": channels}},
+                name=f"unequal-{index}",
+            )
 
 
 def _pedestal_channels(high=None, low=None):
@@ -781,6 +820,9 @@ def test_analog_sum_shaping_table_is_exported(tmp_test_directory, bundles):
     )
 
     assert parameters["asum_shaping"]["value"] == "camera_trigger_shaping-1.0.0.ecsv"
+    assert parameters["discriminator_threshold"]["value"] == pytest.approx(
+        export_camera.DISABLED_DISCRIMINATOR_THRESHOLD
+    )
     assert "camera_trigger_shaping-1.0.0.ecsv" in tables
 
 
@@ -818,6 +860,22 @@ def test_photodetector_tables_and_scalars(tmp_test_directory, bundles):
     assert {"camera_photodetector_qe-1.0.0.ecsv", "camera_photodetector_spe-1.0.0.ecsv"} <= set(
         tables
     )
+
+
+def test_sipm_camera_has_no_pmt_voltage_response(tmp_test_directory, bundles):
+    """SiPM cameras get zero transit time, voltage variation and gain index."""
+    detector_type = "telescope.camera.photodetector.type"
+    parameters, _ = _export(tmp_test_directory, bundles, {detector_type: {"selected": "sipm"}})
+
+    assert parameters["pm_transit_time"]["value"] == pytest.approx([0.0, 0.0, 0.0, 0.0])
+    assert parameters["pm_voltage_variation"]["value"] == pytest.approx(0.0, abs=1e-12)
+    assert parameters["pm_gain_index"]["value"] == pytest.approx(0.0, abs=1e-12)
+
+    parameters, _ = _export(
+        tmp_test_directory, bundles, {detector_type: {"selected": "pmt"}}, name="pmt"
+    )
+    assert "pm_transit_time" not in parameters
+    assert "pm_gain_index" not in parameters
 
 
 def test_photodetector_gain_plain_and_nested(tmp_test_directory, bundles):

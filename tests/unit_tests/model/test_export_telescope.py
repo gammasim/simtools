@@ -51,6 +51,34 @@ def test_sct_telescope_gets_the_site_airmass_scaling(tmp_test_directory, bundles
     assert parameters["nsb_autoscale_airmass"]["owner"] == "OBS-North"
 
 
+def test_explicit_settings_are_written_and_replace_derived_values(tmp_test_directory, bundles):
+    _, site, global_dir = bundles
+    directory = Path(tmp_test_directory) / "SCTS-01"
+    settings = {
+        "nsb_autoscale_airmass": [0.83, 0.2],
+        "tailcut_scale": 2.6,
+        "min_photons": 5,
+        "adjust_gain": 1,
+    }
+    parameters = {
+        **telescope_parameters(),
+        "software.sim_telarray.explicit_settings": record("SCTS-design", settings),
+    }
+    write_bundle(directory, "SCTS-01", parameters)
+    written, _ = model_export.to_sim_telarray_parameters(directory, site, global_dir)
+    assert written["nsb_autoscale_airmass"]["value"] == [pytest.approx(0.83), pytest.approx(0.2)]
+    assert written["nsb_autoscale_airmass"]["owner"] == "SCTS-design"
+    assert written["tailcut_scale"]["value"] == pytest.approx(2.6)
+    assert written["adjust_gain"]["value"] == 1
+
+
+def test_telescope_without_explicit_settings_writes_none(bundles):
+    telescope, site, global_dir = bundles
+    parameters, _ = model_export.to_sim_telarray_parameters(telescope, site, global_dir)
+    assert "tailcut_scale" not in parameters
+    assert "adjust_gain" not in parameters
+
+
 class _PrimaryStub:
     """Bundle stand-in for a primary mirror with the given selection and a facet table."""
 
