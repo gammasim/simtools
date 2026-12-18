@@ -28,6 +28,8 @@ RUN_TIME_ENVIRONMENT_SCHEMA = SCHEMA_PATH / "run_time_environment.schema.yml"
 SCIENCE_TEST_SCHEMA_PATH = SCHEMA_PATH / "science_tests"
 # Path to sim_telarray meta-parameter metaschema
 SIM_TELARRAY_META_PARAMETER_METASCHEMA = SCHEMA_PATH / "sim_telarray_meta_parameter.metaschema.yml"
+# Placeholder for unavailable provenance metadata
+METADATA_UNAVAILABLE = "not_available"
 # Path to sim_telarray meta-parameter registry
 SIM_TELARRAY_META_PARAMETER_REGISTRY = SCHEMA_PATH / "sim_telarray_meta_parameters.schema.yml"
 # Path to the shared model schema documents (definitions, record, production, bundle)
