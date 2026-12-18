@@ -2,6 +2,7 @@
 
 import io
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -1268,6 +1269,23 @@ def test_write_simtools_parameters_without_build_options(simtel_config_writer, t
         assert f"metaparam global set simtools_{key} = not_available" in content
     for key in DEPENDENCY_METADATA_KEYS:
         assert f"metaparam global set {key} = " in content
+
+
+def test_write_simtools_parameters_with_minimal_dependency_manifest(
+    simtel_config_writer, tmp_test_directory, monkeypatch
+):
+    manifest = Path(tmp_test_directory) / "minimal_dependency_manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("SIMTOOLS_DEPENDENCY_MANIFEST", str(manifest))
+    test_file = Path(tmp_test_directory) / "test_simtools_params_minimal_manifest.txt"
+    with open(test_file, "w") as f:
+        simtel_config_writer._write_simtools_parameters(f)
+    content = test_file.read_text(encoding="utf-8")
+    assert "metaparam global set simtools_git_revision = not_available" in content
+    assert "metaparam global set simtools_python_version = not_available" in content
+    assert re.search(
+        r"metaparam global set simtools_dependency_manifest_sha256 = [0-9a-f]{64}\n", content
+    )
 
 
 def test_write_angular_distribution_table_lambertian(tmp_test_directory):
