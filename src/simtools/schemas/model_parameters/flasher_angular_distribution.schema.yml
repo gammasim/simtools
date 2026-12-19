@@ -8,6 +8,9 @@ meta_schema_version: 0.1.0
 name: flasher_angular_distribution
 description: |-
   Flasher photon emission angular distribution.
+  For Tabulated, the relative intensity per solid angle is read from the
+  flasher_angular_distribution_table parameter and flasher_angular_distribution_width
+  is ignored.
 data:
   - type: string
     default: Isotropic
@@ -19,6 +22,7 @@ data:
       - FilledCone
       - Parallel
       - Lambertian
+      - Tabulated
 instrument:
   class: Calibration
 activity:

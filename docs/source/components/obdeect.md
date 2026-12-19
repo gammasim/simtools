@@ -74,7 +74,25 @@ simtools-simulate-illuminator \
 ```
 
 - The light source follows the calibration model as for LightEmission: angular distribution,
-  pulse shape, wavelength and photon number per pulse.
+  pulse shape, wavelength and photon number per pulse. The `obdeect_flasher` stage also reads
+  three model parameters that the sim_telarray light emission does not use:
+  - `flasher_angular_distribution` = `Tabulated` takes the relative intensity per solid angle from
+    `flasher_angular_distribution_table` (ECSV). A one-dimensional table has the columns `angle`
+    and `relative_intensity`, with angles in [0, 180] deg; a two-dimensional table has the columns
+    `theta_x`, `theta_y` and `relative_intensity` on a complete regular grid, one row per node. The
+    intensities are normalised to a peak of one, and `flasher_angular_distribution_width` is not
+    used. A two-dimensional table gives the intensity at the offsets (`theta_x`, `theta_y`) of the
+    emission direction from the beam axis, in the beam frame: the direction is
+    `normalise(axis + tan(theta_x) e_x + tan(theta_y) e_y)`, with `e_x` and `e_y` the telescope x
+    and y axes for a beam along the optical axis, rotated with the beam for a pointing offset. The
+    intensity is bilinear between the nodes and zero outside the grid, which lies within
+    (-80, 80) deg.
+  - `flasher_pointing_offset` (x, y in deg, default 0, 0) tilts the beam centre from the telescope
+    optical axis. The beam axis is the normalised vector (tan x, tan y, 1) in the telescope frame,
+    so a positive x offset tilts the beam towards +x and a positive y offset towards +y.
+  - `flasher_var_photons` (relative standard deviation, default 0) fluctuates the photons of each
+    pulse as N = N0 * Gauss(1, sigma), redrawn until positive. The draws follow the simulation seed,
+    one per pulse. With a value of zero, each pulse has exactly N0 photons.
 - Flasher light goes straight from the flasher to the camera; the telescope structure, if
   described, shadows it. Illuminator light crosses the atmosphere along the real path and the
   optics.

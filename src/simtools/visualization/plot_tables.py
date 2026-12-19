@@ -173,8 +173,13 @@ def _select_values_from_table(table, column_name, value):
     return table[np.isclose(column, value)]
 
 
-def _validate_config_columns(config, valid_columns, logger):
-    """Return True if the x and y columns of all tables of a config have valid data."""
+def _validate_config_columns(config, valid_columns, logger, table=None):
+    """
+    Return True if the tables of a config have valid data in their columns.
+
+    A table configuration with ``select_values`` also needs at least one matching row of
+    ``table`` (if given).
+    """
     for table_config in config.get("tables", []):
         required_cols = [table_config.get("column_x"), table_config.get("column_y")]
         if not all(col in valid_columns for col in required_cols if col):
@@ -184,7 +189,19 @@ def _validate_config_columns(config, valid_columns, logger):
                 f"Missing valid data in columns: {missing_cols}"
             )
             return False
+        selection = table_config.get("select_values")
+        if table is not None and selection and not _has_selected_values(table, selection):
+            logger.info(
+                f"Skipping plot config {config.get('type')}: "
+                f"No rows with {selection['column_name']} = {selection['value']}"
+            )
+            return False
     return True
+
+
+def _has_selected_values(table, selection):
+    """Return True if the table has rows with the selected value."""
+    return len(_select_values_from_table(table, selection["column_name"], selection["value"])) > 0
 
 
 def _select_schema_entry(schema_data, schema_version=None):
@@ -279,7 +296,7 @@ def generate_plot_configurations(
         config
         for config in configs
         if (plot_type == "all" or config.get("type") == plot_type)
-        and _validate_config_columns(config, valid_columns, logger)
+        and _validate_config_columns(config, valid_columns, logger, table)
     ]
     if not valid_configs:
         if plot_type != "all":

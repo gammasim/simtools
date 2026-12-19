@@ -7,7 +7,9 @@ meta_schema_url: https://raw.githubusercontent.com/gammasim/simtools/main/src/si
 meta_schema_version: 0.1.0
 name: flasher_var_photons
 description: |-
-  Variance on the number of photons per flasher shot.
+  Relative r.m.s. fluctuation (sigma) of the number of photons per flasher shot.
+  For each shot the number of photons is N = N0 * Gauss(1, value), redrawn until positive,
+  where N0 is the nominal number of photons.
 data:
   - type: float64
     unit: dimensionless
