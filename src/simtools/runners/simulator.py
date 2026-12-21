@@ -3,7 +3,10 @@
 import gzip
 import json
 import logging
+import multiprocessing
+import pickle
 import shutil
+import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -58,9 +61,96 @@ def _write_reduced_event_list_batch(job_spec, context=None):
         model_exports=model_exports,
         context=context,
     )
+    if metadata_args.get("read_stall_timeout"):
+        write_batch = partial(
+            _run_with_stall_guard,
+            write_batch,
+            stall_timeout=metadata_args["read_stall_timeout"],
+            attempts=metadata_args.get("read_stall_attempts") or 3,
+        )
     _write_with_recovery(
         input_files, output_file, write_batch, skip_corrupt=metadata_args.get("skip_corrupt_files")
     )
+
+
+def _process_progress(pid):
+    """Return bytes read and CPU ticks of a process; unchanged values mean no progress."""
+    with Path(f"/proc/{pid}/io").open(encoding="ascii") as file:
+        read_bytes = next(int(line.split()[1]) for line in file if line.startswith("rchar:"))
+    # Fields after the parenthesised command name; utime and stime are fields 14 and 15.
+    fields = Path(f"/proc/{pid}/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()
+    return read_bytes, int(fields[11]) + int(fields[12])
+
+
+def _stall_guard_child(function, files, connection):
+    """Run one attempt in a child process and send back its outcome."""
+    try:
+        function(files)
+        outcome = ("ok", None)
+    except BaseException as exc:  # pylint: disable=broad-exception-caught
+        try:
+            pickle.dumps(exc)
+            outcome = ("error", exc)
+        except Exception:  # pylint: disable=broad-exception-caught
+            outcome = ("error", RuntimeError(f"{type(exc).__name__}: {exc}"))
+    connection.send(outcome)
+    connection.close()
+
+
+def _wait_for_child(child, receiver, stall_timeout, poll_interval):
+    """Wait for a result; return True if the child made no progress for ``stall_timeout`` s."""
+    last_progress, last_change = None, time.monotonic()
+    while not receiver.poll(poll_interval):
+        if not child.is_alive() and not receiver.poll():
+            return False
+        try:
+            progress = _process_progress(child.pid)
+        except OSError, StopIteration:
+            continue
+        if progress != last_progress:
+            last_progress, last_change = progress, time.monotonic()
+        elif time.monotonic() - last_change >= stall_timeout:
+            return True
+    return False
+
+
+def _run_with_stall_guard(write_batch, files, *, stall_timeout, attempts, poll_interval=10.0):
+    """
+    Run one batch attempt in a child process and restart it when it stops making progress.
+
+    A blocked read on a network file system cannot be interrupted from inside the process.
+    The parent therefore kills the child when neither its bytes read nor its CPU time
+    change for ``stall_timeout`` seconds and repeats the whole attempt.
+    """
+    logger = logging.getLogger(__name__)
+    context = multiprocessing.get_context("fork")
+    for attempt in range(1, attempts + 1):
+        receiver, sender = context.Pipe(duplex=False)
+        child = context.Process(target=_stall_guard_child, args=(write_batch, files, sender))
+        child.start()
+        sender.close()
+        stalled = _wait_for_child(child, receiver, stall_timeout, poll_interval)
+        if stalled:
+            child.kill()
+            child.join()
+            receiver.close()
+            logger.warning(
+                "No read or CPU progress for %s s; killed attempt %d/%d",
+                stall_timeout,
+                attempt,
+                attempts,
+            )
+            continue
+        try:
+            status, payload = receiver.recv()
+        except EOFError:
+            status, payload = "error", RuntimeError(f"Worker process died (exit {child.exitcode})")
+        child.join()
+        receiver.close()
+        if status == "error":
+            raise payload
+        return
+    raise TimeoutError(f"No progress for {stall_timeout} s in each of {attempts} attempts")
 
 
 def _write_with_recovery(input_files, output_file, write_batch, *, skip_corrupt):

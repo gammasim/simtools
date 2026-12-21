@@ -5,6 +5,7 @@ import gzip
 import json
 import logging
 import shutil
+import time
 from pathlib import Path
 from unittest import mock
 from unittest.mock import call
@@ -2027,3 +2028,58 @@ def test_chain_software(mocker, run_context, run_mode, software, expected):
     simulator.context = run_context.replace(args=args)
     simulator.run_mode = run_mode
     assert list(simulator._chain_software()) == expected
+
+
+def test_stall_guard_returns_after_successful_attempt(tmp_test_directory):
+    marker = Path(tmp_test_directory) / "done.txt"
+
+    simulator_module._run_with_stall_guard(
+        lambda files: marker.write_text(",".join(files)), ["a", "b"], stall_timeout=5, attempts=1
+    )
+
+    assert marker.read_text() == "a,b"
+
+
+def test_stall_guard_propagates_child_exception():
+    def write_batch(files):
+        raise simulator_module.fits_stream_writer.CorruptInputError(files[0], "truncated")
+
+    with pytest.raises(simulator_module.fits_stream_writer.CorruptInputError) as error:
+        simulator_module._run_with_stall_guard(write_batch, ["bad"], stall_timeout=5, attempts=1)
+
+    assert error.value.file == "bad"
+    assert error.value.reason == "truncated"
+
+
+def test_stall_guard_restarts_stalled_attempt(tmp_test_directory):
+    marker = Path(tmp_test_directory) / "first-attempt"
+
+    def write_batch(_files):
+        if not marker.exists():
+            marker.touch()
+            time.sleep(60)
+
+    simulator_module._run_with_stall_guard(
+        write_batch, ["a"], stall_timeout=1, attempts=2, poll_interval=0.2
+    )
+
+    assert marker.exists()
+
+
+def test_stall_guard_fails_when_every_attempt_stalls():
+    with pytest.raises(TimeoutError, match="2 attempts"):
+        simulator_module._run_with_stall_guard(
+            lambda _files: time.sleep(60), ["a"], stall_timeout=1, attempts=2, poll_interval=0.2
+        )
+
+
+def test_write_reduced_event_list_batch_uses_stall_guard(monkeypatch, tmp_test_directory):
+    calls = []
+    monkeypatch.setattr(
+        simulator_module, "_run_with_stall_guard", lambda *args, **kwargs: calls.append(kwargs)
+    )
+    monkeypatch.setattr(simulator_module, "_write_with_recovery", lambda *a, **k: a[2](a[0]))
+    simulator_module._write_reduced_event_list_batch(
+        (["a"], Path(tmp_test_directory) / "out.fits.zst", {"read_stall_timeout": 30})
+    )
+    assert calls == [{"stall_timeout": 30, "attempts": 3}]

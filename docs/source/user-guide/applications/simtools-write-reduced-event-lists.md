@@ -65,6 +65,11 @@ from the remaining inputs in their original order. If no inputs remain, the job
 fails. Other errors, including storage failures, still fail the job. The reader
 does not perform a separate integrity scan.
 
+Each batch attempt runs in a child process. If neither its bytes read nor its CPU time
+change for `--read_stall_timeout` seconds (for example a blocked read from dCache), the
+attempt is killed and the batch restarts from scratch, up to `--read_stall_attempts`
+times; then the job fails. Killed attempts can leave `.incomplete-*` files behind.
+
 Review each `<output>.skipped.json` report before using the results. It lists the
 excluded input paths and reasons. A successful job with exclusions covers fewer
 inputs than requested. To restore full coverage, repair the inputs and rerun the

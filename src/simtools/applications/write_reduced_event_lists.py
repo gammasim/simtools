@@ -38,6 +38,19 @@ _ARGUMENTS = (
         default=False,
         help="Retry batches without corrupt inputs and record exclusions in .skipped.json.",
     ),
+    cli.ArgumentDefinition(
+        "read_stall_timeout",
+        type=int,
+        default=1800,
+        help="Seconds without read or CPU progress before a batch attempt is restarted "
+        "(default: 1800; 0 disables).",
+    ),
+    cli.ArgumentDefinition(
+        "read_stall_attempts",
+        type=int,
+        default=3,
+        help="Maximum attempts per batch when reads stall (default: 3).",
+    ),
     cli.REDUCED_EVENT_TMPDIR,
     cli.MAX_WORKERS,
     cli.ArgumentDefinition(
