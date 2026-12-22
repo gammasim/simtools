@@ -4,7 +4,9 @@ import copy
 import gzip
 import json
 import logging
+import re
 import shutil
+import struct
 import time
 from pathlib import Path
 from unittest import mock
@@ -673,6 +675,19 @@ def test_write_reduced_event_list_batch_passes_file_info_overrides(
     )
 
 
+SYNTHETIC_READER_ERRORS = {
+    "bad": EOFError("File seems to be truncated"),
+    "checksum": ZstdError("zstd decompress error: Restored data doesn't match checksum"),
+    "not-eventio": ValueError("File x is not an eventio file"),
+    "short-buffer": ValueError("buffer is smaller than requested size"),
+    "out-of-bounds": IndexError("Out of bounds on buffer access (axis 0)"),
+    "short-struct": struct.error("unpack requires a buffer of 4 bytes"),
+    "offline": OSError("read failed"),
+    "bug": ValueError("unexpected value"),
+    "index-bug": IndexError("list index out of range"),
+}
+
+
 class SyntheticEventReader:
     """Emit complete rows, with an optional failure partway through an input."""
 
@@ -681,17 +696,17 @@ class SyntheticEventReader:
 
     def iter_records(self, file_id):
         for name, schema in TableSchemas.schemas.items():
+            if name == "SHOWERS" and self.file == "no-showers":
+                continue
             row = {key: ("T" if dtype is str else 1) for key, (dtype, _) in schema.items()}
+            if name == "SHOWERS" and self.file == "no-event":
+                row["event_id"] = None
             row["file_id"] = file_id
             if name == "FILE_INFO":
                 row["file_name"] = self.file
             yield name, row
-        if self.file == "bad":
-            raise EOFError("File seems to be truncated")
-        if self.file == "checksum":
-            raise ZstdError("zstd decompress error: Restored data doesn't match checksum")
-        if self.file == "offline":
-            raise OSError("read failed")
+        if self.file in SYNTHETIC_READER_ERRORS:
+            raise SYNTHETIC_READER_ERRORS[self.file]
 
     def read_metadata(self):
         return {"file_name": self.file}
@@ -702,6 +717,18 @@ class SyntheticEventReader:
     [
         ("bad", "EOFError: File seems to be truncated"),
         ("checksum", "ZstdError: zstd decompress error: Restored data doesn't match checksum"),
+        ("not-eventio", "ValueError: File x is not an eventio file"),
+        ("short-buffer", "ValueError: buffer is smaller than requested size"),
+        ("out-of-bounds", "IndexError: Out of bounds on buffer access (axis 0)"),
+        ("short-struct", "error: unpack requires a buffer of 4 bytes"),
+        ("no-showers", "Incomplete reduced event data: table 'SHOWERS' contains no rows."),
+        (
+            "no-event",
+            (
+                "Incomplete reduced event data: 1 'SHOWERS' row(s) without simulated event, "
+                "first for shower_id=1."
+            ),
+        ),
     ],
 )
 def test_reduced_event_recovery_matches_clean_batch(
@@ -713,7 +740,7 @@ def test_reduced_event_recovery_matches_clean_batch(
     args = {"simulation_file_format": "synthetic"}
     batch = (["first", bad, "last"], output, args)
     write = simulator_module._write_reduced_event_list_batch
-    with pytest.raises(EOFError, match=f"{bad}.*{reason}"):
+    with pytest.raises(EOFError, match=f"{bad}.*{re.escape(reason)}"):
         write(batch, context=run_context)
     assert not output.exists()
     assert not Path(f"{output}.skipped.json").exists()
@@ -734,13 +761,23 @@ def test_reduced_event_recovery_matches_clean_batch(
     assert metadata["statistics"] == {"simulated_events": 2, "triggered_events": 2}
 
 
-def test_recovery_keeps_storage_errors_fatal(tmp_test_directory, monkeypatch):
+@pytest.mark.parametrize(
+    ("bad", "error", "message"),
+    [
+        ("offline", OSError, "read failed"),
+        ("bug", ValueError, "unexpected value"),
+        ("index-bug", IndexError, "list index out of range"),
+    ],
+)
+def test_recovery_keeps_other_reader_errors_fatal(
+    tmp_test_directory, monkeypatch, bad, error, message
+):
     monkeypatch.setitem(READERS, "synthetic", SyntheticEventReader)
     output = Path(tmp_test_directory) / "events.fits.zst"
     args = {"simulation_file_format": "synthetic", "skip_corrupt_files": True}
-    with pytest.raises(OSError, match="read failed") as error:
-        simulator_module._write_reduced_event_list_batch((["offline"], output, args))
-    assert "offline" in error.value.__notes__[0]
+    with pytest.raises(error, match=message) as raised:
+        simulator_module._write_reduced_event_list_batch((["first", bad], output, args))
+    assert bad in raised.value.__notes__[0]
     assert not Path(f"{output}.skipped.json").exists()
 
 

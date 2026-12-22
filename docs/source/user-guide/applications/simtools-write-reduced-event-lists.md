@@ -59,10 +59,11 @@ for atomic publication.
 
 By default a corrupt input fails the batch. With `--skip_corrupt_files`, the worker
 discards the partial output and retries without the affected file when the reader
-reports a premature end of input, bad gzip data or a Zstandard corruption or
-checksum error. Each retry rebuilds file IDs, event totals and simulation metadata
-from the remaining inputs in their original order. If no inputs remain, the job
-fails. Other errors, including storage failures, still fail the job. The reader
+reports a premature end of input, bad gzip data, a Zstandard corruption or
+checksum error, or malformed EventIO data. Files without a run or event header,
+without showers, or with showers lacking simulated events are also excluded. Each
+retry rebuilds file IDs, event totals and simulation metadata from the remaining
+inputs in their original order. If no inputs remain, the job fails. Other errors, including storage failures, still fail the job. The reader
 does not perform a separate integrity scan.
 
 Each batch attempt runs in a child process. If neither its bytes read nor its CPU time

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from simtools.io import fits_stream_writer, table_handler
+from simtools.io.fits_stream_writer import CorruptInputError
 from simtools.sim_events.writer import EventDataWriter
 
 one_two_three = "LSTN-01,LSTN-02,MSTN-01"
@@ -228,13 +229,25 @@ def test_invalid_chunk_size(chunk_size):
         list(EventDataWriter([]).iter_table_chunks(chunk_size))
 
 
-@pytest.mark.parametrize("rows", [[], [("FILE_INFO", {})], [("SHOWERS", create_test_data())]])
-def test_reader_with_incomplete_file(rows, mocker):
+@pytest.mark.parametrize(
+    ("rows", "error"),
+    [
+        ([], CorruptInputError),
+        ([("FILE_INFO", {})], CorruptInputError),
+        ([("SHOWERS", create_test_data())], ValueError),
+        (
+            [("SHOWERS", {**create_test_data(), "event_id": None}), ("FILE_INFO", {})],
+            CorruptInputError,
+        ),
+    ],
+)
+@pytest.mark.parametrize("chunk_size", [1, 100])
+def test_reader_with_incomplete_file(rows, error, chunk_size, mocker):
     from types import SimpleNamespace
 
     mocker.patch(
         "simtools.sim_events.writer.get_reader",
         return_value=SimpleNamespace(iter_records=lambda file_id: iter(rows)),
     )
-    with pytest.raises(ValueError, match="Incomplete reduced event data"):
-        list(EventDataWriter(["input"]).iter_table_chunks())
+    with pytest.raises(error, match="Incomplete reduced event data"):
+        list(EventDataWriter(["input"]).iter_table_chunks(chunk_size))

@@ -387,6 +387,8 @@ class EventioReader:
         """Return the run number from a CORSIKA header when available."""
         try:
             run_header, event_header = get_corsika_run_and_event_headers(file)
+            if event_header is None:
+                raise EOFError(f"No run or event header found in '{file}'")
             return event_header.get("run_number", run_header.get("run_number"))
         except KeyError, TypeError:
             return None

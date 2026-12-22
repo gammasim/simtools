@@ -2,6 +2,7 @@
 
 import gzip
 import logging
+import struct
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -14,19 +15,31 @@ from simtools.io.fits_stream_writer import CorruptInputError
 from simtools.sim_events.formats.readers import get_reader
 
 
+def _is_corrupt_input(exc):
+    """Return True for decoder failures caused by the content of the input file."""
+    message = str(exc)
+    if isinstance(exc, (EOFError, gzip.BadGzipFile, struct.error)):
+        return True
+    # EventIO uses python-zstandard, whose ZstdError also covers resource failures.
+    if isinstance(exc, ZstdError):
+        return message.endswith(
+            ("Data corruption detected", "Restored data doesn't match checksum")
+        )
+    # EventIO and NumPy report malformed objects with generic exception types.
+    if isinstance(exc, IndexError):
+        return message.startswith("Out of bounds on buffer access")
+    return isinstance(exc, ValueError) and message.endswith(
+        ("is not an eventio file", "buffer is smaller than requested size")
+    )
+
+
 @contextmanager
 def _reading_input(file):
     """Distinguish decoder failures from errors in output and metadata generation."""
     try:
         yield
     except Exception as exc:
-        # EventIO uses python-zstandard, whose ZstdError also covers resource failures.
-        if isinstance(exc, (EOFError, gzip.BadGzipFile)) or (
-            isinstance(exc, ZstdError)
-            and str(exc).endswith(
-                ("Data corruption detected", "Restored data doesn't match checksum")
-            )
-        ):
+        if _is_corrupt_input(exc):
             raise CorruptInputError(file, f"{type(exc).__name__}: {exc}") from exc
         exc.add_note(f"While reading simulation input '{file}'")
         raise
@@ -166,9 +179,11 @@ class EventDataWriter:
                 data[table_name].append(row)
                 counts[table_name] += 1
                 if table_name != "FILE_INFO" and len(data[table_name]) >= chunk_size:
+                    self._require_shower_events(file, self.shower_data)
                     yield [self._create_chunk(table_name, data[table_name])]
                     data[table_name].clear()
             self._validate_file_chunk_data(file, counts["SHOWERS"], counts["TRIGGERS"])
+            self._require_shower_events(file, self.shower_data)
             with _reading_input(file):
                 input_metadata = reader.read_metadata()
             input_metadata["simulated_events"] = counts["SHOWERS"]
@@ -180,9 +195,8 @@ class EventDataWriter:
     def _validate_file_chunk_data(self, file_name, shower_rows, trigger_rows):
         """Validate per-file row counts before writing final chunk tables."""
         if shower_rows == 0:
-            raise ValueError(
-                f"Incomplete reduced event data for '{file_name}': "
-                f"table 'SHOWERS' contains no rows."
+            raise CorruptInputError(
+                file_name, "Incomplete reduced event data: table 'SHOWERS' contains no rows."
             )
         if trigger_rows == 0:
             self._logger.warning(f"No triggered events found in input file '{file_name}'.")
@@ -190,6 +204,17 @@ class EventDataWriter:
             raise ValueError(
                 f"Incomplete reduced event data for '{file_name}': expected exactly one "
                 f"FILE_INFO row, found {len(self.file_info)}."
+            )
+
+    @staticmethod
+    def _require_shower_events(file_name, showers):
+        """Reject files with showers that are not followed by all their simulated events."""
+        incomplete = [row.get("shower_id") for row in showers if row.get("event_id") is None]
+        if incomplete:
+            raise CorruptInputError(
+                file_name,
+                f"Incomplete reduced event data: {len(incomplete)} 'SHOWERS' row(s) without "
+                f"simulated event, first for shower_id={incomplete[0]}.",
             )
 
     def _create_chunk(self, table_name, data, allow_empty=False):

@@ -328,3 +328,14 @@ def test_iact_provenance_retains_software_and_run_header(mocker):
     assert metadata["simulation_software"] == "corsika"
     assert metadata["run_number"] == 7
     assert metadata["run_header"] == {"run_number": 7}
+
+
+def test_corsika_run_number_requires_event_header(mocker):
+    headers = mocker.patch(
+        "simtools.sim_events.formats.eventio_reader.get_corsika_run_and_event_headers",
+        return_value=(None, None),
+    )
+    with pytest.raises(EOFError, match="No run or event header found"):
+        EventioReader._get_corsika_run_number("empty.simtel.zst")
+    headers.return_value = ({"run_number": 7}, {})
+    assert EventioReader._get_corsika_run_number("showers.iact") == 7
