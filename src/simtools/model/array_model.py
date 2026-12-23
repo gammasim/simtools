@@ -300,6 +300,13 @@ class ArrayModel:
                 model_reader=self.model_reader,
                 context=self.context,
             )
+            position = array_elements[element_name]
+            if position is not None:
+                telescope_models[element_name].overwrite_model_parameter(
+                    "array_element_position_ground",
+                    position["value"],
+                    metadata={"unit": position["unit"]},
+                )
             calibration_models[element_name] = self._build_calibration_models(
                 telescope_models[element_name],
                 site_model,

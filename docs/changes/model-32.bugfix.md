@@ -1,0 +1,1 @@
+Telescope positions read from an array element file are used by the array model, so the simulation and the exported metadata use the same positions. The printed telescope position labels latitude and longitude in the correct order.

@@ -53,6 +53,7 @@ def test_array_model_north_from_file(model_version, tmp_test_directory, run_cont
         assert position["site"] == "North"
         assert position["instrument"] == name
         assert_quantity_allclose(position["value"] * u.Unit(position["unit"]), expected * u.m)
+        assert_quantity_allclose(am.telescope_models[name].position("ground"), expected * u.m)
 
 
 def test_array_model_run_specific_config_directory(model_version, io_handler, run_context):
