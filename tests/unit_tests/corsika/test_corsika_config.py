@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 
 import copy
+import io
 import logging
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -10,6 +11,7 @@ from astropy import units as u
 
 from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.runtime.context import RunContext
+from simtools.utils.run_seeds import RunSeeds
 
 logger = logging.getLogger()
 
@@ -701,6 +703,24 @@ def test_write_seeds_invalid_seed_count_wrong(corsika_config_mock_array_model, s
     with patch("io.open", return_value=mock_file):
         with pytest.raises(ValueError, match="Exactly 4 CORSIKA seeds must be provided"):
             corsika_config_mock_array_model._write_seeds(mock_file)
+
+
+def _seed_values(config):
+    buffer = io.StringIO()
+    config._write_seeds(buffer)
+    return [line.split()[1] for line in buffer.getvalue().splitlines()]
+
+
+def test_write_seeds_are_derived_from_base_seed_and_run_number(corsika_config_mock_array_model):
+    config = corsika_config_mock_array_model
+    config.array_model.run_seeds = RunSeeds(11, 22)
+    config.run_number = 3
+    first = _seed_values(config)
+
+    assert len(first) == 4
+    assert first == _seed_values(config)
+    config.run_number = 4
+    assert _seed_values(config) != first
 
 
 def test_write_seeds_random_generation(corsika_config_mock_array_model):

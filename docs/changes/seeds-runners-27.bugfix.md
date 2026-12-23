@@ -1,0 +1,1 @@
+The CORSIKA seeds are derived from the simulation seed of the array and the run number instead of being drawn at random for each call; a run can be reproduced with the same seed. Explicit `corsika_seeds` still override them.
