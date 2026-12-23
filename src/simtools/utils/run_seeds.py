@@ -1,7 +1,53 @@
-"""Simulator-neutral instrument and simulation seed configuration."""
+"""Simulator-neutral instrument and simulation seed configuration and derivation."""
 
+import hashlib
+import logging
 from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
+
+#: Smallest derived seed.
+SEED_MIN = 1
+#: Largest derived seed (inclusive).
+SEED_MAX = 2**31 - 1
+
+_logger = logging.getLogger(__name__)
+
+
+def derive_seed(base_seed, role, run_number=None):
+    """
+    Return a reproducible seed for one stage role (and run) derived from a base seed.
+
+    All stage seeds of a simulation are derived with this function. The role names the stage
+    (or stage and telescope, or grid point and stage); the run number is omitted for seeds that
+    do not change between runs. The same inputs always give the same seed, and different roles or
+    run numbers give independent seeds. The derived seed is logged.
+
+    Parameters
+    ----------
+    base_seed : int
+        Non-negative base seed.
+    role : str
+        Non-empty name of the stage role, for example ``"optics"``.
+    run_number : int or None
+        Run number; None for seeds that do not depend on the run.
+
+    Returns
+    -------
+    int
+        Seed in the range ``[SEED_MIN, SEED_MAX]``.
+    """
+    if not role:
+        raise ValueError("The role of a derived seed must be a non-empty string.")
+    role_key = int.from_bytes(hashlib.sha256(role.encode()).digest()[:8], "big")
+    keys = [int(base_seed), role_key]
+    if run_number is not None:
+        keys.append(int(run_number))
+    state = int(np.random.SeedSequence(keys).generate_state(1, np.uint64)[0])
+    seed = state % SEED_MAX + SEED_MIN
+    _logger.info(f"Seed {seed} for {role!r} (base seed {base_seed}, run {run_number})")
+    return seed
 
 
 @dataclass(frozen=True)
@@ -45,3 +91,34 @@ class RunSeeds:
             return cls(int(configuration.instrument_seed), int(configuration.simulation_seed), path)
         instrument, simulation = value.split(",")
         return cls(int(instrument), int(simulation))
+
+
+def seed_of_run(run_file, run_number):
+    """
+    Return the instrument seed of one run from a seed file.
+
+    The file lists one seed per line (``#`` starts a comment). The entries are used in turn,
+    cycling over the run numbers, so run 1 takes the first entry.
+
+    Parameters
+    ----------
+    run_file : pathlib.Path
+        Seed file.
+    run_number : int
+        Run number (positive).
+
+    Returns
+    -------
+    int
+        Instrument seed of the run.
+    """
+    if run_number is None or run_number < 1:
+        raise ValueError("A positive run number is required for file-by-run seeds.")
+    seeds = []
+    for line in run_file.read_text(encoding="utf-8").splitlines():
+        value = line.split("#", 1)[0].strip().split()
+        if value and value[0].isdigit() and int(value[0]) > 0:
+            seeds.append(int(value[0]))
+    if not seeds:
+        raise ValueError(f"No usable random seeds in {run_file}.")
+    return seeds[(run_number - 1) % len(seeds)]

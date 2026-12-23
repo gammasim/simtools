@@ -16,18 +16,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
-
 from simtools.model import mirrors
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 
 #: Prefix of the seed string of a seed file, see ``SimtelSeeds``.
 SEED_FILE_PREFIX = "file-by-run:"
-
-
-def derive_seed(seed, *keys):
-    """Return a reproducible 32-bit seed for the given non-negative integer keys."""
-    return int(np.random.SeedSequence([seed, *keys]).generate_state(1, np.uint32)[0])
 
 
 @dataclass(frozen=True)
@@ -163,7 +156,7 @@ def optics_requests(
             dual_mirror=mirrors.is_dual_mirror(telescope),
             zenith_deg=float(simulation_parameters.zenith_angle),
             azimuth_deg=float(simulation_parameters.azimuth_angle),
-            instrument_seed=derive_seed(instrument_seed, int(telescope_ids[name])),
+            instrument_seed=derive_seed(instrument_seed, f"telescope:{telescope_ids[name]}"),
             tracing_seed=tracing_seed,
             telescope_transmission=telescope_transmission,
             threads=threads,

@@ -3,8 +3,6 @@
 import dataclasses
 import shlex
 
-import numpy as np
-
 from simtools.runners.stages import (
     STDIN,
     CatalogStage,
@@ -22,6 +20,7 @@ from simtools.simulation_software.atmosphere import (
     write_obdeect_transmission,
 )
 from simtools.simulation_software.obdeect.atmosphere import propagation_command
+from simtools.utils.run_seeds import derive_seed
 
 #: Width [nm] added above a monochromatic light-source wavelength (see ``_wavelength_range``).
 MONOCHROMATIC_BAND_NM = 1.0
@@ -50,28 +49,6 @@ def _simulation_seed(array_model):
     if array_model.run_seeds is None:
         return DEFAULT_SEED
     return array_model.run_seeds.simulation
-
-
-def run_seed(base_seed, run_number):
-    """
-    Return the thinning seed of one run, derived from a base seed and the run number.
-
-    Runs with different run numbers or base seeds get independent random sequences; the same
-    base seed and run number give the same seed.
-
-    Parameters
-    ----------
-    base_seed : int
-        Base simulation seed of the run.
-    run_number : int
-        Run number.
-
-    Returns
-    -------
-    int
-        Seed of the obdeect propagation.
-    """
-    return int(np.random.SeedSequence((int(base_seed), int(run_number))).generate_state(1)[0])
 
 
 class ObdeectAtmosphereStage(CatalogStage):
@@ -189,7 +166,9 @@ class ObdeectAtmosphereStage(CatalogStage):
             output_file = self.output_file(run_number)
         request = self.request
         if self.seed_per_run:
-            request = dataclasses.replace(request, seed=run_seed(request.seed, run_number))
+            request = dataclasses.replace(
+                request, seed=derive_seed(request.seed, "atmosphere", run_number)
+            )
         command = propagation_command(
             request,
             input_file=input_file,

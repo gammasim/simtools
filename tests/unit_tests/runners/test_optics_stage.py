@@ -11,8 +11,7 @@ from simtools.runners import stages
 from simtools.runners.chain_runner import ChainRunner
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
-from simtools.simulation_software.optics import derive_seed
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 
 CHERENKOV_PHOTONS = "cherenkov_photons"
 CAMERA_PHOTONS_IACT = "camera_photons_iact"
@@ -165,7 +164,7 @@ def test_instances_create_one_stage_for_the_array_model(inputs):
     # Stream ids start at 1; the instrument seed follows the IACT id (from 0).
     assert [r.telescope_id for r in stage.requests] == [1, 2, 3]
     assert [r.instrument_seed for r in stage.requests] == [
-        derive_seed(11, telescope_id) for telescope_id in (0, 1, 2)
+        derive_seed(11, f"telescope:{telescope_id}") for telescope_id in (0, 1, 2)
     ]
     assert stage.requests[0].zenith_deg == pytest.approx(20.0)
     assert stage.telescope_models[2] is inputs.array_models[0].telescope_models["LSTN-02"]

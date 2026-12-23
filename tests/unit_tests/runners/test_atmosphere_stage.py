@@ -9,11 +9,11 @@ import pytest
 from astropy.table import Column, Table
 
 from simtools.runners import stages
-from simtools.runners.atmosphere_stage import run_seed
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.simulation_software.atmosphere import AtmosphereRequest
 from simtools.simulation_software.programs import program_command
+from simtools.utils.run_seeds import derive_seed
 
 PHOTONS_GROUND = "photons_ground"
 PHOTONS_SKY = "photons_sky"
@@ -189,8 +189,9 @@ def test_instances_create_one_stage_for_the_array_model(array_model_north, run_c
 
 
 def test_run_seed_depends_on_base_seed_and_run_number():
-    assert run_seed(22, 1) == run_seed(22, 1)
-    assert len({run_seed(22, 1), run_seed(22, 2), run_seed(23, 1)}) == 3
+    seed = derive_seed(22, "atmosphere", 1)
+    assert seed == derive_seed(22, "atmosphere", 1)
+    assert len({seed, derive_seed(22, "atmosphere", 2), derive_seed(23, "atmosphere", 1)}) == 3
 
 
 def test_instances_derive_the_seed_of_each_run(array_model_north, run_context, monkeypatch):
@@ -202,7 +203,7 @@ def test_instances_derive_the_seed_of_each_run(array_model_north, run_context, m
     assert stage.request.seed == 22
     for run_number in (1, 2):
         tokens = _tokens(stage.prepare(run_number=run_number, input_file=STDIN)[0])
-        assert tokens[tokens.index("--seed") + 1] == str(run_seed(22, run_number))
+        assert tokens[tokens.index("--seed") + 1] == str(derive_seed(22, "atmosphere", run_number))
 
 
 def test_instances_use_stage_options(array_model_north, run_context):

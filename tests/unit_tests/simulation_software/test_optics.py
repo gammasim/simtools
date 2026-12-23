@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from simtools.simulation_software import optics
-from simtools.simulation_software.optics import OpticsRequest, derive_seed
-from simtools.utils.run_seeds import RunSeeds
+from simtools.simulation_software.optics import OpticsRequest
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 
 _NOT_IN_RANGE = "must lie in"
 
@@ -69,19 +69,6 @@ def test_request_is_frozen(request_one):
         request_one.threads = 2
 
 
-def test_derive_seed_is_reproducible_and_32_bit():
-    seed = derive_seed(11, 0, 1)
-
-    assert seed == derive_seed(11, 0, 1)
-    assert 0 <= seed < 2**32
-
-
-def test_derive_seed_depends_on_seed_and_keys():
-    values = {derive_seed(11, 0), derive_seed(11, 1), derive_seed(12, 0), derive_seed(11, 0, 1)}
-
-    assert len(values) == 4
-
-
 @pytest.mark.parametrize(
     ("change", "match"),
     [
@@ -123,8 +110,8 @@ def test_instrument_seed_of_each_telescope_is_derived_from_its_iact_id():
 
     first, second = optics.optics_requests(array_model, parameters, ids, stream_id_offset=1)
 
-    assert first.instrument_seed == derive_seed(11, 0)
-    assert second.instrument_seed == derive_seed(11, 1)
+    assert first.instrument_seed == derive_seed(11, "telescope:0")
+    assert second.instrument_seed == derive_seed(11, "telescope:1")
     assert first.instrument_seed != second.instrument_seed
     assert first.model_file_name != second.model_file_name
 
