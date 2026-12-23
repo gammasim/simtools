@@ -61,7 +61,7 @@ properties:
       properties:
         description: {type: string}
         dependency:
-          description: How the installation is checked (see simtools.runtime.dependencies).
+          description: How the installation is checked (see simtools.runtime.installed_software).
           enum: [corsika, sim_telarray, python_package]
         ray_tracing_backend:
           description: Ray-tracing backend class of the software (see simtools.ray_tracing).

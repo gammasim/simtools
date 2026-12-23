@@ -1,10 +1,8 @@
 """Read, validate, and export the simtools dependency version catalog."""
 
-import json
 import os
 import re
 import sys
-import tomllib
 from copy import deepcopy
 from functools import cache
 from pathlib import Path
@@ -12,21 +10,36 @@ from pathlib import Path
 import yaml
 
 from simtools import version as versioning
+from simtools.build_catalog import identifiers
 from simtools.model_repository.compatibility import MODEL_KEY, RANGE_KEY, get_contract
 
 DEPENDENCY_VERSIONS_FILENAME = "dependency_versions.yml"
+
+
 PYPROJECT_FILENAME = "pyproject.toml"
+
+
 CURRENT_SCHEMA_VERSION = "0.10.0"
+
+
 SHA256_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
 SIMTOOLS_TESTS_REPOSITORY_PATTERN = re.compile(r"^[^/]+/[^/]+$")
-CORSIKA_TAG_PATTERN = re.compile(r"^v\d+\.\d+$")
+
+
 SOURCE_REF_PATTERN = re.compile(
     r"^(?![-/.])(?!HEAD$)(?!.*[\x00-\x20\x7f~^:?*\[\\])(?!.*\.\.)(?!.*//)"
     r"(?!.*@\{)(?!.*(?:/\.|\.lock(?:/|$)))(?!.*[./]$).+$"
 )
-IMAGE_TAG_PATTERN = re.compile(r"^\w[\w.-]{0,127}$", re.ASCII)
+
+
 CORSIKA_INTERACTION_TABLES_LABEL = "CORSIKA interaction tables"
+
+
 IMAGE_REGISTRY_PATTERN = re.compile(r"^[a-z0-9.-]+(/[a-z0-9._-]+)*$")
+
+
 IMAGE_TAG_SUFFIX_PATTERN = re.compile(r"^(-\w[A-Za-z0-9_.]*)?$", re.ASCII)
 
 
@@ -38,59 +51,6 @@ def _current_schema():
         if document["schema_version"] == CURRENT_SCHEMA_VERSION:
             return document
     raise ValueError(f"Missing dependency catalog schema version {CURRENT_SCHEMA_VERSION}")
-
-
-def _corsika_build_id(component):
-    """Return the CORSIKA build identifier of a component (explicit or derived from its tag)."""
-    if "build-id" in component:
-        build_id = component["build-id"]
-        if not isinstance(build_id, str) or re.fullmatch(r"\d+", build_id, re.ASCII) is None:
-            raise ValueError(f"CORSIKA build ID must contain only digits: {build_id!r}")
-        return build_id
-    tag = component.get("source-ref")
-    if CORSIKA_TAG_PATTERN.fullmatch(tag or "") is None:
-        raise ValueError("CORSIKA tag must have the form v<major>.<minor> to derive its build ID.")
-    return tag.removeprefix("v").replace(".", "")
-
-
-def corsika_source_tag_for_build_id(build_id, catalog=None):
-    """Return the CORSIKA source tag matching a build identifier."""
-    if catalog is None:
-        catalog = load_dependency_catalog()
-    matches = [
-        component["source-ref"]
-        for component in catalog.get("corsika", [])
-        if str(_corsika_build_id(component)) == str(build_id)
-    ]
-    if len(matches) > 1:
-        raise ValueError(f"Multiple CORSIKA source tags match build ID {build_id!r}: {matches}")
-    return matches[0] if matches else None
-
-
-def _safe_build_id(source_ref, build_id=None):
-    """Return an OCI-safe identifier while preserving readable ref fragments."""
-    if build_id is None:
-        build_id = re.sub(r"[^\w.-]+", "-", source_ref or "", flags=re.ASCII).strip("-")
-    if not isinstance(build_id, str) or IMAGE_TAG_PATTERN.fullmatch(build_id) is None:
-        raise ValueError(
-            "sim_telarray build-id must be a valid OCI image tag when its source ref "
-            f"is not safe for image names: {build_id!r}"
-        )
-    return build_id
-
-
-def _simtel_build_id(component):
-    """Return the safe image and artifact identifier for a sim_telarray record."""
-    source_ref = component.get("source-ref")
-    build_id = component.get("build-id")
-    if build_id is None and IMAGE_TAG_PATTERN.fullmatch(source_ref or ""):
-        build_id = source_ref
-    if build_id is None:
-        raise ValueError(
-            "sim_telarray source refs that are not valid OCI image tags require build-id: "
-            f"{source_ref!r}"
-        )
-    return _safe_build_id(source_ref, build_id)
 
 
 def model_repository_revision(catalog):
@@ -233,12 +193,12 @@ def _validate_image_components(catalog):
     )
     for component in catalog["corsika"]:
         _validate_source_ref(component["source-ref"], "CORSIKA source")
-        _corsika_build_id(component)
+        identifiers.corsika_build_id(component)
         for variant, digest in component.get("image-digests", {}).items():
             _validate_digest(digest, f"CORSIKA {component['source-ref']} {variant}")
     for component in catalog["sim_telarray"]:
         _validate_source_ref(component["source-ref"], "sim_telarray")
-        _simtel_build_id(component)
+        identifiers.simtel_build_id(component)
         _validate_optional_digest(component.get("image-digest"), "sim_telarray image")
     _validate_model_and_test_components(catalog)
 
@@ -360,195 +320,3 @@ def validate_env_template(template_path):
             ".env_template must not define catalog-managed versions: "
             + ", ".join(configured_versions)
         )
-
-
-def build_workflow_matrices(catalog):
-    """Build the GitHub Actions production image matrix from the dependency catalog."""
-    return {"production_matrix": _production_matrix(catalog)}
-
-
-def _production_matrix(catalog):
-    """Build one production image matrix entry per combination and CPU variant."""
-    variants = catalog["cpu-variants"]
-    corsika_components = {item["source-ref"]: item for item in catalog["corsika"]}
-    simtel_components = {item["source-ref"]: item for item in catalog["sim_telarray"]}
-    images = _image_settings(catalog)
-    return [
-        _production_matrix_entry(
-            corsika_components, simtel_components, combination, variant, images
-        )
-        for combination in catalog["production-combinations"]
-        for variant in combination.get("cpu-variants", variants)
-    ]
-
-
-def _image_settings(catalog):
-    """Return the image registry and tag suffix used for component images."""
-    return catalog["images"]["registry"], catalog["images"].get("tag-suffix", "")
-
-
-def _production_matrix_entry(corsika_components, simtel_components, combination, variant, images):
-    """Build one production image matrix entry.
-
-    ``images`` is the (registry, tag suffix) pair. Build IDs and tags in the entry do not
-    include the suffix; only image references do.
-    """
-    registry, suffix = images
-    corsika = corsika_components[combination["corsika"]]
-    simtel = simtel_components[combination["sim_telarray"]]
-    return {
-        "corsika_tag": corsika["source-ref"],
-        "corsika_build_id": _corsika_build_id(corsika),
-        "corsika_image": _image_reference(
-            f"{registry}/corsika7",
-            f"v{_corsika_build_id(corsika)}-{variant}{suffix}",
-            corsika.get("image-digests", {}).get(variant),
-        ),
-        "simtel_tag": simtel["source-ref"],
-        "simtel_build_id": _simtel_build_id(simtel),
-        "simtel_image": _image_reference(
-            f"{registry}/sim_telarray",
-            f"{_simtel_build_id(simtel)}{suffix}",
-            simtel.get("image-digest"),
-        ),
-        "avx_flag": variant,
-    }
-
-
-def _image_reference(name, tag, digest=None):
-    """Return a digest reference when declared, otherwise a version tag."""
-    return f"{name}@{digest}" if digest else f"{name}:{tag}"
-
-
-def dependency_catalog_summary(catalog):
-    """Return stable scalar build values used by Docker workflows."""
-    base = catalog["base-image"]
-    default_corsika = catalog["corsika"][0]
-    default_simtel = catalog["sim_telarray"][0]
-    test_resources = catalog["simtools-tests"]
-    registry, suffix = _image_settings(catalog)
-    return {
-        "python_version": catalog["python"],
-        "apptainer_version": catalog["apptainer"],
-        "base_image": _image_reference(
-            base["name"], base["runtime-version"], base.get("runtime-digest")
-        ),
-        "almalinux_version": base["runtime-version"].removesuffix("-minimal"),
-        "corsika_tables_ref": catalog["corsika-interaction-tables"]["ref"],
-        "corsika_tables_revision": catalog["corsika-interaction-tables"].get("revision", ""),
-        "corsika_tables_source_url": catalog["corsika-interaction-tables"].get("source-url", ""),
-        "model_repository": catalog[MODEL_KEY].get("repository-url", ""),
-        "model_repository_revision": model_repository_revision(catalog),
-        "simtools_tests_repository": test_resources["repository"],
-        "simtools_tests_url": test_resources["source-url"],
-        "simtools_tests_ref": test_resources["ref"],
-        "simtools_tests_resource_version": test_resources["resource-version"],
-        "simtools_tests_revision": test_resources.get("revision", ""),
-        "dev_corsika_image": _image_reference(
-            f"{registry}/corsika7",
-            f"v{_corsika_build_id(default_corsika)}-generic{suffix}",
-            default_corsika.get("image-digests", {}).get("generic"),
-        ),
-        "dev_simtel_image": _image_reference(
-            f"{registry}/sim_telarray",
-            f"{_simtel_build_id(default_simtel)}{suffix}",
-            default_simtel.get("image-digest"),
-        ),
-    }
-
-
-def dependency_catalog_environment(catalog):
-    """Return catalog-managed runtime values as environment assignments.
-
-    Parameters
-    ----------
-    catalog : dict
-        Validated dependency version catalog.
-
-    Returns
-    -------
-    dict
-        Environment variable names and values for model repository and test-resource
-        configuration. Local paths and credentials are intentionally omitted.
-    """
-    test_resources = catalog["simtools-tests"]
-    environment = {
-        "SIMTOOLS_SIMULATION_MODELS_GIT_REVISION": model_repository_revision(catalog),
-        "SIMTOOLS_TESTS_REF": test_resources["ref"],
-        "SIMTOOLS_TESTS_RESOURCE_VERSION": test_resources["resource-version"],
-        "SIMTOOLS_TESTS_REPOSITORY": test_resources["repository"],
-        "SIMTOOLS_TESTS_URL": test_resources["source-url"],
-    }
-    if test_resources.get("revision"):
-        environment["SIMTOOLS_TESTS_REVISION"] = test_resources["revision"]
-    return environment
-
-
-def project_requirements(pyproject_path, extras):
-    """Return project requirements, optionally including named extras."""
-    with Path(pyproject_path).open("rb") as file:
-        project = tomllib.load(file)["project"]
-    requirements = list(project["dependencies"])
-    optional = project.get("optional-dependencies", {})
-    for extra in extras:
-        try:
-            requirements.extend(optional[extra])
-        except KeyError as exc:
-            available = ", ".join(sorted(optional)) or "none"
-            raise ValueError(
-                f"Unknown optional-dependency group: {extra}. Available groups: {available}"
-            ) from exc
-    return requirements
-
-
-def export_dependency_configuration(pyproject_path=None, output_format="catalog", extras=None):
-    """Return dependency configuration in a selected export format.
-
-    Parameters
-    ----------
-    pyproject_path : str or Path, optional
-        Explicit project file, required for ``python-requirements`` output.
-        The repository is searched when omitted for that output format.
-    output_format : str, optional
-        One of ``catalog``, ``env``, ``github-output``, ``python-requirements``, or ``summary``.
-    extras : list of str, optional
-        Optional dependency groups included in ``python-requirements`` output.
-
-    Returns
-    -------
-    str
-        Serialized dependency configuration, including a trailing newline.
-    """
-    project_file = Path(pyproject_path) if pyproject_path else None
-    catalog_file = (
-        project_file.with_name(DEPENDENCY_VERSIONS_FILENAME)
-        if project_file
-        else find_dependency_versions()
-    )
-    catalog = load_dependency_catalog(catalog_file)
-    env_template = catalog_file.parent / ".env_template"
-    if env_template.is_file():
-        validate_env_template(env_template)
-    extras = extras or []
-    if output_format == "python-requirements":
-        project_file = project_file or find_pyproject()
-        return "\n".join(project_requirements(project_file, extras)) + "\n"
-    if output_format == "catalog":
-        return json.dumps(catalog, indent=2, sort_keys=True) + "\n"
-    if output_format == "summary":
-        return json.dumps(dependency_catalog_summary(catalog), sort_keys=True) + "\n"
-    if output_format == "env":
-        return "".join(
-            f"{key}={value}\n" for key, value in dependency_catalog_environment(catalog).items()
-        )
-    if output_format == "github-output":
-        output = {**dependency_catalog_summary(catalog), **build_workflow_matrices(catalog)}
-        return "".join(f"{key}={_github_output_value(value)}\n" for key, value in output.items())
-    raise ValueError(f"Unsupported dependency export format: {output_format}")
-
-
-def _github_output_value(value):
-    """Serialize a GitHub Actions output value."""
-    if isinstance(value, list):
-        return json.dumps(value, separators=(",", ":"))
-    return value

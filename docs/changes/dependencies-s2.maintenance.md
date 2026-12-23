@@ -1,0 +1,1 @@
+Split `simtools.runtime.dependencies` into `installed_software`, `corsika_interaction_tables`, `provenance` and `software_versions`. Image-tag, CI-matrix and requirements computation moves from `simtools.model_repository.dependency_versions` to the new `simtools.build_catalog` package (`identifiers`, `images`, `export`). Behaviour is unchanged.

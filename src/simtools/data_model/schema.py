@@ -19,7 +19,7 @@ from simtools.constants import (
 from simtools.data_model import format_checkers, schema_loader
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, get_observatory_metadata
 from simtools.io import ascii_handler
-from simtools.runtime import dependencies
+from simtools.runtime import software_versions
 from simtools.utils import names, value_conversion
 from simtools.version import check_version_constraint
 
@@ -334,7 +334,7 @@ def validate_deprecation_and_version(data, software_name=None, ignore_software_v
         if software_name is not None and name.lower() != software_name.lower():
             continue
 
-        software_version = dependencies.get_software_version(name)
+        software_version = software_versions.get_software_version(name)
         if check_version_constraint(software_version, constraint):
             continue
 

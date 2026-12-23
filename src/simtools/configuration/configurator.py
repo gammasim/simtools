@@ -8,6 +8,7 @@ from pathlib import Path
 import dotenv
 
 import simtools.configuration.commandline_parser as argparser
+from simtools.build_catalog import export
 from simtools.configuration.argument_helpers import (
     coerce,
     configuration_from_environment,
@@ -205,7 +206,7 @@ class Configurator:
         if not {"simulation_models_git_revision"} & parser_defaults.keys():
             return {}
         catalog = dependency_versions.load_dependency_catalog()
-        environment = dependency_versions.dependency_catalog_environment(catalog)
+        environment = export.dependency_catalog_environment(catalog)
         return {
             "simulation_models_git_revision": environment["SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"]
         }

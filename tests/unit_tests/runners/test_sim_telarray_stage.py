@@ -389,7 +389,7 @@ def test_chain_without_bypass_mode_3_does_not_probe_sim_telarray(
     corsika_config_mock_array_model, mocker
 ):
     run = mocker.patch(
-        "simtools.runtime.dependencies.subprocess.run",
+        "subprocess.run",
         return_value=SimpleNamespace(stdout="Release: 2024.271.0 from 2024-09-27\n", stderr=""),
     )
     config = corsika_config_mock_array_model

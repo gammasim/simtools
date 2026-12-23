@@ -14,10 +14,7 @@ from astropy.table import QTable
 
 import simtools.simtel.simtel_file_writer as simtel_file_writer
 from simtools.constants import SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
-from simtools.runtime.dependencies import (
-    DEPENDENCY_METADATA_KEYS,
-    SIMTEL_METADATA_BUILD_OPTION_KEYS,
-)
+from simtools.runtime import provenance, software_versions
 from simtools.simtel.simtel_config_writer import (
     SimtelConfigWriter,
     get_simtel_site_parameters,
@@ -28,7 +25,7 @@ logger = logging.getLogger()
 
 def test_incompatible_fadc_tag(simtel_config_writer, mocker, tmp_test_directory):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         return_value={"simtel_tag": "v2025-11-30-rc"},
     )
     with pytest.raises(ValueError, match=r"fadc_pulse_shape.*0\.4\.0.*v2025-11-30-rc"):
@@ -49,7 +46,7 @@ def test_incompatible_fadc_tag(simtel_config_writer, mocker, tmp_test_directory)
 )
 def test_compatible_fadc_tag(simtel_config_writer, mocker, version, tag):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         return_value={"simtel_tag": tag},
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": version})
@@ -57,7 +54,7 @@ def test_compatible_fadc_tag(simtel_config_writer, mocker, version, tag):
 
 def test_unknown_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         side_effect=FileNotFoundError,
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
@@ -66,7 +63,7 @@ def test_unknown_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
 
 def test_missing_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options", return_value={}
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options", return_value={}
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
     assert "build tag unavailable" in caplog.text
@@ -75,7 +72,7 @@ def test_missing_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
 def test_fadc_build_tag_uses_runtime(simtel_config_writer, mocker):
     simtel_config_writer._context = simtel_config_writer._context.replace(run_time=["container"])
     get_options = mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         return_value={"simtel_tag": "development"},
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
@@ -983,7 +980,7 @@ def test_write_simtools_parameters_validates_metadata_lines(simtel_config_writer
 
     with (
         mock.patch(
-            "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+            "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
             return_value={"avx_flag": ""},
         ),
         pytest.raises(ValueError, match=r"Empty string metadata value"),
@@ -1265,9 +1262,9 @@ def test_write_simtools_parameters_without_build_options(simtel_config_writer, t
     with open(test_file, "w") as f:
         simtel_config_writer._write_simtools_parameters(f)
     content = Path(test_file).read_text(encoding="utf-8")
-    for key in SIMTEL_METADATA_BUILD_OPTION_KEYS:
+    for key in software_versions.SIMTEL_METADATA_BUILD_OPTION_KEYS:
         assert f"metaparam global set simtools_{key} = not_available" in content
-    for key in DEPENDENCY_METADATA_KEYS:
+    for key in provenance.DEPENDENCY_METADATA_KEYS:
         assert f"metaparam global set {key} = " in content
 
 

@@ -7,7 +7,7 @@ from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.model.mirrors import is_dual_mirror
 from simtools.runners.stage_types import STDIN
 from simtools.runners.stages import CatalogStage, efficiency_envelope_enabled, stages_with
-from simtools.runtime import dependencies
+from simtools.runtime import software_versions
 from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, sim_telarray_env_as_string
 from simtools.simtel.simulator_array import SimulatorArray
@@ -82,7 +82,7 @@ def _transmission_file(zero_extinction, site_model, context):
 def _check_camera_only_build(context):
     """Reject known sim_telarray builds incompatible with camera-only simulation."""
     try:
-        tag = dependencies.get_build_options(run_time=context.run_time, context=context).get(
+        tag = software_versions.get_build_options(run_time=context.run_time, context=context).get(
             "simtel_tag"
         )
     except FileNotFoundError:
