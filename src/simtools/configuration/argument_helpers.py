@@ -557,12 +557,12 @@ def parse_integer_and_quantity(input_string):
     ValueError
         If string does not contain valid integer and quantity.
     """
+    number = r"((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
     if all(char in input_string for char in ["(", ")", ","]):
-        pattern = r"\((\d+), <Quantity ([\d.]+) (.+)>\)"
-        match = re.match(pattern, input_string)
+        pattern = rf"\((\d+), <Quantity {number} (.+)>\)"
     else:
-        pattern = r"(\d+)\s+(\d+\.?\d*)\s*([a-zA-Z]+)"
-        match = re.match(pattern, input_string.strip())
+        pattern = rf"(\d+)\s+{number}\s*([a-zA-Z]+)"
+    match = re.fullmatch(pattern, input_string.strip())
     if not match:
         raise ValueError("Input string does not contain an integer and a astropy quantity.")
     return (int(match.group(1)), u.Quantity(float(match.group(2)), match.group(3)))
