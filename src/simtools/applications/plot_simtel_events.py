@@ -31,7 +31,10 @@ _ARGUMENTS = (
         help="For time_traces: number of pixel traces",
     ),
     cli.ArgumentDefinition(
-        "pixel_step", type=int, default=10, help="Step between pixel ids for step plots"
+        "pixel_step",
+        type=int,
+        default=None,
+        help="Step between pixel ids (default: every pixel for waveforms, 10 for step traces)",
     ),
     cli.ArgumentDefinition(
         "max_pixels", type=int, default=None, help="Cap number of pixels for step traces"
