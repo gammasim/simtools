@@ -1,0 +1,1 @@
+Single-mirror mode uses the mirror panel ids of the mirror list (for example 1 to 198 for LST) instead of zero-based indices. Mirror panel ids that are not in the mirror list raise an error instead of silently using the first mirror.
