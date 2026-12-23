@@ -1,0 +1,1 @@
+Selecting assets of an array layout matches telescope names as well as telescope types, keeps the layout order, and raises an error when no telescope matches. Previously telescope names selected nothing, the order was scrambled, and an empty layout was returned silently.
