@@ -9,9 +9,8 @@ import logging
 from contextlib import nullcontext
 
 import astropy.units as u
-import numpy as np
 
-from simtools.ray_tracing.ray_tracing import RayTracing
+from simtools.ray_tracing.ray_tracing import RayTracing, off_axis_grid
 from simtools.visualization import plot_psf, visualize
 from simtools.visualization.matplotlib_backend import pyplot as plt
 from simtools.visualization.plot_psf import DEFAULT_FRACTION, get_psf_diameter_label
@@ -286,11 +285,7 @@ def create_psf_vs_offaxis_plot(
     offset_step_deg = (
         offset_step.to_value(u.deg) if isinstance(offset_step, u.Quantity) else offset_step
     )
-    if offset_step_deg <= 0:
-        raise ValueError(f"offset_step must be positive, got {offset_step_deg} deg.")
-    if max_offset_deg < 0:
-        raise ValueError(f"max_offset must be non-negative, got {max_offset_deg} deg.")
-    off_axis_angles = np.linspace(0, max_offset_deg, int(max_offset_deg / offset_step_deg) + 1)
+    off_axis_angles = off_axis_grid(max_offset_deg, offset_step_deg)
 
     ray = RayTracing(
         telescope_model=tel_model,

@@ -11,7 +11,7 @@ from astropy.table import Table
 import simtools.utils.general as gen
 from simtools.data_model import model_data_writer
 from simtools.model.model_utils import initialize_simulation_models
-from simtools.ray_tracing.ray_tracing import RayTracing
+from simtools.ray_tracing.ray_tracing import RayTracing, off_axis_grid
 from simtools.visualization import plot_ray_tracing_psf, visualize
 
 logger = logging.getLogger(__name__)
@@ -169,8 +169,9 @@ def validate_optics(app_context):
     if args_dict.get("offset_directions"):
         offset_directions = [d.strip().upper() for d in args_dict["offset_directions"].split(",")]
 
-    max_offset = args_dict["max_offset"].to_value(u.deg)
-    offset_steps = int(max_offset / args_dict["offset_step"].to_value(u.deg)) + 1
+    off_axis_angles = off_axis_grid(
+        args_dict["max_offset"].to_value(u.deg), args_dict["offset_step"].to_value(u.deg)
+    )
 
     ray = RayTracing(
         telescope_model=tel_model,
@@ -178,7 +179,7 @@ def validate_optics(app_context):
         label=args_dict.get("label") or Path("validate_optics").stem,
         zenith_angle=args_dict["zenith_angle"],
         source_distance=args_dict["source_distance"],
-        off_axis_angle=np.linspace(0, max_offset, offset_steps) * u.deg,
+        off_axis_angle=off_axis_angles * u.deg,
         offset_file=args_dict.get("offset_file"),
         offset_directions=offset_directions,
         context=app_context,

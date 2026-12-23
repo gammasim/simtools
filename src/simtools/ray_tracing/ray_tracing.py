@@ -32,6 +32,35 @@ BACKEND_METADATA = "ray_tracing_backend"
 _CARDINAL_OFFSETS = {"N": (0.0, 1.0), "S": (0.0, -1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
 
 
+def off_axis_grid(max_offset_deg, offset_step_deg):
+    """
+    Return off-axis angles from 0 to max_offset in steps of offset_step.
+
+    Parameters
+    ----------
+    max_offset_deg: float
+        Largest off-axis angle [deg]; must be a multiple of the step.
+    offset_step_deg: float
+        Step between off-axis angles [deg]; must be positive.
+
+    Returns
+    -------
+    numpy.ndarray
+        Off-axis angles [deg], including 0 and max_offset.
+    """
+    if offset_step_deg <= 0:
+        raise ValueError(f"offset_step must be positive, got {offset_step_deg} deg.")
+    if max_offset_deg < 0:
+        raise ValueError(f"max_offset must be non-negative, got {max_offset_deg} deg.")
+    n_steps = round(max_offset_deg / offset_step_deg)
+    if not np.isclose(n_steps * offset_step_deg, max_offset_deg):
+        raise ValueError(
+            f"max_offset ({max_offset_deg} deg) must be a multiple of offset_step "
+            f"({offset_step_deg} deg)."
+        )
+    return np.linspace(0, max_offset_deg, n_steps + 1)
+
+
 class RayTracing:
     """
     Ray tracing simulations and analysis.

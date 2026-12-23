@@ -198,3 +198,19 @@ def test_create_psf_vs_offaxis_plot_rejects_invalid_offsets(overrides, message):
         reports.create_psf_vs_offaxis_plot(
             MagicMock(), MagicMock(), {**_OFFAXIS_ARGS, **overrides}, _OFFAXIS_PARS, None
         )
+
+
+def test_create_psf_vs_offaxis_plot_off_axis_grid_has_all_steps(tmp_path):
+    mock_telescope_model = MagicMock()
+    mock_telescope_model.name = "LSTN-01"
+    offaxis_args = {**_OFFAXIS_ARGS, "max_offset": 0.3 * u.deg, "offset_step": 0.1 * u.deg}
+    with (
+        patch("simtools.ray_tracing.psf_parameter_reports.RayTracing") as mock_ray_class,
+        patch("simtools.ray_tracing.psf_parameter_reports.visualize.save_figure"),
+        patch("simtools.ray_tracing.psf_parameter_reports.plt"),
+    ):
+        reports.create_psf_vs_offaxis_plot(
+            mock_telescope_model, MagicMock(), offaxis_args, _OFFAXIS_PARS, tmp_path
+        )
+    off_axis = mock_ray_class.call_args.kwargs["off_axis_angle"]
+    assert list(off_axis.to_value(u.deg)) == pytest.approx([0.0, 0.1, 0.2, 0.3])

@@ -12,7 +12,7 @@ import pytest
 from astropy.table import QTable
 
 from simtools.constants import SIMTEL_MAX_SEED
-from simtools.ray_tracing.ray_tracing import INVALID_KEY_TO_PLOT, RayTracing
+from simtools.ray_tracing.ray_tracing import INVALID_KEY_TO_PLOT, RayTracing, off_axis_grid
 from simtools.utils import random
 
 BACKEND_METADATA = "ray_tracing_backend"
@@ -618,3 +618,30 @@ def test_traced_structure_replaces_telescope_transmission(
     ray_tracing_lst._process_off_axis_and_mirror([0.5, 0, 0, 0], True, False, 0.8, False)
 
     assert analyze_image.call_args.args[-1] == pytest.approx(1.0 if traced_structure else 0.5)
+
+
+@pytest.mark.parametrize(
+    ("max_offset", "offset_step", "expected"),
+    [
+        (0.3, 0.1, [0.0, 0.1, 0.2, 0.3]),
+        (0.6, 0.2, [0.0, 0.2, 0.4, 0.6]),
+        (0.7, 0.1, [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]),
+        (0.0, 0.5, [0.0]),
+    ],
+)
+def test_off_axis_grid(max_offset, offset_step, expected):
+    grid = off_axis_grid(max_offset, offset_step)
+    assert list(grid) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("max_offset", "offset_step", "message"),
+    [
+        (0.35, 0.1, "must be a multiple of offset_step"),
+        (4.0, 0.0, "offset_step must be positive"),
+        (-1.0, 0.5, "max_offset must be non-negative"),
+    ],
+)
+def test_off_axis_grid_rejects_invalid_input(max_offset, offset_step, message):
+    with pytest.raises(ValueError, match=message):
+        off_axis_grid(max_offset, offset_step)
