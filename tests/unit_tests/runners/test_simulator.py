@@ -436,6 +436,21 @@ def test_pack_for_register_with_multiple_versions(
     )
 
 
+def test_single_stage_chain_passes_every_model_version(array_simulator, mocker):
+    """A single-stage chain (sim_telarray from a CORSIKA file) runs one stage per model version."""
+    models = [mocker.Mock(), mocker.Mock()]
+    array_simulator.array_models = models
+    array_simulator.simulation_parameters = [mocker.Mock(), mocker.Mock()]
+    array_simulator.corsika_configurations = [None, None]
+    chain_runner = mocker.patch("simtools.runners.simulator.ChainRunner")
+
+    array_simulator._initialize_simulation_runner()
+
+    inputs = chain_runner.call_args.args[1]
+    assert inputs.array_models == tuple(models)
+    assert len(inputs.simulation_parameters) == 2
+
+
 @pytest.mark.parametrize(
     ("fixture_name", "expected_stages"),
     [

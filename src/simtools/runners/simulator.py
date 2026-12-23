@@ -267,18 +267,16 @@ class Simulator:
             array_model.append(model)
             corsika_configurations.append(cfg)
 
-        # chains with several stages run several model versions (one per array model)
-        corsika_configurations = (
-            corsika_configurations if len(self.chain.stages) > 1 else corsika_configurations[0]
-        )
+        # a single-stage chain of one model version keeps its one configuration (or None)
+        if len(self.chain.stages) == 1 and len(corsika_configurations) == 1:
+            corsika_configurations = corsika_configurations[0]
         return array_model, corsika_configurations
 
     def _initialize_simulation_runner(self):
         """Initialize the ChainRunner writing the run script of all chain stages."""
-        models = slice(None) if len(self.chain.stages) > 1 else slice(0, 1)
         inputs = StageInputs(
-            array_models=tuple(self.array_models[models]),
-            simulation_parameters=tuple(self.simulation_parameters[models]),
+            array_models=tuple(self.array_models),
+            simulation_parameters=tuple(self.simulation_parameters),
             shower_configurations=tuple(value_conversion.ensure_list(self.corsika_configurations)),
             args=dict(self.context.args),
             context=self.context,
