@@ -494,9 +494,8 @@ def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model
         "energy_spectrum_slope": -2.0,
         "energy_min": 10.0,
         "energy_max": 1000.0,
-        # core scatter coordinates used later for reuse_x/reuse_y compatibility
-        "reuse_x": 1400.0,
-        "reuse_y": 0.0,
+        "x_scatter": 1400.0,  # cm
+        "y_scatter": 0.0,  # cm
         "n_observation_levels": 1,
         "observation_height": [220000.0],  # in cm (2200.0 m)
     }
@@ -510,9 +509,8 @@ def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model
         "viewcone_inner_angle": 0.0,
         "viewcone_outer_angle": 10.0,
         "n_reuse": 10,
-        # reuse coords mirrored here for compatibility with earlier tests
-        "reuse_x": 1400.0,
-        "reuse_y": 0.0,
+        "reuse_x": [1400.0] * 20,  # core offsets of the reuses, not the scatter range
+        "reuse_y": [0.0] * 20,
     }
 
     mock_get_headers = mocker.patch(
@@ -623,6 +621,8 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
                 "energy_spectrum_slope": None,
                 "energy_min": None,
                 "energy_max": None,
+                "x_scatter": 1400.0,
+                "y_scatter": 0.0,
                 "n_observation_levels": 1,
                 "observation_height": [220000.0],  # in cm (2200.0 m)
             }
@@ -843,6 +843,8 @@ def _corsika_file_config(mocker, run_context, theta, phi_min, phi_max, curved_mi
         "energy_spectrum_slope": None,
         "energy_min": None,
         "energy_max": None,
+        "x_scatter": 1400.0,
+        "y_scatter": 0.0,
         "n_observation_levels": 1,
         "observation_height": [220000.0],
     }

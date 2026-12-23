@@ -314,8 +314,8 @@ class CorsikaConfig:
             ],
             "CSCAT": [
                 to_int32(event_header["n_reuse"]),
-                to_float32(event_header["reuse_x"]),
-                to_float32(event_header["reuse_y"]),
+                to_float32(run_header["x_scatter"]),
+                to_float32(run_header["y_scatter"]),
             ],
         }
 
