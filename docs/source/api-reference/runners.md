@@ -170,6 +170,12 @@ Summaries of executed setting workflows for review and generation of production 
 .. automodule:: runners.light_source_stages
    :members:
 
+.. automodule:: runners.light_source_simulation
+   :members:
+
+.. automodule:: runners.multi_illuminator_simulator
+   :members:
+
 .. automodule:: runners.optics_stage
    :members:
 ```

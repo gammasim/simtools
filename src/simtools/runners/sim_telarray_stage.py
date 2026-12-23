@@ -2,18 +2,23 @@
 
 import logging
 import shlex
+from pathlib import Path
+
+import astropy.units as u
 
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.job_execution.runner_services import RunnerServices
 from simtools.model.mirrors import is_dual_mirror
+from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runners.stage_types import STDIN
 from simtools.runners.stages import CatalogStage, efficiency_envelope_enabled, stages_with
 from simtools.runtime import dependencies
 from simtools.runtime.context import RunContext
 from simtools.simtel.photon_bunch_file import bypass_optics_level
+from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, sim_telarray_env_as_string
 from simtools.simulation.configuration import get_model_writer
-from simtools.simulation.nsb import NsbSettings
+from simtools.simulation.nsb import NsbSettings, site_nsb_factor
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files, write_zero_transmission
 from simtools.simulation_software.obdeect import simtel as obdeect_streams
@@ -36,6 +41,9 @@ THINNED_MIN_PHOTONS = 0
 ZERO_TRANSMISSION_DIRECTORY = "atmosphere_zero"
 _logger = logging.getLogger(__name__)
 _MODE_3_INCOMPATIBLE_TAGS = frozenset({"v2025-11-30-rc"})
+CORSIKA_OBSERVATION_LEVEL = "corsika_observation_level"
+LIGHT_SOURCE_TYPE = "light_source_type"
+FLAT_FIELDING = "flat_fielding"
 
 
 def bypass_level(mode, telescope_models):
@@ -535,8 +543,7 @@ class LightSimTelArrayStage:
     """
     sim_telarray run on the photons of a calibration light source (one telescope).
 
-    The command is that of ``SimulatorLightEmission.make_sim_telarray_command``. The photon
-    file is handed over by the stage before it.
+    The photon file is handed over by the stage before it.
 
     Parameters
     ----------
@@ -545,9 +552,13 @@ class LightSimTelArrayStage:
     calibration : SimulatorLightEmission
         Light-emission simulation of one telescope and one light source.
     bypass_optics : int or None
-        Bypass_Optics value (None: derived by the light-emission simulation from the light source).
+        Bypass_Optics value (None: derived from the light source: 1 or 2 for flat fielding by the
+        mirror class, none for other sources).
     atmospheric_transmission : str or Path or None
         Zero-depth transmission table read by sim_telarray (None: none).
+    camera_transmission_unity : bool
+        True if the photons carry the camera transmission as applied: sim_telarray runs with
+        camera_transmission = 1.
     """
 
     streams = False
@@ -593,16 +604,122 @@ class LightSimTelArrayStage:
         if output is not None or input_file == STDIN:
             raise ValueError("sim_telarray of a light source reads a file and writes its file.")
         iact_output = self.calibration.runner_service.get_file_name(file_type="iact_output")
-        command = self.calibration.make_sim_telarray_command(
-            input_file=input_file,
-            bypass_optics=self.bypass_optics,
-            atmospheric_transmission=self.atmospheric_transmission,
-            camera_transmission_unity=self.camera_transmission_unity,
-        )
+        command = self.make_run_command(input_file=input_file)
         lines = [command.rstrip("\n")]
         if input_file is None or str(input_file) == str(iact_output):
             lines.append(f"rm -f '{iact_output}'")
         return lines
+
+    def _bypass_level(self):
+        """Return the Bypass_Optics value of the run (0: none)."""
+        if self.bypass_optics is not None:
+            return self.bypass_optics
+        if self.calibration.light_emission_config[LIGHT_SOURCE_TYPE] == FLAT_FIELDING:
+            return bypass_optics_level(is_dual_mirror(self.calibration.telescope_model))
+        return 0
+
+    def make_run_command(self, input_file=None):
+        """
+        Return the command to run sim_telarray on a file of photons.
+
+        Parameters
+        ----------
+        input_file : str or Path, optional
+            Photon file (default: the IACT file of the LightEmission program of this run).
+
+        Returns
+        -------
+        str
+            Environment and command line, ending with a new line.
+        """
+        calibration = self.calibration
+        config = calibration.light_emission_config
+        service = calibration.runner_service
+        bypass = self._bypass_level()
+        theta, phi = (0.0, 0.0) if bypass else calibration.telescope_pointing()
+        self._write_config_with_nsb_scaling(theta)
+        parts = [
+            str(calibration.context.software.sim_telarray_exe),
+            f"-I{calibration.telescope_model.config_file_directory}",
+            "-c",
+            str(calibration.telescope_model.config_file_path),
+            "-DNUM_TELESCOPES=1",
+        ]
+
+        altitude = (
+            calibration.site_model.get_parameter_value_with_unit(CORSIKA_OBSERVATION_LEVEL)
+            .to(u.m)
+            .value
+        )
+        atmosphere = calibration.site_model.get_parameter_value("atmospheric_transmission")
+        if str(atmosphere).lower().endswith(".ecsv"):  # generated sim_telarray table
+            parameter_data = calibration.site_model.parameters.get("atmospheric_transmission", {})
+            atmosphere = get_simtel_table_file_name(parameter_data) or (
+                "atmospheric_transmission-"
+                f"{Path(calibration.telescope_model.config_file_path).stem}.dat"
+            )
+        if self.atmospheric_transmission is not None:
+            atmosphere = str(self.atmospheric_transmission)
+        options = [
+            ("altitude", altitude),
+            ("atmospheric_transmission", atmosphere),
+            ("TRIGGER_TELESCOPES", "1"),
+            ("TELTRIG_MIN_SIGSUM", "2"),
+            ("PULSE_ANALYSIS", "-30"),
+            ("MAXIMUM_TELESCOPES", 1),
+            ("telescope_theta", f"{theta}"),
+            ("telescope_phi", f"{phi}"),
+        ]
+        if bypass:
+            options.append(("Bypass_Optics", f"{bypass}"))
+        if self.camera_transmission_unity:
+            options.append(("camera_transmission", 1))
+        options.append(
+            ("random_seed", ",".join(str(seed) for seed in calibration.simulation_seeds()))
+        )
+
+        input_file = input_file or service.get_file_name(file_type="iact_output")
+        output_file = service.get_file_name(file_type="sim_telarray_output")
+        histogram_file = "/dev/null"
+        if calibration.context.args.get("write_hdata"):
+            histogram_file = service.get_file_name(file_type="sim_telarray_histogram")
+        options += [
+            ("power_law", "2.68"),
+            ("input_file", f"{input_file}"),
+            ("output_file", f"{output_file}"),
+            ("histogram_file", f"{histogram_file}"),
+        ]
+        for key, value in options:
+            parts.extend(["-C", f"{key}={value}"])
+
+        command = build_accounting_command(
+            parts,
+            service.get_file_name(file_type="sim_telarray_resources"),
+            "sim_telarray",
+            config.get("run_number", 1),
+            log_file=service.get_file_name(file_type="sim_telarray_log"),
+        )
+        environment = sim_telarray_env_as_string()
+        max_photoelectrons = config.get("max_photoelectrons")
+        if max_photoelectrons is not None:
+            environment += f"MAX_PHOTOELECTRONS={shlex.quote(str(max_photoelectrons))} "
+        return environment + shlex.join(command) + "\n"
+
+    def _write_config_with_nsb_scaling(self, zenith_angle):
+        """Write the telescope configuration with simtools NSB scaling for the zenith angle."""
+        calibration = self.calibration
+        config = calibration.light_emission_config
+        writer = get_model_writer(calibration.telescope_model)
+        writer.nsb_settings = NsbSettings(
+            zenith_angle=float(zenith_angle),
+            manual_factor=config.get("nsb_scaling_factor"),
+            autoscale=not config.get("disable_nsb_autoscaling", False),
+        )
+        writer.nsb_site_manual = site_nsb_factor(get_simtel_site_parameters(calibration.site_model))
+        writer.write_sim_telarray_config_file(
+            additional_models=calibration.site_model,
+            global_metadata=calibration.calibration_metadata,
+        )
 
     def output_file(self, run_number=None):
         """Return the sim_telarray output file."""

@@ -193,8 +193,8 @@ def test__add_illuminator_command_options(simulator_instance):
         ),
         patch.object(
             simulator_instance,
-            "_calibration_pointing_direction",
-            return_value=([0.1, 0.2, 0.3], []),
+            "get_illuminator_pointing_vector",
+            return_value=[0.1, 0.2, 0.3],
         ),
     ):
         # Test 1: No light_source_position, no light_source_pointing (uses defaults)
@@ -208,7 +208,7 @@ def test__add_illuminator_command_options(simulator_instance):
         assert result[0] == "-x 100.0"  # 1.0m -> 100.0cm
         assert result[1] == "-y 200.0"  # 2.0m -> 200.0cm
         assert result[2] == "-z 1200.0"  # ground altitude plus 9.0m tower height
-        assert result[3] == "-d 0.1,0.2,0.3"  # pointing vector from _calibration_pointing_direction
+        assert result[3] == "-d 0.1,0.2,0.3"  # pointing vector of the simulation
         assert result[4] == "-n 1000000"  # flasher_photons
         assert result[5] == "-N 1"  # number of events (default)
         assert result[6] == "-s 450"  # wavelength in nm

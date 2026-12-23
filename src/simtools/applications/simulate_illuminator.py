@@ -2,17 +2,11 @@
 
 """Simulate illuminator (distant calibration light source)."""
 
-import logging
-import sys
-
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import positive_quantity, scientific_int
-from simtools.runners import light_emission_runner
+from simtools.runners.light_source_simulation import simulate_illuminators
 from simtools.runtime import software_catalog
-from simtools.simtel.multi_illuminator_simulator import MultiIlluminatorSimulator
-
-_logger = logging.getLogger(__name__)
 
 _LIGHT_SOURCE_GEOMETRY_GROUP = (
     "Configurable light source position and pointing (override simulation model values)"
@@ -124,51 +118,7 @@ APPLICATION = ApplicationDefinition.for_module(
 
 def main():
     """See CLI description."""
-    app_context = APPLICATION.start()
-
-    # Filters are optional with --simulate_all; single-pair mode requires both (post-parse).
-    light_source = app_context.args.get("light_source")
-    telescope = app_context.args.get("telescope")
-    illuminators = [light_source] if light_source else None
-    telescopes = [telescope] if telescope else None
-
-    # Always use MultiIlluminatorSimulator (single-pair is just a special case)
-    simulator = MultiIlluminatorSimulator(
-        config=app_context.args,
-        label=app_context.args.get("label"),
-        max_workers=app_context.args.get("max_workers"),
-        backend=app_context.args.get("backend", "local"),
-        backend_config=app_context.args.get("backend_config"),
-        model_reader=app_context.model_reader,
-        context=app_context,
-        script_writer=light_emission_runner.script_writer_for_chain(
-            app_context.args.get("simulation_software")
-        ),
-    )
-
-    results = simulator.simulate(
-        wavelengths=app_context.args.get("wavelength"),
-        illuminators=illuminators,
-        telescopes=telescopes,
-    )
-
-    failed_results = [result for result in results if not result["success"]]
-    if failed_results:
-        failures = "; ".join(
-            f"{result['illuminator']} -> {result['telescope']}: {result['error']}"
-            for result in failed_results
-        )
-        sys.exit(f"error: illuminator simulation failed: {failures}")
-
-    if not results:
-        visibility_count = simulator.visibility.n_valid_pairs
-        light_source_filter = light_source or "all"
-        telescope_filter = telescope or "all"
-        sys.exit(
-            "error: no illuminator-telescope pairs were scheduled for "
-            f"light_source={light_source_filter}, telescope={telescope_filter}; "
-            f"the visibility table contains {visibility_count} valid pairs."
-        )
+    simulate_illuminators(APPLICATION.start())
 
 
 if __name__ == "__main__":

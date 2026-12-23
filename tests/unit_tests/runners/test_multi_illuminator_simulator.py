@@ -1,12 +1,12 @@
 """Unit tests for multi_illuminator_simulator module."""
 
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 
 import astropy.units as u
 import pytest
 
-from simtools.simtel.multi_illuminator_simulator import (
+from simtools.runners.multi_illuminator_simulator import (
     MultiIlluminatorSimulator,
     _simulate_illuminator_telescope_pair,
 )
@@ -65,7 +65,7 @@ def test_max_workers_is_preserved(simple_visibility_data, base_config, run_conte
     assert simulator.max_workers == max_workers
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_all_pairs(mock_pool, simple_visibility_data, base_config, run_context):
     # Mock successful results
     mock_pool.return_value = [
@@ -110,7 +110,7 @@ def test_simulate_all_pairs(mock_pool, simple_visibility_data, base_config, run_
     assert all("wavelength" in js["config"] for js in job_specs)
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_uses_an_isolated_model_directory_per_job(
     mock_pool, simple_visibility_data, base_config, run_context
 ):
@@ -142,7 +142,7 @@ def test_simulate_uses_an_isolated_model_directory_per_job(
     "simtools.simtel.simulator_light_emission."
     "SimulatorLightEmission.get_available_wavelengths_from_config"
 )
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_filter_by_illuminators(
     mock_pool, mock_get_wavelengths, simple_visibility_data, base_config, run_context
 ):
@@ -177,7 +177,7 @@ def test_simulate_filter_by_illuminators(
     "simtools.simtel.simulator_light_emission."
     "SimulatorLightEmission.get_available_wavelengths_from_config"
 )
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_filter_by_telescopes(
     mock_pool, mock_get_wavelengths, simple_visibility_data, base_config, run_context
 ):
@@ -208,7 +208,7 @@ def test_simulate_filter_by_telescopes(
     assert called_config["light_source"] in ["ILLS-01", "ILLS-02"]  # One of the illuminators
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_filter_both(mock_pool, simple_visibility_data, base_config, run_context):
     """Test simulate() with both illuminator and telescope filtering."""
     mock_pool.return_value = [
@@ -230,7 +230,7 @@ def test_simulate_filter_both(mock_pool, simple_visibility_data, base_config, ru
     assert results[0]["telescope"] == "MSTS-01"
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_no_valid_pairs_after_filtering(
     mock_pool, simple_visibility_data, base_config, run_context
 ):
@@ -249,12 +249,11 @@ def test_simulate_no_valid_pairs_after_filtering(
     mock_pool.assert_not_called()
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.SimulatorLightEmission")
-def test_simulate_illuminator_telescope_pair_success(mock_sim_class, run_context):
+@patch("simtools.runners.multi_illuminator_simulator.light_emission_runner")
+@patch("simtools.runners.multi_illuminator_simulator.SimulatorLightEmission")
+def test_simulate_illuminator_telescope_pair_success(mock_sim_class, mock_runner, run_context):
     # Mock SimulatorLightEmission instance
     mock_sim = MagicMock()
-    mock_sim.simulate.return_value = None
-    mock_sim.validate_simulations.return_value = None
     mock_sim_class.return_value = mock_sim
 
     job_spec = {
@@ -284,11 +283,11 @@ def test_simulate_illuminator_telescope_pair_success(mock_sim_class, run_context
     assert call_kwargs["light_emission_config"]["light_source"] == "ILLS-01"
     assert call_kwargs["light_emission_config"]["telescope"] == "MSTS-01"
 
-    mock_sim.simulate.assert_called_once()
-    mock_sim.validate_simulations.assert_called_once()
+    mock_runner.simulate.assert_called_once_with(mock_sim)
+    mock_runner.validate_simulations.assert_called_once_with(mock_sim)
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.SimulatorLightEmission")
+@patch("simtools.runners.multi_illuminator_simulator.SimulatorLightEmission")
 def test_simulate_illuminator_telescope_pair_failure(mock_sim_class, run_context):
     # Mock SimulatorLightEmission to raise an exception
     mock_sim_class.side_effect = ValueError("Simulation failed")
@@ -313,7 +312,7 @@ def test_simulate_illuminator_telescope_pair_failure(mock_sim_class, run_context
     assert "Simulation failed" in result["error"]
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_empty_visibility_table(mock_pool, base_config, run_context):
     """Test simulate() with visibility data having no valid pairs."""
     visibility_data = [
@@ -356,7 +355,7 @@ def test_load_visibility_from_site_model(mock_site_model_class, base_config, run
     mock_site_model.get_parameter_value.assert_called_once_with("illuminator_telescope_visibility")
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 @patch("simtools.simtel.simulator_light_emission.SimulatorLightEmission")
 def test_simulate_with_wavelengths_provided(
     mock_sim_class, mock_pool, simple_visibility_data, base_config, run_context
@@ -414,7 +413,7 @@ def test_simulate_with_wavelengths_provided(
     assert all(label == "test" for label in labels)
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 @patch(
     "simtools.simtel.simulator_light_emission."
     "SimulatorLightEmission.get_available_wavelengths_from_config"
@@ -472,7 +471,7 @@ def test_simulate_with_wavelengths_from_model(
     assert len(job_specs) == 16
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_with_wavelength_in_config(
     mock_pool, simple_visibility_data, base_config, run_context
 ):
@@ -529,7 +528,7 @@ def test_simulate_with_wavelength_in_config(
     assert all(u.isclose(job["wavelength"], 355 * u.nm) for job in job_specs)
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_with_list_of_wavelengths_in_config(
     mock_pool, simple_visibility_data, base_config, run_context
 ):
@@ -572,7 +571,7 @@ def test_simulate_with_list_of_wavelengths_in_config(
     assert len(job_specs) == 8
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 @patch(
     "simtools.simtel.simulator_light_emission."
     "SimulatorLightEmission.get_available_wavelengths_from_config"
@@ -622,7 +621,7 @@ def test_simulate_wavelengths_parameter_overrides_config(
     assert all(u.isclose(job["wavelength"], 473 * u.nm) for job in job_specs)
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
+@patch("simtools.runners.multi_illuminator_simulator.map_ordered")
 def test_simulate_wavelength_labels_formatted_correctly(
     mock_pool, simple_visibility_data, base_config, run_context
 ):
@@ -666,9 +665,10 @@ def test_load_visibility_from_file_parameter(mock_site_model_class, base_config,
     site_model.get_parameter_table.assert_called_once_with("illuminator_telescope_visibility")
 
 
-@patch("simtools.simtel.multi_illuminator_simulator.SimulatorLightEmission")
+@patch("simtools.runners.multi_illuminator_simulator.light_emission_runner")
+@patch("simtools.runners.multi_illuminator_simulator.SimulatorLightEmission")
 def test_simulate_illuminator_telescope_pair_passes_simulation_software(
-    mock_sim_class, run_context
+    mock_sim_class, mock_runner, run_context
 ):
     chain = ["obdeect_illuminator", "stream_to_simtel", "sim_telarray:bypass_optics=3"]
     job_spec = {
@@ -684,40 +684,3 @@ def test_simulate_illuminator_telescope_pair_passes_simulation_software(
 
     config = mock_sim_class.call_args[1]["light_emission_config"]
     assert config["simulation_software"] == chain
-
-
-@patch("simtools.simtel.multi_illuminator_simulator.map_ordered")
-def test_simulate_passes_script_writer_to_jobs(
-    mock_pool, simple_visibility_data, base_config, run_context
-):
-    mock_pool.return_value = []
-    script_writer = Mock()
-    simulator = MultiIlluminatorSimulator(
-        context=run_context,
-        visibility_data=simple_visibility_data,
-        config=base_config,
-        script_writer=script_writer,
-    )
-
-    simulator.simulate(wavelengths=[355 * u.nm], illuminators=["ILLS-01"], telescopes=["MSTS-01"])
-
-    (job_spec,) = mock_pool.call_args[0][1]
-    assert job_spec["script_writer"] is script_writer
-
-
-@patch("simtools.simtel.multi_illuminator_simulator.SimulatorLightEmission")
-def test_simulate_illuminator_telescope_pair_uses_script_writer(mock_sim_class, run_context):
-    script_writer = Mock()
-    job_spec = {
-        "illuminator": "ILLS-01",
-        "telescope": "MSTS-01",
-        "site": "South",
-        "label": "test",
-        "context": run_context.replace(model_reader=None).to_spec(),
-        "config": {"site": "South", "model_version": "6.0.0"},
-        "script_writer": script_writer,
-    }
-
-    assert _simulate_illuminator_telescope_pair(job_spec)["success"] is True
-
-    mock_sim_class.return_value.simulate.assert_called_once_with(script_writer=script_writer)

@@ -298,11 +298,14 @@ def test_light_emission_stage_registered():
     assert stages.applied_factors_of("light_emission", {}) == frozenset()
 
 
-def test_light_emission_stage_lines_are_those_of_the_run_command(light_simulation):
+def test_light_emission_stage_lines(light_simulation):
     (stage,) = LightEmissionStage.instances(_calibration_inputs(light_simulation))
     lines = stage.prepare(3)
-    run_command = light_simulation.make_run_command()
-    assert [f"{line}\n\n" for line in lines] == run_command[2:4]
+    iact_file = light_simulation.runner_service.get_file_name("iact_output")
+    assert lines[0].startswith("ff-1m ")
+    assert lines[1] == (
+        f"[ -s '{iact_file}' ] || {{ echo 'LightEmission did not produce IACT file' >&2; exit 1; }}"
+    )
     assert stage.output_file(3) == light_simulation.runner_service.get_file_name("iact_output")
     assert stage.environment() == {}
     assert stage.get_resources(runtime=2.0) == {"runtime": 2.0}

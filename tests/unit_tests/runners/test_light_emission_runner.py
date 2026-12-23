@@ -1,12 +1,17 @@
 """Tests for the run script of a calibration light source built from a simulation chain."""
 
-import pickle
+import dataclasses
+import gzip
+import subprocess
+from pathlib import Path
 
 import pytest
 
-from simtools.runners import light_emission_runner, stages
+from simtools.runners import light_emission_runner, sim_telarray_stage, stages
 from simtools.runners.chain_spec import SimulationChain, parse_chain
+from simtools.runners.sim_telarray_stage import LightSimTelArrayStage
 from simtools.runtime import software_catalog
+from simtools.simtel.light_emission_config_writer import LightEmissionConfigWriter
 
 OBDEECT_FLASHER_CHAIN = [
     "obdeect_flasher",
@@ -127,33 +132,215 @@ def test_light_chains_with_explicit_converters(short, full, bypass_optics):
     assert chain.stage_options("sim_telarray")["bypass_optics"] == bypass_optics
 
 
-def test_script_writer_for_chain_is_none_for_default_chain():
-    assert light_emission_runner.script_writer_for_chain(None) is None
-    assert light_emission_runner.script_writer_for_chain([]) is None
+def test_chain_items(light_simulation):
     default = list(software_catalog.default_chain(software_catalog.LIGHT_SOURCE))
-    assert light_emission_runner.script_writer_for_chain(default) is None
-    assert light_emission_runner.script_writer_for_chain(tuple(default)) is None
+    assert light_emission_runner.chain_items(light_simulation) == default
+    light_simulation.light_emission_config["simulation_software"] = []
+    assert light_emission_runner.chain_items(light_simulation) == default
+    light_simulation.light_emission_config["simulation_software"] = "light_emission"
+    assert light_emission_runner.chain_items(light_simulation) == ["light_emission"]
+    light_simulation.light_emission_config["simulation_software"] = tuple(OBDEECT_FLASHER_CHAIN)
+    assert light_emission_runner.chain_items(light_simulation) == OBDEECT_FLASHER_CHAIN
 
 
-def test_script_writer_for_chain_writes_chain_script(light_simulation, tmp_test_directory):
-    writer = light_emission_runner.script_writer_for_chain(
-        ["light_emission", "sim_telarray:bypass_optics=none"]
-    )
-    assert writer is not None
-    script = tmp_test_directory / "chain_by_writer.sh"
-    writer(light_simulation, script)
+def test_prepare_run_writes_chain_script(light_simulation, tmp_test_directory):
+    tmp_test_directory = Path(tmp_test_directory)
+    script = tmp_test_directory / "sub_script.sh"
+    light_simulation.submission_files.get_file_name.side_effect = lambda file_type: script
+    assert light_emission_runner.prepare_run(light_simulation) == script
     lines = script.read_text(encoding="utf-8").splitlines()
     assert lines[3] == f"ff-1m -o {tmp_test_directory / 'iact_output.dat'}"
     assert "-C Bypass_Optics=1" in lines[5]
 
 
-def test_script_writer_for_chain_is_picklable():
-    writer = light_emission_runner.script_writer_for_chain(OBDEECT_FLASHER_CHAIN)
-    restored = pickle.loads(pickle.dumps(writer))
-    assert restored.keywords == {"items": tuple(OBDEECT_FLASHER_CHAIN)}
+def test_run_script_file_checks_output_of_the_chain(light_simulation, tmp_test_directory):
+    tmp_test_directory = Path(tmp_test_directory)
+    simtel_output = tmp_test_directory / "reference.simtel"
+    camera_output = tmp_test_directory / "camera.simtel"
+    simtel_output.touch()
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type: {
+        "sim_telarray_output": simtel_output,
+        "obdeect_camera_events": camera_output,
+    }[file_type]
+    with pytest.raises(FileExistsError, match="sim_telarray output file exists"):
+        light_emission_runner.run_script_file(light_simulation)
+    light_simulation.light_emission_config["simulation_software"] = [
+        "obdeect_flasher",
+        "obdeect_camera",
+    ]
+    light_emission_runner.run_script_file(light_simulation)
+    camera_output.touch()
+    with pytest.raises(FileExistsError, match="obdeect_camera output file exists"):
+        light_emission_runner.run_script_file(light_simulation)
 
 
-def test_script_writer_for_chain_accepts_single_item_string():
-    writer = light_emission_runner.script_writer_for_chain("light_emission")
-    assert writer is not None
-    assert writer.keywords == {"items": ("light_emission",)}
+def test_simulate_runs_the_script_of_the_chain(light_simulation, tmp_test_directory, mocker):
+    tmp_test_directory = Path(tmp_test_directory)
+    script = tmp_test_directory / "chain.sh"
+    light_simulation.submission_files.get_file_name.side_effect = lambda file_type: (
+        script if file_type == "sub_script" else tmp_test_directory / f"{file_type}.log"
+    )
+    run_command = mocker.patch("simtools.job_execution.execution.run_command")
+
+    light_emission_runner.simulate(light_simulation)
+
+    assert script.read_text(encoding="utf-8").startswith("#!/usr/bin/env bash")
+    run_command.assert_called_once_with(
+        script,
+        stdout=tmp_test_directory / "sub_out.log",
+        stderr=tmp_test_directory / "sub_err.log",
+    )
+
+
+def test_validate_light_source_camera_output(light_simulation, tmp_test_directory):
+    tmp_test_directory = Path(tmp_test_directory)
+    output = tmp_test_directory / "camera.simtel.zst"
+    light_simulation.runner_service.get_file_name.side_effect = lambda **kwargs: output
+    light_simulation.light_emission_config["simulation_software"] = [
+        "obdeect_flasher",
+        "obdeect_camera:analog_step_ns=0.5",
+    ]
+    output.write_bytes(b"events")
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        light_emission_runner.validate_simulations(light_simulation)
+    assert light_simulation.runner_service.get_file_name.call_args.kwargs == {
+        "file_type": "obdeect_camera_events"
+    }
+    output.unlink()
+    with pytest.raises(ValueError, match="produced no output file"):
+        light_emission_runner.validate_simulations(light_simulation)
+
+
+def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
+    light_simulation, tmp_test_directory
+):
+    tmp_test_directory = Path(tmp_test_directory)
+    from obdeect.camera import _core
+
+    from tests.unit_tests.builders.obdeect_camera import export_camera_model
+
+    output = tmp_test_directory / "camera.simtel"
+    writer = _core.EventioWriter(str(output))
+    try:
+        writer.write_run(
+            11,
+            0,
+            "",
+            "",
+            {
+                "telescopes": [{"telescope": 2, "x": 0.0, "y": 0.0, "z": 0.0}],
+                "groups": [],
+                "pointing_azimuth": 0.0,
+                "pointing_zenith": 0.0,
+            },
+        )
+        writer.write_telescope(export_camera_model(), 2)
+    finally:
+        writer.close()
+
+    light_simulation.runner_service.get_file_name.side_effect = lambda **kwargs: output
+    light_simulation.light_emission_config["simulation_software"] = [
+        "obdeect_flasher",
+        "obdeect_camera:analog_step_ns=0.5",
+    ]
+    with pytest.raises(ValueError, match=r"telescope IDs \[2\].*configured IDs \[1\]"):
+        light_emission_runner.validate_simulations(light_simulation)
+
+
+@pytest.mark.parametrize("failing_stage", ["emission", "simtel"])
+def test_chain_script_preserves_pipeline_failure(
+    light_simulation, tmp_test_directory, monkeypatch, failing_stage
+):
+    tmp_test_directory = Path(tmp_test_directory)
+    iact_file = tmp_test_directory / "iact_output.dat"
+    iact_file.write_bytes(b"photon stream")
+    log_file = tmp_test_directory / "diagnostics.log.gz"
+    failing_command = f"(echo diagnostic >&2; exit 7) 2>&1 | gzip > '{log_file}'"
+    writer = light_simulation.configuration_writers["light_emission"]
+    monkeypatch.setattr(
+        writer, "make_command", lambda _: failing_command if failing_stage == "emission" else "true"
+    )
+    monkeypatch.setattr(
+        LightSimTelArrayStage,
+        "make_run_command",
+        lambda self, input_file=None: failing_command if failing_stage == "simtel" else "true",
+    )
+    script = tmp_test_directory / "chain.sh"
+    light_emission_runner.write_chain_script(light_simulation, STANDARD_CHAIN, script)
+
+    result = subprocess.run(["bash", str(script)], capture_output=True, check=False, timeout=10)
+
+    assert result.returncode == 7
+    assert iact_file.read_bytes() == b"photon stream"
+    with gzip.open(log_file, "rt", encoding="utf-8") as handle:
+        assert handle.read() == "diagnostic\n"
+
+
+@pytest.mark.parametrize("write_hdata", [False, True])
+@pytest.mark.parametrize("failing_stage", [None, "emission", "simtel"])
+def test_chain_script_separates_diagnostics(
+    light_simulation, tmp_test_directory, monkeypatch, failing_stage, write_hdata
+):
+    tmp_test_directory = Path(tmp_test_directory)
+    root = tmp_test_directory / "simulation with spaces"
+    source = root / "LightEmission" / "ff-1m"
+    source.parent.mkdir(parents=True)
+    simtel = root / "bin" / "simtel"
+    simtel.parent.mkdir(parents=True)
+    for stage, executable in (("emission", source), ("simtel", simtel)):
+        exit_code = 7 if stage == failing_stage else 0
+        executable.write_text(
+            f"#!/usr/bin/env bash\necho '{stage} stdout'\necho '{stage} stderr' >&2\n"
+            f"exit {exit_code}\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+    file_names = {
+        "iact_output": root / "photons.iact",
+        "light_emission_log": root / "emission.log.gz",
+        "light_emission_resources": root / "emission.resources.json",
+        "sim_telarray_log": root / "simtel.log.gz",
+        "sim_telarray_resources": root / "simtel.resources.json",
+        "sim_telarray_output": root / "events.simtel.gz",
+        "sim_telarray_histogram": root / "events.hdata.gz",
+    }
+    file_names["iact_output"].write_bytes(b"photon stream")
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type, run_number=None: (
+        file_names[file_type]
+    )
+    light_simulation.telescope_model.config_file_directory = root
+    light_simulation.telescope_model.config_file_path = root / "telescope.cfg"
+    light_simulation.context = light_simulation.context.replace(
+        software=dataclasses.replace(
+            light_simulation.context.software,
+            sim_telarray_root=root,
+            sim_telarray_executable_name="simtel",
+        ),
+        args={"write_hdata": write_hdata},
+    )
+    writer = LightEmissionConfigWriter(light_simulation)
+    monkeypatch.setattr(writer, "get_site_command", lambda *args: [])
+    monkeypatch.setattr(writer, "get_light_source_command", lambda: [])
+    light_simulation.configuration_writers = {"light_emission": writer}
+    monkeypatch.setattr(sim_telarray_stage, "sim_telarray_env_as_string", lambda: "")
+    script = tmp_test_directory / "chain.sh"
+    light_emission_runner.write_chain_script(light_simulation, STANDARD_CHAIN, script)
+    command = script.read_text(encoding="utf-8")
+    histogram = file_names["sim_telarray_histogram"] if write_hdata else "/dev/null"
+    assert f"histogram_file={histogram}" in command
+
+    result = subprocess.run(["bash", str(script)], capture_output=True, check=False, timeout=20)
+
+    assert result.returncode == (7 if failing_stage else 0), result.stderr.decode()
+    assert file_names["iact_output"].exists() is (failing_stage is not None)
+    for stage in ("emission", "simtel"):
+        stdout_file = root / f"{stage}.log.gz"
+        stderr_file = root / f"{stage}.err.gz"
+        if failing_stage == "emission" and stage == "simtel":
+            assert not stdout_file.exists()
+            assert not stderr_file.exists()
+            continue
+        with gzip.open(stdout_file, "rt", encoding="utf-8") as handle:
+            assert handle.read() == f"{stage} stdout\n"
+        with gzip.open(stderr_file, "rt", encoding="utf-8") as handle:
+            assert handle.read() == f"{stage} stderr\n"

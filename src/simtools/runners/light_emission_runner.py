@@ -1,9 +1,12 @@
 """Build calibration run scripts from explicitly ordered simulation stages."""
 
-import functools
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 
+from eventio import SimTelFile
+
+from simtools.job_execution import execution
 from simtools.runners.chain_runner import ChainRunner
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import (
@@ -15,7 +18,12 @@ from simtools.runners.stages import (
     stage_role,
 )
 from simtools.runtime import software_catalog
+from simtools.sim_events.file_info import validate_camera_output
+from simtools.simtel import output_validation as simtel_output_validation
 from simtools.utils.run_seeds import RunSeeds
+
+#: Telescope ID of the one telescope of a light-source output.
+LIGHT_SOURCE_OUTPUT_TELESCOPE_ID = 1
 
 
 @dataclass(frozen=True)
@@ -167,29 +175,78 @@ def write_chain_script(calibration, items, script_file):
     return runner
 
 
-def script_writer_for_chain(items):
-    """
-    Return the run-script writer of a configured simulation chain.
-
-    Parameters
-    ----------
-    items : list of str or None
-        Stages of the configured chain (``simulation_software``).
-
-    Returns
-    -------
-    callable or None
-        None for the default chain (LightEmission program, then sim_telarray), which the
-        light-emission simulation writes itself. Otherwise a picklable callable
-        ``writer(calibration, script_file)`` that writes the chain script with
-        ``write_chain_script``.
-    """
+def chain_items(calibration):
+    """Return the stages of the chain of a light-emission simulation (default: catalog default)."""
+    items = calibration.light_emission_config.get("simulation_software")
     items = [items] if isinstance(items, str) else list(items or ())
-    if not items or tuple(items) == software_catalog.default_chain(LIGHT_SOURCE):
-        return None
-    return functools.partial(_write_chain_script_file, items=tuple(items))
+    return items or list(software_catalog.default_chain(LIGHT_SOURCE))
 
 
-def _write_chain_script_file(calibration, script_file, items):
-    """Write the chain script of a light-emission simulation (see ``script_writer_for_chain``)."""
-    write_chain_script(calibration, list(items), script_file)
+def run_script_file(calibration):
+    """
+    Return the path of the run script, after checking that the output does not exist.
+
+    Raises
+    ------
+    FileExistsError
+        If the output file of the simulation chain exists.
+    """
+    stage, output_type = software_catalog.output_stage_and_type(chain_items(calibration))
+    output_file = calibration.runner_service.get_file_name(file_type=output_type)
+    if output_file.exists():
+        raise FileExistsError(f"{stage} output file exists, cancelling simulation: {output_file}")
+    return calibration.submission_files.get_file_name(file_type="sub_script")
+
+
+def prepare_run(calibration):
+    """Write the run script of the chain of a light-emission simulation and return its path."""
+    script_file = run_script_file(calibration)
+    write_chain_script(calibration, chain_items(calibration), script_file)
+    return script_file
+
+
+def simulate(calibration):
+    """Write the run script of a light-emission simulation and run it."""
+    execution.run_command(
+        prepare_run(calibration),
+        stdout=calibration.submission_files.get_file_name("sub_out"),
+        stderr=calibration.submission_files.get_file_name("sub_err"),
+    )
+
+
+def _validate_light_source_camera_output(output):
+    """Validate EventIO integrity and the light-source telescope ID mapping."""
+    validate_camera_output([output])
+    with SimTelFile(output, skip_non_triggered=False) as camera_output:
+        telescope_ids = {int(telescope_id) for telescope_id in camera_output.header["tel_id"]}
+    if telescope_ids != {LIGHT_SOURCE_OUTPUT_TELESCOPE_ID}:
+        raise ValueError(
+            f"Invalid obdeect camera output {output}: telescope IDs "
+            f"{sorted(telescope_ids)} do not match configured IDs "
+            f"[{LIGHT_SOURCE_OUTPUT_TELESCOPE_ID}]"
+        )
+
+
+def validate_simulations(calibration):
+    """
+    Validate that the simulations were successful.
+
+    A chain that ends in sim_telarray is validated by its output and logs. Other chains end in
+    their own stage: its output file must exist and not be empty.
+    """
+    items = tuple(chain_items(calibration))
+    last_stage = items[-1].partition(":")[0].strip()
+    service = calibration.runner_service
+    if items == software_catalog.default_chain(LIGHT_SOURCE) or last_stage == "sim_telarray":
+        simtel_output_validation.validate_sim_telarray(
+            data_files=Path(service.get_file_name(file_type="sim_telarray_output")),
+            log_files=Path(service.get_file_name(file_type="sim_telarray_log")),
+            array_models=None,
+        )
+        return
+    _, output_type = software_catalog.output_stage_and_type(items)
+    output = Path(service.get_file_name(file_type=output_type))
+    if not output.is_file() or output.stat().st_size == 0:
+        raise ValueError(f"Chain {list(items)} produced no output file {output}.")
+    if last_stage == "obdeect_camera":
+        _validate_light_source_camera_output(output)

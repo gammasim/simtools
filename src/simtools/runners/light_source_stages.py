@@ -18,10 +18,12 @@ from simtools.runners.stages import (
 )
 from simtools.runtime import software_catalog
 from simtools.simtel.simtel_seeds import instance_seed_pairs
+from simtools.simulation.configuration import get_light_source_writer
 from simtools.simulation_software import light_sources
 from simtools.utils import value_conversion
 
 LIGHT_EMISSION_DIRECTORY = "light_emission"
+IACT_FILE_MISSING = "{ echo 'LightEmission did not produce IACT file' >&2; exit 1; }"
 
 
 def _single(value, name):
@@ -270,10 +272,8 @@ class LightEmissionStage(CatalogStage):
                 "it cannot be connected by a stream."
             )
         iact_output = self.output_file()
-        return [
-            self.calibration.light_emission_command(iact_output),
-            self.calibration.iact_file_check(iact_output),
-        ]
+        check = f"[ -s '{iact_output}' ] || {IACT_FILE_MISSING}"
+        return [get_light_source_writer(self.calibration).make_command(iact_output), check]
 
     def output_file(self, run_number=None):
         """Return the IACT file written by the LightEmission program."""

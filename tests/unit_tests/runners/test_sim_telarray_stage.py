@@ -584,17 +584,18 @@ def test_light_instances_keep_site_table_without_upstream_extinction(light_simul
 
 
 @pytest.mark.parametrize("light_source_type", ["flat_fielding", "illuminator"])
-def test_light_stage_command_equals_light_emission_script(light_simulation, light_source_type):
+def test_light_stage_builds_the_sim_telarray_command(light_simulation, light_source_type):
     light_simulation.light_emission_config["light_source_type"] = light_source_type
     (stage,) = SimTelArrayStage.instances(
         _light_inputs(light_simulation, ("light_emission", "sim_telarray"))
     )
     iact_file = light_simulation.runner_service.get_file_name("iact_output")
-    with patch.object(light_simulation, "_get_telescope_pointing", return_value=(0.0, 0.0)):
+    with patch.object(light_simulation, "telescope_pointing", return_value=(0.0, 0.0)):
         lines = stage.prepare(3, input_file=iact_file)
-        script = light_simulation._make_simtel_script()
-    assert lines == [script.rstrip("\n"), f"rm -f '{iact_file}'"]
-    assert (" Bypass_Optics=1" in script) == (light_source_type == "flat_fielding")
+    assert len(lines) == 2
+    assert f"-C input_file={iact_file}" in lines[0]
+    assert (" -C Bypass_Optics=1" in lines[0]) == (light_source_type == "flat_fielding")
+    assert lines[1] == f"rm -f '{iact_file}'"
     assert stage.output_file(3) == light_simulation.runner_service.get_file_name(
         "sim_telarray_output"
     )
