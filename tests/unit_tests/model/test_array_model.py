@@ -278,3 +278,34 @@ def test_run_seeds_track_configured_seed(array_model_north_from_list):
     assert (model.run_seeds.instrument, model.run_seeds.simulation) == (11, 22)
     model.sim_telarray_seed = SimpleNamespace(seed_string="33,44")
     assert (model.run_seeds.instrument, model.run_seeds.simulation) == (33, 44)
+
+
+def test_array_model_rejects_override_element_not_in_array(model_version, run_context):
+    with pytest.raises(ValueError, match="LSTN-02"):
+        ArrayModel(
+            context=run_context,
+            label="test",
+            site="North",
+            model_version=model_version,
+            array_elements=["LSTN-01"],
+            overwrite_model_parameters={
+                "LSTN-02": {"mirror_reflection_random_angle": {"value": "0.01 0 0"}}
+            },
+        )
+
+
+def test_array_model_accepts_global_and_design_override_elements(model_version, run_context):
+    am = ArrayModel(
+        context=run_context,
+        label="test",
+        site="North",
+        model_version=model_version,
+        array_elements=["LSTN-01"],
+        overwrite_model_parameters={
+            "global": {"mirror_reflection_random_angle": {"value": "0.01 0 0"}},
+            "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.02 0 0"}},
+        },
+    )
+    assert am.telescope_models["LSTN-01"].get_parameter_value("mirror_reflection_random_angle")[
+        0
+    ] == pytest.approx(0.02)

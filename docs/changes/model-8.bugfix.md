@@ -1,0 +1,1 @@
+Model parameter overrides apply in the order global, design type, then element. Global and design-type entries also apply to the element when both an element and a design-type entry are given. Element names are validated for model and sim_telarray parameters alike, and an override for an element that is not in the array raises an error instead of being ignored.

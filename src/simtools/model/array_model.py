@@ -11,7 +11,7 @@ from astropy.table import QTable
 from simtools.data_model import data_reader, schema
 from simtools.io.ascii_handler import to_builtin
 from simtools.model.calibration_model import CalibrationModel
-from simtools.model.model_parameter import InvalidModelParameterError
+from simtools.model.model_parameter import InvalidModelParameterError, unknown_override_elements
 from simtools.model.model_utils import read_overwrite_model_parameter_dict
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
@@ -151,8 +151,26 @@ class ArrayModel:
         telescope_models, calibration_models = self._build_telescope_models(
             site_model, array_elements, calibration_device_types
         )
+        self._check_override_elements(site_model, telescope_models, calibration_models)
 
         return array_elements, site_model, telescope_models, calibration_models
+
+    def _check_override_elements(self, site_model, telescope_models, calibration_models):
+        """Raise if a model parameter override refers to no element of this array."""
+        models = [
+            site_model,
+            *telescope_models.values(),
+            *(model for devices in calibration_models.values() for model in devices.values()),
+        ]
+        loaded = {f"OBS-{site_model.site}"}
+        for model in models:
+            loaded.update(element for element in (model.name, model.design_model) if element)
+        unknown = unknown_override_elements(self.overwrite_model_parameter_dict, loaded)
+        if unknown:
+            raise ValueError(
+                "Model parameter overrides refer to elements not in the array: "
+                f"{', '.join(unknown)}"
+            )
 
     @property
     def config_file_path(self):

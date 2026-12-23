@@ -407,3 +407,67 @@ def test_route_to_sim_telarray_keeps_value_and_metadata(telescope_model_lst):
         "unit": "dimensionless",
         "model_parameter_schema_version": "1.0.0",
     }
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected_angle"),
+    [
+        ({"global": {"mirror_reflection_random_angle": {"value": "0.010 0 0"}}}, 0.010),
+        ({"LSTN-design": {"mirror_reflection_random_angle": {"value": "0.020 0 0"}}}, 0.020),
+        (
+            {
+                "global": {"mirror_reflection_random_angle": {"value": "0.010 0 0"}},
+                "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.020 0 0"}},
+                "LSTN-01": {"mirror_reflection_random_angle": {"value": "0.030 0 0"}},
+            },
+            0.030,
+        ),
+        (
+            {
+                "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.020 0 0"}},
+                "LSTN-01": {"mirror_reflection_random_angle": {"value": "0.030 0 0"}},
+            },
+            0.030,
+        ),
+    ],
+)
+def test_overrides_apply_global_then_design_then_element(
+    model_version, run_context, changes, expected_angle
+):
+    tel_model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        label="test-telescope-model",
+        overwrite_model_parameter_dict=changes,
+        context=run_context,
+    )
+
+    assert tel_model.get_parameter_value("mirror_reflection_random_angle")[0] == pytest.approx(
+        expected_angle
+    )
+
+
+def test_normalise_overrides_rejects_invalid_element_name():
+    with pytest.raises(ValueError, match="Invalid array element ID name 1x"):
+        _normalise_overrides({"LSTN-1x": {"mirror_reflection_random_angle": 2}})
+
+
+def test_design_override_applies_alongside_element_override(model_version, run_context):
+    changes = {
+        "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.020 0 0"}},
+        "LSTN-01": {"num_gains": {"value": 2}},
+    }
+    tel_model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        label="test-telescope-model",
+        overwrite_model_parameter_dict=changes,
+        context=run_context,
+    )
+
+    assert tel_model.get_parameter_value("num_gains") == 2
+    assert tel_model.get_parameter_value("mirror_reflection_random_angle")[0] == pytest.approx(
+        0.020
+    )
