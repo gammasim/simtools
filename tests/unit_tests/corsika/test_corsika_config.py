@@ -834,3 +834,73 @@ def test_corsika_card_matches_previous_parameter_formatting(
     config.config = previous
     config.generate_corsika_input_file(False, old_input_path, output_path)
     assert input_path.read_bytes() == old_input_path.read_bytes()
+
+
+def _corsika_file_config(mocker, run_context, theta, phi_min, phi_max, curved_min_angle=60 * u.deg):
+    """Create CorsikaConfig from a CORSIKA file with given event header angles."""
+    run_header = {
+        "n_showers": 10,
+        "energy_spectrum_slope": None,
+        "energy_min": None,
+        "energy_max": None,
+        "n_observation_levels": 1,
+        "observation_height": [220000.0],
+    }
+    event_header = {
+        "event_number": None,
+        "particle_id": 14,
+        "theta_min": theta,
+        "theta_max": theta,
+        "phi_min": phi_min,
+        "phi_max": phi_max,
+        "viewcone_inner_angle": None,
+        "viewcone_outer_angle": None,
+        "n_reuse": None,
+        "reuse_x": None,
+        "reuse_y": None,
+    }
+    with patch(
+        "simtools.sim_events.file_info.get_corsika_run_and_event_headers",
+        return_value=(run_header, event_header),
+    ):
+        return CorsikaConfig(
+            array_model=create_mock_array_model(mocker),
+            label="test",
+            run_number=1,
+            context=run_context.replace(
+                args={
+                    "corsika_file": "test.corsika",
+                    "correct_for_b_field_alignment": False,
+                    "curved_atmosphere_min_zenith_angle": curved_min_angle,
+                }
+            ),
+        )
+
+
+def test_corsika_file_zenith_selects_curved_atmosphere(mocker, run_context):
+    """Curved-atmosphere decision uses the zenith angle of the CORSIKA file."""
+    config = _corsika_file_config(mocker, run_context, theta=70.0, phi_min=90.0, phi_max=90.0)
+
+    assert config.zenith_angle == pytest.approx(70.0)
+    assert config.use_curved_atmosphere
+
+
+def test_corsika_file_flat_atmosphere_below_threshold(mocker, run_context):
+    """Zenith from CORSIKA file below the curved-atmosphere threshold gives flat atmosphere."""
+    config = _corsika_file_config(mocker, run_context, theta=30.0, phi_min=90.0, phi_max=90.0)
+
+    assert not config.use_curved_atmosphere
+
+
+def test_corsika_file_tstart_follows_file_zenith(mocker, run_context):
+    """TSTART (flat atmosphere) is set from the zenith angle of the CORSIKA file."""
+    with patch.object(
+        CorsikaConfig,
+        "_fill_corsika_configuration_from_repository",
+        side_effect=lambda _: {"INTERACTION_FLAGS": {}},
+    ):
+        flat = _corsika_file_config(mocker, run_context, theta=30.0, phi_min=90.0, phi_max=90.0)
+        curved = _corsika_file_config(mocker, run_context, theta=70.0, phi_min=90.0, phi_max=90.0)
+
+    assert flat.config["INTERACTION_FLAGS"]["TSTART"] == ["T"]
+    assert "TSTART" not in curved.config["INTERACTION_FLAGS"]
