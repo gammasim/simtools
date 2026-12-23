@@ -1,0 +1,1 @@
+Reading a model repository with patch history keeps all `configuration_corsika` parameters of the base production table (patch tables list only the changed parameters) and accumulates the deprecated parameters of all patches instead of keeping only the last list.
