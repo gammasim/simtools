@@ -613,3 +613,17 @@ def test_histogram_definitions_are_filled_independently(mocker):
     np.testing.assert_array_equal(
         histograms.histograms["energy"].edges[0], definitions["energy_mc"]["edges"][0]
     )
+
+
+def test_accumulate_without_triggered_data(mocker, hdf5_file_name):
+    """Showers-only event data (no TRIGGERS table) accumulates without triggered angles."""
+    histograms = EventDataHistograms.create_accumulator()
+    mocker.patch.object(histograms, "_update_file_info")
+    mocker.patch.object(histograms, "_define_histograms", return_value={})
+    mocker.patch.object(histograms, "_merge_histograms")
+    mocker.patch.object(histograms, "_fill_current_histograms")
+
+    histograms.accumulate(mocker.Mock(), mocker.Mock(), mocker.Mock(), None)
+
+    assert "angular_distance" not in histograms.data_ranges
+    histograms._define_histograms.assert_called_once()
