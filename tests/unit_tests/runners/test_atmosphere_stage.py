@@ -118,7 +118,7 @@ def test_prepare_reads_stdin_and_writes_file(atmosphere_stage, run_context):
         "--profile",
         str(atmosphere_stage.request.profile_file),
         "--seed",
-        "3",
+        str(derive_seed(3, "atmosphere", 4)),
         "--mode",
         "thinned",
         "--pathlen",
@@ -184,7 +184,6 @@ def test_instances_create_one_stage_for_the_array_model(array_model_north, run_c
     (stage,) = stage_list
     assert stage.request.site == "North"
     assert stage.request.seed == 1
-    assert stage.seed_per_run
     assert stage.request.mode == "thinned"
 
 
@@ -211,10 +210,9 @@ def test_instances_use_stage_options(array_model_north, run_context):
     stage = _instance(_inputs(run_context, array_model_north, chain_items), run_context)
 
     assert stage.request.seed == 7
-    assert not stage.seed_per_run
     for run_number in (1, 2):
         tokens = _tokens(stage.prepare(run_number=run_number, input_file=STDIN)[0])
-        assert tokens[tokens.index("--seed") + 1] == "7"
+        assert tokens[tokens.index("--seed") + 1] == str(derive_seed(7, "atmosphere", run_number))
     assert stage.request.mode == "weighted"
     assert stage.request.wavelength_range_nm == (250.0, 700.0)
 

@@ -103,15 +103,15 @@ def test_optics_requests_one_per_telescope():
     assert (first.tracing_seed, first.telescope_transmission, first.threads) == (22, "full", 2)
 
 
-def test_instrument_seed_of_each_telescope_is_derived_from_its_iact_id():
+def test_instrument_seed_of_each_telescope_is_derived_from_its_telescope_id():
     array_model = _array_model({"LSTS-01": ("LST", 1), "LSTS-02": ("LST", 1)})
     parameters = SimpleNamespace(zenith_angle=20.0, azimuth_angle=180.0)
     ids = {"LSTS-01": 0, "LSTS-02": 1}
 
     first, second = optics.optics_requests(array_model, parameters, ids, stream_id_offset=1)
 
-    assert first.instrument_seed == derive_seed(11, "telescope:0")
-    assert second.instrument_seed == derive_seed(11, "telescope:1")
+    assert first.instrument_seed == derive_seed(11, "telescope:1")
+    assert second.instrument_seed == derive_seed(11, "telescope:2")
     assert first.instrument_seed != second.instrument_seed
     assert first.model_file_name != second.model_file_name
 

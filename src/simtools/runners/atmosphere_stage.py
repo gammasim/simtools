@@ -68,8 +68,6 @@ class ObdeectAtmosphereStage(CatalogStage):
         Run context (output directory); default: the environment context.
     envelope_model : ArrayModel or None
         Array model whose telescope types bound the efficiency envelope; None: no envelope.
-    seed_per_run : bool
-        Derive the seed of each run from the request seed and the run number.
     """
 
     streams = True
@@ -92,12 +90,9 @@ class ObdeectAtmosphereStage(CatalogStage):
             raise ValueError("The QE efficiency envelope is not supported for calibration chains.")
         return enabled
 
-    def __init__(
-        self, request, run_files=None, context=None, envelope_model=None, seed_per_run=False
-    ):
+    def __init__(self, request, run_files=None, context=None, envelope_model=None):
         """Initialize ObdeectAtmosphereStage."""
         self.request = request
-        self.seed_per_run = seed_per_run
         self.run_files = run_files
         self.context = context or RunContext.from_environment()
         self.envelope_model = envelope_model
@@ -108,8 +103,8 @@ class ObdeectAtmosphereStage(CatalogStage):
         """
         Return the atmosphere stage of the array model.
 
-        The options are declared in the software catalog. Without ``seed``, the seed of each run
-        is derived from the simulation seed and the run number.
+        The options are declared in the software catalog. The seed of each run is derived from
+        the seed (``seed`` option, default: the simulation seed) and the run number.
         """
         options = inputs.options_of(cls.name)
         array_model = inputs.array_models[0]
@@ -134,7 +129,6 @@ class ObdeectAtmosphereStage(CatalogStage):
                 run_files=files_of_run(inputs, label, required=False),
                 context=inputs.context,
                 envelope_model=array_model if cls.efficiency_envelope(inputs) else None,
-                seed_per_run=explicit_seed is None,
             )
         ]
 
@@ -164,11 +158,9 @@ class ObdeectAtmosphereStage(CatalogStage):
             output_file = STDIN
         else:
             output_file = self.output_file(run_number)
-        request = self.request
-        if self.seed_per_run:
-            request = dataclasses.replace(
-                request, seed=derive_seed(request.seed, "atmosphere", run_number)
-            )
+        request = dataclasses.replace(
+            self.request, seed=derive_seed(self.request.seed, "atmosphere", run_number)
+        )
         command = propagation_command(
             request,
             input_file=input_file,

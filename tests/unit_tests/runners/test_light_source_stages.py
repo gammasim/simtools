@@ -213,6 +213,18 @@ def test_prepare_writes_file_without_stream(flasher_stage):
     assert output.name == "run000005.obdeect_flasher.pst"
 
 
+def test_prepare_derives_the_seed_of_each_run(flasher_stage):
+    seeds = []
+    for run_number in (5, 6):
+        (line,) = flasher_stage.prepare(run_number)
+        tokens = shlex.split(line)
+        request = light_sources.flasher_request_from_json(tokens[tokens.index("--request") + 1])
+        seeds.append(request.seed)
+
+    assert seeds[0] != seeds[1]
+    assert seeds[0] != 21
+
+
 def test_prepare_streams_to_downstream_command(flasher_stage):
     (line,) = flasher_stage.prepare(1, output=StreamTo(("obdeect-stream-to-simtel -",)))
     command, downstream = line.split(" | ")

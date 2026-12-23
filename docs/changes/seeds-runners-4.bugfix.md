@@ -1,0 +1,1 @@
+The obdeect optics stage traces each run with the instrument seed of that run from the seed file, and the optics, camera and light-source stages derive their seeds from the run number, so runs with different run numbers no longer share random sequences.

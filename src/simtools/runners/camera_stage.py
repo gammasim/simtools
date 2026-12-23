@@ -233,7 +233,7 @@ class ObdeectCameraStage(CatalogStage):
     def _seed_for_run(self, run_number):
         """Select the instrument seed and derive the camera seed for this run."""
         if self.seed_file is None:
-            return self.seed
+            return derive_seed(self.seed, "camera", run_number)
         instrument = seed_of_run(self.seed_file, run_number)
         return derive_seed(self.seed, f"camera:{instrument}", run_number)
 
