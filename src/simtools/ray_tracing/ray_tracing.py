@@ -230,7 +230,7 @@ class RayTracing:
                 _focal_length = self._get_mirror_panel_focal_length() * u.cm
             if np.isnan(_focal_length) or np.isclose(_focal_length, 0, rtol=1.0e-3):
                 raise ValueError("Focal length is invalid (NaN or close to zero)")
-            mirrors[mirror]["focal_length"] = _focal_length
+            mirrors[mirror]["focal_length"] = _focal_length.to_value(u.cm)
             mirrors[mirror]["source_distance"] = 2 * _focal_length.to("km").value
 
         return mirrors

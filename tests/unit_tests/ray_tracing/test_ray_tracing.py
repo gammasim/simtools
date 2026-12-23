@@ -645,3 +645,11 @@ def test_off_axis_grid(max_offset, offset_step, expected):
 def test_off_axis_grid_rejects_invalid_input(max_offset, offset_step, message):
     with pytest.raises(ValueError, match=message):
         off_axis_grid(max_offset, offset_step)
+
+
+def test_single_mirror_focal_length_is_float_in_cm(ray_tracing_lst_single_mirror_mode):
+    ray = ray_tracing_lst_single_mirror_mode
+    expected_cm = ray._get_mirror_panel_focal_length()
+    for mirror in ray.mirrors.values():
+        assert isinstance(mirror["focal_length"], float)
+        assert mirror["focal_length"] == pytest.approx(expected_cm)
