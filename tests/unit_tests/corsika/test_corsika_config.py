@@ -892,6 +892,13 @@ def test_corsika_file_flat_atmosphere_below_threshold(mocker, run_context):
     assert not config.use_curved_atmosphere
 
 
+def test_corsika_file_azimuth_mean_across_north(mocker, run_context):
+    """Mean azimuth of a CORSIKA file range crossing 0/360 deg is the circular mean."""
+    config = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=350.0, phi_max=10.0)
+
+    assert config.azimuth_angle == pytest.approx(180.0)
+
+
 def test_corsika_file_tstart_follows_file_zenith(mocker, run_context):
     """TSTART (flat atmosphere) is set from the zenith angle of the CORSIKA file."""
     with patch.object(

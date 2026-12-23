@@ -19,6 +19,13 @@ from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
 
 
+def _circular_mean_deg(angle_1, angle_2):
+    """Return the mean of two angles in degrees, wrapping correctly across 0/360 deg."""
+    radians = np.radians([angle_1, angle_2])
+    mean = np.degrees(np.arctan2(np.mean(np.sin(radians)), np.mean(np.cos(radians))))
+    return float(mean % 360.0)
+
+
 def _format_repository_entry(parameters_from_repository, name):
     """Format a model repository CORSIKA parameter using its schema-declared format."""
     entry = parameters_from_repository[name]
@@ -196,7 +203,7 @@ class CorsikaConfig:
         if args.get("corsika_file", None) is not None:
             phip = self.config["USER_INPUT"]["PHIP"]
             thetap = self.config["USER_INPUT"]["THETAP"]
-            azimuth = self._to_corsika_phi(0.5 * (phip[0] + phip[1]))
+            azimuth = self._to_corsika_phi(_circular_mean_deg(phip[0], phip[1]))
             zenith = 0.5 * (thetap[0] + thetap[1])
         else:
             azimuth = args.get("azimuth_angle", 0.0 * u.deg).to("deg").value
