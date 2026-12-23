@@ -17,7 +17,7 @@ VALIDATE = "validate_release"
 INCOMPATIBLE = "incompatible models"
 PYTHON = "python"
 
-CATALOG = {models.LEGACY_MODEL_KEY: {"default-tag": DEFAULT_VERSION}}
+CATALOG = {models.MODEL_KEY: {"default-ref": DEFAULT_VERSION, "compatible-versions": ">=0.17.1"}}
 TARGET = {production.TARGET_KEY: TARGET_VERSION, production.CATALOG_KEY: CATALOG}
 MODELS_PATH = "simulation_models_path"
 IMAGE = "old.sif"

@@ -15,8 +15,7 @@ DEFAULT_REF = "default-ref"
 INVALID_CONTRACT = "Invalid|nonempty|not a supported stable release"
 
 LEGACY_DEFAULT = "v0.17.1"
-CATALOG = {models.LEGACY_MODEL_KEY: {"default-tag": LEGACY_DEFAULT}}
-RANGE = ">=0.17.1,<0.18.0"
+CATALOG = {models.MODEL_KEY: {"default-ref": LEGACY_DEFAULT, "compatible-versions": "==0.17.1"}}
 
 
 def test_release_in_repository_with_different_owner(monkeypatch, tmp_test_directory):

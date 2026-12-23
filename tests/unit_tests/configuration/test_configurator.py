@@ -367,10 +367,18 @@ def test_configure_can_disable_dependency_defaults(monkeypatch, tmp_test_directo
     ],
 )
 def test_dependency_defaults_select_model_ref(model, expected, mocker):
-    """The parser uses readable model refs and accepts an explicit legacy pin."""
+    """The parser uses readable model refs and accepts an explicit Git revision."""
     mocker.patch(
         "simtools.configuration.configurator.dependency_versions.load_dependency_catalog",
-        return_value={"model-repository": model},
+        return_value={
+            "model-repository": model,
+            "simtools-tests": {
+                "repository": "owner/tests",
+                "source-url": "https://example.test/tests.git",
+                "ref": "main",
+                "resource-version": "v1.0.0",
+            },
+        },
     )
 
     assert Configurator._dependency_defaults({"simulation_models_git_revision": None}) == {
