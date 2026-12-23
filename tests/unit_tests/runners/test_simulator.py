@@ -319,6 +319,35 @@ def test_pack_for_register(
         assert handle.read() == "simtools"
 
 
+def test_pack_for_register_copies_obdeect_logs_and_resources(
+    array_simulator, mocker, tmp_test_directory
+):
+    source_dir = Path(str(tmp_test_directory)) / "obdeect_source"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    stage_files = {
+        "obdeect_optics_log": source_dir / "run000001.obdeect_optics.log",
+        "obdeect_optics_resources": source_dir / "run000001.obdeect_optics.resources.json",
+        "obdeect_camera_log": source_dir / "run000001.obdeect_camera.log",
+        "obdeect_camera_resources": source_dir / "run000001.obdeect_camera.resources.json",
+    }
+    for path in stage_files.values():
+        path.write_text("diagnostic", encoding=TEXT_ENCODING)
+    mocker.patch.object(
+        array_simulator,
+        "get_files",
+        side_effect=lambda file_type: [stage_files[file_type]] if file_type in stage_files else [],
+    )
+    array_simulator.array_models = [mocker.Mock(model_version="7.0.0")]
+    array_simulator.array_models[0].pack_model_files.return_value = []
+    directory_for_grid_upload = Path(str(tmp_test_directory)) / "upload"
+
+    array_simulator.pack_for_register(str(directory_for_grid_upload))
+
+    for path in stage_files.values():
+        uploaded = directory_for_grid_upload / path.name
+        assert uploaded.read_text(encoding=TEXT_ENCODING) == "diagnostic"
+
+
 def test_initialize_from_tool_configuration_with_corsika_file(shower_simulator, mocker):
     corsika_file = "test_corsika.corsika.gz"
     shower_simulator.context = shower_simulator.context.replace(args={"corsika_file": corsika_file})

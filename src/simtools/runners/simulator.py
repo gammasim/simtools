@@ -723,15 +723,7 @@ class Simulator:
             f"Packing output files for registering on the grid ({directory_for_grid_upload})"
         )
         simtools_log_file = _simtools_log_file_path()
-        files_to_copy = self._files(
-            "sim_telarray_log",
-            "corsika_log",
-            "corsika_resources",
-            "sim_telarray_resources",
-            "multi_pipe_resources",
-            "sim_telarray_err",
-            "corsika_err",
-        )
+        files_to_copy = self._files(*software_catalog.diagnostic_file_types())
         if self.context.args.get("write_hdata"):
             files_to_copy += self._files("sim_telarray_histogram")
         for model in self.array_models:
