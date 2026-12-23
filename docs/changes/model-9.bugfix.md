@@ -1,0 +1,1 @@
+Array element names in an array model that match no array element type or valid element name raise an error, and so does a valid type without elements in the model. Previously they were dropped silently, which could give an array with fewer or no telescopes.

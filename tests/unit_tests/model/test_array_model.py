@@ -309,3 +309,18 @@ def test_array_model_accepts_global_and_design_override_elements(model_version, 
     assert am.telescope_models["LSTN-01"].get_parameter_value("mirror_reflection_random_angle")[
         0
     ] == pytest.approx(0.02)
+
+
+@pytest.mark.parametrize("array_elements", [["LSTN-01", "MSTN-1x"], ["LSTX"]])
+def test_array_model_rejects_unknown_array_element_names(
+    model_version, run_context, array_elements
+):
+    invalid_name = array_elements[-1]
+    with pytest.raises(ValueError, match=invalid_name):
+        ArrayModel(
+            context=run_context,
+            label="test",
+            site="North",
+            model_version=model_version,
+            array_elements=array_elements,
+        )

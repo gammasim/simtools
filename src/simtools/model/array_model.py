@@ -491,7 +491,10 @@ class ArrayModel:
             try:
                 array_elements_dict[names.validate_array_element_name(name)] = None
             except ValueError:
-                array_elements_dict.update(self._get_all_array_elements_of_type(name, site_model))
+                type_elements = self._get_all_array_elements_of_type(name, site_model)
+                if not type_elements:
+                    raise ValueError(f"No array elements found for '{name}'") from None
+                array_elements_dict.update(type_elements)
         return array_elements_dict
 
     def _get_all_array_elements_of_type(self, array_element_type, site_model):
