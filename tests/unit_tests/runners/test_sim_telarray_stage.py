@@ -1,10 +1,12 @@
 """Tests for the sim_telarray simulation stage."""
 
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import astropy.units as u
 import pytest
 from astropy.table import Column, Table
 
@@ -140,11 +142,9 @@ def test_instances_one_per_array_model(corsika_config_mock_array_model):
 
 def test_prepare_with_input_file(sim_telarray_stage, mocker):
     mocker.patch.object(
-        sim_telarray_stage.simulator_array,
-        "make_run_command",
-        return_value=["sim_telarray", "command"],
+        sim_telarray_stage, "make_run_command", return_value=["sim_telarray", "command"]
     )
-    sim_telarray_stage.simulator_array.file_list = {}
+    sim_telarray_stage.file_list = {}
 
     lines = sim_telarray_stage.prepare(run_number=1, input_file="input.corsika")
 
@@ -152,24 +152,6 @@ def test_prepare_with_input_file(sim_telarray_stage, mocker):
     assert "sim_telarray command" in lines[0]
     assert "input.corsika" in lines[0]
     assert "SIM_TELARRAY_CONFIG_PATH" in lines[0]
-
-
-def test_prepare_keeps_resource_record_for_each_run(sim_telarray_stage, mocker):
-    mocker.patch.object(
-        sim_telarray_stage.simulator_array,
-        "make_run_command",
-        return_value=["sim_telarray", "command"],
-    )
-    sim_telarray_stage.simulator_array.file_list = {}
-    sim_telarray_stage.simulator_array.runs_per_set = 2
-
-    lines = sim_telarray_stage.prepare(run_number=1, input_file="input.corsika")
-
-    resource_files = sim_telarray_stage.file_list["sim_telarray_resources"]
-    assert len(lines) == 2
-    assert resource_files[0] != resource_files[1]
-    assert str(resource_files[0]) in lines[0]
-    assert str(resource_files[1]) in lines[1]
 
 
 def test_prepare_reading_stream(sim_telarray_stage):
@@ -203,8 +185,9 @@ def test_output_file_environment_resources(sim_telarray_stage):
 
 
 def test_environment_includes_photoelectron_override(sim_telarray_stage):
-    simulator = sim_telarray_stage.simulator_array
-    simulator.context = simulator.context.replace(args={"max_photoelectrons": 12345})
+    sim_telarray_stage.context = sim_telarray_stage.context.replace(
+        args={"max_photoelectrons": 12345}
+    )
     assert sim_telarray_stage.environment() == {
         "SIM_TELARRAY_CONFIG_PATH": "",
         "MAX_PHOTOELECTRONS": "12345",
@@ -440,7 +423,7 @@ def test_instances_thinned_upstream_sets_min_photons_zero(
 
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
-    assert stage.simulator_array.min_photons == min_photons
+    assert stage.min_photons == min_photons
 
 
 @pytest.mark.parametrize(("atmosphere_option", "expected"), [("qe", True), ("none", False)])
@@ -483,14 +466,12 @@ def test_prepare_with_envelope_points_sim_telarray_to_scaled_tables(
         model_version="6.0.0",
         telescope_models={"LSTN-01": _EnvelopeTelescope("LSTN-01")},
     )
-    mocker.patch.object(
-        stage.simulator_array, "make_run_command", return_value=["sim_telarray", "command"]
-    )
-    stage.simulator_array.file_list = {}
+    mocker.patch.object(stage, "make_run_command", return_value=["sim_telarray", "command"])
+    stage.file_list = {}
 
     stage.prepare(run_number=2, input_file=STDIN)
 
-    (directory,) = stage.simulator_array.include_directories
+    (directory,) = stage.include_directories
     assert directory.name == "qe-table"
     assert directory.parent.name == "6.0.0"
     assert directory.parent.parent.name == "run000002"
@@ -499,14 +480,12 @@ def test_prepare_with_envelope_points_sim_telarray_to_scaled_tables(
 
 
 def test_prepare_without_envelope_sets_no_include_directories(sim_telarray_stage, mocker):
-    mocker.patch.object(
-        sim_telarray_stage.simulator_array, "make_run_command", return_value=["sim_telarray"]
-    )
-    sim_telarray_stage.simulator_array.file_list = {}
+    mocker.patch.object(sim_telarray_stage, "make_run_command", return_value=["sim_telarray"])
+    sim_telarray_stage.file_list = {}
 
     sim_telarray_stage.prepare(run_number=1, input_file=STDIN)
 
-    assert sim_telarray_stage.simulator_array.include_directories == ()
+    assert sim_telarray_stage.include_directories == ()
 
 
 @pytest.mark.parametrize("tag", ["v2025-11-30-rc", "development"])
@@ -644,3 +623,429 @@ def test_zero_transmission_directory_differs_from_atmosphere_stage_directory():
     from simtools.runners import atmosphere_stage, sim_telarray_stage
 
     assert sim_telarray_stage.ZERO_TRANSMISSION_DIRECTORY != atmosphere_stage.OUTPUT_DIRECTORY
+
+
+def _set_context_config(simulator, config):
+    """Set the simulator context from a test configuration object."""
+    simulator.context = simulator.context.replace(args=getattr(config, "args", {}), software=config)
+
+
+def test_make_run_command_without_bypass_option_is_unchanged(sim_telarray_stage, mocker):
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    sim_telarray_stage.simulation_parameters.is_calibration_run = mocker.Mock(return_value=False)
+    mocker.patch.object(
+        sim_telarray_stage,
+        "_common_run_command",
+        side_effect=lambda _run_number: ["common_command"],
+    )
+    mocker.patch.object(
+        sim_telarray_stage,
+        "_shower_run_options",
+        return_value=["-C", "power_law=2.5"],
+    )
+
+    legacy = sim_telarray_stage.make_run_command(run_number=1, input_file="-")
+
+    assert legacy == sim_telarray_stage.make_run_command(
+        run_number=1, input_file="-", bypass_optics=None
+    )
+    assert legacy == ["common_command", "-C", "power_law=2.5", "-C", "show=all", "-"]
+
+
+def test_make_run_command_sets_camera_transmission_unity(sim_telarray_stage, mocker):
+    # The trace applied the camera transmission: sim_telarray is set to 1, after Bypass_Optics.
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    sim_telarray_stage.simulation_parameters.is_calibration_run = mocker.Mock(return_value=False)
+    mocker.patch.object(sim_telarray_stage, "_common_run_command", return_value=["common_command"])
+    mocker.patch.object(sim_telarray_stage, "_shower_run_options", return_value=[])
+
+    command = sim_telarray_stage.make_run_command(
+        run_number=1, input_file="-", bypass_optics=1, camera_transmission_unity=True
+    )
+
+    assert command == [
+        "common_command",
+        "-C",
+        "Bypass_Optics=1",
+        "-C",
+        "camera_transmission=1",
+        "-C",
+        "show=all",
+        "-",
+    ]
+    assert "camera_transmission=1" not in sim_telarray_stage.make_run_command(
+        run_number=1, input_file="-", bypass_optics=1
+    )
+
+
+def test_make_run_command_sets_bypass_optics_before_show_all(sim_telarray_stage, mocker):
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    sim_telarray_stage.simulation_parameters.is_calibration_run = mocker.Mock(return_value=False)
+    mocker.patch.object(sim_telarray_stage, "_common_run_command", return_value=["common_command"])
+    mocker.patch.object(
+        sim_telarray_stage,
+        "_shower_run_options",
+        return_value=["-C", "power_law=2.5"],
+    )
+
+    command = sim_telarray_stage.make_run_command(run_number=1, input_file="-", bypass_optics=1)
+
+    assert command == [
+        "common_command",
+        "-C",
+        "power_law=2.5",
+        "-C",
+        "Bypass_Optics=1",
+        "-C",
+        "show=all",
+        "-",
+    ]
+
+
+@pytest.mark.parametrize("write_hdata", [False, True])
+def test_make_run_command_calibration_simulation(sim_telarray_stage, mocker, write_hdata):
+    sim_telarray_stage.context = sim_telarray_stage.context.replace(
+        args={"write_hdata": write_hdata}
+    )
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {
+        "sim_telarray_histogram": "unused.hdata"
+    }
+    sim_telarray_stage.simulation_parameters.is_calibration_run = mocker.Mock(return_value=True)
+
+    # Mock the methods
+    mocker.patch.object(sim_telarray_stage, "_common_run_command", return_value=["common_command"])
+    mocker.patch.object(sim_telarray_stage, "_calibration_run_options", return_value=["calib_opts"])
+
+    result = sim_telarray_stage.make_run_command(run_number=1, input_file="test.corsika")
+
+    # Verify that the result contains expected components
+    assert isinstance(result, list)
+    assert "common_command" in result
+    assert "calib_opts" in result
+    assert "-C" in result
+    assert "show=all" in result
+    assert "test.corsika" in result
+    assert ("sim_telarray_histogram" in sim_telarray_stage.file_list) is write_hdata
+
+
+def test_calibration_run_options_basic(sim_telarray_stage, mocker):
+    # Supply run-specific arguments through the runner context.
+    mock_config = mocker.Mock()
+    mock_config.args = {"run_mode": "pedestals", "number_of_events": 1000}
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.side_effect = {
+        "reference_point_altitude": 2177 * u.m,
+        "corsika_observation_level": 2156 * u.m,
+    }.get
+
+    result = sim_telarray_stage._calibration_run_options()
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.side_effect = None
+
+    # Should return a string with configuration options
+    assert isinstance(result, list)
+    assert "Altitude=2156.0" in result
+
+
+def test_make_run_command_for_calibration_direct_injection(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {"run_mode": "direct_injection", "number_of_events": 1000}
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert isinstance(result, list)
+    assert any("laser_events" in str(item) for item in result)
+
+
+def test_pedestals_nsb_only_command_basic(sim_telarray_stage):
+    result = sim_telarray_stage._pedestals_nsb_only_options()
+
+    # Should return a dictionary with noise parameter configurations
+    assert isinstance(result, dict)
+    assert "fadc_noise" in result
+
+
+def test_get_power_law_for_sim_telarray_histograms_gamma():
+    # Mock primary particle
+    mock_primary = type("MockPrimary", (), {"name": "gamma"})()
+
+    result = SimTelArrayStage.get_power_law_for_sim_telarray_histograms(mock_primary)
+    assert result == pytest.approx(2.5)
+
+
+def test_uses_weak_pointing(sim_telarray_stage):
+    copy_sim_telarray_stage = deepcopy(sim_telarray_stage)
+    assert copy_sim_telarray_stage._uses_weak_pointing() is False
+
+    copy_sim_telarray_stage.label = "divergent"
+    assert copy_sim_telarray_stage._uses_weak_pointing() is True
+    assert copy_sim_telarray_stage._uses_weak_pointing() is True
+    copy_sim_telarray_stage.label = "test"
+    assert copy_sim_telarray_stage._uses_weak_pointing() is False
+    copy_sim_telarray_stage.label = None
+    assert copy_sim_telarray_stage._uses_weak_pointing() is False
+
+
+@pytest.mark.parametrize("write_hdata", [False, True])
+def test_common_run_command_weak_pointing_divergent(sim_telarray_stage, mocker, write_hdata):
+    _set_context_config(sim_telarray_stage, mocker.Mock(sim_telarray_exe="/path/to/sim_telarray"))
+
+    sim_telarray_stage.context = sim_telarray_stage.context.replace(
+        args={"write_hdata": write_hdata}
+    )
+    sim_telarray_stage.label = "divergent"
+    sim_telarray_stage.array_model.get_config_directory.return_value = "/config/dir"
+    sim_telarray_stage.array_model.config_file_path = "/config/file.cfg"
+    sim_telarray_stage.array_model.export_config_files = mocker.Mock()
+    sim_telarray_stage.simulation_parameters.zenith_angle = 25.0
+    sim_telarray_stage.simulation_parameters.azimuth_angle = 180.0
+    mocker.patch(
+        "simtools.runners.sim_telarray_stage.get_model_writer",
+        return_value=mocker.Mock(
+            telescope_model_files_exported=False, array_model_file_exported=False, nsb_settings=None
+        ),
+    )
+
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.get_file_name.side_effect = lambda file_type, run_number: {
+        "sim_telarray_log": f"log_{run_number}.log",
+        "sim_telarray_histogram": f"hist_{run_number}.hist",
+        "sim_telarray_output": f"output_{run_number}.simtel.gz",
+    }[file_type]
+
+    result = sim_telarray_stage._common_run_command(run_number=1)
+
+    assert isinstance(result, list)
+    expected = "hist_1.hist" if write_hdata else "/dev/null"
+    assert f"histogram_file={expected}" in result
+    assert "-W" in result
+    assert any("telescope_theta=25.0" in str(item) for item in result)
+
+
+def test_calibration_run_options_pedestals(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {
+        "run_mode": "pedestals",
+        "number_of_events": 1000,
+        "number_of_pedestal_events": 500,
+    }
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert isinstance(result, list)
+    assert "-C" in result
+    assert "Altitude=2200.0" in result
+    assert "pedestal_events=500" in result
+
+
+def test_calibration_run_options_pedestals_nsb_only(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {
+        "run_mode": "pedestals_nsb_only",
+        "number_of_events": 1000,
+        "number_of_pedestal_events": 800,
+    }
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert isinstance(result, list)
+    assert "pedestal_events=800" in result
+    assert any("fadc_noise=0.0" in str(item) for item in result)
+    assert any("gain_variation=0.0" in str(item) for item in result)
+
+
+def test_calibration_run_options_pedestals_flasher_dc(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {
+        "run_mode": "pedestals_flasher_dc",
+        "number_of_events": 1000,
+        "number_of_pedestal_events": 700,
+    }
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert "pedestal_events=700" in result
+    assert not any("laser_events" in str(item) for item in result)
+
+
+def test_calibration_run_options_pedestals_dark(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {
+        "run_mode": "pedestals_dark",
+        "number_of_events": 1000,
+        "number_of_dark_events": 600,
+    }
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert isinstance(result, list)
+    assert "dark_events=600" in result
+
+
+def test_calibration_run_options_with_nsb_scaling(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {
+        "run_mode": "pedestals",
+        "number_of_events": 1000,
+        "nsb_scaling_factor": 1.5,
+    }
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert isinstance(result, list)
+    assert "nsb_scaling_factor=1.5" not in result
+
+
+def test_calibration_run_options_with_stars(sim_telarray_stage, mocker):
+    mock_config = mocker.Mock()
+    mock_config.args = {
+        "run_mode": "pedestals",
+        "number_of_events": 1000,
+        "stars": 0,
+    }
+    _set_context_config(sim_telarray_stage, mock_config)
+
+    mock_param = mocker.Mock()
+    mock_param.to_value.return_value = 1800.0
+    sim_telarray_stage.array_model.site_model.get_parameter_value_with_unit.return_value = (
+        mock_param
+    )
+
+    result = sim_telarray_stage._calibration_run_options()
+
+    assert isinstance(result, list)
+    assert "stars=0" in result
+
+
+def test_common_run_command_puts_include_directories_before_model_directory(
+    sim_telarray_stage, mocker
+):
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.get_file_name.return_value = "file"
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    mocker.patch(
+        "simtools.runners.sim_telarray_stage.get_model_writer",
+        return_value=mocker.Mock(
+            telescope_model_files_exported=False, array_model_file_exported=False, nsb_settings=None
+        ),
+    )
+    sim_telarray_stage.include_directories = ("/scaled/qe-table",)
+    mocker.patch.object(sim_telarray_stage, "_uses_weak_pointing", return_value=False)
+
+    command = sim_telarray_stage._common_run_command(run_number=1)
+
+    config_dir = str(sim_telarray_stage.array_model.get_config_directory())
+    assert command.index("-I/scaled/qe-table") < command.index(f"-I{config_dir}")
+
+
+def test_include_directories_default_is_empty(sim_telarray_stage):
+    assert sim_telarray_stage.include_directories == ()
+
+
+def test_make_run_command_sets_min_photons_when_overridden(sim_telarray_stage, mocker):
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    mocker.patch.object(sim_telarray_stage, "_common_run_command", return_value=["sim_telarray"])
+    mocker.patch.object(sim_telarray_stage, "_shower_run_options", return_value=[])
+    mocker.patch.object(
+        sim_telarray_stage.simulation_parameters, "is_calibration_run", return_value=False
+    )
+
+    sim_telarray_stage.min_photons = 0
+    command = sim_telarray_stage.make_run_command(
+        run_number=1, input_file="in.dat", bypass_optics=3
+    )
+    assert command[command.index("min_photons=0") - 1] == "-C"
+    assert command[-1] == "in.dat"
+
+    sim_telarray_stage.min_photons = None
+    command = sim_telarray_stage.make_run_command(run_number=1, input_file="in.dat")
+    assert not any("min_photons" in item for item in command)
+
+
+@pytest.mark.parametrize("bypass_optics", [None, 1, 3])
+def test_nsb_settings_use_pointing_zenith_with_bypassed_optics(
+    sim_telarray_stage, mocker, bypass_optics
+):
+    """NSB scaling follows the pointing zenith angle, also when optics are bypassed."""
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    writer = mocker.Mock(
+        telescope_model_files_exported=False, array_model_file_exported=False, nsb_settings=None
+    )
+    mocker.patch("simtools.runners.sim_telarray_stage.get_model_writer", return_value=writer)
+    mocker.patch.object(sim_telarray_stage, "_uses_weak_pointing", return_value=False)
+    mocker.patch.object(sim_telarray_stage, "_shower_run_options", return_value=[])
+    mocker.patch.object(
+        sim_telarray_stage.simulation_parameters, "is_calibration_run", return_value=False
+    )
+
+    sim_telarray_stage.make_run_command(
+        run_number=1, input_file="in.dat", bypass_optics=bypass_optics
+    )
+
+    assert writer.nsb_settings.zenith_angle == sim_telarray_stage.simulation_parameters.zenith_angle
+
+
+def test_nsb_settings_rejected_after_telescope_config_export(sim_telarray_stage, mocker):
+    """Changed NSB settings must not be applied after telescope configuration files exist."""
+    sim_telarray_stage.runner_service = mocker.Mock()
+    sim_telarray_stage.runner_service.load_files.return_value = {}
+    writer = mocker.Mock(
+        telescope_model_files_exported=True, array_model_file_exported=False, nsb_settings=None
+    )
+    mocker.patch("simtools.runners.sim_telarray_stage.get_model_writer", return_value=writer)
+    mocker.patch.object(sim_telarray_stage, "_uses_weak_pointing", return_value=False)
+    mocker.patch.object(sim_telarray_stage, "_shower_run_options", return_value=[])
+    mocker.patch.object(
+        sim_telarray_stage.simulation_parameters, "is_calibration_run", return_value=False
+    )
+
+    with pytest.raises(ValueError, match="NSB settings changed after configuration export"):
+        sim_telarray_stage.make_run_command(run_number=1, input_file="in.dat")

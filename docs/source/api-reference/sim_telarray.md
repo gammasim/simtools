@@ -138,15 +138,6 @@ incomplete contracts and invalid matrix grids before creating a configuration.
    :members:
 ```
 
-## simulator_array
-
-(simulate-array-1)=
-
-```{eval-rst}
-.. automodule:: simtel.simulator_array
-   :members:
-```
-
 ## simulator_light_emission
 
 (simulate-light-1)=

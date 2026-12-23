@@ -34,7 +34,6 @@ from simtools.sim_events.metadata import build_simulation_metadata, build_standa
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
-from simtools.simtel.simulator_array import add_dc_flasher_rate
 from simtools.simulation.configuration import get_model_writer, get_shower_configuration
 from simtools.simulation.nsb import NsbSettings, nsb_rate_factor, site_nsb_factor
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
@@ -42,6 +41,56 @@ from simtools.utils import general, value_conversion
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
+
+
+def add_dc_flasher_rate(nsb_pixel_rate, dc_rate_ghz, relative_rate, nsb_factor=1.0):
+    """
+    Add the FlashCam DC flasher rate to the per-pixel NSB rate.
+
+    Computes ``nsb_pixel_rate + dc_rate_ghz * relative_rate / nsb_factor`` pixel by pixel.
+    sim_telarray multiplies the summed rate by ``nsb_factor`` before registration.
+
+    Parameters
+    ----------
+    nsb_pixel_rate: float or list of float
+        NSB rate per pixel (GHz). A scalar is broadcast to all pixels.
+    dc_rate_ghz: float
+        DC flasher pixel rate (GHz).
+    relative_rate: list of float
+        Relative DC rate per pixel (mean 1), ordered by pixel index.
+    nsb_factor: float
+        Factor sim_telarray applies to the NSB rate but not to the DC flasher light.
+
+    Returns
+    -------
+    list of float
+        New NSB rate per pixel (GHz).
+
+    Raises
+    ------
+    ValueError
+        If the NSB rate list and the relative rate map have different lengths.
+    """
+    relative = np.asarray(relative_rate, dtype=float)
+    nsb = np.atleast_1d(np.asarray(nsb_pixel_rate, dtype=float))
+    if relative.ndim != 1 or relative.size == 0:
+        raise ValueError("DC relative pixel map must be a non-empty one-dimensional array.")
+    if not np.all(np.isfinite(relative)) or np.any(relative < 0):
+        raise ValueError("DC relative pixel rates must be finite and non-negative.")
+    if not np.isfinite(dc_rate_ghz) or dc_rate_ghz < 0:
+        raise ValueError("DC flasher rate must be finite and non-negative.")
+    if not np.isfinite(nsb_factor) or nsb_factor <= 0:
+        raise ValueError("NSB scale factor must be finite and greater than zero.")
+    if not np.all(np.isfinite(nsb)) or np.any(nsb < 0):
+        raise ValueError("NSB pixel rates must be finite and non-negative.")
+    if nsb.size == 1:
+        nsb = np.full(relative.size, nsb[0])
+    if nsb.size != relative.size:
+        raise ValueError(
+            f"NSB pixel rate has {nsb.size} entries, but the DC relative pixel map has "
+            f"{relative.size} entries."
+        )
+    return [float(value) for value in nsb + dc_rate_ghz * relative / nsb_factor]
 
 
 def _write_reduced_event_list_batch(job_spec, context=None):

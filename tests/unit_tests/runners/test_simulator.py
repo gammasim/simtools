@@ -15,7 +15,7 @@ from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.model.model_parameter import InvalidModelParameterError
 from simtools.runners import simulator as simulator_module
 from simtools.runners.chain_spec import parse_chain
-from simtools.runners.simulator import Simulator
+from simtools.runners.simulator import Simulator, add_dc_flasher_rate
 from simtools.runners.stages import StageInputs
 from simtools.sim_events import file_info
 from simtools.sim_events.simulation_parameters import SimulationParameters
@@ -1868,3 +1868,50 @@ def test_chain_software(mocker, run_context, run_mode, software, expected):
     simulator.context = run_context.replace(args=args)
     simulator.run_mode = run_mode
     assert list(simulator._chain_software()) == expected
+
+
+def test_add_dc_flasher_rate_scalar_nsb_broadcasts_to_map():
+    result = add_dc_flasher_rate(0.2, 0.5, [0.5, 1.0, 1.5])
+
+    assert isinstance(result, list)
+    assert all(isinstance(value, float) for value in result)
+    assert result == pytest.approx([0.45, 0.7, 0.95])
+
+
+def test_add_dc_flasher_rate_list_nsb_per_pixel():
+    result = add_dc_flasher_rate([0.1, 0.2, 0.3], 0.1, [1.0, 0.0, 2.0])
+
+    assert result == pytest.approx([0.2, 0.2, 0.5])
+
+
+def test_add_dc_flasher_rate_zero_rate_keeps_nsb():
+    result = add_dc_flasher_rate([0.1, 0.2], 0.0, [1.0, 3.0])
+
+    assert result == pytest.approx([0.1, 0.2])
+
+
+def test_add_dc_flasher_rate_divides_dc_part_by_nsb_factor():
+    result = add_dc_flasher_rate([0.1, 0.2], 0.4, [1.0, 2.0], nsb_factor=2.0)
+
+    assert result == pytest.approx([0.3, 0.6])
+
+
+def test_add_dc_flasher_rate_length_mismatch():
+    with pytest.raises(ValueError, match="NSB pixel rate has 2 entries"):
+        add_dc_flasher_rate([0.1, 0.2], 0.1, [1.0, 1.0, 1.0])
+
+
+@pytest.mark.parametrize(
+    ("nsb", "dc_rate", "relative", "factor", "message"),
+    [
+        (0.0, 0.0, [1.0], 0.0, "greater than zero"),
+        (0.0, -0.1, [1.0], 1.0, "DC flasher rate"),
+        (0.0, float("nan"), [1.0], 1.0, "DC flasher rate"),
+        (0.0, 0.1, [float("nan")], 1.0, "relative pixel rates"),
+        (0.0, 0.1, [-1.0], 1.0, "relative pixel rates"),
+        (-0.1, 0.1, [1.0], 1.0, "NSB pixel rates"),
+    ],
+)
+def test_add_dc_flasher_rate_rejects_invalid_inputs(nsb, dc_rate, relative, factor, message):
+    with pytest.raises(ValueError, match=message):
+        add_dc_flasher_rate(nsb, dc_rate, relative, factor)

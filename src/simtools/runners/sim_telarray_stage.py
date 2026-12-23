@@ -4,13 +4,16 @@ import logging
 import shlex
 
 from simtools.job_execution.process_accounting import build_accounting_command
+from simtools.job_execution.runner_services import RunnerServices
 from simtools.model.mirrors import is_dual_mirror
 from simtools.runners.stage_types import STDIN
 from simtools.runners.stages import CatalogStage, efficiency_envelope_enabled, stages_with
 from simtools.runtime import dependencies
+from simtools.runtime.context import RunContext
 from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, sim_telarray_env_as_string
-from simtools.simtel.simulator_array import SimulatorArray
+from simtools.simulation.configuration import get_model_writer
+from simtools.simulation.nsb import NsbSettings
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import export_atmosphere_files, write_zero_transmission
 from simtools.simulation_software.obdeect import simtel as obdeect_streams
@@ -202,19 +205,28 @@ class SimTelArrayStage(CatalogStage):
         camera_transmission_unity=False,
     ):
         """Initialize SimTelArrayStage."""
-        self.simulator_array = SimulatorArray(
-            simulation_parameters=simulation_parameters,
-            array_model=array_model,
+        self.context = context or getattr(simulation_parameters, "context", None)
+        self.context = self.context or RunContext.from_environment()
+        self.label = label
+        self.simulation_parameters = simulation_parameters
+        self.runner_service = RunnerServices(
+            simulation_parameters,
+            run_type="sim_telarray",
             label=label,
-            context=context,
+            array_model=array_model,
+            context=self.context,
         )
+        self.file_list = None
+        # Directories searched before the model directory (e.g. scaled quantum-efficiency tables)
+        self.include_directories = ()
+        # min_photons override (e.g. 0 when an upstream stage thins photons); None: sim_telarray's
+        # default. A telescope event with fewer photons than min_photons is skipped.
+        self.min_photons = THINNED_MIN_PHOTONS if photons_thinned else None
         self.array_model = array_model
         self.bypass_optics = bypass_optics
         self.atmospheric_transmission = atmospheric_transmission
         self.efficiency_envelope = efficiency_envelope
         self.camera_transmission_unity = camera_transmission_unity
-        if photons_thinned:
-            self.simulator_array.min_photons = THINNED_MIN_PHOTONS
 
     @classmethod
     def instances(cls, inputs, label=None):
@@ -226,16 +238,6 @@ class SimTelArrayStage(CatalogStage):
         if inputs.calibration is not None:
             return _light_instances(cls, inputs, mode, zero_extinction)
         return _array_instances(cls, inputs, label, mode, zero_extinction)
-
-    @property
-    def file_list(self):
-        """Files of this stage by file type."""
-        return self.simulator_array.file_list
-
-    @property
-    def runner_service(self):
-        """File naming of this stage."""
-        return self.simulator_array.runner_service
 
     def prepare(self, run_number, input_file=None, output=None):
         """
@@ -253,15 +255,14 @@ class SimTelArrayStage(CatalogStage):
         Returns
         -------
         list[str]
-            Shell lines running sim_telarray (one per run of a run set; one line when
-            reading a stream).
+            Shell line running sim_telarray.
         """
         if output is not None:
             raise ValueError("sim_telarray output can only be written to its file.")
         if self.efficiency_envelope:
             # read before the model directory: the scaled QE tables replace the model's QE tables
-            self.simulator_array.include_directories = (self.write_scaled_tables(run_number),)
-        command = self.simulator_array.make_run_command(
+            self.include_directories = (self.write_scaled_tables(run_number),)
+        command = self.make_run_command(
             run_number=run_number,
             input_file=input_file,
             bypass_optics=self.bypass_optics,
@@ -275,39 +276,238 @@ class SimTelArrayStage(CatalogStage):
             file_type="sim_telarray_log", run_number=run_number
         )
         streamed = input_file == STDIN
-        runs = 1 if streamed else self.simulator_array.runs_per_set
-        resource_files = [
-            resources_file.with_name(
-                f"{resources_file.stem}.part{run_index + 1:04d}{resources_file.suffix}"
+        line = f"{sim_telarray_env_as_string()} " + shlex.join(
+            build_accounting_command(
+                command,
+                resources_file,
+                "sim_telarray",
+                run_number,
+                model_version=self.array_model.model_version,
+                log_file=log_file,
+                input_file=None if streamed else input_file,
             )
-            if runs > 1
-            else resources_file
-            for run_index in range(runs)
-        ]
-        lines = [
-            f"{sim_telarray_env_as_string()} "
-            + shlex.join(
-                build_accounting_command(
-                    command,
-                    process_resources_file,
-                    "sim_telarray",
-                    run_number,
-                    model_version=self.array_model.model_version,
-                    log_file=log_file,
-                    input_file=None if streamed else input_file,
-                )
-            )
-            for process_resources_file in resource_files
-        ]
-        self.file_list["sim_telarray_resources"] = (
-            resource_files[0] if len(resource_files) == 1 else resource_files
         )
-        return lines
+        self.file_list["sim_telarray_resources"] = resources_file
+        return [line]
+
+    def make_run_command(
+        self,
+        run_number=None,
+        input_file=None,
+        bypass_optics=None,
+        atmospheric_transmission=None,
+        camera_transmission_unity=False,
+    ):
+        """
+        Build and return the command to run sim_telarray.
+
+        Parameters
+        ----------
+        input_file : str
+            Full path of the input CORSIKA file (``-`` for a stream).
+        run_number : int, optional
+            Run number.
+        bypass_optics : int, optional
+            Value of sim_telarray's Bypass_Optics for photons given at the camera entrance;
+            None (default) leaves the option out of the command.
+        atmospheric_transmission : str or Path, optional
+            Transmission table that sim_telarray reads instead of the model's table (e.g. a
+            table with optical depth 0 when an upstream stage applies the extinction).
+        camera_transmission_unity : bool, optional
+            True if the photons carry the camera transmission as applied (the trace applied it):
+            sim_telarray runs with camera_transmission = 1, so that it is not applied again.
+
+        Returns
+        -------
+        list
+            Command to run sim_telarray.
+        """
+        self.file_list = self.runner_service.load_files(run_number=run_number)
+        if not self.context.args.get("write_hdata"):
+            self.file_list.pop("sim_telarray_histogram", None)
+        command = self._common_run_command(run_number)
+
+        if self.simulation_parameters.is_calibration_run():
+            command += self._calibration_run_options()
+        else:
+            command += self._shower_run_options()
+
+        bypass = [] if bypass_optics is None else ["-C", f"Bypass_Optics={bypass_optics}"]
+        if camera_transmission_unity:
+            bypass += ["-C", "camera_transmission=1"]
+        if self.min_photons is not None:
+            bypass += ["-C", f"min_photons={self.min_photons}"]
+        transmission = (
+            []
+            if atmospheric_transmission is None
+            else ["-C", f"atmospheric_transmission={atmospheric_transmission}"]
+        )
+        # "-C show=all" should be the last option
+        return [*command, *bypass, *transmission, "-C", "show=all", input_file]
+
+    def _shower_run_options(self):
+        """Return the sim_telarray options of shower simulations."""
+        power_law = SimTelArrayStage.get_power_law_for_sim_telarray_histograms(
+            self.simulation_parameters.primary_particle
+        )
+        return [
+            "-C",
+            f"power_law={power_law}",
+        ]
+
+    def _calibration_run_options(self):
+        """Return the sim_telarray options of calibration simulations."""
+        cfg = self.context.args
+        altitude = self.array_model.site_model.get_parameter_value_with_unit(
+            "corsika_observation_level"
+        ).to_value("m")
+
+        options = {"Altitude": altitude}
+        for key in ("stars",):
+            if key in cfg:
+                options[key] = cfg[key]
+                # stars cannot be 'None' (only 'none')
+                if key == "stars" and options[key] is None:
+                    options[key] = "none"
+
+        run_mode = cfg.get("run_mode")
+        if run_mode in ("pedestals", "pedestals_nsb_only", "pedestals_flasher_dc"):
+            n_events = cfg.get("number_of_pedestal_events", cfg["number_of_events"])
+            options["pedestal_events"] = n_events
+        if run_mode == "pedestals_nsb_only":
+            options.update(self._pedestals_nsb_only_options())
+        if run_mode == "pedestals_dark":
+            n_events = cfg.get("number_of_dark_events", cfg["number_of_events"])
+            options["dark_events"] = n_events
+        if run_mode == "direct_injection":
+            n_events = cfg.get("number_of_flasher_events", cfg["number_of_events"])
+            options["laser_events"] = n_events
+
+        cmd = []
+        for key, value in options.items():
+            cmd.extend(["-C", f"{key}={value}"])
+        return cmd
+
+    def _common_run_command(self, run_number):
+        """Build generic run command for sim_telarray."""
+        weak_pointing = self._uses_weak_pointing()
+        config_dir = self.array_model.get_config_directory()
+        output_file = self.runner_service.get_file_name(
+            file_type="sim_telarray_output", run_number=run_number
+        )
+        writer = get_model_writer(self.array_model, "sim_telarray")
+        nsb_settings = NsbSettings(
+            zenith_angle=self.simulation_parameters.zenith_angle,
+            manual_factor=self.context.args.get("nsb_scaling_factor"),
+            autoscale=not self.context.args.get("disable_nsb_autoscaling", False),
+        )
+        written = writer.telescope_model_files_exported or writer.array_model_file_exported
+        if written and writer.nsb_settings != nsb_settings:
+            raise ValueError(
+                "NSB settings changed after configuration export; use a new array model."
+            )
+        writer.nsb_settings = nsb_settings
+        writer.export_config_files()
+
+        cmd = [
+            str(self.context.software.sim_telarray_exe),
+            "-c",
+            str(self.array_model.config_file_path),
+            *[f"-I{directory}" for directory in self.include_directories],
+            f"-I{config_dir}",
+        ]
+        weak_options = {
+            "telescope_theta": self.simulation_parameters.zenith_angle,
+            "telescope_phi": self.simulation_parameters.azimuth_angle,
+        }
+        histogram_file = "/dev/null"
+        if self.context.args.get("write_hdata"):
+            histogram_file = self.runner_service.get_file_name(
+                file_type="sim_telarray_histogram", run_number=run_number
+            )
+        options = {
+            "histogram_file": histogram_file,
+            "random_state": "none",
+            "output_file": output_file,
+        }
+
+        try:
+            options["random_seed"] = self.array_model.sim_telarray_seed.seed_string
+        except AttributeError as exc:
+            raise AttributeError("Error setting sim_telarray seed string") from exc
+
+        for key, value in options.items():
+            cmd.extend(["-C", f"{key}={value}"])
+        for key, value in weak_options.items():
+            cmd.extend([("-W" if weak_pointing else "-C"), f"{key}={value}"])
+        return cmd
+
+    def _uses_weak_pointing(self):
+        """Return True if the label selects weak pointing (divergent or convergent pointing)."""
+        if isinstance(self.label, str):
+            return any(pointing in self.label for pointing in ["divergent", "convergent"])
+        return False
+
+    @staticmethod
+    def _pedestals_nsb_only_options():
+        """Return the sim_telarray options of nsb-only pedestal simulations."""
+        options = {}
+
+        null_values = [
+            "fadc_noise",
+            "fadc_lg_noise",
+            "qe_variation",
+            "gain_variation",
+            "fadc_var_pedestal",
+            "fadc_err_pedestal",
+            "fadc_sysvar_pedestal",
+            "fadc_dev_pedestal",
+        ]
+        for param in null_values:
+            options[param] = 0.0
+
+        one_values = [
+            "fadc_lg_var_pedestal",
+            "fadc_lg_err_pedestal",
+            "fadc_lg_dev_pedestal",
+            "fadc_lg_sysvar_pedestal",
+        ]
+        for param in one_values:
+            options[param] = -1.0
+
+        return options
+
+    @staticmethod
+    def get_power_law_for_sim_telarray_histograms(primary):
+        """
+        Get the power law index for sim_telarray.
+
+        Events will be filled in histograms in sim_telarray with a weight according to
+        the difference between this exponent and the one used for the shower simulations.
+
+        Parameters
+        ----------
+        primary : str
+            Primary particle.
+
+        Returns
+        -------
+        float
+            Power law index.
+        """
+        power_laws = {
+            "gamma": 2.5,
+            "electron": 3.3,
+        }
+        if primary.name in power_laws:
+            return power_laws[primary.name]
+
+        return 2.68
 
     def write_scaled_tables(self, run_number):
         """Write the QE / envelope table of each telescope type and return their directory."""
         directory = efficiency.envelope_directory(
-            self.simulator_array.context, run_number, self.array_model.model_version
+            self.context, run_number, self.array_model.model_version
         )
         return efficiency.write_scaled_tables(
             directory / efficiency.SCALED_TABLE_DIRECTORY,
@@ -321,7 +521,7 @@ class SimTelArrayStage(CatalogStage):
     def environment(self):
         """Return the sim_telarray environment variables."""
         environment = dict(SIM_TELARRAY_ENV)
-        max_photoelectrons = self.simulator_array.context.args.get("max_photoelectrons")
+        max_photoelectrons = self.context.args.get("max_photoelectrons")
         if max_photoelectrons is not None:
             environment["MAX_PHOTOELECTRONS"] = str(max_photoelectrons)
         return environment
