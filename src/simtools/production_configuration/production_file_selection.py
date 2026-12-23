@@ -10,12 +10,12 @@ from pathlib import Path
 
 import astropy.units as u
 
+from simtools.chain.chain_spec import parse_chain
+from simtools.chain.stages import get_stage_class, stage_role
 from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io import ascii_handler
 from simtools.io.file_type import product_suffixes
-from simtools.runners.chain_spec import parse_chain
-from simtools.runners.stages import get_stage_class, stage_role
 from simtools.runtime import software_catalog
 from simtools.sim_events.simtel_io_metadata import read_sim_telarray_metadata
 

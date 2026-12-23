@@ -41,11 +41,11 @@ from simtools.camera.flasher_dc_photons import (
     plot_radial_map,
     relative_photons,
 )
+from simtools.chain.flasher_dc_photons import count_flasher_photons
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import scientific_int
 from simtools.data_model.model_data_writer import ModelDataWriter
 from simtools.model.model_utils import initialize_simulation_models
-from simtools.runners.flasher_dc_photons import count_flasher_photons
 
 PARAMETER_NAME = "flasher_dc_relative_photons_at_pixel"
 _logger = logging.getLogger(__name__)

@@ -1,1 +1,1 @@
-`SimTelArrayStage` builds the sim_telarray command itself; the classes `SimulatorArray` (module `simtel.simulator_array`) and its option runs-per-set are removed. `add_dc_flasher_rate` moved to `simtools.runners.simulator`; the unused `sim_telarray_nsb_scale` was removed.
+`SimTelArrayStage` builds the sim_telarray command itself; the classes `SimulatorArray` (module `simtel.simulator_array`) and its option runs-per-set are removed. `add_dc_flasher_rate` moved to `simtools.chain.simulator`; the unused `sim_telarray_nsb_scale` was removed.

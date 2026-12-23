@@ -10,7 +10,6 @@ from astropy.table import Table
 
 from simtools.application.model_reader import create_model_reader_from_configuration
 from simtools.model.telescope_model import TelescopeModel
-from simtools.runners.simtools_runner import prepare_workflow
 from simtools.simtel.pulse_response import (
     ADC_SUM,
     INTENSITY,
@@ -23,6 +22,7 @@ from simtools.simtel.pulse_response import (
 from simtools.simtel.simtel_config_writer import INCOMPATIBLE_SIMTEL_MARKER
 from simtools.testing import options
 from simtools.testing.output_validation.runner import validate_application_output
+from simtools.workflows.simtools_runner import prepare_workflow
 
 MODEL_PATH = "simulation_models_path"
 CONFIG_FILE = "config_file"

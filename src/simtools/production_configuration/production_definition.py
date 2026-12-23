@@ -1,8 +1,8 @@
 """Build and validate production definitions from resolved application options."""
 
+from simtools.chain.chain_spec import parse_chain
 from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
-from simtools.runners.chain_spec import parse_chain
 
 _DEFINITION_SCHEMA = SCHEMA_PATH / "production_definition.schema.yml"
 _SCHEMA_NAME = "production_definition"

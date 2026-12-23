@@ -3,9 +3,9 @@
 """Simulate illuminator (distant calibration light source)."""
 
 from simtools.application.definition import ApplicationDefinition
+from simtools.chain.light_source_simulation import simulate_illuminators
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import positive_quantity, scientific_int
-from simtools.runners.light_source_simulation import simulate_illuminators
 from simtools.runtime import software_catalog
 
 _LIGHT_SOURCE_GEOMETRY_GROUP = (

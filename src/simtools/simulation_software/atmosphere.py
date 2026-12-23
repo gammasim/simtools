@@ -5,7 +5,7 @@ to a photon stream, moves photons from the sky to the ground frame, and thins or
 photons. This module holds the model inputs (:class:`AtmosphereRequest`) and does not depend on
 a program. The command line of the obdeect program is in
 ``simtools.simulation_software.obdeect.atmosphere``; the simulation stage is in
-``simtools.runners.atmosphere_stage``.
+``simtools.chain.atmosphere_stage``.
 """
 
 from dataclasses import dataclass, field

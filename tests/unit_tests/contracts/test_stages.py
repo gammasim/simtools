@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from simtools.runners import stages
-from simtools.runners.chain_runner import ChainRunner
-from simtools.runners.chain_spec import parse_chain
-from simtools.runners.stages import StageInputs, get_stage_class
+from simtools.chain import stages
+from simtools.chain.chain_runner import ChainRunner
+from simtools.chain.chain_spec import parse_chain
+from simtools.chain.stages import StageInputs, get_stage_class
 from tests.unit_tests.fakes.stages import FakeShowerStage, FakeTelescopeStage
 
 

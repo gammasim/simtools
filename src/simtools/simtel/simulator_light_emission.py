@@ -50,7 +50,7 @@ class SimulatorLightEmission(RunnerBase):
 
     The default chain uses sim_telarray's LightEmission program followed by sim_telarray. A
     configured chain can use a light-source stage and other simulation stages. Flasher runs in
-    direct-injection mode are orchestrated by :class:`simtools.runners.simulator.Simulator`.
+    direct-injection mode are orchestrated by :class:`simtools.chain.simulator.Simulator`.
 
     Parameters
     ----------

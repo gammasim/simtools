@@ -192,7 +192,7 @@ def relative_photons(counts, existing):
     ----------
     counts : PhotonCounts
         Weighted counts and weight-squared sums per pixel (see
-        :func:`simtools.runners.flasher_dc_photons.count_flasher_photons`).
+        :func:`simtools.chain.flasher_dc_photons.count_flasher_photons`).
     existing : array-like of bool
         Existing (enabled) pixels.
 

@@ -10,14 +10,14 @@ import numpy as np
 from astropy import units as u
 from astropy.table import Table
 
+from simtools.chain.chain_spec import parse_chain
+from simtools.chain.stages import get_stage_class, stage_role
 from simtools.constants import SCHEMA_PATH, SCHEMA_URL
 from simtools.data_model import product_checksum, validate_data
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, normalize_observatory_key
 from simtools.io.ascii_handler import collect_data_from_file
 from simtools.job_execution.job import JobSpec
 from simtools.layout.array_layout_utils import resolve_array_layout_name
-from simtools.runners.chain_spec import parse_chain
-from simtools.runners.stages import get_stage_class, stage_role
 from simtools.science_tests.seeds import derive_job_seeds
 from simtools.utils.value_conversion import get_value_as_quantity, get_value_in_unit
 

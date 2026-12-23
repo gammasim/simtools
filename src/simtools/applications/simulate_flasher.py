@@ -6,9 +6,9 @@ import argparse
 import math
 
 from simtools.application.definition import ApplicationDefinition
+from simtools.chain.light_source_simulation import simulate_flasher
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import nonnegative_quantity, scientific_int
-from simtools.runners.light_source_simulation import simulate_flasher
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
 

@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from simtools.chain.chain_spec import parse_chain
 from simtools.io import log_inspector
 from simtools.reporting.docs_pages import read_version_switcher
-from simtools.runners.chain_spec import parse_chain
 from simtools.simtel.simtel_config_writer import INCOMPATIBLE_SIMTEL_MARKER
 from simtools.testing import configuration, helpers, options
 from simtools.testing.output_validation.runner import validate_application_output

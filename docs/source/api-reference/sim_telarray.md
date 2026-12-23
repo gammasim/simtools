@@ -134,7 +134,7 @@ incomplete contracts and invalid matrix grids before creating a configuration.
 (simulate-light-1)=
 
 This class holds the models and the configuration of a light-emission simulation. The chain is
-run by `runners.light_emission_runner.simulate()`.
+run by `chain.light_emission_runner.simulate()`.
 
 ```{eval-rst}
 .. automodule:: simtel.simulator_light_emission

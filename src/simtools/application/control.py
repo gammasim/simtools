@@ -9,15 +9,15 @@ from astropy.utils import iers
 
 from simtools import version
 from simtools.application.model_reader import create_model_reader_from_configuration
+from simtools.chain import chain_spec
 from simtools.corsika.build_options import with_installed_build_variants
 from simtools.io.output_paths import OutputPaths
 from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import validate_release
-from simtools.runners import chain_spec
-from simtools.runners.simtools_runner import prepare_runtime_environment
 from simtools.runtime import dependencies, software_catalog
 from simtools.runtime.context import RunContext
 from simtools.visualization import visualize
+from simtools.workflows.simtools_runner import prepare_runtime_environment
 
 _DEFER_SIMULATION_VALIDATION = "_defer_simulation_dependency_validation"
 
