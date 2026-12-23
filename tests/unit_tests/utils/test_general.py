@@ -594,3 +594,28 @@ def test_ensure_string_lists():
     # Tests that integers (non-iterable) raise a TypeError, as per list() behavior
     with pytest.raises(TypeError):
         value_conversion.ensure_string_lists(123)
+
+
+def test_find_file_prefers_given_location_over_current_directory(
+    tmp_test_directory, monkeypatch
+) -> None:
+    location = tmp_test_directory / "config"
+    working_directory = tmp_test_directory / "working"
+    location.mkdir()
+    working_directory.mkdir()
+    (location / "mirror_list.ecsv").write_text("exported model file", encoding="utf-8")
+    (working_directory / "mirror_list.ecsv").write_text("stale file", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
+
+    assert gen.find_file("mirror_list.ecsv", location) == location / "mirror_list.ecsv"
+
+
+def test_find_file_falls_back_to_current_directory(tmp_test_directory, monkeypatch) -> None:
+    location = tmp_test_directory / "config"
+    working_directory = tmp_test_directory / "working"
+    location.mkdir()
+    working_directory.mkdir()
+    (working_directory / "mirror_list.ecsv").write_text("local file", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
+
+    assert gen.find_file("mirror_list.ecsv", location) == Path("mirror_list.ecsv")
