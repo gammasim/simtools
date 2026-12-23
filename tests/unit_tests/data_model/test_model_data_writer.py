@@ -474,3 +474,28 @@ def test_resolve_sites():
     assert writer._resolve_sites("LSTN-01", ["North"]) == "North"
     with pytest.raises(ValueError, match=r"do not belong to instrument LSTN-01"):
         writer._resolve_sites("LSTN-01", ["North", "South"])
+
+
+@pytest.mark.parametrize(
+    ("extra_args", "validated"),
+    [({}, True), ({"skip_output_validation": True}, False)],
+)
+def test_write_product_data_validates_output_unless_skipped(
+    args_dict, run_context, mocker, extra_args, validated
+):
+    validate = mocker.patch.object(writer.ModelDataWriter, "validate_and_transform")
+    mocker.patch.object(writer.ModelDataWriter, "write_data")
+    context = run_context.replace(
+        args={**args_dict, **extra_args},
+        paths=OutputPaths(args_dict["output_path"], args_dict.get("model_path")),
+    )
+
+    writer.ModelDataWriter().write_product_data(
+        output_file="test_file.ecsv",
+        metadata=None,
+        product_data=Table(),
+        validate_schema_file="schema.yml",
+        context=context,
+    )
+
+    assert validate.called is validated

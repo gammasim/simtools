@@ -471,3 +471,21 @@ def test_design_override_applies_alongside_element_override(model_version, run_c
     assert tel_model.get_parameter_value("mirror_reflection_random_angle")[0] == pytest.approx(
         0.020
     )
+
+
+def test_repository_reads_receive_run_context(model_version, run_context, mocker):
+    context = run_context.replace(args={**run_context.args, "ignore_missing_design_model": True})
+    reader = context.model_reader
+    get_parameters = mocker.spy(reader, "get_model_parameters")
+    get_simulation_parameters = mocker.spy(reader, "get_simulation_configuration_parameters")
+
+    TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        label="test-telescope-model",
+        context=context,
+    )
+
+    assert get_parameters.call_args.kwargs["context"] is context
+    assert get_simulation_parameters.call_args.kwargs["context"] is context

@@ -399,6 +399,7 @@ class ModelParameter:
                 self.collection,
                 self.model_version,
                 parameter_names=self._model_loading_options["parameter_names"],
+                context=self.context,
             )
         )
         for (collection, element, par_name), entry in self._applicable_overrides():
@@ -447,6 +448,7 @@ class ModelParameter:
                     array_element_name=self.name,
                     model_version=self.model_version,
                     simulation_software=software,
+                    context=self.context,
                 )
             except ValueError:
                 continue
