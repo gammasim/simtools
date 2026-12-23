@@ -174,6 +174,13 @@ class SimulationChain:
             return frozenset()
         return spec.skipped_factors(self.stage_options(stage), self.upstream_factors(stage))
 
+    def downstream_stage(self, stage):
+        """Return the stage after a stage of the chain (None for the last stage)."""
+        if stage not in self.stages:
+            return None
+        position = self.stages.index(stage) + 1
+        return self.stages[position] if position < len(self.stages) else None
+
     def upstream_stages(self, stage):
         """Return the stages before a stage of the chain."""
         return self.stages[: self.stages.index(stage)]

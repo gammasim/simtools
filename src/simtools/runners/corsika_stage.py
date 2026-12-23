@@ -68,8 +68,10 @@ class CorsikaStage(CatalogStage):
             save_output=inputs.args.get("save_corsika_output", False),
             context=inputs.context,
         )
-        chain_software = inputs.chain.software if inputs.chain is not None else ()
-        stage.direct_stream = "obdeect" in chain_software and "sim_telarray" not in chain_software
+        stage.direct_stream = inputs.chain is not None and (
+            bool(inputs.chain.with_role("corsika_input", "stream"))
+            and not inputs.chain.with_role("corsika_input", "multipipe")
+        )
         return [stage]
 
     def prepare(self, run_number, input_file=None, output=None):

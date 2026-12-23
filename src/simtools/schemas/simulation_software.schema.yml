@@ -115,6 +115,14 @@ properties:
         light_source: {$ref: '#/definitions/name'}
         converter: {type: boolean}
         thins_photons: {type: boolean}
+        traces_optics:
+          description: The stage traces the photons through the telescope optics.
+          type: boolean
+        corsika_input:
+          description: >-
+            How the stage reads CORSIKA photons: from a stream (pipe) or from the multi-pipe
+            output of CORSIKA.
+          enum: [stream, multipipe]
         single_array_model:
           description: The stage runs for one array model (one model version) per run.
           type: boolean

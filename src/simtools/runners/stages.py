@@ -42,6 +42,15 @@ class StageInputs:
         """Return the stage names of the chain (empty without a chain)."""
         return () if self.chain is None else self.chain.stages
 
+    def downstream_options(self, stage):
+        """Return the checked options of the stage after a stage (empty without one)."""
+        following = None if self.chain is None else self.chain.downstream_stage(stage)
+        return {} if following is None else self.chain.stage_options(following)
+
+    def has_role(self, role, value=True):
+        """Return True if a stage of the chain has a role (see :func:`stages_with`)."""
+        return self.chain is not None and bool(self.chain.with_role(role, value))
+
     def options_of(self, stage):
         """Return the checked options of a stage, with their defaults (empty without a chain)."""
         return {} if self.chain is None else self.chain.stage_options(stage)

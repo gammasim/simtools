@@ -158,8 +158,8 @@ class StreamToSimtelStage(CatalogStage):
         """Return the stage of the array model (the first array model of the run)."""
         options = inputs.options_of(cls.name)
         scaled_factors = tuple(options.get("scaled_factors", ()))
-        # The Bypass_Optics mode of the downstream sim_telarray stage (camera-frame photons need it)
-        sim_options = inputs.options_of("sim_telarray")
+        # The Bypass_Optics mode of the downstream stage (camera-frame photons need it)
+        sim_options = inputs.downstream_options(cls.name)
         bypass_optics = bypass_level(
             sim_options.get(BYPASS_OPTICS_OPTION, BYPASS_CAMERA_ONLY),
             inputs.array_models[0].telescope_models,
@@ -171,7 +171,7 @@ class StreamToSimtelStage(CatalogStage):
             ()
             if bypass_optics is None
             else obdeect_streams.unity_factors(
-                inputs.array_models[0].telescope_models, traced="obdeect_optics" in inputs.stages
+                inputs.array_models[0].telescope_models, traced=inputs.has_role("traces_optics")
             )
         )
         return [

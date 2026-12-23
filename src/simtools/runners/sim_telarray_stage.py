@@ -107,7 +107,7 @@ def traced_camera_transmission_unity(inputs, telescope_models, mode):
     if mode == BYPASS_NONE:
         return False
     return bool(
-        obdeect_streams.unity_factors(telescope_models, traced="obdeect_optics" in inputs.stages)
+        obdeect_streams.unity_factors(telescope_models, traced=inputs.has_role("traces_optics"))
     )
 
 

@@ -272,10 +272,30 @@ def output_stage_and_type(items):
         Final stage name and its output file type.
     """
     items = [items] if isinstance(items, str) else list(items or ())
-    stage = next(iter(reversed(items)), "sim_telarray").partition(":")[0].strip()
-    if stage == "sim_telarray":
-        return stage, "sim_telarray_output"
+    stage = next(iter(reversed(items)), default_chain(LIGHT_SOURCE)[-1]).partition(":")[0].strip()
     return stage, stage_spec(stage).file_type("output")
+
+
+def _stage_software(selected):
+    """Return the programs of the stages that a predicate on the catalog entry selects."""
+    return frozenset(entry["software"] for entry in catalog()["stages"].values() if selected(entry))
+
+
+def air_shower_software():
+    """Return the programs that simulate air showers (programs of the air-shower source stages)."""
+    return _stage_software(lambda entry: entry.get("source") == AIR_SHOWER_SOURCE)
+
+
+def response_software():
+    """Return the programs that simulate the telescope response (stages ending in camera events)."""
+    return _stage_software(
+        lambda entry: catalog()["products"][entry["produces"]]["format"] == EVENTS_FORMAT
+    )
+
+
+def formats_of(names):
+    """Return the file formats written by programs."""
+    return frozenset(format_ for name in names for format_ in software(name).get("formats", {}))
 
 
 def software(name):

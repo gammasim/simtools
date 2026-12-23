@@ -977,7 +977,7 @@ def get_build_options(run_time=None, context=None):
             build_opts.update(_get_build_options_from_file(path / "build_opts.yml", run_time))
         except FileNotFoundError, TypeError, ValueError:
             # legacy fallback only for sim_telarray
-            if package == "sim_telarray":
+            if package in software_catalog.response_software():
                 try:
                     legacy_path = path.parent / "build_opts.yml"
                     build_opts.update(_get_build_options_from_file(legacy_path, run_time))

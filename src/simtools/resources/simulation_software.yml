@@ -296,6 +296,7 @@ stages:
     software: obdeect
     implementation: simtools.runners.adapter_stages:CorsikaToStreamStage
     converter: true
+    corsika_input: stream
     consumes: [cherenkov_photons]
     produces: photons_ground
     files:
@@ -336,6 +337,7 @@ stages:
     software: obdeect
     implementation: simtools.runners.optics_stage:ObdeectOpticsStage
     single_array_model: true
+    traces_optics: true
     consumes: [photons_ground, photons_telescope]
     produces: photons_camera
     applies: [mirror_reflectivity, telescope_transmission]
@@ -405,6 +407,9 @@ stages:
     consumes: [cherenkov_photons, camera_photons_iact, light_emission_photons]
     produces: camera_events
     production_result: production_sim_telarray
+    corsika_input: multipipe
+    files:
+      output: sim_telarray_output
     options:
       bypass_optics:
         type: string

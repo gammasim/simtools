@@ -2,11 +2,11 @@
 
 import pathlib
 import shlex
-from types import SimpleNamespace
 
 import astropy.units as u
 import pytest
 
+from simtools.runners.chain_spec import parse_chain
 from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runners.stages import StageInputs, StreamTo
 from simtools.runners.stream_fanout import main as stream_fanout_main
@@ -36,11 +36,15 @@ def test_instances_use_first_shower_configuration(corsika_config_mock_array_mode
 
 
 @pytest.mark.parametrize(
-    ("software", "expected"),
-    [(frozenset({"corsika", "obdeect"}), True), (frozenset({"corsika", "sim_telarray"}), False)],
+    ("items", "expected"),
+    [
+        (["corsika", "corsika_to_stream"], True),
+        (["corsika", "sim_telarray"], False),
+        (["corsika"], False),
+    ],
 )
-def test_instances_select_direct_stream_for_obdeect_only(
-    corsika_config_mock_array_model, software, expected
+def test_instances_select_direct_stream_for_stream_readers_only(
+    corsika_config_mock_array_model, items, expected
 ):
     inputs = StageInputs(
         array_models=(),
@@ -48,7 +52,7 @@ def test_instances_select_direct_stream_for_obdeect_only(
         shower_configurations=(corsika_config_mock_array_model,),
         args={},
         context=corsika_config_mock_array_model.context,
-        chain=SimpleNamespace(software=software),
+        chain=parse_chain(items),
     )
 
     (stage,) = CorsikaStage.instances(inputs)

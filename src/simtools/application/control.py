@@ -15,7 +15,7 @@ from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import validate_release
 from simtools.runners import chain_spec
 from simtools.runners.simtools_runner import prepare_runtime_environment
-from simtools.runtime import dependencies
+from simtools.runtime import dependencies, software_catalog
 from simtools.runtime.context import RunContext
 from simtools.visualization import visualize
 
@@ -197,7 +197,7 @@ def initialize_runtime(
     )
     if "corsika" in needs:
         context = context.replace(software=with_installed_build_variants(context.software))
-    validate_simulation_dependencies = "sim_telarray" in needs
+    validate_simulation_dependencies = bool(software_catalog.response_software() & set(needs))
     if validate_simulation_dependencies and not args_dict.get(_DEFER_SIMULATION_VALIDATION, False):
         software = chain_spec.parse_chain(
             args_dict.get("simulation_software", ["sim_telarray"])

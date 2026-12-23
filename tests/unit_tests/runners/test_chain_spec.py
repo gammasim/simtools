@@ -533,3 +533,27 @@ def test_chain_loads_no_obdeect_module():
     )
 
     assert result.returncode == 0, result.stderr
+
+
+CAMERA_ONLY_CHAIN = [
+    "corsika",
+    "obdeect_atmosphere",
+    "obdeect_optics",
+    "sim_telarray:bypass_optics=camera_only",
+]
+
+
+def test_downstream_stage():
+    chain = parse_chain(CAMERA_ONLY_CHAIN)
+    assert chain.downstream_stage("corsika") == "corsika_to_stream"
+    assert chain.downstream_stage("obdeect_optics") == "stream_to_simtel"
+    assert chain.downstream_stage("sim_telarray") is None
+    assert chain.downstream_stage("not_in_chain") is None
+
+
+def test_stage_inputs_role_of_chain():
+    inputs = stages.StageInputs((), (), (), {}, chain=parse_chain(CAMERA_ONLY_CHAIN))
+    assert inputs.has_role("traces_optics")
+    assert inputs.downstream_options("stream_to_simtel")["bypass_optics"] == "camera_only"
+    assert not stages.StageInputs((), (), (), {}).has_role("traces_optics")
+    assert stages.StageInputs((), (), (), {}).downstream_options("stream_to_simtel") == {}
