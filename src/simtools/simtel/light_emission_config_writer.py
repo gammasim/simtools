@@ -360,11 +360,12 @@ class LightEmissionConfigWriter:
         # Map internal shapes to sim_telarray expected tokens
         shape_token_map = {
             "tophat": "simple",
+            "exponential": "exp",
         }
         shape_out = shape_token_map.get(shape, shape)
 
         if shape_out in ("gauss", "simple") and width_ns is not None:
             return f"{shape_out}:{float(width_ns)}"
-        if shape_out == "exponential" and exp_ns is not None:
+        if shape_out == "exp" and exp_ns is not None:
             return f"{shape_out}:{float(exp_ns)}"
         return shape_out
