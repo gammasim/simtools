@@ -19,6 +19,7 @@ from simtools.simulation_software import efficiency, light_sources
 from simtools.simulation_software.atmosphere import (
     DEFAULT_SEED,
     build_atmosphere_request,
+    site_directory_parts,
     write_obdeect_transmission,
 )
 from simtools.simulation_software.obdeect.atmosphere import propagation_command
@@ -148,7 +149,9 @@ class ObdeectAtmosphereStage(CatalogStage):
             request,
             transmission_file=write_obdeect_transmission(
                 request.transmission_file,
-                inputs.context.paths.get_output_directory(OUTPUT_DIRECTORY),
+                inputs.context.paths.get_output_directory(
+                    [OUTPUT_DIRECTORY, *site_directory_parts(array_model.site_model)]
+                ),
             ),
         )
         return [

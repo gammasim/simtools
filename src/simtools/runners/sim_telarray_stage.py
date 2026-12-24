@@ -12,7 +12,11 @@ from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, sim_telarray_env_as_string
 from simtools.simtel.simulator_array import SimulatorArray
 from simtools.simulation_software import efficiency
-from simtools.simulation_software.atmosphere import export_atmosphere_files, write_zero_transmission
+from simtools.simulation_software.atmosphere import (
+    export_atmosphere_files,
+    site_directory_parts,
+    write_zero_transmission,
+)
 from simtools.simulation_software.obdeect import simtel as obdeect_streams
 
 #: Chain option selecting the photons sim_telarray simulates (values: see the catalog).
@@ -69,7 +73,9 @@ def bypass_level(mode, telescope_models):
 
 def _zero_transmission(site_model, context):
     """Write the zero-depth transmission table of a site model; return its file."""
-    directory = context.paths.get_output_directory(ZERO_TRANSMISSION_DIRECTORY)
+    directory = context.paths.get_output_directory(
+        [ZERO_TRANSMISSION_DIRECTORY, *site_directory_parts(site_model)]
+    )
     _profile, transmission = export_atmosphere_files(site_model, directory)
     return write_zero_transmission(transmission, directory)
 

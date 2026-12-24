@@ -198,6 +198,33 @@ def test_get_illuminator_position_keeps_configured_position(simulator_instance):
     simulator_instance.calibration_model.get_parameter_value_with_unit.assert_not_called()
 
 
+def test_write_telescope_position_file_unique_per_wavelength(
+    simulator_instance, tmp_test_directory
+):
+    simulator_instance.io_handler = Mock()
+    simulator_instance.io_handler.get_output_directory.return_value = tmp_test_directory
+    simulator_instance.telescope_model.get_parameter_value_with_unit.return_value = 10 * u.cm
+    illuminator_position = (0 * u.m, 0 * u.m, 1 * u.m)
+
+    paths = []
+    with patch.object(
+        SimulatorLightEmission,
+        "_get_telescope_position_ground_with_axis_offset",
+        return_value=(1 * u.m, 2 * u.m, 3 * u.m),
+    ):
+        for wavelength in (405, 450) * u.nm:
+            simulator_instance.light_emission_config = {
+                "telescope": "LSTN-01",
+                "light_source": "ff-1m",
+                "wavelength": wavelength,
+            }
+            paths.append(simulator_instance.write_telescope_position_file(illuminator_position))
+
+    assert paths[0] != paths[1]
+    assert paths[0].read_text(encoding="utf-8") == "100.0 200.0 300.0 10.0\n"
+    assert paths[1].read_text(encoding="utf-8") == "100.0 200.0 300.0 10.0\n"
+
+
 def test_uses_telescope_position_file_rule(simulator_instance):
     assert simulator_instance.uses_telescope_position_file([0.0, 0.0, -1.0]) is False
     assert simulator_instance.uses_telescope_position_file([0.0, 0.0, -0.9]) is True
@@ -716,7 +743,11 @@ def test_write_telescope_position_file(simulator_instance, tmp_test_directory):
         "telescope": "MSTS-04",
         "light_source": "ILLS-02",
     }
-    expected_file = mock_output_dir / "light_emission" / "telescope_position_MSTS-04_ILLS-02.dat"
+    expected_file = (
+        mock_output_dir
+        / "light_emission"
+        / "telescope_position_MSTS-04_ILLS-02_nowavelength_0_0_100000.dat"
+    )
 
     # Call the method
     result = simulator_instance.write_telescope_position_file(

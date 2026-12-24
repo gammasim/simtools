@@ -644,3 +644,29 @@ def test_zero_transmission_directory_differs_from_atmosphere_stage_directory():
     from simtools.runners import atmosphere_stage, sim_telarray_stage
 
     assert sim_telarray_stage.ZERO_TRANSMISSION_DIRECTORY != atmosphere_stage.OUTPUT_DIRECTORY
+
+
+def test_zero_transmission_directory_depends_on_site_and_model_version(tmp_path):
+    """Sites and model versions write their transmission tables to separate directories."""
+    from simtools.runners import sim_telarray_stage
+
+    context = SimpleNamespace(
+        paths=SimpleNamespace(
+            get_output_directory=lambda parts: tmp_path.joinpath(*parts),
+        )
+    )
+    site_model = SimpleNamespace(site="North", model_version="6.0.0")
+
+    with (
+        patch.object(
+            sim_telarray_stage,
+            "export_atmosphere_files",
+            return_value=(tmp_path / "profile.dat", tmp_path / "transmission.dat"),
+        ) as export_files,
+        patch.object(sim_telarray_stage, "write_zero_transmission") as write_zero,
+    ):
+        sim_telarray_stage._zero_transmission(site_model, context)
+
+    expected_directory = tmp_path / "atmosphere_zero" / "North" / "6.0.0"
+    assert export_files.call_args.args[1] == expected_directory
+    assert write_zero.call_args.args[1] == expected_directory

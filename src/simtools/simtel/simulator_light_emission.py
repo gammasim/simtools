@@ -525,9 +525,10 @@ class SimulatorLightEmission(RunnerBase):
         cal = self.get_file_name_token(
             self.light_emission_config.get("light_source") or "calibration"
         )
+        position_cm = "_".join(f"{coord.to_value(u.cm):.0f}" for coord in illuminator_position)
         telescope_position_file = (
             self.io_handler.get_output_directory("light_emission")
-            / f"telescope_position_{tel}_{cal}.dat"
+            / f"telescope_position_{tel}_{cal}_{self.get_wavelength_file_token()}_{position_cm}.dat"
         )
         telescope_position_file.write_text(f"{x_tel} {y_tel} {z_tel} {radius}\n", encoding="utf-8")
         return telescope_position_file
@@ -567,6 +568,13 @@ class SimulatorLightEmission(RunnerBase):
             return True
         is_default_down = np.allclose(vec[:3], [0.0, 0.0, -1.0], atol=1e-6)
         return not is_default_down
+
+    def get_wavelength_file_token(self):
+        """Return a file-name token for the wavelength of this simulation job."""
+        wavelength = self.light_emission_config.get("wavelength")
+        if wavelength is None:
+            return "nowavelength"
+        return f"{wavelength.to_value(u.nm):g}nm"
 
     @staticmethod
     def get_file_name_token(value):
