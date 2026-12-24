@@ -384,6 +384,7 @@ def test_build_production_grid_engine_resolves_layout_name(
     mock_production_grid_engine.assert_called_once_with(
         axes={
             "offset": {"range": [0.0, 10.0], "binning": 2, "scaling": "linear", "units": "deg"},
+            "position_angle": {"range": [0.0, 0.0], "binning": 1, "units": "deg"},
             "azimuth": {
                 "range": [310.0, 20.0],
                 "binning": 3,
@@ -1356,3 +1357,92 @@ def test_build_rows_for_point_assigns_run_index_per_energy_range():
     assert [row["run_index"] for row in second_range] == [0, 1]
     assert first_range[0]["grid_point_id"] != second_range[0]["grid_point_id"]
     assert [row["run_number"] for row in rows] == [1, 2, 1, 2]
+
+
+def _offset_axes(offset_range, position_angle_range=None):
+    axes = {
+        "zenith_angle": {"range": [20, 20], "binning": 1, "units": "deg"},
+        "azimuth": {"range": [0, 0], "binning": 1, "units": "deg"},
+        "offset": {"range": offset_range, "binning": 2, "units": "deg"},
+    }
+    if position_angle_range is not None:
+        axes["position_angle"] = {"range": position_angle_range, "binning": 2, "units": "deg"}
+    return axes
+
+
+def test_build_axes_dict_from_cli_args_defaults_position_angle_to_zero():
+    axes = build_axes_dict_from_cli_args(_horizontal_shared_axis_args({"all": "alpha"}))
+
+    assert axes["position_angle"] == {"range": [0.0, 0.0], "binning": 1, "units": "deg"}
+
+
+def test_build_axes_dict_from_cli_args_accepts_position_angle_axis():
+    args = _horizontal_shared_axis_args({"all": "alpha"})
+    args["axis"].append(["position_angle", "0", "deg", "270", "deg", "4"])
+
+    axes = build_axes_dict_from_cli_args(args)
+
+    assert axes["position_angle"]["range"] == [0.0, 270.0]
+    assert axes["position_angle"]["binning"] == 4
+
+
+def test_extra_axis_points_combine_offset_and_position_angle_without_duplicates():
+    engine = _make_engine(_offset_axes([0, 2], [0, 90]))
+
+    points = engine._extra_axis_points(("zenith_angle", "azimuth"))
+
+    assert [(p["offset"].value, p["position_angle"].value) for p in points] == [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 90.0),
+    ]
+
+
+def _off_axis_point(**overrides):
+    return {
+        "azimuth": 180 * u.deg,
+        ZENITH_ANGLE_KEY: 20 * u.deg,
+        "offset": 0 * u.deg,
+        "position_angle": 0 * u.deg,
+        **overrides,
+    }
+
+
+@patch("simtools.production_configuration.grid._generate_observation_grids_per_layout")
+def test_build_simulation_jobs_writes_source_offset_to_rows(mock_grids, run_context):
+    args_dict = _base_simulation_jobs_args()
+    args_dict["view_cone"] = [0 * u.deg, 0 * u.deg]
+    mock_grids.return_value = _observation_grid_return(_off_axis_point())
+    on_axis = build_simulation_jobs(args_dict, context=run_context)
+    mock_grids.return_value = _observation_grid_return(
+        _off_axis_point(offset=2 * u.deg, position_angle=90 * u.deg)
+    )
+    off_axis = build_simulation_jobs(args_dict, context=run_context)
+    other_angle = _observation_grid_return(
+        _off_axis_point(offset=2 * u.deg, position_angle=180 * u.deg)
+    )
+    mock_grids.return_value = other_angle
+    other = build_simulation_jobs(args_dict, context=run_context)
+
+    assert on_axis[0]["source_offset"] == 0 * u.deg
+    assert off_axis[0]["source_offset"] == 2 * u.deg
+    assert off_axis[0]["source_position_angle"] == 90 * u.deg
+    assert len({on_axis[0]["grid_point_id"], off_axis[0]["grid_point_id"]}) == 2
+    assert off_axis[0]["grid_point_id"] != other[0]["grid_point_id"]
+
+
+@patch("simtools.production_configuration.grid._generate_observation_grids_per_layout")
+def test_build_simulation_jobs_rejects_source_offset_for_diffuse_runs(mock_grids, run_context):
+    mock_grids.return_value = _observation_grid_return(_off_axis_point(offset=2 * u.deg))
+
+    with pytest.raises(ValueError, match="point-source"):
+        build_simulation_jobs(_base_simulation_jobs_args(), context=run_context)
+
+
+def test_grid_point_id_of_zero_offset_matches_on_axis_point():
+    on_axis = _identity_point()
+    zero_offset = _identity_point(source_offset=0 * u.deg, source_position_angle=0 * u.deg)
+    off_axis = _identity_point(source_offset=1 * u.deg, source_position_angle=0 * u.deg)
+
+    assert grid_point_id(on_axis, _ENERGY_RANGE) == grid_point_id(zero_offset, _ENERGY_RANGE)
+    assert grid_point_id(on_axis, _ENERGY_RANGE) != grid_point_id(off_axis, _ENERGY_RANGE)

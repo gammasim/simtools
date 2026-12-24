@@ -577,3 +577,48 @@ def test_resolve_job_grid_arguments_rejects_base_seed_without_job_grid(capsys):
         jobs_io.resolve_job_grid_arguments(args, {"base_seed": "cli"}, argparse.ArgumentParser())
 
     assert "'--base_seed' requires '--job_grid_file'." in capsys.readouterr().err
+
+
+def test_serialize_and_read_job_grid_with_source_offset(tmp_test_directory):
+    output_file = Path(tmp_test_directory) / "job_grid.ecsv"
+    rows = [
+        {**_job_rows()[0], "source_offset": 0.0 * u.deg, "source_position_angle": 0.0 * u.deg},
+        {
+            **_job_rows()[0],
+            "run_number": 11,
+            "source_offset": 2.0 * u.deg,
+            "source_position_angle": 90.0 * u.deg,
+        },
+    ]
+
+    jobs_io.serialize_job_grid(rows, output_file, metadata=_metadata())
+    read_rows, _ = jobs_io.read_job_grid(output_file)
+
+    assert read_rows[0]["source_offset"].to_value(u.deg) == pytest.approx(0.0)
+    assert read_rows[1]["source_offset"].to_value(u.deg) == pytest.approx(2.0)
+    assert read_rows[1]["source_position_angle"].to_value(u.deg) == pytest.approx(90.0)
+
+
+def test_job_grid_row_to_simulate_prod_args_maps_source_offset():
+    row = {
+        **_job_rows()[0],
+        "source_offset": 2.0 * u.deg,
+        "source_position_angle": 90.0 * u.deg,
+    }
+
+    args = jobs_io.job_grid_row_to_simulate_prod_args(row)
+
+    assert args["source_offset"].to_value(u.deg) == pytest.approx(2.0)
+    assert args["source_position_angle"].to_value(u.deg) == pytest.approx(90.0)
+    assert "source_offset" not in jobs_io.job_grid_row_to_simulate_prod_args(_job_rows()[0])
+
+
+def test_source_offset_is_job_grid_exclusive_and_simulate_prod_option():
+    assert {"source_offset", "source_position_angle"} <= (
+        jobs_io.SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS
+    )
+    parsed = app.APPLICATION.build_parser().parse_args(
+        ["--source_offset", "2 deg", "--source_position_angle", "30"]
+    )
+    assert parsed.source_offset.to_value(u.deg) == pytest.approx(2.0)
+    assert parsed.source_position_angle.to_value(u.deg) == pytest.approx(30.0)

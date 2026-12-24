@@ -47,6 +47,7 @@ SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS = frozenset(
     """primary azimuth_angle zenith_angle energy_range core_scatter view_cone showers_per_run
     model_version array_layout_name corsika_le_interaction corsika_he_interaction
     corsika_hadronic_transition_energy run_number run_number_offset site simulation_software
+    source_offset source_position_angle
     """.split()
 )
 _SIMULATE_PROD_PATH_FIELDS = (
@@ -305,7 +306,13 @@ def job_grid_row_to_simulate_prod_args(job_row, metadata=None):
     }
     if job_row.get("corsika_hadronic_transition_energy") is not None:
         args["corsika_hadronic_transition_energy"] = job_row["corsika_hadronic_transition_energy"]
-    args.update({key: job_row[key] for key in ("ha", "dec") if job_row.get(key) is not None})
+    args.update(
+        {
+            key: job_row[key]
+            for key in ("ha", "dec", "source_offset", "source_position_angle")
+            if job_row.get(key) is not None
+        }
+    )
 
     metadata = metadata or {}
     if metadata.get("simulation_software") and not isinstance(

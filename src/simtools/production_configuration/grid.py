@@ -20,6 +20,7 @@ from astropy.units import Quantity
 from simtools import constants
 from simtools.layout.array_layout_utils import resolve_array_layout_name
 from simtools.model.site_model import SiteModel
+from simtools.production_configuration import source_offset
 from simtools.production_configuration.corsika_limits_lookup import (
     CorsikaLimitsLookup,
     attach_lookup_limits_to_point,
@@ -47,6 +48,7 @@ _GRID_AXIS_ENGINE_NAMES = {
     "ha": "ha",
     "dec": "dec",
     "offset": "offset",
+    "position_angle": "position_angle",
 }
 _HORIZONTAL_AXES = ("azimuth", "zenith")
 _HADEC_AXES = ("ha", "dec")
@@ -180,10 +182,10 @@ class ProductionGridEngine:
         extra_grid = np.meshgrid(*[v.value for v in extra_axes.values()], indexing="ij")
         combinations = np.vstack(list(map(np.ravel, extra_grid))).T
         units = [v.unit for v in extra_axes.values()]
-        return [
+        return source_offset.merge_zero_offset_points(
             {key: Quantity(combination[i], units[i]) for i, key in enumerate(extra_axes)}
             for combination in combinations
-        ]
+        )
 
     def _add_lookup_limits_to_point(self, point, zenith, azimuth):
         """Interpolate and attach lookup-table limits to a grid point."""
@@ -663,6 +665,7 @@ def build_axes_dict_from_cli_args(args_dict):
     if "offset" not in axis_configs:
         raise ValueError("Missing required shared axis definition(s): offset.")
 
+    axis_configs.setdefault("position_angle", dict(source_offset.DEFAULT_POSITION_ANGLE_AXIS))
     direction_axes = _HADEC_AXES if coordinate_system == "ha_dec" else _HORIZONTAL_AXES
     density = _parse_direction_grid_density(args_dict.get("direction_grid_density"))
     if density is not None:
@@ -673,7 +676,7 @@ def build_axes_dict_from_cli_args(args_dict):
 
     return {
         _GRID_AXIS_ENGINE_NAMES[axis_name]: axis_configs[axis_name]
-        for axis_name in ("offset", *direction_axes)
+        for axis_name in ("offset", "position_angle", *direction_axes)
     }
 
 
@@ -1104,7 +1107,7 @@ def grid_point_id(point_identity, configured_energy_range):
     """
     fields = {
         key: _grid_identity_value(point_identity[key])
-        for key in _GRID_POINT_IDENTITY_KEYS
+        for key in (*_GRID_POINT_IDENTITY_KEYS, *source_offset.offset_identity_keys(point_identity))
         if point_identity.get(key) is not None
     }
     fields["configured_energy_range"] = [
@@ -1421,6 +1424,9 @@ def build_simulation_jobs(args_dict, context=None):
             for hadec_key in ("ha", "dec"):
                 if point.get(hadec_key) is not None:
                     observation_params[hadec_key] = point[hadec_key]
+            observation_params.update(
+                source_offset.source_offset_fields(point, selected_view_cone_max)
+            )
             if corsika_hadronic_transition_energy is not None:
                 observation_params["corsika_hadronic_transition_energy"] = (
                     corsika_hadronic_transition_energy
