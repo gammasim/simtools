@@ -1,5 +1,5 @@
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 
 import astropy.units as u
 import numpy as np
@@ -16,6 +16,7 @@ from simtools.histogram.fits import (
 from simtools.histogram.histogram import Histogram
 from simtools.io import fits_stream_writer, table_handler
 from simtools.io.ascii_handler import collect_data_from_file
+from simtools.job_execution.worker import load_job_payload, write_job_payload
 from simtools.production_configuration.trigger_histograms import (
     TRIGGER_HISTOGRAM_BINS_TABLE,
     TRIGGER_HISTOGRAM_METADATA_TABLE,
@@ -421,6 +422,20 @@ def test_write_directory_products_submits_one_job_per_group(
     assert jobs[0].mount_paths == (input_directory.resolve(),)
     assert jobs[1].mount_paths == (input_directory.resolve(),)
     assert jobs[0].output_paths != jobs[1].output_paths
+
+
+def test_directory_jobs_serialize_read_only_arguments(mocker, tmp_test_directory, run_context):
+    tmp_test_directory = Path(tmp_test_directory)
+    (tmp_test_directory / "gamma.reduced_event_data.fits.zst").touch()
+    run_context.paths.output_path["default"] = tmp_test_directory / "output"
+    submit_jobs = mocker.patch("simtools.production_configuration.trigger_histograms.submit_jobs")
+    args_dict = {"event_data_directory": tmp_test_directory, "backend": "htcondor"}
+
+    _write_directory_products(MappingProxyType(args_dict), context=run_context)
+
+    payload = tmp_test_directory / "job.json"
+    write_job_payload(submit_jobs.call_args.args[0][0], payload)
+    assert load_job_payload(payload).item["args_dict"]["backend"] == "htcondor"
 
 
 def test_write_directory_group_job_uses_local_inner_execution(mocker):

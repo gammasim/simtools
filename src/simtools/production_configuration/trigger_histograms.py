@@ -567,7 +567,8 @@ def _group_job(index, args_dict, context, item, mount_paths, output_paths):
         job_id=f"trigger-histograms-{index:06d}",
         index=index,
         function=_write_directory_group_job,
-        item={"args_dict": args_dict, **item},
+        # worker payloads cannot hold the read-only mapping of the application arguments
+        item={"args_dict": dict(args_dict), **item},
         context_spec=context.to_spec(),
         mount_paths=mount_paths,
         output_paths=output_paths,
