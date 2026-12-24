@@ -818,3 +818,13 @@ def mock_results():
             "br_viewcone_max": 10.0 * u.deg,
         }
     ]
+
+
+def test_integral_limits_raises_when_events_do_not_exceed_loss_min_events():
+    hist = np.array([1.0, 2.0, 3.0])
+    bin_edges = np.array([0.0, 25.0, 50.0, 75.0])
+
+    with pytest.raises(ValueError, match="no limit can be derived"):
+        derive_corsika_limits._integral_limits(
+            hist, bin_edges, loss_fraction=0.1, loss_min_events=10
+        )

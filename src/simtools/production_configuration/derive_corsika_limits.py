@@ -950,8 +950,18 @@ def _integral_limits(hist, bin_edges, loss_fraction, loss_min_events=10):
     -------
     float
         Bin edge value corresponding to the threshold.
+
+    Raises
+    ------
+    ValueError
+        If the histogram contains no more events than ``loss_min_events``.
     """
     total_events = np.sum(hist)
+    if total_events <= loss_min_events:
+        raise ValueError(
+            f"Histogram contains {total_events} events, not more than loss_min_events "
+            f"({loss_min_events}); no limit can be derived. Simulate more events."
+        )
     # Keep-threshold corresponding to a strictly greater-than requested absolute event loss.
     max_kept_for_min_loss = np.nextafter(total_events - float(loss_min_events), -np.inf)
     threshold = min(

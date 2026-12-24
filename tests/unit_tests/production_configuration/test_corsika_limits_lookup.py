@@ -101,11 +101,12 @@ def test_interpolate_point_returns_interpolated_values(corsika_limits_for_test_f
         array_layout_name=ARRAY_LAYOUT_NAME,
     )
 
-    interpolated = lookup.interpolate_point(20 * u.deg, 0 * u.deg, nsb=0.24)
+    interpolated, extrapolated = lookup.interpolate_point(20 * u.deg, 0 * u.deg, nsb=0.24)
 
     assert_quantity_allclose(interpolated["lower_energy_limit"], 0.003 * u.TeV)
     assert_quantity_allclose(interpolated["upper_radius_limit"], 1225.0 * u.m)
     assert_quantity_allclose(interpolated["viewcone_radius"], 10.0 * u.deg)
+    assert extrapolated is False
 
 
 def _write_2d_lookup_table(tmp_test_directory, file_name):
@@ -134,16 +135,37 @@ def _write_2d_lookup_table(tmp_test_directory, file_name):
     return lookup_file
 
 
-def test_interpolate_point_falls_back_to_nearest_for_out_of_domain_point(tmp_test_directory):
-    lookup_file = _write_2d_lookup_table(tmp_test_directory, "corsika_limits_outside_domain.ecsv")
+def test_interpolate_point_raises_for_out_of_domain_point_by_default(tmp_test_directory):
+    lookup_file = _write_2d_lookup_table(tmp_test_directory, "corsika_limits_outside_default.ecsv")
 
     lookup = CorsikaLimitsLookup(lookup_file, array_layout_name="2d-array")
 
-    interpolated = lookup.interpolate_point(10 * u.deg, 0 * u.deg, nsb=1)
+    with pytest.raises(ValueError, match="outside the CORSIKA limits lookup table"):
+        lookup.interpolate_point(10 * u.deg, 0 * u.deg, nsb=1)
+
+
+def test_interpolate_point_raises_for_nsb_not_in_lookup_table(tmp_test_directory):
+    lookup_file = _write_2d_lookup_table(tmp_test_directory, "corsika_limits_nsb_mismatch.ecsv")
+
+    lookup = CorsikaLimitsLookup(lookup_file, array_layout_name="2d-array")
+
+    with pytest.raises(ValueError, match="outside the CORSIKA limits lookup table"):
+        lookup.interpolate_point(30 * u.deg, 90 * u.deg, nsb=5)
+
+
+def test_interpolate_point_falls_back_to_nearest_for_out_of_domain_point(tmp_test_directory):
+    lookup_file = _write_2d_lookup_table(tmp_test_directory, "corsika_limits_outside_domain.ecsv")
+
+    lookup = CorsikaLimitsLookup(
+        lookup_file, array_layout_name="2d-array", allow_extrapolation=True
+    )
+
+    interpolated, extrapolated = lookup.interpolate_point(10 * u.deg, 0 * u.deg, nsb=1)
 
     assert_quantity_allclose(interpolated["lower_energy_limit"], 0.01 * u.TeV)
     assert_quantity_allclose(interpolated["upper_radius_limit"], 800.0 * u.m)
     assert_quantity_allclose(interpolated["viewcone_radius"], 6.0 * u.deg)
+    assert extrapolated is True
 
 
 def test_prepare_point_interpolators_supports_two_varying_dimensions(tmp_test_directory):
@@ -154,8 +176,9 @@ def test_prepare_point_interpolators_supports_two_varying_dimensions(tmp_test_di
 
     assert lookup.lookup_interpolation_axes == [0, 1]
 
-    interpolated = lookup.interpolate_point(30 * u.deg, 90 * u.deg, nsb=1)
+    interpolated, extrapolated = lookup.interpolate_point(30 * u.deg, 90 * u.deg, nsb=1)
 
     assert_quantity_allclose(interpolated["lower_energy_limit"], 0.025 * u.TeV)
     assert_quantity_allclose(interpolated["upper_radius_limit"], 950.0 * u.m)
     assert_quantity_allclose(interpolated["viewcone_radius"], 7.5 * u.deg)
+    assert extrapolated is False

@@ -34,6 +34,7 @@ from simtools.production_configuration.grid_scaling import (
     scale_energy_max_for_zenith_angle,
 )
 from simtools.production_configuration.jobs_io import (
+    EXTRAPOLATED_LIMITS_KEY,
     build_job_grid_summary,
     format_quantity_field,
     serialize_job_grid,
@@ -111,6 +112,7 @@ class ProductionGridEngine:
         lookup_table=None,
         array_layout_name=None,
         lookup_nsb_rate=None,
+        allow_extrapolation=False,
     ):
         """Initialize the production-grid engine."""
         self.axes = axes["axes"] if "axes" in axes else axes
@@ -125,7 +127,9 @@ class ProductionGridEngine:
         self._limits_lookup = None
         if self.lookup_table:
             self._limits_lookup = CorsikaLimitsLookup(
-                lookup_table=lookup_table, array_layout_name=array_layout_name
+                lookup_table=lookup_table,
+                array_layout_name=array_layout_name,
+                allow_extrapolation=allow_extrapolation,
             )
             self._limits_lookup.prepare_point_interpolators()
         self.target_values = self._generate_target_values()
@@ -206,8 +210,11 @@ class ProductionGridEngine:
         if isinstance(nsb_value, Quantity):
             nsb_value = nsb_value.value
         point["nsb_rate"] = float(nsb_value)
-        limits = self._limits_lookup.interpolate_point(zenith, azimuth, float(nsb_value))
+        limits, extrapolated = self._limits_lookup.interpolate_point(
+            zenith, azimuth, float(nsb_value)
+        )
         attach_lookup_limits_to_point(point, limits, self._limits_lookup.lookup_field_units)
+        point[EXTRAPOLATED_LIMITS_KEY] = extrapolated
 
     def _generate_grid_from_hadec_axes(self, include_horizontal_coordinates=False):
         """Generate grid points from explicit HA/Dec axes definitions."""
@@ -782,6 +789,7 @@ def build_production_grid_engine(
         lookup_table=args_dict.get("corsika_limits"),
         array_layout_name=resolved_layout_name,
         lookup_nsb_rate=_resolve_nsb_rate(args_dict, resolved_model_version, context=context),
+        allow_extrapolation=bool(args_dict.get("allow_extrapolation", False)),
     )
 
 
@@ -1015,11 +1023,9 @@ def _generate_observation_points_from_axes(
     for azimuth, zenith in itertools.product(azimuth_values, zenith_values):
         point = {"azimuth": azimuth, "zenith_angle": zenith, "nsb_rate": float(nsb_rate)}
         if corsika_limits is not None:
-            attach_lookup_limits_to_point(
-                point,
-                corsika_limits.interpolate_point(zenith, azimuth, nsb=nsb_rate),
-                corsika_limits.lookup_field_units,
-            )
+            limits, extrapolated = corsika_limits.interpolate_point(zenith, azimuth, nsb=nsb_rate)
+            attach_lookup_limits_to_point(point, limits, corsika_limits.lookup_field_units)
+            point[EXTRAPOLATED_LIMITS_KEY] = extrapolated
         points.append(point)
     return points
 
@@ -1076,6 +1082,12 @@ def _log_generated_row_summary(rows):
         summary["showers_per_run_max"],
         summary["showers_per_run_configured_max"],
     )
+    if summary["extrapolated_limits_rows"]:
+        logger.warning(
+            "%d simulation rows use extrapolated CORSIKA limits (see column '%s').",
+            summary["extrapolated_limits_rows"],
+            EXTRAPOLATED_LIMITS_KEY,
+        )
     logger.info("Total showers for the entire production: %d.", summary[TOTAL_SHOWERS_ARGUMENT])
 
 
@@ -1118,7 +1130,11 @@ def _generate_observation_grids_per_layout(
                 ).generate_simulation_grid()
             else:
                 corsika_limits = (
-                    CorsikaLimitsLookup(corsika_limits_path, array_layout_name=resolved_layout_name)
+                    CorsikaLimitsLookup(
+                        corsika_limits_path,
+                        array_layout_name=resolved_layout_name,
+                        allow_extrapolation=bool(args_dict.get("allow_extrapolation", False)),
+                    )
                     if corsika_limits_path is not None
                     else None
                 )
@@ -1247,9 +1263,9 @@ def build_simulation_jobs(args_dict, context=None):
                 "configured_view_cone_max": view_cone[1],
                 "lookup_view_cone_max": lookup_view_cone_max,
             }
-            for hadec_key in ("ha", "dec"):
-                if point.get(hadec_key) is not None:
-                    observation_params[hadec_key] = point[hadec_key]
+            for point_key in ("ha", "dec", EXTRAPOLATED_LIMITS_KEY):
+                if point.get(point_key) is not None:
+                    observation_params[point_key] = point[point_key]
             if corsika_hadronic_transition_energy is not None:
                 observation_params["corsika_hadronic_transition_energy"] = (
                     corsika_hadronic_transition_energy

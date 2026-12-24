@@ -59,6 +59,14 @@ _GRID_ARGUMENTS = (
         metavar="FILE",
         help="ECSV lookup table of direction-dependent CORSIKA simulation limits.",
     ),
+    cli.ArgumentDefinition(
+        "allow_extrapolation",
+        action="store_true",
+        help=(
+            "Use nearest-neighbour CORSIKA limits for grid points outside the lookup table "
+            "(with a warning) instead of raising an error."
+        ),
+    ),
     cli.NUMBER_OF_RUNS(help="Runs generated per grid point."),
     cli.ArgumentDefinition(
         "total_showers",

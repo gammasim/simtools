@@ -398,6 +398,7 @@ def test_build_production_grid_engine_resolves_layout_name(
         lookup_table="limits.ecsv",
         array_layout_name="beta",
         lookup_nsb_rate=0.42,
+        allow_extrapolation=False,
     )
     mock_build_observing_location.assert_called_once_with(
         site="North", model_version="7.0.0", context=None
@@ -576,11 +577,14 @@ def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
 
 def test_generate_observation_points_from_axes_adds_lookup_limits():
     corsika_limits = Mock()
-    corsika_limits.interpolate_point.return_value = {
-        "lower_energy_limit": 0.05,
-        "upper_radius_limit": 150.0,
-        "viewcone_radius": 3.0,
-    }
+    corsika_limits.interpolate_point.return_value = (
+        {
+            "lower_energy_limit": 0.05,
+            "upper_radius_limit": 150.0,
+            "viewcone_radius": 3.0,
+        },
+        True,
+    )
     corsika_limits.lookup_field_units = {
         "lower_energy_limit": u.TeV,
         "upper_radius_limit": u.m,
@@ -601,6 +605,7 @@ def test_generate_observation_points_from_axes_adds_lookup_limits():
         nsb=0.37,
     )
     assert points[0]["nsb_rate"] == pytest.approx(0.37)
+    assert points[0]["extrapolated_limits"] is True
     assert_quantity_allclose(points[0]["lower_energy_limit"], 0.05 * u.TeV)
     assert_quantity_allclose(points[0]["upper_radius_limit"], 150 * u.m)
     assert_quantity_allclose(points[0]["viewcone_radius"], 3 * u.deg)
@@ -916,17 +921,21 @@ def test_add_lookup_limits_to_point_uses_engine_lookup_nsb_rate():
     engine = _make_engine(lookup_table=None, lookup_nsb_rate=1.7)
     engine.lookup_table = "limits.ecsv"
     engine._limits_lookup = Mock(lookup_field_units=None)
-    engine._limits_lookup.interpolate_point.return_value = {
-        "lower_energy_threshold": 0.02,
-        "upper_scatter_radius": 120.0,
-        "viewcone_radius": 3.5,
-    }
+    engine._limits_lookup.interpolate_point.return_value = (
+        {
+            "lower_energy_threshold": 0.02,
+            "upper_scatter_radius": 120.0,
+            "viewcone_radius": 3.5,
+        },
+        False,
+    )
     point = {}
 
     engine._add_lookup_limits_to_point(point, zenith=20.0, azimuth=180.0)
 
     engine._limits_lookup.interpolate_point.assert_called_once_with(20.0, 180.0, 1.7)
     assert point["nsb_rate"] == pytest.approx(1.7)
+    assert point["extrapolated_limits"] is False
     assert_quantity_allclose(point["lower_energy_limit"], 0.02 * u.TeV)
     assert_quantity_allclose(point["upper_radius_limit"], 120 * u.m)
     assert_quantity_allclose(point["viewcone_radius"], 3.5 * u.deg)
@@ -1124,6 +1133,7 @@ def test_init_with_lookup_prepares_point_interpolation(mock_corsika_limits_looku
     mock_corsika_limits_lookup.assert_called_once_with(
         lookup_table="limits.ecsv",
         array_layout_name="alpha",
+        allow_extrapolation=False,
     )
     mock_corsika_limits_lookup.return_value.prepare_point_interpolators.assert_called_once_with()
 

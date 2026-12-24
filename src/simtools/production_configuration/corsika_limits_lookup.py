@@ -53,12 +53,18 @@ class CorsikaLimitsLookup:
         Path to the lookup-table ECSV file.
     array_layout_name : str, optional
         Array layout name used to select lookup-table rows.
+    allow_extrapolation : bool, optional
+        Use nearest-neighbour values outside the lookup-table domain (with a warning)
+        instead of raising an error.
     """
 
-    def __init__(self, lookup_table, array_layout_name=None):
+    def __init__(self, lookup_table, array_layout_name=None, allow_extrapolation=False):
         """Initialize lookup-table access."""
         self.lookup_table = lookup_table
         self.array_layout_name = array_layout_name
+        self.allow_extrapolation = allow_extrapolation
+        self._fixed_nsb_level = None
+        self._extrapolation_warned = False
         self.lookup_points_for_interpolation = None
         self.lookup_values_for_interpolation = None
         self.lookup_interpolators_for_point = None
@@ -143,6 +149,8 @@ class CorsikaLimitsLookup:
                 key: lookup_arrays[key] for key in self.available_lookup_fields
             }
 
+        if 2 not in self.lookup_interpolation_axes:
+            self._fixed_nsb_level = float(lookup_arrays["points"][0, 2])
         if len(self.lookup_interpolation_axes) < 2:
             raise ValueError(
                 "Lookup table does not contain enough unique points for interpolation. "
@@ -192,8 +200,9 @@ class CorsikaLimitsLookup:
 
         Returns
         -------
-        dict
-            Interpolated lower-energy threshold, scatter radius, and viewcone radius.
+        tuple[dict, bool]
+            Interpolated lower-energy threshold, scatter radius, and viewcone radius, and
+            whether the point lies outside the lookup table (extrapolated values).
         """
         if self.lookup_interpolators_for_point is None:
             self.prepare_point_interpolators()
@@ -209,32 +218,57 @@ class CorsikaLimitsLookup:
             dtype=float,
         )
         interpolation_target = target[:, self.lookup_interpolation_axes]
+        extrapolated = False
+        if self._fixed_nsb_level is not None and not np.isclose(
+            target[0, 2], self._fixed_nsb_level
+        ):
+            self._handle_extrapolation(target[0])
+            extrapolated = True
         interpolated_limits = {}
         for key in self.available_lookup_fields:
             linear_interpolator, nearest_interpolator = self.lookup_interpolators_for_point[key]
-            interpolated_value = float(
-                self._interpolate_with_nearest_fallback(
-                    linear_interpolator,
-                    nearest_interpolator,
-                    interpolation_target,
-                )[0]
+            interpolated, field_extrapolated = self._interpolate_with_nearest_fallback(
+                linear_interpolator,
+                nearest_interpolator,
+                interpolation_target,
+                target[0],
             )
-            interpolated_limits[key] = interpolated_value * self.lookup_field_units[key]
-        return interpolated_limits
+            extrapolated = extrapolated or field_extrapolated
+            interpolated_limits[key] = float(interpolated[0]) * self.lookup_field_units[key]
+        return interpolated_limits, extrapolated
 
-    @staticmethod
+    def _handle_extrapolation(self, target):
+        """Raise for an out-of-domain target unless extrapolation is allowed (then warn once)."""
+        message = (
+            f"Target (zenith, azimuth, nsb) = {tuple(float(value) for value in target)} lies "
+            "outside the CORSIKA limits lookup table. Extend the lookup table, or set "
+            "--allow_extrapolation to use nearest-neighbour limits."
+        )
+        if not self.allow_extrapolation:
+            raise ValueError(message)
+        if not self._extrapolation_warned:
+            logger.warning(f"{message} Extrapolated limits are flagged in the job rows.")
+            self._extrapolation_warned = True
+
     def _interpolate_with_nearest_fallback(
+        self,
         linear_interpolator,
         nearest_interpolator,
         interpolation_target,
+        target,
     ):
-        """Interpolate and replace out-of-hull NaNs with nearest-neighbor values."""
+        """Interpolate and replace out-of-hull NaNs with nearest-neighbor values.
+
+        Returns the interpolated values and whether any NaN (extrapolated value) was replaced.
+        """
         interpolated = np.asarray(linear_interpolator(interpolation_target), dtype=float)
         nan_mask = np.isnan(interpolated)
-        if np.any(nan_mask):
+        extrapolated = bool(np.any(nan_mask))
+        if extrapolated:
+            self._handle_extrapolation(target)
             nearest_values = np.asarray(nearest_interpolator(interpolation_target), dtype=float)
             interpolated[nan_mask] = nearest_values[nan_mask]
-        return interpolated
+        return interpolated, extrapolated
 
     @staticmethod
     def _get_varying_axes(points):
