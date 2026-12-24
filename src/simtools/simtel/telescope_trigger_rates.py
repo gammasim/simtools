@@ -25,6 +25,11 @@ PARTICLE_SPECTRUM_MAP = {
     "electron": IRFDOC_ELECTRON_SPECTRUM,
 }
 
+
+class NoTriggeredEventsError(ValueError):
+    """Raised when the event data contain no triggered events."""
+
+
 #: Supported spectrum type names in YAML spectrum files.
 _SPECTRUM_TYPES = {
     "PowerLaw": PowerLaw,
@@ -107,6 +112,8 @@ def _calculate_trigger_rates(histograms, array_name, cr_spectrum_file=None):
         is selected automatically based on the primary particle in the simulation data.
     """
     efficiency = histograms.histograms.get("energy_eff")
+    if efficiency is None:
+        raise NoTriggeredEventsError(f"No triggered events for array {array_name}")
     energy_axis = efficiency.edges[0]
 
     primary_particle = histograms.file_info.get("primary_particle")

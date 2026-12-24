@@ -16,7 +16,10 @@ from simtools.simtel.nsb_trigger_calculator import (
     extract_run_number,
     extract_threshold,
 )
-from simtools.simtel.telescope_trigger_rates import telescope_trigger_rates
+from simtools.simtel.telescope_trigger_rates import (
+    NoTriggeredEventsError,
+    telescope_trigger_rates,
+)
 from simtools.visualization import visualize
 
 _logger = logging.getLogger(__name__)
@@ -215,6 +218,10 @@ def _calculate_proton_statistics_for_threshold(run_files, args, context):
         if rate is not None:
             run_rates[run] = rate
 
+    lost_files = [str(run_files[run]) for run in sorted(run_files) if run not in run_rates]
+    if lost_files:
+        raise ValueError(f"Proton rate failed for {len(lost_files)} run file(s): {lost_files}")
+
     rates = list(run_rates.values())
     if not rates:
         return {
@@ -269,16 +276,12 @@ def _calculate_proton_rate_for_file(hdf5_file, args, context):
 
         return None
 
-    except TypeError as e:
-        if "NoneType" in str(e):
-            _logger.info(f"No triggered event data found in {hdf5_file}; using 0 Hz")
-            return 0.0
+    except NoTriggeredEventsError:
+        _logger.info(f"No triggered event data found in {hdf5_file}; using 0 Hz")
+        return 0.0
 
-        _logger.debug(f"Error calculating rate for {hdf5_file}: {e}")
-        return None
-
-    except (OSError, KeyError, ValueError, AttributeError) as e:
-        _logger.debug(f"Error calculating rate for {hdf5_file}: {e}")
+    except (OSError, KeyError, ValueError, TypeError, AttributeError) as e:
+        _logger.warning(f"Error calculating proton rate for {hdf5_file}: {e}")
         return None
 
 
