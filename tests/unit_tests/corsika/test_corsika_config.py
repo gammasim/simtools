@@ -834,3 +834,62 @@ def test_corsika_card_matches_previous_parameter_formatting(
     config.config = previous
     config.generate_corsika_input_file(False, old_input_path, output_path)
     assert input_path.read_bytes() == old_input_path.read_bytes()
+
+
+def _off_axis_config(mocker, run_context, **kwargs):
+    return CorsikaConfig(
+        array_model=create_mock_array_model(mocker),
+        label="test",
+        run_number=1,
+        context=run_context.replace(args={**_BASE_CORSIKA_ARGS, **kwargs}),
+    )
+
+
+def test_source_offset_zero_is_on_axis(mocker, run_context):
+    reference = _off_axis_config(mocker, run_context)
+    config = _off_axis_config(
+        mocker, run_context, source_offset=0.0 * u.deg, source_position_angle=75.0 * u.deg
+    )
+    assert config.get_config_parameter("THETAP") == reference.get_config_parameter("THETAP")
+    assert config.get_config_parameter("PHIP") == reference.get_config_parameter("PHIP")
+
+
+def test_source_offset_moves_primary_direction_not_pointing(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=2.0 * u.deg,
+        source_position_angle=0.0 * u.deg,
+        azimuth_angle=90.0 * u.deg,
+    )
+    # pointing (used by sim_telarray and the IACT environment) is unchanged
+    assert config.zenith_angle == pytest.approx(20.0)
+    assert config.azimuth_angle == pytest.approx(90.0)
+    # source towards increasing altitude: zenith decreases by the offset, azimuth stays
+    assert config.get_config_parameter("THETAP") == pytest.approx([18.0, 18.0])
+    # CORSIKA phi for geographic azimuth 90 deg (no geomagnetic correction)
+    assert config.get_config_parameter("PHIP") == pytest.approx([90.0, 90.0])
+
+
+def test_source_offset_towards_east(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=1.0 * u.deg,
+        source_position_angle=90.0 * u.deg,
+        azimuth_angle=0.0 * u.deg,
+    )
+    # increasing geographic azimuth means decreasing CORSIKA phi (starting at 180 deg)
+    phi = config.get_config_parameter("PHIP")[0]
+    assert phi < 180.0
+    assert phi == pytest.approx(180.0 - 1.0 / 0.342, abs=0.05)
+
+
+def test_source_offset_with_view_cone_raises(mocker, run_context):
+    with pytest.raises(ValueError, match="point-source"):
+        _off_axis_config(
+            mocker,
+            run_context,
+            source_offset=1.0 * u.deg,
+            view_cone=(0 * u.deg, 5 * u.deg),
+        )

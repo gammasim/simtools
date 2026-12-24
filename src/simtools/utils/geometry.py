@@ -433,8 +433,11 @@ def offset_source_direction(zenith_deg, azimuth_deg, offset_deg, position_angle_
     Returns
     -------
     tuple of float
-        Source zenith angle and azimuth in degrees (azimuth in [0, 360)).
+        Source zenith angle and azimuth in degrees (the pointing direction is returned
+        unchanged for a zero offset).
     """
+    if not offset_deg:
+        return zenith_deg, azimuth_deg
     pointing = SkyCoord(azimuth_deg * u.deg, (90.0 - zenith_deg) * u.deg, frame="altaz")
     source = pointing.directional_offset_by(position_angle_deg * u.deg, offset_deg * u.deg)
     return 90.0 - source.alt.to_value(u.deg), source.az.to_value(u.deg) % 360.0

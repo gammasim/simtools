@@ -14,7 +14,7 @@ from simtools.sim_events import file_info
 from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES, SimulationParameters
 from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import value_conversion
-from simtools.utils.geometry import geographic_to_corsika_azimuth
+from simtools.utils.geometry import geographic_to_corsika_azimuth, offset_source_direction
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
 
@@ -308,6 +308,14 @@ class CorsikaConfig:
 
     def _corsika_configuration_from_user_input(self, args_dict):
         """Return CORSIKA run settings from user input."""
+        if (
+            args_dict.get("source_offset", 0.0 * u.deg) > 0.0 * u.deg
+            and args_dict["view_cone"][1] > 0.0 * u.deg
+        ):
+            raise ValueError(
+                "A non-zero source_offset requires a point-source run (view cone of 0 deg); "
+                f"got view_cone {args_dict['view_cone']}."
+            )
         theta, phi = self._get_corsika_theta_phi(args_dict)
         return {
             "EVTNR": [args_dict["event_number_first_shower"]],
@@ -341,15 +349,24 @@ class CorsikaConfig:
             )
 
     def _get_corsika_theta_phi(self, args_dict):
-        """Get CORSIKA theta and phi angles from args_dict."""
-        theta = args_dict.get("zenith_angle", 20.0 * u.deg).to("deg").value
-        phi = self._to_corsika_phi(
+        """Get CORSIKA theta and phi angles of the primary direction from args_dict.
+
+        The primary direction is the telescope pointing displaced by 'source_offset' at
+        'source_position_angle' (both default to 0 deg: on-axis source).
+        """
+        zenith, azimuth = offset_source_direction(
+            args_dict.get("zenith_angle", 20.0 * u.deg).to("deg").value,
             args_dict.get("azimuth_angle", 0.0 * u.deg).to("deg").value,
+            args_dict.get("source_offset", 0.0 * u.deg).to("deg").value,
+            args_dict.get("source_position_angle", 0.0 * u.deg).to("deg").value,
+        )
+        phi = self._to_corsika_phi(
+            azimuth,
             correct_for_geomagnetic_field_alignment=args_dict.get(
                 "correct_for_b_field_alignment", True
             ),
         )
-        return theta, phi
+        return zenith, phi
 
     def _corsika_configuration_interaction_flags(self, parameters_from_repository):
         """Return CORSIKA interaction flags and parameters."""
