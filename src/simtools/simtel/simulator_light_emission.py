@@ -8,6 +8,7 @@ import astropy.units as u
 import numpy as np
 from eventio import SimTelFile
 
+from simtools.constants import SIMTEL_MAX_SEED
 from simtools.job_execution import execution, runner_services
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.job_execution.runner_services import RunnerBase
@@ -33,13 +34,13 @@ from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simtel.simtel_runner import sim_telarray_env_as_string
-from simtools.simtel.simtel_seeds import instance_seed_pairs
 from simtools.simulation.configuration import (
     get_light_source_writer,
     get_model_writer,
 )
 from simtools.simulation.nsb import NsbSettings, site_nsb_factor
-from simtools.utils import value_conversion
+from simtools.utils import random, value_conversion
+from simtools.utils.run_seeds import derive_seed
 
 AXES_OFFSETS = "axes_offsets"
 CORSIKA_OBSERVATION_LEVEL = "corsika_observation_level"
@@ -54,6 +55,42 @@ LIGHT_SOURCE_POINTING = "light_source_pointing"
 NUMBER_OF_EVENTS = "number_of_events"
 RUN_NUMBER = "run_number"
 TELESCOPE_SPHERE_RADIUS = "telescope_sphere_radius"
+
+
+def light_emission_seeds(args, run_number):
+    """
+    Return the (instrument seed, simulation seed) of one run of a light emission.
+
+    The seeds of the run are derived from the base seeds (``instrument_seed`` and
+    ``simulation_seed``; a two-value simulation seed sets both) and the run number. Base seeds
+    that are not configured are drawn at random. The same base seeds and run number give the
+    same seeds; different run numbers give different seeds.
+
+    Parameters
+    ----------
+    args : dict
+        Run arguments with the configured base seeds.
+    run_number : int
+        Run number.
+
+    Returns
+    -------
+    tuple of int
+        Instrument seed and simulation seed of the run.
+    """
+    instrument = args.get("instrument_seed")
+    simulation = args.get("simulation_seed")
+    if isinstance(simulation, list | tuple):
+        values = list(simulation)
+        if len(values) == 2:
+            instrument = values[0]
+        simulation = values[-1]
+    instrument = instrument or random.seeds(max_seed=SIMTEL_MAX_SEED)
+    simulation = simulation or random.seeds(max_seed=SIMTEL_MAX_SEED)
+    return (
+        derive_seed(instrument, "light_emission:instrument", run_number),
+        derive_seed(simulation, "light_emission:simulation", run_number),
+    )
 
 
 def _validate_light_source_camera_output(output):
@@ -346,7 +383,9 @@ class SimulatorLightEmission(RunnerBase):
     def _seeds(self):
         """Return the (instrument seed, simulation seed) of this run."""
         if self._seed_pair is None:
-            self._seed_pair = instance_seed_pairs(context=self.context)[0]
+            self._seed_pair = light_emission_seeds(
+                self.context.args, self.light_emission_config.get(RUN_NUMBER, 1)
+            )
         return self._seed_pair
 
     def simulation_seeds(self):
