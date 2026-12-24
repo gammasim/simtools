@@ -146,7 +146,7 @@ class ProductionGridEngine:
         for axis_name, axis in self.axes.items():
             axis_range, binning = axis["range"], axis["binning"]
             scaling = axis.get("scaling", "linear")
-            if axis_name == "azimuth":
+            if axis_name == "azimuth" or (axis_name == "ha" and _is_full_circle(axis_range)):
                 values = self.create_circular_binning(axis_range, binning)
             elif scaling == "log":
                 values = np.logspace(np.log10(axis_range[0]), np.log10(axis_range[1]), binning)
@@ -214,13 +214,27 @@ class ProductionGridEngine:
         if self._is_adaptive_hadec_density_enabled():
             return self._generate_adaptive_hadec_grid(include_horizontal_coordinates)
 
-        grid_points = self._extra_axis_points(excluded_keys=("zenith_angle", "azimuth"))
-        for grid_point in grid_points:
+        grid_points = []
+        seen_directions = set()
+        below_horizon = 0
+        for grid_point in self._extra_axis_points(excluded_keys=("zenith_angle", "azimuth")):
             zenith, azimuth = self._hadec_to_horizontal(grid_point["ha"], grid_point["dec"])
+            if zenith.to_value(u.deg) > 90.0:
+                below_horizon += 1
+                continue
+            direction_key = _hadec_direction_key(grid_point, zenith, azimuth)
+            if direction_key in seen_directions:
+                continue
+            seen_directions.add(direction_key)
             if include_horizontal_coordinates:
                 grid_point["zenith_angle"] = zenith
                 grid_point["azimuth"] = azimuth
             self._add_lookup_limits_to_point(grid_point, zenith=zenith.value, azimuth=azimuth.value)
+            grid_points.append(grid_point)
+        if below_horizon:
+            logger.warning(
+                f"Dropped {below_horizon} HA/Dec grid points below the horizon (zenith > 90 deg)."
+            )
         return grid_points
 
     def _generate_grid_hadec_mode(self, include_horizontal_coordinates=False):
@@ -453,6 +467,28 @@ class ProductionGridEngine:
                 point["ha"] = hadec.ha.to(u.deg)
                 point["dec"] = hadec.dec.to(u.deg)
         return grid_points
+
+
+def _hadec_direction_key(grid_point, zenith, azimuth):
+    """Return a key identifying the sky direction and the non-HA/Dec axes of a grid point.
+
+    At the celestial poles all hour angles describe one direction, so the pole is keyed by
+    its declination only.
+    """
+    dec_deg = grid_point["dec"].to_value(u.deg)
+    if np.isclose(abs(dec_deg), 90.0, rtol=0.0, atol=1e-9):
+        direction = ("pole", float(dec_deg))
+    else:
+        direction = (
+            round(zenith.to_value(u.deg), 9),
+            round(azimuth.to_value(u.deg), 9) % 360.0,
+        )
+    other_axes = tuple(
+        round(float(getattr(value, "value", value)), 9)
+        for key, value in grid_point.items()
+        if key not in ("ha", "dec", "zenith_angle", "azimuth")
+    )
+    return direction, other_axes
 
 
 def _in_range(values_deg, angle_range):

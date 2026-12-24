@@ -1260,3 +1260,44 @@ def test_build_rows_for_point_assigns_run_index_per_energy_range():
     assert [row["run_index"] for row in second_range] == [0, 1]
     assert first_range[0]["grid_point_id"] != second_range[0]["grid_point_id"]
     assert [row["run_number"] for row in rows] == [1, 2, 1, 2]
+
+
+def _explicit_hadec_engine(ha_binning, dec_range, dec_binning):
+    """Return an HA/Dec engine with explicit axes at the default observing location."""
+    return _make_engine(
+        axes={
+            "ha": {"range": [0, 360], "binning": ha_binning, "units": "deg"},
+            "dec": {"range": dec_range, "binning": dec_binning, "units": "deg"},
+            "offset": {"range": [0, 0], "binning": 1, "units": "deg"},
+        },
+        coordinate_system="ha_dec",
+        observing_location=DEFAULT_OBSERVING_LOCATION,
+        lookup_table=None,
+    )
+
+
+def test_generate_target_values_full_circle_ha_excludes_duplicate_endpoint():
+    engine = _explicit_hadec_engine(ha_binning=36, dec_range=[0, 0], dec_binning=1)
+
+    ha_values = engine.target_values["ha"].to_value(u.deg)
+
+    assert len(np.unique(np.round(ha_values, 9))) == 36
+    assert not np.any(np.isclose(ha_values, 360.0))
+    assert np.isclose(ha_values[1] - ha_values[0], 10.0)
+
+
+def test_generate_grid_from_hadec_axes_drops_points_below_horizon():
+    engine = _explicit_hadec_engine(ha_binning=4, dec_range=[-90, 90], dec_binning=5)
+
+    simulation_grid = engine.generate_simulation_grid()
+
+    assert len(simulation_grid) > 0
+    assert all(point["zenith_angle"].to_value(u.deg) <= 90.0 for point in simulation_grid)
+
+
+def test_generate_grid_from_hadec_axes_keeps_one_point_at_celestial_pole():
+    engine = _explicit_hadec_engine(ha_binning=6, dec_range=[90, 90], dec_binning=1)
+
+    simulation_grid = engine.generate_simulation_grid()
+
+    assert len(simulation_grid) == 1
