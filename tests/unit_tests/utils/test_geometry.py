@@ -246,3 +246,46 @@ def test_ground_to_telescope_frame():
     turned = transf.ground_direction_to_telescope_frame([1.0, 0.0, 0.0], 0.0, 90.0)
     assert np.linalg.norm(turned) == pytest.approx(1.0)
     assert turned[2] == pytest.approx(0.0)
+
+
+def test_offset_source_direction_zero_offset():
+    zenith, azimuth = transf.offset_source_direction(30.0, 120.0, 0.0, 45.0)
+    assert zenith == pytest.approx(30.0)
+    assert azimuth == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize(
+    ("zenith", "azimuth", "offset", "position_angle", "expected_zenith", "expected_azimuth"),
+    [
+        # position angle 0: towards increasing altitude (decreasing zenith)
+        (30.0, 120.0, 2.0, 0.0, 28.0, 120.0),
+        # position angle 180: towards decreasing altitude
+        (30.0, 120.0, 2.0, 180.0, 32.0, 120.0),
+        # pointing at the zenith: any position angle moves the source by the offset
+        (0.0, 0.0, 3.0, 0.0, 3.0, 180.0),
+        (0.0, 0.0, 3.0, 90.0, 3.0, 90.0),
+    ],
+)
+def test_offset_source_direction_known_cases(
+    zenith, azimuth, offset, position_angle, expected_zenith, expected_azimuth
+):
+    result = transf.offset_source_direction(zenith, azimuth, offset, position_angle)
+    assert result[0] == pytest.approx(expected_zenith)
+    if expected_zenith > 0.0 and zenith > 0.0:
+        assert result[1] == pytest.approx(expected_azimuth)
+
+
+def test_offset_source_direction_east():
+    """Position angle 90 deg moves the source towards increasing azimuth (east of north)."""
+    zenith, azimuth = transf.offset_source_direction(60.0, 0.0, 1.0, 90.0)
+    assert azimuth == pytest.approx(1.0 / np.sin(np.radians(60.0)), rel=1.0e-3)
+    assert azimuth < 180.0
+    assert zenith == pytest.approx(60.0, abs=0.01)
+
+
+def test_offset_source_direction_separation():
+    zenith, azimuth = transf.offset_source_direction(40.0, 200.0, 5.0, 37.0)
+    cos_sep = np.cos(np.radians(40.0)) * np.cos(np.radians(zenith)) + np.sin(
+        np.radians(40.0)
+    ) * np.sin(np.radians(zenith)) * np.cos(np.radians(azimuth - 200.0))
+    assert np.degrees(np.arccos(cos_sep)) == pytest.approx(5.0)
