@@ -12,6 +12,7 @@ applications:
     - azimuth 310 deg 20 deg 3 linear
     - zenith 30 deg 40 deg 2 linear
     - offset 0 deg 10 deg 2 linear
+    - position_angle 0 deg 90 deg 2 linear
     core_scatter: 10 500 m
     corsika_he_interaction: epos
     corsika_le_interaction: urqmd
@@ -29,7 +30,7 @@ applications:
     - corsika
     - sim_telarray
     site: North
-    view_cone: 0 deg 10 deg
+    view_cone: 0 deg 0 deg
   integration_tests:
   - test_outputs:
     - path_descriptor: output_path
@@ -77,6 +78,10 @@ applications:
             - gamma
           zenith_angle:
             allowed_values: [30.0, 40.0]
+          source_offset:
+            allowed_values: [0.0, 10.0]
+          source_position_angle:
+            allowed_values: [0.0, 90.0]
           model_version:
             allowed_values:
             - 7.0.0
