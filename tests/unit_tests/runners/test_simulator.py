@@ -20,6 +20,7 @@ from simtools.runners.stages import StageInputs
 from simtools.sim_events import file_info
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.utils.primary_particle import PrimaryParticle
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 
 logger = logging.getLogger()
 
@@ -1492,6 +1493,33 @@ def test_simulate(array_simulator, mocker):
         env={"SIM_TELARRAY_CONFIG_PATH": ""},
     )
     assert array_simulator._runtime == pytest.approx(2.5)
+
+
+def test_simulate_records_seeds_of_run(array_simulator, mocker):
+    def prepare_run(**_kwargs):
+        derive_seed(6, "atmosphere", 42)
+        derive_seed(6, "corsika0", 42)
+
+    mock_simulation_runner = mocker.Mock()
+    mock_simulation_runner.prepare_run.side_effect = prepare_run
+    mock_simulation_runner.environment.return_value = {}
+    array_simulator._simulation_runner = mock_simulation_runner
+    array_simulator.runner_service = mocker.Mock()
+    array_simulator.run_number = 42
+    array_simulator.array_models = [mocker.Mock(run_seeds=RunSeeds(instrument=5, simulation=6))]
+    mocker.patch.object(array_simulator, "_get_corsika_file", return_value="corsika.file")
+    mocker.patch.object(array_simulator, "update_file_lists")
+    mocker.patch("simtools.job_execution.execution.run_command", return_value=mocker.Mock())
+
+    array_simulator.simulate()
+
+    assert array_simulator.seed_record() == {
+        "derived": {
+            "atmosphere": derive_seed(6, "atmosphere", 42),
+            "corsika0": derive_seed(6, "corsika0", 42),
+        },
+        "sim_telarray": {"instrument": 5, "simulation": 6},
+    }
 
 
 def test_save_file_lists(array_simulator, mocker, tmp_test_directory, caplog):

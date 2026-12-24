@@ -5,7 +5,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from simtools.utils.run_seeds import SEED_MAX, SEED_MIN, RunSeeds, derive_seed, seed_of_run
+from simtools.utils.run_seeds import (
+    SEED_MAX,
+    SEED_MIN,
+    RunSeeds,
+    derive_seed,
+    record_derived_seeds,
+    run_seed_record,
+    seed_of_run,
+)
 
 
 def test_fixed_seed_configuration():
@@ -74,3 +82,39 @@ def test_seed_of_run_rejects_file_without_seeds(tmp_path):
 
     with pytest.raises(ValueError, match="No usable random seeds"):
         seed_of_run(run_file, 1)
+
+
+def test_record_derived_seeds_captures_roles_within_block():
+    with record_derived_seeds() as record:
+        optics = derive_seed(11, "optics", 1)
+        camera = derive_seed(11, "camera", 1)
+    derive_seed(11, "outside", 1)
+
+    assert record == {"optics": optics, "camera": camera}
+
+
+def test_run_seed_record_holds_derived_and_sim_telarray_seeds():
+    run_seeds = RunSeeds(instrument=5, simulation=6)
+    with record_derived_seeds() as derived:
+        atmosphere = derive_seed(6, "atmosphere", 3)
+        corsika = derive_seed(6, "corsika0", 3)
+
+    record = run_seed_record(derived, run_seeds, 3)
+
+    assert record == {
+        "derived": {"atmosphere": atmosphere, "corsika0": corsika},
+        "sim_telarray": {"instrument": 5, "simulation": 6},
+    }
+
+
+def test_run_seed_record_takes_instrument_seed_of_run_from_seed_file(tmp_path):
+    run_file = tmp_path / "seeds.txt"
+    run_file.write_text("101\n202\n", encoding="utf-8")
+
+    record = run_seed_record({}, RunSeeds(5, 6, run_file), 2)
+
+    assert record == {"derived": {}, "sim_telarray": {"instrument": 202, "simulation": 6}}
+
+
+def test_run_seed_record_without_run_seeds_has_no_sim_telarray_seeds():
+    assert run_seed_record({"optics": 9}, None, 1) == {"derived": {"optics": 9}}

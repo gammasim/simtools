@@ -574,3 +574,24 @@ def test_application_parser_registers_base_seed():
 
     assert parser.parse_args([]).base_seed is None
     assert parser.parse_args(["--base_seed", "42"]).base_seed == 42
+
+
+def test_write_job_metadata_stores_seeds_of_run(tmp_path):
+    seeds = {"derived": {"corsika0": 7, "atmosphere": 8}, "sim_telarray": {"instrument": 5}}
+    simulator = MagicMock()
+    simulator.seed_record.return_value = seeds
+    with (
+        patch.object(
+            app,
+            "build_production_job_manifest",
+            return_value={"files": {}, "configuration": {"simulation_software": ["corsika"]}},
+        ),
+        patch.object(app, "validate_required_production_outputs"),
+        patch.object(app, "check_manifest"),
+        patch.object(app, "write_data_to_file") as mock_write,
+    ):
+        app._write_job_metadata({}, simulator, tmp_path)
+
+    written_manifest = mock_write.call_args.args[0]
+    assert written_manifest["seeds"] == seeds
+    assert mock_write.call_args.args[1] == tmp_path / "simulate_prod_job_metadata.yml"

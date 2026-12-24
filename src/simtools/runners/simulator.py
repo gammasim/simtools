@@ -39,6 +39,7 @@ from simtools.simulation.configuration import get_model_writer, get_shower_confi
 from simtools.simulation.nsb import NsbSettings, nsb_rate_factor, site_nsb_factor
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils import general, value_conversion
+from simtools.utils.run_seeds import record_derived_seeds, run_seed_record
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
@@ -189,6 +190,7 @@ class Simulator:
 
         self._extra_commands = extra_commands
         self._runtime = None
+        self._derived_seeds = {}
         self.run_number = self._initialize_from_tool_configuration()
 
         self.array_models, self.corsika_configurations = self._initialize_array_models()
@@ -286,12 +288,14 @@ class Simulator:
 
     def simulate(self):
         """Prepare and submit the run script as a job, then collect generated files."""
-        self._simulation_runner.prepare_run(
-            run_number=self.run_number,
-            sub_script=self.runner_service.get_file_name("sub_script", self.run_number),
-            input_file=self._get_corsika_file(),
-            extra_commands=self._extra_commands,
-        )
+        with record_derived_seeds() as derived_seeds:
+            self._simulation_runner.prepare_run(
+                run_number=self.run_number,
+                sub_script=self.runner_service.get_file_name("sub_script", self.run_number),
+                input_file=self._get_corsika_file(),
+                extra_commands=self._extra_commands,
+            )
+        self._derived_seeds = derived_seeds
         self.update_file_lists()
         result = execution.run_command(
             command=self.runner_service.get_file_name("sub_script", self.run_number),
@@ -906,6 +910,10 @@ class Simulator:
             f"Telescope {telescope_name}: DC flasher rate {dc_rate_ghz} GHz added to NSB pixel "
             f"rate (divided by sim_telarray NSB factor {nsb_factor:.4f})"
         )
+
+    def seed_record(self):
+        """Return the seeds of the completed run (derived stage seeds and sim_telarray seeds)."""
+        return run_seed_record(self._derived_seeds, self.array_models[0].run_seeds, self.run_number)
 
     def _allowed_metadata_changes(self):
         """Model parameters that sim_telarray may read differently from the model (-C options)."""
