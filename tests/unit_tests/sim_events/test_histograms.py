@@ -1,4 +1,6 @@
 import logging
+from types import SimpleNamespace
+from unittest import mock
 
 import astropy.units as u
 import numpy as np
@@ -613,3 +615,33 @@ def test_histogram_definitions_are_filled_independently(mocker):
     np.testing.assert_array_equal(
         histograms.histograms["energy"].edges[0], definitions["energy_mc"]["edges"][0]
     )
+
+
+def test_add_simulated_counts_bins_showers_once_and_matches_direct_fill():
+    definition = {
+        "1d": True,
+        "edges": [np.array([0.0, 1.0, 2.0])],
+        "event_data": SimpleNamespace(energy=np.array([0.5, 1.5, 1.5])),
+        "event_data_column": "energy",
+        "axis_names": None,
+        "axis_units": None,
+    }
+    first = EventDataHistograms.create_accumulator()
+    second = EventDataHistograms.create_accumulator()
+    first.histograms["energy_mc"] = Histogram.from_edges(definition["edges"])
+    first.histograms["other"] = Histogram.from_edges(definition["edges"])
+    for _ in range(2):  # two datasets
+        counts = {}
+        first._add_simulated_counts("energy_mc", definition, counts)
+        with mock.patch.object(Histogram, "fill") as fill:
+            second._add_simulated_counts("energy_mc", definition, counts)
+        fill.assert_not_called()
+
+    for accumulator in (first, second):
+        np.testing.assert_array_equal(accumulator.histograms["energy_mc"].values, [2, 4])
+    assert first.histograms["energy_mc"].values is not second.histograms["energy_mc"].values
+    assert list(first.histograms) == ["energy_mc", "other"]
+
+    missing = definition | {"event_data": None}
+    first._add_simulated_counts("other_mc", missing, {})
+    assert "other_mc" not in first.histograms

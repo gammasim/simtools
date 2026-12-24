@@ -364,10 +364,30 @@ class EventDataHistograms:
             for first_edge, second_edge in zip(first_edges, second_edges)
         )
 
-    def _fill_current_histograms(self):
+    def _fill_current_histograms(self, simulated_counts=None):
         """Fill all currently defined histograms with their event data."""
         for name, data in self._fill_state.histogram_specs.items():
-            self._fill_histogram_and_bin_edges(name, data)
+            if simulated_counts is None or not name.endswith("_mc"):
+                self._fill_histogram_and_bin_edges(name, data)
+            else:
+                self._add_simulated_counts(name, data, simulated_counts)
+
+    def _add_simulated_counts(self, name, data, simulated_counts):
+        """Add simulated-event counts, binning the showers only once per binning."""
+        values = self._event_values(data)
+        if values is None:
+            return
+        key = (name, tuple(np.asarray(edges).tobytes() for edges in data["edges"]))
+        if key not in simulated_counts:
+            counts = self._create_histogram(data)
+            counts.fill(*values)
+            simulated_counts[key] = counts.values
+        histogram = self.histograms.get(name)
+        if histogram is None:
+            self.histograms[name] = self._create_histogram(data, simulated_counts[key].copy())
+        else:
+            # update in place of the dictionary entry: the output order follows insertion order
+            histogram.values = histogram.values + simulated_counts[key]
 
     def _update_data_range(self, name, values):
         """Accumulate the finite minimum and maximum of an event-data field."""
@@ -394,9 +414,20 @@ class EventDataHistograms:
                 data["event_data"] = tuple(None for _ in data["event_data"])
 
     def accumulate(
-        self, file_info_table, shower_data, event_data, triggered_data, source_file=None
+        self,
+        file_info_table,
+        shower_data,
+        event_data,
+        triggered_data,
+        source_file=None,
+        simulated_counts=None,
     ):
-        """Accumulate one already-read event dataset into all configured histograms."""
+        """
+        Accumulate one already-read event dataset into all configured histograms.
+
+        Accumulators filled with the same ``shower_data`` can share a ``simulated_counts``
+        dictionary (one per dataset) to bin the simulated events only once.
+        """
         self._update_file_info(file_info_table, source_file=source_file)
         self._update_data_range("angular_distance", triggered_data.angular_distance)
         current_histograms = self._define_histograms(event_data, triggered_data, shower_data)
@@ -407,7 +438,7 @@ class EventDataHistograms:
                 if name in ("energy", "energy_mc")
             }
         self._merge_histograms(current_histograms)
-        self._fill_current_histograms()
+        self._fill_current_histograms(simulated_counts)
         if not self.energy_only:
             self._accumulate_reuse_histograms(event_data, triggered_data)
         if self._fill_state.release_event_data_after_fill:
@@ -784,24 +815,31 @@ class EventDataHistograms:
             "plot_scales": plot_scales,
         }
 
+    @staticmethod
+    def _event_values(data):
+        """Return the event columns filling a histogram, or None without event data."""
+        if data["event_data"] is None:
+            return None
+        if data["1d"]:
+            event_data_list, columns = [data["event_data"]], [data["event_data_column"]]
+        else:
+            event_data_list, columns = data["event_data"], data["event_data_column"]
+        if any(event_data is None for event_data in event_data_list):
+            return None
+        return [
+            getattr(event_data, column_name)
+            for event_data, column_name in zip(event_data_list, columns)
+        ]
+
     def _fill_histogram_and_bin_edges(self, name, data):
         """
         Fill histogram and bin edges into the histogram dictionary.
 
         Adds to existing histogram if present, otherwise initializes it.
         """
-        if data["event_data"] is None:
+        values = self._event_values(data)
+        if values is None:
             return
-        if data["1d"]:
-            event_data_list, columns = [data["event_data"]], [data["event_data_column"]]
-        else:
-            event_data_list, columns = data["event_data"], data["event_data_column"]
-        if any(event_data is None for event_data in event_data_list):
-            return
-        values = [
-            getattr(event_data, column_name)
-            for event_data, column_name in zip(event_data_list, columns)
-        ]
         histogram = self.histograms.get(name)
         if histogram is None:
             histogram = self._create_histogram(data)

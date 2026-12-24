@@ -155,6 +155,7 @@ def accumulate_histograms_by_telescope_config(
 
     for reader, values in event_source.iter_event_data():
         file_info_table, shower_data, triggered_shower, triggered_data = values
+        simulated_counts = {}  # shared: the simulated events do not depend on the layout
         for index, (config, histograms) in enumerate(zip(telescope_configs, accumulators)):
             if config["telescope_ids"]:
                 filtered_data, filtered_shower = reader.filter_by_telescopes(
@@ -165,7 +166,13 @@ def accumulate_histograms_by_telescope_config(
                 )
             else:
                 filtered_data, filtered_shower = triggered_data, triggered_shower
-            histograms.accumulate(file_info_table, shower_data, filtered_shower, filtered_data)
+            histograms.accumulate(
+                file_info_table,
+                shower_data,
+                filtered_shower,
+                filtered_data,
+                simulated_counts=simulated_counts,
+            )
             if collect_trigger_topology:
                 _accumulate_trigger_topology(
                     filtered_shower,

@@ -125,11 +125,13 @@ def test_accumulate_histograms_by_telescope_config_accumulates_and_finalizes(moc
         minimum_triggered_telescopes=2,
     )
     accumulator.accumulate.assert_called_once_with(
-        "file_info", "shower", "filtered_shower", "filtered_data"
+        "file_info", "shower", "filtered_shower", "filtered_data", simulated_counts={}
     )
     accumulator_all.accumulate.assert_called_once_with(
-        "file_info", "shower", "triggered_shower", "triggered_data"
+        "file_info", "shower", "triggered_shower", "triggered_data", simulated_counts={}
     )
+    shared = accumulator.accumulate.call_args.kwargs["simulated_counts"]
+    assert accumulator_all.accumulate.call_args.kwargs["simulated_counts"] is shared
     accumulator.finalize.assert_called_once_with(fill_efficiency_histogram=True)
     accumulator_all.finalize.assert_called_once_with(fill_efficiency_histogram=True)
     assert result == [
