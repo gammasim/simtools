@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from astropy.table import Table
 from matplotlib import pyplot as plt
 
 from simtools.constants import SCHEMA_PATH
@@ -554,3 +555,35 @@ def test_version_one_report_remains_valid_under_current_schema():
         },
         json_schema=current_schema,
     )
+
+
+def test_collect_metrics_raises_for_several_layouts_without_selection(mocker):
+    metadata = Table(
+        rows=[
+            ("ref-a", "layout-a", 100, 10),
+            ("ref-b", "layout-b", 100, 20),
+        ],
+        names=(
+            "reference_id",
+            "array_name",
+            "total_simulated_events",
+            "total_triggered_events",
+        ),
+    )
+    empty = Table(names=("reference_id",))
+    mocker.patch.object(production_comparison, "load_dense_histogram_payloads", return_value={})
+    mocker.patch.object(
+        production_comparison.table_handler,
+        "read_tables",
+        return_value={
+            production_comparison.TRIGGER_HISTOGRAM_METADATA_TABLE: metadata,
+            production_comparison.TRIGGER_TOPOLOGY_COUNTS_TABLE: empty,
+            production_comparison.TRIGGER_SUBSET_HISTOGRAMS_TABLE: empty,
+        },
+    )
+    accumulators = {"simulated_event_count": 0, "triggered_event_count": 0}
+
+    with pytest.raises(ValueError, match="several array layouts"):
+        production_comparison._collect_metrics_from_trigger_histogram_file(
+            Path("trigger.hdf5"), accumulators, array_names=None
+        )

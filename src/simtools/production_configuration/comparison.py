@@ -769,6 +769,12 @@ def _collect_metrics_from_trigger_histogram_file(
         file_type="HDF5",
     )
     metadata = tables[TRIGGER_HISTOGRAM_METADATA_TABLE]
+    layout_names = sorted({str(name) for name in metadata["array_name"]})
+    if not array_names and len(layout_names) > 1:
+        raise ValueError(
+            f"Trigger-histogram file {trigger_histogram_file} contains several array layouts "
+            f"({', '.join(layout_names)}); select one with --array_layout_name."
+        )
     topology_counts = tables[TRIGGER_TOPOLOGY_COUNTS_TABLE]
     subset_histograms = tables[TRIGGER_SUBSET_HISTOGRAMS_TABLE]
     topology_rows_by_reference = table_handler.group_table_rows(topology_counts, "reference_id")

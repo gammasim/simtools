@@ -1,0 +1,1 @@
+Production comparison of trigger-histogram files with several array layouts now fails when no `--array_layout_name` is given, instead of summing the events of all layouts into one comparison. Select one layout per comparison.
