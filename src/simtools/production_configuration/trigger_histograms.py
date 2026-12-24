@@ -124,8 +124,24 @@ def _create_histogram_tables(reference_specs):
 
 def _create_trigger_topology_count_table(reference_specs):
     """Create count table for trigger multiplicities, combinations, and telescope participation."""
-    rows = []
+    names = ["reference_id", "count_type", "subset", "key", "count"]
+    # Arrays have many long telescope combinations: build the columns directly with one byte
+    # per character instead of one dictionary per row and four bytes per character.
+    columns = list(zip(*_trigger_topology_count_rows(reference_specs))) or [()] * len(names)
+    table = Table(
+        [np.array(column, dtype="S") for column in columns[:-1]]
+        + [np.array(columns[-1], dtype=np.int64)],
+        names=names,
+        copy=False,
+    )
+    table.meta["EXTNAME"] = TRIGGER_TOPOLOGY_COUNTS_TABLE
+    return table
+
+
+def _trigger_topology_count_rows(reference_specs):
+    """Yield one row of the trigger topology count table at a time."""
     for spec in reference_specs:
+        reference_id = spec["reference_id"]
         topology = spec.get("trigger_topology") or {}
         for count_type in (
             "trigger_multiplicity",
@@ -133,30 +149,11 @@ def _create_trigger_topology_count_table(reference_specs):
             "telescope_participation",
         ):
             for key, count in topology.get(count_type, {}).items():
-                rows.append(
-                    {
-                        "reference_id": spec["reference_id"],
-                        "count_type": count_type,
-                        "subset": "",
-                        "key": str(key),
-                        "count": int(count),
-                    }
-                )
+                yield reference_id, count_type, "", str(key), int(count)
         for subset_name, multiplicity_counts in topology.get("subset_multiplicity", {}).items():
             for multiplicity, count in multiplicity_counts.items():
-                rows.append(
-                    {
-                        "reference_id": spec["reference_id"],
-                        "count_type": "subset_multiplicity",
-                        "subset": str(subset_name),
-                        "key": str(multiplicity),
-                        "count": int(count),
-                    }
-                )
-
-    table = Table(rows=rows, names=["reference_id", "count_type", "subset", "key", "count"])
-    table.meta["EXTNAME"] = TRIGGER_TOPOLOGY_COUNTS_TABLE
-    return table
+                key = str(multiplicity)
+                yield reference_id, "subset_multiplicity", str(subset_name), key, int(count)
 
 
 def _quantity_bin_edges(histograms, quantity_name):

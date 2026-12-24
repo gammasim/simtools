@@ -271,7 +271,10 @@ def test_trigger_topology_tables_are_created_from_reference_specs():
 
     assert topology_table.meta["EXTNAME"] == TRIGGER_TOPOLOGY_COUNTS_TABLE
     assert subset_histogram_table.meta["EXTNAME"] == TRIGGER_SUBSET_HISTOGRAMS_TABLE
-    assert "trigger_combinations" in set(topology_table["count_type"])
+    assert list(topology_table["count_type"]).count("trigger_combinations") == 1
+    assert [topology_table[name].dtype.kind for name in topology_table.colnames] == list("SSSSi")
+    assert list(topology_table["key"]) == ["2", "LSTN-01,MSTN-01", "LSTN-01", "MSTN-01", "2"]
+    np.testing.assert_array_equal(topology_table["count"], [3, 2, 2, 2, 2])
     assert "mixed_type" in set(subset_histogram_table["subset"])
     assert np.sum(subset_histogram_table["count"]) == 6
 
@@ -422,6 +425,13 @@ def test_write_directory_products_submits_one_job_per_group(
     assert jobs[0].mount_paths == (input_directory.resolve(),)
     assert jobs[1].mount_paths == (input_directory.resolve(),)
     assert jobs[0].output_paths != jobs[1].output_paths
+
+
+def test_trigger_topology_count_table_without_triggers():
+    table = _create_trigger_topology_count_table([{"reference_id": "ref-1"}])
+
+    assert len(table) == 0
+    assert table.colnames == ["reference_id", "count_type", "subset", "key", "count"]
 
 
 def test_directory_jobs_serialize_read_only_arguments(mocker, tmp_test_directory, run_context):

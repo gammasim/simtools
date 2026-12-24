@@ -162,7 +162,9 @@ def test_reject_truncated_payload(product):
         read_event_counts(product)
 
 
-def test_chunks_keep_rows_across_batches_and_padding(product):
+@pytest.mark.parametrize("block_size", [1, 20, 32 * 1024**2])
+def test_chunks_keep_rows_across_batches_and_padding(product, monkeypatch, block_size):
+    monkeypatch.setattr(fits_stream_writer, "ENCODING_BLOCK_SIZE", block_size)
     values = np.arange(7, dtype="i8")
     batches = [
         [Table({"value": values[:3], "name": ["ab", "c", "d"]}, meta={"EXTNAME": "SHOWERS"})],

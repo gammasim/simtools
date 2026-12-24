@@ -25,6 +25,8 @@ from simtools.utils import general
 
 FITS_BLOCK_SIZE = 2880
 SPOOL_LIMIT = 32 * 1024**2
+# Rows are encoded in blocks of this size to limit the copies held in memory.
+ENCODING_BLOCK_SIZE = 32 * 1024**2
 # Space for one 80-byte FITS card, Zstd framing and a skippable frame.
 _COUNT_SLOT = 128
 
@@ -180,7 +182,9 @@ def _write_extension(stream, name, layout, spool):
             offset, dtype, size = chunk
             spool.seek(offset)
             data = np.frombuffer(spool.read(size), dtype=dtype)
-        stream.write(_fits_rows(data, layout["dtype"]))
+        block_rows = max(1, ENCODING_BLOCK_SIZE // layout["dtype"].itemsize)
+        for start in range(0, len(data), block_rows):
+            stream.write(_fits_rows(data[start : start + block_rows], layout["dtype"]))
     _pad(stream, header.data_size)
 
 
