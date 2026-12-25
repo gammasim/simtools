@@ -72,6 +72,10 @@ def _evaluate_gaussians(zenith, parameters):
 
 def _evaluate_sigmoid(zenith, parameters):
     lower, amplitude, midpoint, width = parameters
+    if amplitude < 0:
+        return lower + amplitude - amplitude * np.exp(
+            -np.logaddexp(0.0, (midpoint - zenith) / width)
+        )
     # Stable evaluation of expit((midpoint - zenith) / width).
     return lower + amplitude * np.exp(-np.logaddexp(0.0, (zenith - midpoint) / width))
 

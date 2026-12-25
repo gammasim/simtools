@@ -47,6 +47,14 @@ def test_sigmoid_handles_large_arguments_and_negative_amplitude():
     assert scale_total_showers(None, 90 * u.deg, "sigmoid", parameters=parameters) == 100
 
 
+@pytest.mark.parametrize(("zenith", "expected"), [(20, 1), (60, 50), (100, 100)])
+def test_sigmoid_negative_amplitude_with_zero_upper_asymptote(zenith, expected):
+    parameters = resolve_target_parameters(
+        {"total_showers_sigmoid": [100, -100, 60, 1]}, "sigmoid"
+    )
+    assert scale_total_showers(None, zenith * u.deg, "sigmoid", parameters=parameters) == expected
+
+
 @pytest.mark.parametrize(
     ("mode", "parameters", "expected"),
     [
