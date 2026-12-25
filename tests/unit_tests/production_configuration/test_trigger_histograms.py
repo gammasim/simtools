@@ -257,10 +257,11 @@ def test_trigger_topology_tables_are_created_from_reference_specs():
                 "trigger_combinations": {"LSTN-01,MSTN-01": 2},
                 "telescope_participation": {"LSTN-01": 2, "MSTN-01": 2},
                 "subset_multiplicity": {"mixed_type": {2: 2}},
-                "subset_values": {
-                    "energy": {"mixed_type": [0.2, 2.0]},
-                    "core_distance": {"mixed_type": [10.0, 80.0]},
-                    "angular_distance": {"mixed_type": [0.2, 1.2]},
+                "subset_histograms": {
+                    quantity: {
+                        "mixed_type": Histogram.from_edges([[0.0, 1.0, 100.0]], values=[1, 1])
+                    }
+                    for quantity in ("energy", "core_distance", "angular_distance")
                 },
             },
         }

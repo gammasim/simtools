@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from simtools.production_configuration import production_event_data_helpers as helpers
@@ -154,7 +155,13 @@ def test_trigger_topology_helpers_track_counts_and_subsets(mocker):
     )
     triggered_data = SimpleNamespace(telescope_list=[["LST-1"], ["LST-1", "MST-1"]])
 
-    helpers._accumulate_trigger_topology(shower_data, triggered_data, accumulator)
+    bin_edges = {
+        "energy": np.array([0.1, 0.3, 1.0]),
+        "core_distance": np.array([0.0, 15.0, 30.0]),
+        "angular_distance": np.array([0.0, 0.15, 0.3]),
+    }
+
+    helpers._accumulate_trigger_topology(shower_data, triggered_data, accumulator, bin_edges)
 
     assert accumulator["trigger_multiplicity"] == {1: 1, 2: 1}
     assert accumulator["trigger_combinations"] == {"LST-1": 1, "LST-1,MST-1": 1}
@@ -162,9 +169,12 @@ def test_trigger_topology_helpers_track_counts_and_subsets(mocker):
     assert accumulator["telescope_participation"] == {"LST-1": 2, "MST-1": 1}
     assert accumulator["subset_multiplicity"]["single_telescope"] == {1: 1}
     assert accumulator["subset_multiplicity"]["mixed_type"] == {2: 1}
-    assert accumulator["subset_values"]["energy"]["mixed_type"] == pytest.approx([0.5])
+    subset_histograms = accumulator["subset_histograms"]
+    np.testing.assert_array_equal(subset_histograms["energy"]["mixed_type"].values, [0, 1])
     assert helpers._subset_counts_for_trigger(("LST-1", "LST-2")) == {"LST": 2}
-    helpers._accumulate_trigger_topology(None, triggered_data, accumulator)
+    helpers._accumulate_trigger_topology(None, triggered_data, accumulator, bin_edges)
+    helpers._accumulate_trigger_topology(shower_data, triggered_data, accumulator, bin_edges)
+    np.testing.assert_array_equal(subset_histograms["energy"]["mixed_type"].values, [0, 2])
 
 
 def test_accumulate_trigger_topology_ignores_unknown_and_non_selected_telescopes(mocker):
@@ -187,6 +197,11 @@ def test_accumulate_trigger_topology_ignores_unknown_and_non_selected_telescopes
         shower_data,
         triggered_data,
         accumulator,
+        {
+            "energy": [0.0, 1.0],
+            "core_distance": [0.0, 30.0],
+            "angular_distance": [0.0, 1.0],
+        },
         allowed_telescopes=["LST-1", "MST-1"],
     )
 

@@ -156,28 +156,15 @@ def _trigger_topology_count_rows(reference_specs):
                 yield reference_id, "subset_multiplicity", str(subset_name), key, int(count)
 
 
-def _quantity_bin_edges(histograms, quantity_name):
-    """Return bin edges for a named event quantity."""
-    if quantity_name == "energy":
-        return histograms.energy_bins
-    if quantity_name == "core_distance":
-        return histograms.core_distance_bins
-    if quantity_name == "angular_distance":
-        return histograms.view_cone_bins
-    raise ValueError(f"Unsupported quantity: {quantity_name}")
-
-
 def _create_trigger_subset_histogram_table(reference_specs):
     """Create per-trigger-subset histograms for event-production comparisons."""
     rows = []
     for spec in reference_specs:
         topology = spec.get("trigger_topology") or {}
-        subset_values = topology.get("subset_values", {})
-        for quantity_name, values_by_subset in subset_values.items():
-            bin_edges = _quantity_bin_edges(spec["histograms"], quantity_name)
-            for subset_name, values in values_by_subset.items():
-                subset_histogram = Histogram.from_edges([bin_edges])
-                subset_histogram.fill(values)
+        subset_histograms = topology.get("subset_histograms", {})
+        for quantity_name, histograms_by_subset in subset_histograms.items():
+            for subset_name, subset_histogram in histograms_by_subset.items():
+                bin_edges = subset_histogram.edges[0]
                 for bin_index, count in enumerate(subset_histogram.values):
                     rows.append(
                         {

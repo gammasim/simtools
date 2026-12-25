@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
+from simtools.histogram.histogram import Histogram
 from simtools.layout.array_layout_sources import get_array_elements_from_model_repository
 from simtools.layout.array_layout_utils import resolve_array_layout_name
 from simtools.sim_events.histograms import EventDataHistograms
@@ -178,6 +179,11 @@ def accumulate_histograms_by_telescope_config(
                     filtered_shower,
                     filtered_data,
                     topology[index],
+                    {
+                        "energy": histograms.energy_bins,
+                        "core_distance": histograms.core_distance_bins,
+                        "angular_distance": histograms.view_cone_bins,
+                    },
                     allowed_telescopes=config["telescope_ids"],
                 )
 
@@ -189,30 +195,31 @@ def accumulate_histograms_by_telescope_config(
 
 
 def _initialize_trigger_topology_accumulator():
-    """Return empty counters and quantity buffers for trigger topology summaries."""
+    """Return empty counters and quantity histograms for trigger topology summaries."""
     return {
         "trigger_multiplicity": Counter(),
         "trigger_combinations": Counter(),
         "telescope_participation": Counter(),
         "subset_multiplicity": defaultdict(Counter),
-        "subset_values": {
-            "energy": defaultdict(list),
-            "core_distance": defaultdict(list),
-            "angular_distance": defaultdict(list),
-        },
+        "subset_histograms": {"energy": {}, "core_distance": {}, "angular_distance": {}},
     }
 
 
 def _accumulate_trigger_topology(
-    triggered_shower_data, triggered_data, accumulator, allowed_telescopes=None
+    triggered_shower_data, triggered_data, accumulator, bin_edges, allowed_telescopes=None
 ):
-    """Accumulate trigger topology counters and per-subset triggered quantities."""
+    """Accumulate trigger topology counters and per-subset triggered quantities.
+
+    The quantities are histogrammed with ``bin_edges`` for each dataset, so that memory does
+    not grow with the number of triggered events.
+    """
     if triggered_shower_data is None or triggered_data is None:
         return
     allowed = set(allowed_telescopes or [])
     energies = np.asarray(triggered_shower_data.simulated_energy)
     core_distances = np.asarray(triggered_shower_data.core_distance_shower)
     angular_distances = np.asarray(triggered_shower_data.angular_distance)
+    values = {quantity: defaultdict(list) for quantity in bin_edges}
     for event_index, telescope_list in enumerate(triggered_data.telescope_list):
         telescopes = _normalize_trigger_telescopes(telescope_list, allowed)
         if not telescopes:
@@ -223,10 +230,20 @@ def _accumulate_trigger_topology(
             accumulator["telescope_participation"][telescope] += 1
         for subset_name, multiplicity in _subset_counts_for_trigger(telescopes).items():
             accumulator["subset_multiplicity"][subset_name][multiplicity] += 1
-            values = accumulator["subset_values"]
             values["energy"][subset_name].append(float(energies[event_index]))
             values["core_distance"][subset_name].append(float(core_distances[event_index]))
             values["angular_distance"][subset_name].append(float(angular_distances[event_index]))
+    _fill_subset_histograms(accumulator["subset_histograms"], values, bin_edges)
+
+
+def _fill_subset_histograms(subset_histograms, values, bin_edges):
+    """Add the per-subset quantity values of one dataset to their histograms."""
+    for quantity, values_by_subset in values.items():
+        histograms = subset_histograms[quantity]
+        for subset_name, subset_values in values_by_subset.items():
+            if subset_name not in histograms:
+                histograms[subset_name] = Histogram.from_edges([bin_edges[quantity]])
+            histograms[subset_name].fill(subset_values)
 
 
 def _subset_counts_for_trigger(telescopes):
