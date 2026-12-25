@@ -1,0 +1,42 @@
+---
+applications:
+- application: simtools-production-generate-grid
+  configuration:
+    array_layout_name: LSTN-01
+    axis:
+    - azimuth 0 deg 0 deg 1 linear
+    - zenith 20 deg 40 deg 2 linear
+    - offset 0 deg 0 deg 1 linear
+    core_scatter: 10 500 m
+    corsika_he_interaction: epos
+    corsika_le_interaction: urqmd
+    energy_range: 30 GeV 300 GeV
+    model_version: 7.0.0
+    max_showers_per_run: 100
+    total_showers_scaling: sigmoid
+    total_showers_sigmoid: [100, 200, 30, 5]
+    output_file: job_grid_sigmoid.ecsv
+    output_path: simtools-output
+    primary: proton
+    simulation_software: [corsika, sim_telarray]
+    site: North
+    view_cone: 0 deg 10 deg
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: job_grid_sigmoid.ecsv
+      validations:
+      - type: data_schema
+        schema: job_grid_density.schema.yml
+      - type: table
+        minimum_rows: 5
+        unique_columns: [run_number]
+        columns:
+          primary:
+            allowed_values: [proton]
+          showers_per_run:
+            allowed_values: [62, 93]
+  model_version_use_current: true
+  test_name: production_generate_grid_sigmoid
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

@@ -70,7 +70,7 @@ _GRID_ARGUMENTS = (
     ),
     cli.ArgumentDefinition(
         "max_showers_per_run",
-        help="Maximum equal shower count per run when total_showers is configured.",
+        help="Maximum equal shower count per run when a total-shower target is configured.",
         type=scientific_int,
         default=None,
     ),
@@ -78,11 +78,34 @@ _GRID_ARGUMENTS = (
         "total_showers_scaling",
         help=(
             "Total-shower zenith scaling. zenith_scaled applies "
-            "N * exp(factor * (cos(zenith) - 1))."
+            "N * exp(factor * (cos(zenith) - 1)); double_gaussian and sigmoid "
+            "use absolute counts."
         ),
         type=str,
-        choices=["fixed", "zenith_scaled"],
+        choices=["fixed", "zenith_scaled", "double_gaussian", "sigmoid"],
         default="fixed",
+    ),
+    cli.ArgumentDefinition(
+        "total_showers_gaussians",
+        help=(
+            "Double-Gaussian parameters: amplitude, center in degrees, width in degrees, "
+            "for each Gaussian. Amplitudes are absolute shower counts."
+        ),
+        nargs=6,
+        type=float,
+        default=None,
+        metavar="PARAMETER",
+    ),
+    cli.ArgumentDefinition(
+        "total_showers_sigmoid",
+        help=(
+            "Sigmoid parameters: lower asymptote, amplitude, midpoint in degrees, "
+            "and width in degrees. The first two values are shower counts."
+        ),
+        nargs=4,
+        type=float,
+        default=None,
+        metavar="PARAMETER",
     ),
     cli.ArgumentDefinition(
         "zenith_angle_scaling_factor",
