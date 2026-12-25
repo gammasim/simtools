@@ -32,6 +32,10 @@ from simtools.production_configuration.jobs_io import (
 from simtools.production_configuration.production_definition import (
     production_definition_from_arguments,
 )
+from simtools.production_configuration.shower_targets import (
+    resolve_target_parameters,
+    scale_total_showers,
+)
 from simtools.utils.value_conversion import ensure_list, parse_quantity_pair
 
 logger = logging.getLogger(__name__)
@@ -459,6 +463,7 @@ class _RunAllocationConfig:
     total_showers: int | None = None
     total_showers_scaling: str = "fixed"
     zenith_angle_scaling_factor: float = constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT
+    fitted_target_parameters: tuple[float, ...] | None = None
     max_showers_per_run: int | None = None
     rounding_warning_state: dict | None = None
 
@@ -985,22 +990,6 @@ def _resolve_energy_max_scaling(args_dict):
     return _parse_power_index_quantity(energy_max_scaling, "energy_max_scaling")
 
 
-def _scale_total_showers(
-    total_showers,
-    zenith_angle,
-    total_showers_scaling,
-    cos_scaling_factor=constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT,
-):
-    """Return total showers adjusted for the selected scaling mode."""
-    if total_showers_scaling == "fixed":
-        return int(total_showers)
-    if total_showers_scaling == "zenith_scaled":
-        cos_zenith = np.cos(zenith_angle.to(u.rad).value)
-        scaled_total_showers = total_showers * np.exp(cos_scaling_factor * (cos_zenith - 1))
-        return int(np.ceil(scaled_total_showers))
-    raise ValueError(f"Unknown total_showers_scaling mode: {total_showers_scaling}")
-
-
 def _should_log_rounding_warning(rounding_warning_state):
     """Return whether to log a total-showers rounding warning and update its state."""
     if rounding_warning_state is None:
@@ -1020,11 +1009,12 @@ def _should_log_rounding_warning(rounding_warning_state):
 
 def _compute_per_point_runs(run_allocation, zenith_angle, selected_showers_per_run):
     """Compute the number of runs per point considering total-showers constraints."""
-    effective_total_showers = _scale_total_showers(
+    effective_total_showers = scale_total_showers(
         run_allocation.total_showers,
         zenith_angle,
         run_allocation.total_showers_scaling,
         cos_scaling_factor=run_allocation.zenith_angle_scaling_factor,
+        parameters=run_allocation.fitted_target_parameters,
     )
     if effective_total_showers <= 0:
         return 0, selected_showers_per_run
@@ -1153,7 +1143,10 @@ def _build_rows_for_point(
         )
 
         per_point_number_of_runs = number_of_runs
-        if run_allocation.total_showers is not None:
+        if (
+            run_allocation.total_showers is not None
+            or run_allocation.fitted_target_parameters is not None
+        ):
             per_point_number_of_runs, selected_showers_per_run = _compute_per_point_runs(
                 run_allocation, zenith_angle, selected_showers_per_run
             )
@@ -1303,17 +1296,27 @@ def _generate_observation_grids_per_layout(
 
 def _build_run_allocation(args_dict, total_showers, total_showers_scaling):
     """Build the run-count allocation config and validate run-count arguments."""
+    fitted_parameters = resolve_target_parameters(args_dict, total_showers_scaling)
+    if fitted_parameters is not None and total_showers is not None:
+        raise ValueError(
+            f"total_showers cannot be configured with {total_showers_scaling} scaling."
+        )
+    if fitted_parameters is not None and args_dict.get(NUMBER_OF_RUNS_ARGUMENT) is not None:
+        raise ValueError(
+            f"{total_showers_scaling} scaling cannot be configured with number_of_runs."
+        )
     if total_showers is not None and args_dict.get(NUMBER_OF_RUNS_ARGUMENT) is not None:
         raise ValueError("total_showers and number_of_runs cannot be configured together.")
     max_showers_per_run = args_dict.get(MAX_SHOWERS_PER_RUN_ARGUMENT)
-    if max_showers_per_run is not None and total_showers is None:
-        raise ValueError(f"{MAX_SHOWERS_PER_RUN_ARGUMENT} requires total_showers.")
+    if max_showers_per_run is not None and total_showers is None and fitted_parameters is None:
+        raise ValueError(f"{MAX_SHOWERS_PER_RUN_ARGUMENT} requires a total-showers target.")
     if max_showers_per_run is not None and int(max_showers_per_run) < 1:
         raise ValueError(f"{MAX_SHOWERS_PER_RUN_ARGUMENT} must be a positive integer.")
 
     return _RunAllocationConfig(
         total_showers=total_showers,
         total_showers_scaling=total_showers_scaling,
+        fitted_target_parameters=fitted_parameters,
         zenith_angle_scaling_factor=float(
             args_dict.get(
                 "zenith_angle_scaling_factor", constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT

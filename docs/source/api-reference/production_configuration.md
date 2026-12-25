@@ -89,6 +89,13 @@ related production-configuration helpers used by the supported workflows.
    :members:
 ```
 
+## shower_targets
+
+```{eval-rst}
+.. automodule:: production_configuration.shower_targets
+   :members:
+```
+
 ## production_metadata
 
 ```{eval-rst}

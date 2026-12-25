@@ -13,6 +13,7 @@ from simtools.production_configuration.grid import (
     TOTAL_SHOWERS_ARGUMENT,
     ProductionGridEngine,
     _build_rows_for_point,
+    _build_run_allocation,
     _generate_observation_grids_per_layout,
     _generate_observation_points_from_axes,
     _parse_axis_spec,
@@ -668,6 +669,65 @@ def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
 
     assert [row["showers_per_run"] for row in rows] == [200, 200]
     assert [row["run_number"] for row in rows] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("mode", "key", "parameters"),
+    [
+        ("double_gaussian", "total_showers_gaussians", [100, 0, 10, 0, 0, 1]),
+        ("sigmoid", "total_showers_sigmoid", [50, 100, 0, 1]),
+    ],
+)
+def test_fitted_target_allocates_equal_runs_with_cap(mode, key, parameters):
+    allocation = _build_run_allocation({key: parameters, "max_showers_per_run": 40}, None, mode)
+    rows = _build_rows_for_point(
+        point_base={ZENITH_ANGLE_KEY: 0 * u.deg},
+        energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
+        lower_energy_threshold=None,
+        showers_per_run=40,
+        showers_per_run_power_law=None,
+        number_of_runs=1,
+        run_number=1,
+        run_allocation=allocation,
+    )
+    assert [row["showers_per_run"] for row in rows] == [34, 34, 34]
+    assert [row["run_index"] for row in rows] == [0, 1, 2]
+    assert len({row["grid_point_id"] for row in rows}) == 1
+
+
+@pytest.mark.parametrize(
+    ("cap", "scaling", "expected_runs", "expected_per_run"),
+    [(None, "fixed", 3, 40), (40, "cosine_zenith", 6, 17)],
+)
+def test_fitted_target_uses_run_size_scaling(cap, scaling, expected_runs, expected_per_run):
+    allocation = _build_run_allocation(
+        {"total_showers_sigmoid": [51, 100, 60, 1], "max_showers_per_run": cap},
+        None,
+        "sigmoid",
+    )
+    rows = _build_rows_for_point(
+        point_base={ZENITH_ANGLE_KEY: 60 * u.deg},
+        energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
+        lower_energy_threshold=None,
+        showers_per_run=40,
+        showers_per_run_power_law=None,
+        number_of_runs=1,
+        run_number=1,
+        run_allocation=allocation,
+        showers_per_run_scaling=scaling,
+    )
+    assert len(rows) == expected_runs
+    assert {row["showers_per_run"] for row in rows} == {expected_per_run}
+
+
+@pytest.mark.parametrize("conflict", ["total_showers", "number_of_runs"])
+def test_fitted_target_rejects_conflicting_allocation(conflict):
+    options = {"total_showers_sigmoid": [50, 100, 0, 1]}
+    total_showers = 100 if conflict == "total_showers" else None
+    if conflict == "number_of_runs":
+        options["number_of_runs"] = 2
+    with pytest.raises(ValueError, match=conflict):
+        _build_run_allocation(options, total_showers, "sigmoid")
 
 
 def test_generate_observation_points_from_axes_adds_lookup_limits():

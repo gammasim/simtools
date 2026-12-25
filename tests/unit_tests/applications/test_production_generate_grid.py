@@ -127,6 +127,37 @@ def test_full_parser_allows_max_showers_without_showers_per_run():
     assert args.max_showers_per_run == 1000
 
 
+@pytest.mark.parametrize(
+    ("mode", "option", "values"),
+    [
+        ("double_gaussian", "total_showers_gaussians", ["100", "-5", "30", "20", "35", "5"]),
+        ("sigmoid", "total_showers_sigmoid", ["50", "100", "30", "5"]),
+    ],
+)
+def test_full_parser_accepts_fitted_target(mode, option, values):
+    args = _full_parser().parse_args(
+        [
+            "--model_version",
+            "7.0.0",
+            "--site",
+            "North",
+            "--array_layout_name",
+            "LSTN-01",
+            "--primary",
+            "proton",
+            "--total_showers_scaling",
+            mode,
+            f"--{option}",
+            *values,
+            "--max_showers_per_run",
+            "100",
+        ]
+    )
+    assert args.total_showers_scaling == mode
+    assert getattr(args, option) == [float(value) for value in values]
+    assert args.total_showers is None
+
+
 @pytest.mark.parametrize("option", ["showers_per_run_power_law", "energy_max_scaling"])
 def test_full_parser_accepts_compact_power_law_configuration_value(option):
     args = _full_parser().parse_args(
