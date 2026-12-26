@@ -445,6 +445,59 @@ class EventDataHistograms:
             self._release_event_data()
         self._fill_state.filled_data_sets += 1
 
+    @property
+    def fill_state(self):
+        """Return the bookkeeping of the accumulation, needed to merge accumulators."""
+        return self._fill_state
+
+    def merge(self, other):
+        """
+        Add the accumulated, not yet finalized counts of another accumulator.
+
+        Merging accumulators of consecutive input files gives the same result as
+        accumulating all files in one instance. ``other`` must not be used afterwards.
+
+        Parameters
+        ----------
+        other : EventDataHistograms
+            Accumulator for the same configuration and the following input files.
+        """
+        if other.fill_state.filled_data_sets == 0:
+            return
+        self._update_file_info(other.file_info, source_file=other.fill_state.file_info_source)
+        for name, values in other.data_ranges.items():
+            self._update_data_range(name, values)
+
+        for name, histogram in other.histograms.items():
+            previous = self.histograms.get(name)
+            if previous is None:
+                self.histograms[name] = histogram
+            elif not name.startswith("reuse_"):
+                previous.add_counts(histogram)
+        self._merge_reuse_statistics(other.fill_state.reuse_stat_accumulators)
+
+        self._fill_state.contains_triggered_data |= other.fill_state.contains_triggered_data
+        self._fill_state.filled_data_sets += other.fill_state.filled_data_sets
+
+    def _merge_reuse_statistics(self, other_accumulators):
+        """Add reuse-statistic accumulators and update the reuse histograms."""
+        accumulators = self._fill_state.reuse_stat_accumulators
+        for name, other in other_accumulators.items():
+            accumulator = accumulators.get(name)
+            if accumulator is None:
+                accumulators[name] = other
+                continue
+            for key in ("count", "sum", "sum_sq"):
+                accumulator[key] += other[key]
+            np.fmax(accumulator["max"], other["max"], out=accumulator["max"])
+        for name, accumulator in accumulators.items():
+            statistic = name.removeprefix("reuse_").split("_vs_", maxsplit=1)[0]
+            self.histograms[name].values = self._finalize_reuse_statistic(accumulator, statistic)
+
+    def release_fill_definitions(self):
+        """Drop the fill definitions, which are not needed to merge or finalize."""
+        self._fill_state.histogram_specs = {}
+
     def finalize(self, fill_efficiency_histogram=True):
         """Finalize accumulated histograms after all event datasets have been added."""
         if self._fill_state.filled_data_sets == 0:

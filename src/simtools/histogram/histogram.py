@@ -149,6 +149,24 @@ class Histogram:
             counts = counts.astype(np.int64)
         self.values = self.values + counts
 
+    def add_counts(self, other):
+        """Add the values of a histogram filled on another host.
+
+        Logarithmic bin edges can differ in the last digit between processors, so edges are
+        compared with a tight tolerance and the edges of this histogram are kept.
+
+        Parameters
+        ----------
+        other : Histogram
+            Histogram with the same binning.
+        """
+        if len(self.edges) != len(other.edges) or not all(
+            first.shape == second.shape and np.allclose(first, second, rtol=1.0e-12, atol=1.0e-12)
+            for first, second in zip(self.edges, other.edges)
+        ):
+            raise ValueError("Histograms must have the same edges to be added.")
+        self.values = self.values + other.values
+
     def __add__(self, other):
         """Return the sum of histograms with identical edges."""
         if len(self.edges) != len(other.edges) or not all(

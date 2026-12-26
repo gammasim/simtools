@@ -367,6 +367,7 @@ def generate_array_element_name_from_type_site_id(array_element_type, site, arra
     return f"{array_element_type}{_short_site}-{_val_id}"
 
 
+@cache
 def get_array_element_type_from_name(array_element_name):
     """
     Get array element type from array element name (e.g "MSTN" from "MSTN-01").

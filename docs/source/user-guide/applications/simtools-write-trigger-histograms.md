@@ -47,6 +47,21 @@ The output can be passed to the CORSIKA-limit and Monte Carlo-statistics applica
 Malformed input files stop processing by default. Use `skip_invalid_event_data_files` to skip
 invalid files, and use `max_workers` to control parallel processing.
 
+## Splitting large directory groups
+
+Groups with many files can be filled by many jobs in parallel. This works with
+`event_data_directory` and takes two steps:
+
+1. Run with `files_per_job` to write partial results, each from that many input files, into
+   `<product>.partial/` in the output directory.
+2. After all these jobs have finished, run again with the same arguments and
+   `merge_partial_histograms` to write one product per group and remove the partial results.
+
+The merged counts are the same as those of a single job. Repeating the first step submits
+only missing partial results; do not repeat it while jobs are still queued or running. Groups
+with an existing product and no partial results are skipped, so remove a product to fill it
+again with other settings.
+
 ## Command line arguments
 
 ```{eval-rst}

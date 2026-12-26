@@ -95,6 +95,7 @@ def accumulate_histograms_by_telescope_config(
     fill_efficiency_histogram=False,
     collect_trigger_topology=False,
     minimum_triggered_telescopes=2,
+    finalize=True,
 ):
     """
     Read one production once and accumulate histograms for all telescope configurations.
@@ -121,6 +122,8 @@ def accumulate_histograms_by_telescope_config(
         Whether to also collect trigger topology summaries.
     minimum_triggered_telescopes : int, optional
         Minimum number of triggered telescopes within each telescope configuration.
+    finalize : bool, optional
+        Finalize the histograms. Disable for partial results which are merged later.
 
     Returns
     -------
@@ -187,11 +190,34 @@ def accumulate_histograms_by_telescope_config(
                     allowed_telescopes=config["telescope_ids"],
                 )
 
-    for histograms in accumulators:
-        histograms.finalize(fill_efficiency_histogram=fill_efficiency_histogram)
+    _complete_accumulators(accumulators, finalize, fill_efficiency_histogram)
     if collect_trigger_topology:
         return list(zip(telescope_configs, accumulators, topology))
     return list(zip(telescope_configs, accumulators))
+
+
+def _complete_accumulators(accumulators, finalize, fill_efficiency_histogram):
+    """Finalize the accumulators, or only prepare them for merging."""
+    for histograms in accumulators:
+        if finalize:
+            histograms.finalize(fill_efficiency_histogram=fill_efficiency_histogram)
+        else:
+            histograms.release_fill_definitions()
+
+
+def merge_trigger_topology(accumulator, other):
+    """Add the trigger topology summaries of the following input files to ``accumulator``."""
+    for key in ("trigger_multiplicity", "trigger_combinations", "telescope_participation"):
+        accumulator[key].update(other[key])
+    for subset_name, counts in other["subset_multiplicity"].items():
+        accumulator["subset_multiplicity"][subset_name].update(counts)
+    for quantity, histograms_by_subset in other["subset_histograms"].items():
+        histograms = accumulator["subset_histograms"][quantity]
+        for subset_name, histogram in histograms_by_subset.items():
+            if subset_name in histograms:
+                histograms[subset_name].add_counts(histogram)
+            else:
+                histograms[subset_name] = histogram
 
 
 def _initialize_trigger_topology_accumulator():

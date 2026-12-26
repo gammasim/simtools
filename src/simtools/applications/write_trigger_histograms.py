@@ -84,6 +84,23 @@ _ARGUMENTS = (
         action="store_true",
         default=False,
     ),
+    cli.ArgumentDefinition(
+        "files_per_job",
+        help=(
+            "With --event_data_directory, split each group into jobs reading this many files. "
+            "Each job writes a partial result; combine them with --merge_partial_histograms."
+        ),
+        type=int,
+    ),
+    cli.ArgumentDefinition(
+        "merge_partial_histograms",
+        help=(
+            "Merge the partial results into the trigger-histogram products. Use the same "
+            "arguments, including --files_per_job, as for writing the partial results."
+        ),
+        action="store_true",
+        default=False,
+    ),
     cli.MAX_WORKERS(default=1),
 )
 
@@ -92,6 +109,15 @@ def _post_parse(args_dict, config_sources, parser):
     """Validate output options selected for the event-data input mode."""
     if args_dict.get("minimum_triggered_telescopes", 2) < 1:
         parser.error("'--minimum_triggered_telescopes' must be at least 1.")
+
+    files_per_job = args_dict.get("files_per_job")
+    if files_per_job is not None:
+        if files_per_job < 1:
+            parser.error("'--files_per_job' must be at least 1.")
+        if not args_dict.get("event_data_directory"):
+            parser.error("'--files_per_job' requires '--event_data_directory'.")
+    elif args_dict.get("merge_partial_histograms"):
+        parser.error("'--merge_partial_histograms' requires '--files_per_job'.")
 
     if args_dict.get("event_data_directory") or args_dict.get("production_path"):
         if config_sources.get("output_path") not in {"environment", "yaml", "cli"}:

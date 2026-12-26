@@ -2,6 +2,7 @@
 
 import logging
 import os
+import pickle
 import re
 from collections import Counter
 from pathlib import Path
@@ -21,6 +22,7 @@ from simtools.job_execution.job import JobSpec
 from simtools.model_repository.reader import with_resolved_model_reader
 from simtools.production_configuration.production_event_data_helpers import (
     accumulate_histograms_by_telescope_config,
+    merge_trigger_topology,
     normalize_telescope_configs,
     resolve_telescope_configs,
 )
@@ -373,12 +375,9 @@ def _create_bin_table(reference_id, production_index, array_name, histograms):
     return bin_table
 
 
-def _execute_production_job(job_spec):
-    """Execute one production-pattern histogram job in a worker process.
-
-    The production is read once and histograms are built for all telescope configurations.
-    """
-    finalized_histograms = accumulate_histograms_by_telescope_config(
+def _accumulate_production(job_spec, finalize=True):
+    """Read one production once and build histograms for all telescope configurations."""
+    return accumulate_histograms_by_telescope_config(
         job_spec["production_pattern"],
         job_spec["telescope_configs"],
         energy_bins_per_decade=job_spec["energy_bins_per_decade"],
@@ -388,20 +387,48 @@ def _execute_production_job(job_spec):
         fill_efficiency_histogram=True,
         collect_trigger_topology=True,
         minimum_triggered_telescopes=job_spec.get("minimum_triggered_telescopes", 2),
+        finalize=finalize,
     )
+
+
+def _reference_specs(production_index, site, telescope_configs, accumulated):
+    """Return one reference specification per accumulated telescope configuration."""
     return [
         {
-            "production_index": job_spec["production_index"],
-            "site": job_spec["site"],
+            "production_index": production_index,
+            "site": site,
             "array_name": config["array_name"],
             "telescope_ids": config["telescope_ids"],
             "histograms": histograms,
             "trigger_topology": trigger_topology,
         }
-        for config, (_, histograms, trigger_topology) in zip(
-            job_spec["telescope_configs"], finalized_histograms
-        )
+        for config, (_, histograms, trigger_topology) in zip(telescope_configs, accumulated)
     ]
+
+
+def _execute_production_job(job_spec):
+    """Execute one production-pattern histogram job in a worker process."""
+    return _reference_specs(
+        job_spec["production_index"],
+        job_spec["site"],
+        job_spec["telescope_configs"],
+        _accumulate_production(job_spec),
+    )
+
+
+def _production_job_spec(args_dict, production_index, pattern, telescope_configs):
+    """Return the settings needed to accumulate one production."""
+    return {
+        "production_index": production_index,
+        "production_pattern": pattern,
+        "site": args_dict.get("site"),
+        "telescope_configs": telescope_configs,
+        "energy_bins_per_decade": args_dict["energy_bins_per_decade"],
+        "angular_distance_bin_width": args_dict["angular_distance_bin_width"],
+        "core_distance_bin_width": args_dict.get("core_distance_bin_width"),
+        "skip_invalid_event_data_files": args_dict.get("skip_invalid_event_data_files", False),
+        "minimum_triggered_telescopes": args_dict.get("minimum_triggered_telescopes", 2),
+    }
 
 
 def discover_event_data_groups(event_data_directory):
@@ -460,17 +487,7 @@ def _write_trigger_histogram_product(
 
     reference_specs = []
     job_specs = [
-        {
-            "production_index": production_index,
-            "production_pattern": pattern,
-            "site": args_dict.get("site"),
-            "telescope_configs": telescope_configs,
-            "energy_bins_per_decade": args_dict["energy_bins_per_decade"],
-            "angular_distance_bin_width": args_dict["angular_distance_bin_width"],
-            "core_distance_bin_width": args_dict.get("core_distance_bin_width"),
-            "skip_invalid_event_data_files": args_dict.get("skip_invalid_event_data_files", False),
-            "minimum_triggered_telescopes": args_dict.get("minimum_triggered_telescopes", 2),
-        }
+        _production_job_spec(args_dict, production_index, pattern, telescope_configs)
         for production_index, pattern in enumerate(production_patterns)
     ]
     _logger.info(
@@ -486,9 +503,18 @@ def _write_trigger_histogram_product(
         backend_config=args_dict.get("backend_config"),
         context=context,
     ):
-        for spec in production_result:
-            reference_specs.append(spec | {"reference_id": f"reference_{len(reference_specs)}"})
+        reference_specs.extend(production_result)
 
+    return _write_reference_specs(
+        args_dict, reference_specs, output_file, product_metadata, context
+    )
+
+
+def _write_reference_specs(args_dict, specs, output_file, product_metadata, context):
+    """Write finalized histograms to one trigger-histogram product."""
+    reference_specs = [
+        spec | {"reference_id": f"reference_{index}"} for index, spec in enumerate(specs)
+    ]
     metadata_table, bin_table = _create_histogram_tables(reference_specs)
     topology_count_table = _create_trigger_topology_count_table(reference_specs)
     subset_histogram_table = _create_trigger_subset_histogram_table(reference_specs)
@@ -545,12 +571,12 @@ def _write_trigger_histogram_metadata(args_dict, output_file, product_metadata):
     write_data_to_file(manifest, metadata_file)
 
 
-def _group_job(index, args_dict, context, item, mount_paths, output_paths):
+def _group_job(index, args_dict, context, item, mount_paths, output_paths, function=None):
     """Return the submission spec for one trigger-histogram group product."""
     return JobSpec(
         job_id=f"trigger-histograms-{index:06d}",
         index=index,
-        function=_write_directory_group_job,
+        function=function or _write_directory_group_job,
         # worker payloads cannot hold the read-only mapping of the application arguments
         item={"args_dict": dict(args_dict), **item},
         context_spec=context.to_spec(),
@@ -578,12 +604,174 @@ def _write_directory_group_job(job_spec, context=None):
     return str(job_spec["output_file"])
 
 
+def _partial_directory(output_file):
+    """Return the directory holding the partial results of one product."""
+    return Path(f"{output_file}.partial")
+
+
+def _partial_chunks(event_data_files, output_file, files_per_job):
+    """Split input files into consecutive chunks and name their partial result files."""
+    return [
+        (
+            _partial_directory(output_file) / f"files-{start:06d}-{files_per_job}.pickle",
+            event_data_files[start : start + files_per_job],
+        )
+        for start in range(0, len(event_data_files), files_per_job)
+    ]
+
+
+def _partial_settings(args_dict):
+    """Return the settings which must agree between partial results and merge."""
+    return {
+        "site": args_dict.get("site"),
+        "model_version": args_dict.get("model_version"),
+        "array_layout_name": args_dict.get("array_layout_name"),
+        "array_element_list": args_dict.get("array_element_list"),
+        "skip_invalid_event_data_files": args_dict.get("skip_invalid_event_data_files", False),
+        _HISTOGRAM_SETTINGS_KEY: str(_histogram_settings(args_dict)),
+    }
+
+
+def _write_partial_group_job(job_spec, context=None):
+    """Accumulate the histograms of part of one group and write them to a partial file."""
+    args_dict = job_spec["args_dict"]
+    telescope_configs = _resolve_telescope_configs(args_dict, context)
+    accumulated = _accumulate_production(
+        _production_job_spec(args_dict, 0, job_spec["event_data_files"], telescope_configs),
+        finalize=False,
+    )
+    output_file = Path(job_spec["output_file"])
+    temporary_file = output_file.with_name(f"{output_file.name}.incomplete-{os.getpid()}")
+    with temporary_file.open("wb") as handle:
+        pickle.dump(
+            {
+                "settings": _partial_settings(args_dict),
+                _INPUT_FILES_KEY: job_spec["event_data_files"],
+                "accumulated": accumulated,
+            },
+            handle,
+            protocol=pickle.HIGHEST_PROTOCOL,
+        )
+    temporary_file.replace(output_file)
+    return str(output_file)
+
+
+def _merge_partial_files(args_dict, chunks):
+    """Merge partial results in input-file order and finalize the histograms."""
+    merged = None
+    for partial_file, event_data_files in chunks:
+        # partial files are intermediate products written by _write_partial_group_job
+        with partial_file.open("rb") as handle:
+            partial = pickle.load(handle)
+        if partial["settings"] != _partial_settings(args_dict):
+            raise ValueError(f"Partial result was made with other settings: {partial_file}")
+        if partial[_INPUT_FILES_KEY] != event_data_files:
+            raise ValueError(f"Partial result was made from other input files: {partial_file}")
+        if merged is None:
+            merged = partial["accumulated"]
+            continue
+        for (config, histograms, topology), (other_config, other, other_topology) in zip(
+            merged, partial["accumulated"], strict=True
+        ):
+            if config != other_config:
+                raise ValueError(f"Partial result has other telescope layouts: {partial_file}")
+            histograms.merge(other)
+            merge_trigger_topology(topology, other_topology)
+
+    for _, histograms, _ in merged:
+        histograms.finalize()
+    return merged
+
+
+def _write_merged_group_job(job_spec, context=None):
+    """Merge the partial results of one group, write its product and remove the parts."""
+    args_dict = job_spec["args_dict"] | {
+        "event_data_files": job_spec["event_data_files"],
+        "backend": "local",
+        "backend_config": None,
+        "max_workers": 1,
+    }
+    output_file = Path(job_spec["output_file"])
+    chunks = [(Path(path), files) for path, files in job_spec["chunks"]]
+    merged = _merge_partial_files(args_dict, chunks)
+    _write_reference_specs(
+        args_dict,
+        _reference_specs(0, args_dict.get("site"), [config for config, _, _ in merged], merged),
+        output_file,
+        None,
+        context,
+    )
+    for partial_file, _ in chunks:
+        partial_file.unlink()
+    partial_directory = _partial_directory(output_file)
+    if not any(partial_directory.iterdir()):
+        partial_directory.rmdir()
+    return str(output_file)
+
+
+def _split_directory_jobs(args_dict, context, groups, event_data_directory, output_directory):
+    """Return jobs writing partial results, or jobs merging them into products."""
+    files_per_job = args_dict["files_per_job"]
+    merge = args_dict.get("merge_partial_histograms", False)
+    jobs = []
+    missing = []
+    for group_name, paths in groups:
+        event_data_files = [str(path) for path in paths]
+        output_file = validate_file_type(
+            output_directory / f"{group_name}.trigger_histograms.fits.zst", file_type="fits"
+        )
+        chunks = _partial_chunks(event_data_files, output_file, files_per_job)
+        absent = [chunk for chunk in chunks if not chunk[0].is_file()]
+        if output_file.is_file() and len(absent) == len(chunks):
+            _logger.info("Skipping existing trigger-histogram product %s", output_file)
+            continue
+        if merge:
+            missing.extend(str(path) for path, _ in absent)
+            item = {
+                "event_data_files": event_data_files,
+                "output_file": output_file,
+                "chunks": [[str(path), files] for path, files in chunks],
+            }
+            jobs.append((_write_merged_group_job, item, output_file))
+            continue
+        _partial_directory(output_file).mkdir(parents=True, exist_ok=True)
+        jobs.extend(
+            (_write_partial_group_job, {"event_data_files": files, "output_file": path}, path)
+            for path, files in absent
+        )
+
+    if missing:
+        raise FileNotFoundError(
+            f"Cannot merge, {len(missing)} partial result(s) are missing, e.g. {missing[0]}"
+        )
+    return [
+        _group_job(
+            index,
+            args_dict,
+            context,
+            item,
+            mount_paths=(event_data_directory,),
+            output_paths=(output_path,),
+            function=function,
+        )
+        for index, (function, item, output_path) in enumerate(jobs)
+    ]
+
+
 def _write_directory_products(args_dict, context=None):
     """Submit or execute one independent trigger-histogram product per directory group."""
     context = context or RunContext.from_environment()
     output_directory = context.paths.get_output_directory()
     event_data_directory = Path(args_dict["event_data_directory"]).resolve()
     groups = discover_event_data_groups(event_data_directory)
+    if args_dict.get("files_per_job"):
+        jobs = _split_directory_jobs(
+            args_dict, context, groups, event_data_directory, output_directory
+        )
+        _logger.info("Submitting %d trigger-histogram split or merge job(s)", len(jobs))
+        return submit_jobs(
+            jobs, options_from_args(args_dict, max_workers=args_dict.get("max_workers"))
+        )
     jobs = []
     for index, (group_name, event_data_files) in enumerate(groups):
         output_file = validate_file_type(
