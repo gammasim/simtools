@@ -12,7 +12,7 @@ def test_achieved_spe_norm_uses_obdeect_sampler():
     assert model_spe.achieved_spe_norm(amplitude, response) == pytest.approx(
         simulate.spe_mean(amplitude, response)
     )
-    assert model_spe.achieved_spe_norm(amplitude, response) == pytest.approx(1.0, abs=1e-6)
+    assert model_spe.achieved_spe_norm(amplitude, response) == pytest.approx(1, abs=1e-6)
 
 
 def test_achieved_spe_norm_scales_with_amplitude():
