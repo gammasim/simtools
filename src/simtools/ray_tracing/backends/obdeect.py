@@ -41,24 +41,11 @@ def star_direction(zenith_angle, off_axis_x, off_axis_y):
     return tuple(direction.tolist())
 
 
-def camera_window_options(records):
-    """Return the obdeect camera-window option for these parameter records.
-
-    The treatment of a window (``camera_window_parameters``) follows ``camera_filter``:
-
-    - ``camera_filter`` is "none" or empty: the window is traced ("sphere": refraction, Fresnel
-      and bulk loss from the window records).
-    - ``camera_filter`` is a transmission table: the window is not traced ("flat") and the
-      table holds its transmission. Tracing it as well would count the transmission twice.
-
-    Models without a window give no option.
-    """
-    if "camera_window_parameters" not in records:
-        return {}
-    value = records.get("camera_filter", {}).get("value")
-    if value is None or str(value).strip().lower() in ("", "none"):
-        return {"camera_window": "sphere"}
-    return {"camera_window": "flat"}
+def camera_window_options(records, camera_window="sphere"):
+    """Trace the configured window shape unless the flat approximation is requested."""
+    if camera_window not in ("sphere", "flat"):
+        raise ValueError(f"Unknown camera_window mode {camera_window!r}, expected sphere or flat.")
+    return {"camera_window": camera_window} if "camera_window_parameters" in records else {}
 
 
 class ObdeectRayTracer:
@@ -75,15 +62,23 @@ class ObdeectRayTracer:
         export_model_files(telescope_model, update_if_necessary=True)
         self._models = {}
 
-    def optical_model(self, telescope_zenith, instrument_seed, changes=None):
+    def optical_model(
+        self, telescope_zenith, instrument_seed, changes=None, *, camera_window="sphere"
+    ):
         """Optical model at a telescope zenith angle [deg] (cached).
 
         ``instrument_seed`` fixes the random mirror errors of this instrument
         instance; ``changes`` are model-parameter values replacing those of the
         telescope model (see ``simtools.ray_tracing.parameter_changes``).
+        ``camera_window="flat"`` leaves the window transmission to the camera.
         """
         changes = changes or {}
-        key = (round(telescope_zenith, 9), instrument_seed, repr(sorted(changes.items())))
+        key = (
+            round(telescope_zenith, 9),
+            instrument_seed,
+            camera_window,
+            repr(sorted(changes.items())),
+        )
         if key not in self._models:
             records, files = self._records(changes)
             self._models[key] = optical_model_from_records(
@@ -96,7 +91,7 @@ class ObdeectRayTracer:
                     "telescope": self.telescope_model.name,
                     "model_version": self.telescope_model.model_version,
                 },
-                **camera_window_options(records),
+                **camera_window_options(records, camera_window),
             )
         return self._models[key]
 

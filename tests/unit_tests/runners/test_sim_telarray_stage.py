@@ -224,6 +224,7 @@ def test_prepare_without_options_has_no_bypass_option(sim_telarray_stage):
     lines = sim_telarray_stage.prepare(run_number=1, input_file=STDIN)
 
     assert "Bypass_Optics" not in lines[0]
+    assert "-DOBDEECT_WINDOWS" not in lines[0]
 
 
 def test_prepare_sets_bypass_optics_before_show_all(corsika_config_mock_array_model):
@@ -352,6 +353,16 @@ def test_instances_bypass_level_from_chain(
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
     assert stage.bypass_optics == expected
+
+
+@pytest.mark.parametrize("optics", ["obdeect_optics", "obdeect_optics:camera_window=flat"])
+def test_camera_window_in_sim_telarray_command(corsika_config_mock_array_model, optics):
+    config = corsika_config_mock_array_model
+    _set_mirror_classes(config.array_model, (1, 1))
+    chain = ("corsika", optics, "sim_telarray:bypass_optics=camera_entrance")
+    (stage,) = SimTelArrayStage.instances(_inputs(config, chain))
+    command = stage.prepare(run_number=1, input_file=STDIN)[0]
+    assert ("-DOBDEECT_WINDOWS" in command) == (optics == "obdeect_optics")
 
 
 @pytest.mark.parametrize(
@@ -572,6 +583,8 @@ def test_light_instances_bypass_level_from_chain(light_simulation, mirror_class,
     (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
 
     assert stage.bypass_optics == level
+    command = stage.prepare(1, input_file=Path("/in/camera.iact"))[0]
+    assert ("-DOBDEECT_WINDOWS" in command) == ("obdeect_optics" in items)
 
 
 def test_light_instances_zero_transmission_with_upstream_extinction(light_simulation):

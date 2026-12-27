@@ -111,6 +111,13 @@ def traced_camera_transmission_unity(inputs, telescope_models, mode):
     )
 
 
+def _traces_windows(inputs, mode):
+    """Only bypassed optics can receive photons through a traced window."""
+    return (
+        mode != BYPASS_NONE and inputs.options_of("obdeect_optics").get("camera_window") == "sphere"
+    )
+
+
 def _array_instances(stage_class, inputs, label, mode, zero_extinction):
     """Return one sim_telarray stage per array model of a shower run."""
     envelope = efficiency_envelope_enabled(inputs)
@@ -133,6 +140,7 @@ def _array_instances(stage_class, inputs, label, mode, zero_extinction):
             ),
             efficiency_envelope=envelope,
             photons_thinned=bool(thinning),
+            traced_windows=_traces_windows(inputs, mode),
             camera_transmission_unity=traced_camera_transmission_unity(
                 inputs, array_model.telescope_models, mode
             ),
@@ -153,6 +161,7 @@ def _light_instances(stage_class, inputs, mode, zero_extinction):
             atmospheric_transmission=_transmission_file(
                 zero_extinction, calibration.site_model, inputs.context
             ),
+            traced_windows=_traces_windows(inputs, mode),
             camera_transmission_unity=traced_camera_transmission_unity(
                 inputs, {telescope_model.name: telescope_model}, mode
             ),
@@ -185,6 +194,8 @@ class SimTelArrayStage(CatalogStage):
     camera_transmission_unity : bool
         True if the trace applied the camera transmission: sim_telarray runs with
         camera_transmission = 1.
+    traced_windows : bool
+        Disable the filter on telescopes with a traced window.
     """
 
     streams = True
@@ -200,6 +211,7 @@ class SimTelArrayStage(CatalogStage):
         efficiency_envelope=False,
         photons_thinned=False,
         camera_transmission_unity=False,
+        traced_windows=False,
     ):
         """Initialize SimTelArrayStage."""
         self.simulator_array = SimulatorArray(
@@ -213,6 +225,7 @@ class SimTelArrayStage(CatalogStage):
         self.atmospheric_transmission = atmospheric_transmission
         self.efficiency_envelope = efficiency_envelope
         self.camera_transmission_unity = camera_transmission_unity
+        self.traced_windows = traced_windows
         if photons_thinned:
             self.simulator_array.min_photons = THINNED_MIN_PHOTONS
 
@@ -267,6 +280,7 @@ class SimTelArrayStage(CatalogStage):
             bypass_optics=self.bypass_optics,
             atmospheric_transmission=self.atmospheric_transmission,
             camera_transmission_unity=self.camera_transmission_unity,
+            traced_windows=self.traced_windows,
         )
         resources_file = self.runner_service.get_file_name(
             file_type="sim_telarray_resources", run_number=run_number
@@ -348,6 +362,10 @@ class LightSimTelArrayStage:
         Bypass_Optics value (None: derived by the light-emission simulation from the light source).
     atmospheric_transmission : str or Path or None
         Zero-depth transmission table read by sim_telarray (None: none).
+    camera_transmission_unity : bool
+        Set camera transmission to unity when applied upstream.
+    traced_windows : bool
+        Disable the filter on telescopes with a traced window.
     """
 
     streams = False
@@ -359,6 +377,7 @@ class LightSimTelArrayStage:
         bypass_optics=None,
         atmospheric_transmission=None,
         camera_transmission_unity=False,
+        traced_windows=False,
     ):
         """Initialize LightSimTelArrayStage."""
         self.name = stage_class.name
@@ -368,6 +387,7 @@ class LightSimTelArrayStage:
         self.bypass_optics = bypass_optics
         self.atmospheric_transmission = atmospheric_transmission
         self.camera_transmission_unity = camera_transmission_unity
+        self.traced_windows = traced_windows
         self.file_list = {}
 
     def prepare(self, run_number, input_file=None, output=None):
@@ -398,6 +418,7 @@ class LightSimTelArrayStage:
             bypass_optics=self.bypass_optics,
             atmospheric_transmission=self.atmospheric_transmission,
             camera_transmission_unity=self.camera_transmission_unity,
+            traced_windows=self.traced_windows,
         )
         lines = [command.rstrip("\n")]
         if input_file is None or str(input_file) == str(iact_output):

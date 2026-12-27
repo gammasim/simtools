@@ -39,6 +39,19 @@ with different photon formats; list a converter to give it options. A chain in w
 apply the same efficiency factor (for example the atmospheric extinction in `obdeect_atmosphere`
 and in sim_telarray) is rejected.
 
+### Camera window
+
+By default, `obdeect_optics` traces the geometry in `camera_window_parameters`, including
+refraction, propagation delay and transmission. The mode name `sphere` applies to both
+flat plates and spherical shells. The camera filter table describes the same window.
+
+- The obdeect camera reads the photon stream's efficiency status and skips the filter for
+  photons that have passed through a traced window.
+- For a downstream sim_telarray camera, simtools sets `camera_filter = none` only for
+  telescopes with a traced window. Other telescopes retain their configured filters.
+- `obdeect_optics:camera_window=flat` skips the window trace and leaves transmission to
+  the camera filter. Native sim_telarray optics also use the configured filter.
+
 ### Air showers
 
 ```bash

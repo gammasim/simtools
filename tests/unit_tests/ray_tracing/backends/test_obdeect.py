@@ -94,11 +94,9 @@ def test_camera_window_options():
     assert camera_window_options({"camera_window_parameters": window}) == {
         "camera_window": "sphere"
     }
-    for no_filter in ("none", "None", "", None):
-        records = {"camera_window_parameters": window, "camera_filter": _record(no_filter)}
+    for value in ("none", "None", "", None, "filter.ecsv"):
+        records = {"camera_window_parameters": window, "camera_filter": _record(value)}
         assert camera_window_options(records) == {"camera_window": "sphere"}
-    records = {"camera_window_parameters": window, "camera_filter": _record("filter.ecsv")}
-    assert camera_window_options(records) == {"camera_window": "flat"}
 
 
 def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mocker):
@@ -111,6 +109,10 @@ def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mock
     toy_telescope.parameters["camera_window_parameters"] = _record({"shape": "sphere"})
     tracer.optical_model(20.0, 4)
     assert compile_records.call_args.kwargs["camera_window"] == "sphere"
+    tracer.optical_model(20.0, 4, camera_window="flat")
+    assert compile_records.call_args.kwargs["camera_window"] == "flat"
+    with pytest.raises(ValueError, match="Unknown camera_window mode"):
+        tracer.optical_model(20.0, 4, camera_window="invalid")
 
 
 def test_make_shower_tracer(toy_telescope):

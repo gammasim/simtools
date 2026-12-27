@@ -478,7 +478,8 @@ def _filter_table_2d(wavelength, angle, transmission):
 
 def _filter_section(source):
     """Return (filter table, filter_angle), or (None, None) without a camera filter."""
-    if (source.parameters.get("camera_filter") or {}).get("value") is None:
+    value = (source.parameters.get("camera_filter") or {}).get("value")
+    if value is None or str(value).strip().lower() in ("", "none"):
         return None, None
     table = source.table("camera_filter")
     wavelength = source.column(table, "camera_filter", "wavelength", u.nm)

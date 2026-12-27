@@ -87,11 +87,10 @@ Expected final print-out message:
 
 ## Camera window with the obdeect backend
 
-With `--ray_tracing_backend obdeect`, a model with `camera_window_parameters` is treated
-according to its `camera_filter` parameter. With `camera_filter` set to `none`, the window is
-traced (refraction, Fresnel reflection and bulk absorption). With a transmission table, the
-window is not traced and the table holds its transmission. Use `--overwrite_model_parameters`
-to select the traced window.
+With `--ray_tracing_backend obdeect`, the ray tracer follows the geometry in
+`camera_window_parameters` even when a `camera_filter` table is present. The trace includes
+refraction, Fresnel reflection and bulk absorption. The filter table describes the same
+window and does not contribute a second transmission factor.
 
 ## Command line arguments
 

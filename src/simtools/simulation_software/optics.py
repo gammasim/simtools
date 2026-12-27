@@ -57,6 +57,8 @@ class OpticsRequest:
         Seed of the random draws of the photon tracing.
     telescope_transmission : str
         Only ``full`` (the telescope transmission is applied completely).
+    camera_window : str
+        Trace the configured window shape ("sphere") or use the filter table ("flat").
     threads : int
         Tracing threads (0 uses all cores).
     """
@@ -73,6 +75,7 @@ class OpticsRequest:
     tracing_seed: int
     telescope_transmission: str = "full"
     threads: int = 1
+    camera_window: str = "sphere"
 
     def __post_init__(self):
         """Check the request."""
@@ -88,9 +91,10 @@ class OpticsRequest:
     @property
     def model_file_name(self):
         """Name of the optical model file of this request (telescope, version, pointing, seed)."""
+        suffix = "_flat" if self.camera_window == "flat" else ""
         return (
             f"optical_model_{self.telescope_name}_{self.model_version}"
-            f"_zen{self.zenith_deg:g}_seed{self.instrument_seed}.json"
+            f"_zen{self.zenith_deg:g}_seed{self.instrument_seed}{suffix}.json"
         )
 
 
@@ -124,6 +128,7 @@ def optics_requests(
     stream_id_offset=0,
     telescope_transmission="full",
     threads=1,
+    camera_window="sphere",
 ):
     """
     Return the optics requests of an array model, one per telescope.
@@ -143,6 +148,8 @@ def optics_requests(
         Added to the IACT telescope id to give the telescope id in the photon stream.
     telescope_transmission : str
         Telescope transmission mode.
+    camera_window : str
+        Trace the configured window shape ("sphere") or use the filter table ("flat").
     threads : int
         Tracing threads of each request.
 
@@ -167,6 +174,7 @@ def optics_requests(
             tracing_seed=tracing_seed,
             telescope_transmission=telescope_transmission,
             threads=threads,
+            camera_window=camera_window,
         )
         for name, telescope in array_model.telescope_models.items()
     ]

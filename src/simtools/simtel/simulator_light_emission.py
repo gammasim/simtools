@@ -31,7 +31,7 @@ from simtools.sim_events.file_info import validate_camera_output
 from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
-from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
+from simtools.simtel.simtel_config_writer import TRACED_WINDOWS, get_simtel_site_parameters
 from simtools.simtel.simtel_runner import sim_telarray_env_as_string
 from simtools.simtel.simtel_seeds import instance_seed_pairs
 from simtools.simulation.configuration import (
@@ -583,6 +583,7 @@ class SimulatorLightEmission(RunnerBase):
         bypass_optics=None,
         atmospheric_transmission=None,
         camera_transmission_unity=False,
+        traced_windows=False,
     ):
         """
         Return the command to run sim_telarray on a file of photons.
@@ -596,6 +597,8 @@ class SimulatorLightEmission(RunnerBase):
         atmospheric_transmission : str or Path, optional
             Transmission table read by sim_telarray (default: the table of the site model), e.g.
             a zero-depth table when an upstream stage applies the extinction.
+        traced_windows : bool, optional
+            Disable the filter only on telescopes with a window traced upstream.
         camera_transmission_unity : bool, optional
             True if the photons carry the camera transmission as applied: sim_telarray runs
             with camera_transmission = 1.
@@ -642,6 +645,8 @@ class SimulatorLightEmission(RunnerBase):
 
         if bypass:
             options.append(("Bypass_Optics", f"{bypass}"))
+        if traced_windows:
+            parts.append(f"-D{TRACED_WINDOWS}")
         if camera_transmission_unity:
             options.append(("camera_transmission", 1))
         options.append(("random_seed", ",".join(str(seed) for seed in self._seeds())))

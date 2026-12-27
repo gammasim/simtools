@@ -340,6 +340,11 @@ stages:
     produces: photons_camera
     applies: [mirror_reflectivity, telescope_transmission]
     options:
+      camera_window:
+        type: string
+        enum: [sphere, flat]
+        default: sphere
+        description: Trace the modelled window (sphere) or leave its transmission to the camera (flat).
       telescope_transmission:
         type: string
         enum: [full]

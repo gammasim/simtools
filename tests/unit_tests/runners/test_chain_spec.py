@@ -233,7 +233,10 @@ def test_chain_stages_of_camera_only_obdeect_chain():
     assert chain.stages == OBDEECT_STAGES
     assert chain.stage_options("sim_telarray") == {"bypass_optics": "camera_only"}
     assert chain.stage_options("obdeect_atmosphere") == {"mode": "thinned"}
-    assert chain.stage_options("obdeect_optics") == {"telescope_transmission": "full"}
+    assert chain.stage_options("obdeect_optics") == {
+        "telescope_transmission": "full",
+        "camera_window": "sphere",
+    }
 
 
 def test_stage_options_of_stage_outside_the_chain_are_empty():

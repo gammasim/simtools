@@ -3,6 +3,7 @@
 import astropy.units as u
 import numpy as np
 
+from simtools.simtel.simtel_config_writer import TRACED_WINDOWS
 from simtools.simtel.simtel_runner import SimtelRunner
 from simtools.simulation.configuration import get_model_writer
 from simtools.simulation.nsb import NsbSettings, nsb_rate_factor
@@ -134,6 +135,7 @@ class SimulatorArray(SimtelRunner):
         bypass_optics=None,
         atmospheric_transmission=None,
         camera_transmission_unity=False,
+        traced_windows=False,
     ):
         """
         Build and return the command to run sim_telarray.
@@ -150,7 +152,9 @@ class SimulatorArray(SimtelRunner):
         atmospheric_transmission: str or Path (optional)
             Transmission table that sim_telarray reads instead of the model's table (e.g. a
             table with optical depth 0 when an upstream stage applies the extinction).
-        camera_transmission_unity: bool (optional)
+        traced_windows : bool, optional
+            Disable the filter only on telescopes with a window traced upstream.
+        camera_transmission_unity : bool, optional
             True if the photons carry the camera transmission as applied (the trace applied it):
             sim_telarray runs with camera_transmission = 1, so that it is not applied again.
 
@@ -170,6 +174,8 @@ class SimulatorArray(SimtelRunner):
             command += self._make_run_command_for_shower_simulations()
 
         bypass = [] if bypass_optics is None else ["-C", f"Bypass_Optics={bypass_optics}"]
+        if traced_windows:
+            bypass.append(f"-D{TRACED_WINDOWS}")
         if camera_transmission_unity:
             bypass += ["-C", "camera_transmission=1"]
         if self.min_photons is not None:
