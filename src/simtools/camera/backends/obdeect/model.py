@@ -29,7 +29,6 @@ from simtools.camera.backends.obdeect.model_spe import achieved_spe_norm, minimu
 from simtools.constants import RESOURCE_PATH
 
 NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
-NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
 
 # Discriminator sub-bins per FADC sample.
 DISC_BITS_PER_BIN = 4
@@ -1176,7 +1175,6 @@ def export_camera_model(
     dropped = {entry["name"] for entry in ignored}
     model = {
         "schema": camera_schema.SCHEMA,
-        "schema_version": camera_schema.SCHEMA_VERSION,
         "name": telescope_name,
         **pixels,
         "detection": _detection_section(source, pixel_types),
