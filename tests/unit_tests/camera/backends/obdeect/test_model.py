@@ -1390,7 +1390,7 @@ def test_pixel_current_from_limit_gain_and_normalised_spe():
     assert current["limit_ua"] == pytest.approx(20.0)
     assert current["pm_gain"] == pytest.approx(40000.0)
     assert current["elementary_charge_c"] == pytest.approx(elementary_charge, abs=0.0)
-assert math.isclose(current["spe_norm"], 1.0, abs_tol=1e-6)
+    assert math.isclose(current["spe_norm"], 1.0, abs_tol=1e-6)
     assert model["provenance"]["parameters"]["elementary_charge_c"] == {
         "source": "physical constant",
         "ref": "scipy.constants.elementary_charge",
