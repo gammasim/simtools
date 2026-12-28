@@ -794,6 +794,15 @@ def test_camera_filter_cannot_be_ignored_when_inactive():
         export_camera_model(parameters=parameters, tables=tables, ignore=("camera_filter",))
 
 
+@pytest.mark.parametrize("value", [None, "", "none", " None "])
+def test_disabled_camera_filter_needs_no_table(value):
+    parameters = camera_parameters()
+    parameters["camera_filter"] = file_entry(value)
+    detection = export_camera_model(parameters=parameters)["detection"]
+    assert "filter" not in detection
+    assert "filter_angle" not in detection
+
+
 def test_no_camera_filter_gives_no_filter_entry():
     model = export_camera_model()
     assert "filter" not in model["detection"]
