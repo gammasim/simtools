@@ -304,6 +304,15 @@ def _calculate_threshold_statistics(run_statistics, time_window):
     total_events = np.sum(events) if events else 0
     time_s = total_events * time_window if total_events > 0 else 0 * u.s
     rate = total_triggers / time_s if time_s > 0 else 0 * u.Hz
+    poisson_error = np.sqrt(total_triggers) / time_s if time_s > 0 else 0 * u.Hz
+    error_hz = max(
+        _calculate_rate_error(run_statistics, time_s, rate),
+        poisson_error.to_value(u.Hz),
+    )
+    upper_limit_hz = np.nan
+    if total_triggers == 0 and time_s > 0:
+        # 95 % Poisson upper limit for zero observed counts
+        upper_limit_hz = (3.0 / time_s).to_value(u.Hz)
     return {
         "runs": run_statistics["runs"],
         "total_triggers": int(total_triggers),
@@ -311,7 +320,8 @@ def _calculate_threshold_statistics(run_statistics, time_window):
         "time_s": time_s.to_value(u.s),
         "rate_hz": rate.to_value(u.Hz),
         "rate_khz": rate.to_value(u.kHz),
-        "error_hz": _calculate_rate_error(run_statistics, time_s, rate),
+        "error_hz": float(error_hz),
+        "upper_limit_hz": float(upper_limit_hz),
         "num_runs": len(triggers),
     }
 
@@ -365,6 +375,7 @@ def generate_ecsv_output(statistics, output_file, time_window):
     rate_hz_col = []
     rate_khz_col = []
     error_hz_col = []
+    upper_limit_hz_col = []
 
     for threshold in sorted(statistics.keys()):
         stats = statistics[threshold]
@@ -383,6 +394,7 @@ def generate_ecsv_output(statistics, output_file, time_window):
         rate_hz_col.append(stats["rate_hz"])
         rate_khz_col.append(stats["rate_khz"])
         error_hz_col.append(stats["error_hz"])
+        upper_limit_hz_col.append(stats["upper_limit_hz"])
 
     table_data = {"threshold": threshold_col}
 
@@ -395,6 +407,7 @@ def generate_ecsv_output(statistics, output_file, time_window):
     table_data["Rate (Hz)"] = rate_hz_col
     table_data["Rate (kHz)"] = rate_khz_col
     table_data["Error (Hz)"] = error_hz_col
+    table_data["Upper limit (Hz)"] = upper_limit_hz_col
 
     table = Table(table_data)
 
@@ -404,7 +417,7 @@ def generate_ecsv_output(statistics, output_file, time_window):
         f"Time window per event: {time_window} s",
     ]
 
-    for col in ["Time (s)", "Rate (Hz)", "Rate (kHz)", "Error (Hz)"]:
+    for col in ["Time (s)", "Rate (Hz)", "Rate (kHz)", "Error (Hz)", "Upper limit (Hz)"]:
         table[col].format = ".2f"
 
     output_file.parent.mkdir(parents=True, exist_ok=True)

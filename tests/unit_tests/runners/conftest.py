@@ -1,11 +1,14 @@
 """Fixtures of the runner tests."""
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import astropy.units as u
 import pytest
+from astropy.table import QTable
 
+from simtools.model.array_model import ArrayModel
 from simtools.simtel.light_emission_config_writer import LightEmissionConfigWriter
 from simtools.simtel.simulator_light_emission import SimulatorLightEmission
 
@@ -54,3 +57,54 @@ def light_simulation(run_context, tmp_test_directory, monkeypatch):
     simulation.configuration_writers = {"light_emission": writer}
     monkeypatch.setattr(writer, "make_command", lambda iact_output: f"ff-1m -o {iact_output}")
     return simulation
+
+
+@pytest.fixture
+def ecsv_atmosphere_models(run_context, mock_model_reader):
+    """
+    Array models of two sites and two model versions with their own ECSV atmosphere tables.
+
+    Each case has the array model and the wavelength [nm] and altitude [km] that identify its
+    transmission and profile tables.
+    """
+    tables = {}
+    cases = []
+    for index, (site, version) in enumerate(
+        [("North", "6.0.2"), ("South", "6.0.2"), ("North", "5.0.0")]
+    ):
+        wavelength = 300 + 100 * index
+        altitude = 10 + index
+        array_model = ArrayModel(
+            label="test",
+            site=site,
+            layout_name="test_layout",
+            model_version=version,
+            context=run_context,
+        )
+        tables[f"transmission-{site}-{version}.ecsv"] = QTable(
+            {
+                "wavelength": [wavelength, 1000.0] * u.nm,
+                "altitude": [altitude, altitude] * u.km,
+                "extinction": [0.1, 0.2],
+            }
+        )
+        tables[f"profile-{site}-{version}.ecsv"] = QTable(
+            {
+                "altitude": [0, altitude] * u.km,
+                "density": [1e-3, 1e-4] * u.g / u.cm**3,
+                "thickness": [1000.0, 500.0] * u.g / u.cm**2,
+                "refractive_index": [3e-4, 1e-4],
+            }
+        )
+        for name in ("transmission", "profile"):
+            parameter = f"atmospheric_{name}"
+            array_model.site_model.parameters[parameter] = {
+                **array_model.site_model.parameters[parameter],
+                "value": f"{name}-{site}-{version}.ecsv",
+                "model_parameter_schema_version": "0.3.0",
+            }
+        cases.append(
+            SimpleNamespace(array_model=array_model, wavelength=wavelength, altitude=altitude)
+        )
+    mock_model_reader.get_parameter_table.side_effect = lambda parameter: tables[parameter["value"]]
+    return cases

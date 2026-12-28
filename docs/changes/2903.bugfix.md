@@ -1,0 +1,1 @@
+The off-axis angle grid of `simtools-validate-optics` and the PSF-vs-off-axis report now includes every step up to the maximum offset (for example 0, 0.1, 0.2, 0.3 deg for a maximum of 0.3 deg with a 0.1 deg step) instead of truncating the last step, and a maximum offset that is not a multiple of the step is rejected.

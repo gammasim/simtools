@@ -1243,6 +1243,64 @@ def test_write_light_pulse_table_gauss_exp_conv_missing_params_raises(tmp_test_d
         )
 
 
+def _trigger_entry(name, multiplicity, width, hard_stereo=False):
+    """Return an array trigger entry without minimum separation."""
+    return {
+        "name": name,
+        "multiplicity": {"value": multiplicity},
+        "width": {"value": width, "unit": "ns"},
+        "min_separation": {"value": None, "unit": None},
+        "hard_stereo": {"value": hard_stereo},
+    }
+
+
+def test_write_array_triggers_file_multiplicity_per_telescope_type(
+    simtel_config_writer, tmp_test_directory
+):
+    array_triggers = [
+        _trigger_entry("LSTS_array", 2, 120.0, hard_stereo=True),
+        _trigger_entry("MSTS_array", 3, 400.0),
+        _trigger_entry("SSTS_array", 2, 300.0, hard_stereo=True),
+    ]
+    telescope_model = dict.fromkeys(
+        ["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02", "SSTS-01", "SSTS-02"]
+    )
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        "# Array trigger definition",
+        "Trigger 2 of 1, 2 width 120.0 hardstereo",
+        "Trigger 2 of 5, 6 width 300.0 hardstereo",
+        "Trigger 3 of 3, 4 width 400.0",
+    ]
+
+
+def test_write_array_triggers_file_missing_trigger_entry(simtel_config_writer, tmp_test_directory):
+    array_triggers = [_trigger_entry("LSTS_single_telescope", 2, 120.0)]
+    telescope_model = dict.fromkeys(["LSTS-01", "SSTS-01"])
+    with pytest.raises(ValueError, match="SSTS_single_telescope"):
+        simtel_config_writer._write_array_triggers_file(
+            array_triggers, tmp_test_directory, telescope_model
+        )
+
+
+def test_write_array_triggers_file_combined_line_mixed_multiplicity(
+    simtel_config_writer, tmp_test_directory
+):
+    array_triggers = [
+        _trigger_entry("LSTS_array", 3, 120.0),
+        _trigger_entry("MSTS_array", 2, 400.0),
+    ]
+    telescope_model = dict.fromkeys(["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02"])
+    with pytest.raises(ValueError, match="multiplicit"):
+        simtel_config_writer._write_array_triggers_file(
+            array_triggers, tmp_test_directory, telescope_model
+        )
+
+
 def test_write_array_triggers_file_without_minsep(simtel_config_writer, tmp_test_directory):
     def trigger(name, width):
         return {

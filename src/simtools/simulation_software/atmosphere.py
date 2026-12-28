@@ -98,6 +98,11 @@ def in_telescope_pathlength_m(telescope_model):
     return telescope_model.get_parameter_value_with_unit("focal_length").to_value(u.m)
 
 
+def site_directory_parts(site_model):
+    """Return output sub-directory parts that identify a site model (site and model version)."""
+    return [site_model.site, str(site_model.model_version)]
+
+
 def export_atmosphere_files(site_model, directory=None):
     """
     Export the atmospheric profile and transmission of a site model as files.
