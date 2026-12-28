@@ -51,6 +51,31 @@ def test_telescope_position_axes_offsets(telescope_model):
     assert position == pytest.approx((0.0, 0.5, 0.0))
 
 
+@pytest.mark.parametrize(
+    "illuminator",
+    [
+        [300.0 * u.m, 200.0 * u.m, 50.0 * u.m],
+        [30000.0 * u.cm, 20000.0 * u.cm, 5000.0 * u.cm],
+        u.Quantity([30000.0, 20000.0, 5000.0], u.cm),
+        [300.0, 200.0, 50.0],
+    ],
+)
+def test_geometry_converts_illuminator_position_to_meters(telescope_model, illuminator):
+    # telescope away from the origin with axes offsets: the units of the position matter
+    telescope_model.parameters["axes_offsets"] = [30.0 * u.cm, 20.0 * u.cm]
+    telescope = illuminator_geometry.telescope_position_m(telescope_model, illuminator, {})
+    pointing, angles = illuminator_geometry.pointing_towards_telescope(illuminator, telescope)
+
+    reference = [300.0, 200.0, 50.0]
+    expected_telescope = illuminator_geometry.telescope_position_m(telescope_model, reference, {})
+    expected_pointing, expected_angles = illuminator_geometry.pointing_towards_telescope(
+        reference, expected_telescope
+    )
+    assert telescope == pytest.approx(expected_telescope)
+    assert pointing == pytest.approx(expected_pointing)
+    assert angles == pytest.approx(expected_angles)
+
+
 def test_pointing_towards_telescope_zero_distance():
     with pytest.raises(ValueError, match="at the telescope position"):
         illuminator_geometry.pointing_towards_telescope([1.0, 2.0, 3.0], [1.0, 2.0, 3.0])

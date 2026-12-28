@@ -520,7 +520,7 @@ def test_get_illuminator_position_adds_tower_height(simulator_instance):
 
     position = simulator_instance.get_illuminator_position()
 
-    np.testing.assert_allclose(position, [10.0, 20.0, 39.0])
+    assert position == (10.0 * u.m, 20.0 * u.m, 39.0 * u.m)
     assert simulator_instance.calibration_model.get_parameter_value_with_unit.call_args_list == [
         (("array_element_position_ground",),),
         (("illuminator_tower_height",),),
@@ -528,13 +528,12 @@ def test_get_illuminator_position_adds_tower_height(simulator_instance):
 
 
 def test_get_illuminator_position_keeps_configured_position(simulator_instance):
-    simulator_instance.light_emission_config = {
-        LIGHT_SOURCE_POSITION: [10.0 * u.m, 20.0 * u.m, 39.0 * u.m]
-    }
+    configured_position = [10.0 * u.m, 20.0 * u.m, 39.0 * u.m]
+    simulator_instance.light_emission_config = {LIGHT_SOURCE_POSITION: configured_position}
 
     position = simulator_instance.get_illuminator_position()
 
-    np.testing.assert_allclose(position, [10.0, 20.0, 39.0])
+    assert position == configured_position
     simulator_instance.calibration_model.get_parameter_value_with_unit.assert_not_called()
 
 
@@ -625,6 +624,27 @@ def test_write_telescope_position_file_unique_per_wavelength(
     assert paths[0] != paths[1]
     assert paths[0].read_text(encoding=TEXT_ENCODING) == "100.0 200.0 300.0 10.0\n"
     assert paths[1].read_text(encoding=TEXT_ENCODING) == "100.0 200.0 300.0 10.0\n"
+
+
+def test_illuminator_position_in_cm_and_m_give_same_geometry(
+    simulator_instance, tmp_test_directory
+):
+    simulator_instance.context.paths.output_path["default"] = Path(tmp_test_directory)
+    simulator_instance.light_emission_config = {"telescope": "MSTS-04", "light_source": "ILLS-02"}
+    simulator_instance.telescope_model.get_parameter_value_with_unit.side_effect = {
+        "array_element_position_ground": [10.0, 20.0, 5.0] * u.m,
+        AXES_OFFSETS: [1.0, 0.5] * u.m,
+        TELESCOPE_SPHERE_RADIUS: 10.0 * u.m,
+    }.get
+    in_m = [300.0, 500.0, 50.0] * u.m
+    in_cm = [30000.0, 50000.0, 5000.0] * u.cm
+
+    assert simulator_instance.get_illuminator_pointing_vector(in_cm) == pytest.approx(
+        simulator_instance.get_illuminator_pointing_vector(in_m)
+    )
+    assert simulator_instance.write_telescope_position_file(in_cm).read_text(
+        encoding=TEXT_ENCODING
+    ) == simulator_instance.write_telescope_position_file(in_m).read_text(encoding=TEXT_ENCODING)
 
 
 def test_write_telescope_position_file_unique_per_position(simulator_instance, tmp_test_directory):

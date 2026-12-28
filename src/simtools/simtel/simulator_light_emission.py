@@ -16,7 +16,6 @@ from simtools.model.flasher_geometry import (
     focal_plane_height_m,
 )
 from simtools.model.illuminator_geometry import (
-    illuminator_position_m,
     pointing_towards_telescope,
     telescope_position_m,
 )
@@ -358,8 +357,17 @@ class SimulatorLightEmission(RunnerBase):
         return telescope_position_file
 
     def get_illuminator_position(self):
-        """Return the illuminator emission position in ground coordinates [m]."""
-        return illuminator_position_m(self.calibration_model, self.light_emission_config)
+        """Return the illuminator emission position in ground coordinates (quantities)."""
+        pos = self.light_emission_config.get(LIGHT_SOURCE_POSITION)
+        if pos is not None:
+            return pos
+        x_pos, y_pos, z_pos = self.calibration_model.get_parameter_value_with_unit(
+            "array_element_position_ground"
+        )
+        tower_height = self.calibration_model.get_parameter_value_with_unit(
+            "illuminator_tower_height"
+        )
+        return x_pos, y_pos, z_pos + tower_height
 
     def get_illuminator_pointing_vector(self, pos=None):
         """Return illuminator pointing vector; prefer explicit config if available."""

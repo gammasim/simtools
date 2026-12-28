@@ -12,6 +12,11 @@ def meters(value):
     return float(value.to_value(u.m)) if hasattr(value, "to_value") else float(value)
 
 
+def position_m(position):
+    """Return a position (quantities, or numbers in m) as float array [m]."""
+    return np.array([meters(c) for c in position], dtype=float)
+
+
 def uses_telescope_position(pointing_vector):
     """Return False for the downward beam used with an artificial telescope at the origin."""
     try:
@@ -27,7 +32,7 @@ def illuminator_position_m(calibration_model, config):
     """Return the illuminator emission position in the ground frame [m] (array)."""
     explicit = config.get("light_source_position")
     if explicit is not None:
-        return np.array([meters(c) for c in explicit], dtype=float)
+        return position_m(explicit)
     x_m, y_m, z_m = (
         meters(c)
         for c in calibration_model.get_parameter_value_with_unit("array_element_position_ground")
@@ -38,7 +43,7 @@ def illuminator_position_m(calibration_model, config):
 
 def _axes_offset_position(telescope_m, offsets_m, illuminator_m):
     """Return the telescope position corrected for the azimuth and altitude axes offsets."""
-    delta = np.asarray(illuminator_m, dtype=float) - telescope_m
+    delta = position_m(illuminator_m) - telescope_m
     phi = np.arctan2(delta[0], delta[1])  # From North (y-axis) towards East (x-axis).
     elevation = np.arctan2(delta[2], np.hypot(delta[0], delta[1]))
     pointing = np.array(
@@ -60,7 +65,8 @@ def telescope_position_m(telescope_model, illuminator_m, config):
     Return the telescope position in the ground frame [m], corrected for the axes offsets.
 
     The telescope is at the origin for an illuminator at a configured position with the
-    downward beam (artificial setup).
+    downward beam (artificial setup). The illuminator position is given as quantities or as
+    numbers in m.
     """
     if config.get("light_source_position") is not None and not uses_telescope_position(
         config.get("light_source_pointing")
@@ -85,13 +91,15 @@ def pointing_towards_telescope(illuminator_m, telescope_m):
     """
     Return the illuminator pointing to the telescope and the telescope pointing angles.
 
+    Both positions are given as quantities or as numbers in m.
+
     Returns
     -------
     tuple
         Unit vector from the illuminator to the telescope (rounded to 1e-6), and the
         telescope zenith and azimuth angle [deg] when pointing to the illuminator.
     """
-    direction = np.asarray(telescope_m, dtype=float) - np.asarray(illuminator_m, dtype=float)
+    direction = position_m(telescope_m) - position_m(illuminator_m)
     norm = np.linalg.norm(direction)
     if np.isclose(norm, 0.0):
         raise ValueError("The illuminator is at the telescope position.")
