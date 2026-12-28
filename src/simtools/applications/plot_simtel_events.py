@@ -92,9 +92,9 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.FIGURE_DPI(aliases=("dpi",)),
         cli.TELESCOPE,
         *cli.OUTPUT_PATH_ARGUMENTS,
-        *cli.OUTPUT_ARGUMENTS,
+        cli.OUTPUT_FILE,
     ),
-    excluded_standard_arguments=("figure_dpi",),
+    excluded_standard_arguments=("figure_dpi", "figure_format"),
     needs=("corsika", "output"),
 )
 

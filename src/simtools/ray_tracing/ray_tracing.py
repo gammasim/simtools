@@ -29,6 +29,10 @@ from simtools.visualization import visualize
 INVALID_KEY_TO_PLOT = "Invalid key to plot"
 DEFAULT_MAX_WORKERS = 8
 BACKEND_METADATA = "ray_tracing_backend"
+PSF_DEG_DESCRIPTION = (
+    "PSF diameter converted from cm with the nominal focal length (model parameter "
+    "focal_length; mirror focal length in single-mirror mode), not the effective focal length"
+)
 _CARDINAL_OFFSETS = {"N": (0.0, 1.0), "S": (0.0, -1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
 
 
@@ -96,7 +100,7 @@ class RayTracing:
 
     YLABEL = {
         "psf_cm": "PSF",
-        "psf_deg": "PSF",
+        "psf_deg": "PSF (nominal focal length)",
         "eff_area": "Eff. mirror area",
         "eff_flen": "Eff. focal length",
     }
@@ -515,6 +519,10 @@ class RayTracing:
         The effective focal length is f_eff = r / tan(off_axis_angle), where r is the
         distance from the image centroid to the optical axis.
 
+        By convention, psf_deg is psf_cm converted with the nominal focal length
+        (``focal_length``; the mirror focal length in single-mirror mode), not with the
+        effective focal length.
+
         Returns
         -------
         tuple
@@ -573,6 +581,7 @@ class RayTracing:
         if self.single_mirror_mode:
             _columns.append("mirror_number")
         self._results = QTable(rows=_rows, names=_columns)
+        self._results["psf_deg"].description = PSF_DEG_DESCRIPTION
         self._results.meta[BACKEND_METADATA] = self.context.software.ray_tracing_backend
 
     def export_results(self):

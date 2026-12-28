@@ -271,7 +271,7 @@ def create_psf_vs_offaxis_plot(
     """
     fraction = args_dict.get("fraction", DEFAULT_FRACTION)
     psf_label_cm = get_psf_diameter_label(fraction, unit="cm")
-    psf_label_deg = get_psf_diameter_label(fraction, unit="degrees")
+    psf_label_deg = get_psf_diameter_label(fraction, unit="degrees, nominal focal length")
     logger.info(f"Creating {psf_label_cm} vs off-axis angle plot with best parameters...")
 
     for par_name, par_value in best_pars.items():

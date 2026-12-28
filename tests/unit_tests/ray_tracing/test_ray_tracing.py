@@ -227,6 +227,7 @@ def test_store_results(ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_
         "eff_flen",
         "eff_flen_err",
     ]
+    assert "nominal focal length" in ray_tracing_lst._results["psf_deg"].description
 
     # single mirror mode
     _rows = _example_rows_single_mirror()
