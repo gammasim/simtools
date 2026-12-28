@@ -428,13 +428,19 @@ class SimtelModelWriter:
         Parameters
         ----------
         mirror_number: int
-            Number index of the mirror.
+            Mirror panel id (see ``Mirrors.panel_ids``), not a zero-based index.
         set_focal_length_to_zero: bool
             Set the focal length to zero if True.
+
+        Raises
+        ------
+        ValueError
+            If the mirror panel id is not in the mirror list.
         """
-        if mirror_number > self.model.mirrors.number_of_mirrors:
-            self._logger.error("mirror_number > number_of_mirrors")
-            return
+        if mirror_number not in self.model.mirrors.panel_ids:
+            raise ValueError(
+                f"Mirror panel id {mirror_number} not in the mirror list of {self.model.name}"
+            )
 
         file_name = names.simtel_single_mirror_list_file_name(
             self.model.site,
@@ -473,7 +479,7 @@ class SimtelModelWriter:
         Parameters
         ----------
         mirror_number : int
-            Mirror index.
+            Mirror panel id (see ``Mirrors.panel_ids``), not a zero-based index.
         set_focal_length_to_zero : bool
             Write zero focal length for the selected mirror.
 

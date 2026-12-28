@@ -96,7 +96,10 @@ def test_stage_inputs_stages_and_options_of_chain():
     assert inputs.stages == chain.stages
     assert inputs.chain is chain
     assert inputs.options_of("sim_telarray") == {"bypass_optics": "camera_only"}
-    assert inputs.options_of("obdeect_optics") == {"telescope_transmission": "full"}
+    assert inputs.options_of("obdeect_optics") == {
+        "telescope_transmission": "full",
+        "camera_window": "sphere",
+    }
     assert inputs.options_of("light_emission") == {}
 
 

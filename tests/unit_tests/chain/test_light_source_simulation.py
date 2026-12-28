@@ -19,6 +19,7 @@ _ILLUMINATOR = "ILLN-01"
 _TELESCOPE = "MSTN-04"
 _CUSTOM_CHAIN = [
     "obdeect_flasher",
+    "obdeect_optics",
     "stream_to_simtel",
     "sim_telarray:bypass_optics=camera_entrance",
 ]

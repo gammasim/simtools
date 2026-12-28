@@ -29,7 +29,6 @@ from simtools.camera.backends.obdeect.model_spe import achieved_spe_norm, minimu
 from simtools.constants import RESOURCE_PATH
 
 NATIVE_CAMERA_SCHEMA = camera_schema.SCHEMA
-NATIVE_CAMERA_SCHEMA_VERSION = camera_schema.SCHEMA_VERSION
 
 # Discriminator sub-bins per FADC sample.
 DISC_BITS_PER_BIN = 4
@@ -479,7 +478,8 @@ def _filter_table_2d(wavelength, angle, transmission):
 
 def _filter_section(source):
     """Return (filter table, filter_angle), or (None, None) without a camera filter."""
-    if (source.parameters.get("camera_filter") or {}).get("value") is None:
+    value = (source.parameters.get("camera_filter") or {}).get("value")
+    if value is None or str(value).strip().lower() in ("", "none"):
         return None, None
     table = source.table("camera_filter")
     wavelength = source.column(table, "camera_filter", "wavelength", u.nm)
@@ -1176,7 +1176,6 @@ def export_camera_model(
     dropped = {entry["name"] for entry in ignored}
     model = {
         "schema": camera_schema.SCHEMA,
-        "schema_version": camera_schema.SCHEMA_VERSION,
         "name": telescope_name,
         **pixels,
         "detection": _detection_section(source, pixel_types),

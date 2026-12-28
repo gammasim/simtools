@@ -41,6 +41,8 @@ _NOT_APPLICABLE_METADATA_KEYS = (
 )
 # Row fields holding lookup-table limits; "not available" marks a failed lookup.
 _LOOKUP_ROW_KEYS = ("energy_min_lookup_limit", "lookup_core_scatter_max", "lookup_view_cone_max")
+# Row flag: True if the CORSIKA limits were extrapolated outside the lookup table.
+EXTRAPOLATED_LIMITS_KEY = "extrapolated_limits"
 # Seeds set per job from 'base_seed'; explicit seeds conflict with it.
 _SEED_FIELDS = ("instrument_seed", "simulation_seed", "corsika_seeds")
 SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS = frozenset(
@@ -164,6 +166,8 @@ def _missing_output_value(column):
         return ""
     if np.issubdtype(JOB_GRID_SCHEMA.column_dtypes[column], np.integer):
         return np.ma.masked
+    if np.issubdtype(JOB_GRID_SCHEMA.column_dtypes[column], np.bool_):
+        return False
     return None
 
 
@@ -630,5 +634,6 @@ def build_job_grid_summary(rows, lookup_configured=False):
         "showers_per_run_used": _summary_integer_text(showers_per_run_values),
         "showers_per_run_configured_max": max(configured_showers_per_run_values),
         "showers_per_run_configured": _summary_integer_text(configured_showers_per_run_values),
+        "extrapolated_limits_rows": sum(bool(row.get(EXTRAPOLATED_LIMITS_KEY)) for row in rows),
         "total_showers": int(sum(showers_per_run_values)),
     }

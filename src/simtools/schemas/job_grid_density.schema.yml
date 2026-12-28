@@ -121,6 +121,12 @@ data:
         description: Zero-based run index within the grid point (not the global run number).
         required: false
         type: int64
+      - name: extrapolated_limits
+        description: >-
+          True if the CORSIKA limits of the grid point lie outside the lookup table and were
+          extrapolated (nearest-neighbour values).
+        required: false
+        type: bool
 ---
 title: Schema for production_generate_grid density output
 schema_version: 0.3.0

@@ -182,8 +182,8 @@ APPLICATION = ApplicationDefinition.for_module(
             default=list(software_catalog.default_chain(software_catalog.LIGHT_SOURCE)),
             help=(
                 "Stages of the full simulation in order, each as STAGE or STAGE:KEY=VALUE,... "
-                "(e.g. obdeect_flasher sim_telarray:bypass_optics=camera_entrance); converters "
-                "between photon formats are inserted."
+                "(e.g. obdeect_flasher obdeect_optics sim_telarray:bypass_optics=camera_entrance); "
+                "converters between photon formats are inserted."
             ),
         ),
     ),

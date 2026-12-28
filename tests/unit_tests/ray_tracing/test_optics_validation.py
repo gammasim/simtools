@@ -556,3 +556,22 @@ def test_plot_psf_images_passes_telescope_name_to_figure(tmp_test_directory):
         )
 
     assert mock_create.call_args.kwargs["telescope_name"] == "MSTS-01"
+
+
+def test_off_axis_angles_from_grid():
+    args_dict = {"max_offset": 0.3 * u.deg, "offset_step": 0.1 * u.deg, "offset_file": None}
+
+    angles = optics_validation._off_axis_angles(args_dict)
+
+    assert np.allclose(angles.to_value(u.deg), [0.0, 0.1, 0.2, 0.3], rtol=0.0, atol=1.0e-12)
+
+
+def test_off_axis_angles_offset_file_overrides_grid():
+    """An offset file overrides max_offset and offset_step; the grid is not validated."""
+    args_dict = {
+        "max_offset": 0.35 * u.deg,
+        "offset_step": 0.1 * u.deg,
+        "offset_file": "offsets.ecsv",
+    }
+
+    assert optics_validation._off_axis_angles(args_dict) is None

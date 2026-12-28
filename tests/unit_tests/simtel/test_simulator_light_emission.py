@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 
 import math
+import re
 from pathlib import Path
 from unittest.mock import ANY, Mock, patch
 
@@ -170,8 +171,8 @@ def test__initialize_light_emission_configuration_with_position(simulator_instan
     ("chain", "writes_simtel"),
     [
         (None, True),
-        (["obdeect_flasher", "obdeect_camera"], False),
-        (["obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"], True),
+        (["obdeect_flasher", "obdeect_optics", "obdeect_camera"], False),
+        (["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"], True),
     ],
 )
 def test___init__(tmp_test_directory, run_context, chain, writes_simtel):
@@ -590,10 +591,55 @@ def test_write_telescope_position_file(simulator_instance, tmp_test_directory):
         illuminator_position=[0.0, 0.0, 1000.0]
     )
 
-    assert result == Path(tmp_test_directory) / "light_emission" / (
-        "telescope_position_MSTS-04_ILLS-02.dat"
+    assert result.parent == Path(tmp_test_directory) / "light_emission"
+    assert re.fullmatch(
+        r"telescope_position_MSTS-04_ILLS-02_nowavelength_[0-9a-f]{16}\.dat", result.name
     )
     assert result.read_text(encoding=TEXT_ENCODING) == "100.0 200.0 300.0 1500.0\n"
+
+
+def test_write_telescope_position_file_unique_per_wavelength(
+    simulator_instance, tmp_test_directory
+):
+    simulator_instance.telescope_model.get_parameter_value_with_unit.side_effect = {
+        "array_element_position_ground": [1.0 * u.m, 2.0 * u.m, 3.0 * u.m],
+        AXES_OFFSETS: [0.0 * u.m, 0.0 * u.m],
+        TELESCOPE_SPHERE_RADIUS: 10.0 * u.cm,
+    }.get
+    simulator_instance.context.paths.output_path["default"] = Path(tmp_test_directory)
+
+    paths = []
+    for wavelength in (405, 450) * u.nm:
+        simulator_instance.light_emission_config = {
+            "telescope": "LSTN-01",
+            "light_source": "ff-1m",
+            "wavelength": wavelength,
+        }
+        paths.append(simulator_instance.write_telescope_position_file([0.0, 0.0, 1.0] * u.m))
+
+    assert paths[0] != paths[1]
+    assert paths[0].read_text(encoding=TEXT_ENCODING) == "100.0 200.0 300.0 10.0\n"
+    assert paths[1].read_text(encoding=TEXT_ENCODING) == "100.0 200.0 300.0 10.0\n"
+
+
+def test_write_telescope_position_file_unique_per_position(simulator_instance, tmp_test_directory):
+    simulator_instance.context.paths.output_path["default"] = Path(tmp_test_directory)
+    simulator_instance.light_emission_config = {"telescope": "MSTS-04", "light_source": "ILLS-02"}
+    simulator_instance.telescope_model.get_parameter_value_with_unit.side_effect = {
+        "array_element_position_ground": [0.0, 0.0, 0.0] * u.m,
+        AXES_OFFSETS: [1.0, 0.0] * u.m,
+        TELESCOPE_SPHERE_RADIUS: 10.0 * u.m,
+    }.get
+
+    # positions that differ by less than 1 cm
+    paths = [
+        simulator_instance.write_telescope_position_file([x, 500.0, 0.0] * u.cm)
+        for x in (100.1, 100.4)
+    ]
+
+    assert paths[0] != paths[1]
+    contents = [path.read_text(encoding=TEXT_ENCODING) for path in paths]
+    assert contents[0] != contents[1]
 
 
 def test_telescope_position_file_for_artificial_setup_is_at_origin(

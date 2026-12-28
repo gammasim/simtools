@@ -154,10 +154,7 @@ def test_count_chunk_traces_its_pulses_with_offset(mocker):
     light = photons.light_source_request.return_value
     photons._SHARED.update(
         telescope_model="telescope",
-        calibration_model="calibration",
-        site_model="site",
-        config={"number_of_events": 5},
-        seed=3,
+        light_request=light,
         camera_pixels=_pixels([0.0, 10.0, 20.0], [0.0, 0.0, 0.0], shape=2, diameter=2.0),
     )
     try:

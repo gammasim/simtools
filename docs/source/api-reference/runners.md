@@ -59,9 +59,10 @@ simulation chains.
 
 ## stream_fanout
 
-The obdeect CORSIKA stream fan-out uses bounded-memory concurrent consumers by default. In
-sequential mode it spools the input stream and feeds each consumer in order. CORSIKA 7 and
-sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavior.
+Photon-stream chains without sim_telarray fan out the CORSIKA stream to bounded-memory
+concurrent consumers by default. In sequential mode the fan-out spools the input stream and feeds
+each consumer in order. CORSIKA 7 and sim_telarray sequential runs retain the cooperative
+``multipipe_corsika`` behavior.
 
 ```{eval-rst}
 .. automodule:: chain.stream_fanout
@@ -122,9 +123,6 @@ Summaries of executed setting workflows for review and generation of production 
 
 ```{eval-rst}
 .. automodule:: simulation_software.atmosphere
-   :members:
-
-.. automodule:: simulation_software.flasher_stream
    :members:
 
 .. automodule:: simulation_software.light_sources

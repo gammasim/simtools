@@ -15,6 +15,7 @@ from simtools.simtel.light_emission_config_writer import LightEmissionConfigWrit
 
 OBDEECT_FLASHER_CHAIN = [
     "obdeect_flasher",
+    "obdeect_optics",
     "stream_to_simtel",
     "sim_telarray:bypass_optics=camera_entrance",
 ]
@@ -102,8 +103,8 @@ def test_build_chain_runner_has_one_instance_per_stage(light_simulation):
     ("short", "full", "bypass_optics"),
     [
         (
-            ["obdeect_flasher", "stream_to_simtel", "sim_telarray:bypass_optics=camera_entrance"],
-            ("obdeect_flasher", "stream_to_simtel", "sim_telarray"),
+            ["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"],
+            ("obdeect_flasher", "obdeect_optics", "stream_to_simtel", "sim_telarray"),
             "camera_entrance",
         ),
         (
@@ -166,6 +167,7 @@ def test_run_script_file_checks_output_of_the_chain(light_simulation, tmp_test_d
         light_emission_runner.run_script_file(light_simulation)
     light_simulation.light_emission_config["simulation_software"] = [
         "obdeect_flasher",
+        "obdeect_optics",
         "obdeect_camera",
     ]
     light_emission_runner.run_script_file(light_simulation)
@@ -198,6 +200,7 @@ def test_validate_light_source_camera_output(light_simulation, tmp_test_director
     light_simulation.runner_service.get_file_name.side_effect = lambda **kwargs: output
     light_simulation.light_emission_config["simulation_software"] = [
         "obdeect_flasher",
+        "obdeect_optics",
         "obdeect_camera:analog_step_ns=0.5",
     ]
     output.write_bytes(b"events")
@@ -241,6 +244,7 @@ def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
     light_simulation.runner_service.get_file_name.side_effect = lambda **kwargs: output
     light_simulation.light_emission_config["simulation_software"] = [
         "obdeect_flasher",
+        "obdeect_optics",
         "obdeect_camera:analog_step_ns=0.5",
     ]
     with pytest.raises(ValueError, match=r"telescope IDs \[2\].*configured IDs \[1\]"):

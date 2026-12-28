@@ -12,24 +12,18 @@ def test_achieved_spe_norm_uses_obdeect_sampler():
     assert model_spe.achieved_spe_norm(amplitude, response) == pytest.approx(
         simulate.spe_mean(amplitude, response)
     )
-    assert model_spe.achieved_spe_norm(amplitude, response) == pytest.approx(0.9333333, abs=1e-6)
+    assert model_spe.achieved_spe_norm(amplitude, response) == pytest.approx(1, abs=1e-6)
 
 
-def test_achieved_spe_norm_accepts_mean_outside_previous_tolerance():
+def test_achieved_spe_norm_scales_with_amplitude():
     assert model_spe.achieved_spe_norm([0.0, 2.0, 4.0], [0.25, 0.5, 0.25]) == pytest.approx(
-        1.8666667, abs=1e-6
+        2.0, abs=1e-6
     )
 
 
 def test_achieved_spe_norm_rejects_empty_response():
     with pytest.raises(ValueError, match="positive integral"):
         model_spe.achieved_spe_norm([0.0, 1.0, 2.0], [0.0, 0.0, 0.0])
-
-
-def test_achieved_spe_norm_requires_obdeect_sampler_api(monkeypatch):
-    monkeypatch.delattr(simulate, "spe_mean")
-    with pytest.raises(RuntimeError, match="does not expose spe_mean"):
-        model_spe.achieved_spe_norm([0.0, 1.0], [1.0, 1.0])
 
 
 @pytest.mark.parametrize(

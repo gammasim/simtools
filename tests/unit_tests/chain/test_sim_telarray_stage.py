@@ -11,8 +11,13 @@ import pytest
 from astropy.table import Column, Table
 
 from simtools.chain.chain_spec import parse_chain
-from simtools.chain.sim_telarray_stage import LightSimTelArrayStage, bypass_level
+from simtools.chain.sim_telarray_stage import (
+    LightSimTelArrayStage,
+    _zero_transmission,
+    bypass_level,
+)
 from simtools.chain.stages import STDIN, StageInputs, StreamTo, get_stage_class
+from simtools.simtel.simtel_runner import OpticsBypass
 
 CAMERA_PHOTONS_IACT = "camera_photons_iact"
 CHERENKOV_PHOTONS = "cherenkov_photons"
@@ -200,13 +205,14 @@ def test_consumes_photons_of_its_source(sim_telarray_stage):
         CAMERA_PHOTONS_IACT,
         LIGHT_EMISSION_PHOTONS,
     )
-    assert sim_telarray_stage.bypass_optics is None
+    assert sim_telarray_stage.bypass.level is None
 
 
 def test_prepare_without_options_has_no_bypass_option(sim_telarray_stage):
     lines = sim_telarray_stage.prepare(run_number=1, input_file=STDIN)
 
     assert "Bypass_Optics" not in lines[0]
+    assert "-DOBDEECT_WINDOWS" not in lines[0]
 
 
 def test_prepare_sets_bypass_optics_before_show_all(corsika_config_mock_array_model):
@@ -216,7 +222,7 @@ def test_prepare_sets_bypass_optics_before_show_all(corsika_config_mock_array_mo
         array_model=config.array_model,
         label="test-bypass",
         context=config.context,
-        bypass_optics=2,
+        bypass=OpticsBypass(level=2),
     )
 
     lines = stage.prepare(run_number=1, input_file=STDIN)
@@ -231,7 +237,7 @@ def test_prepare_reads_zero_transmission_table_before_show_all(corsika_config_mo
         array_model=config.array_model,
         label="test-zero-transmission",
         context=config.context,
-        bypass_optics=1,
+        bypass=OpticsBypass(level=1),
         atmospheric_transmission="/results/atmosphere/atmosphere-zero-transmission.dat",
     )
 
@@ -334,7 +340,17 @@ def test_instances_bypass_level_from_chain(
 
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
-    assert stage.bypass_optics == expected
+    assert stage.bypass.level == expected
+
+
+@pytest.mark.parametrize("optics", ["obdeect_optics", "obdeect_optics:camera_window=flat"])
+def test_camera_window_in_sim_telarray_command(corsika_config_mock_array_model, optics):
+    config = corsika_config_mock_array_model
+    _set_mirror_classes(config.array_model, (1, 1))
+    chain = ("corsika", optics, "sim_telarray:bypass_optics=camera_entrance")
+    (stage,) = SimTelArrayStage.instances(_inputs(config, chain))
+    command = stage.prepare(run_number=1, input_file=STDIN)[0]
+    assert ("-DOBDEECT_WINDOWS" in command) == (optics == "obdeect_optics")
 
 
 @pytest.mark.parametrize(
@@ -357,7 +373,7 @@ def test_instances_camera_transmission_unity_follows_trace(
 
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
-    assert stage.camera_transmission_unity is expected
+    assert stage.bypass.camera_transmission_unity is expected
 
 
 def test_instances_camera_entrance_rejects_mixed_mirror_classes(corsika_config_mock_array_model):
@@ -382,7 +398,7 @@ def test_chain_without_bypass_mode_3_does_not_probe_sim_telarray(
     SimTelArrayStage.instances(_inputs(config, CAMERA_ENTRANCE_NO_EXTINCTION))
 
     run.assert_not_called()
-    assert stage.bypass_optics is None
+    assert stage.bypass.level is None
 
 
 @pytest.mark.parametrize(
@@ -501,7 +517,7 @@ def test_mode_3_checks_simtel_build_tag(corsika_config_mock_array_model, run_con
             SimTelArrayStage.instances(inputs)
     else:
         (stage,) = SimTelArrayStage.instances(inputs)
-        assert stage.bypass_optics == 3
+        assert stage.bypass.level == 3
 
 
 def test_mode_3_warns_when_build_tag_unavailable(
@@ -513,7 +529,7 @@ def test_mode_3_warns_when_build_tag_unavailable(
 
     (stage,) = SimTelArrayStage.instances(inputs)
 
-    assert stage.bypass_optics == 3
+    assert stage.bypass.level == 3
     assert "build tag unavailable" in caplog.text
 
 
@@ -522,7 +538,7 @@ def test_light_instances_replace_array_stages(light_simulation):
         _light_inputs(light_simulation, ("light_emission", "sim_telarray"))
     )
     assert isinstance(stage, LightSimTelArrayStage)
-    assert stage.bypass_optics is None
+    assert stage.bypass.level is None
     assert stage.consumes == SimTelArrayStage.consumes
     assert stage.streams is False
 
@@ -530,8 +546,8 @@ def test_light_instances_replace_array_stages(light_simulation):
 @pytest.mark.parametrize(
     ("mirror_class", "items", "level"),
     [
-        (0, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"), 1),
-        (2, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"), 2),
+        (0, ("obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"), 1),
+        (2, ("obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"), 2),
         (0, ("light_emission", "sim_telarray"), None),
         (
             0,
@@ -550,7 +566,9 @@ def test_light_instances_bypass_level_from_chain(light_simulation, mirror_class,
 
     (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
 
-    assert stage.bypass_optics == level
+    assert stage.bypass.level == level
+    command = stage.prepare(1, input_file=Path("/in/camera.iact"))[0]
+    assert ("-DOBDEECT_WINDOWS" in command) == ("obdeect_optics" in items)
 
 
 def test_light_instances_zero_transmission_with_upstream_extinction(light_simulation):
@@ -570,17 +588,38 @@ def test_light_instances_zero_transmission_with_upstream_extinction(light_simula
         (stage,) = SimTelArrayStage.instances(inputs)
     zero.assert_called_once_with(light_simulation.site_model, light_simulation.context)
     assert stage.atmospheric_transmission == "zero.dat"
-    assert stage.bypass_optics == 1
+    assert stage.bypass.level == 1
 
 
 def test_light_instances_keep_site_table_without_upstream_extinction(light_simulation):
     light_simulation.telescope_model.get_parameter_value.return_value = 0
     (stage,) = SimTelArrayStage.instances(
         _light_inputs(
-            light_simulation, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance")
+            light_simulation,
+            ("obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"),
         )
     )
     assert stage.atmospheric_transmission is None
+
+
+@pytest.mark.parametrize(("camera_window", "traced_windows"), [("sphere", True), ("flat", False)])
+def test_flasher_chain_with_optics_traces_windows_and_camera_transmission(
+    light_simulation, camera_window, traced_windows
+):
+    # The flasher photons are traced by obdeect_optics, as the photons of an air shower.
+    parameters = {"mirror_class": 0, "camera_transmission": 0.9}
+    light_simulation.telescope_model.get_parameter_value.side_effect = parameters.get
+    items = (
+        "obdeect_flasher",
+        f"obdeect_optics:camera_window={camera_window}",
+        "sim_telarray:bypass_optics=camera_entrance",
+    )
+
+    (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
+
+    assert stage.bypass.level == 1
+    assert stage.bypass.traced_windows is traced_windows
+    assert stage.bypass.camera_transmission_unity is True
 
 
 @pytest.mark.parametrize("light_source_type", ["flat_fielding", "illuminator"])
@@ -602,7 +641,7 @@ def test_light_stage_builds_the_sim_telarray_command(light_simulation, light_sou
 
 
 def test_light_stage_uses_input_file_of_upstream_stage(light_simulation):
-    stage = LightSimTelArrayStage(SimTelArrayStage, light_simulation, bypass_optics=3)
+    stage = LightSimTelArrayStage(SimTelArrayStage, light_simulation, bypass=OpticsBypass(level=3))
     (line,) = stage.prepare(1, input_file=Path("/in/camera.iact"))
     assert "-C input_file=/in/camera.iact" in line
     assert "-C Bypass_Optics=3" in line
@@ -649,7 +688,7 @@ def test_make_run_command_without_bypass_option_is_unchanged(sim_telarray_stage,
     legacy = sim_telarray_stage.make_run_command(run_number=1, input_file="-")
 
     assert legacy == sim_telarray_stage.make_run_command(
-        run_number=1, input_file="-", bypass_optics=None
+        run_number=1, input_file="-", bypass=OpticsBypass(level=None)
     )
     assert legacy == ["common_command", "-C", "power_law=2.5", "-C", "show=all", "-"]
 
@@ -663,7 +702,7 @@ def test_make_run_command_sets_camera_transmission_unity(sim_telarray_stage, moc
     mocker.patch.object(sim_telarray_stage, "_shower_run_options", return_value=[])
 
     command = sim_telarray_stage.make_run_command(
-        run_number=1, input_file="-", bypass_optics=1, camera_transmission_unity=True
+        run_number=1, input_file="-", bypass=OpticsBypass(level=1, camera_transmission_unity=True)
     )
 
     assert command == [
@@ -677,7 +716,7 @@ def test_make_run_command_sets_camera_transmission_unity(sim_telarray_stage, moc
         "-",
     ]
     assert "camera_transmission=1" not in sim_telarray_stage.make_run_command(
-        run_number=1, input_file="-", bypass_optics=1
+        run_number=1, input_file="-", bypass=OpticsBypass(level=1)
     )
 
 
@@ -692,7 +731,9 @@ def test_make_run_command_sets_bypass_optics_before_show_all(sim_telarray_stage,
         return_value=["-C", "power_law=2.5"],
     )
 
-    command = sim_telarray_stage.make_run_command(run_number=1, input_file="-", bypass_optics=1)
+    command = sim_telarray_stage.make_run_command(
+        run_number=1, input_file="-", bypass=OpticsBypass(level=1)
+    )
 
     assert command == [
         "common_command",
@@ -1000,7 +1041,7 @@ def test_make_run_command_sets_min_photons_when_overridden(sim_telarray_stage, m
 
     sim_telarray_stage.min_photons = 0
     command = sim_telarray_stage.make_run_command(
-        run_number=1, input_file="in.dat", bypass_optics=3
+        run_number=1, input_file="in.dat", bypass=OpticsBypass(level=3)
     )
     assert command[command.index("min_photons=0") - 1] == "-C"
     assert command[-1] == "in.dat"
@@ -1028,7 +1069,7 @@ def test_nsb_settings_use_pointing_zenith_with_bypassed_optics(
     )
 
     sim_telarray_stage.make_run_command(
-        run_number=1, input_file="in.dat", bypass_optics=bypass_optics
+        run_number=1, input_file="in.dat", bypass=OpticsBypass(level=bypass_optics)
     )
 
     assert writer.nsb_settings.zenith_angle == sim_telarray_stage.simulation_parameters.zenith_angle
@@ -1050,3 +1091,21 @@ def test_nsb_settings_rejected_after_telescope_config_export(sim_telarray_stage,
 
     with pytest.raises(ValueError, match="NSB settings changed after configuration export"):
         sim_telarray_stage.make_run_command(run_number=1, input_file="in.dat")
+
+
+def test_zero_transmission_tables_of_sites_and_model_versions_stay_intact(
+    ecsv_atmosphere_models, run_context
+):
+    """Sites and model versions sharing an output directory keep their own tables."""
+    tables = [
+        _zero_transmission(case.array_model.site_model, run_context)
+        for case in ecsv_atmosphere_models
+    ]
+
+    assert len(set(tables)) == len(ecsv_atmosphere_models)
+    for case, table in zip(ecsv_atmosphere_models, tables, strict=True):
+        assert table.read_text(encoding="utf-8").splitlines() == [
+            f"# H1= {case.altitude}",
+            f"{case.wavelength} 0",
+            "1000 0",
+        ]

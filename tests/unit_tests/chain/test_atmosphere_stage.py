@@ -36,12 +36,14 @@ class _RunFiles:
 
 
 @pytest.fixture(autouse=True)
-def pass_transmission_through(monkeypatch):
-    """Instances tests use model tables that are not on disk: keep the table path."""
-    monkeypatch.setattr(
-        "simtools.chain.atmosphere_stage.write_obdeect_transmission",
-        lambda transmission_file, _directory: transmission_file,
-    )
+def transmission_table_on_disk(mock_model_reader):
+    """Let the model reader write the transmission table of the site model."""
+
+    def export_model_files(parameters, dest):
+        table = Path(dest) / parameters["atmospheric_transmission"]["value"]
+        table.write_text("300 0.1\n", encoding="utf-8")
+
+    mock_model_reader.export_model_files.side_effect = export_model_files
 
 
 @pytest.fixture
@@ -186,6 +188,33 @@ def test_instances_create_one_stage_for_the_array_model(array_model_north, run_c
     assert stage.request.seed == 1
     assert stage.seed_per_run
     assert stage.request.mode == "thinned"
+
+
+def test_instances_keep_atmosphere_tables_of_sites_and_model_versions(
+    ecsv_atmosphere_models, run_context
+):
+    """Sites and model versions sharing an output directory keep their own tables."""
+    requests = [
+        _instance(_inputs(run_context, case.array_model), run_context).request
+        for case in ecsv_atmosphere_models
+    ]
+
+    for case, request in zip(ecsv_atmosphere_models, requests, strict=True):
+        header = f"# H1= {case.altitude}"
+        assert request.profile_file.read_text(encoding="utf-8") == (
+            f"0 0.001 1000 0.0003\n{case.altitude} 0.0001 500 0.0001\n"
+        )
+        # obdeect reads no wavelength of 1000 nm; the exported table keeps it
+        assert request.transmission_file.read_text(encoding="utf-8").splitlines() == [
+            header,
+            f"{case.wavelength} 0.1",
+        ]
+        exported = request.profile_file.parent / request.transmission_file.name
+        assert exported.read_text(encoding="utf-8").splitlines() == [
+            header,
+            f"{case.wavelength} 0.1",
+            "1000 0.2",
+        ]
 
 
 def test_run_seed_depends_on_base_seed_and_run_number():
