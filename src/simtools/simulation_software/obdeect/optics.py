@@ -31,7 +31,9 @@ def write_optical_model(request, telescope_model, directory=None):
         Optical model file.
     """
     tracer = create_shower_tracer(telescope_model, name="obdeect")
-    model = tracer.optical_model(request.zenith_deg, request.instrument_seed)
+    model = tracer.optical_model(
+        request.zenith_deg, request.instrument_seed, camera_window=request.camera_window
+    )
     path = Path(directory or telescope_model.config_file_directory) / request.model_file_name
     path.parent.mkdir(parents=True, exist_ok=True)
     model.save(path)

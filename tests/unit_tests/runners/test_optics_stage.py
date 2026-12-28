@@ -1,5 +1,6 @@
 """Tests for the optics stage of the obdeect chain."""
 
+import json
 import os
 import shlex
 from pathlib import Path
@@ -228,6 +229,42 @@ def test_applied_factors():
 def test_chain_option_rejects_unsupported_transmission():
     with pytest.raises(ValueError, match="Invalid telescope_transmission option of stage"):
         parse_chain(["obdeect_optics:telescope_transmission=angular"])
+
+
+def test_camera_window_treatment_in_mixed_array(array_model, context, run_files):
+    telescope = array_model.telescope_models["LSTN-01"]
+    directory = telescope.config_file_directory
+    (directory / "index.ecsv").write_text("wavelength refractive_index\n300 1.5\n500 1.5\n")
+    (directory / "transmittance.ecsv").write_text("wavelength transmittance\n300 0.9\n500 0.9\n")
+    telescope.parameters.update(
+        camera_filter=_record("filter.ecsv", file=True),
+        camera_window_parameters=_record(
+            {
+                "shape": "flat",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 100, "unit": "cm"},
+                "outer_diameter": {"value": 120, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+                "opaque_rim": True,
+            }
+        ),
+        camera_window_refractive_index=_record("index.ecsv", file=True),
+        camera_window_transmittance=_record("transmittance.ecsv", file=True),
+    )
+    paths = []
+    for option in ("obdeect_optics", "obdeect_optics:camera_window=flat"):
+        inputs = _inputs(array_model, context, run_files, chain_items=[option])
+        (stage,) = ObdeectOpticsStage.instances(inputs)
+        stage.prepare(5, input_file=STDIN)
+        paths.append(directory / stage.requests[0].model_file_name)
+        other = json.loads(
+            (directory / stage.requests[1].model_file_name).read_text(encoding="utf-8")
+        )
+        assert "camera_window" not in other["optics"]
+    traced, flat = (json.loads(path.read_text(encoding="utf-8")) for path in paths)
+    assert traced["optics"]["camera_window"]["shape"] == "flat"
+    assert "camera_window" not in flat["optics"]
+    assert flat["provenance"]["camera_window"] == "flat"
 
 
 def test_prepare_traces_all_telescopes_in_one_command(stage, context):

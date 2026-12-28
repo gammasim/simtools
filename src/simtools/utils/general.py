@@ -221,8 +221,7 @@ def load_environment_variables(env_file=".env", env_list=None):
         env_value = os.environ.get(key)
         if env_value is None:
             continue
-        cleaned_value = env_value.split("#")[0].strip().replace('"', "").replace("'", "")
-        env_values[key.removeprefix("SIMTOOLS_").lower()] = cleaned_value
+        env_values[key.removeprefix("SIMTOOLS_").lower()] = env_value.strip()
     return env_values
 
 

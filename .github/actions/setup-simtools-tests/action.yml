@@ -49,6 +49,12 @@ runs:
       run: |
         python ci/companion_refs.py install --obdeect-only
 
+    - name: Check obdeect version
+      if: ${{ inputs.install-dependencies == 'true' }}
+      shell: bash -leo pipefail {0}
+      run: |
+        python ci/dependency_pins.py check-installed
+
     - name: Export test repository settings
       if: ${{ inputs.extract-simulation-model == 'true' }}
       shell: bash -leo pipefail {0}
