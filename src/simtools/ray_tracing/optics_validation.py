@@ -169,17 +169,13 @@ def validate_optics(app_context):
     if args_dict.get("offset_directions"):
         offset_directions = [d.strip().upper() for d in args_dict["offset_directions"].split(",")]
 
-    off_axis_angles = off_axis_grid(
-        args_dict["max_offset"].to_value(u.deg), args_dict["offset_step"].to_value(u.deg)
-    )
-
     ray = RayTracing(
         telescope_model=tel_model,
         site_model=site_model,
         label=args_dict.get("label") or Path("validate_optics").stem,
         zenith_angle=args_dict["zenith_angle"],
         source_distance=args_dict["source_distance"],
-        off_axis_angle=off_axis_angles * u.deg,
+        off_axis_angle=_off_axis_angles(args_dict),
         offset_file=args_dict.get("offset_file"),
         offset_directions=offset_directions,
         context=app_context,
@@ -207,6 +203,23 @@ def validate_optics(app_context):
             plot_file,
             plot_in_degrees=args_dict.get("plot_images_in_degrees", False),
         )
+
+
+def _off_axis_angles(args_dict):
+    """
+    Return the off-axis angles from max_offset and offset_step.
+
+    Returns None when an offset file is given: the file overrides max_offset and offset_step,
+    so the grid is neither built nor validated.
+    """
+    if args_dict.get("offset_file"):
+        return None
+    return (
+        off_axis_grid(
+            args_dict["max_offset"].to_value(u.deg), args_dict["offset_step"].to_value(u.deg)
+        )
+        * u.deg
+    )
 
 
 def _plot_psf_summary(ray, label, telescope_name, io_handler):

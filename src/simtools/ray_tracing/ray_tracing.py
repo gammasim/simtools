@@ -581,7 +581,7 @@ class RayTracing:
         if self.single_mirror_mode:
             _columns.append("mirror_number")
         self._results = QTable(rows=_rows, names=_columns)
-        self._results["psf_deg"].description = PSF_DEG_DESCRIPTION
+        self._results["psf_deg"].info.description = PSF_DEG_DESCRIPTION
         self._results.meta[BACKEND_METADATA] = self.context.software.ray_tracing_backend
 
     def export_results(self):

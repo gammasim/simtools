@@ -558,46 +558,20 @@ def test_plot_psf_images_passes_telescope_name_to_figure(tmp_test_directory):
     assert mock_create.call_args.kwargs["telescope_name"] == "MSTS-01"
 
 
-def test_validate_optics_off_axis_grid_has_all_steps(tmp_test_directory):
+def test_off_axis_angles_from_grid():
+    args_dict = {"max_offset": 0.3 * u.deg, "offset_step": 0.1 * u.deg, "offset_file": None}
+
+    angles = optics_validation._off_axis_angles(args_dict)
+
+    assert list(angles.to_value(u.deg)) == pytest.approx([0.0, 0.1, 0.2, 0.3])
+
+
+def test_off_axis_angles_offset_file_overrides_grid():
+    """An offset file overrides max_offset and offset_step; the grid is not validated."""
     args_dict = {
-        "site": "North",
-        "telescope": "LSTN-01",
-        "model_version": "5.0.0",
-        "zenith_angle": 20.0 * u.deg,
-        "source_distance": 10.0 * u.km,
-        "max_offset": 0.3 * u.deg,
-        "max_workers": 1,
+        "max_offset": 0.35 * u.deg,
         "offset_step": 0.1 * u.deg,
-        "offset_file": None,
-        "offset_directions": "N,S,E,W",
-        "plot_images": False,
-        "save_photons": False,
-        "label": "validate_optics",
-        "test": True,
+        "offset_file": "offsets.ecsv",
     }
-    io_handler = MagicMock()
-    io_handler.get_output_file.return_value = Path(str(tmp_test_directory)) / "output.png"
-    app_context = SimpleNamespace(args=args_dict, paths=io_handler)
 
-    mock_tel_model = MagicMock()
-    mock_tel_model.name = "LSTN-01"
-    mock_site_model = MagicMock()
-    mock_ray = MagicMock()
-
-    with (
-        patch(
-            "simtools.ray_tracing.optics_validation.initialize_simulation_models",
-            return_value=(mock_tel_model, mock_site_model, None),
-        ),
-        patch(
-            "simtools.ray_tracing.optics_validation.RayTracing", return_value=mock_ray
-        ) as mock_ray_class,
-        patch("simtools.ray_tracing.optics_validation.visualize.save_figure"),
-        patch(
-            "simtools.ray_tracing.optics_validation._export_effective_focal_length_model_parameter"
-        ),
-    ):
-        optics_validation.validate_optics(app_context)
-
-    off_axis = mock_ray_class.call_args.kwargs["off_axis_angle"]
-    assert list(off_axis.to_value(u.deg)) == pytest.approx([0.0, 0.1, 0.2, 0.3])
+    assert optics_validation._off_axis_angles(args_dict) is None

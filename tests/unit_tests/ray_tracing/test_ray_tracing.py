@@ -209,7 +209,9 @@ def test_analyze(ray_tracing_lst, mocker, export, force, read_called, store_call
     assert mock_export_results.called == export_called
 
 
-def test_store_results(ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_axis_string):
+def test_store_results(
+    ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_axis_string, tmp_test_directory
+):
     _rows = _example_rows()
     ray_tracing_lst._store_results(_rows)
 
@@ -227,7 +229,9 @@ def test_store_results(ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_
         "eff_flen",
         "eff_flen_err",
     ]
-    assert "nominal focal length" in ray_tracing_lst._results["psf_deg"].description
+    exported = Path(tmp_test_directory) / "results.ecsv"
+    ray_tracing_lst._results.write(exported, format="ascii.ecsv")
+    assert "nominal focal length" in QTable.read(exported)["psf_deg"].info.description
 
     # single mirror mode
     _rows = _example_rows_single_mirror()
