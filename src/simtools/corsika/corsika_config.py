@@ -588,14 +588,16 @@ class CorsikaConfig:
 
         Unless ``corsika_seeds`` is given, the seeds are derived from the simulation seed of the
         array and the run number. Without a configured simulation seed, the base seed is random.
+        The seeds written (given or derived) are recorded as roles ``corsika0`` to ``corsika3``.
         """
         corsika_seeds = self.context.args.get("corsika_seeds", False)
         if not corsika_seeds:
             corsika_seeds = self._derived_corsika_seeds()
         if len(corsika_seeds) != 4:
             raise ValueError("Exactly 4 CORSIKA seeds must be provided.")
-        for s in corsika_seeds:
-            file.write(f"SEED {s} 0 0\n")
+        for index, seed in enumerate(corsika_seeds):
+            record_seed(f"corsika{index}", seed)
+            file.write(f"SEED {seed} 0 0\n")
 
     def _derived_corsika_seeds(self):
         """Return the four CORSIKA seeds of this run (one per CORSIKA seed index)."""
@@ -603,13 +605,10 @@ class CorsikaConfig:
         base_seed = (
             run_seeds.simulation if run_seeds is not None else seeds(max_seed=CORSIKA_MAX_SEED)
         )
-        corsika_seeds = []
-        for index in range(4):
-            role = f"corsika{index}"
-            seed = derive_seed(base_seed, role, self.run_number) % CORSIKA_MAX_SEED + 1
-            record_seed(role, seed)
-            corsika_seeds.append(seed)
-        return corsika_seeds
+        return [
+            derive_seed(base_seed, f"corsika{index}", self.run_number) % CORSIKA_MAX_SEED + 1
+            for index in range(4)
+        ]
 
     def get_corsika_telescope_list(self):
         """

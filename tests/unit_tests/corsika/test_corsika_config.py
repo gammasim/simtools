@@ -733,6 +733,19 @@ def test_write_seeds_records_the_seeds_written_to_the_input_card(corsika_config_
     assert [derived[f"corsika{index}"] for index in range(4)] == [int(seed) for seed in written]
 
 
+def test_write_seeds_records_configured_corsika_seeds(corsika_config_mock_array_model):
+    """Seeds given with corsika_seeds are recorded like derived seeds."""
+    config = corsika_config_mock_array_model
+    config.context = config.context.replace(
+        args={**dict(config.context.args), "corsika_seeds": [534, 220, 1104, 382]}
+    )
+    with record_derived_seeds() as derived:
+        written = _seed_values(config)
+
+    assert written == ["534", "220", "1104", "382"]
+    assert [derived[f"corsika{index}"] for index in range(4)] == [534, 220, 1104, 382]
+
+
 def test_write_seeds_random_generation(corsika_config_mock_array_model):
     """Test that _write_seeds generates random seeds when none are provided."""
     mock_file = Mock()
