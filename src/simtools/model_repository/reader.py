@@ -269,16 +269,22 @@ class SimulationModelReader:
         )
 
     def get_simulation_configuration_parameters(
-        self, simulation_software, site, array_element_name, model_version
+        self, simulation_software, site, array_element_name, model_version, context=None
     ):
         """Read CORSIKA or sim_telarray configuration parameters."""
         if simulation_software == "corsika":
-            return self.get_model_parameters(None, None, "configuration_corsika", model_version)
+            return self.get_model_parameters(
+                None, None, "configuration_corsika", model_version, context=context
+            )
         if simulation_software == "sim_telarray":
             if not site:
                 return {}
             return self.get_model_parameters(
-                site, array_element_name, "configuration_sim_telarray", model_version
+                site,
+                array_element_name,
+                "configuration_sim_telarray",
+                model_version,
+                context=context,
             )
         raise ValueError(f"Unknown simulation software: {simulation_software}")
 
