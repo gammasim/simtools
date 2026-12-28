@@ -12,7 +12,7 @@ from simtools.camera.backends.interface import CameraModelRequest, get_backend
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.model.model_utils import export_model_files
-from simtools.runners.atmosphere_stage import run_seed
+from simtools.runners.atmosphere_stage import run_seed, site_tables_directory
 from simtools.runners.optics_stage import guarded_command
 from simtools.runners.stages import (
     STDIN,
@@ -141,7 +141,7 @@ class ObdeectCameraStage(CatalogStage):
             ),
         )
         if not light_source:
-            stage.array_config = _export_array_trigger(array_model)
+            stage.array_config = _export_array_trigger(array_model, inputs.context)
         stage.seed_file = seeds.run_file
         return [stage]
 
@@ -455,11 +455,11 @@ def _installed_version(distribution):
         return None
 
 
-def _export_array_trigger(array_model):
+def _export_array_trigger(array_model, context):
     """Export the layout trigger with positions and fixed telescope delays."""
     exporter = importlib.import_module("simtools.camera.backends.obdeect.array_trigger")
     site = array_model.site_model
-    profile_file, _ = export_atmosphere_files(site)
+    profile_file, _ = export_atmosphere_files(site, site_tables_directory(context, site))
     telescopes = []
     for name, model in array_model.telescope_models.items():
         position = model.get_parameter_value_with_unit("array_element_position_ground").to_value(

@@ -1,5 +1,6 @@
 """Light emission simulation (e.g. illuminators or flashers)."""
 
+import hashlib
 import logging
 import shlex
 from dataclasses import replace
@@ -502,7 +503,8 @@ class SimulatorLightEmission(RunnerBase):
         """
         Write the telescope positions to a telescope_position file.
 
-        The file will contain lines in the format: x y z r in cm
+        The file will contain lines in the format: x y z r in cm. The file name includes a
+        digest of the content, so jobs with different positions write different files.
 
         Returns
         -------
@@ -526,11 +528,13 @@ class SimulatorLightEmission(RunnerBase):
         cal = self.get_file_name_token(
             self.light_emission_config.get("light_source") or "calibration"
         )
+        content = f"{x_tel} {y_tel} {z_tel} {radius}\n"
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
         telescope_position_file = (
             self.io_handler.get_output_directory("light_emission")
-            / f"telescope_position_{tel}_{cal}.dat"
+            / f"telescope_position_{tel}_{cal}_{self.get_wavelength_file_token()}_{digest}.dat"
         )
-        telescope_position_file.write_text(f"{x_tel} {y_tel} {z_tel} {radius}\n", encoding="utf-8")
+        telescope_position_file.write_text(content, encoding="utf-8")
         return telescope_position_file
 
     def get_illuminator_position(self):
@@ -568,6 +572,13 @@ class SimulatorLightEmission(RunnerBase):
             return True
         is_default_down = np.allclose(vec[:3], [0.0, 0.0, -1.0], atol=1e-6)
         return not is_default_down
+
+    def get_wavelength_file_token(self):
+        """Return a file-name token for the wavelength of this simulation job."""
+        wavelength = self.light_emission_config.get("wavelength")
+        if wavelength is None:
+            return "nowavelength"
+        return f"{wavelength.to_value(u.nm):g}nm"
 
     @staticmethod
     def get_file_name_token(value):
