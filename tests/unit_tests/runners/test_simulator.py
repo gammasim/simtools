@@ -1506,7 +1506,10 @@ def test_simulate_records_seeds_of_run(array_simulator, mocker):
     array_simulator._simulation_runner = mock_simulation_runner
     array_simulator.runner_service = mocker.Mock()
     array_simulator.run_number = 42
-    array_simulator.array_models = [mocker.Mock(run_seeds=RunSeeds(instrument=5, simulation=6))]
+    array_simulator.array_models = [
+        mocker.Mock(model_version="6.0.2", run_seeds=RunSeeds(instrument=5, simulation=6)),
+        mocker.Mock(model_version="7.0.0", run_seeds=RunSeeds(instrument=15, simulation=16)),
+    ]
     mocker.patch.object(array_simulator, "_get_corsika_file", return_value="corsika.file")
     mocker.patch.object(array_simulator, "update_file_lists")
     mocker.patch("simtools.job_execution.execution.run_command", return_value=mocker.Mock())
@@ -1518,7 +1521,10 @@ def test_simulate_records_seeds_of_run(array_simulator, mocker):
             "atmosphere": derive_seed(6, "atmosphere", 42),
             "corsika0": derive_seed(6, "corsika0", 42),
         },
-        "sim_telarray": {"instrument": 5, "simulation": 6},
+        "sim_telarray": {
+            "6.0.2": {"instrument": 5, "simulation": 6},
+            "7.0.0": {"instrument": 15, "simulation": 16},
+        },
     }
 
 

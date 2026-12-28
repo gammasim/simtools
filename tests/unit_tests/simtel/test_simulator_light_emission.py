@@ -1442,3 +1442,9 @@ def test_light_emission_seeds_two_value_simulation_seed_sets_both_base_seeds():
     assert light_emission_seeds({"simulation_seed": [11, 13]}, 4) == light_emission_seeds(
         {"instrument_seed": 11, "simulation_seed": 13}, 4
     )
+
+
+@pytest.mark.parametrize("simulation_seed", [[], [11, 13, 17]])
+def test_light_emission_seeds_reject_seed_lists_of_other_lengths(simulation_seed):
+    with pytest.raises(ValueError, match="simulation_seed must contain one value"):
+        light_emission_seeds({"simulation_seed": simulation_seed}, 1)

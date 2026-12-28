@@ -11,6 +11,7 @@ from simtools.utils.run_seeds import (
     RunSeeds,
     derive_seed,
     record_derived_seeds,
+    record_seed,
     run_seed_record,
     seed_of_run,
 )
@@ -99,11 +100,20 @@ def test_run_seed_record_holds_derived_and_sim_telarray_seeds():
         atmosphere = derive_seed(6, "atmosphere", 3)
         corsika = derive_seed(6, "corsika0", 3)
 
-    record = run_seed_record(derived, run_seeds, 3)
+    record = run_seed_record(derived, {"7.0.0": run_seeds}, 3)
 
     assert record == {
         "derived": {"atmosphere": atmosphere, "corsika0": corsika},
-        "sim_telarray": {"instrument": 5, "simulation": 6},
+        "sim_telarray": {"7.0.0": {"instrument": 5, "simulation": 6}},
+    }
+
+
+def test_run_seed_record_holds_sim_telarray_seeds_of_each_model_version():
+    record = run_seed_record({}, {"6.0.2": RunSeeds(5, 6), "7.0.0": RunSeeds(15, 16)}, 1)
+
+    assert record["sim_telarray"] == {
+        "6.0.2": {"instrument": 5, "simulation": 6},
+        "7.0.0": {"instrument": 15, "simulation": 16},
     }
 
 
@@ -111,10 +121,22 @@ def test_run_seed_record_takes_instrument_seed_of_run_from_seed_file(tmp_path):
     run_file = tmp_path / "seeds.txt"
     run_file.write_text("101\n202\n", encoding="utf-8")
 
-    record = run_seed_record({}, RunSeeds(5, 6, run_file), 2)
+    record = run_seed_record({}, {"7.0.0": RunSeeds(5, 6, run_file)}, 2)
 
-    assert record == {"derived": {}, "sim_telarray": {"instrument": 202, "simulation": 6}}
+    assert record == {
+        "derived": {},
+        "sim_telarray": {"7.0.0": {"instrument": 202, "simulation": 6}},
+    }
 
 
 def test_run_seed_record_without_run_seeds_has_no_sim_telarray_seeds():
-    assert run_seed_record({"optics": 9}, None, 1) == {"derived": {"optics": 9}}
+    assert run_seed_record({"optics": 9}, {"7.0.0": None}, 1) == {"derived": {"optics": 9}}
+
+
+def test_record_seed_overrides_derived_seed_and_is_ignored_outside_a_block():
+    record_seed("outside", 3)
+    with record_derived_seeds() as derived:
+        derive_seed(11, "corsika0", 1)
+        record_seed("corsika0", 7)
+
+    assert derived == {"corsika0": 7}

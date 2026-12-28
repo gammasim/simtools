@@ -9,7 +9,7 @@ import pytest
 
 from simtools.simulation_software import optics
 from simtools.simulation_software.optics import OpticsRequest
-from simtools.utils.run_seeds import RunSeeds, derive_seed
+from simtools.utils.run_seeds import RunSeeds, derive_seed, record_derived_seeds
 
 _NOT_IN_RANGE = "must lie in"
 
@@ -114,6 +114,34 @@ def test_instrument_seed_of_each_telescope_is_derived_from_its_telescope_id():
     assert second.instrument_seed == derive_seed(11, "telescope:2")
     assert first.instrument_seed != second.instrument_seed
     assert first.model_file_name != second.model_file_name
+
+
+def test_requests_of_run_keep_and_record_telescope_seeds_without_seed_file(request_one):
+    with record_derived_seeds() as derived:
+        (run_request,) = optics.requests_of_run([request_one], 5)
+
+    assert run_request.instrument_seed == 3
+    assert run_request.tracing_seed == derive_seed(4, "optics", 5)
+    assert derived["telescope:3"] == 3
+    assert derived["optics"] == run_request.tracing_seed
+
+
+def test_requests_of_run_read_seed_file_once_and_record_telescope_seeds(
+    request_one, tmp_test_directory, mocker
+):
+    seed_file = Path(tmp_test_directory) / "seeds.txt"
+    seed_file.write_text("101\n202\n", encoding="utf-8")
+    other = replace(request_one, telescope_id=4)
+    read = mocker.spy(optics, "seed_of_run")
+
+    with record_derived_seeds() as derived:
+        first, second = optics.requests_of_run([request_one, other], 2, seed_file)
+
+    read.assert_called_once_with(seed_file, 2)
+    assert first.instrument_seed == derive_seed(202, "telescope:3")
+    assert second.instrument_seed == derive_seed(202, "telescope:4")
+    assert derived["telescope:3"] == first.instrument_seed
+    assert derived["telescope:4"] == second.instrument_seed
 
 
 def test_write_telescope_map(request_one, tmp_test_directory):

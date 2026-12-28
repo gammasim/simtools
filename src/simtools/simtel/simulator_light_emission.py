@@ -36,6 +36,7 @@ from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simtel.simtel_runner import OpticsBypass, sim_telarray_env_as_string
+from simtools.simtel.simtel_seeds import split_simulation_seed
 from simtools.simulation.configuration import (
     get_light_source_writer,
     get_model_writer,
@@ -83,10 +84,9 @@ def light_emission_seeds(args, run_number):
     instrument = args.get("instrument_seed")
     simulation = args.get("simulation_seed")
     if isinstance(simulation, list | tuple):
-        values = list(simulation)
-        if len(values) == 2:
-            instrument = values[0]
-        simulation = values[-1]
+        fixed_instrument, simulation = split_simulation_seed(simulation)
+        if fixed_instrument is not None:
+            instrument = fixed_instrument
     instrument = instrument or random.seeds(max_seed=SIMTEL_MAX_SEED)
     simulation = simulation or random.seeds(max_seed=SIMTEL_MAX_SEED)
     return (

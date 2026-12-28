@@ -913,7 +913,11 @@ class Simulator:
 
     def seed_record(self):
         """Return the seeds of the completed run (derived stage seeds and sim_telarray seeds)."""
-        return run_seed_record(self._derived_seeds, self.array_models[0].run_seeds, self.run_number)
+        return run_seed_record(
+            self._derived_seeds,
+            {model.model_version: model.run_seeds for model in self.array_models},
+            self.run_number,
+        )
 
     def _allowed_metadata_changes(self):
         """Model parameters that sim_telarray may read differently from the model (-C options)."""

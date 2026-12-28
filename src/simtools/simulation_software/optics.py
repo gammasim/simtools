@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from simtools.model import mirrors
-from simtools.utils.run_seeds import RunSeeds, derive_seed, seed_of_run
+from simtools.utils.run_seeds import RunSeeds, derive_seed, record_seed, seed_of_run
 
 #: Prefix of the seed string of a seed file, see ``SimtelSeeds``.
 SEED_FILE_PREFIX = "file-by-run:"
@@ -198,12 +198,15 @@ def requests_of_run(requests, run_number, seed_file=None):
     list of OpticsRequest
         Requests of the run, in the same order.
     """
+    run_instrument = seed_of_run(seed_file, run_number) if seed_file is not None else None
     result = []
     for request in requests:
-        instrument_seed = request.instrument_seed
-        if seed_file is not None:
-            run_instrument = seed_of_run(seed_file, run_number)
-            instrument_seed = derive_seed(run_instrument, f"telescope:{request.telescope_id}")
+        role = f"telescope:{request.telescope_id}"
+        if run_instrument is None:
+            instrument_seed = request.instrument_seed
+            record_seed(role, instrument_seed)
+        else:
+            instrument_seed = derive_seed(run_instrument, role)
         result.append(
             replace(
                 request,

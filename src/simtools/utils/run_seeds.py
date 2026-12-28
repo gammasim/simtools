@@ -50,10 +50,28 @@ def derive_seed(base_seed, role, run_number=None):
     state = int(np.random.SeedSequence(keys).generate_state(1, np.uint64)[0])
     seed = state % SEED_MAX + SEED_MIN
     _logger.info(f"Seed {seed} for {role!r} (base seed {base_seed}, run {run_number})")
+    record_seed(role, seed)
+    return seed
+
+
+def record_seed(role, seed):
+    """
+    Record the seed used for a stage role in the active :func:`record_derived_seeds` block.
+
+    Use it when the seed passed to the software differs from the value returned by
+    :func:`derive_seed` (for example after mapping into a narrower range), or when a derived seed
+    is used outside the block it was derived in.
+
+    Parameters
+    ----------
+    role : str
+        Name of the stage role.
+    seed : int
+        Seed used for the role.
+    """
     record = _derived_seeds.get()
     if record is not None:
-        record[role] = seed
-    return seed
+        record[role] = int(seed)
 
 
 @contextlib.contextmanager
@@ -74,7 +92,7 @@ def record_derived_seeds():
         _derived_seeds.reset(token)
 
 
-def run_seed_record(derived, run_seeds, run_number):
+def run_seed_record(derived, run_seeds_by_version, run_number):
     """
     Return the seeds of one run for its metadata.
 
@@ -82,25 +100,34 @@ def run_seed_record(derived, run_seeds, run_number):
     ----------
     derived : dict
         Seeds derived within the run, keyed by stage role (see :func:`record_derived_seeds`).
-    run_seeds : RunSeeds or None
-        Instrument and simulation seeds of the array model.
+    run_seeds_by_version : dict
+        Instrument and simulation seeds (RunSeeds or None) of each simulated model version.
     run_number : int
         Run number.
 
     Returns
     -------
     dict
-        ``derived`` (seeds of the stage roles) and, if the array model has run seeds,
-        ``sim_telarray`` with the instrument seed of the run and the simulation seed.
+        ``derived`` (seeds of the stage roles) and, if any model version has run seeds,
+        ``sim_telarray`` with the instrument seed of the run and the simulation seed of each
+        model version.
     """
     record = {"derived": dict(sorted(derived.items()))}
-    if run_seeds is not None:
+    sim_telarray = {}
+    for model_version, run_seeds in run_seeds_by_version.items():
+        if run_seeds is None:
+            continue
         instrument = (
             seed_of_run(run_seeds.run_file, run_number)
             if run_seeds.run_file is not None
             else run_seeds.instrument
         )
-        record["sim_telarray"] = {"instrument": instrument, "simulation": run_seeds.simulation}
+        sim_telarray[str(model_version)] = {
+            "instrument": instrument,
+            "simulation": run_seeds.simulation,
+        }
+    if sim_telarray:
+        record["sim_telarray"] = sim_telarray
     return record
 
 

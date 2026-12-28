@@ -11,7 +11,7 @@ from astropy import units as u
 
 from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.runtime.context import RunContext
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, record_derived_seeds
 
 logger = logging.getLogger()
 
@@ -721,6 +721,16 @@ def test_write_seeds_are_derived_from_base_seed_and_run_number(corsika_config_mo
     assert first == _seed_values(config)
     config.run_number = 4
     assert _seed_values(config) != first
+
+
+def test_write_seeds_records_the_seeds_written_to_the_input_card(corsika_config_mock_array_model):
+    config = corsika_config_mock_array_model
+    config.array_model.run_seeds = RunSeeds(11, 22)
+    config.run_number = 3
+    with record_derived_seeds() as derived:
+        written = _seed_values(config)
+
+    assert [derived[f"corsika{index}"] for index in range(4)] == [int(seed) for seed in written]
 
 
 def test_write_seeds_random_generation(corsika_config_mock_array_model):
