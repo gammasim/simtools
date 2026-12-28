@@ -63,7 +63,7 @@ class CorsikaLimitsLookup:
         self.lookup_table = lookup_table
         self.array_layout_name = array_layout_name
         self.allow_extrapolation = allow_extrapolation
-        self._fixed_nsb_level = None
+        self._fixed_axis_values = {}
         self._extrapolation_warned = False
         self.lookup_points_for_interpolation = None
         self.lookup_values_for_interpolation = None
@@ -149,8 +149,13 @@ class CorsikaLimitsLookup:
                 key: lookup_arrays[key] for key in self.available_lookup_fields
             }
 
-        if 2 not in self.lookup_interpolation_axes:
-            self._fixed_nsb_level = float(lookup_arrays["points"][0, 2])
+        # Axes with a single value in the table (zenith, azimuth or nsb_level): a target
+        # elsewhere on such an axis lies outside the table.
+        self._fixed_axis_values = {
+            axis: float(lookup_arrays["points"][0, axis])
+            for axis in range(lookup_arrays["points"].shape[1])
+            if axis not in self.lookup_interpolation_axes
+        }
         if len(self.lookup_interpolation_axes) < 2:
             raise ValueError(
                 "Lookup table does not contain enough unique points for interpolation. "
@@ -218,24 +223,35 @@ class CorsikaLimitsLookup:
             dtype=float,
         )
         interpolation_target = target[:, self.lookup_interpolation_axes]
-        extrapolated = False
-        if self._fixed_nsb_level is not None and not np.isclose(
-            target[0, 2], self._fixed_nsb_level
-        ):
+        extrapolated = self._outside_fixed_axes(target[0])
+        if extrapolated:
             self._handle_extrapolation(target[0])
-            extrapolated = True
         interpolated_limits = {}
         for key in self.available_lookup_fields:
             linear_interpolator, nearest_interpolator = self.lookup_interpolators_for_point[key]
-            interpolated, field_extrapolated = self._interpolate_with_nearest_fallback(
-                linear_interpolator,
-                nearest_interpolator,
-                interpolation_target,
-                target[0],
-            )
+            if extrapolated:
+                interpolated = np.asarray(nearest_interpolator(interpolation_target), dtype=float)
+                field_extrapolated = True
+            else:
+                interpolated, field_extrapolated = self._interpolate_with_nearest_fallback(
+                    linear_interpolator,
+                    nearest_interpolator,
+                    interpolation_target,
+                    target[0],
+                )
             extrapolated = extrapolated or field_extrapolated
             interpolated_limits[key] = float(interpolated[0]) * self.lookup_field_units[key]
         return interpolated_limits, extrapolated
+
+    def _outside_fixed_axes(self, target):
+        """Return True if the target differs from the table on an axis with a single value."""
+        for axis, value in self._fixed_axis_values.items():
+            difference = target[axis] - value
+            if axis == 1:  # azimuth: compare across the 0/360 deg boundary
+                difference = (difference + 180.0) % 360.0 - 180.0
+            if not np.isclose(difference, 0.0, atol=1.0e-6):
+                return True
+        return False
 
     def _handle_extrapolation(self, target):
         """Raise for an out-of-domain target unless extrapolation is allowed (then warn once)."""
