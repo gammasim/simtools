@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from simtools.simulation_software import light_sources
+from simtools.simulation_software import light_sources, programs
 from simtools.simulation_software.light_sources import (
     AngularDistribution,
     FlasherRequest,
@@ -37,11 +37,10 @@ def _flasher_request(**options):
     )
 
 
-def test_flasher_command(tmp_test_directory, mocker):
-    program = mocker.patch.object(sources, "program_command", return_value=["obdeect"])
+def test_flasher_command(tmp_test_directory):
     output = tmp_test_directory / "f.pst"
     tokens = sources.flasher_command(
-        _flasher_request(), tmp_test_directory, output=output, file_token="_x"
+        _flasher_request(), tmp_test_directory, output=output, file_token="_x", executable="obdeect"
     )
     angular = tmp_test_directory / "light_source_angular_distribution_x.dat"
     pulse = tmp_test_directory / "light_source_pulse_shape_x.dat"
@@ -55,7 +54,6 @@ def test_flasher_command(tmp_test_directory, mocker):
         *("--observation-level", "2158", "--emission-altitude=2174"),
         *("--seed", "9", "-o", str(output)),
     ]
-    program.assert_called_once_with("obdeect", "obdeect")
     angles, intensity = np.loadtxt(angular, unpack=True)
     assert angles[-1] == pytest.approx(2.5)
     assert intensity[0] == pytest.approx(1.0)
@@ -71,11 +69,18 @@ def test_flasher_command_writes_to_stdout_without_output(tmp_test_directory):
 
 
 def test_flasher_command_events_per_photon_level(tmp_test_directory):
-    request = _flasher_request(events=(2, 1))
+    request = _flasher_request(events=(300000, 1))
     tokens = sources.flasher_command(request, tmp_test_directory, executable="obdeect")
     start = tokens.index("--events")
     end = tokens.index(next(token for token in tokens if token.startswith("--position")))
-    assert tokens[start:end] == ["--events", "1", "--photons", "1000", "1000", "2000"]
+    assert tokens[start:end] == ["--events", "300000", "1", "--photons", "1000", "2000"]
+
+
+def test_flasher_command_default_program(tmp_test_directory):
+    tokens = sources.flasher_command(_flasher_request(), tmp_test_directory)
+    program = programs.program_command(sources.SOFTWARE, sources.SOFTWARE)
+    assert tokens[: len(program)] == program
+    assert tokens[len(program) : len(program) + 3] == ["sources", "run", "flasher"]
 
 
 def test_flasher_command_without_emission_altitude(tmp_test_directory):
@@ -116,10 +121,13 @@ def _illuminator_request(**options):
     )
 
 
-def test_illuminator_command_point_source(tmp_path, mocker):
-    program = mocker.patch.object(sources, "program_command", return_value=["obdeect"])
+def test_illuminator_command_point_source(tmp_path):
     tokens = sources.illuminator_command(
-        _illuminator_request(), tmp_path, output=tmp_path / "i.pst", file_token="_x"
+        _illuminator_request(),
+        tmp_path,
+        output=tmp_path / "i.pst",
+        file_token="_x",
+        executable="obdeect",
     )
     angular = tmp_path / "light_source_angular_distribution_x.dat"
     pulse = tmp_path / "light_source_pulse_shape_x.dat"
@@ -140,7 +148,6 @@ def test_illuminator_command_point_source(tmp_path, mocker):
         "-o",
         str(tmp_path / "i.pst"),
     ]
-    program.assert_called_once_with("obdeect", "obdeect")
     angles, intensity = np.loadtxt(angular, unpack=True)
     assert angles[0] == pytest.approx(0.0)
     assert angles[-1] == pytest.approx(20.0)

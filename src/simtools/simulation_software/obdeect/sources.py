@@ -76,12 +76,13 @@ def _flasher_event_arguments(request):
     """
     Return the event and photon options of a flasher request.
 
-    The program writes ``--events`` events per ``--photons`` value; photon levels with different
-    numbers of events are given as one value per event.
+    The program writes the events of each ``--photons`` value in turn, as many as the matching
+    ``--events`` value (one value for all photon levels when they have the same count).
     """
-    if len(set(request.events)) == 1:
-        return ["--events", str(request.events[0]), "--photons", *map(str, request.photons)]
-    return ["--events", "1", "--photons", *map(str, request.photons_per_pulse)]
+    events = [str(count) for count in request.events]
+    if len(set(events)) == 1:
+        events = events[:1]
+    return ["--events", *events, "--photons", *map(str, request.photons)]
 
 
 def flasher_command(
