@@ -561,6 +561,32 @@ def test_global_metadata_rejects_control_characters(
         )
 
 
+@pytest.mark.parametrize("value", ["", " None ", None])
+def test_disabled_camera_filter(simtel_config_writer, tmp_test_directory, value):
+    path = tmp_test_directory / "telescope.cfg"
+    simtel_config_writer.write_telescope_config_file(path, {"camera_filter": {"value": value}})
+    assert "camera_filter = none\n" in path.read_text(encoding="utf-8")
+
+
+def test_camera_filter_for_traced_windows(simtel_config_writer, tmp_test_directory):
+    path = tmp_test_directory / "telescope.cfg"
+    window = {"camera_window_parameters": {"value": {}}}
+    table = {"camera_filter": {"value": "filter.dat"}}
+    simtel_config_writer.write_telescope_config_file(path, table)
+    config = path.read_text(encoding="utf-8")
+    assert "OBDEECT_WINDOWS" not in config
+    assert "camera_filter = filter.dat\n" in config
+
+    traced = "#ifdef OBDEECT_WINDOWS\ncamera_filter = none\n"
+    simtel_config_writer.write_telescope_config_file(path, window)
+    assert f"{traced}#endif" in path.read_text(encoding="utf-8")
+
+    simtel_config_writer.write_telescope_config_file(path, window | table)
+    config = path.read_text(encoding="utf-8")
+    assert f"{traced}#else\ncamera_filter = filter.dat\n#endif" in config
+    assert config.count("camera_filter = ") == 2
+
+
 def test_write_tel_config_file(simtel_config_writer, io_handler, file_has_text):
     _file = io_handler.get_output_file(file_name="simtel-config-writer_telescope.txt")
     simtel_config_writer.write_telescope_config_file(

@@ -10,6 +10,7 @@ from simtools.runtime import software_catalog
 
 OBDEECT_FLASHER_CHAIN = [
     "obdeect_flasher",
+    "obdeect_optics",
     "stream_to_simtel",
     "sim_telarray:bypass_optics=camera_entrance",
 ]
@@ -97,8 +98,8 @@ def test_build_chain_runner_has_one_instance_per_stage(light_simulation):
     ("short", "full", "bypass_optics"),
     [
         (
-            ["obdeect_flasher", "stream_to_simtel", "sim_telarray:bypass_optics=camera_entrance"],
-            ("obdeect_flasher", "stream_to_simtel", "sim_telarray"),
+            ["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"],
+            ("obdeect_flasher", "obdeect_optics", "stream_to_simtel", "sim_telarray"),
             "camera_entrance",
         ),
         (

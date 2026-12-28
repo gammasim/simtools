@@ -3,9 +3,8 @@
 The atmosphere applies the atmospheric transmission and the in-telescope path of each telescope
 to a photon stream, moves photons from the sky to the ground frame, and thins or weights the
 photons. This module holds the model inputs (:class:`AtmosphereRequest`) and does not depend on
-a program. The command line of the obdeect program is in
-``simtools.simulation_software.obdeect.atmosphere``; the simulation stage is in
-``simtools.runners.atmosphere_stage``.
+a program. The program modules (e.g. ``simtools.simulation_software.obdeect.atmosphere``) write
+the command line; the simulation stage is in ``simtools.runners.atmosphere_stage``.
 """
 
 from dataclasses import dataclass, field
@@ -127,7 +126,7 @@ def export_atmosphere_files(site_model, directory=None):
     profile_name = str(site_model.get_parameter_value("atmospheric_profile"))
     profile_file = config_directory / profile_name
     if profile_name.lower().endswith(".ecsv"):
-        # obdeect reads the atmprof text format, not the ECSV model parameter
+        # the atmosphere program reads the atmprof text format, not the ECSV model parameter
         profile_file = export_directory / get_model_writer(
             site_model
         ).export_model_parameter_as_simtel_file(

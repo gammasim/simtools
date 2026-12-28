@@ -6,6 +6,7 @@ from copy import deepcopy
 import astropy.units as u
 import pytest
 
+from simtools.simtel.simtel_runner import OpticsBypass
 from simtools.simtel.simulator_array import (
     SimulatorArray,
     add_dc_flasher_rate,
@@ -58,7 +59,7 @@ def test_make_run_command_without_bypass_option_is_unchanged(simtel_runner, mock
     legacy = simtel_runner.make_run_command(run_number=1, input_file="-")
 
     assert legacy == simtel_runner.make_run_command(
-        run_number=1, input_file="-", bypass_optics=None
+        run_number=1, input_file="-", bypass=OpticsBypass(level=None)
     )
     assert legacy == ["common_command", "-C", "power_law=2.5", "-C", "show=all", "-"]
 
@@ -72,7 +73,7 @@ def test_make_run_command_sets_camera_transmission_unity(simtel_runner, mocker):
     mocker.patch.object(simtel_runner, "_make_run_command_for_shower_simulations", return_value=[])
 
     command = simtel_runner.make_run_command(
-        run_number=1, input_file="-", bypass_optics=1, camera_transmission_unity=True
+        run_number=1, input_file="-", bypass=OpticsBypass(level=1, camera_transmission_unity=True)
     )
 
     assert command == [
@@ -86,7 +87,7 @@ def test_make_run_command_sets_camera_transmission_unity(simtel_runner, mocker):
         "-",
     ]
     assert "camera_transmission=1" not in simtel_runner.make_run_command(
-        run_number=1, input_file="-", bypass_optics=1
+        run_number=1, input_file="-", bypass=OpticsBypass(level=1)
     )
 
 
@@ -101,7 +102,9 @@ def test_make_run_command_sets_bypass_optics_before_show_all(simtel_runner, mock
         return_value=["-C", "power_law=2.5"],
     )
 
-    command = simtel_runner.make_run_command(run_number=1, input_file="-", bypass_optics=1)
+    command = simtel_runner.make_run_command(
+        run_number=1, input_file="-", bypass=OpticsBypass(level=1)
+    )
 
     assert command == [
         "common_command",
@@ -491,7 +494,9 @@ def test_make_run_command_sets_min_photons_when_overridden(simtel_runner, mocker
     )
 
     simtel_runner.min_photons = 0
-    command = simtel_runner.make_run_command(run_number=1, input_file="in.dat", bypass_optics=3)
+    command = simtel_runner.make_run_command(
+        run_number=1, input_file="in.dat", bypass=OpticsBypass(level=3)
+    )
     assert command[command.index("min_photons=0") - 1] == "-C"
     assert command[-1] == "in.dat"
 
@@ -517,7 +522,9 @@ def test_nsb_settings_use_pointing_zenith_with_bypassed_optics(
         simtel_runner.simulation_parameters, "is_calibration_run", return_value=False
     )
 
-    simtel_runner.make_run_command(run_number=1, input_file="in.dat", bypass_optics=bypass_optics)
+    simtel_runner.make_run_command(
+        run_number=1, input_file="in.dat", bypass=OpticsBypass(level=bypass_optics)
+    )
 
     assert writer.nsb_settings.zenith_angle == simtel_runner.simulation_parameters.zenith_angle
 

@@ -435,8 +435,8 @@ class Simulator:
         Save reduced event lists with event data on simulated and triggered events.
 
         The sim_telarray chain reads its sim_telarray output and writes the file-list entries
-        of the reduced event data. The obdeect chain (without sim_telarray) reads the telescope
-        events of its camera stage; the reduced event data is written next to each camera file
+        of the reduced event data. A chain with a camera stage instead of sim_telarray reads the
+        telescope events of that stage; the reduced event data is written next to each camera file
         and registered in the file list.
         """
         if self.chain.runs(SimTelArrayStage):
@@ -473,7 +473,7 @@ class Simulator:
         """
         Return the run-level FILE_INFO values from the CORSIKA configuration of the chain.
 
-        The MC run header of the obdeect camera output carries the number of showers and the range
+        The MC run header of the camera-stage output carries the number of showers and the range
         of the simulated energies only: the spectral index, the core-scatter and the viewcone
         ranges are zero, and the energy range is that of the stored events. The values are the
         ones CORSIKA was configured with (energies in TeV, core scatter radius in m). Chains
