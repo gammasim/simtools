@@ -836,8 +836,20 @@ def test_corsika_card_matches_previous_parameter_formatting(
     assert input_path.read_bytes() == old_input_path.read_bytes()
 
 
-def _corsika_file_config(mocker, run_context, theta, phi_min, phi_max, curved_min_angle=60 * u.deg):
-    """Create CorsikaConfig from a CORSIKA file with given event header angles."""
+def _corsika_file_config(
+    mocker,
+    run_context,
+    theta,
+    phi_min,
+    phi_max,
+    curved_min_angle=60 * u.deg,
+    repository_parameters=None,
+):
+    """Create CorsikaConfig from a CORSIKA file with given event header angles.
+
+    With repository_parameters, the site model provides these CORSIKA parameters and the
+    configuration is filled from the model repository (model version 6.0.0).
+    """
     run_header = {
         "n_showers": 10,
         "energy_spectrum_slope": None,
@@ -861,21 +873,26 @@ def _corsika_file_config(mocker, run_context, theta, phi_min, phi_max, curved_mi
         "reuse_x": None,
         "reuse_y": None,
     }
+    array_model = create_mock_array_model(mocker)
+    args = {
+        "corsika_file": "test.corsika",
+        "correct_for_b_field_alignment": False,
+        "curved_atmosphere_min_zenith_angle": curved_min_angle,
+    }
+    if repository_parameters is not None:
+        array_model.site_model.get_simulation_software_parameters.return_value = (
+            repository_parameters
+        )
+        args["model_version"] = ["6.0.0"]
     with patch(
         "simtools.sim_events.file_info.get_corsika_run_and_event_headers",
         return_value=(run_header, event_header),
     ):
         return CorsikaConfig(
-            array_model=create_mock_array_model(mocker),
+            array_model=array_model,
             label="test",
             run_number=1,
-            context=run_context.replace(
-                args={
-                    "corsika_file": "test.corsika",
-                    "correct_for_b_field_alignment": False,
-                    "curved_atmosphere_min_zenith_angle": curved_min_angle,
-                }
-            ),
+            context=run_context.replace(args=args),
         )
 
 
@@ -894,22 +911,35 @@ def test_corsika_file_flat_atmosphere_below_threshold(mocker, run_context):
     assert not config.use_curved_atmosphere
 
 
-def test_corsika_file_azimuth_mean_across_north(mocker, run_context):
-    """Mean azimuth of a CORSIKA file range crossing 0/360 deg is the circular mean."""
-    config = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=350.0, phi_max=10.0)
+def test_corsika_file_azimuth_is_midpoint_of_ordered_range(mocker, run_context):
+    """CORSIKA stores PHIP as (low, high); 10..350 deg is centred on 180 deg, not on 0 deg."""
+    wide = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=10.0, phi_max=350.0)
+    centre = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=180.0, phi_max=180.0)
 
-    assert config.azimuth_angle == pytest.approx(180.0)
+    assert wide.azimuth_angle == pytest.approx(centre.azimuth_angle)
 
 
-def test_corsika_file_tstart_follows_file_zenith(mocker, run_context):
+def test_corsika_file_tstart_follows_file_zenith(
+    mocker, run_context, get_standard_corsika_parameters
+):
     """TSTART (flat atmosphere) is set from the zenith angle of the CORSIKA file."""
-    with patch.object(
-        CorsikaConfig,
-        "_fill_corsika_configuration_from_repository",
-        side_effect=lambda _: {"INTERACTION_FLAGS": {}},
-    ):
-        flat = _corsika_file_config(mocker, run_context, theta=30.0, phi_min=90.0, phi_max=90.0)
-        curved = _corsika_file_config(mocker, run_context, theta=70.0, phi_min=90.0, phi_max=90.0)
+    flat = _corsika_file_config(
+        mocker,
+        run_context,
+        theta=30.0,
+        phi_min=90.0,
+        phi_max=90.0,
+        repository_parameters=get_standard_corsika_parameters,
+    )
+    curved = _corsika_file_config(
+        mocker,
+        run_context,
+        theta=70.0,
+        phi_min=90.0,
+        phi_max=90.0,
+        repository_parameters=get_standard_corsika_parameters,
+    )
 
     assert flat.config["INTERACTION_FLAGS"]["TSTART"] == ["T"]
     assert "TSTART" not in curved.config["INTERACTION_FLAGS"]
+    assert "ECUTS" in curved.config["INTERACTION_FLAGS"]
