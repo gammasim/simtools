@@ -42,7 +42,12 @@ def focal_plane_height_m(telescope_model):
     ValueError
         If the focal-surface vertex or vertical focus offset is missing.
     """
-    if is_dual_mirror(telescope_model):
+    return _focal_plane_height_m(telescope_model, is_dual_mirror(telescope_model))
+
+
+def _focal_plane_height_m(telescope_model, dual_mirror):
+    """Return the height for the known mirror class, including the focus offset."""
+    if dual_mirror:
         coefficients = u.Quantity(
             telescope_model.get_parameter_value_with_unit("focal_surface_parameters")
         ).ravel()
@@ -94,5 +99,29 @@ def flasher_distance_m(calibration_model, telescope_model):
         Signed distance for a single-mirror telescope, or absolute distance for a dual-mirror
         telescope.
     """
-    distance_m = focal_plane_height_m(telescope_model) - flasher_z_m(calibration_model)
-    return abs(distance_m) if is_dual_mirror(telescope_model) else distance_m
+    _, distance_m = focal_plane_and_distance_m(telescope_model, flasher_z_m(calibration_model))
+    return distance_m
+
+
+def focal_plane_and_distance_m(telescope_model, z_m):
+    """Return the focal-plane height and its separation from the flasher.
+
+    Parameters
+    ----------
+    telescope_model : TelescopeModel
+        Telescope model containing the focal-plane geometry.
+    z_m : float
+        Flasher height in the primary-mirror frame [m].
+
+    Returns
+    -------
+    tuple of float
+        Focal-plane height and separation [m]. Only dual-mirror telescopes allow the
+        flasher on either side of the focal plane.
+    """
+    dual_mirror = is_dual_mirror(telescope_model)
+    height_m = _focal_plane_height_m(telescope_model, dual_mirror)
+    distance_m = height_m - z_m
+    if dual_mirror:
+        distance_m = abs(distance_m)
+    return height_m, distance_m

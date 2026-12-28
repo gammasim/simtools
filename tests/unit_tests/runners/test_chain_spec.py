@@ -233,7 +233,10 @@ def test_chain_stages_of_camera_only_obdeect_chain():
     assert chain.stages == OBDEECT_STAGES
     assert chain.stage_options("sim_telarray") == {"bypass_optics": "camera_only"}
     assert chain.stage_options("obdeect_atmosphere") == {"mode": "thinned"}
-    assert chain.stage_options("obdeect_optics") == {"telescope_transmission": "full"}
+    assert chain.stage_options("obdeect_optics") == {
+        "telescope_transmission": "full",
+        "camera_window": "sphere",
+    }
 
 
 def test_stage_options_of_stage_outside_the_chain_are_empty():
@@ -297,7 +300,7 @@ def test_chain_connections_depend_on_stage_options():
             r"set the options of 'sim_telarray'"
         ),
     ):
-        parse_chain(["obdeect_flasher", "sim_telarray"])
+        parse_chain(["obdeect_flasher", "obdeect_optics", "sim_telarray"])
 
 
 def test_chain_connection_error_without_options():
@@ -445,8 +448,8 @@ def test_chain_ending_in_product_outside_the_catalog_needs_no_factors(fake_stage
             OBDEECT_STAGES,
         ),
         (
-            ["obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"],
-            ("obdeect_flasher", "stream_to_simtel", "sim_telarray"),
+            ["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"],
+            ("obdeect_flasher", "obdeect_optics", "stream_to_simtel", "sim_telarray"),
         ),
         (
             [
@@ -468,12 +471,13 @@ def test_explicit_converter_keeps_its_options():
     chain = parse_chain(
         [
             "obdeect_flasher",
+            "obdeect_optics",
             "stream_to_simtel:allow_pending=[atmosphere]",
             "sim_telarray:bypass_optics=camera_entrance",
         ]
     )
 
-    assert chain.stages == ("obdeect_flasher", "stream_to_simtel", "sim_telarray")
+    assert chain.stages == ("obdeect_flasher", "obdeect_optics", "stream_to_simtel", "sim_telarray")
     assert chain.stage_options("stream_to_simtel") == {"allow_pending": ["atmosphere"]}
 
 
@@ -512,6 +516,7 @@ def test_parse_chain_rejects_converter_listed_elsewhere():
     "items",
     [
         ["obdeect_flasher", "sim_telarray:bypass_optics=none"],
+        ["obdeect_flasher", "obdeect_camera"],
         ["corsika", "sim_telarray:bypass_optics=camera_only"],
     ],
 )

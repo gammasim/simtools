@@ -58,6 +58,7 @@ class ObdeectOpticsStage(CatalogStage):
             corsika_telescope_ids(array_model.telescope_models),
             stream_id_offset=STREAM_TELESCOPE_ID_OFFSET,
             telescope_transmission=options["telescope_transmission"],
+            camera_window=options["camera_window"],
             threads=_threads(options, inputs.args),
         )
         telescopes = [array_model.telescope_models[r.telescope_name] for r in requests]
