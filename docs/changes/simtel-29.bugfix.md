@@ -1,1 +1,0 @@
-Light-emission helper files (telescope position, angular distribution and pulse shape tables) and the atmosphere transmission tables are named per job (wavelength, site and model version), so parallel jobs no longer overwrite each other's files.

@@ -1,1 +1,0 @@
-Use the trigger multiplicity of each telescope type in the sim_telarray array trigger file (previously the last type's value was used for all groups); raise an error for a missing array trigger definition.
