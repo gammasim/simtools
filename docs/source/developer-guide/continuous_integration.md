@@ -16,7 +16,7 @@ The simtools continuous integration tests, lints, and builds code, documentation
 | `CI-schema-validation` | x | `src/simtools/schemas/model_parameters`, `src/simtools/schemas/test_config` | - | - | - | - |
 | `CI-software-update` | - | - | - | - | - | monthly |
 | `build-simtools-prod` | - | - | - | `main` (path filter), RC tags | x | weekly (no deploy) |
-| `build-simtools-dev` | - | - | - | `main` (path filter), RC tags | x | weekly (no deploy) |
+| `build-simtools-dev` | - | - | - | `main` (path filter), RC tags | x | nightly (deploys latest) |
 | `changelog` | x | - | opened, labeled, unlabeled, ready_for_review | - | - | - |
 | `pypi` | - | - | - | - | x | - |
 
