@@ -27,6 +27,7 @@ from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters
 from simtools.utils import names, value_conversion
 
 logger = logging.getLogger(__name__)
+TRACED_WINDOWS = "OBDEECT_WINDOWS"
 INCOMPATIBLE_SIMTEL_MARKER = "SIMTOOLS_INCOMPATIBLE_SIMTEL:"
 
 _CAMERA_COMPONENT_PARAMETERS = (
@@ -182,6 +183,15 @@ class SimtelConfigWriter:
                 f"   echo Configuration for {telescope_name} - TELESCOPE $(TELESCOPE)\n"
                 "#endif\n\n"
             )
+            if "camera_window_parameters" in parameters:
+                # The same configuration can serve native optics and a traced stream.
+                file.write(f"#ifdef {TRACED_WINDOWS}\ncamera_filter = none\n")
+                if "camera_filter" in simtel_par:
+                    file.write("#else\n")
+                    self._write_telescope_parameter(
+                        file, "camera_filter", simtel_par.pop("camera_filter")
+                    )
+                file.write("#endif\n")
             for simtel_name, simtel_value in simtel_par.items():
                 self._write_telescope_parameter(file, simtel_name, simtel_value)
             metadata = self._get_sim_telarray_metadata(
@@ -212,6 +222,8 @@ class SimtelConfigWriter:
     def _write_telescope_parameter(self, file, name, value):
         """Write a telescope parameter, including per-pixel background rates."""
         self._validate_config_text(name)
+        if name == "camera_filter" and str(value).strip().lower() in ("", "none"):
+            value = "none"
         if name == "nightsky_background" and isinstance(value, list | np.ndarray):
             if len(value) and all(rate == value[0] for rate in value):
                 file.write(f"{name} = all: {value[0]}\n")

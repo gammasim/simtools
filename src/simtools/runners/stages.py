@@ -1,7 +1,7 @@
 """Simulation stages and the chains built from them.
 
-A stage is one step of a simulation, run by one program (e.g. CORSIKA, sim_telarray or an
-obdeect program). Stages are connected by the data products they consume and produce, either
+A stage is one step of a simulation, run by one program (e.g. CORSIKA or
+sim_telarray). Stages are connected by the data products they consume and produce, either
 through files or as a stream. A chain is an ordered list of stage names.
 
 The stages are declared in ``resources/simulation_software.yml`` (see

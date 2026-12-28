@@ -13,7 +13,7 @@ of the same model: `camera_filter` (the measured window transmission) and
 `camera_window_refractive_index`.
 
 The measured filter contains the reflection losses of the two window surfaces and the
-absorption in the window material. A traced window (obdeect) computes the reflections itself
+absorption in the window material. A ray tracer that traces the window computes the reflections itself
 from the refractive index, so its transmittance table must contain only the absorption.
 The application therefore divides the filter by the transmission of two surfaces,
 
