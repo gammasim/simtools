@@ -57,7 +57,7 @@ def off_axis_grid(max_offset_deg, offset_step_deg):
     if max_offset_deg < 0:
         raise ValueError(f"max_offset must be non-negative, got {max_offset_deg} deg.")
     n_steps = round(max_offset_deg / offset_step_deg)
-    if not np.isclose(n_steps * offset_step_deg, max_offset_deg):
+    if not np.isclose(n_steps * offset_step_deg, max_offset_deg, rtol=0.0, atol=1.0e-12):
         raise ValueError(
             f"max_offset ({max_offset_deg} deg) must be a multiple of offset_step "
             f"({offset_step_deg} deg)."
