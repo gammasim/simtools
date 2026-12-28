@@ -106,6 +106,15 @@ related production-configuration helpers used by the supported workflows.
    :members:
 ```
 
+(production-grid-scaling)=
+
+## grid_scaling
+
+```{eval-rst}
+.. automodule:: production_configuration.grid_scaling
+   :members:
+```
+
 (production-jobs-io)=
 
 ## jobs_io
