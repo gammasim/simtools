@@ -45,7 +45,7 @@ def test_telescope_position_axes_offsets(telescope_model):
     telescope_model.parameters["axes_offsets"] = [50.0 * u.cm, 25.0 * u.cm]
     position = illuminator_geometry.telescope_position_m(telescope_model, [0.0, 100.0, 0.0], {})
     # Illuminator to the north: azimuth offset along the azimuth, altitude offset upwards.
-    assert position == pytest.approx((0.0, 0.5, 0.25))
+    assert np.allclose(position, (0.0, 0.5, 0.25))
     telescope_model.parameters["axes_offsets"] = [50.0 * u.cm]
     position = illuminator_geometry.telescope_position_m(telescope_model, [0.0, 100.0, 0.0], {})
     assert position == pytest.approx((0.0, 0.5, 0.0))
