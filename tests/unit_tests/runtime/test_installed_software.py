@@ -136,6 +136,26 @@ def test_validate_simulation_dependencies_uses_flat_corsika_executable(
     installed_software.validate_simulation_dependencies({"corsika"}, context=context)
 
 
+def test_validate_simulation_dependencies_uses_displaced_primary_zenith(
+    tmp_test_directory, run_context
+):
+    """A 64 deg pointing with a 2 deg offset away from zenith needs curved CORSIKA."""
+    _write_interaction_table_manifest(tmp_test_directory)
+    context = _mock_corsika_config(run_context, tmp_test_directory)
+    context = context.replace(
+        args={
+            "zenith_angle": 64 * u.deg,
+            "source_offset": 2 * u.deg,
+            "source_position_angle": 180 * u.deg,
+            "curved_atmosphere_min_zenith_angle": 65 * u.deg,
+        }
+    )
+    context.software.corsika_exe_curved = None
+
+    with pytest.raises(ValueError, match=r"CORSIKA \(curved\): not configured"):
+        installed_software.validate_simulation_dependencies({"corsika"}, context=context)
+
+
 def test_validate_simulation_dependencies_rejects_missing_and_unhydrated_tables(
     tmp_test_directory, run_context
 ):

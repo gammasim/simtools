@@ -46,6 +46,13 @@ def test_validate_source_offset_rejects_negative():
         source_offset.validate_source_offset(-0.5 * u.deg)
 
 
+def test_validate_source_offset_rejects_off_axis_diffuse_runs():
+    source_offset.validate_source_offset(0 * u.deg, 5 * u.deg)
+    source_offset.validate_source_offset(2 * u.deg, 0 * u.deg)
+    with pytest.raises(ValueError, match="requires a point-source run"):
+        source_offset.validate_source_offset(2 * u.deg, 5 * u.deg)
+
+
 def test_source_offset_fields():
     assert source_offset.source_offset_fields({"zenith_angle": 20 * u.deg}, 5 * u.deg) == {}
     assert source_offset.source_offset_fields(_point(2, 90), 0 * u.deg) == {

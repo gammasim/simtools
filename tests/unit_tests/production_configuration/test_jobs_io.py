@@ -670,3 +670,21 @@ def test_resolve_job_grid_arguments_rejects_negative_source_offset(
         )
 
     assert "Job grid row 2: The source offset must not be negative" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("backend", ["local", "htcondor"])
+def test_resolve_job_grid_arguments_rejects_source_offset_for_diffuse_rows(
+    tmp_test_directory, capsys, backend
+):
+    grid_file = Path(tmp_test_directory) / "grid.ecsv"
+    row = {**_job_rows()[0], "source_offset": 2.0 * u.deg, "source_position_angle": 0.0 * u.deg}
+    assert row["view_cone_max"] > 0 * u.deg
+    jobs_io.serialize_job_grid([row], grid_file, metadata=_metadata())
+    args = {"job_grid_file": str(grid_file), "backend": backend}
+
+    with pytest.raises(SystemExit):
+        jobs_io.resolve_job_grid_arguments(
+            args, {"job_grid_file": "cli"}, argparse.ArgumentParser()
+        )
+
+    assert "Job grid row 1: A non-zero source offset" in capsys.readouterr().err

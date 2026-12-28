@@ -552,11 +552,13 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
 
 
 def _validate_source_offsets(rows, parser):
-    """Reject job-grid rows with a negative source offset (local and dispatched runs)."""
+    """Reject job-grid rows with an invalid source offset (local and dispatched runs)."""
     for i, row in enumerate(rows, start=1):
         if row.get(source_offset.OFFSET_ROW_KEY) is not None:
             try:
-                source_offset.validate_source_offset(row[source_offset.OFFSET_ROW_KEY])
+                source_offset.validate_source_offset(
+                    row[source_offset.OFFSET_ROW_KEY], row.get("view_cone_max", 0.0 * u.deg)
+                )
             except ValueError as exc:
                 parser.error(f"Job grid row {i}: {exc}")
 

@@ -45,21 +45,28 @@ def merge_zero_offset_points(points):
     return merged
 
 
-def validate_source_offset(offset):
-    """Raise if a source offset is negative.
+def validate_source_offset(offset, view_cone_max=0.0 * u.deg):
+    """Raise if a source offset is negative or combined with a diffuse run.
 
     Parameters
     ----------
     offset : astropy.units.Quantity
         Source offset.
+    view_cone_max : astropy.units.Quantity
+        Maximum view-cone radius of the run.
 
     Raises
     ------
     ValueError
-        If the offset is negative.
+        If the offset is negative, or non-zero with a non-zero view cone (diffuse run).
     """
     if offset < 0.0 * u.deg:
         raise ValueError(f"The source offset must not be negative; got {offset}.")
+    if offset > 0.0 * u.deg and view_cone_max > 0.0 * u.deg:
+        raise ValueError(
+            f"A non-zero source offset ({offset}) requires a point-source run, but the "
+            f"maximum view cone is {view_cone_max}. Use a view cone of 0 deg."
+        )
 
 
 def source_offset_fields(point, view_cone_max):
@@ -86,12 +93,7 @@ def source_offset_fields(point, view_cone_max):
     if OFFSET_AXIS not in point:
         return {}
     offset = point[OFFSET_AXIS]
-    validate_source_offset(offset)
-    if offset > 0.0 * u.deg and view_cone_max > 0.0 * u.deg:
-        raise ValueError(
-            f"A non-zero source offset ({offset}) requires a point-source run, but the "
-            f"maximum view cone is {view_cone_max}. Use a view cone of 0 deg."
-        )
+    validate_source_offset(offset, view_cone_max)
     return {
         OFFSET_ROW_KEY: offset,
         POSITION_ANGLE_ROW_KEY: point.get(POSITION_ANGLE_AXIS, 0.0 * u.deg),
