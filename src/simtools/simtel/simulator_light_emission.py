@@ -1,7 +1,9 @@
 """Light emission simulation (e.g. illuminators or flashers)."""
 
+import hashlib
 import logging
 import shlex
+from dataclasses import replace
 from pathlib import Path
 
 import astropy.units as u
@@ -33,7 +35,7 @@ from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
-from simtools.simtel.simtel_runner import sim_telarray_env_as_string
+from simtools.simtel.simtel_runner import OpticsBypass, sim_telarray_env_as_string
 from simtools.simulation.configuration import (
     get_light_source_writer,
     get_model_writer,
@@ -540,7 +542,8 @@ class SimulatorLightEmission(RunnerBase):
         """
         Write the telescope positions to a telescope_position file.
 
-        The file will contain lines in the format: x y z r in cm
+        The file will contain lines in the format: x y z r in cm. The file name includes a
+        digest of the content, so jobs with different positions write different files.
 
         Returns
         -------
@@ -564,11 +567,13 @@ class SimulatorLightEmission(RunnerBase):
         cal = self.get_file_name_token(
             self.light_emission_config.get("light_source") or "calibration"
         )
+        content = f"{x_tel} {y_tel} {z_tel} {radius}\n"
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
         telescope_position_file = (
             self.io_handler.get_output_directory("light_emission")
-            / f"telescope_position_{tel}_{cal}.dat"
+            / f"telescope_position_{tel}_{cal}_{self.get_wavelength_file_token()}_{digest}.dat"
         )
-        telescope_position_file.write_text(f"{x_tel} {y_tel} {z_tel} {radius}\n", encoding="utf-8")
+        telescope_position_file.write_text(content, encoding="utf-8")
         return telescope_position_file
 
     def get_illuminator_position(self):
@@ -607,6 +612,13 @@ class SimulatorLightEmission(RunnerBase):
         is_default_down = np.allclose(vec[:3], [0.0, 0.0, -1.0], atol=1e-6)
         return not is_default_down
 
+    def get_wavelength_file_token(self):
+        """Return a file-name token for the wavelength of this simulation job."""
+        wavelength = self.light_emission_config.get("wavelength")
+        if wavelength is None:
+            return "nowavelength"
+        return f"{wavelength.to_value(u.nm):g}nm"
+
     @staticmethod
     def get_file_name_token(value):
         """Return a filename token for a light source or telescope name."""
@@ -619,9 +631,8 @@ class SimulatorLightEmission(RunnerBase):
     def make_sim_telarray_command(
         self,
         input_file=None,
-        bypass_optics=None,
+        bypass=OpticsBypass(),
         atmospheric_transmission=None,
-        camera_transmission_unity=False,
     ):
         """
         Return the command to run sim_telarray on a file of photons.
@@ -630,22 +641,20 @@ class SimulatorLightEmission(RunnerBase):
         ----------
         input_file : str or Path, optional
             Photon file (default: the IACT file of the LightEmission program of this run).
-        bypass_optics : int, optional
-            Bypass_Optics level, 0 for none (default: 1 for flat fielding, else 0).
+        bypass : OpticsBypass, optional
+            Optics and camera transmission settings. The default level follows the light
+            source and an explicit zero selects native optics.
         atmospheric_transmission : str or Path, optional
             Transmission table read by sim_telarray (default: the table of the site model), e.g.
             a zero-depth table when an upstream stage applies the extinction.
-        camera_transmission_unity : bool, optional
-            True if the photons carry the camera transmission as applied: sim_telarray runs
-            with camera_transmission = 1.
 
         Returns
         -------
         str
             Environment and command line, ending with a new line.
         """
-        bypass = self._bypass_optics() if bypass_optics is None else bypass_optics
-        theta, phi = (0.0, 0.0) if bypass else self._get_telescope_pointing()
+        level = self._bypass_optics() if bypass.level is None else bypass.level
+        theta, phi = (0.0, 0.0) if level else self._get_telescope_pointing()
         self._write_config_with_nsb_scaling(theta)
         simtel_bin = str(self.context.software.sim_telarray_exe)
 
@@ -668,22 +677,19 @@ class SimulatorLightEmission(RunnerBase):
             )
         if atmospheric_transmission is not None:
             atmosphere = str(atmospheric_transmission)
-        options = [
+        for key, value in (
             ("altitude", altitude),
             ("atmospheric_transmission", atmosphere),
             ("TRIGGER_TELESCOPES", "1"),
             ("TELTRIG_MIN_SIGSUM", "2"),
             ("PULSE_ANALYSIS", "-30"),
             ("MAXIMUM_TELESCOPES", 1),
-            ("telescope_theta", f"{theta}"),
-            ("telescope_phi", f"{phi}"),
-        ]
-
-        if bypass:
-            options.append(("Bypass_Optics", f"{bypass}"))
-        if camera_transmission_unity:
-            options.append(("camera_transmission", 1))
-        options.append(("random_seed", ",".join(str(seed) for seed in self._seeds())))
+            ("telescope_theta", theta),
+            ("telescope_phi", phi),
+        ):
+            parts.extend(["-C", f"{key}={value}"])
+        # Native light-emission runs omit Bypass_Optics.
+        parts.extend(replace(bypass, level=level or None).arguments())
 
         input_file = input_file or self.runner_service.get_file_name(file_type="iact_output")
         output_file = self.runner_service.get_file_name(file_type="sim_telarray_output")
@@ -692,14 +698,13 @@ class SimulatorLightEmission(RunnerBase):
         if self.context.args.get("write_hdata"):
             histogram_file = self.runner_service.get_file_name(file_type="sim_telarray_histogram")
 
-        options += [
+        for key, value in (
+            ("random_seed", ",".join(str(seed) for seed in self._seeds())),
             ("power_law", "2.68"),
-            ("input_file", f"{input_file}"),
-            ("output_file", f"{output_file}"),
-            ("histogram_file", f"{histogram_file}"),
-        ]
-
-        for key, value in options:
+            ("input_file", input_file),
+            ("output_file", output_file),
+            ("histogram_file", histogram_file),
+        ):
             parts.extend(["-C", f"{key}={value}"])
 
         log_file = self.runner_service.get_file_name(file_type="sim_telarray_log")

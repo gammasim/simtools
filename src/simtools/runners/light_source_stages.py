@@ -1,14 +1,10 @@
 """Calibration light sources as photon-stream stages and sim_telarray LightEmission stages."""
 
 import dataclasses
-import json
 import shlex
 from pathlib import Path
 
-from simtools.model.model_utils import (
-    initialize_simulation_models,
-    read_overwrite_model_parameter_dict,
-)
+from simtools.model.model_utils import initialize_simulation_models
 from simtools.runners.stages import (
     CatalogStage,
     StreamTo,
@@ -16,7 +12,6 @@ from simtools.runners.stages import (
     single_downstream,
     stage_file,
 )
-from simtools.runtime import software_catalog
 from simtools.simtel.simtel_seeds import instance_seed_pairs
 from simtools.simulation_software import light_sources
 from simtools.utils import value_conversion
@@ -63,12 +58,8 @@ class LightSourceStage(CatalogStage):
         Suffix of the table file names of this instance.
     executable : str, optional
         Program of the source type (default: the one of the source type).
-    simulation_models_path : str or Path, optional
-        Simulation models (for sources that read model files).
     run_files : RunnerServices, optional
         File naming of the run (output file when the output is not streamed).
-    context : RunContext, optional
-        Run context (model reader of the simulation models, used by sources that read them).
     """
 
     streams = True
@@ -79,9 +70,7 @@ class LightSourceStage(CatalogStage):
         work_directory,
         file_token="",
         executable=None,
-        simulation_models_path=None,
         run_files=None,
-        context=None,
     ):
         """Initialize LightSourceStage."""
         self.run_files = run_files
@@ -89,9 +78,7 @@ class LightSourceStage(CatalogStage):
         self.work_directory = Path(work_directory)
         self.file_token = file_token
         self.executable = executable
-        self.simulation_models_path = simulation_models_path
         self.file_list = None
-        self._context = context
 
     @classmethod
     def instances(cls, inputs, label=None):
@@ -148,9 +135,7 @@ class LightSourceStage(CatalogStage):
             work_directory,
             token,
             executable=config.get("executable"),
-            simulation_models_path=config.get("simulation_models_path"),
             run_files=files_of_run(inputs, label, required=False),
-            context=context,
         )
         return [stage]
 
@@ -196,20 +181,8 @@ class LightSourceStage(CatalogStage):
                 output=target,
                 file_token=self.file_token,
                 executable=self.executable,
-                simulation_models_path=self.simulation_models_path,
             )
         )
-        model_context = software_catalog.light_source(self.spec.light_source).get("model_context")
-        if model_context and self._context is not None:
-            source = getattr(self._context.model_reader, "source_config", None)
-            overrides = read_overwrite_model_parameter_dict(context=self._context)
-            if isinstance(source, dict) or overrides:
-                path = self.work_directory / f"flasher_model_context{self.file_token}.json"
-                path.write_text(
-                    json.dumps({"model_source": source, "overwrite_model_parameters": overrides}),
-                    encoding="utf-8",
-                )
-                command = f"env {shlex.quote(f'SIMTOOLS_FLASHER_CONTEXT={path}')} {command}"
         return [f"{command} | {downstream}"] if streamed else [command]
 
     def get_resources(self, runtime=None):

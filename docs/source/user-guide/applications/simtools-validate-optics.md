@@ -85,13 +85,13 @@ Expected final print-out message:
     INFO::ray_tracing(l434)::plot::Plotting eff_flen vs off-axis angle
 ```
 
-## Camera window with the obdeect backend
+## Traced camera window
 
-With `--ray_tracing_backend obdeect`, a model with `camera_window_parameters` is treated
-according to its `camera_filter` parameter. With `camera_filter` set to `none`, the window is
-traced (refraction, Fresnel reflection and bulk absorption). With a transmission table, the
-window is not traced and the table holds its transmission. Use `--overwrite_model_parameters`
-to select the traced window.
+A ray-tracing backend (`--ray_tracing_backend`) that traces the camera window follows the
+geometry in `camera_window_parameters` even when a `camera_filter` table is present. The trace
+includes refraction, Fresnel reflection and bulk absorption. The filter table describes the same
+window and does not contribute a second transmission factor. A backend that does not trace the
+window applies the `camera_filter` table.
 
 ## Command line arguments
 

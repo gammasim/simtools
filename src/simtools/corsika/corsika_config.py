@@ -64,6 +64,8 @@ class CorsikaConfig:
         self.interaction_table_path = self.context.software.corsika_interaction_table_path
         self.config = self._fill_corsika_configuration(self.context.args)
         self._initialize_from_config(self.context.args)
+        if not self.use_curved_atmosphere and "INTERACTION_FLAGS" in self.config:
+            self.config["INTERACTION_FLAGS"]["TSTART"] = ["T"]
 
     @property
     def simulation_parameters(self):
@@ -207,6 +209,10 @@ class CorsikaConfig:
         self.curved_atmosphere_min_zenith_angle = (
             args.get("curved_atmosphere_min_zenith_angle", 90.0 * u.deg).to("deg").value
         )
+        self.use_curved_atmosphere = {
+            "zenith_angle": zenith * u.deg,
+            "curved_atmosphere_min_zenith_angle": self.curved_atmosphere_min_zenith_angle * u.deg,
+        }
 
     def assert_corsika_configurations_match(self, model_versions):
         """
@@ -302,8 +308,8 @@ class CorsikaConfig:
             ],
             "CSCAT": [
                 to_int32(event_header["n_reuse"]),
-                to_float32(event_header["reuse_x"]),
-                to_float32(event_header["reuse_y"]),
+                to_float32(run_header["x_scatter"]),
+                to_float32(run_header["y_scatter"]),
             ],
         }
 
@@ -367,8 +373,6 @@ class CorsikaConfig:
                 grammage["unit"],
             )
         ]
-        if not self.use_curved_atmosphere:
-            parameters["TSTART"] = ["T"]
         parameters["ECUTS"] = _format_repository_entry(
             parameters_from_repository, "corsika_particle_kinetic_energy_cutoff"
         )

@@ -1,8 +1,6 @@
 #!/usr/bin/python3
 
 import dataclasses
-import json
-import math
 import shlex
 from pathlib import Path
 
@@ -15,10 +13,12 @@ from simtools.runners.chain_spec import SimulationChain, parse_chain
 from simtools.runners.light_source_stages import LightSourceStage
 from simtools.runners.stages import StageInputs, StreamTo, get_stage_class
 from simtools.simulation_software import light_sources
+from simtools.utils.run_seeds import derive_seed
 
 LIGHT_EMISSION_PHOTONS = "light_emission_photons"
 PHOTONS_CAMERA = "photons_camera"
 PHOTONS_SKY = "photons_sky"
+PHOTONS_TELESCOPE = "photons_telescope"
 FlasherSourceStage = get_stage_class("obdeect_flasher")
 IlluminatorSourceStage = get_stage_class("obdeect_illuminator")
 LightEmissionStage = get_stage_class("light_emission")
@@ -123,7 +123,7 @@ def test_registered_stage_classes():
         "flasher",
         "illuminator",
     )
-    assert FlasherSourceStage.produces == PHOTONS_CAMERA
+    assert FlasherSourceStage.produces == PHOTONS_TELESCOPE
     assert IlluminatorSourceStage.produces == PHOTONS_SKY
 
 
@@ -199,17 +199,12 @@ def flasher_stage(light_source_context):
 def test_prepare_writes_file_without_stream(flasher_stage):
     (line,) = flasher_stage.prepare(5)
     tokens = shlex.split(line)
-    assert tokens[1:3] == ["-m", "simtools.simulation_software.flasher_stream"]
-    request = light_sources.flasher_request_from_json(tokens[tokens.index("--request") + 1])
-    assert request.run_number == 5
-    assert (request.telescope, request.site, request.model_version) == (
-        "LSTN-01",
-        "North",
-        "6.0.2",
-    )
-    assert request.instrument_seed == 3
+    assert tokens[1:8] == ["sources", "run", "flasher", "--type", "dish", "--frame", "telescope"]
+    assert tokens[tokens.index("--run-number") + 1] == "5"
+    assert tokens[tokens.index("--seed") + 1] == str(derive_seed(21, "light_source", 5))
+    assert "--position=0.02,0,-0.5" in tokens
     output = flasher_stage.output_file(5)
-    assert tokens[tokens.index("--output") + 1] == str(output)
+    assert tokens[tokens.index("-o") + 1] == str(output)
     assert output.name == "run000005.obdeect_flasher.pst"
 
 
@@ -218,8 +213,7 @@ def test_prepare_derives_the_seed_of_each_run(flasher_stage):
     for run_number in (5, 6):
         (line,) = flasher_stage.prepare(run_number)
         tokens = shlex.split(line)
-        request = light_sources.flasher_request_from_json(tokens[tokens.index("--request") + 1])
-        seeds.append(request.seed)
+        seeds.append(int(tokens[tokens.index("--seed") + 1]))
 
     assert seeds[0] != seeds[1]
     assert seeds[0] != 21
@@ -228,7 +222,7 @@ def test_prepare_derives_the_seed_of_each_run(flasher_stage):
 def test_prepare_streams_to_downstream_command(flasher_stage):
     (line,) = flasher_stage.prepare(1, output=StreamTo(("obdeect-stream-to-simtel -",)))
     command, downstream = line.split(" | ")
-    assert "--output" not in shlex.split(command)
+    assert "-o" not in shlex.split(command)
     assert downstream == "obdeect-stream-to-simtel -"
 
 
@@ -257,7 +251,7 @@ def test_illuminator_prepare_builds_point_source_command(light_source_context):
 class _FakeDownstream:
     """Downstream stage consuming a product and streaming."""
 
-    consumes = PHOTONS_CAMERA
+    consumes = PHOTONS_TELESCOPE
     produces = "fake_product"
     streams = True
     name = "fake_downstream"
@@ -282,7 +276,7 @@ def test_chain_with_fake_downstream_stage(monkeypatch, light_source_context):
     script = runner.stages[0][0].work_directory / "run.sh"
     runner.prepare_run(1, script)
     lines = script.read_text(encoding="utf-8").splitlines()
-    assert "simtools.simulation_software.flasher_stream" in lines[-1]
+    assert " sources run flasher " in lines[-1]
     assert lines[-1].endswith(" | fake-downstream -")
 
 
@@ -336,9 +330,20 @@ def test_light_emission_stage_cannot_stream_or_read(light_simulation):
         stage.prepare(1, output=StreamTo(("downstream",)))
 
 
+class _FakeOptics(_FakeDownstream):
+    """Optics stage tracing telescope-frame photons to the camera (fake command)."""
+
+    produces = PHOTONS_CAMERA
+    name = "obdeect_optics"
+
+    def prepare(self, run_number, input_file=None, output=None):
+        return [f"fake-optics {input_file} | {output.commands[0]}"]
+
+
 def test_flasher_chain_through_light_emission_simulation(
     light_simulation, light_source_context, tmp_test_directory, monkeypatch
 ):
+    monkeypatch.setitem(stages.registry(), "obdeect_optics", _FakeOptics)
     monkeypatch.setattr(
         adapter_stages,
         "export_atmosphere_files",
@@ -357,12 +362,12 @@ def test_flasher_chain_through_light_emission_simulation(
         0.0 * u.deg if name == "camera_rotate" else 2156.0 * u.m
     )
     script = tmp_test_directory / "chain.sh"
-    items = ["obdeect_flasher", "stream_to_simtel", "sim_telarray:bypass_optics=camera_entrance"]
+    items = ["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"]
     light_emission_runner.write_chain_script(light_simulation, items, script)
     lines = script.read_text(encoding="utf-8").splitlines()
     camera_iact = tmp_test_directory / "run.stream_to_simtel.photon_bunches"
-    assert "simtools.simulation_software.flasher_stream" in lines[3]
-    assert " | " in lines[3]
+    assert " sources run flasher " in lines[3]
+    assert " | fake-optics - | " in lines[3]
     assert lines[3].endswith(f"> {camera_iact}")
     camera_map = tmp_test_directory / "run.stream_to_simtel.camera_map"
     assert camera_map.read_text(encoding="utf-8") == "1 1 0.0\n"
@@ -370,27 +375,3 @@ def test_flasher_chain_through_light_emission_simulation(
     assert f"-C input_file={camera_iact}" in lines[4]
     assert "-C Bypass_Optics=1" in lines[4]
     assert len(lines) == 5
-
-
-def test_flasher_worker_receives_resolved_model_source(light_source_context):
-    source = {"type": "git", "repository": "https://example.test/models.git", "commit": "a" * 40}
-    light_source_context.model_reader.source_config = source
-    context = light_source_context.replace(
-        args={**light_source_context.args, "overwrite_model_parameters": {"LSTN-01": {}}}
-    )
-    (stage,) = FlasherSourceStage.instances(_inputs(context, light_source=_FLASHER))
-    tokens = shlex.split(stage.prepare(1)[0])
-    environment = next(token for token in tokens if token.startswith("SIMTOOLS_FLASHER_CONTEXT="))
-    payload = json.loads(Path(environment.split("=", 1)[1]).read_text(encoding="utf-8"))
-    assert payload["model_source"] == source
-    assert payload["overwrite_model_parameters"] == {"LSTN-01": {}}
-
-
-def test_worker_model_uses_parent_overrides(light_source_context):
-    from simtools.simulation_software.flasher_stream import create_telescope_model
-
-    (stage,) = FlasherSourceStage.instances(_inputs(light_source_context, light_source=_FLASHER))
-    overrides = {"LSTN-01": {"mirror_offset": {"value": 65.0, "unit": "cm"}}}
-    context = light_source_context.replace(args={"overwrite_model_parameters": overrides})
-    telescope = create_telescope_model(stage.request, context=context)
-    assert math.isclose(telescope.get_parameter_value("mirror_offset"), 65.0)

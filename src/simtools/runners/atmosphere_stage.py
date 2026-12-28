@@ -17,6 +17,7 @@ from simtools.simulation_software import efficiency, light_sources
 from simtools.simulation_software.atmosphere import (
     DEFAULT_SEED,
     build_atmosphere_request,
+    site_directory_parts,
     write_obdeect_transmission,
 )
 from simtools.simulation_software.obdeect.atmosphere import propagation_command
@@ -25,6 +26,16 @@ from simtools.utils.run_seeds import derive_seed
 #: Width [nm] added above a monochromatic light-source wavelength (see ``_wavelength_range``).
 MONOCHROMATIC_BAND_NM = 1.0
 OUTPUT_DIRECTORY = "atmosphere"
+#: Sub-directory of the tables exported from the site model. Separate from the converted
+#: transmission table, which has the same file name.
+EXPORT_SUBDIRECTORY = "site_tables"
+
+
+def site_tables_directory(context, site_model):
+    """Return the output directory of the atmosphere tables exported from a site model."""
+    return context.paths.get_output_directory(
+        [OUTPUT_DIRECTORY, *site_directory_parts(site_model), EXPORT_SUBDIRECTORY]
+    )
 
 
 def _wavelength_range(inputs, options):
@@ -115,12 +126,15 @@ class ObdeectAtmosphereStage(CatalogStage):
             seed=(_simulation_seed(array_model) if explicit_seed is None else explicit_seed),
             mode=options["mode"],
             wavelength_range_nm=_wavelength_range(inputs, options),
+            directory=site_tables_directory(inputs.context, array_model.site_model),
         )
         request = dataclasses.replace(
             request,
             transmission_file=write_obdeect_transmission(
                 request.transmission_file,
-                inputs.context.paths.get_output_directory(OUTPUT_DIRECTORY),
+                inputs.context.paths.get_output_directory(
+                    [OUTPUT_DIRECTORY, *site_directory_parts(array_model.site_model)]
+                ),
             ),
         )
         return [

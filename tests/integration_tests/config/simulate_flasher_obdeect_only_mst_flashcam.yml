@@ -18,6 +18,7 @@ applications:
     log_level: DEBUG
     simulation_software:
     - obdeect_flasher
+    - obdeect_optics
     - obdeect_camera
     instrument_seed: 1
     simulation_seed: 1
