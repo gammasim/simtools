@@ -191,8 +191,11 @@ def _validate_images(images):
 
 def _validate_image_components(catalog):
     """Validate source refs, image identifiers, and digests of the catalog components."""
-    _validate_source_ref(
-        catalog["corsika-interaction-tables"]["ref"], CORSIKA_INTERACTION_TABLES_LABEL
+    interaction_tables = catalog["corsika-interaction-tables"]
+    _validate_source_ref(interaction_tables["ref"], CORSIKA_INTERACTION_TABLES_LABEL)
+    _validate_source_url(interaction_tables.get("source-url"), CORSIKA_INTERACTION_TABLES_LABEL)
+    _validate_optional_revision(
+        interaction_tables.get("revision"), CORSIKA_INTERACTION_TABLES_LABEL
     )
     for component in catalog["corsika"]:
         _validate_source_ref(component["source-ref"], "CORSIKA source")

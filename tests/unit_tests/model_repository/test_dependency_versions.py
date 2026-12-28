@@ -86,6 +86,14 @@ def test_env_template_matches_catalog(simtools_root_path):
             "Invalid SHA-256 digest",
         ),
         (
+            lambda data: data["corsika-interaction-tables"].update({"revision": "short"}),
+            "Invalid Git revision for CORSIKA interaction tables",
+        ),
+        (
+            lambda data: data["corsika-interaction-tables"].update({"source-url": "http://x"}),
+            "CORSIKA interaction tables source URL must use HTTPS",
+        ),
+        (
             lambda data: data.update({"model-database": data["model-repository"]}),
             "Unknown dependency catalog keys: model-database",
         ),
