@@ -2,7 +2,7 @@
 
 [![LICENSE](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://github.com/gammasim/simtools/blob/main/LICENSE)
 [![release](https://img.shields.io/github/v/release/gammasim/simtools)](https://github.com/gammasim/simtools/releases)
-[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25008791-blue)](https://doi.org/10.5281/zenodo.25008791)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.6346696-blue)](https://doi.org/10.5281/zenodo.6346696)
 [![PyPI](https://badge.fury.io/py/gammasimtools.svg)](https://badge.fury.io/py/gammasimtools)
 
 **simtools** is a modular toolkit for managing simulation model parameters, configuring, running, and validating simulation productions for arrays of imaging atmospheric Cherenkov telescopes.

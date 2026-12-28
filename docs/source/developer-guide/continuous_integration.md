@@ -10,6 +10,8 @@ The simtools continuous integration tests, lints, and builds code, documentation
 | `CI-linter` | x | - | opened, synchronize | - | - | nightly |
 | `CI-unittests` | x | `docs/**`, `tests/integration_tests/**` | opened, synchronize | - | x | nightly |
 | `CI-integrationtests` | x | `docs/**`, `tests/unit_tests/**` | opened, synchronize | - | x | nightly |
+| `CI-differential` | x | `docs/**`, `tests/unit_tests/**` | opened, synchronize, labeled | - | - | - |
+| `CI-obdeect-canary` | - | - | - | - | - | nightly |
 | `CI-test-benchmarks` | - | - | - | main | - | nightly |
 | `CI-schema-validation` | x | `src/simtools/schemas/model_parameters`, `src/simtools/schemas/test_config` | - | - | - | - |
 | `CI-software-update` | - | - | - | - | - | monthly |
@@ -42,6 +44,22 @@ important use cases. See the [integration tests](testing_integration.md)
 documentation for more details.
 
 The CI Integration tests is defined in the [CI-integrationtests.yml](.github/workflows/CI-integrationtests.yml) workflow.  Integration tests are running for two different model versions.
+
+## Differential outputs
+
+The `CI-differential` workflow runs the integration-test applications on the pull-request base
+and head and compares their outputs. The job `Compare integration outputs` writes the
+differences to the job summary and the `differential-output-report` artifact; it fails only if
+the comparison itself fails. The job `Approve output changes` fails if outputs differ and the
+pull request does not have the `expected-output-change` label. After adding the label, re-run
+only this job.
+
+## obdeect compatibility
+
+The `CI-obdeect-canary` workflow runs the unit tests nightly against the latest obdeect release
+and obdeect `main` instead of the version pinned in `dependency_versions.yml`. A failure
+indicates a change that the next obdeect version update must handle; it does not affect
+pull-request checks. See [dependency versions](dependency_versions.md).
 
 ## Test resource benchmarks
 

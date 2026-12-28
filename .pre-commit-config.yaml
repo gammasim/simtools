@@ -44,6 +44,12 @@ repos:
     language: system
     files: ^pyproject\.toml$
     pass_filenames: false
+  - id: dependency-pins
+    name: pyproject.toml pins match dependency_versions.yml
+    entry: python ci/dependency_pins.py check-pyproject
+    language: system
+    files: ^(pyproject\.toml|dependency_versions\.yml|ci/dependency_pins\.py)$
+    pass_filenames: false
 # https://github.com/pre-commit/pre-commit-hooks
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v6.0.0

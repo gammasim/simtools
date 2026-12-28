@@ -287,7 +287,8 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      pull-requests: read
+    outputs:
+      compare_result: ${{ steps.compare.outputs.result }}
     container:
       image: ${{ vars.SIMTOOLS_DEV_IMAGE || 'ghcr.io/gammasim/simtools-dev:latest' }}
       options: --user 0
@@ -368,16 +369,20 @@ jobs:
           python tests/integration_tests/differential_outputs.py run --checkout . \
             --selection-checkout . --basetemp ../head-outputs \
             --model-versions "$DIFFERENTIAL_MODEL_VERSIONS"
+      # Exit code 1 (outputs differ) is reported to the approval job; other codes fail here.
       - name: Compare outputs
         id: compare
         if: always()
-        continue-on-error: true
         run: |
           set +e
           python tests/integration_tests/differential_outputs.py compare \
             --base ../base-outputs --head ../head-outputs --report diff_report.md
           result=$?
           echo "result=$result" >> "$GITHUB_OUTPUT"
+          if [ "$result" = 1 ]; then
+            echo '::notice::Outputs differ; see the report. Approval requires the expected-output-change label.'
+            exit 0
+          fi
           exit "$result"
       - name: Upload diff report
         if: always()
@@ -391,21 +396,35 @@ jobs:
         if: always()
         run: |
           if [[ -f diff_report.md ]]; then cat diff_report.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Enforce expected-output-change label
-        if: always()
+
+  approve_output_changes:
+    name: Approve output changes
+    needs: [differential]
+    runs-on: ubuntu-26.04
+    permissions:
+      pull-requests: read
+    steps:
+      # Labels are read from the API (not the event payload), so re-running only this job
+      # after adding the label approves the differences without repeating the comparison.
+      - name: Require expected-output-change label for output differences
         env:
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          COMPARE_RESULT: ${{ steps.compare.outputs.result }}
+          COMPARE_RESULT: ${{ needs.differential.outputs.compare_result }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          if [[ "$COMPARE_RESULT" == 0 ]]; then exit 0; fi
+          if [[ "$COMPARE_RESULT" == 0 ]]; then
+            echo 'No output differences.'
+            exit 0
+          fi
           if [[ "$COMPARE_RESULT" != 1 ]]; then
-            echo 'Output comparison failed; the expected-output-change label cannot approve it.'
+            echo "Unexpected comparison result '$COMPARE_RESULT'."
             exit 1
           fi
-          if grep -q '"expected-output-change"' <<< "$LABELS"; then
+          labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name')
+          if grep -qx 'expected-output-change' <<< "$labels"; then
             echo 'Output differences are approved by expected-output-change.'
             exit 0
           fi
-          echo 'Output differences require the expected-output-change pull-request label.'
+          echo '::error::Output differences require the expected-output-change pull-request label. Add the label, then re-run this job.'
           exit 1
