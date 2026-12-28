@@ -36,7 +36,7 @@ def test_write_creates_obdeect_camera_model(tmp_test_directory):
     assert written == output
     model = json.loads(output.read_text(encoding="utf-8"))
     assert model["schema"] == "obdeect.camera.model"
-    assert model["schema_version"] == "0.1.0"
+    assert "schema_version" not in model
 
 
 def test_export_returns_model_without_writing():
