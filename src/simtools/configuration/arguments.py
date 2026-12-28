@@ -702,6 +702,30 @@ AZIMUTH_ANGLE = _argument(
     default=0 * u.deg,
 )
 
+SOURCE_OFFSET = _argument(
+    "source_offset",
+    _SIMULATION_CONFIGURATION_GROUP,
+    help=(
+        "Angular offset of a point source from the telescope pointing direction "
+        "(unitless values are interpreted as degrees). Requires a point-source run "
+        "(view cone of 0 deg)."
+    ),
+    type=helpers.nonnegative_quantity("deg"),
+    default=0 * u.deg,
+)
+
+SOURCE_POSITION_ANGLE = _argument(
+    "source_position_angle",
+    _SIMULATION_CONFIGURATION_GROUP,
+    help=(
+        "Position angle of the source around the telescope pointing direction, measured "
+        "from the direction of increasing altitude (0 deg) towards increasing azimuth "
+        "(90 deg) (unitless values are interpreted as degrees)."
+    ),
+    type=helpers.quantity("deg"),
+    default=0 * u.deg,
+)
+
 ZENITH_ANGLE = _argument(
     "zenith_angle",
     _SIMULATION_CONFIGURATION_GROUP,
@@ -772,6 +796,8 @@ CORSIKA_CONFIGURATION_ARGUMENTS = (
     PRIMARY_ID_TYPE,
     AZIMUTH_ANGLE,
     ZENITH_ANGLE,
+    SOURCE_OFFSET,
+    SOURCE_POSITION_ANGLE,
     SHOWERS_PER_RUN,
     RUN_NUMBER_OFFSET,
     RUN_NUMBER,

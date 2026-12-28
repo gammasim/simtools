@@ -27,6 +27,31 @@ The application reads and writes the following user-visible files:
 | Input | `corsika_limits` | ECSV | Lookup table for CORSIKA simulation limits (optional). | [`corsika_limits_table.schema.yml`](https://github.com/gammasim/simtools/blob/main/src/simtools/schemas/corsika_limits_table.schema.yml). |
 | Output | `output_file` | ECSV | Executable production job grid. | [`job_grid_density.schema.yml`](https://github.com/gammasim/simtools/blob/main/src/simtools/schemas/job_grid_density.schema.yml). |
 
+## Off-axis point sources
+
+The required `offset` axis places a point source away from the telescope pointing direction.
+The pointing direction is the grid direction (azimuth/zenith or hour angle/declination), the
+primary direction is the pointing direction displaced by the offset. The optional
+`position_angle` axis sets the direction of the displacement and defaults to a single value of
+0 deg. The position angle is measured around the pointing direction from the direction of
+increasing altitude (0 deg) towards increasing azimuth (90 deg); any angle is allowed.
+
+```bash
+--axis "offset 0 deg 2 deg 3" --axis "position_angle 0 deg 270 deg 4"
+```
+
+Every combination of offset, position angle and direction is a separate grid point with its own
+`grid_point_id` and seeds. Offset and position angle are written to the optional
+`source_offset` and `source_position_angle` columns and are forwarded to `simulate_prod`
+(`--source_offset`, `--source_position_angle`), where they set the CORSIKA primary direction
+(`THETAP`/`PHIP`); the telescope pointing used by sim_telarray is unchanged. The position
+angle is irrelevant at zero offset, so zero-offset points are generated once with a position
+angle of 0 deg and keep the `grid_point_id` of on-axis runs.
+
+Off-axis sources require point-source runs. A non-zero offset together with a non-zero maximum
+view cone (configured or from the CORSIKA-limits lookup) raises an error; use
+`view_cone: 0 deg 0 deg`.
+
 ## Defining the number of showers
 
 `showers_per_run` defines the baseline number of CORSIKA showers in one job. It is required unless

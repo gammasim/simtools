@@ -11,7 +11,7 @@ applications:
     axis:
     - ha 0 deg 360 deg 36 linear
     - dec -90 deg 90 deg 18 linear
-    - offset 0 deg 10 deg 2 linear
+    - offset 0 deg 0 deg 1 linear
     core_scatter: 10 500 m
     corsika_he_interaction: epos
     corsika_le_interaction: urqmd
