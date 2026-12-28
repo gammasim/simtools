@@ -163,6 +163,9 @@ def validate_dependency_catalog(catalog):
         raise ValueError(f"Missing dependency catalog keys: {', '.join(missing)}")
     if schema_version != CURRENT_SCHEMA_VERSION:
         raise ValueError(f"Unsupported dependency catalog schema version: {schema_version}")
+    unknown = sorted(catalog.keys() - _current_schema()["properties"].keys())
+    if unknown:
+        raise ValueError(f"Unknown dependency catalog keys: {', '.join(unknown)}")
     _validate_optional_digest(catalog["base-image"].get("runtime-digest"), "runtime base image")
     _validate_optional_digest(catalog["base-image"].get("build-digest"), "build base image")
     _validate_images(catalog["images"])
