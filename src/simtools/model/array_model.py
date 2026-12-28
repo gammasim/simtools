@@ -164,7 +164,7 @@ class ArrayModel:
         ]
         loaded = {f"OBS-{site_model.site}"}
         for model in models:
-            loaded.update(element for element in (model.name, model.design_model) if element)
+            loaded.update(model.override_elements)
         unknown = unknown_override_elements(self.overwrite_model_parameter_dict, loaded)
         if unknown:
             raise ValueError(

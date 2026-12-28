@@ -1,1 +1,0 @@
-The `ignore_missing_design_model` option applies when model parameters are read, including sim_telarray and CORSIKA configuration parameters. Model data products are validated against their schema by default; `skip_output_validation` skips the validation.

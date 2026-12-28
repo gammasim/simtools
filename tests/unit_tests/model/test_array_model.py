@@ -312,6 +312,28 @@ def test_array_model_accepts_global_and_design_override_elements(model_version, 
     ] == pytest.approx(0.02)
 
 
+def test_array_model_accepts_fallback_design_override_element(
+    model_version, run_context, mock_model_reader
+):
+    mock_model_reader.get_design_model.side_effect = (
+        lambda _model_version, array_element_name, collection="telescopes": array_element_name
+    )
+    context = run_context.replace(args={**run_context.args, "ignore_missing_design_model": True})
+    am = ArrayModel(
+        context=context,
+        label="test",
+        site="North",
+        model_version=model_version,
+        array_elements=["LSTN-01"],
+        overwrite_model_parameters={
+            "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.02 0 0"}},
+        },
+    )
+    assert am.telescope_models["LSTN-01"].get_parameter_value("mirror_reflection_random_angle")[
+        0
+    ] == pytest.approx(0.02)
+
+
 @pytest.mark.parametrize("array_elements", [["LSTN-01", "MSTN-1x"], ["LSTX"]])
 def test_array_model_rejects_unknown_array_element_names(
     model_version, run_context, array_elements

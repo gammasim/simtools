@@ -476,26 +476,51 @@ def test_resolve_sites():
         writer._resolve_sites("LSTN-01", ["North", "South"])
 
 
-@pytest.mark.parametrize(
-    ("extra_args", "validated"),
-    [({}, True), ({"skip_output_validation": True}, False)],
-)
+_REQUIRED_COLUMN_SCHEMA = """\
+%YAML 1.2
+---
+title: Test schema with one required column
+schema_version: 0.1.0
+meta_schema: simpipe-schema
+meta_schema_version: 0.1.0
+name: test_required_column
+data:
+  - type: data_table
+    table_columns:
+      - name: required_value
+        description: Required column.
+        required: true
+        unit: cm
+        type: float64
+"""
+
+
+@pytest.mark.parametrize("skip_output_validation", [None, True])
 def test_write_product_data_validates_output_unless_skipped(
-    args_dict, run_context, mocker, extra_args, validated
+    args_dict, run_context, tmp_test_directory, skip_output_validation
 ):
-    validate = mocker.patch.object(writer.ModelDataWriter, "validate_and_transform")
-    mocker.patch.object(writer.ModelDataWriter, "write_data")
-    context = run_context.replace(
-        args={**args_dict, **extra_args},
-        paths=OutputPaths(args_dict["output_path"], args_dict.get("model_path")),
-    )
+    schema_file = Path(tmp_test_directory) / "required_column.schema.yml"
+    schema_file.write_text(_REQUIRED_COLUMN_SCHEMA, encoding="utf-8")
+    output_path = Path(tmp_test_directory) / f"validation_{skip_output_validation}"
+    args = {**args_dict, "output_path": str(output_path)}
+    if skip_output_validation is not None:
+        args["skip_output_validation"] = skip_output_validation
+    context = run_context.replace(args=args, paths=OutputPaths(output_path, None))
+    invalid_table = Table({"other_value": [1.0] * u.cm})
 
-    writer.ModelDataWriter().write_product_data(
-        output_file="test_file.ecsv",
-        metadata=None,
-        product_data=Table(),
-        validate_schema_file="schema.yml",
-        context=context,
-    )
+    def write():
+        writer.ModelDataWriter().write_product_data(
+            output_file="test_file.ecsv",
+            metadata=None,
+            product_data=invalid_table,
+            validate_schema_file=schema_file,
+            context=context,
+        )
 
-    assert validate.called is validated
+    if skip_output_validation:
+        write()
+        assert Table.read(output_path / "test_file.ecsv").colnames == ["other_value"]
+    else:
+        with pytest.raises(KeyError, match="required_value"):
+            write()
+        assert not (output_path / "test_file.ecsv").exists()

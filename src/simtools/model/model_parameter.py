@@ -169,7 +169,7 @@ class ModelParameter:
         )
         self.design_model = (
             self.model_reader.get_design_model(
-                self.model_version, self.name, collection="telescopes"
+                self.model_version, self.name, collection=self.collection
             )
             if self.name is not None
             else None
@@ -418,23 +418,34 @@ class ModelParameter:
         if self._model_loading_options["load_simulation_software_parameters"]:
             self._load_simulation_software_parameters()
 
-    def _applicable_overrides(self):
+    @property
+    def override_elements(self):
         """
-        Return the overrides that apply to this model.
+        Return the override elements (scopes) that apply to this model.
 
         Ordered from the least to the most specific element: global, design type, then the
-        element itself (site or array element), so that later entries take precedence.
+        element itself (site or array element). Without a design mapping and with
+        ``ignore_missing_design_model``, the ``<type>-design`` fallback scope read by the model
+        reader is used as design type.
         """
         if self.name is None:
-            levels = (_GLOBAL_OVERRIDE_ELEMENT, f"OBS-{self.site}")
-        else:
-            design_model = self.model_reader.get_design_model(
-                self.model_version, self.name, collection=self.collection
-            )
-            levels = (_GLOBAL_OVERRIDE_ELEMENT, design_model, self.name)
+            return (_GLOBAL_OVERRIDE_ELEMENT, f"OBS-{self.site}")
+        design_model = self.design_model
+        if (
+            design_model == names.model_storage_name(self.name)
+            and not names.is_design_type(self.name)
+            and self.context.args.get("ignore_missing_design_model", False)
+        ):
+            design_model = f"{names.get_array_element_type_from_name(self.name)}-design"
+        if design_model in (None, self.name, names.model_storage_name(self.name)):
+            return (_GLOBAL_OVERRIDE_ELEMENT, self.name)
+        return (_GLOBAL_OVERRIDE_ELEMENT, design_model, self.name)
+
+    def _applicable_overrides(self):
+        """Return the overrides of this model's override elements, least specific first."""
         return [
             (key, entry)
-            for element in levels
+            for element in self.override_elements
             for key, entry in self._overrides.items()
             if key[1] == element
         ]
@@ -459,12 +470,23 @@ class ModelParameter:
             self._apply_software_overrides(software)
 
     def _apply_software_overrides(self, software):
-        """Apply overrides for one simulation software (global and matching elements)."""
+        """
+        Apply overrides for one simulation software.
+
+        sim_telarray overrides apply for the matching override elements only. CORSIKA
+        configuration is global (read from the site model), so CORSIKA overrides apply
+        independently of the element they are given for.
+        """
         collection = SIMULATION_SOFTWARE_COLLECTIONS.get(software)
         if collection is None:
             return
         store = self._simulation_config_parameters[software]
-        for (par_collection, _element, par_name), entry in self._applicable_overrides():
+        overrides = (
+            self._applicable_overrides()
+            if software == "sim_telarray"
+            else list(self._overrides.items())
+        )
+        for (par_collection, _element, par_name), entry in overrides:
             if par_collection != collection:
                 continue
             if software == "sim_telarray":

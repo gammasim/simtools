@@ -13,6 +13,7 @@ from simtools.model.model_parameter import (
     ModelParameter,
     _normalise_overrides,
 )
+from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
 from simtools.utils import value_conversion
 
@@ -489,3 +490,71 @@ def test_repository_reads_receive_run_context(model_version, run_context, mocker
 
     assert get_parameters.call_args.kwargs["context"] is context
     assert get_simulation_parameters.call_args.kwargs["context"] is context
+
+
+def test_corsika_override_of_array_element_applies_to_site_model(
+    model_version, run_context, mock_model_reader
+):
+    def simulation_configuration(simulation_software, **_kwargs):
+        if simulation_software == "corsika":
+            return {"corsika_iact_io_buffer": {"value": 1000, "unit": "MB"}}
+        return {}
+
+    mock_model_reader.get_simulation_configuration_parameters.side_effect = simulation_configuration
+    site_model = SiteModel(
+        site="North",
+        model_version=model_version,
+        overwrite_model_parameter_dict={"LSTN-01": {"corsika_iact_io_buffer": {"value": 800}}},
+        context=run_context,
+    )
+
+    corsika = site_model.get_simulation_software_parameters("corsika")
+    assert corsika["corsika_iact_io_buffer"]["value"] == 800
+
+
+def test_override_elements_use_design_model_of_own_collection(
+    model_version, run_context, mock_model_reader
+):
+    def design_model(_model_version, array_element_name, collection="telescopes"):
+        return "ILLN-design" if collection == "calibration_devices" else array_element_name
+
+    mock_model_reader.get_design_model.side_effect = design_model
+    model = ModelParameter(
+        model_version=model_version,
+        site="North",
+        array_element_name="ILLN-01",
+        collection="calibration_devices",
+        context=run_context,
+        load_simulation_software_parameters=False,
+    )
+
+    assert model.design_model == "ILLN-design"
+    assert model.override_elements == ("global", "ILLN-design", "ILLN-01")
+
+
+@pytest.mark.parametrize(
+    ("ignore_missing_design_model", "expected"),
+    [(True, ("global", "LSTN-design", "LSTN-01")), (False, ("global", "LSTN-01"))],
+)
+def test_override_elements_use_fallback_design_when_design_model_is_missing(
+    model_version, run_context, mock_model_reader, ignore_missing_design_model, expected
+):
+    mock_model_reader.get_design_model.side_effect = (
+        lambda _model_version, array_element_name, collection="telescopes": array_element_name
+    )
+    context = run_context.replace(
+        args={**run_context.args, "ignore_missing_design_model": ignore_missing_design_model}
+    )
+    tel_model = TelescopeModel(
+        site="North",
+        telescope_name="LSTN-01",
+        model_version=model_version,
+        overwrite_model_parameter_dict={
+            "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.020 0 0"}}
+        },
+        context=context,
+    )
+
+    assert tel_model.override_elements == expected
+    angle = tel_model.get_parameter_value("mirror_reflection_random_angle")[0]
+    assert (angle == pytest.approx(0.020)) is ignore_missing_design_model
