@@ -328,6 +328,7 @@ ini_options.addopts = [
   "-v",
   "--cov-branch",
   "--cov=simtools",
+  "--cov=ci",
   "--cov-report=xml",
   "--cov-report=json",
   "--cov-report=term",
