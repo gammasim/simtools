@@ -24,12 +24,12 @@ def _numbers(values, scale=1.0):
     return ",".join(_number(float(value) * scale) for value in values)
 
 
-def _write_table(path, columns, header):
-    """Write a two-column table (comment header, one row per node) and return its path."""
+def _table_argument(path, columns, header):
+    """Write a two-column table (comment header, one row per node) as a table argument."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savetxt(path, np.column_stack(columns), header=header, fmt="%.10g")
-    return path
+    return f"table:{path}"
 
 
 def _output_arguments(output):
@@ -47,9 +47,11 @@ def _angular_argument(request, work_directory, file_token):
     if request.angular.shape.lower() == "isotropic":
         return "isotropic"
     angular = angular_profile(request.angular.shape, request.angular.width_deg)
-    angular_file = Path(work_directory) / f"light_source_angular_distribution{file_token}.dat"
-    _write_table(angular_file, angular, "angle [deg], relative intensity")
-    return f"table:{angular_file}"
+    return _table_argument(
+        Path(work_directory) / f"light_source_angular_distribution{file_token}.dat",
+        angular,
+        "angle [deg], relative intensity",
+    )
 
 
 def _pulse_argument(request, work_directory, file_token):
@@ -57,9 +59,11 @@ def _pulse_argument(request, work_directory, file_token):
     pulse = pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns)
     if pulse is None:
         return "fixed:time_ns=0"
-    pulse_file = Path(work_directory) / f"light_source_pulse_shape{file_token}.dat"
-    _write_table(pulse_file, pulse, "time [ns], relative rate")
-    return f"table:{pulse_file}"
+    return _table_argument(
+        Path(work_directory) / f"light_source_pulse_shape{file_token}.dat",
+        pulse,
+        "time [ns], relative rate",
+    )
 
 
 def _spectrum_argument(request, work_directory, file_token):
@@ -67,22 +71,23 @@ def _spectrum_argument(request, work_directory, file_token):
     spectrum = spectrum_profile(request.wavelength_nm, request.wavelength_fwhm_nm)
     if spectrum is None:
         return f"fixed:wavelength_nm={_number(request.wavelength_nm)}"
-    spectrum_file = Path(work_directory) / f"light_source_spectrum{file_token}.dat"
-    _write_table(spectrum_file, spectrum, "wavelength [nm], relative intensity")
-    return f"table:{spectrum_file}"
+    return _table_argument(
+        Path(work_directory) / f"light_source_spectrum{file_token}.dat",
+        spectrum,
+        "wavelength [nm], relative intensity",
+    )
 
 
-def _flasher_event_arguments(request):
-    """
-    Return the event and photon options of a flasher request.
-
-    The program writes the events of each ``--photons`` value in turn, as many as the matching
-    ``--events`` value (one value for all photon levels when they have the same count).
-    """
-    events = [str(count) for count in request.events]
-    if len(set(events)) == 1:
-        events = events[:1]
-    return ["--events", *events, "--photons", *map(str, request.photons)]
+def _profile_arguments(request, work_directory, file_token):
+    """Return the common light-source profile and observation level arguments."""
+    return [
+        "--pulse",
+        _pulse_argument(request, work_directory, file_token),
+        "--angular",
+        _angular_argument(request, work_directory, file_token),
+        "--observation-level",
+        _number(request.observation_level_m),
+    ]
 
 
 def flasher_command(
@@ -134,18 +139,16 @@ def flasher_command(
         "telescope",
         "--run-number",
         str(request.run_number),
-        *_flasher_event_arguments(request),
+        "--events",
+        *map(str, request.events),
+        "--photons",
+        *map(str, request.photons),
         f"--position={_numbers(request.position_m)}",
         f"--camera-z={_number(request.camera_z_m)}",
         f"--camera-radius={_number(request.camera_radius_m)}",
         "--spectrum",
         _spectrum_argument(request, work_directory, file_token),
-        "--pulse",
-        _pulse_argument(request, work_directory, file_token),
-        "--angular",
-        _angular_argument(request, work_directory, file_token),
-        "--observation-level",
-        _number(request.observation_level_m),
+        *_profile_arguments(request, work_directory, file_token),
         *emission_altitude,
         "--seed",
         str(request.seed),
@@ -223,12 +226,7 @@ def illuminator_command(
         _number(request.bunch_size),
         "--spectrum",
         f"fixed:wavelength_nm={_number(request.wavelength_nm)}",
-        "--pulse",
-        _pulse_argument(request, work_directory, file_token),
-        "--angular",
-        _angular_argument(request, work_directory, file_token),
-        "--observation-level",
-        _number(request.observation_level_m),
+        *_profile_arguments(request, work_directory, file_token),
         f"--telescope={_numbers(telescope)}",
         "--seed",
         str(request.seed),

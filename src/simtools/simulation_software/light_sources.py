@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import astropy.units as u
 import numpy as np
 
-from simtools.model.flasher_geometry import flasher_distance_m, focal_plane_height_m
+from simtools.model.flasher_geometry import focal_plane_and_distance_m
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
 from simtools.utils.geometry import fiducial_radius_from_shape
@@ -64,8 +64,6 @@ class FlasherRequest:
         Time profile of the pulse.
     observation_level_m : float
         Observation level [m].
-    telescope, site, model_version : str
-        Telescope model that traces the light.
     run_number : int
         Run number.
     seed : int
@@ -86,9 +84,6 @@ class FlasherRequest:
     angular: AngularDistribution
     pulse: PulseShape
     observation_level_m: float
-    telescope: str = ""
-    site: str = ""
-    model_version: str = ""
     run_number: int = 1
     seed: int = 1
     instrument_seed: int = 1
@@ -292,7 +287,7 @@ def _common_settings(calibration_model, site_model, config):
     }
 
 
-def _flasher_emission_altitude_m(calibration_model, telescope_model, observation_level_m):
+def _flasher_emission_altitude_m(distance_m, observation_level_m):
     """
     Return the emission altitude of the flasher [m a.s.l.] as the light-emission run.
 
@@ -304,7 +299,7 @@ def _flasher_emission_altitude_m(calibration_model, telescope_model, observation
     ValueError
         If the emission altitude is not above the observation level.
     """
-    altitude_m = observation_level_m + flasher_distance_m(calibration_model, telescope_model)
+    altitude_m = observation_level_m + distance_m
     if altitude_m <= observation_level_m:
         raise ValueError(
             f"Flasher emission altitude {altitude_m:.3f} m is not above the observation level "
@@ -350,10 +345,11 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
     )
     events, photons = _photon_settings(calibration_model, config)
     common = _common_settings(calibration_model, site_model, config)
+    height_m, distance_m = focal_plane_and_distance_m(telescope_model, z_m)
     return FlasherRequest(
         position_m=(x_m, y_m, z_m - mirror_offset_m),
         camera_radius_m=camera_radius_m,
-        camera_z_m=focal_plane_height_m(telescope_model) - mirror_offset_m,
+        camera_z_m=height_m - mirror_offset_m,
         wavelength_fwhm_nm=(
             float(
                 calibration_model.get_parameter_value_with_unit("flasher_wavelength_fwhm").to_value(
@@ -365,14 +361,9 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
         ),
         events=events,
         photons=photons,
-        telescope=str(config.get("telescope") or ""),
-        site=str(config.get("site") or ""),
-        model_version=str(config.get("model_version") or ""),
         seed=int(seed),
         instrument_seed=int(config.get("instrument_seed") or 1),
-        emission_altitude_m=_flasher_emission_altitude_m(
-            calibration_model, telescope_model, common["observation_level_m"]
-        ),
+        emission_altitude_m=_flasher_emission_altitude_m(distance_m, common["observation_level_m"]),
         **common,
     )
 

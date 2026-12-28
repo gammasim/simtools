@@ -14,7 +14,7 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.io.output_paths import OutputPaths
 from simtools.job_execution.runner_services import RunnerBase
-from simtools.simtel.simtel_runner import SimtelRunner
+from simtools.simtel.simtel_runner import OpticsBypass, SimtelRunner
 from simtools.simtel.simulator_light_emission import LIGHT_SOURCE_POSITION, SimulatorLightEmission
 from simtools.simulation.configuration import get_light_source_writer
 from simtools.simulation.nsb import NsbSettings
@@ -1133,7 +1133,9 @@ def test_make_sim_telarray_command_transmission_override(default_chain_simulator
 def test_make_sim_telarray_command_camera_transmission_unity(default_chain_simulator):
     simulator = default_chain_simulator
     simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
-    command = simulator.make_sim_telarray_command(camera_transmission_unity=True)
+    command = simulator.make_sim_telarray_command(
+        bypass=OpticsBypass(camera_transmission_unity=True)
+    )
     assert "-C camera_transmission=1" in command
     assert "-C camera_transmission=1" not in simulator.make_sim_telarray_command()
 
@@ -1143,12 +1145,12 @@ def test_make_sim_telarray_command_input_and_bypass(default_chain_simulator):
     simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
     with patch.object(simulator, TELESCOPE_POINTING_METHOD, return_value=(20.0, 30.0)):
         command = simulator.make_sim_telarray_command(
-            input_file="/in/photons.iact", bypass_optics=0
+            input_file="/in/photons.iact", bypass=OpticsBypass(level=0)
         )
         assert "-C input_file=/in/photons.iact" in command
         assert "Bypass_Optics" not in command
         assert "-C telescope_theta=20.0" in command
-        command = simulator.make_sim_telarray_command(bypass_optics=2)
+        command = simulator.make_sim_telarray_command(bypass=OpticsBypass(level=2))
     assert "-C Bypass_Optics=2" in command
     assert "-C telescope_theta=0.0" in command
 

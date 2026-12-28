@@ -86,9 +86,6 @@ def test_flasher_request(flasher_model, telescope_model, site_model):
         {
             "number_of_events": 3,
             "run_number": 7,
-            "telescope": "LSTN-01",
-            "site": "North",
-            "model_version": "6.0.2",
             "instrument_seed": 5,
         },
         11,
@@ -104,7 +101,6 @@ def test_flasher_request(flasher_model, telescope_model, site_model):
     assert request.pulse == PulseShape("Gauss-Exponential", 0.4, 1.59)
     assert request.observation_level_m == pytest.approx(2158.0)
     assert (request.run_number, request.seed, request.instrument_seed) == (7, 11, 5)
-    assert (request.telescope, request.site, request.model_version) == ("LSTN-01", "North", "6.0.2")
     assert request.photons_per_pulse == (1_000_000,) * 3
 
 
@@ -150,89 +146,51 @@ def test_flasher_request_emission_altitude(flasher_model, telescope_model, site_
     assert request.emission_altitude_m == pytest.approx(2158.0 + 15.0)
 
 
-def _dual_mirror_telescope(focal_length, focal_surface, focus_offset=None):
-    """Telescope model of a dual-mirror telescope (mirror_class 2)."""
-    return _Model(
-        mirror_class=2,
-        focal_length=focal_length,
-        focal_surface_parameters=focal_surface,
-        focus_offset=focus_offset,
-    )
-
-
-def _single_mirror_telescope(focal_length, focus_offset=None):
-    """Telescope model of a single-mirror telescope (mirror_class 1)."""
-    return _Model(mirror_class=1, focal_length=focal_length, focus_offset=focus_offset)
-
-
-def _flasher_at_z(z_cm):
-    """Flasher model at the given vertical position [cm] in the primary-mirror frame."""
-    return _Model(flasher_position=[0.0 * u.cm, 0.0 * u.cm, z_cm * u.cm, None])
-
-
 @pytest.mark.parametrize(
-    ("focal_length", "focal_surface", "focus_offset", "flasher_z_cm", "expected_altitude_m"),
+    ("mirror_class", "focal_length", "offset", "flasher_z", "expected_distance"),
     [
-        # SST (dual mirror): focal-surface vertex 258.88 cm; the focal length is not used.
-        (
-            2.15 * u.m,
-            [258.88, -0.00471698] * u.cm,
-            None,
-            310.84,
-            2147.5196,
-        ),
-        # SST flasher below the focal-surface vertex: the separation is the same magnitude.
-        (2.15 * u.m, [258.88, -0.00471698] * u.cm, None, 200.0, 2147.5888),
-        # Dual mirror with a focus offset: the offset moves the focal-plane height.
-        (
-            2.15 * u.m,
-            [258.88, -0.00471698] * u.cm,
-            [2.0 * u.cm, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one],
-            310.84,
-            2147.4996,
-        ),
+        (2, 2.15, 0.0, 3.1084, 0.5196),
+        (2, 2.15, 0.0, 2.0, 0.5888),
+        (2, 2.15, 0.02, 3.1084, 0.4996),
+        (1, 28.0, 0.0, 0.0, 28.0),
+        (1, 16.0, 0.1, 0.5, 15.6),
     ],
 )
-def test_flasher_emission_altitude_dual_mirror(
-    focal_length, focal_surface, focus_offset, flasher_z_cm, expected_altitude_m
+def test_flasher_emission_altitude(
+    flasher_model,
+    telescope_model,
+    site_model,
+    mirror_class,
+    focal_length,
+    offset,
+    flasher_z,
+    expected_distance,
 ):
-    telescope = _dual_mirror_telescope(focal_length, focal_surface, focus_offset)
-    altitude_m = light_sources._flasher_emission_altitude_m(
-        _flasher_at_z(flasher_z_cm), telescope, 2147.0
+    telescope_model.parameters.update(
+        mirror_class=mirror_class,
+        focal_length=focal_length * u.m,
+        focal_surface_parameters=[258.88, -0.00471698] * u.cm,
+        focus_offset=[offset * u.m, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one],
     )
-    assert altitude_m == pytest.approx(expected_altitude_m, abs=1e-6)
-
-
-def test_flasher_emission_altitude_lst_like_single_mirror():
-    # LST-like: LSFS-design flasher at the primary-mirror frame origin (z = 0, as in the model),
-    # focal length 28 m. The telescope-frame z of this flasher is -mirror_offset (-0.9325 m) and
-    # does not enter the emission altitude.
-    telescope = _single_mirror_telescope(28.0 * u.m)
-    altitude_m = light_sources._flasher_emission_altitude_m(_flasher_at_z(0.0), telescope, 2147.0)
-    assert altitude_m == pytest.approx(2147.0 + 28.0, abs=1e-9)
-
-
-def test_flasher_emission_altitude_mst_like_single_mirror():
-    # MST-like: focal length 16 m with a 10 cm vertical focus offset, flasher at z = 0.5 m.
-    telescope = _single_mirror_telescope(
-        16.0 * u.m, [0.1 * u.m, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one]
+    flasher_model.parameters["flasher_position"][2] = flasher_z * u.m
+    request = light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
+    assert request.emission_altitude_m == pytest.approx(
+        request.observation_level_m + expected_distance, rel=0, abs=1e-9
     )
-    altitude_m = light_sources._flasher_emission_altitude_m(_flasher_at_z(50.0), telescope, 2147.0)
-    assert altitude_m == pytest.approx(2147.0 + 16.0 + 0.1 - 0.5, abs=1e-9)
 
 
-@pytest.mark.parametrize(
-    ("telescope", "flasher_z_cm"),
-    [
-        # Single mirror: flasher above the focal plane (focal length 2.15 m, flasher 3.1084 m).
-        (_single_mirror_telescope(2.15 * u.m), 310.84),
-        # Dual mirror: flasher exactly at the focal-surface vertex (zero distance).
-        (_dual_mirror_telescope(2.15 * u.m, [258.88, -0.00471698] * u.cm), 258.88),
-    ],
-)
-def test_flasher_emission_altitude_not_above_observation_level_raises(telescope, flasher_z_cm):
+@pytest.mark.parametrize(("mirror_class", "flasher_z"), [(1, 310.84), (2, 258.88)])
+def test_flasher_emission_altitude_not_above_observation_level_raises(
+    flasher_model, telescope_model, site_model, mirror_class, flasher_z
+):
+    telescope_model.parameters.update(
+        mirror_class=mirror_class,
+        focal_length=2.15 * u.m,
+        focal_surface_parameters=[258.88, -0.00471698] * u.cm,
+    )
+    flasher_model.parameters["flasher_position"][2] = flasher_z * u.cm
     with pytest.raises(ValueError, match="is not above the observation level"):
-        light_sources._flasher_emission_altitude_m(_flasher_at_z(flasher_z_cm), telescope, 2147.0)
+        light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
 
 
 def test_flasher_request_photon_override_and_levels(flasher_model, telescope_model, site_model):
@@ -387,9 +345,6 @@ def _flasher_request(**options):
             "angular": AngularDistribution("FilledCone", 2.5),
             "pulse": PulseShape("Gauss", 1.5, 0.0),
             "observation_level_m": 2158.0,
-            "telescope": "LSTN-01",
-            "site": "North",
-            "model_version": "6.0.2",
             "run_number": 4,
             "seed": 9,
             "instrument_seed": 3,
@@ -402,12 +357,12 @@ def test_flasher_request_photons_per_pulse():
     assert _flasher_request().photons_per_pulse == (1000, 1000, 2000)
 
 
-def test_flasher_source_builds_the_obdeect_command(tmp_path):
+def test_flasher_source_builds_the_obdeect_command(tmp_test_directory):
     request = _flasher_request()
     tokens = light_sources.source_command(
-        "flasher", request, tmp_path, file_token="_x", executable="py"
+        "flasher", request, tmp_test_directory, file_token="_x", executable="py"
     )
-    assert tokens == sources.flasher_command(request, tmp_path, None, "_x", "py")
+    assert tokens == sources.flasher_command(request, tmp_test_directory, None, "_x", "py")
 
 
 def _illuminator_request(**options):
@@ -432,13 +387,17 @@ def _illuminator_request(**options):
     )
 
 
-def test_illuminator_source_builds_the_obdeect_command(tmp_path):
+def test_illuminator_source_builds_the_obdeect_command(tmp_test_directory):
     request = _illuminator_request()
     tokens = light_sources.source_command(
-        "illuminator", request, tmp_path, output=tmp_path / "i.pst", executable="obdeect"
+        "illuminator",
+        request,
+        tmp_test_directory,
+        output=tmp_test_directory / "i.pst",
+        executable="obdeect",
     )
     assert tokens == sources.illuminator_command(
-        request, tmp_path, tmp_path / "i.pst", executable="obdeect"
+        request, tmp_test_directory, tmp_test_directory / "i.pst", executable="obdeect"
     )
 
 
@@ -455,7 +414,7 @@ def test_source_dispatch(flasher_model, illuminator_model, telescope_model, site
         light_sources.source_name_for_model("laser_beam")
 
 
-def test_source_command_is_lazy(tmp_path):
+def test_source_command_is_lazy():
     code = (
         "import sys\n"
         "import simtools.simulation_software.light_sources as m\n"

@@ -3,8 +3,7 @@
 import astropy.units as u
 import numpy as np
 
-from simtools.simtel.simtel_config_writer import TRACED_WINDOWS
-from simtools.simtel.simtel_runner import SimtelRunner
+from simtools.simtel.simtel_runner import OpticsBypass, SimtelRunner
 from simtools.simulation.configuration import get_model_writer
 from simtools.simulation.nsb import NsbSettings, nsb_rate_factor
 
@@ -132,10 +131,8 @@ class SimulatorArray(SimtelRunner):
         self,
         run_number=None,
         input_file=None,
-        bypass_optics=None,
+        bypass=OpticsBypass(),
         atmospheric_transmission=None,
-        camera_transmission_unity=False,
-        traced_windows=False,
     ):
         """
         Build and return the command to run sim_telarray.
@@ -146,17 +143,11 @@ class SimulatorArray(SimtelRunner):
             Full path of the input CORSIKA file
         run_number: int (optional)
             run number
-        bypass_optics: int (optional)
-            Value of sim_telarray's Bypass_Optics for photons given at the camera entrance;
-            None (default) leaves the option out of the command.
+        bypass : OpticsBypass, optional
+            Optics level and camera transmission settings for the input photons.
         atmospheric_transmission: str or Path (optional)
             Transmission table that sim_telarray reads instead of the model's table (e.g. a
             table with optical depth 0 when an upstream stage applies the extinction).
-        traced_windows : bool, optional
-            Disable the filter only on telescopes with a window traced upstream.
-        camera_transmission_unity : bool, optional
-            True if the photons carry the camera transmission as applied (the trace applied it):
-            sim_telarray runs with camera_transmission = 1, so that it is not applied again.
 
         Returns
         -------
@@ -173,20 +164,13 @@ class SimulatorArray(SimtelRunner):
         else:
             command += self._make_run_command_for_shower_simulations()
 
-        bypass = [] if bypass_optics is None else ["-C", f"Bypass_Optics={bypass_optics}"]
-        if traced_windows:
-            bypass.append(f"-D{TRACED_WINDOWS}")
-        if camera_transmission_unity:
-            bypass += ["-C", "camera_transmission=1"]
+        overrides = bypass.arguments()
         if self.min_photons is not None:
-            bypass += ["-C", f"min_photons={self.min_photons}"]
-        transmission = (
-            []
-            if atmospheric_transmission is None
-            else ["-C", f"atmospheric_transmission={atmospheric_transmission}"]
-        )
+            overrides.extend(["-C", f"min_photons={self.min_photons}"])
+        if atmospheric_transmission is not None:
+            overrides.extend(["-C", f"atmospheric_transmission={atmospheric_transmission}"])
         # "-C show=all" should be the last option
-        return [*command, *bypass, *transmission, "-C", "show=all", input_file]
+        return [*command, *overrides, "-C", "show=all", input_file]
 
     def _make_run_command_for_shower_simulations(self):
         """

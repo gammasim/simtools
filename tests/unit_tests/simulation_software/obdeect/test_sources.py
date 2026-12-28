@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from simtools.simulation_software import light_sources, programs
+from simtools.simulation_software import light_sources
 from simtools.simulation_software.light_sources import (
     AngularDistribution,
     FlasherRequest,
@@ -25,9 +25,6 @@ def _flasher_request(**options):
             "angular": AngularDistribution("FilledCone", 2.5),
             "pulse": PulseShape("Gauss", 1.5, 0.0),
             "observation_level_m": 2158.0,
-            "telescope": "LSTN-01",
-            "site": "North",
-            "model_version": "6.0.2",
             "run_number": 4,
             "seed": 9,
             "instrument_seed": 3,
@@ -47,7 +44,7 @@ def test_flasher_command(tmp_test_directory):
     assert tokens == [
         "obdeect",
         *("sources", "run", "flasher", "--type", "dish", "--frame", "telescope"),
-        *("--run-number", "4", "--events", "2", "--photons", "1000", "2000"),
+        *("--run-number", "4", "--events", "2", "2", "--photons", "1000", "2000"),
         *("--position=0.02,0,-0.5", "--camera-z=15.5", "--camera-radius=1.2"),
         *("--spectrum", "fixed:wavelength_nm=355"),
         *("--pulse", f"table:{pulse}", "--angular", f"table:{angular}"),
@@ -68,19 +65,12 @@ def test_flasher_command_writes_to_stdout_without_output(tmp_test_directory):
     assert "-o" not in tokens
 
 
-def test_flasher_command_events_per_photon_level(tmp_test_directory):
-    request = _flasher_request(events=(300000, 1))
+@pytest.mark.parametrize("events", [(2, 2), (3, 5), (300_000, 1)])
+def test_flasher_command_events_per_photon_level(tmp_test_directory, events):
+    request = _flasher_request(events=events)
     tokens = sources.flasher_command(request, tmp_test_directory, executable="obdeect")
     start = tokens.index("--events")
-    end = tokens.index(next(token for token in tokens if token.startswith("--position")))
-    assert tokens[start:end] == ["--events", "300000", "1", "--photons", "1000", "2000"]
-
-
-def test_flasher_command_default_program(tmp_test_directory):
-    tokens = sources.flasher_command(_flasher_request(), tmp_test_directory)
-    program = programs.program_command(sources.SOFTWARE, sources.SOFTWARE)
-    assert tokens[: len(program)] == program
-    assert tokens[len(program) : len(program) + 3] == ["sources", "run", "flasher"]
+    assert tokens[start : start + 6] == ["--events", *map(str, events), "--photons", "1000", "2000"]
 
 
 def test_flasher_command_without_emission_altitude(tmp_test_directory):
@@ -121,16 +111,16 @@ def _illuminator_request(**options):
     )
 
 
-def test_illuminator_command_point_source(tmp_path):
+def test_illuminator_command_point_source(tmp_test_directory):
     tokens = sources.illuminator_command(
         _illuminator_request(),
-        tmp_path,
-        output=tmp_path / "i.pst",
+        tmp_test_directory,
+        output=tmp_test_directory / "i.pst",
         file_token="_x",
         executable="obdeect",
     )
-    angular = tmp_path / "light_source_angular_distribution_x.dat"
-    pulse = tmp_path / "light_source_pulse_shape_x.dat"
+    angular = tmp_test_directory / "light_source_angular_distribution_x.dat"
+    pulse = tmp_test_directory / "light_source_pulse_shape_x.dat"
     assert tokens == [
         "obdeect",
         "sources",
@@ -146,7 +136,7 @@ def test_illuminator_command_point_source(tmp_path):
         "--set",
         'events[0].emissions[0].target={"kind":"disc","centre_m":[10.0,0.0,5.0],"normal":[1.0,0.0,0.0],"radius_m":12.0}',
         "-o",
-        str(tmp_path / "i.pst"),
+        str(tmp_test_directory / "i.pst"),
     ]
     angles, intensity = np.loadtxt(angular, unpack=True)
     assert angles[0] == pytest.approx(0.0)
@@ -159,39 +149,41 @@ def test_illuminator_command_point_source(tmp_path):
     assert np.all(rates >= 0.0)
 
 
-def test_illuminator_horizontal_target_per_intensity(tmp_path):
+def test_illuminator_horizontal_target_per_intensity(tmp_test_directory):
     request = _illuminator_request(photons=(10, 20))
-    tokens = sources.illuminator_command(request, tmp_path)
+    tokens = sources.illuminator_command(request, tmp_test_directory)
     overrides = [tokens[i + 1] for i, token in enumerate(tokens) if token == "--set"]
     assert len(overrides) == 2
     assert overrides[0].startswith("events[0].emissions[0].target=")
     assert overrides[1].startswith("events[1].emissions[0].target=")
 
 
-def test_illuminator_nonhorizontal_uses_automatic_target(tmp_path):
+def test_illuminator_nonhorizontal_uses_automatic_target(tmp_test_directory):
     request = _illuminator_request(position_m=(110.0, 0.0, 20.0))
-    assert "--set" not in sources.illuminator_command(request, tmp_path)
+    assert "--set" not in sources.illuminator_command(request, tmp_test_directory)
 
 
-def test_illuminator_command_with_program_tokens(tmp_path):
+def test_illuminator_command_with_program_tokens(tmp_test_directory):
     request = _illuminator_request(
         angular=AngularDistribution("FilledCone", 2.0), pulse=PulseShape("Exponential", 0.0, 3.0)
     )
-    tokens = sources.illuminator_command(request, tmp_path)
+    tokens = sources.illuminator_command(request, tmp_test_directory)
     assert tokens[tokens.index("--angular") + 1].startswith("table:")
     assert "-o" not in tokens
-    assert (tmp_path / "light_source_angular_distribution.dat").exists()
+    assert (tmp_test_directory / "light_source_angular_distribution.dat").exists()
 
 
-def test_illuminator_command_instantaneous_pulse_has_no_table(tmp_path):
+def test_illuminator_command_instantaneous_pulse_has_no_table(tmp_test_directory):
     request = _illuminator_request(pulse=PulseShape("Triangle", 0.0, 0.0))
-    tokens = sources.illuminator_command(request, tmp_path)
+    tokens = sources.illuminator_command(request, tmp_test_directory)
     assert tokens[tokens.index("--pulse") + 1] == "fixed:time_ns=0"
     assert "-o" not in tokens
 
 
-def test_illuminator_command_executable_override(tmp_path):
-    tokens = sources.illuminator_command(_illuminator_request(), tmp_path, executable="my-source")
+def test_illuminator_command_executable_override(tmp_test_directory):
+    tokens = sources.illuminator_command(
+        _illuminator_request(), tmp_test_directory, executable="my-source"
+    )
     assert tokens[:4] == ["my-source", "sources", "run", "point-source"]
 
 

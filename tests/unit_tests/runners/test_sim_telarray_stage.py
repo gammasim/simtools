@@ -11,6 +11,7 @@ from astropy.table import Column, Table
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.sim_telarray_stage import LightSimTelArrayStage, bypass_level
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
+from simtools.simtel.simtel_runner import OpticsBypass
 
 CAMERA_PHOTONS_IACT = "camera_photons_iact"
 CHERENKOV_PHOTONS = "cherenkov_photons"
@@ -217,7 +218,7 @@ def test_consumes_photons_of_its_source(sim_telarray_stage):
         CAMERA_PHOTONS_IACT,
         LIGHT_EMISSION_PHOTONS,
     )
-    assert sim_telarray_stage.bypass_optics is None
+    assert sim_telarray_stage.bypass.level is None
 
 
 def test_prepare_without_options_has_no_bypass_option(sim_telarray_stage):
@@ -234,7 +235,7 @@ def test_prepare_sets_bypass_optics_before_show_all(corsika_config_mock_array_mo
         array_model=config.array_model,
         label="test-bypass",
         context=config.context,
-        bypass_optics=2,
+        bypass=OpticsBypass(level=2),
     )
 
     lines = stage.prepare(run_number=1, input_file=STDIN)
@@ -249,7 +250,7 @@ def test_prepare_reads_zero_transmission_table_before_show_all(corsika_config_mo
         array_model=config.array_model,
         label="test-zero-transmission",
         context=config.context,
-        bypass_optics=1,
+        bypass=OpticsBypass(level=1),
         atmospheric_transmission="/results/atmosphere/atmosphere-zero-transmission.dat",
     )
 
@@ -352,7 +353,7 @@ def test_instances_bypass_level_from_chain(
 
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
-    assert stage.bypass_optics == expected
+    assert stage.bypass.level == expected
 
 
 @pytest.mark.parametrize("optics", ["obdeect_optics", "obdeect_optics:camera_window=flat"])
@@ -385,7 +386,7 @@ def test_instances_camera_transmission_unity_follows_trace(
 
     (stage,) = SimTelArrayStage.instances(_inputs(config, items))
 
-    assert stage.camera_transmission_unity is expected
+    assert stage.bypass.camera_transmission_unity is expected
 
 
 def test_instances_camera_entrance_rejects_mixed_mirror_classes(corsika_config_mock_array_model):
@@ -410,7 +411,7 @@ def test_chain_without_bypass_mode_3_does_not_probe_sim_telarray(
     SimTelArrayStage.instances(_inputs(config, CAMERA_ENTRANCE_NO_EXTINCTION))
 
     run.assert_not_called()
-    assert stage.bypass_optics is None
+    assert stage.bypass.level is None
 
 
 @pytest.mark.parametrize(
@@ -533,7 +534,7 @@ def test_mode_3_checks_simtel_build_tag(corsika_config_mock_array_model, run_con
             SimTelArrayStage.instances(inputs)
     else:
         (stage,) = SimTelArrayStage.instances(inputs)
-        assert stage.bypass_optics == 3
+        assert stage.bypass.level == 3
 
 
 def test_mode_3_warns_when_build_tag_unavailable(
@@ -545,7 +546,7 @@ def test_mode_3_warns_when_build_tag_unavailable(
 
     (stage,) = SimTelArrayStage.instances(inputs)
 
-    assert stage.bypass_optics == 3
+    assert stage.bypass.level == 3
     assert "build tag unavailable" in caplog.text
 
 
@@ -554,7 +555,7 @@ def test_light_instances_replace_array_stages(light_simulation):
         _light_inputs(light_simulation, ("light_emission", "sim_telarray"))
     )
     assert isinstance(stage, LightSimTelArrayStage)
-    assert stage.bypass_optics is None
+    assert stage.bypass.level is None
     assert stage.consumes == SimTelArrayStage.consumes
     assert stage.streams is False
 
@@ -582,7 +583,7 @@ def test_light_instances_bypass_level_from_chain(light_simulation, mirror_class,
 
     (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
 
-    assert stage.bypass_optics == level
+    assert stage.bypass.level == level
     command = stage.prepare(1, input_file=Path("/in/camera.iact"))[0]
     assert ("-DOBDEECT_WINDOWS" in command) == ("obdeect_optics" in items)
 
@@ -604,7 +605,7 @@ def test_light_instances_zero_transmission_with_upstream_extinction(light_simula
         (stage,) = SimTelArrayStage.instances(inputs)
     zero.assert_called_once_with(light_simulation.site_model, light_simulation.context)
     assert stage.atmospheric_transmission == "zero.dat"
-    assert stage.bypass_optics == 1
+    assert stage.bypass.level == 1
 
 
 def test_light_instances_keep_site_table_without_upstream_extinction(light_simulation):
@@ -633,9 +634,9 @@ def test_flasher_chain_with_optics_traces_windows_and_camera_transmission(
 
     (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
 
-    assert stage.bypass_optics == 1
-    assert stage.traced_windows is traced_windows
-    assert stage.camera_transmission_unity is True
+    assert stage.bypass.level == 1
+    assert stage.bypass.traced_windows is traced_windows
+    assert stage.bypass.camera_transmission_unity is True
 
 
 @pytest.mark.parametrize("light_source_type", ["flat_fielding", "illuminator"])
@@ -656,7 +657,7 @@ def test_light_stage_command_equals_light_emission_script(light_simulation, ligh
 
 
 def test_light_stage_uses_input_file_of_upstream_stage(light_simulation):
-    stage = LightSimTelArrayStage(SimTelArrayStage, light_simulation, bypass_optics=3)
+    stage = LightSimTelArrayStage(SimTelArrayStage, light_simulation, bypass=OpticsBypass(level=3))
     (line,) = stage.prepare(1, input_file=Path("/in/camera.iact"))
     assert "-C input_file=/in/camera.iact" in line
     assert "-C Bypass_Optics=3" in line
