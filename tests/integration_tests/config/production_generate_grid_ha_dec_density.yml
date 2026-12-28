@@ -20,6 +20,7 @@ applications:
     corsika_le_interaction: urqmd
     energy_range: 30 GeV 300 GeV
     corsika_limits: ${downloaded:corsika_limits.ecsv}
+    allow_extrapolation: true
     model_version: 7.0.0
     showers_per_run: 5
     showers_per_run_power_law: 0.0 1 TeV

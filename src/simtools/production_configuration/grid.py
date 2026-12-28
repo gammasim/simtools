@@ -24,7 +24,17 @@ from simtools.production_configuration.corsika_limits_lookup import (
     CorsikaLimitsLookup,
     attach_lookup_limits_to_point,
 )
+from simtools.production_configuration.grid_scaling import (
+    calculate_scaled_showers_per_run,
+    calculate_zenith_scaled_showers_per_run,
+    clip_energy_range_from_threshold,
+    clip_energy_range_to_configured_bounds,
+    clip_max_quantity,
+    compute_per_point_runs,
+    scale_energy_max_for_zenith_angle,
+)
 from simtools.production_configuration.jobs_io import (
+    EXTRAPOLATED_LIMITS_KEY,
     build_job_grid_summary,
     format_quantity_field,
     serialize_job_grid,
@@ -102,6 +112,7 @@ class ProductionGridEngine:
         lookup_table=None,
         array_layout_name=None,
         lookup_nsb_rate=None,
+        allow_extrapolation=False,
     ):
         """Initialize the production-grid engine."""
         self.axes = axes["axes"] if "axes" in axes else axes
@@ -116,7 +127,9 @@ class ProductionGridEngine:
         self._limits_lookup = None
         if self.lookup_table:
             self._limits_lookup = CorsikaLimitsLookup(
-                lookup_table=lookup_table, array_layout_name=array_layout_name
+                lookup_table=lookup_table,
+                array_layout_name=array_layout_name,
+                allow_extrapolation=allow_extrapolation,
             )
             self._limits_lookup.prepare_point_interpolators()
         self.target_values = self._generate_target_values()
@@ -137,7 +150,7 @@ class ProductionGridEngine:
         for axis_name, axis in self.axes.items():
             axis_range, binning = axis["range"], axis["binning"]
             scaling = axis.get("scaling", "linear")
-            if axis_name == "azimuth":
+            if axis_name == "azimuth" or (axis_name == "ha" and _is_full_circle(axis_range)):
                 values = self.create_circular_binning(axis_range, binning)
             elif scaling == "log":
                 values = np.logspace(np.log10(axis_range[0]), np.log10(axis_range[1]), binning)
@@ -197,21 +210,38 @@ class ProductionGridEngine:
         if isinstance(nsb_value, Quantity):
             nsb_value = nsb_value.value
         point["nsb_rate"] = float(nsb_value)
-        limits = self._limits_lookup.interpolate_point(zenith, azimuth, float(nsb_value))
+        limits, extrapolated = self._limits_lookup.interpolate_point(
+            zenith, azimuth, float(nsb_value)
+        )
         attach_lookup_limits_to_point(point, limits, self._limits_lookup.lookup_field_units)
+        point[EXTRAPOLATED_LIMITS_KEY] = extrapolated
 
     def _generate_grid_from_hadec_axes(self, include_horizontal_coordinates=False):
         """Generate grid points from explicit HA/Dec axes definitions."""
         if self._is_adaptive_hadec_density_enabled():
             return self._generate_adaptive_hadec_grid(include_horizontal_coordinates)
 
-        grid_points = self._extra_axis_points(excluded_keys=("zenith_angle", "azimuth"))
-        for grid_point in grid_points:
+        grid_points = []
+        seen_directions = set()
+        below_horizon = 0
+        for grid_point in self._extra_axis_points(excluded_keys=("zenith_angle", "azimuth")):
             zenith, azimuth = self._hadec_to_horizontal(grid_point["ha"], grid_point["dec"])
+            if zenith.to_value(u.deg) > 90.0:
+                below_horizon += 1
+                continue
+            direction_key = _hadec_direction_key(grid_point, zenith, azimuth)
+            if direction_key in seen_directions:
+                continue
+            seen_directions.add(direction_key)
             if include_horizontal_coordinates:
                 grid_point["zenith_angle"] = zenith
                 grid_point["azimuth"] = azimuth
             self._add_lookup_limits_to_point(grid_point, zenith=zenith.value, azimuth=azimuth.value)
+            grid_points.append(grid_point)
+        if below_horizon:
+            logger.warning(
+                f"Dropped {below_horizon} HA/Dec grid points below the horizon (zenith > 90 deg)."
+            )
         return grid_points
 
     def _generate_grid_hadec_mode(self, include_horizontal_coordinates=False):
@@ -444,6 +474,28 @@ class ProductionGridEngine:
                 point["ha"] = hadec.ha.to(u.deg)
                 point["dec"] = hadec.dec.to(u.deg)
         return grid_points
+
+
+def _hadec_direction_key(grid_point, zenith, azimuth):
+    """Return a key identifying the sky direction and the non-HA/Dec axes of a grid point.
+
+    At the celestial poles all hour angles describe one direction, so the pole is keyed by
+    its declination only.
+    """
+    dec_deg = grid_point["dec"].to_value(u.deg)
+    if np.isclose(abs(dec_deg), 90.0, rtol=0.0, atol=1e-9):
+        direction = ("pole", float(dec_deg))
+    else:
+        direction = (
+            round(zenith.to_value(u.deg), 9),
+            round(azimuth.to_value(u.deg), 9) % 360.0,
+        )
+    other_axes = tuple(
+        round(float(getattr(value, "value", value)), 9)
+        for key, value in grid_point.items()
+        if key not in ("ha", "dec", "zenith_angle", "azimuth")
+    )
+    return direction, other_axes
 
 
 def _in_range(values_deg, angle_range):
@@ -737,6 +789,7 @@ def build_production_grid_engine(
         lookup_table=args_dict.get("corsika_limits"),
         array_layout_name=resolved_layout_name,
         lookup_nsb_rate=_resolve_nsb_rate(args_dict, resolved_model_version, context=context),
+        allow_extrapolation=bool(args_dict.get("allow_extrapolation", False)),
     )
 
 
@@ -794,157 +847,6 @@ def normalize_energy_ranges(energy_range):
     )
 
 
-def calculate_log_energy_midpoint(energy_range_pair):
-    """Return the geometric-mean energy for an energy range pair."""
-    energy_min, energy_max = energy_range_pair
-    if not isinstance(energy_min, u.Quantity) or not isinstance(energy_max, u.Quantity):
-        raise TypeError("energy_range_pair must contain astropy Quantity values.")
-
-    energy_min_tev = energy_min.to(u.TeV)
-    energy_max_tev = energy_max.to(u.TeV)
-    if energy_min_tev <= 0 * u.TeV or energy_max_tev <= 0 * u.TeV:
-        raise ValueError("Energy range values must be strictly positive.")
-
-    mean_log_energy = np.mean([np.log10(energy_min_tev.value), np.log10(energy_max_tev.value)])
-    return 10**mean_log_energy * u.TeV
-
-
-def calculate_scaled_showers_per_run(
-    energy_range_pair, baseline_showers_per_run, showers_per_run_power_law=None
-):
-    """Return an energy-dependent showers per run value."""
-    if baseline_showers_per_run < 1:
-        raise ValueError("baseline_showers_per_run must be a positive integer.")
-    if showers_per_run_power_law is None:
-        return baseline_showers_per_run
-    if len(showers_per_run_power_law) != 2:
-        raise ValueError(
-            "showers_per_run_power_law must contain exactly two values: "
-            "(power_index, reference_energy)."
-        )
-
-    showers_per_run_power_index, reference_energy = showers_per_run_power_law
-    midpoint_energy = calculate_log_energy_midpoint(energy_range_pair)
-    scaling_factor = (midpoint_energy / reference_energy.to(midpoint_energy.unit)).to_value(
-        u.dimensionless_unscaled
-    ) ** showers_per_run_power_index
-    scaled_showers_per_run = int(np.ceil(baseline_showers_per_run * scaling_factor))
-    if scaled_showers_per_run < 1:
-        raise ValueError("Scaled showers per run must be at least 1.")
-    return scaled_showers_per_run
-
-
-def calculate_zenith_scaled_showers_per_run(
-    zenith_angle, baseline_showers_per_run, showers_per_run_scaling="fixed"
-):
-    """Return a zenith-angle-dependent showers per run value.
-
-    Parameters
-    ----------
-    zenith_angle : astropy.units.Quantity
-        Zenith angle for one simulation point.
-    baseline_showers_per_run : int
-        Showers-per-run value before zenith-angle scaling.
-    showers_per_run_scaling : str
-        Scaling mode ('fixed' or 'cosine_zenith').
-
-    Returns
-    -------
-    int
-        Zenith-scaled showers-per-run value.
-    """
-    if baseline_showers_per_run < 1:
-        raise ValueError("baseline_showers_per_run must be a positive integer.")
-    if showers_per_run_scaling == "fixed":
-        return baseline_showers_per_run
-    if showers_per_run_scaling == "cosine_zenith":
-        cos_zenith = np.round(np.cos(zenith_angle.to(u.rad).value), decimals=12)
-        scaled_showers_per_run = int(np.ceil(baseline_showers_per_run * cos_zenith))
-        if scaled_showers_per_run < 1:
-            raise ValueError("Scaled showers per run must be at least 1.")
-        return scaled_showers_per_run
-    raise ValueError(f"Unknown showers_per_run_scaling mode: {showers_per_run_scaling}")
-
-
-def scale_energy_max_for_zenith_angle(zenith_angle, energy_range_pair, energy_max_scaling=None):
-    """
-    Scale energy_max with zenith angle and return an updated energy range pair.
-
-    Parameters
-    ----------
-    zenith_angle : astropy.units.Quantity
-        Zenith angle for one simulation point.
-    energy_range_pair : tuple
-        Tuple containing the minimum and maximum energy values.
-    energy_max_scaling : tuple or None
-        Tuple containing the scaling index and reference energy, or None.
-
-    Returns
-    -------
-    tuple or None
-        Updated energy range pair, or None if the scaling results in an invalid range.
-    """
-    if energy_max_scaling is None:
-        return energy_range_pair
-
-    energy_max_scaling_index, energy_max_scaling_reference = energy_max_scaling
-    energy_min, energy_range_max = energy_range_pair
-    cos_zenith = np.cos(zenith_angle.to(u.rad).value)
-
-    if cos_zenith < 0:
-        raise ValueError(
-            "energy_max_scaling is only defined for zenith angles with cos(zenith) "
-            ">= 0 (zenith <= 90 deg)."
-        )
-    if np.isclose(cos_zenith, 0.0) and energy_max_scaling_index < 0:
-        raise ValueError(
-            "energy_max_scaling with index < 0 is not defined for zenith angles with cos(zenith)=0."
-        )
-
-    scaling_reference = (
-        energy_range_max
-        if energy_max_scaling_reference is None
-        else energy_max_scaling_reference.to(energy_range_max.unit)
-    )
-    scaled_energy_max = scaling_reference * (cos_zenith**energy_max_scaling_index)
-    if scaled_energy_max <= energy_min.to(scaled_energy_max.unit):
-        return None
-    return energy_min, scaled_energy_max.to(energy_range_max.unit)
-
-
-def _clip_energy_range_from_threshold(energy_range_pair, lower_energy_threshold):
-    """Clip the lower energy bound of a configured energy range."""
-    if lower_energy_threshold is None:
-        return energy_range_pair
-
-    energy_min, energy_max = energy_range_pair
-    lower_energy_threshold = lower_energy_threshold.to(energy_min.unit)
-    if lower_energy_threshold > energy_max.to(lower_energy_threshold.unit):
-        return None
-    if lower_energy_threshold <= energy_min:
-        return energy_range_pair
-    return lower_energy_threshold, energy_max
-
-
-def _clip_energy_range_to_configured_bounds(energy_range_pair, configured_energy_range_pair):
-    """Clip selected energy bounds to configured bounds; zero-width ranges are valid."""
-    energy_min, energy_max = energy_range_pair
-    configured_energy_min, configured_energy_max = configured_energy_range_pair
-
-    selected_energy_min = max(energy_min.to(configured_energy_min.unit), configured_energy_min)
-    selected_energy_max = min(energy_max.to(configured_energy_max.unit), configured_energy_max)
-    if selected_energy_max < selected_energy_min.to(selected_energy_max.unit):
-        return None
-    return selected_energy_min, selected_energy_max
-
-
-def _clip_max_quantity(configured_max, lookup_max):
-    """Clip a configured maximum value against an interpolated lookup value."""
-    if lookup_max is None:
-        return configured_max
-    return min(configured_max, lookup_max.to(configured_max.unit))
-
-
 def _parse_power_index_quantity(tokens, parameter_name):
     """Parse ``<power_index> <reference_value> <reference_unit>`` tokens."""
     tokens = _normalize_axis_spec_tokens(tokens)
@@ -983,71 +885,6 @@ def _resolve_energy_max_scaling(args_dict):
     if energy_max_scaling is None:
         return None
     return _parse_power_index_quantity(energy_max_scaling, "energy_max_scaling")
-
-
-def _scale_total_showers(
-    total_showers,
-    zenith_angle,
-    total_showers_scaling,
-    cos_scaling_factor=constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT,
-):
-    """Return total showers adjusted for the selected scaling mode."""
-    if total_showers_scaling == "fixed":
-        return int(total_showers)
-    if total_showers_scaling == "zenith_scaled":
-        cos_zenith = np.cos(zenith_angle.to(u.rad).value)
-        scaled_total_showers = total_showers * np.exp(cos_scaling_factor * (cos_zenith - 1))
-        return int(np.ceil(scaled_total_showers))
-    raise ValueError(f"Unknown total_showers_scaling mode: {total_showers_scaling}")
-
-
-def _should_log_rounding_warning(rounding_warning_state):
-    """Return whether to log a total-showers rounding warning and update its state."""
-    if rounding_warning_state is None:
-        return True
-    if rounding_warning_state["emitted_warnings"] < rounding_warning_state["max_warnings"]:
-        rounding_warning_state["emitted_warnings"] += 1
-        return True
-    if not rounding_warning_state.get("suppression_warning_emitted", False):
-        logger.warning(
-            "Reached max_total_showers_rounding_warnings=%s; further total_showers "
-            "rounding warnings will be suppressed.",
-            rounding_warning_state["max_warnings"],
-        )
-        rounding_warning_state["suppression_warning_emitted"] = True
-    return False
-
-
-def _compute_per_point_runs(run_allocation, zenith_angle, selected_showers_per_run):
-    """Compute the number of runs per point considering total-showers constraints."""
-    effective_total_showers = _scale_total_showers(
-        run_allocation.total_showers,
-        zenith_angle,
-        run_allocation.total_showers_scaling,
-        cos_scaling_factor=run_allocation.zenith_angle_scaling_factor,
-    )
-    if effective_total_showers <= 0:
-        return 0, selected_showers_per_run
-    if run_allocation.max_showers_per_run is not None:
-        showers_per_run_limit = min(selected_showers_per_run, run_allocation.max_showers_per_run)
-        per_point_number_of_runs = int(np.ceil(effective_total_showers / showers_per_run_limit))
-        selected_showers_per_run = int(np.ceil(effective_total_showers / per_point_number_of_runs))
-        return per_point_number_of_runs, selected_showers_per_run
-    number_of_full_runs, remainder_showers = divmod(
-        effective_total_showers, selected_showers_per_run
-    )
-    per_point_number_of_runs = number_of_full_runs + int(remainder_showers > 0)
-    if remainder_showers > 0 and _should_log_rounding_warning(
-        run_allocation.rounding_warning_state
-    ):
-        logger.warning(
-            "total_showers=%s is not divisible by showers_per_run=%s; "
-            "adjusting to %s to keep equal showers per run.",
-            effective_total_showers,
-            selected_showers_per_run,
-            per_point_number_of_runs * selected_showers_per_run,
-        )
-    return per_point_number_of_runs, selected_showers_per_run
 
 
 # Job-row keys defining a grid point's simulation (see ``grid_point_id``).
@@ -1135,11 +972,11 @@ def _build_rows_for_point(
             zenith_angle, energy_range_pair, energy_max_scaling
         )
         if selected_energy_range is not None:
-            selected_energy_range = _clip_energy_range_from_threshold(
+            selected_energy_range = clip_energy_range_from_threshold(
                 selected_energy_range, lower_energy_threshold
             )
         if selected_energy_range is not None:
-            selected_energy_range = _clip_energy_range_to_configured_bounds(
+            selected_energy_range = clip_energy_range_to_configured_bounds(
                 selected_energy_range, energy_range_pair
             )
         if selected_energy_range is None:
@@ -1154,7 +991,7 @@ def _build_rows_for_point(
 
         per_point_number_of_runs = number_of_runs
         if run_allocation.total_showers is not None:
-            per_point_number_of_runs, selected_showers_per_run = _compute_per_point_runs(
+            per_point_number_of_runs, selected_showers_per_run = compute_per_point_runs(
                 run_allocation, zenith_angle, selected_showers_per_run
             )
 
@@ -1186,11 +1023,9 @@ def _generate_observation_points_from_axes(
     for azimuth, zenith in itertools.product(azimuth_values, zenith_values):
         point = {"azimuth": azimuth, "zenith_angle": zenith, "nsb_rate": float(nsb_rate)}
         if corsika_limits is not None:
-            attach_lookup_limits_to_point(
-                point,
-                corsika_limits.interpolate_point(zenith, azimuth, nsb=nsb_rate),
-                corsika_limits.lookup_field_units,
-            )
+            limits, extrapolated = corsika_limits.interpolate_point(zenith, azimuth, nsb=nsb_rate)
+            attach_lookup_limits_to_point(point, limits, corsika_limits.lookup_field_units)
+            point[EXTRAPOLATED_LIMITS_KEY] = extrapolated
         points.append(point)
     return points
 
@@ -1247,6 +1082,12 @@ def _log_generated_row_summary(rows):
         summary["showers_per_run_max"],
         summary["showers_per_run_configured_max"],
     )
+    if summary["extrapolated_limits_rows"]:
+        logger.warning(
+            "%d simulation rows use extrapolated CORSIKA limits (see column '%s').",
+            summary["extrapolated_limits_rows"],
+            EXTRAPOLATED_LIMITS_KEY,
+        )
     logger.info("Total showers for the entire production: %d.", summary[TOTAL_SHOWERS_ARGUMENT])
 
 
@@ -1289,7 +1130,11 @@ def _generate_observation_grids_per_layout(
                 ).generate_simulation_grid()
             else:
                 corsika_limits = (
-                    CorsikaLimitsLookup(corsika_limits_path, array_layout_name=resolved_layout_name)
+                    CorsikaLimitsLookup(
+                        corsika_limits_path,
+                        array_layout_name=resolved_layout_name,
+                        allow_extrapolation=bool(args_dict.get("allow_extrapolation", False)),
+                    )
                     if corsika_limits_path is not None
                     else None
                 )
@@ -1396,7 +1241,7 @@ def build_simulation_jobs(args_dict, context=None):
         for point in observation_grids_per_model_version[model_version]:
             lookup_core_scatter_max = point.get("upper_radius_limit")
             lookup_view_cone_max = point.get("viewcone_radius")
-            selected_view_cone_max = _clip_max_quantity(view_cone[1], lookup_view_cone_max)
+            selected_view_cone_max = clip_max_quantity(view_cone[1], lookup_view_cone_max)
             observation_params = {
                 "primary": primary,
                 "azimuth_angle": point["azimuth"],
@@ -1409,18 +1254,18 @@ def build_simulation_jobs(args_dict, context=None):
                 "corsika_le_interaction": corsika_le,
                 "corsika_he_interaction": corsika_he,
                 "cores_per_shower": int(core_scatter[0]),
-                "core_scatter_max": _clip_max_quantity(core_scatter[1], lookup_core_scatter_max),
+                "core_scatter_max": clip_max_quantity(core_scatter[1], lookup_core_scatter_max),
                 "configured_core_scatter_max": core_scatter[1],
                 "lookup_core_scatter_max": lookup_core_scatter_max,
-                "view_cone_min": _clip_max_quantity(view_cone[0], selected_view_cone_max),
+                "view_cone_min": clip_max_quantity(view_cone[0], selected_view_cone_max),
                 "view_cone_max": selected_view_cone_max,
                 "configured_view_cone_min": view_cone[0],
                 "configured_view_cone_max": view_cone[1],
                 "lookup_view_cone_max": lookup_view_cone_max,
             }
-            for hadec_key in ("ha", "dec"):
-                if point.get(hadec_key) is not None:
-                    observation_params[hadec_key] = point[hadec_key]
+            for point_key in ("ha", "dec", EXTRAPOLATED_LIMITS_KEY):
+                if point.get(point_key) is not None:
+                    observation_params[point_key] = point[point_key]
             if corsika_hadronic_transition_energy is not None:
                 observation_params["corsika_hadronic_transition_energy"] = (
                     corsika_hadronic_transition_energy
