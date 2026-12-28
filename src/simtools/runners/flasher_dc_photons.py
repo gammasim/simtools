@@ -12,8 +12,7 @@ from simtools.camera.flasher_dc_photons import (
     count_photons_per_pixel,
     count_pulses_with_total,
 )
-from simtools.ray_tracing.backends.obdeect import ObdeectRayTracer
-from simtools.simulation_software.flasher_stream import light_source_request
+from simtools.ray_tracing.backends.obdeect import ObdeectRayTracer, light_source_request
 from simtools.simulation_software.light_sources import flasher_request
 
 _logger = logging.getLogger(__name__)

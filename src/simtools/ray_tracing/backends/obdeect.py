@@ -23,10 +23,11 @@ from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
 )
 
 from simtools.model.model_utils import export_model_files
-from simtools.ray_tracing.backends.interface import image_file_name
+from simtools.ray_tracing.backends.interface import LightSourceRequest, image_file_name
 from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
+from simtools.simulation.light_source_profiles import angular_profile, pulse_profile
 from simtools.utils import geometry
 from simtools.utils.geometry import telescope_pointing
 
@@ -46,6 +47,37 @@ def camera_window_options(records, camera_window="sphere"):
     if camera_window not in ("sphere", "flat"):
         raise ValueError(f"Unknown camera_window mode {camera_window!r}, expected sphere or flat.")
     return {"camera_window": camera_window} if "camera_window_parameters" in records else {}
+
+
+def light_source_request(request):
+    """
+    Return the ray-tracing light-source request of a flasher request.
+
+    The flasher emits along the optical axis; the telescope points to the zenith.
+
+    Parameters
+    ----------
+    request: FlasherRequest
+        Flasher request (see ``simtools.simulation_software.light_sources``).
+
+    Returns
+    -------
+    LightSourceRequest
+        Light source for :meth:`ObdeectRayTracer.trace_light_source`.
+    """
+    return LightSourceRequest(
+        position_m=tuple(request.position_m),
+        axis=(0.0, 0.0, 1.0),
+        angular_profile=angular_profile(request.angular.shape, request.angular.width_deg),
+        pulse=pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns),
+        wavelength_nm=request.wavelength_nm,
+        wavelength_fwhm_nm=request.wavelength_fwhm_nm,
+        photons_per_pulse=request.photons_per_pulse,
+        telescope_zenith=0.0,
+        seeds=(request.instrument_seed, request.seed),
+        inside_telescope=True,
+        camera_radius_m=request.camera_radius_m,
+    )
 
 
 class ObdeectRayTracer:

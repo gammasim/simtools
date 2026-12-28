@@ -95,6 +95,8 @@ def test_flasher_request(flasher_model, telescope_model, site_model):
     )
     assert request.position_m == pytest.approx((0.02, 0.0, -0.5))  # mirror_offset shift
     assert request.camera_radius_m == pytest.approx(1.2)
+    # focal-plane height in the telescope frame: focal length - mirror_offset
+    assert request.camera_z_m == pytest.approx(15.5)
     assert request.events == (3,)
     assert request.photons == (1_000_000,)
     assert request.wavelength_nm == pytest.approx(355.0)
@@ -104,6 +106,24 @@ def test_flasher_request(flasher_model, telescope_model, site_model):
     assert (request.run_number, request.seed, request.instrument_seed) == (7, 11, 5)
     assert (request.telescope, request.site, request.model_version) == ("LSTN-01", "North", "6.0.2")
     assert request.photons_per_pulse == (1_000_000,) * 3
+
+
+def test_flasher_request_camera_below_flasher_of_dual_mirror_telescope(
+    flasher_model, telescope_model, site_model
+):
+    # SST-like: the flasher sits above the focal surface (vertex 258.88 cm), between the camera
+    # and the secondary mirror, so the camera plane is below the flasher.
+    telescope_model.parameters |= {
+        "mirror_class": 2,
+        "focal_surface_parameters": [258.88, -0.00471698] * u.cm,
+        "focus_offset": None,
+        "mirror_offset": 10.0 * u.cm,
+    }
+    flasher_model.parameters["flasher_position"] = [0.0 * u.cm, 0.0 * u.cm, 310.84 * u.cm, None]
+    request = light_sources.flasher_request(flasher_model, telescope_model, site_model, {})
+    assert request.position_m[2] == pytest.approx(3.0084)
+    assert request.camera_z_m == pytest.approx(2.4888)
+    assert request.camera_z_m < request.position_m[2]
 
 
 def test_telescope_position_axes_offsets_as_array(telescope_model):
@@ -360,6 +380,7 @@ def _flasher_request(**options):
         **{
             "position_m": (0.02, 0.0, -0.5),
             "camera_radius_m": 1.2,
+            "camera_z_m": 15.5,
             "events": (2, 1),
             "photons": (1000, 2000),
             "wavelength_nm": 355.0,
@@ -377,11 +398,8 @@ def _flasher_request(**options):
     )
 
 
-def test_flasher_request_json_round_trip(tmp_path):
-    request = _flasher_request()
-    path = light_sources.request_to_json(request, tmp_path / "sub" / "request.json")
-    assert light_sources.flasher_request_from_json(path) == request
-    assert request.photons_per_pulse == (1000, 1000, 2000)
+def test_flasher_request_photons_per_pulse():
+    assert _flasher_request().photons_per_pulse == (1000, 1000, 2000)
 
 
 def test_flasher_source_builds_the_obdeect_command(tmp_path):

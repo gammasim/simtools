@@ -14,10 +14,16 @@ from simtools.ray_tracing.backends.obdeect import (
     ObdeectBackend,
     ObdeectRayTracer,
     camera_window_options,
+    light_source_request,
     make_shower_tracer,
     star_direction,
 )
 from simtools.simulation.configuration import get_model_writer
+from simtools.simulation_software.light_sources import (
+    AngularDistribution,
+    FlasherRequest,
+    PulseShape,
+)
 
 
 def test_star_direction():
@@ -324,3 +330,32 @@ def test_flasher_first_pulse_continues_pulse_numbering(backend):
         assert np.array_equal(actual["position_m"], expected["position_m"])
         assert np.array_equal(actual["direction"], expected["direction"])
     assert not np.array_equal(later[0]["position_m"][:100], full[0]["position_m"][:100])
+
+
+def test_light_source_request():
+    request = FlasherRequest(
+        position_m=(0.1, 0.0, -0.5),
+        camera_radius_m=0.3,
+        camera_z_m=7.5,
+        events=(1,),
+        photons=(200_000,),
+        wavelength_nm=385.0,
+        angular=AngularDistribution("FilledCone", 2.0),
+        pulse=PulseShape("Gauss", 0.5, 0.0),
+        observation_level_m=2158.0,
+        seed=4,
+        instrument_seed=3,
+        wavelength_fwhm_nm=12.0,
+    )
+    light = light_source_request(request)
+    assert light.position_m == (0.1, 0.0, -0.5)
+    assert light.axis == (0.0, 0.0, 1.0)
+    assert light.inside_telescope
+    assert light.camera_radius_m == pytest.approx(0.3)
+    assert light.photons_per_pulse == (200_000,)
+    assert light.seeds == (3, 4)
+    assert light.telescope_zenith == pytest.approx(0.0)
+    assert light.wavelength_nm == pytest.approx(385.0)
+    assert light.wavelength_fwhm_nm == pytest.approx(12.0)
+    assert light.angular_profile[0][-1] == pytest.approx(2.0)
+    assert light.pulse is not None

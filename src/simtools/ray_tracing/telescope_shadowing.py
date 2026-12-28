@@ -2,7 +2,7 @@
 
 
 def shadowing_shares(tel_model, zenith_deg, photons, seed):
-    """Light each structure element stops on its own, from obdeect.
+    """Light each structure element stops on its own, from ray tracing.
 
     Parameters
     ----------

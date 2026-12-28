@@ -18,7 +18,8 @@ def _flasher_request(**options):
         **{
             "position_m": (0.02, 0.0, -0.5),
             "camera_radius_m": 1.2,
-            "events": (2, 1),
+            "camera_z_m": 15.5,
+            "events": (2, 2),
             "photons": (1000, 2000),
             "wavelength_nm": 355.0,
             "angular": AngularDistribution("FilledCone", 2.5),
@@ -30,25 +31,67 @@ def _flasher_request(**options):
             "run_number": 4,
             "seed": 9,
             "instrument_seed": 3,
+            "emission_altitude_m": 2174.0,
         }
         | options
     )
 
 
-def test_flasher_command(tmp_path):
+def test_flasher_command(tmp_test_directory, mocker):
+    program = mocker.patch.object(sources, "program_command", return_value=["obdeect"])
+    output = tmp_test_directory / "f.pst"
     tokens = sources.flasher_command(
-        _flasher_request(), tmp_path, output=tmp_path / "f.pst", file_token="_x", executable="py"
+        _flasher_request(), tmp_test_directory, output=output, file_token="_x"
     )
+    angular = tmp_test_directory / "light_source_angular_distribution_x.dat"
+    pulse = tmp_test_directory / "light_source_pulse_shape_x.dat"
     assert tokens == [
-        "py",
-        "-m",
-        "simtools.simulation_software.flasher_stream",
-        *("--request", str(tmp_path / "light_source_request_x.json")),
-        *("--output-path", str(tmp_path)),
-        *("--output", str(tmp_path / "f.pst")),
+        "obdeect",
+        *("sources", "run", "flasher", "--type", "dish", "--frame", "telescope"),
+        *("--run-number", "4", "--events", "2", "--photons", "1000", "2000"),
+        *("--position=0.02,0,-0.5", "--camera-z=15.5", "--camera-radius=1.2"),
+        *("--spectrum", "fixed:wavelength_nm=355"),
+        *("--pulse", f"table:{pulse}", "--angular", f"table:{angular}"),
+        *("--observation-level", "2158", "--emission-altitude=2174"),
+        *("--seed", "9", "-o", str(output)),
     ]
-    assert light_sources.flasher_request_from_json(tokens[4]) == _flasher_request()
-    assert "--output" not in sources.flasher_command(_flasher_request(), tmp_path)
+    program.assert_called_once_with("obdeect", "obdeect")
+    angles, intensity = np.loadtxt(angular, unpack=True)
+    assert angles[-1] == pytest.approx(2.5)
+    assert intensity[0] == pytest.approx(1.0)
+    times, rates = np.loadtxt(pulse, unpack=True)
+    assert np.all(np.diff(times) > 0.0)
+    assert rates.max() == pytest.approx(1.0)
+
+
+def test_flasher_command_writes_to_stdout_without_output(tmp_test_directory):
+    tokens = sources.flasher_command(_flasher_request(), tmp_test_directory, executable="obdeect")
+    assert tokens[:4] == ["obdeect", "sources", "run", "flasher"]
+    assert "-o" not in tokens
+
+
+def test_flasher_command_events_per_photon_level(tmp_test_directory):
+    request = _flasher_request(events=(2, 1))
+    tokens = sources.flasher_command(request, tmp_test_directory, executable="obdeect")
+    start = tokens.index("--events")
+    end = tokens.index(next(token for token in tokens if token.startswith("--position")))
+    assert tokens[start:end] == ["--events", "1", "--photons", "1000", "1000", "2000"]
+
+
+def test_flasher_command_without_emission_altitude(tmp_test_directory):
+    request = _flasher_request(emission_altitude_m=None)
+    tokens = sources.flasher_command(request, tmp_test_directory, executable="obdeect")
+    assert not any(token.startswith("--emission-altitude") for token in tokens)
+
+
+def test_flasher_command_gaussian_spectrum_table(tmp_test_directory):
+    request = _flasher_request(wavelength_fwhm_nm=10.0, angular=AngularDistribution("Isotropic", 0))
+    tokens = sources.flasher_command(request, tmp_test_directory, executable="obdeect")
+    spectrum = tmp_test_directory / "light_source_spectrum.dat"
+    assert tokens[tokens.index("--spectrum") + 1] == f"table:{spectrum}"
+    assert tokens[tokens.index("--angular") + 1] == "isotropic"
+    wavelengths, intensity = np.loadtxt(spectrum, unpack=True)
+    assert wavelengths[np.argmax(intensity)] == pytest.approx(355.0)
 
 
 def _illuminator_request(**options):
@@ -145,37 +188,16 @@ def test_illuminator_command_executable_override(tmp_path):
     assert tokens[:4] == ["my-source", "sources", "run", "point-source"]
 
 
-def test_flasher_command_passes_simulation_models_path(tmp_path):
-    """The flasher subprocess reads the telescope model from the models path of the run."""
-    command = sources.flasher_command(
-        _flasher_request(),
-        tmp_path,
-        output=tmp_path / "out.stream",
-        executable="python",
-        simulation_models_path="/models",
-    )
-
-    index = command.index("--simulation-models-path")
-    assert command[index + 1] == "/models"
-    assert command.index("--output-path") < index
-
-
-def test_flasher_command_without_models_path_has_no_option(tmp_path):
-    command = sources.flasher_command(_flasher_request(), tmp_path, executable="python")
-
-    assert "--simulation-models-path" not in command
-
-
-def test_source_command_passes_models_path_to_flasher_only(tmp_path):
+def test_source_command_dispatches_to_the_source_type(tmp_test_directory):
     flasher = light_sources.source_command(
         "flasher",
         _flasher_request(),
-        tmp_path,
-        executable="python",
-        simulation_models_path="/models",
+        tmp_test_directory,
+        executable="obdeect",
     )
-
-    assert flasher[flasher.index("--simulation-models-path") + 1] == "/models"
+    assert flasher == sources.flasher_command(
+        _flasher_request(), tmp_test_directory, None, "", "obdeect"
+    )
 
 
 def test_illuminator_command_isotropic_angular_is_native(tmp_test_directory):

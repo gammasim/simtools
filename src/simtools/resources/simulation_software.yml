@@ -244,7 +244,6 @@ light_sources:
     description: Flat-fielding flasher in front of the camera.
     model_types: [flat_fielding]
     request: simtools.simulation_software.light_sources:flasher_request
-    model_context: true
     command: simtools.simulation_software.obdeect.sources:flasher_command
   illuminator:
     description: External illuminator (point source at a distance).
@@ -270,12 +269,12 @@ stages:
     produces: light_emission_photons
 
   obdeect_flasher:
-    description: Flasher photons traced past the telescope structure to the camera.
+    description: Flasher photons emitted inside the telescope towards the camera (telescope frame).
     software: obdeect
     implementation: simtools.runners.light_source_stages:LightSourceStage
     source: light_source
     light_source: flasher
-    produces: photons_camera
+    produces: photons_telescope
     options_from_arguments: true
     files:
       output: photon_stream

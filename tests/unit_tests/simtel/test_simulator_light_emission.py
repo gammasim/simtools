@@ -312,7 +312,7 @@ def test_prepare_run_output_file_exists(simulator_instance, tmp_test_directory):
 
 def test_obdeect_run_checks_its_own_output(simulator_instance, tmp_test_directory):
     simulator_instance.light_emission_config = {
-        "simulation_software": ["obdeect_flasher", "obdeect_camera"]
+        "simulation_software": ["obdeect_flasher", "obdeect_optics", "obdeect_camera"]
     }
     simtel_output = Path(tmp_test_directory) / "reference.simtel"
     camera_output = Path(tmp_test_directory) / "camera.simtel"
@@ -450,8 +450,8 @@ def test__initialize_light_emission_configuration_with_position(simulator_instan
     ("chain", "writes_simtel"),
     [
         (None, True),
-        (["obdeect_flasher", "obdeect_camera"], False),
-        (["obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"], True),
+        (["obdeect_flasher", "obdeect_optics", "obdeect_camera"], False),
+        (["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"], True),
     ],
 )
 def test___init__(tmp_test_directory, run_context, chain, writes_simtel):
@@ -1316,14 +1316,16 @@ def test_validate_light_source_camera_output(simulator_instance, tmp_test_direct
     output.write_bytes(b"events")
     with pytest.raises(ValueError, match="Invalid obdeect camera output"):
         simulator_instance.validate_simulations(
-            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+            ["obdeect_flasher", "obdeect_optics", "obdeect_camera:analog_step_ns=0.5"]
         )
     simulator_instance.runner_service.get_file_name.assert_called_with(
         file_type="obdeect_camera_events"
     )
     output.unlink()
     with pytest.raises(ValueError, match="produced no output file"):
-        simulator_instance.validate_simulations(["obdeect_flasher", "obdeect_camera"])
+        simulator_instance.validate_simulations(
+            ["obdeect_flasher", "obdeect_optics", "obdeect_camera"]
+        )
 
 
 def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
@@ -1355,5 +1357,5 @@ def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
     simulator_instance.runner_service.get_file_name.return_value = output
     with pytest.raises(ValueError, match=r"telescope IDs \[2\].*configured IDs \[1\]"):
         simulator_instance.validate_simulations(
-            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+            ["obdeect_flasher", "obdeect_optics", "obdeect_camera:analog_step_ns=0.5"]
         )

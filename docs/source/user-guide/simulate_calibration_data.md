@@ -44,7 +44,7 @@ telescopes have the intended DC device and relative pixel map configured. To der
 model, see {doc}`applications/simtools-derive-flasher-dc-relative-photons`.
 
 The relative map is the photon count per pixel before the light cones, from a Lambertian source traced
-with obdeect. It does not include quantum efficiency, light-cone angular acceptance or shadowing by
+with ray tracing. It does not include quantum efficiency, light-cone angular acceptance or shadowing by
 the camera body and structures yet.
 
 ## Muons

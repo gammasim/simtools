@@ -562,8 +562,8 @@ def test_light_instances_replace_array_stages(light_simulation):
 @pytest.mark.parametrize(
     ("mirror_class", "items", "level"),
     [
-        (0, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"), 1),
-        (2, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"), 2),
+        (0, ("obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"), 1),
+        (2, ("obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"), 2),
         (0, ("light_emission", "sim_telarray"), None),
         (
             0,
@@ -611,10 +611,31 @@ def test_light_instances_keep_site_table_without_upstream_extinction(light_simul
     light_simulation.telescope_model.get_parameter_value.return_value = 0
     (stage,) = SimTelArrayStage.instances(
         _light_inputs(
-            light_simulation, ("obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance")
+            light_simulation,
+            ("obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"),
         )
     )
     assert stage.atmospheric_transmission is None
+
+
+@pytest.mark.parametrize(("camera_window", "traced_windows"), [("sphere", True), ("flat", False)])
+def test_flasher_chain_with_optics_traces_windows_and_camera_transmission(
+    light_simulation, camera_window, traced_windows
+):
+    # The flasher photons are traced by obdeect_optics, as the photons of an air shower.
+    parameters = {"mirror_class": 0, "camera_transmission": 0.9}
+    light_simulation.telescope_model.get_parameter_value.side_effect = parameters.get
+    items = (
+        "obdeect_flasher",
+        f"obdeect_optics:camera_window={camera_window}",
+        "sim_telarray:bypass_optics=camera_entrance",
+    )
+
+    (stage,) = SimTelArrayStage.instances(_light_inputs(light_simulation, items))
+
+    assert stage.bypass_optics == 1
+    assert stage.traced_windows is traced_windows
+    assert stage.camera_transmission_unity is True
 
 
 @pytest.mark.parametrize("light_source_type", ["flat_fielding", "illuminator"])

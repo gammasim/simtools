@@ -99,7 +99,7 @@ def _check_camera_only_build(context):
 
 def traced_camera_transmission_unity(inputs, telescope_models, mode):
     """
-    Return True if sim_telarray runs with camera_transmission = 1 (the obdeect trace applied it).
+    Return True if sim_telarray runs with camera_transmission = 1 (an upstream trace applied it).
 
     The photons of a traced stream carry the constant camera transmission as applied (see
     ``simtools.simulation_software.obdeect.simtel.unity_factors``); the bypass modes read them.

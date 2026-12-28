@@ -26,7 +26,7 @@ camera-frame photons to sim_telarray, which simulates the camera and electronics
 | `obdeect_atmosphere` | emission point to the ground: refraction, timing and atmospheric extinction |
 | `obdeect_optics` | mirrors, reflectivity, shadowing and telescope transmission; one process traces all telescopes of the array |
 | `stream_to_simtel` | camera-frame photons to the sim_telarray input |
-| `obdeect_flasher`, `obdeect_illuminator` | photons of a calibration device, traced to the camera |
+| `obdeect_flasher`, `obdeect_illuminator` | photons of a calibration device (`obdeect sources run`), in the telescope or sky frame |
 | `light_emission`, `corsika`, `sim_telarray` | sim_telarray LightEmission programs, CORSIKA, sim_telarray |
 
 Stages, their options and the files they write are declared in
@@ -80,7 +80,7 @@ stage (`obdeect_flasher`, `obdeect_illuminator` or `light_emission`) and has no 
 
 ```bash
 simtools-simulate-flasher --run_mode full_simulation \
-  --simulation_software obdeect_flasher sim_telarray:bypass_optics=camera_only ...
+  --simulation_software obdeect_flasher obdeect_optics sim_telarray:bypass_optics=camera_entrance ...
 simtools-simulate-illuminator \
   --simulation_software obdeect_illuminator obdeect_atmosphere obdeect_optics \
   sim_telarray:bypass_optics=camera_only ...
@@ -88,13 +88,15 @@ simtools-simulate-illuminator \
 
 - The light source follows the calibration model as for LightEmission: angular distribution,
   pulse shape, wavelength and photon number per pulse.
-- Flasher light goes straight from the flasher to the camera; the telescope structure, if
-  described, shadows it. Illuminator light crosses the atmosphere along the real path and the
+- The light-source stages run `obdeect sources run` and write a photon stream; simtools makes no
+  photons itself. `obdeect_flasher` emits at the flasher position in the telescope frame, aimed at
+  the camera (the focal-plane height of the telescope model). `obdeect_optics` traces these
+  photons from the flasher to the camera without the mirrors; the telescope structure, if
+  described, shadows them. Illuminator light crosses the atmosphere along the real path and the
   optics.
-- obdeect stages deliver photons at the camera entrance, so `bypass_optics` is required. The
-  value `1` or `2` follows the mirror class of the telescope (single or dual mirror), `3` applies
-  no optical depth at all. Flasher photons stay in the telescope frame; illuminator photons arrive
-  through the optics.
+- `obdeect_optics` delivers photons at the camera entrance, so a downstream sim_telarray needs
+  `bypass_optics`. The value `1` or `2` follows the mirror class of the telescope (single or dual
+  mirror), `3` applies no optical depth at all.
 
 ### What obdeect applies, and what sim_telarray applies
 
