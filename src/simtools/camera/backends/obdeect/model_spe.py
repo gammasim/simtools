@@ -16,10 +16,7 @@ def achieved_spe_norm(amplitude, response):
     float
         Mean sampled amplitude.
     """
-    sampler_mean = getattr(simulate, "spe_mean", None)
-    if sampler_mean is None:
-        raise RuntimeError("The installed obdeect camera package does not expose spe_mean")
-    return sampler_mean(amplitude, response)
+    return simulate.spe_mean(amplitude, response)
 
 
 def minimum_count(value, cast):

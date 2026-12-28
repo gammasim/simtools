@@ -7,9 +7,9 @@
 ```
 
 ```{eval-rst}
-Derive the relative photon map of a DC flat-fielding device (e.g. ``MSFx-FlashCam-DC``) with obdeect
+Derive the relative photon map of a DC flat-fielding device (e.g. ``MSFx-FlashCam-DC``) with
 ray tracing. The Lambertian light of the device (365 nm) is traced pulse by pulse to the camera plane.
-Photons are counted per pixel before the light cones, each with its obdeect weight (in [0, 1]); the
+Photons are counted per pixel before the light cones, each with its ray-tracing weight (in [0, 1]); the
 per-pixel count is the sum of weights, and the map is normalised to a mean of 1 over existing pixels
 with photons. Pixels that are nonexistent, HV-disabled or without photons are 0. The error of each
 pixel is ``sqrt(sum of squared weights) / mean``, which reduces to ``sqrt(N) / mean`` for unit weights.

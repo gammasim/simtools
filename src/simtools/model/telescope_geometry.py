@@ -89,7 +89,7 @@ def _aperture_corners(shape, half_width):
 
 
 def _plane_corners(centre, normal, tangent, shape, half_width):
-    """Corners (n, 3) of an aperture in the plane through centre (frame as in obdeect)."""
+    """Corners (n, 3) of an aperture in the plane through centre (frame of centre)."""
     n = np.asarray(normal, dtype=float)
     n = n / np.linalg.norm(n)
     u_axis = np.asarray(tangent, dtype=float)
@@ -155,7 +155,7 @@ def _mirror_facets(parameters, mirror_table, focal, overall):
 
 
 def _asphere_coefficients(parameters, prefix):
-    """Coefficients (m) and radial scale (m) of an asphere, as in obdeect and sim_config.c.
+    """Coefficients (m) and radial scale (m) of an asphere, as in sim_telarray (sim_config.c).
 
     The sag is z(r) = sum_i c_i (r / scale)^(2 i). Without a reference radius, the
     coefficients are powers of centimetres.
@@ -169,7 +169,7 @@ def _asphere_coefficients(parameters, prefix):
 
 
 def _secondary_coefficients(parameters):
-    """Secondary coefficients in the telescope frame, as in obdeect and sim_telarray.
+    """Secondary coefficients in the telescope frame, as in sim_telarray.
 
     sim_telarray rotates the secondary frame by pi about y: the vertex changes sign if it
     lies below the primary's, and the polynomial terms always change sign.
@@ -263,7 +263,7 @@ def _circle(z, radius):
 def _secondary_baffle(parameters, overall):
     """Secondary baffle (open cone wall) as a wire: its rings and generators.
 
-    The values are z1, z2, R1, the wall thickness and R2 (zero: R2 = R1), as in obdeect.
+    The values are z1, z2, R1, the wall thickness and R2 (zero: R2 = R1).
     """
     record = parameters.get("secondary_mirror_baffle")
     if not record or not record.get("value"):
@@ -315,7 +315,7 @@ def _secondary_baffle(parameters, overall):
 
 
 def _secondary_shadow(parameters, overall):
-    """Secondary shadow plate (as in obdeect): a disc that stops the light before the mirror."""
+    """Secondary shadow plate: a disc that stops the light before the mirror."""
     keys = ("secondary_mirror_shadow_diameter", "secondary_mirror_shadow_offset")
     if not all(key in parameters for key in keys):
         return []

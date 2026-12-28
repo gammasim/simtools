@@ -53,11 +53,6 @@ def _telescope(name, x=0.0, y=0.0, z=0.0, focus=(6.55, 0.0, 0.0, 0.0), mirror=93
     }
 
 
-@pytest.fixture(autouse=True)
-def array_schema(monkeypatch):
-    monkeypatch.setattr(camera_cli, "ARRAY_SCHEMA_VERSION", "0.1.0", raising=False)
-
-
 @pytest.fixture
 def atmosphere_profile(tmp_test_directory):
     path = Path(str(tmp_test_directory)) / "atmosphere.txt"
@@ -159,7 +154,7 @@ def test_export_builds_schema_telescopes_and_groups(atmosphere_profile):
         provenance={"model_version": "7.0.0"},
     )
     assert config["schema"] == camera_cli.ARRAY_SCHEMA == "obdeect.camera.array_trigger"
-    assert config["schema_version"] == getattr(camera_cli, "ARRAY_SCHEMA_VERSION")
+    assert "schema_version" not in config
     assert config["name"] == "CTAO-North-LSTs"
     assert config["provenance"] == {"model_version": "7.0.0"}
     assert config["wavefront_speed"] == pytest.approx(0.299792458 / 1.0001922)
@@ -172,17 +167,6 @@ def test_export_builds_schema_telescopes_and_groups(atmosphere_profile):
     )
     assert config["telescopes"][0]["delay"] == pytest.approx(expected_delay)
     assert config["groups"][0]["telescopes"] == [1, 2]
-
-
-def test_export_requires_obdeect_array_schema_version(monkeypatch, atmosphere_profile):
-    monkeypatch.delattr(camera_cli, "ARRAY_SCHEMA_VERSION")
-    with pytest.raises(RuntimeError, match="does not expose its array schema version"):
-        obdeect_trigger.export_obdeect_array_trigger(
-            [_trigger("LSTN_array")],
-            [_telescope("LSTN-01"), _telescope("LSTN-02")],
-            observation_height_m=2156.0,
-            atmosphere_profile=atmosphere_profile,
-        )
 
 
 def test_export_omits_optional_keys_when_absent(atmosphere_profile):
