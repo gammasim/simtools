@@ -582,7 +582,7 @@ def test_simulation_metadata_of_light_array_without_layout(array_model):
 
 def test_simulation_metadata_adds_dependency_provenance(array_model, mocker):
     mocker.patch.object(
-        camera_stage.dependencies,
+        camera_stage.provenance,
         "get_dependency_metadata",
         return_value={"simtools_git_revision": "abc123"},
     )

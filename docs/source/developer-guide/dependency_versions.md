@@ -141,6 +141,6 @@ production.
 
 ## Catalog schema
 
-`schema_version` selects the schema document in `src/simtools/schemas/dependency_versions.schema.yml`.
-Each schema version is a separate YAML document in that file, and the validator accepts every
-listed version.
+`schema_version` must be the version of the schema document in
+`src/simtools/schemas/dependency_versions.schema.yml` that simtools supports (currently `0.10.0`).
+The validator accepts no other version.
