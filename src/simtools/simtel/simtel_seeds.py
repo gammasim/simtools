@@ -14,7 +14,7 @@ SIMULATION_SEED_LENGTH_ERROR = (
 )
 
 
-def _split_simulation_seed(value):
+def split_simulation_seed(value):
     """Return (instrument seed or None, simulation seed) of a one- or two-value seed list."""
     if len(value) not in (1, 2):
         raise ValueError(SIMULATION_SEED_LENGTH_ERROR)
@@ -70,7 +70,7 @@ class SimtelSeeds:
     def initialize_seeds(self, site, model_version, zenith_angle, azimuth_angle):
         """Initialize seeds based on provided parameters."""
         if isinstance(self.simulation_seed, list):
-            fixed_instrument, simulation_seed = _split_simulation_seed(self.simulation_seed)
+            fixed_instrument, simulation_seed = split_simulation_seed(self.simulation_seed)
             if fixed_instrument is not None:
                 return self._set_fixed_seeds()
             self.simulation_seed = simulation_seed
@@ -210,7 +210,7 @@ def instance_seed_pairs(instances=1, context=None):
     instrument = context.args.get("instrument_seed")
     simulation = context.args.get("simulation_seed")
     if isinstance(simulation, list | tuple):
-        fixed_instrument, simulation = _split_simulation_seed(simulation)
+        fixed_instrument, simulation = split_simulation_seed(simulation)
         if fixed_instrument is not None:
             instrument = fixed_instrument
     instrument = instrument or random.seeds(max_seed=SIMTEL_MAX_SEED)

@@ -15,6 +15,7 @@ from simtools.runners.stages import (
 from simtools.simtel.simtel_seeds import instance_seed_pairs
 from simtools.simulation_software import light_sources
 from simtools.utils import value_conversion
+from simtools.utils.run_seeds import derive_seed
 
 LIGHT_EMISSION_DIRECTORY = "light_emission"
 
@@ -163,7 +164,11 @@ class LightSourceStage(CatalogStage):
         """
         if input_file is not None:
             raise ValueError("A light source does not read an input product or stream.")
-        request = dataclasses.replace(self.request, run_number=run_number)
+        request = dataclasses.replace(
+            self.request,
+            run_number=run_number,
+            seed=derive_seed(self.request.seed, "light_source", run_number),
+        )
         streamed = isinstance(output, StreamTo)
         downstream = single_downstream(output, self.name) if streamed else None
         target = None if streamed else self.output_file(run_number)

@@ -15,7 +15,7 @@ from simtools.runners.stages import (
 )
 from simtools.simulation_software.obdeect.optics import trace_stream_command, write_optical_model
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
-from simtools.simulation_software.optics import optics_requests
+from simtools.simulation_software.optics import optics_requests, requests_of_run
 from simtools.simulation_software.programs import STDIO
 
 
@@ -34,15 +34,18 @@ class ObdeectOpticsStage(CatalogStage):
         Model of each telescope (its optical model is compiled from it).
     run_files : RunnerServices
         File naming of the run.
+    seed_file : pathlib.Path or None
+        Instrument seed file of the array: the instrument seed of each run is taken from it.
     """
 
     streams = True
 
-    def __init__(self, requests, telescope_models, run_files):
+    def __init__(self, requests, telescope_models, run_files, seed_file=None):
         """Initialize ObdeectOpticsStage."""
         self.requests = tuple(requests)
         self.telescope_models = tuple(telescope_models)
         self.run_files = run_files
+        self.seed_file = seed_file
         self.file_list = None
 
     @classmethod
@@ -62,7 +65,14 @@ class ObdeectOpticsStage(CatalogStage):
             threads=_threads(options, inputs.args),
         )
         telescopes = [array_model.telescope_models[r.telescope_name] for r in requests]
-        return [cls(requests, telescopes, files_of_run(inputs, label))]
+        return [
+            cls(
+                requests,
+                telescopes,
+                files_of_run(inputs, label),
+                seed_file=array_model.run_seeds.run_file,
+            )
+        ]
 
     def prepare(self, run_number, input_file=None, output=None):
         """
@@ -84,13 +94,14 @@ class ObdeectOpticsStage(CatalogStage):
         """
         if input_file is None:
             raise ValueError("The optics stage needs an input photon stream.")
+        requests = requests_of_run(self.requests, run_number, self.seed_file)
         model_files = []
-        for request, telescope_model in zip(self.requests, self.telescope_models):
+        for request, telescope_model in zip(requests, self.telescope_models):
             export_model_files(telescope_model, update_if_necessary=True)
             model_files.append(write_optical_model(request, telescope_model))
         streamed = isinstance(output, StreamTo)
         command = trace_stream_command(
-            self.requests,
+            requests,
             model_files,
             input_file=input_file,
             output_file=STDIO if streamed else self.output_file(run_number),
@@ -108,7 +119,7 @@ class ObdeectOpticsStage(CatalogStage):
                     resources_file,
                     self.name,
                     run_number,
-                    model_version=self.requests[0].model_version,
+                    model_version=requests[0].model_version,
                 )
             ),
             log_file,

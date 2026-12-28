@@ -20,6 +20,7 @@ from simtools.runners.stages import StageInputs
 from simtools.sim_events import file_info
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.utils.primary_particle import PrimaryParticle
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 
 logger = logging.getLogger()
 
@@ -319,6 +320,35 @@ def test_pack_for_register(
         assert handle.read() == "simtools"
 
 
+def test_pack_for_register_copies_obdeect_logs_and_resources(
+    array_simulator, mocker, tmp_test_directory
+):
+    source_dir = Path(str(tmp_test_directory)) / "obdeect_source"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    stage_files = {
+        "obdeect_optics_log": source_dir / "run000001.obdeect_optics.log",
+        "obdeect_optics_resources": source_dir / "run000001.obdeect_optics.resources.json",
+        "obdeect_camera_log": source_dir / "run000001.obdeect_camera.log",
+        "obdeect_camera_resources": source_dir / "run000001.obdeect_camera.resources.json",
+    }
+    for path in stage_files.values():
+        path.write_text("diagnostic", encoding=TEXT_ENCODING)
+    mocker.patch.object(
+        array_simulator,
+        "get_files",
+        side_effect=lambda file_type: [stage_files[file_type]] if file_type in stage_files else [],
+    )
+    array_simulator.array_models = [mocker.Mock(model_version="7.0.0")]
+    array_simulator.array_models[0].pack_model_files.return_value = []
+    directory_for_grid_upload = Path(str(tmp_test_directory)) / "upload"
+
+    array_simulator.pack_for_register(str(directory_for_grid_upload))
+
+    for path in stage_files.values():
+        uploaded = directory_for_grid_upload / path.name
+        assert uploaded.read_text(encoding=TEXT_ENCODING) == "diagnostic"
+
+
 def test_initialize_from_tool_configuration_with_corsika_file(shower_simulator, mocker):
     corsika_file = "test_corsika.corsika.gz"
     shower_simulator.context = shower_simulator.context.replace(args={"corsika_file": corsika_file})
@@ -434,6 +464,21 @@ def test_pack_for_register_with_multiple_versions(
         corsika_output,
         directory_for_grid_upload / Path(corsika_output),
     )
+
+
+def test_single_stage_chain_passes_every_model_version(array_simulator, mocker):
+    """A single-stage chain (sim_telarray from a CORSIKA file) runs one stage per model version."""
+    models = [mocker.Mock(), mocker.Mock()]
+    array_simulator.array_models = models
+    array_simulator.simulation_parameters = [mocker.Mock(), mocker.Mock()]
+    array_simulator.corsika_configurations = [None, None]
+    chain_runner = mocker.patch("simtools.runners.simulator.ChainRunner")
+
+    array_simulator._initialize_simulation_runner()
+
+    inputs = chain_runner.call_args.args[1]
+    assert inputs.array_models == tuple(models)
+    assert len(inputs.simulation_parameters) == 2
 
 
 @pytest.mark.parametrize(
@@ -1448,6 +1493,39 @@ def test_simulate(array_simulator, mocker):
         env={"SIM_TELARRAY_CONFIG_PATH": ""},
     )
     assert array_simulator._runtime == pytest.approx(2.5)
+
+
+def test_simulate_records_seeds_of_run(array_simulator, mocker):
+    def prepare_run(**_kwargs):
+        derive_seed(6, "atmosphere", 42)
+        derive_seed(6, "corsika0", 42)
+
+    mock_simulation_runner = mocker.Mock()
+    mock_simulation_runner.prepare_run.side_effect = prepare_run
+    mock_simulation_runner.environment.return_value = {}
+    array_simulator._simulation_runner = mock_simulation_runner
+    array_simulator.runner_service = mocker.Mock()
+    array_simulator.run_number = 42
+    array_simulator.array_models = [
+        mocker.Mock(model_version="6.0.2", run_seeds=RunSeeds(instrument=5, simulation=6)),
+        mocker.Mock(model_version="7.0.0", run_seeds=RunSeeds(instrument=15, simulation=16)),
+    ]
+    mocker.patch.object(array_simulator, "_get_corsika_file", return_value="corsika.file")
+    mocker.patch.object(array_simulator, "update_file_lists")
+    mocker.patch("simtools.job_execution.execution.run_command", return_value=mocker.Mock())
+
+    array_simulator.simulate()
+
+    assert array_simulator.seed_record() == {
+        "derived": {
+            "atmosphere": derive_seed(6, "atmosphere", 42),
+            "corsika0": derive_seed(6, "corsika0", 42),
+        },
+        "sim_telarray": {
+            "6.0.2": {"instrument": 5, "simulation": 6},
+            "7.0.0": {"instrument": 15, "simulation": 16},
+        },
+    }
 
 
 def test_save_file_lists(array_simulator, mocker, tmp_test_directory, caplog):

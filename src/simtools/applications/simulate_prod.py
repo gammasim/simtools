@@ -219,6 +219,7 @@ def _write_job_metadata(args_dict, simulator, output_directory):
     output_directory = Path(output_directory)
     manifest_path = output_directory / _JOB_METADATA_FILE
     manifest = build_production_job_manifest(args_dict, simulator, output_directory)
+    manifest["seeds"] = simulator.seed_record()
     validate_required_production_outputs(
         manifest["files"],
         manifest["configuration"]["simulation_software"],

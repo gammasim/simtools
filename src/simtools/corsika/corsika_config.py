@@ -25,6 +25,7 @@ from simtools.utils.geometry import (
 )
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
+from simtools.utils.run_seeds import derive_seed, record_seed
 
 
 def _format_repository_entry(parameters_from_repository, name):
@@ -610,14 +611,32 @@ class CorsikaConfig:
         )
 
     def _write_seeds(self, file):
-        """Generate and write the four CORSIKA seeds to the input file."""
+        """
+        Write the four CORSIKA seeds to the input file.
+
+        Unless ``corsika_seeds`` is given, the seeds are derived from the simulation seed of the
+        array and the run number. Without a configured simulation seed, the base seed is random.
+        The seeds written (given or derived) are recorded as roles ``corsika0`` to ``corsika3``.
+        """
         corsika_seeds = self.context.args.get("corsika_seeds", False)
         if not corsika_seeds:
-            corsika_seeds = seeds(n_seeds=4, max_seed=CORSIKA_MAX_SEED)
+            corsika_seeds = self._derived_corsika_seeds()
         if len(corsika_seeds) != 4:
             raise ValueError("Exactly 4 CORSIKA seeds must be provided.")
-        for s in corsika_seeds:
-            file.write(f"SEED {s} 0 0\n")
+        for index, seed in enumerate(corsika_seeds):
+            record_seed(f"corsika{index}", seed)
+            file.write(f"SEED {seed} 0 0\n")
+
+    def _derived_corsika_seeds(self):
+        """Return the four CORSIKA seeds of this run (one per CORSIKA seed index)."""
+        run_seeds = self.array_model.run_seeds
+        base_seed = (
+            run_seeds.simulation if run_seeds is not None else seeds(max_seed=CORSIKA_MAX_SEED)
+        )
+        return [
+            derive_seed(base_seed, f"corsika{index}", self.run_number) % CORSIKA_MAX_SEED + 1
+            for index in range(4)
+        ]
 
     def get_corsika_telescope_list(self):
         """

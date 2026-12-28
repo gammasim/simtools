@@ -23,7 +23,7 @@ from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_clas
 from simtools.sim_events.file_info import validate_camera_output
 from simtools.simulation.nsb import NsbSettings, airmass_scale
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 from tests.unit_tests.builders.obdeect_camera import (
     camera_parameters,
     camera_tables,
@@ -294,7 +294,7 @@ def test_prepare_runs_camera_with_one_model_per_telescope(stage, run_files):
     (line,) = stage.prepare(None, input_file="run000001.photon_stream.pst")
     tokens = _command_tokens(line)
     assert tokens[:3] == ["camera", "run", "run000001.photon_stream.pst"]
-    assert tokens[tokens.index("--seed") + 1] == "22"
+    assert tokens[tokens.index("--seed") + 1] == str(derive_seed(22, "camera"))
     assert "--nsb" in tokens
     assert "--output" not in tokens
     model_file = stage.camera_model_file(None, 0)
@@ -380,6 +380,16 @@ def test_stream_telescope_ids_of_a_shower_array(array_model):
         "LSTN-01": LIGHT_SOURCE_TELESCOPE_ID,
         "LSTN-02": LIGHT_SOURCE_TELESCOPE_ID,
     }
+
+
+def test_camera_seed_without_seed_file_depends_on_run(stage):
+    seeds = [
+        _option(_command_tokens(stage.prepare(n, input_file="photons.pst")[0]), "--seed")[0]
+        for n in (1, 2)
+    ]
+
+    assert seeds[0] != seeds[1]
+    assert seeds[0] == str(derive_seed(22, "camera", 1))
 
 
 def test_camera_seed_uses_run_and_seed_file(array_model, run_files, tmp_test_directory):
