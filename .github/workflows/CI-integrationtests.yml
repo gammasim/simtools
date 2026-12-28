@@ -145,10 +145,14 @@ jobs:
             sed -n 's/^corsika_tables_ref=//p')
           CORSIKA_TABLES_REVISION=$(printf '%s\n' "$CATALOG_OUTPUT" | \
             sed -n 's/^corsika_tables_revision=//p')
+          CORSIKA_TABLES_SOURCE_URL=$(printf '%s\n' "$CATALOG_OUTPUT" | \
+            sed -n 's/^corsika_tables_source_url=//p')
           test -n "$CORSIKA_TABLES_REF"
+          test -n "$CORSIKA_TABLES_SOURCE_URL"
           {
             echo "CORSIKA_TABLES_REF=$CORSIKA_TABLES_REF"
             echo "CORSIKA_TABLES_REVISION=$CORSIKA_TABLES_REVISION"
+            echo "CORSIKA_TABLES_SOURCE_URL=$CORSIKA_TABLES_SOURCE_URL"
           } >> "$GITHUB_ENV"
           echo "version=${CORSIKA_TABLES_REVISION:-$CORSIKA_TABLES_REF}" >> "$GITHUB_OUTPUT"
 
@@ -165,7 +169,7 @@ jobs:
         env:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         run: |
-          repo_url="https://github.com/gammasim/corsika7-interaction-tables.git"
+          mirror_url="https://github.com/gammasim/corsika7-interaction-tables.git"
           export GIT_LFS_SKIP_SMUDGE=1  # disable automatic downloading of all LFS files
 
           CLONE_DIR="${IT_NAME}-clone"
@@ -173,13 +177,22 @@ jobs:
           rm -rf "$CLONE_DIR"
           CLONE_SUCCESS=false
 
-          if [[ -z "$CTAO_GITLAB_MIRROR" ]]; then
-            echo "The CTAO_GITLAB_MIRROR secret is required for the GitHub mirror."
-          else
+          # The private GitHub mirror (requires the CTAO_GITLAB_MIRROR token) is tried first;
+          # the primary source (GitLab) is the backup and the only source without the token.
+          REPO_URLS=()
+          if [[ -n "$CTAO_GITLAB_MIRROR" ]]; then
+            REPO_URLS+=("$mirror_url")
             GIT_AUTH_HEADER=$(printf 'x-access-token:%s' "$CTAO_GITLAB_MIRROR" | base64 -w0)
-            GIT_CLONE_ARGS=(
-              -c "http.extraheader=AUTHORIZATION: basic $GIT_AUTH_HEADER"
-            )
+          else
+            echo "CTAO_GITLAB_MIRROR is not available; skipping the GitHub mirror."
+          fi
+          REPO_URLS+=("$CORSIKA_TABLES_SOURCE_URL")
+
+          for repo_url in "${REPO_URLS[@]}"; do
+            GIT_CLONE_ARGS=()
+            if [[ "$repo_url" == "$mirror_url" ]]; then
+              GIT_CLONE_ARGS=(-c "http.extraheader=AUTHORIZATION: basic $GIT_AUTH_HEADER")
+            fi
             for attempt in $(seq 1 "$CLONE_ATTEMPTS"); do
               if git \
                 "${GIT_CLONE_ARGS[@]}" \
@@ -220,7 +233,11 @@ jobs:
                 sleep "$RETRY_SLEEP_SECONDS"
               fi
             done
-          fi
+            if [[ "$CLONE_SUCCESS" == true ]]; then
+              break
+            fi
+            echo "Repository $repo_url failed; trying the next repository."
+          done
 
           if [ "$CLONE_SUCCESS" = false ] && [ ! -d "$CACHE_DIR" ]; then
             echo "Failed to clone CORSIKA interaction tables $CORSIKA_TABLES_REF and no cache is available."

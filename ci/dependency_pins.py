@@ -6,12 +6,14 @@ A section of ``dependency_versions.yml`` with a ``version`` key (for example
 single source of these versions. Subcommands:
 
 - ``check-pyproject``: ``pyproject.toml`` must require exactly each pinned version (``==``).
-- ``check-installed``: each installed package must have its pinned version, unless CI resolved
-  a companion ref for it (see ``ci/companion_refs.py``), which installs it from source.
+- ``check-installed``: each pinned package must be installed in its pinned version, unless it
+  was installed from a source directory or a VCS URL (PEP 610 ``direct_url.json``), as the CI
+  companion installation (``ci/companion_refs.py install``) does.
 """
 
 import argparse
 import importlib.util
+import json
 import sys
 import tomllib
 from importlib import metadata
@@ -100,13 +102,18 @@ def installed_version(package):
         return None
 
 
-def companion_ref(package):
-    """Return (ref, reason) of a resolved companion ref for the package, or (None, None)."""
-    companion_refs = _companion_refs()
-    if package not in companion_refs.REPOSITORIES:
-        return None, None
-    ref, reason = companion_refs.resolve_ref(package, None)
-    return (ref, reason) if ref is not None else (None, None)
+def source_url(package):
+    """Return the URL a package was installed from if it is a directory or VCS, else None."""
+    try:
+        text = metadata.distribution(package).read_text("direct_url.json")
+    except metadata.PackageNotFoundError:
+        return None
+    if not text:
+        return None
+    direct_url = json.loads(text)
+    if "dir_info" in direct_url or "vcs_info" in direct_url:
+        return direct_url["url"]
+    return None
 
 
 def _report(errors):
@@ -127,13 +134,13 @@ def command_check_pyproject(args):
 
 
 def command_check_installed(args):
-    """Return 0 if each pinned package is installed in its version or uses a companion ref."""
+    """Return 0 if each pinned package is installed in its version or from source."""
     errors = []
     for package, expected in pinned_versions(args.catalog).items():
         installed = installed_version(package)
-        ref, reason = companion_ref(package)
-        if ref is not None:
-            print(f"{package} {installed} from ref '{ref}' ({reason}); {expected} not enforced.")
+        url = source_url(package) if installed is not None else None
+        if url is not None:
+            print(f"{package} {installed} installed from source {url}; {expected} not enforced.")
             continue
         error = installed_error(package, installed, expected)
         if error:

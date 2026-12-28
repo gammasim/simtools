@@ -1,7 +1,7 @@
 """Tests for ci/dependency_pins.py (loaded from its path; it is not part of the package)."""
 
 import importlib.util
-import os
+import json
 from importlib import metadata
 from pathlib import Path
 
@@ -22,14 +22,20 @@ def _load_module():
 dependency_pins = _load_module()
 
 
-@pytest.fixture(autouse=True)
-def clean_environment(monkeypatch):
-    """Remove CI branch and companion variables so no companion ref resolves by accident."""
-    names = ["GITHUB_HEAD_REF", "GITHUB_REF_NAME", "GITHUB_REF_TYPE", "CI_COMMIT_BRANCH"]
-    names += ["CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"]
-    names += [name for name in os.environ if name.startswith("COMPANION_")]
-    for name in names:
-        monkeypatch.delenv(name, raising=False)
+@pytest.fixture
+def fake_distribution(tmp_test_directory, monkeypatch):
+    """Return a function that installs a distribution 'fakepkg' on a prepended sys.path entry."""
+
+    def install(version, direct_url=None):
+        dist_info = Path(tmp_test_directory) / "site" / f"fakepkg-{version}.dist-info"
+        dist_info.mkdir(parents=True)
+        metadata_text = f"Metadata-Version: 2.1\nName: fakepkg\nVersion: {version}\n"
+        (dist_info / "METADATA").write_text(metadata_text, encoding="utf-8")
+        if direct_url is not None:
+            (dist_info / "direct_url.json").write_text(json.dumps(direct_url), encoding="utf-8")
+        monkeypatch.syspath_prepend(str(dist_info.parent))
+
+    return install
 
 
 def _write_catalog(directory, **versions):
@@ -117,11 +123,25 @@ def test_installed_version():
     assert dependency_pins.installed_version("not-an-installed-package") is None
 
 
-def test_companion_ref(monkeypatch):
-    assert dependency_pins.companion_ref("pytest") == (None, None)
-    assert dependency_pins.companion_ref("obdeect") == (None, None)
-    monkeypatch.setenv("COMPANION_OBDEECT_REF", "obdeect-19")
-    assert dependency_pins.companion_ref("obdeect") == ("obdeect-19", "override")
+@pytest.mark.parametrize(
+    ("direct_url", "expected"),
+    [
+        ({"url": "file:///tmp/obdeect", "dir_info": {}}, "file:///tmp/obdeect"),
+        (
+            {"url": "https://example.invalid/obdeect.git", "vcs_info": {"vcs": "git"}},
+            "https://example.invalid/obdeect.git",
+        ),
+        ({"url": "file:///tmp/fakepkg-1.0.tar.gz", "archive_info": {}}, None),
+        (None, None),
+    ],
+)
+def test_source_url(fake_distribution, direct_url, expected):
+    fake_distribution("1.0", direct_url)
+    assert dependency_pins.source_url("fakepkg") == expected
+
+
+def test_source_url_missing_package():
+    assert dependency_pins.source_url("not-an-installed-package") is None
 
 
 def test_main_check_pyproject(tmp_test_directory, capsys):
@@ -149,11 +169,26 @@ def test_main_check_installed_reports_mismatch(tmp_test_directory, capsys):
     assert "differs from pytest 999.0.0" in capsys.readouterr().err
 
 
-def test_main_check_installed_skips_companion_ref(tmp_test_directory, monkeypatch, capsys):
-    monkeypatch.setenv("COMPANION_OBDEECT_REF", "obdeect-19")
-    catalog = _write_catalog(tmp_test_directory, obdeect="999.0.0")
+def test_main_check_installed_skips_source_install(tmp_test_directory, fake_distribution, capsys):
+    fake_distribution("1.0", {"url": "file:///tmp/fakepkg", "dir_info": {}})
+    catalog = _write_catalog(tmp_test_directory, fakepkg="999.0.0")
     assert dependency_pins.main(["--catalog", str(catalog), "check-installed"]) == 0
-    assert "from ref 'obdeect-19' (override)" in capsys.readouterr().out
+    assert "installed from source file:///tmp/fakepkg" in capsys.readouterr().out
+
+
+def test_main_check_installed_enforces_archive_install(
+    tmp_test_directory, fake_distribution, capsys
+):
+    fake_distribution("1.0", {"url": "file:///tmp/fakepkg-1.0.tar.gz", "archive_info": {}})
+    catalog = _write_catalog(tmp_test_directory, fakepkg="999.0.0")
+    assert dependency_pins.main(["--catalog", str(catalog), "check-installed"]) == 1
+    assert "differs from fakepkg 999.0.0" in capsys.readouterr().err
+
+
+def test_main_check_installed_reports_missing_package(tmp_test_directory, capsys):
+    catalog = _write_catalog(tmp_test_directory, not_an_installed_package="1.0.0")
+    assert dependency_pins.main(["--catalog", str(catalog), "check-installed"]) == 1
+    assert "not_an_installed_package is not installed" in capsys.readouterr().err
 
 
 def test_main_reports_invalid_catalog(tmp_test_directory, capsys):

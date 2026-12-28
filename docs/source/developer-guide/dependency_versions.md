@@ -108,8 +108,8 @@ A catalog section with a `version` key, such as `obdeect.version`, pins the Pyth
 the same name and is the only source of its version. `pyproject.toml` requires exactly this
 version (`obdeect==<version>`); the pre-commit hook `dependency-pins` checks this, so change
 both files together. CI workflows check the installed packages with
-`python ci/dependency_pins.py check-installed`, which skips a package when a companion ref is
-in use for it. The `CI-obdeect-canary` workflow runs the unit tests nightly against the latest
+`python ci/dependency_pins.py check-installed`, which skips a package installed from a source
+directory or a VCS URL, as the companion installation does. The `CI-obdeect-canary` workflow runs the unit tests nightly against the latest
 obdeect release and obdeect `main`.
 
 The CI of simtools and of the repositories that use it selects development branches of

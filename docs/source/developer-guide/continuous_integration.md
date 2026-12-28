@@ -10,7 +10,7 @@ The simtools continuous integration tests, lints, and builds code, documentation
 | `CI-linter` | x | - | opened, synchronize | - | - | nightly |
 | `CI-unittests` | x | `docs/**`, `tests/integration_tests/**` | opened, synchronize | - | x | nightly |
 | `CI-integrationtests` | x | `docs/**`, `tests/unit_tests/**` | opened, synchronize | - | x | nightly |
-| `CI-differential` | x | `docs/**`, `tests/unit_tests/**` | opened, synchronize, labeled | - | - | - |
+| `CI-differential` | x | `docs/**`, `tests/unit_tests/**` | opened, synchronize | - | - | - |
 | `CI-obdeect-canary` | - | - | - | - | - | nightly |
 | `CI-test-benchmarks` | - | - | - | main | - | nightly |
 | `CI-schema-validation` | x | `src/simtools/schemas/model_parameters`, `src/simtools/schemas/test_config` | - | - | - | - |
