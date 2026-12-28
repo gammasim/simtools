@@ -341,6 +341,7 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
     thresholds = sorted(set(nsb_stats.keys()) | set(proton_stats.keys()))
     nsb_error_column = "NSB error (Hz)"
     nsb_rate_column = "NSB rate (Hz)"
+    nsb_upper_limit_column = "NSB upper limit (Hz)"
     proton_error_column = "Proton error (Hz)"
     proton_rate_column = "Proton rate (Hz)"
 
@@ -353,6 +354,10 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
             ],
             nsb_error_column: [
                 nsb_stats[threshold]["error_hz"] if threshold in nsb_stats else np.nan
+                for threshold in thresholds
+            ],
+            nsb_upper_limit_column: [
+                nsb_stats[threshold]["upper_limit_hz"] if threshold in nsb_stats else np.nan
                 for threshold in thresholds
             ],
             proton_rate_column: [
@@ -369,6 +374,7 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
     for column_name in (
         nsb_rate_column,
         nsb_error_column,
+        nsb_upper_limit_column,
         proton_rate_column,
         proton_error_column,
     ):

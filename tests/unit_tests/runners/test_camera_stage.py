@@ -404,7 +404,7 @@ def test_shower_camera_command_passes_array_trigger(stage):
     assert json.loads(config_file.read_text(encoding="utf-8")) == stage.array_config
 
 
-def test_export_array_trigger_uses_layout_and_atmosphere(tmp_test_directory):
+def test_export_array_trigger_uses_layout_and_atmosphere(tmp_test_directory, run_context):
     directory = Path(tmp_test_directory)
     (directory / "profile.dat").write_text(
         "0 1 1 0.0003 1 1 1\n4 1 1 0.0001 1 1 1\n", encoding="utf-8"
@@ -421,6 +421,8 @@ def test_export_array_trigger_uses_layout_and_atmosphere(tmp_test_directory):
         "array_triggers": [trigger],
     }
     site = SimpleNamespace(
+        site="North",
+        model_version="6.0.2",
         model_files_exported=True,
         config_file_directory=directory,
         get_parameter_value=site_values.__getitem__,
@@ -444,11 +446,31 @@ def test_export_array_trigger_uses_layout_and_atmosphere(tmp_test_directory):
         layout_name="test",
         telescope_models={"LSTN-01": telescope(0), "LSTN-02": telescope(50)},
     )
-    config = camera_stage._export_array_trigger(array)
+    config = camera_stage._export_array_trigger(array, run_context)
     assert [t["telescope"] for t in config["telescopes"]] == [1, 2]
     assert config["telescopes"][1]["x"] == 50
     assert config["groups"][0]["multiplicity"] == 2
     assert config["groups"][0]["min_separation"] == 30
+
+
+def test_export_array_trigger_keeps_profiles_of_sites_and_model_versions(
+    ecsv_atmosphere_models, run_context
+):
+    """Sites and model versions sharing an output directory keep their own profiles."""
+    for case in ecsv_atmosphere_models:
+        site_model = case.array_model.site_model
+        site_model.parameters["array_triggers"] = {"value": [], "type": "dict", "unit": None}
+        camera_stage._export_array_trigger(
+            SimpleNamespace(site_model=site_model, layout_name="test", telescope_models={}),
+            run_context,
+        )
+
+    profiles = run_context.paths.get_output_directory().rglob("atmosphere-profile.dat")
+    altitudes = [
+        float(profile.read_text(encoding="utf-8").splitlines()[-1].split()[0])
+        for profile in profiles
+    ]
+    assert sorted(altitudes) == pytest.approx([case.altitude for case in ecsv_atmosphere_models])
 
 
 def test_camera_model_carries_simtools_scaled_nsb():

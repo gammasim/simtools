@@ -320,7 +320,7 @@ def test_write_bias_curve_ecsv_writes_combined_table(tmp_path):
     output_file = tmp_path / "bias.ecsv"
 
     bias_curve_generator._write_bias_curve_ecsv(
-        nsb_stats={220: {"rate_hz": 100.125, "error_hz": 1.234}},
+        nsb_stats={220: {"rate_hz": 100.125, "error_hz": 1.234, "upper_limit_hz": np.nan}},
         proton_stats={
             220: {"rate_hz": 5.987, "error_hz": 0.456},
             240: {"rate_hz": 7.0, "error_hz": 0.0},
@@ -340,7 +340,33 @@ def test_write_bias_curve_ecsv_writes_combined_table(tmp_path):
     assert table["Proton error (Hz)"][1] == pytest.approx(0.0)
 
     output_text = output_file.read_text(encoding="utf-8")
-    assert "220 100.12 1.23 5.99 0.46" in output_text
+    assert "220 100.12 1.23 nan 5.99 0.46" in output_text
+
+
+def test_bias_curve_table_has_nsb_upper_limit_without_nsb_table_file(tmp_test_directory):
+    for run, (threshold, n_triggers) in enumerate([(220, 5), (240, 0)], start=1):
+        file_name = f"gamma_run{run:06d}"
+        hdf5_file = tmp_test_directory / f"{file_name}.reduced_event_data.hdf5"
+        _write_file_info_hdf5(hdf5_file, f"{file_name}.simtel.zst", threshold=threshold)
+        for path, n_rows in (("SHOWERS", 100), ("TRIGGERS", n_triggers)):
+            Table({"event_id": np.arange(n_rows)}).write(
+                hdf5_file, path=path, format="hdf5", append=True
+            )
+    output_file = tmp_test_directory / "bias.ecsv"
+
+    # no nsb_table_file: the bias-curve table is the only NSB output
+    nsb_stats = bias_curve_generator._extract_nsb_rates(
+        _base_args(tmp_test_directory), time_window=0.001
+    )
+    bias_curve_generator._write_bias_curve_ecsv(
+        nsb_stats, {260: {"rate_hz": 7.0, "error_hz": 0.0}}, output_file
+    )
+
+    table = Table.read(output_file, format="ascii.ecsv")
+    assert list(table["threshold"]) == [220, 240, 260]
+    np.testing.assert_allclose(table["NSB rate (Hz)"], [50.0, 0.0, np.nan])
+    # 95 % upper limit of 3 counts in 100 events of 1 ms
+    np.testing.assert_allclose(table["NSB upper limit (Hz)"], [np.nan, 30.0, np.nan])
 
 
 def test_generate_bias_curves_raises_when_no_nsb_inputs_exist(tmp_path):

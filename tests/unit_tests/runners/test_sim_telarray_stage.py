@@ -9,7 +9,11 @@ import pytest
 from astropy.table import Column, Table
 
 from simtools.runners.chain_spec import parse_chain
-from simtools.runners.sim_telarray_stage import LightSimTelArrayStage, bypass_level
+from simtools.runners.sim_telarray_stage import (
+    LightSimTelArrayStage,
+    _zero_transmission,
+    bypass_level,
+)
 from simtools.runners.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.simtel.simtel_runner import OpticsBypass
 
@@ -681,27 +685,19 @@ def test_zero_transmission_directory_differs_from_atmosphere_stage_directory():
     assert sim_telarray_stage.ZERO_TRANSMISSION_DIRECTORY != atmosphere_stage.OUTPUT_DIRECTORY
 
 
-def test_zero_transmission_directory_depends_on_site_and_model_version(tmp_path):
-    """Sites and model versions write their transmission tables to separate directories."""
-    from simtools.runners import sim_telarray_stage
+def test_zero_transmission_tables_of_sites_and_model_versions_stay_intact(
+    ecsv_atmosphere_models, run_context
+):
+    """Sites and model versions sharing an output directory keep their own tables."""
+    tables = [
+        _zero_transmission(case.array_model.site_model, run_context)
+        for case in ecsv_atmosphere_models
+    ]
 
-    context = SimpleNamespace(
-        paths=SimpleNamespace(
-            get_output_directory=lambda parts: tmp_path.joinpath(*parts),
-        )
-    )
-    site_model = SimpleNamespace(site="North", model_version="6.0.0")
-
-    with (
-        patch.object(
-            sim_telarray_stage,
-            "export_atmosphere_files",
-            return_value=(tmp_path / "profile.dat", tmp_path / "transmission.dat"),
-        ) as export_files,
-        patch.object(sim_telarray_stage, "write_zero_transmission") as write_zero,
-    ):
-        sim_telarray_stage._zero_transmission(site_model, context)
-
-    expected_directory = tmp_path / "atmosphere_zero" / "North" / "6.0.0"
-    assert export_files.call_args.args[1] == expected_directory
-    assert write_zero.call_args.args[1] == expected_directory
+    assert len(set(tables)) == len(ecsv_atmosphere_models)
+    for case, table in zip(ecsv_atmosphere_models, tables, strict=True):
+        assert table.read_text(encoding="utf-8").splitlines() == [
+            f"# H1= {case.altitude}",
+            f"{case.wavelength} 0",
+            "1000 0",
+        ]
