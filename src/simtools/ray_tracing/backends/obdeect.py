@@ -46,7 +46,16 @@ def camera_window_options(records, camera_window="sphere"):
     """Trace the configured window shape unless the flat approximation is requested."""
     if camera_window not in ("sphere", "flat"):
         raise ValueError(f"Unknown camera_window mode {camera_window!r}, expected sphere or flat.")
-    return {"camera_window": camera_window} if "camera_window_parameters" in records else {}
+    if "camera_window_parameters" not in records:
+        return {}
+    if camera_window == "flat":
+        value = (records.get("camera_filter") or {}).get("value")
+        if value is None or str(value).strip().lower() in ("", "none"):
+            raise ValueError(
+                "camera_window=flat requires an active camera_filter for a modelled window. "
+                "Provide a filter table or use camera_window=sphere to trace the window."
+            )
+    return {"camera_window": camera_window}
 
 
 def light_source_request(request):

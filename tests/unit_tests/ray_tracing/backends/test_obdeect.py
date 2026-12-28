@@ -96,6 +96,7 @@ def toy_telescope(tmp_test_directory, mocker):
 
 def test_camera_window_options():
     assert camera_window_options({"mirror_class": _record(0)}) == {}
+    assert camera_window_options({"mirror_class": _record(0)}, "flat") == {}
     window = _record({"shape": "sphere"})
     assert camera_window_options({"camera_window_parameters": window}) == {
         "camera_window": "sphere"
@@ -103,6 +104,22 @@ def test_camera_window_options():
     for value in ("none", "None", "", None, "filter.ecsv"):
         records = {"camera_window_parameters": window, "camera_filter": _record(value)}
         assert camera_window_options(records) == {"camera_window": "sphere"}
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", "none", " None "])
+def test_flat_window_rejects_disabled_camera_filter(value):
+    records = {
+        "camera_window_parameters": _record({"shape": "sphere"}),
+        "camera_filter": _record(value, file=True),
+    }
+    with pytest.raises(ValueError, match="camera_window=flat requires an active camera_filter"):
+        camera_window_options(records, "flat")
+
+
+def test_flat_window_requires_camera_filter(toy_telescope):
+    toy_telescope.parameters["camera_window_parameters"] = _record({"shape": "flat"})
+    with pytest.raises(ValueError, match="camera_window=flat requires an active camera_filter"):
+        ObdeectRayTracer(toy_telescope).optical_model(20.0, 4, camera_window="flat")
 
 
 def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mocker):
@@ -115,6 +132,7 @@ def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mock
     toy_telescope.parameters["camera_window_parameters"] = _record({"shape": "sphere"})
     tracer.optical_model(20.0, 4)
     assert compile_records.call_args.kwargs["camera_window"] == "sphere"
+    toy_telescope.parameters["camera_filter"] = _record("filter.ecsv", file=True)
     tracer.optical_model(20.0, 4, camera_window="flat")
     assert compile_records.call_args.kwargs["camera_window"] == "flat"
     with pytest.raises(ValueError, match="Unknown camera_window mode"):

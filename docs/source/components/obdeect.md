@@ -49,8 +49,9 @@ flat plates and spherical shells. The camera filter table describes the same win
   photons that have passed through a traced window.
 - For a downstream sim_telarray camera, simtools sets `camera_filter = none` only for
   telescopes with a traced window. Other telescopes retain their configured filters.
-- `obdeect_optics:camera_window=flat` skips the window trace and leaves transmission to
-  the camera filter. Native sim_telarray optics also use the configured filter.
+- `obdeect_optics:camera_window=flat` skips the window trace. Each telescope with
+  `camera_window_parameters` must then have a `camera_filter` table that accounts for
+  window transmission. Native sim_telarray optics also use the configured filter.
 
 ### Air showers
 
@@ -98,6 +99,27 @@ simtools-simulate-illuminator \
   `bypass_optics`. The value `1` or `2` follows the mirror class of the telescope (single or dual
   mirror), `3` applies no optical depth at all.
 
+### Flasher streams in Python
+
+Build the request from the calibration, telescope and site models. To reproduce a run, reuse
+the same models, configuration and seed. A saved JSON request without the camera height
+cannot determine where to aim the photons.
+
+```python
+import subprocess
+
+from simtools.simulation_software.light_sources import flasher_request
+from simtools.simulation_software.obdeect.sources import flasher_command
+
+request = flasher_request(calibration_model, telescope_model, site_model, config, seed=seed)
+command = flasher_command(request, work_directory, output="flasher.pst")
+subprocess.run(command, check=True)
+```
+
+The output contains telescope-frame photons. Pass it to `obdeect_optics` to obtain photons at
+the camera entrance. Configure `simulation_models_path` when loading the models. The command
+builders `source_command`, `flasher_command` and `illuminator_command` take a prepared request.
+
 ### What obdeect applies, and what sim_telarray applies
 
 Each module records in the photon stream which efficiency factors it has applied, so no factor is
@@ -113,8 +135,9 @@ applies a factor itself or uses a scaled table.
 - If the telescope model describes the telescope structure (`telescope_structure`), obdeect traces
   its shadows and does not apply `telescope_transmission`. sim_telarray does not simulate the
   structure.
-- obdeect stops at the camera entrance: camera windows, light guides and the camera simulation are
-  sim_telarray's.
+- When sim_telarray follows `obdeect_optics`, it simulates the light guides and camera
+  response. It applies the camera filter only if obdeect did not trace the
+  [camera window](#camera-window).
 
 ## Notes
 
