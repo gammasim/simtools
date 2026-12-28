@@ -16,6 +16,7 @@ from simtools.data_model.metadata_keys import OBSERVATORY_KEY, normalize_observa
 from simtools.io.ascii_handler import collect_data_from_file
 from simtools.job_execution.job import JobSpec
 from simtools.layout.array_layout_utils import resolve_array_layout_name
+from simtools.production_configuration import source_offset
 from simtools.runners.chain_spec import parse_chain
 from simtools.runners.stages import get_stage_class, stage_role
 from simtools.science_tests.seeds import derive_job_seeds
@@ -525,6 +526,7 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         parser.error(
             "Job grid row(s) missing array_layout_name: " + ", ".join(map(str, missing_layout_rows))
         )
+    _validate_source_offsets(rows, parser)
     is_parameter_scan = any(row.get("model_parameter_set") for row in rows)
 
     is_local = args_dict.get("backend", "local") == "local"
@@ -543,6 +545,16 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         args_dict.update(job_grid_row_to_simulate_prod_args(selected_row, metadata))
         args_dict.update(_job_seed_arguments(selected_row, args_dict.get("base_seed")))
         _validate_simulation_arguments(args_dict, parser)
+
+
+def _validate_source_offsets(rows, parser):
+    """Reject job-grid rows with a negative source offset (local and dispatched runs)."""
+    for i, row in enumerate(rows, start=1):
+        if row.get(source_offset.OFFSET_ROW_KEY) is not None:
+            try:
+                source_offset.validate_source_offset(row[source_offset.OFFSET_ROW_KEY])
+            except ValueError as exc:
+                parser.error(f"Job grid row {i}: {exc}")
 
 
 def _select_rows(args_dict, rows, is_parameter_scan, job_grid_row_is_explicit, parser):

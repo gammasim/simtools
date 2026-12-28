@@ -11,10 +11,18 @@ from simtools.constants import CORSIKA_MAX_SEED
 from simtools.corsika.input_writer import format_parameter
 from simtools.model.model_parameter import ModelParameter
 from simtools.sim_events import file_info
-from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES, SimulationParameters
+from simtools.sim_events.simulation_parameters import (
+    CALIBRATION_RUN_MODES,
+    SimulationParameters,
+    reject_source_offset_with_input_file,
+)
 from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import value_conversion
-from simtools.utils.geometry import geographic_to_corsika_azimuth, offset_source_direction
+from simtools.utils.geometry import (
+    geographic_to_corsika_azimuth,
+    offset_source_direction,
+    source_zenith_angle,
+)
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
 
@@ -145,6 +153,7 @@ class CorsikaConfig:
         if self.is_calibration_run():
             config["USER_INPUT"] = self._corsika_configuration_for_dummy_simulations(args)
         elif args.get("corsika_file", None) is not None:
+            reject_source_offset_with_input_file(args)
             config["USER_INPUT"] = self._corsika_configuration_from_corsika_file(
                 args["corsika_file"]
             )
@@ -197,10 +206,11 @@ class CorsikaConfig:
             phip = self.config["USER_INPUT"]["PHIP"]
             thetap = self.config["USER_INPUT"]["THETAP"]
             azimuth = self._to_corsika_phi(0.5 * (phip[0] + phip[1]))
-            zenith = 0.5 * (thetap[0] + thetap[1])
+            zenith = primary_zenith = 0.5 * (thetap[0] + thetap[1])
         else:
             azimuth = args.get("azimuth_angle", 0.0 * u.deg).to("deg").value
             zenith = args.get("zenith_angle", 20.0 * u.deg).to("deg").value
+            primary_zenith = source_zenith_angle(args)
 
         self.azimuth_angle = round(azimuth, 2)
         self.zenith_angle = round(zenith, 2)
@@ -208,8 +218,9 @@ class CorsikaConfig:
         self.curved_atmosphere_min_zenith_angle = (
             args.get("curved_atmosphere_min_zenith_angle", 90.0 * u.deg).to("deg").value
         )
+        # the atmosphere follows the primary direction, not the telescope pointing
         self.use_curved_atmosphere = {
-            "zenith_angle": zenith * u.deg,
+            "zenith_angle": primary_zenith * u.deg,
             "curved_atmosphere_min_zenith_angle": self.curved_atmosphere_min_zenith_angle * u.deg,
         }
 

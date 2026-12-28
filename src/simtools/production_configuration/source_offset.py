@@ -45,6 +45,23 @@ def merge_zero_offset_points(points):
     return merged
 
 
+def validate_source_offset(offset):
+    """Raise if a source offset is negative.
+
+    Parameters
+    ----------
+    offset : astropy.units.Quantity
+        Source offset.
+
+    Raises
+    ------
+    ValueError
+        If the offset is negative.
+    """
+    if offset < 0.0 * u.deg:
+        raise ValueError(f"The source offset must not be negative; got {offset}.")
+
+
 def source_offset_fields(point, view_cone_max):
     """Return the job-row fields for the source offset of a grid point.
 
@@ -63,11 +80,13 @@ def source_offset_fields(point, view_cone_max):
     Raises
     ------
     ValueError
-        If a non-zero offset is combined with a non-zero view cone (diffuse run).
+        If the offset is negative or a non-zero offset is combined with a non-zero view cone
+        (diffuse run).
     """
     if OFFSET_AXIS not in point:
         return {}
     offset = point[OFFSET_AXIS]
+    validate_source_offset(offset)
     if offset > 0.0 * u.deg and view_cone_max > 0.0 * u.deg:
         raise ValueError(
             f"A non-zero source offset ({offset}) requires a point-source run, but the "

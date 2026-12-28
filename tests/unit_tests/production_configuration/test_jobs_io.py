@@ -622,3 +622,28 @@ def test_source_offset_is_job_grid_exclusive_and_simulate_prod_option():
     )
     assert parsed.source_offset.to_value(u.deg) == pytest.approx(2.0)
     assert parsed.source_position_angle.to_value(u.deg) == pytest.approx(30.0)
+
+
+@pytest.mark.parametrize("backend", ["local", "htcondor"])
+def test_resolve_job_grid_arguments_rejects_negative_source_offset(
+    tmp_test_directory, capsys, backend
+):
+    grid_file = Path(tmp_test_directory) / "grid.ecsv"
+    rows = [
+        {**_job_rows()[0], "source_offset": 0.0 * u.deg, "source_position_angle": 0.0 * u.deg},
+        {
+            **_job_rows()[0],
+            "run_number": 11,
+            "source_offset": -2.0 * u.deg,
+            "source_position_angle": 0.0 * u.deg,
+        },
+    ]
+    jobs_io.serialize_job_grid(rows, grid_file, metadata=_metadata())
+    args = {"job_grid_file": str(grid_file), "job_grid_row": 2, "backend": backend}
+
+    with pytest.raises(SystemExit):
+        jobs_io.resolve_job_grid_arguments(
+            args, {"job_grid_file": "cli"}, argparse.ArgumentParser()
+        )
+
+    assert "Job grid row 2: The source offset must not be negative" in capsys.readouterr().err

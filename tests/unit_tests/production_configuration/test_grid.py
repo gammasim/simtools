@@ -1398,45 +1398,80 @@ def test_extra_axis_points_combine_offset_and_position_angle_without_duplicates(
     ]
 
 
-def _off_axis_point(**overrides):
-    return {
-        "azimuth": 180 * u.deg,
-        ZENITH_ANGLE_KEY: 20 * u.deg,
-        "offset": 0 * u.deg,
-        "position_angle": 0 * u.deg,
-        **overrides,
-    }
+@pytest.fixture
+def site_run_context(run_context):
+    """Run context whose shared mock model reader also provides site coordinates."""
+    model_source = run_context.model_reader
+    get_parameters = model_source.get_model_parameters.side_effect
+
+    def _with_site_coordinates(*args, **kwargs):
+        parameters = dict(get_parameters(*args, **kwargs))
+        for name, value in (
+            ("reference_point_latitude", 28.76),
+            ("reference_point_longitude", -17.89),
+        ):
+            parameters.setdefault(
+                name,
+                {
+                    "value": value,
+                    "parameter_version": "1.0.0",
+                    "type": "float64",
+                    "unit": "deg",
+                    "file": False,
+                    "model_parameter_schema_version": "1.0.0",
+                },
+            )
+        return parameters
+
+    model_source.get_model_parameters.side_effect = _with_site_coordinates
+    return run_context
 
 
-@patch("simtools.production_configuration.grid._generate_observation_grids_per_layout")
-def test_build_simulation_jobs_writes_source_offset_to_rows(mock_grids, run_context):
+def _off_axis_grid_args(view_cone_max=0):
+    """Return job-grid arguments with real shared axes, including offset and position angle."""
     args_dict = _base_simulation_jobs_args()
-    args_dict["view_cone"] = [0 * u.deg, 0 * u.deg]
-    mock_grids.return_value = _observation_grid_return(_off_axis_point())
-    on_axis = build_simulation_jobs(args_dict, context=run_context)
-    mock_grids.return_value = _observation_grid_return(
-        _off_axis_point(offset=2 * u.deg, position_angle=90 * u.deg)
-    )
-    off_axis = build_simulation_jobs(args_dict, context=run_context)
-    other_angle = _observation_grid_return(
-        _off_axis_point(offset=2 * u.deg, position_angle=180 * u.deg)
-    )
-    mock_grids.return_value = other_angle
-    other = build_simulation_jobs(args_dict, context=run_context)
-
-    assert on_axis[0]["source_offset"] == 0 * u.deg
-    assert off_axis[0]["source_offset"] == 2 * u.deg
-    assert off_axis[0]["source_position_angle"] == 90 * u.deg
-    assert len({on_axis[0]["grid_point_id"], off_axis[0]["grid_point_id"]}) == 2
-    assert off_axis[0]["grid_point_id"] != other[0]["grid_point_id"]
+    args_dict["view_cone"] = [0 * u.deg, view_cone_max * u.deg]
+    args_dict["axis"] = [
+        ["azimuth", "180", "deg", "180", "deg", "1"],
+        ["zenith", "20", "deg", "20", "deg", "1"],
+        ["offset", "0", "deg", "2", "deg", "2"],
+        ["position_angle", "90", "deg", "180", "deg", "2"],
+    ]
+    return args_dict
 
 
-@patch("simtools.production_configuration.grid._generate_observation_grids_per_layout")
-def test_build_simulation_jobs_rejects_source_offset_for_diffuse_runs(mock_grids, run_context):
-    mock_grids.return_value = _observation_grid_return(_off_axis_point(offset=2 * u.deg))
+def test_build_simulation_jobs_writes_source_offset_to_rows(site_run_context):
+    rows = build_simulation_jobs(_off_axis_grid_args(), context=site_run_context)
 
+    offsets = [
+        (row["source_offset"].to_value(u.deg), row["source_position_angle"].to_value(u.deg))
+        for row in rows
+    ]
+    assert offsets == [(0.0, 0.0), (2.0, 90.0), (2.0, 180.0)]
+    for row in rows:
+        assert row["zenith_angle"] == 20 * u.deg
+        assert row["azimuth_angle"] == 180 * u.deg
+    assert len({row["grid_point_id"] for row in rows}) == 3
+
+    on_axis_args = _off_axis_grid_args()
+    on_axis_args["axis"] = [*on_axis_args["axis"][:2], ["offset", "0", "deg", "0", "deg", "1"]]
+    on_axis = build_simulation_jobs(on_axis_args, context=site_run_context)
+    assert len(on_axis) == 1
+    assert on_axis[0]["grid_point_id"] == rows[0]["grid_point_id"]
+    assert on_axis[0]["source_position_angle"] == 0 * u.deg
+
+
+def test_build_simulation_jobs_rejects_source_offset_for_diffuse_runs(site_run_context):
     with pytest.raises(ValueError, match="point-source"):
-        build_simulation_jobs(_base_simulation_jobs_args(), context=run_context)
+        build_simulation_jobs(_off_axis_grid_args(view_cone_max=5), context=site_run_context)
+
+
+def test_build_simulation_jobs_rejects_negative_source_offset(site_run_context):
+    args_dict = _off_axis_grid_args()
+    args_dict["axis"][2] = ["offset", "-1", "deg", "1", "deg", "2"]
+
+    with pytest.raises(ValueError, match="must not be negative"):
+        build_simulation_jobs(args_dict, context=site_run_context)
 
 
 def test_grid_point_id_of_zero_offset_matches_on_axis_point():

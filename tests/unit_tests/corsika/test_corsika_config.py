@@ -1002,3 +1002,32 @@ def test_corsika_file_tstart_follows_file_zenith(
     assert flat.config["INTERACTION_FLAGS"]["TSTART"] == ["T"]
     assert "TSTART" not in curved.config["INTERACTION_FLAGS"]
     assert "ECUTS" in curved.config["INTERACTION_FLAGS"]
+
+
+def test_source_offset_zenith_selects_curved_atmosphere(mocker, run_context):
+    """The displaced primary zenith (66 deg), not the pointing (64 deg), selects the atmosphere."""
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        zenith_angle=64.0 * u.deg,
+        source_offset=2.0 * u.deg,
+        source_position_angle=180.0 * u.deg,
+        curved_atmosphere_min_zenith_angle=65.0 * u.deg,
+    )
+
+    assert config.get_config_parameter("THETAP") == pytest.approx([66.0, 66.0])
+    assert config.zenith_angle == pytest.approx(64.0)
+    assert config.use_curved_atmosphere
+    assert config.simulation_parameters.use_curved_atmosphere
+
+
+def test_corsika_file_with_source_offset_raises(mocker, run_context):
+    with pytest.raises(ValueError, match="not supported with --corsika_file"):
+        CorsikaConfig(
+            array_model=create_mock_array_model(mocker),
+            label="test",
+            run_number=1,
+            context=run_context.replace(
+                args={"corsika_file": "test.corsika", "source_offset": 2.0 * u.deg}
+            ),
+        )

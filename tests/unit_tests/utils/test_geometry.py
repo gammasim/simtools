@@ -289,3 +289,17 @@ def test_offset_source_direction_separation():
         np.radians(40.0)
     ) * np.sin(np.radians(zenith)) * np.cos(np.radians(azimuth - 200.0))
     assert np.degrees(np.arccos(cos_sep)) == pytest.approx(5.0)
+
+
+def test_source_zenith_angle():
+    assert transf.source_zenith_angle({}) == pytest.approx(20.0)
+    assert transf.source_zenith_angle({"zenith_angle": 64 * u.deg}) == pytest.approx(64.0)
+    args = {
+        "zenith_angle": 64 * u.deg,
+        "azimuth_angle": 30 * u.deg,
+        "source_offset": 2 * u.deg,
+        "source_position_angle": 180 * u.deg,
+    }
+    assert transf.source_zenith_angle(args) == pytest.approx(66.0)
+    with pytest.raises(AttributeError):
+        transf.source_zenith_angle({}, default_zenith=None)
