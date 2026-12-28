@@ -269,6 +269,14 @@ def test_htcondor_environment_line_parsing():
     )
     with pytest.raises(BackendConfigurationError, match="empty environment key"):
         HTCondorBackend._parse_environment_line("=value", "environment")
+    assert HTCondorBackend._parse_environment_line("EMPTY=", "environment") == ("EMPTY", "")
+    assert HTCondorBackend._parse_environment_line(
+        "HTTP_PROXY=http://proxy:3128", "environment"
+    ) == ("HTTP_PROXY", "http://proxy:3128")
+    assert HTCondorBackend._parse_environment_line("DIR=a//b/", "environment") == (
+        "DIR",
+        "a//b/",
+    )
 
 
 @pytest.mark.parametrize(
