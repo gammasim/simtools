@@ -12,7 +12,7 @@ import pytest
 from astropy.table import QTable
 
 from simtools.constants import SIMTEL_MAX_SEED
-from simtools.ray_tracing.ray_tracing import INVALID_KEY_TO_PLOT, RayTracing
+from simtools.ray_tracing.ray_tracing import INVALID_KEY_TO_PLOT, RayTracing, off_axis_grid
 from simtools.utils import random
 
 BACKEND_METADATA = "ray_tracing_backend"
@@ -211,7 +211,9 @@ def test_analyze(ray_tracing_lst, mocker, export, force, read_called, store_call
     assert mock_export_results.called == export_called
 
 
-def test_store_results(ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_axis_string):
+def test_store_results(
+    ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_axis_string, tmp_test_directory
+):
     _rows = _example_rows()
     ray_tracing_lst._store_results(_rows)
 
@@ -229,6 +231,9 @@ def test_store_results(ray_tracing_lst, ray_tracing_lst_single_mirror_mode, off_
         "eff_flen",
         "eff_flen_err",
     ]
+    exported = Path(tmp_test_directory) / "results.ecsv"
+    ray_tracing_lst._results.write(exported, format="ascii.ecsv")
+    assert "nominal focal length" in QTable.read(exported)["psf_deg"].info.description
 
     # single mirror mode
     _rows = _example_rows_single_mirror()
@@ -620,3 +625,38 @@ def test_traced_structure_replaces_telescope_transmission(
     ray_tracing_lst._process_off_axis_and_mirror([0.5, 0, 0, 0], True, False, 0.8, False)
 
     assert analyze_image.call_args.args[-1] == pytest.approx(1.0 if traced_structure else 0.5)
+
+
+@pytest.mark.parametrize(
+    ("max_offset", "offset_step", "expected"),
+    [
+        (0.3, 0.1, [0.0, 0.1, 0.2, 0.3]),
+        (0.6, 0.2, [0.0, 0.2, 0.4, 0.6]),
+        (0.7, 0.1, [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]),
+        (0.0, 0.5, [0.0]),
+    ],
+)
+def test_off_axis_grid(max_offset, offset_step, expected):
+    grid = off_axis_grid(max_offset, offset_step)
+    assert list(grid) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("max_offset", "offset_step", "message"),
+    [
+        (0.35, 0.1, "must be a multiple of offset_step"),
+        (4.0, 0.0, "offset_step must be positive"),
+        (-1.0, 0.5, "max_offset must be non-negative"),
+    ],
+)
+def test_off_axis_grid_rejects_invalid_input(max_offset, offset_step, message):
+    with pytest.raises(ValueError, match=message):
+        off_axis_grid(max_offset, offset_step)
+
+
+def test_single_mirror_focal_length_is_float_in_cm(ray_tracing_lst_single_mirror_mode):
+    ray = ray_tracing_lst_single_mirror_mode
+    expected_cm = ray._get_mirror_panel_focal_length()
+    for mirror in ray.mirrors.values():
+        assert isinstance(mirror["focal_length"], float)
+        assert mirror["focal_length"] == pytest.approx(expected_cm)

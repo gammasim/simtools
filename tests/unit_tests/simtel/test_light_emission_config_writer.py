@@ -89,6 +89,16 @@ def test__get_pulse_shape_argument_for_sim_telarray_simple_shapes(simulator_inst
     assert result == "simple:3.0"
 
 
+def test__get_pulse_shape_string_token_exponential(simulator_instance):
+    # LightEmission matches the first three characters ("Exp") and reads the value after "Exp:"
+    token = get_light_source_writer(simulator_instance).get_pulse_shape_string_token(
+        "Exponential", None, 25.0
+    )
+    assert token == "exp:25.0"
+    assert token[:4].lower() == "exp:"
+    assert float(token[4:]) == pytest.approx(25.0)
+
+
 @pytest.mark.parametrize("shape", ["Gauss-Exponential", "gauss-exponential"])
 def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_dat_file(
     simulator_instance, tmp_test_directory, shape

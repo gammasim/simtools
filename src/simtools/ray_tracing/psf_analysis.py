@@ -31,7 +31,9 @@ class PSFImage:
     Parameters
     ----------
     focal_length: float
-        Focal length of the system in cm. If not given, PSF can only be computed in cm.
+        Nominal focal length of the system in cm, used to convert the PSF from cm to deg
+        (convention: nominal, not effective, focal length). If not given, PSF can only be
+        computed in cm.
     total_scattered_area: float
         Scatter area of all photons in m^2. If not given, effective area cannot be computed.
     containment_fraction: float
@@ -305,7 +307,9 @@ class PSFImage:
         fraction: float
             Fraction of photons within the containing radius.
         unit: str
-            'cm' or 'deg'. 'deg' will not work if focal length was not set.
+            'cm' or 'deg'. 'deg' converts with the nominal focal length given at
+            initialisation (not the effective focal length); it does not work if the focal
+            length was not set.
 
         Returns
         -------

@@ -8,6 +8,8 @@ from ctao_cr_spectra.definitions import IRFDOC_ELECTRON_SPECTRUM, IRFDOC_PROTON_
 from ctao_cr_spectra.spectral import LogParabola, PowerLaw
 
 from simtools.simtel.telescope_trigger_rates import (
+    NoTriggeredEventsError,
+    _calculate_trigger_rates,
     _integrate_energy_spectrum,
     _load_spectrum_from_file,
     get_cosmic_ray_spectrum,
@@ -159,3 +161,11 @@ def test_integrate_energy_spectrum_log_parabola():
     assert result.value > 0
     # Cross-check that units reduce to flux * energy (per cm2 s sr)
     assert result.unit.is_equivalent(u.cm**-2 * u.s**-1 * u.sr**-1)
+
+
+def test_calculate_trigger_rates_raises_without_triggered_events():
+    histograms = MagicMock()
+    histograms.histograms = {}
+
+    with pytest.raises(NoTriggeredEventsError, match="No triggered events for array array"):
+        _calculate_trigger_rates(histograms, "array")

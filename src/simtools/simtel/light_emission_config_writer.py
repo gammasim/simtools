@@ -235,7 +235,8 @@ class LightEmissionConfigWriter:
             self.simulation.light_emission_config.get(LIGHT_SOURCE_CONFIG_KEY)
             or DEFAULT_LIGHT_SOURCE_TOKEN
         )
-        fname = f"flasher_angular_distribution_{tel}_{cal}.dat"
+        wavelength = self.simulation.get_wavelength_file_token()
+        fname = f"flasher_angular_distribution_{tel}_{cal}_{wavelength}.dat"
         max_angle_deg = (
             self.simulation.calibration_model.get_parameter_value_with_unit(
                 "flasher_angular_distribution_width"
@@ -319,7 +320,8 @@ class LightEmissionConfigWriter:
             )
             telescope_token = self.simulation.get_file_name_token(tel)
             source_token = self.simulation.get_file_name_token(cal)
-            fname = f"flasher_pulse_shape_{telescope_token}_{source_token}.dat"
+            wavelength = self.simulation.get_wavelength_file_token()
+            fname = f"flasher_pulse_shape_{telescope_token}_{source_token}_{wavelength}.dat"
             table_path = (
                 self.simulation.io_handler.get_output_directory(LIGHT_EMISSION_OUTPUT_DIRECTORY)
                 / fname
@@ -360,11 +362,12 @@ class LightEmissionConfigWriter:
         # Map internal shapes to sim_telarray expected tokens
         shape_token_map = {
             "tophat": "simple",
+            "exponential": "exp",
         }
         shape_out = shape_token_map.get(shape, shape)
 
         if shape_out in ("gauss", "simple") and width_ns is not None:
             return f"{shape_out}:{float(width_ns)}"
-        if shape_out == "exponential" and exp_ns is not None:
+        if shape_out == "exp" and exp_ns is not None:
             return f"{shape_out}:{float(exp_ns)}"
         return shape_out
