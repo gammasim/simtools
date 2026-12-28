@@ -39,6 +39,7 @@ from simtools.simulation.configuration import get_model_writer, get_shower_confi
 from simtools.simulation.nsb import NsbSettings, nsb_rate_factor, site_nsb_factor
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils import general, value_conversion
+from simtools.utils.run_seeds import record_derived_seeds, run_seed_record
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
@@ -189,6 +190,7 @@ class Simulator:
 
         self._extra_commands = extra_commands
         self._runtime = None
+        self._derived_seeds = {}
         self.run_number = self._initialize_from_tool_configuration()
 
         self.array_models, self.corsika_configurations = self._initialize_array_models()
@@ -267,18 +269,16 @@ class Simulator:
             array_model.append(model)
             corsika_configurations.append(cfg)
 
-        # chains with several stages run several model versions (one per array model)
-        corsika_configurations = (
-            corsika_configurations if len(self.chain.stages) > 1 else corsika_configurations[0]
-        )
+        # a single-stage chain of one model version keeps its one configuration (or None)
+        if len(self.chain.stages) == 1 and len(corsika_configurations) == 1:
+            corsika_configurations = corsika_configurations[0]
         return array_model, corsika_configurations
 
     def _initialize_simulation_runner(self):
         """Initialize the ChainRunner writing the run script of all chain stages."""
-        models = slice(None) if len(self.chain.stages) > 1 else slice(0, 1)
         inputs = StageInputs(
-            array_models=tuple(self.array_models[models]),
-            simulation_parameters=tuple(self.simulation_parameters[models]),
+            array_models=tuple(self.array_models),
+            simulation_parameters=tuple(self.simulation_parameters),
             shower_configurations=tuple(value_conversion.ensure_list(self.corsika_configurations)),
             args=dict(self.context.args),
             context=self.context,
@@ -288,12 +288,14 @@ class Simulator:
 
     def simulate(self):
         """Prepare and submit the run script as a job, then collect generated files."""
-        self._simulation_runner.prepare_run(
-            run_number=self.run_number,
-            sub_script=self.runner_service.get_file_name("sub_script", self.run_number),
-            input_file=self._get_corsika_file(),
-            extra_commands=self._extra_commands,
-        )
+        with record_derived_seeds() as derived_seeds:
+            self._simulation_runner.prepare_run(
+                run_number=self.run_number,
+                sub_script=self.runner_service.get_file_name("sub_script", self.run_number),
+                input_file=self._get_corsika_file(),
+                extra_commands=self._extra_commands,
+            )
+        self._derived_seeds = derived_seeds
         self.update_file_lists()
         result = execution.run_command(
             command=self.runner_service.get_file_name("sub_script", self.run_number),
@@ -725,15 +727,7 @@ class Simulator:
             f"Packing output files for registering on the grid ({directory_for_grid_upload})"
         )
         simtools_log_file = _simtools_log_file_path()
-        files_to_copy = self._files(
-            "sim_telarray_log",
-            "corsika_log",
-            "corsika_resources",
-            "sim_telarray_resources",
-            "multi_pipe_resources",
-            "sim_telarray_err",
-            "corsika_err",
-        )
+        files_to_copy = self._files(*software_catalog.diagnostic_file_types())
         if self.context.args.get("write_hdata"):
             files_to_copy += self._files("sim_telarray_histogram")
         for model in self.array_models:
@@ -915,6 +909,14 @@ class Simulator:
         self.logger.info(
             f"Telescope {telescope_name}: DC flasher rate {dc_rate_ghz} GHz added to NSB pixel "
             f"rate (divided by sim_telarray NSB factor {nsb_factor:.4f})"
+        )
+
+    def seed_record(self):
+        """Return the seeds of the completed run (derived stage seeds and sim_telarray seeds)."""
+        return run_seed_record(
+            self._derived_seeds,
+            {model.model_version: model.run_seeds for model in self.array_models},
+            self.run_number,
         )
 
     def _allowed_metadata_changes(self):

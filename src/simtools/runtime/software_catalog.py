@@ -20,6 +20,7 @@ _SCHEMA = "schemas/simulation_software.schema.yml"
 #: Kinds of photons a first stage generates.
 AIR_SHOWER_SOURCE = "air_shower"
 LIGHT_SOURCE = "light_source"
+DIAGNOSTIC_ROLES = ("diagnostic", "metadata")
 #: Format of the products that end a simulation chain (camera events).
 EVENTS_FORMAT = "events"
 #: Python types of the option types.
@@ -301,6 +302,33 @@ def product(name):
 def default_chain(source):
     """Return the default chain of a kind of source (``air_shower`` or ``light_source``)."""
     return tuple(catalog()["default_chains"][source])
+
+
+def diagnostic_file_types():
+    """
+    Return the file types of all software and stages whose role is diagnostic or metadata.
+
+    A software declares its file types under ``files``. The files of a stage are named
+    ``<stage>_<key>`` for each entry ``key`` of its ``files`` mapping; the role is that of the
+    product the entry names.
+
+    Returns
+    -------
+    list of str
+        File types (logs, error files and resource records).
+    """
+    data = catalog()
+    types = [
+        name
+        for entry in data["software"].values()
+        for name, declared in entry.get("files", {}).items()
+        if declared.get("role") in DIAGNOSTIC_ROLES
+    ]
+    for stage_name, entry in data["stages"].items():
+        for key, product_id in (entry.get("files") or {}).items():
+            if product_value(product_id, "role") in DIAGNOSTIC_ROLES:
+                types.append(f"{stage_name}_{key}")
+    return types
 
 
 def light_source(name):

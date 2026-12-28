@@ -13,21 +13,14 @@ ground-frame photons to an input plane above the incoming obscurers by itself.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-import numpy as np
-
 from simtools.model import mirrors
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, derive_seed, record_seed, seed_of_run
 
 #: Prefix of the seed string of a seed file, see ``SimtelSeeds``.
 SEED_FILE_PREFIX = "file-by-run:"
-
-
-def derive_seed(seed, *keys):
-    """Return a reproducible 32-bit seed for the given non-negative integer keys."""
-    return int(np.random.SeedSequence([seed, *keys]).generate_state(1, np.uint32)[0])
 
 
 @dataclass(frozen=True)
@@ -170,7 +163,9 @@ def optics_requests(
             dual_mirror=mirrors.is_dual_mirror(telescope),
             zenith_deg=float(simulation_parameters.zenith_angle),
             azimuth_deg=float(simulation_parameters.azimuth_angle),
-            instrument_seed=derive_seed(instrument_seed, int(telescope_ids[name])),
+            instrument_seed=derive_seed(
+                instrument_seed, f"telescope:{int(telescope_ids[name]) + stream_id_offset}"
+            ),
             tracing_seed=tracing_seed,
             telescope_transmission=telescope_transmission,
             threads=threads,
@@ -178,6 +173,48 @@ def optics_requests(
         )
         for name, telescope in array_model.telescope_models.items()
     ]
+
+
+def requests_of_run(requests, run_number, seed_file=None):
+    """
+    Return the optics requests of one run.
+
+    The tracing seed of the run is derived from the simulation seed and the run number. Without a
+    seed file, each telescope keeps the instrument seed of the array. With a seed file, the
+    instrument seed of the run is the entry of the file for the run, and each telescope's
+    instrument seed is derived from it.
+
+    Parameters
+    ----------
+    requests : iterable of OpticsRequest
+        Optics requests of an array model (seeds of the array, not of a run).
+    run_number : int
+        Run number.
+    seed_file : pathlib.Path or None
+        Instrument seed file of the array (``RunSeeds.run_file``).
+
+    Returns
+    -------
+    list of OpticsRequest
+        Requests of the run, in the same order.
+    """
+    run_instrument = seed_of_run(seed_file, run_number) if seed_file is not None else None
+    result = []
+    for request in requests:
+        role = f"telescope:{request.telescope_id}"
+        if run_instrument is None:
+            instrument_seed = request.instrument_seed
+            record_seed(role, instrument_seed)
+        else:
+            instrument_seed = derive_seed(run_instrument, role)
+        result.append(
+            replace(
+                request,
+                instrument_seed=instrument_seed,
+                tracing_seed=derive_seed(request.tracing_seed, "optics", run_number),
+            )
+        )
+    return result
 
 
 def write_telescope_map(requests, path):
