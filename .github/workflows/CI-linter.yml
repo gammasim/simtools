@@ -62,6 +62,7 @@ jobs:
         run: |
           bash .github/scripts/install_python_dependencies.sh -e '.[tests,dev,doc]'
           pip check
+          python ci/dependency_pins.py check-installed
 
       - name: Dotenv linter
         uses: dotenv-linter/action-dotenv-linter@afde61cfda2ecffe7bea35837b6f20b956c88689  # v3
