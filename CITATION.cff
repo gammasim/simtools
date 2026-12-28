@@ -31,3 +31,13 @@ identifiers:
     description: Full list of code contributors
 doi: 10.5281/zenodo.6346696
 license: BSD-3-Clause
+abstract: >-
+  simtools is a modular toolkit for Monte Carlo simulations of arrays of imaging
+  atmospheric Cherenkov telescopes. It provides tools to derive and manage model
+  parameters and to configure, run, and validate simulation productions for the
+  Cherenkov Telescope Array Observatory (CTAO).
+
+
+  simtools provides standardized interfaces and outputs for simulation chains
+  that combine CORSIKA7 or CORSIKA8 for air showers with obdeect or sim_telarray
+  for telescope simulations.

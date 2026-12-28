@@ -1,6 +1,6 @@
-"""Quantum-efficiency envelope of the obdeect chain: photons are thinned before ray tracing.
+"""Quantum-efficiency envelope of a photon-stream chain: photons are thinned before ray tracing.
 
-The atmosphere stage thins photons with an efficiency bound E(lambda) (obdeect ``--envelope qe``).
+The atmosphere stage thins photons with an efficiency bound E(lambda) (``--envelope qe``).
 The bound is at least QE_t / h_t for every telescope type t of the array, so that photons
 which sim_telarray would reject are not traced. sim_telarray then applies the table QE_t / E
 instead of QE_t; the stream converter declares this with ``--scaled-factor qe``.
@@ -21,7 +21,7 @@ import numpy as np
 
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 
-#: Name of the efficiency factor in obdeect commands (``--envelope``, ``--scaled-factor``).
+#: Name of the efficiency factor in stage commands (``--envelope``, ``--scaled-factor``).
 OBDEECT_QE_FACTOR = "qe"
 #: Stage option that switches the envelope on (``qe``) or off (``none``).
 ENVELOPE_OPTION = "efficiency_envelope"
@@ -212,7 +212,7 @@ def array_envelope(array_model):
 
 def write_envelope(path, bound, grid=WAVELENGTH_GRID_NM):
     """
-    Write the bound as two-column text (nm, value) for obdeect ``--envelope``.
+    Write the bound as two-column text (nm, value) for the ``--envelope`` option.
 
     Each nm bin has nodes at n and n + NODE_WIDTH_NM, so the bound is constant on the bin.
 

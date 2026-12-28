@@ -6,6 +6,7 @@ import pytest
 
 from simtools.histogram.histogram import Histogram
 from simtools.sim_events.histograms import EventDataHistograms
+from simtools.sim_events.reader import ShowerEventData
 
 
 @pytest.fixture
@@ -613,3 +614,39 @@ def test_histogram_definitions_are_filled_independently(mocker):
     np.testing.assert_array_equal(
         histograms.histograms["energy"].edges[0], definitions["energy_mc"]["edges"][0]
     )
+
+
+def test_accumulate_without_triggered_data(reduced_file_info):
+    """Showers-only event data (no TRIGGERS table) fills the simulated histograms."""
+    n_showers = 5
+    shower_data = ShowerEventData(
+        shower_id=np.arange(n_showers),
+        event_id=np.arange(n_showers),
+        file_id=np.zeros(n_showers, dtype=int),
+        simulated_energy=np.array([0.2, 0.5, 1.0, 5.0, 20.0]),
+        x_core=np.array([-50.0, -20.0, 0.0, 20.0, 50.0]),
+        y_core=np.zeros(n_showers),
+        shower_azimuth=np.zeros(n_showers),
+        shower_altitude=np.full(n_showers, 70.0),
+        area_weight=np.ones(n_showers),
+        x_core_shower=np.array([-50.0, -20.0, 0.0, 20.0, 50.0]),
+        y_core_shower=np.zeros(n_showers),
+        core_distance_shower=np.array([50.0, 20.0, 0.0, 20.0, 50.0]),
+        angular_distance=np.array([0.1, 0.5, 1.0, 1.5, 1.9]),
+    )
+    file_info = {
+        **reduced_file_info,
+        "spectral_index": -2.0,
+        "energy_max": 100.0 * u.TeV,
+        "core_scatter_min": 0.0 * u.m,
+        "viewcone_min": 0.0 * u.deg,
+    }
+    histograms = EventDataHistograms.create_accumulator()
+
+    histograms.accumulate(file_info, shower_data, None, None)
+    histograms.finalize()
+
+    assert "angular_distance" not in histograms.data_ranges
+    assert np.sum(histograms.histograms["energy_mc"].values) == n_showers
+    assert np.sum(histograms.histograms["core_distance_mc"].values) == n_showers
+    assert np.sum(histograms.histograms["angular_distance_mc"].values) == n_showers
