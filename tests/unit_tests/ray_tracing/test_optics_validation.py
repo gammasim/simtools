@@ -563,7 +563,7 @@ def test_off_axis_angles_from_grid():
 
     angles = optics_validation._off_axis_angles(args_dict)
 
-    assert list(angles.to_value(u.deg)) == pytest.approx([0.0, 0.1, 0.2, 0.3])
+    assert np.allclose(angles.to_value(u.deg), [0.0, 0.1, 0.2, 0.3], rtol=0.0, atol=1.0e-12)
 
 
 def test_off_axis_angles_offset_file_overrides_grid():
