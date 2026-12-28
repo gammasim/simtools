@@ -90,19 +90,31 @@ def test_source_reports_missing_tables_and_parameters():
         source.read_parameters({"x": "1.0.0"}, "telescopes")
 
 
-def test_source_raises_for_parameter_documents_missing_from_production_table():
+@pytest.mark.parametrize(
+    ("collection", "scope", "parameter"),
+    [
+        ("telescopes", "LSTN-01", "mirror_list"),
+        ("configuration_corsika", "global", "corsika_iact_io_buffer"),
+        ("configuration_sim_telarray", "global", "iobuf_maximum"),
+        ("configuration_sim_telarray", "LSTN-01", "min_photons"),
+    ],
+)
+def test_source_raises_for_parameter_documents_missing_from_production_table(
+    collection, scope, parameter
+):
     """A production table that references a missing parameter document fails with details."""
+    table_name = scope if collection == "telescopes" else collection
     storage = MemoryStorage(
         {
-            "simulation-models/productions/1.0.0/LSTN-01.json": _json(
-                {"parameters": {"LSTN-01": {"mirror_list": "2.0.0"}}}
+            f"simulation-models/productions/1.0.0/{table_name}.json": _json(
+                {"parameters": {scope: {parameter: "2.0.0"}}}
             ),
         }
     )
     source = ModelSource(storage)
 
-    with pytest.raises(FileNotFoundError, match=r"telescopes.*LSTN-01.*mirror_list.*2\.0\.0"):
-        source.read_production_table("telescopes", "1.0.0")
+    with pytest.raises(FileNotFoundError, match=rf"{collection} {scope} {parameter} 2\.0\.0"):
+        source.read_production_table(collection, "1.0.0")
 
 
 @pytest.mark.parametrize(

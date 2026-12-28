@@ -1,1 +1,0 @@
-Environment values are read verbatim (only surrounding whitespace is removed): values containing `#` or quotes are no longer truncated or altered. HTCondor environment files keep empty values and URLs (`HTTP_PROXY=http://...`) intact instead of normalising them as paths.

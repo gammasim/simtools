@@ -1,1 +1,0 @@
-An explicit `--config` file that cannot be read (unsupported suffix, non-UTF-8 encoding, top level that is not a mapping, or empty) now raises an error naming the file instead of being silently ignored and running with default values.

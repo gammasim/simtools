@@ -187,12 +187,7 @@ class ModelSource:
         paths = {}
         for collection, table in tables.items():
             parameters = table.get("parameters", {})
-            parameter_sets = (
-                {"global": parameters}
-                if collection in ("configuration_corsika", "configuration_sim_telarray")
-                else parameters
-            )
-            for instrument, values in parameter_sets.items():
+            for instrument, values in parameters.items():
                 if not isinstance(values, dict):
                     continue
                 for parameter, version in values.items():

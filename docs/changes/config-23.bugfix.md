@@ -1,1 +1,0 @@
-Reading a model version fails with an error naming the collection, instrument, parameter and version when a parameter document referenced by a production table is missing from the model repository; previously the model was built without that parameter.
