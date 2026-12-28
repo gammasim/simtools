@@ -554,3 +554,24 @@ def test_version_one_report_remains_valid_under_current_schema():
         },
         json_schema=current_schema,
     )
+
+
+def test_add_array_layouts_accepts_a_single_layout():
+    array_layouts = set()
+    production_comparison._add_array_layouts(array_layouts, ["layout-a"], "first.hdf5")
+    production_comparison._add_array_layouts(array_layouts, ["layout-a"], "second.hdf5")
+
+    assert array_layouts == {"layout-a"}
+
+
+def test_add_array_layouts_raises_for_several_layouts_in_one_file():
+    with pytest.raises(ValueError, match="several array layouts"):
+        production_comparison._add_array_layouts(set(), ["layout-a", "layout-b"], "trigger.hdf5")
+
+
+def test_add_array_layouts_raises_for_layouts_mixed_across_files():
+    array_layouts = set()
+    production_comparison._add_array_layouts(array_layouts, ["layout-a"], "first.hdf5")
+
+    with pytest.raises(ValueError, match=r"layout-a, layout-b"):
+        production_comparison._add_array_layouts(array_layouts, ["layout-b"], "second.hdf5")
