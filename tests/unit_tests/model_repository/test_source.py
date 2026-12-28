@@ -48,6 +48,12 @@ def test_source_combines_patch_history_and_descriptions():
                 {"parameters": {"LSTN-01": {"new_parameter": "1.0.0"}}}
             ),
             "simulation-models/productions/2.0.0/info.yml": b"model_update: full_update\n",
+            ModelSource._parameter_path("telescopes", "LSTN-design", "old_parameter", "1.0.0"): (
+                _parameter("LSTN-design", 1.0)
+            ),
+            ModelSource._parameter_path("telescopes", "LSTN-01", "new_parameter", "1.0.0"): (
+                _parameter("LSTN-01", 2.0)
+            ),
         }
     )
     source = ModelSource(storage)
@@ -82,6 +88,56 @@ def test_source_reports_missing_tables_and_parameters():
         source.read_production_table("telescopes", "2.0.0")
     with pytest.raises(ValueError, match="requires an array element name"):
         source.read_parameters({"x": "1.0.0"}, "telescopes")
+
+
+@pytest.mark.parametrize(
+    ("collection", "scope", "parameter"),
+    [
+        ("telescopes", "LSTN-01", "mirror_list"),
+        ("configuration_corsika", "global", "corsika_iact_io_buffer"),
+        ("configuration_sim_telarray", "global", "iobuf_maximum"),
+        ("configuration_sim_telarray", "LSTN-01", "min_photons"),
+    ],
+)
+def test_source_raises_for_parameter_documents_missing_from_production_table(
+    collection, scope, parameter
+):
+    """A production table that references a missing parameter document fails with details."""
+    table_name = scope if collection == "telescopes" else collection
+    storage = MemoryStorage(
+        {
+            f"simulation-models/productions/1.0.0/{table_name}.json": _json(
+                {"parameters": {scope: {parameter: "2.0.0"}}}
+            ),
+        }
+    )
+    source = ModelSource(storage)
+
+    with pytest.raises(FileNotFoundError, match=rf"{collection} {scope} {parameter} 2\.0\.0"):
+        source.read_production_table(collection, "1.0.0")
+
+
+def test_source_reports_all_missing_parameter_documents():
+    """All missing parameter documents are listed in one error, across production tables."""
+    storage = MemoryStorage(
+        {
+            "simulation-models/productions/1.0.0/LSTN-01.json": _json(
+                {"parameters": {"LSTN-01": {"mirror_list": "2.0.0", "camera_config_file": "3.0.0"}}}
+            ),
+            "simulation-models/productions/1.0.0/configuration_corsika.json": _json(
+                {"parameters": {"global": {"corsika_iact_io_buffer": "1.0.0"}}}
+            ),
+        }
+    )
+    source = ModelSource(storage)
+
+    with pytest.raises(FileNotFoundError) as exc_info:
+        source.read_production_table("telescopes", "1.0.0")
+
+    message = str(exc_info.value)
+    assert "telescopes LSTN-01 mirror_list 2.0.0" in message
+    assert "telescopes LSTN-01 camera_config_file 3.0.0" in message
+    assert "configuration_corsika global corsika_iact_io_buffer 1.0.0" in message
 
 
 @pytest.mark.parametrize(

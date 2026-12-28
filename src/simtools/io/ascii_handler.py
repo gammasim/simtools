@@ -44,6 +44,8 @@ def collect_data_from_file(file_name, yaml_document=None, test_resources_path=No
         with open(file_name, encoding="utf-8") as file:
             data = _collect_data_from_different_file_types(file, file_name, suffix, yaml_document)
             return _resolve_configured_test_resource_paths(data, test_resources_path)
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Failed to read file {file_name}: not valid UTF-8 ({exc})") from exc
     # broad exception to catch all possible errors in reading the file
     except Exception as exc:  # pylint: disable=broad-except
         raise type(exc)(f"Failed to read file {file_name}: {exc}") from exc

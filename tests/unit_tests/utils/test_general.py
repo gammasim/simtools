@@ -542,6 +542,21 @@ def test_load_environment_variables(tmp_test_directory, monkeypatch):
     assert result.get("external_var") == "external_value"
 
 
+def test_load_environment_variables_keeps_values_verbatim(tmp_test_directory, monkeypatch):
+    monkeypatch.setenv("SIMTOOLS_OUTPUT_PATH", "/data/run#3")
+    monkeypatch.setenv("SIMTOOLS_BACKEND_CONFIG", '{"queue": "long"}')
+    monkeypatch.setenv("SIMTOOLS_EMPTY_VALUE", "")
+    result = gen.load_environment_variables(
+        str(tmp_test_directory / "non_existent.env"),
+        ["output_path", "backend_config", "empty_value"],
+    )
+    assert result == {
+        "output_path": "/data/run#3",
+        "backend_config": '{"queue": "long"}',
+        "empty_value": "",
+    }
+
+
 def test_find_executable_in_dir(tmp_test_directory) -> None:
     executable_file = tmp_test_directory / "test_executable"
     with open(executable_file, "w", encoding="utf-8") as f:
