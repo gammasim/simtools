@@ -9,7 +9,7 @@ import astropy.units as u
 
 from simtools.atmosphere.atmosphere import AtmosphereProfile
 from simtools.camera.backends.interface import CameraModelRequest, get_backend
-from simtools.chain.atmosphere_stage import run_seed, site_tables_directory
+from simtools.chain.atmosphere_stage import site_tables_directory
 from simtools.chain.optics_stage import guarded_command
 from simtools.chain.stages import (
     STDIN,
@@ -26,6 +26,7 @@ from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_
 from simtools.simulation_software.atmosphere import export_atmosphere_files
 from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
 from simtools.simulation_software.programs import STDIO, program_command
+from simtools.utils.run_seeds import derive_seed, seed_of_run
 from simtools.version import __version__ as simtools_version
 
 COMMAND_PROGRAM = "obdeect"
@@ -233,18 +234,9 @@ class ObdeectCameraStage(CatalogStage):
     def _seed_for_run(self, run_number):
         """Select the instrument seed and derive the camera seed for this run."""
         if self.seed_file is None:
-            return self.seed
-        if run_number is None or run_number < 1:
-            raise ValueError("A positive run number is required for file-by-run camera seeds.")
-        seeds = []
-        for line in self.seed_file.read_text(encoding="utf-8").splitlines():
-            value = line.split("#", 1)[0].strip().split()
-            if value and value[0].isdigit() and int(value[0]) > 0:
-                seeds.append(int(value[0]))
-        if not seeds:
-            raise ValueError(f"No usable random seeds in {self.seed_file}.")
-        selected = seeds[(run_number - 1) % len(seeds)]
-        return run_seed(run_seed(self.seed, selected), run_number)
+            return derive_seed(self.seed, "camera", run_number)
+        instrument = seed_of_run(self.seed_file, run_number)
+        return derive_seed(self.seed, f"camera:{instrument}", run_number)
 
     def _directory_run(self, run_number):
         """Return the run number that names the run directory of the files (None: no directory)."""

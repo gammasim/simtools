@@ -12,8 +12,7 @@ from simtools.chain import stages
 from simtools.chain.chain_runner import ChainRunner
 from simtools.chain.chain_spec import parse_chain
 from simtools.chain.stages import STDIN, StageInputs, StreamTo, get_stage_class
-from simtools.simulation_software.optics import derive_seed
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, derive_seed
 
 CHERENKOV_PHOTONS = "cherenkov_photons"
 CAMERA_PHOTONS_IACT = "camera_photons_iact"
@@ -163,10 +162,10 @@ def test_instances_create_one_stage_for_the_array_model(inputs):
 
     assert [r.telescope_name for r in stage.requests] == ["LSTN-01", "MSTN-01", "LSTN-02"]
     assert [r.telescope_type for r in stage.requests] == ["LST", "MST", "LST"]
-    # Stream ids start at 1; the instrument seed follows the IACT id (from 0).
+    # Stream ids start at 1; each instrument seed is derived from its stream id.
     assert [r.telescope_id for r in stage.requests] == [1, 2, 3]
     assert [r.instrument_seed for r in stage.requests] == [
-        derive_seed(11, telescope_id) for telescope_id in (0, 1, 2)
+        derive_seed(11, f"telescope:{telescope_id}") for telescope_id in (1, 2, 3)
     ]
     assert stage.requests[0].zenith_deg == pytest.approx(20.0)
     assert stage.telescope_models[2] is inputs.array_models[0].telescope_models["LSTN-02"]
@@ -288,6 +287,40 @@ def test_prepare_traces_all_telescopes_in_one_command(stage, context):
         context.paths.get_output_directory() / "run000005.obdeect_optics.log"
     ]
     assert len(stage.file_list["obdeect_optics_resources"]) == 1
+
+
+def _model_files(line):
+    tokens = _command_tokens(line)
+    return [tokens[index + 1].split("=", 1)[1] for index, t in enumerate(tokens) if t == "--model"]
+
+
+def test_prepare_derives_the_seeds_of_each_run(stage):
+    first = stage.prepare(1, input_file=STDIN)[0]
+    second = stage.prepare(2, input_file=STDIN)[0]
+
+    assert _command_tokens(first)[_command_tokens(first).index("--seed") + 1] == str(
+        derive_seed(22, "optics", 1)
+    )
+    assert _command_tokens(second)[_command_tokens(second).index("--seed") + 1] == str(
+        derive_seed(22, "optics", 2)
+    )
+    # without a seed file the instrument of the array is the same in every run
+    assert _model_files(first) == _model_files(second)
+
+
+def test_prepare_takes_the_instrument_seed_of_each_run_from_the_seed_file(
+    inputs, array_model, context, run_files, tmp_test_directory
+):
+    seed_file = Path(tmp_test_directory) / "seeds.txt"
+    seed_file.write_text("101\n202\n", encoding="utf-8")
+    array_model.run_seeds = RunSeeds(11, 22, seed_file)
+    (stage,) = ObdeectOpticsStage.instances(_inputs(array_model, context, run_files))
+
+    first = _model_files(stage.prepare(1, input_file=STDIN)[0])
+    second = _model_files(stage.prepare(2, input_file=STDIN)[0])
+
+    assert f"_seed{derive_seed(101, 'telescope:1')}.json" in first[0]
+    assert f"_seed{derive_seed(202, 'telescope:1')}.json" in second[0]
 
 
 def test_prepare_reading_file(stage):

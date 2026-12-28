@@ -12,7 +12,12 @@ import pytest
 from simtools.io.output_paths import OutputPaths
 from simtools.job_execution.runner_services import RunnerBase
 from simtools.simtel.simtel_runner import SimtelRunner
-from simtools.simtel.simulator_light_emission import LIGHT_SOURCE_POSITION, SimulatorLightEmission
+from simtools.simtel.simulator_light_emission import (
+    LIGHT_SOURCE_POSITION,
+    SimulatorLightEmission,
+    light_emission_seeds,
+)
+from simtools.utils.run_seeds import derive_seed
 
 _CALIBRATION_METADATA_PATH = "simtools.simtel.simulator_light_emission.get_ctao_simtel_metadata"
 
@@ -661,3 +666,36 @@ def test_telescope_position_file_for_artificial_setup_is_at_origin(
     position_file = simulator_instance.write_telescope_position_file()
 
     assert position_file.read_text(encoding=TEXT_ENCODING) == "0.0 0.0 0.0 1500.0\n"
+
+
+def test_light_emission_seeds_are_derived_from_base_seeds_and_run():
+    args = {"instrument_seed": 11, "simulation_seed": 13}
+
+    assert light_emission_seeds(args, 3) == (
+        derive_seed(11, "light_emission:instrument", 3),
+        derive_seed(13, "light_emission:simulation", 3),
+    )
+
+
+def test_light_emission_seeds_are_reproducible_for_same_base_and_run():
+    args = {"instrument_seed": 11, "simulation_seed": 13}
+
+    assert light_emission_seeds(args, 5) == light_emission_seeds(dict(args), 5)
+
+
+def test_light_emission_seeds_differ_between_runs():
+    args = {"instrument_seed": 11, "simulation_seed": 13}
+
+    assert light_emission_seeds(args, 1) != light_emission_seeds(args, 2)
+
+
+def test_light_emission_seeds_two_value_simulation_seed_sets_both_base_seeds():
+    assert light_emission_seeds({"simulation_seed": [11, 13]}, 4) == light_emission_seeds(
+        {"instrument_seed": 11, "simulation_seed": 13}, 4
+    )
+
+
+@pytest.mark.parametrize("simulation_seed", [[], [11, 13, 17]])
+def test_light_emission_seeds_reject_seed_lists_of_other_lengths(simulation_seed):
+    with pytest.raises(ValueError, match="simulation_seed must contain one value"):
+        light_emission_seeds({"simulation_seed": simulation_seed}, 1)

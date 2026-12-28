@@ -13,6 +13,7 @@ from simtools.chain.chain_spec import SimulationChain, parse_chain
 from simtools.chain.light_source_stages import LightSourceStage
 from simtools.chain.stages import StageInputs, StreamTo, get_stage_class
 from simtools.simulation_software import light_sources
+from simtools.utils.run_seeds import derive_seed
 
 LIGHT_EMISSION_PHOTONS = "light_emission_photons"
 PHOTONS_CAMERA = "photons_camera"
@@ -200,11 +201,22 @@ def test_prepare_writes_file_without_stream(flasher_stage):
     tokens = shlex.split(line)
     assert tokens[1:8] == ["sources", "run", "flasher", "--type", "dish", "--frame", "telescope"]
     assert tokens[tokens.index("--run-number") + 1] == "5"
-    assert tokens[tokens.index("--seed") + 1] == "21"
+    assert tokens[tokens.index("--seed") + 1] == str(derive_seed(21, "light_source", 5))
     assert "--position=0.02,0,-0.5" in tokens
     output = flasher_stage.output_file(5)
     assert tokens[tokens.index("-o") + 1] == str(output)
     assert output.name == "run000005.obdeect_flasher.pst"
+
+
+def test_prepare_derives_the_seed_of_each_run(flasher_stage):
+    seeds = []
+    for run_number in (5, 6):
+        (line,) = flasher_stage.prepare(run_number)
+        tokens = shlex.split(line)
+        seeds.append(int(tokens[tokens.index("--seed") + 1]))
+
+    assert seeds[0] != seeds[1]
+    assert seeds[0] != 21
 
 
 def test_prepare_streams_to_downstream_command(flasher_stage):
