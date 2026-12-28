@@ -26,7 +26,7 @@ from simtools.io.file_type import product_filename
 from simtools.job_execution import execution
 from simtools.job_execution.execution import JobExecutionError
 from simtools.model_repository import dependency_versions as model_dependencies
-from simtools.runtime import dependencies
+from simtools.runtime import provenance, software_versions
 from simtools.utils import value_conversion
 
 logger = logging.getLogger(__name__)
@@ -201,17 +201,17 @@ def run_applications(args_dict, run_time=None, replacements=None, context=None):
 def _write_runtime_identity(file, run_time, context):
     """Write available software versions and runtime identity to the workflow log."""
     try:
-        versions = dependencies.get_version_string(
+        versions = software_versions.get_version_string(
             run_time, include_software_versions=True, context=context
         )
     except FileNotFoundError as exc:
         logger.info("Host simulation versions unavailable; using runtime identity: %s", exc)
-        versions = dependencies.get_version_string(
+        versions = software_versions.get_version_string(
             run_time, include_software_versions=False, context=context
         )
     file.write(versions)
     try:
-        manifest = dependencies.get_dependency_manifest(run_time or None, context=context)
+        manifest = provenance.get_dependency_manifest(run_time or None, context=context)
         file.write(f"Runtime simtools: {manifest.get('simtools', {})}\n")
         file.write(f"Runtime build options: {manifest.get('build_options', {})}\n")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

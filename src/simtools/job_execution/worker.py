@@ -24,9 +24,8 @@ from astropy import units as u
 from simtools import constants
 from simtools.job_execution.job import CommandOptions, JobSpec
 from simtools.model_repository.reader import create_model_reader_from_source_config
-from simtools.runtime import software_catalog
+from simtools.runtime import corsika_interaction_tables, software_catalog
 from simtools.runtime.context import RunContext
-from simtools.runtime.dependencies import stage_corsika_interaction_tables
 
 logger = logging.getLogger(__name__)
 
@@ -285,7 +284,9 @@ def _stage_tables_for_job(job_spec, scratch_directory=None):
     )
     with tempfile.TemporaryDirectory(prefix="simtools-corsika-tables-", dir=scratch_path) as temp:
         destination = Path(temp) / "interaction-tables"
-        stage_corsika_interaction_tables(source_path, destination, he_model, le_model)
+        corsika_interaction_tables.stage_corsika_interaction_tables(
+            source_path, destination, he_model, le_model
+        )
         logger.info(
             "Staged verified CORSIKA tables for %s/%s from %s to %s",
             he_model,

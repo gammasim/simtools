@@ -81,7 +81,7 @@ def _patch_run_dependencies(
             mock.Mock(return_value={"collection": collection_config}),
         )
     monkeypatch.setattr(
-        "simtools.runtime.dependencies.get_version_string",
+        "simtools.runtime.software_versions.get_version_string",
         mock.Mock(return_value="simtools version: 1.2.3\n"),
     )
     monkeypatch.setattr(
@@ -394,7 +394,7 @@ def test_run_applications_propagates_options_to_submitted_configuration(
         submit_mock=submit_mock,
     )
     monkeypatch.setattr(
-        "simtools.runtime.dependencies.get_version_string", mock.Mock(return_value="")
+        "simtools.runtime.software_versions.get_version_string", mock.Mock(return_value="")
     )
     simtools_runner.run_applications(
         {
@@ -421,7 +421,7 @@ def test_run_applications_uses_log_file_override(monkeypatch, tmp_test_directory
         mock.Mock(return_value=([], None, default_log, "wf-activity-id", None)),
     )
     monkeypatch.setattr(
-        simtools_runner.dependencies, "get_version_string", mock.Mock(return_value="")
+        simtools_runner.software_versions, "get_version_string", mock.Mock(return_value="")
     )
     simtools_runner.run_applications(
         {
@@ -885,9 +885,9 @@ def test_effective_overrides_are_recorded_before_launch(mocker, tmp_test_directo
     )
     provenance = Path(tmp_test_directory) / "effective.yml"
     mocker.patch.object(
-        simtools_runner.dependencies, "get_version_string", return_value="versions\n"
+        simtools_runner.software_versions, "get_version_string", return_value="versions\n"
     )
-    mocker.patch.object(simtools_runner.dependencies, "get_dependency_manifest", return_value={})
+    mocker.patch.object(simtools_runner.provenance, "get_dependency_manifest", return_value={})
     mocker.patch.object(simtools_runner, "_update_workflow_metadata_files")
     mocker.patch.object(
         simtools_runner,
@@ -980,12 +980,12 @@ def test_run_applications_without_host_simulation_executables(mocker, tmp_test_d
     mocker.patch.object(simtools_runner, "_write_resolved_workflow")
     mocker.patch.object(simtools_runner, "_update_workflow_metadata_files")
     mocker.patch.object(
-        simtools_runner.dependencies,
+        simtools_runner.software_versions,
         "get_version_string",
         side_effect=[FileNotFoundError("No host simulation software"), "simtools version\n"],
     )
     mocker.patch.object(
-        simtools_runner.dependencies, "get_dependency_manifest", return_value={"simtools": "test"}
+        simtools_runner.provenance, "get_dependency_manifest", return_value={"simtools": "test"}
     )
     simtools_runner.run_applications(_runner_args(ignore_runtime_environment=True))
     content = log_file.read_text(encoding="utf-8")
@@ -1066,7 +1066,7 @@ def _run_with_runtime(monkeypatch, tmp_test_directory, runtime, args_extra=None,
         mock.Mock(return_value=(configurations, runtime, log_file, "wf-activity-id", None)),
     )
     monkeypatch.setattr(
-        "simtools.runtime.dependencies.get_dependency_manifest",
+        "simtools.runtime.provenance.get_dependency_manifest",
         mock.Mock(return_value={}),
     )
     args = {

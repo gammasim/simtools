@@ -1,0 +1,1 @@
+Support only the current dependency catalog schema (`schema_version` 0.10.0). Older catalog key names (`model-database`, `default-tag`, `default-version`, `tag`, `version`) and the source-archive and source-build validation are removed; the older schema documents remain in the schema file.

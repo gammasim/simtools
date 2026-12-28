@@ -20,7 +20,7 @@ from simtools.chain.stages import (
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.model.model_utils import export_model_files
-from simtools.runtime import dependencies
+from simtools.runtime import provenance
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
 from simtools.simulation_software.atmosphere import export_atmosphere_files
@@ -429,7 +429,7 @@ def _simulation_metadata(array_model, telescope_ids, context=None):
         "simtools_obdeect_version": _installed_version("obdeect-camera"),
     }
     if context is not None:
-        global_values.update(dependencies.get_dependency_metadata(context=context))
+        global_values.update(provenance.get_dependency_metadata(context=context))
     telescopes = {}
     if len(set(telescope_ids.values())) == len(telescope_ids):
         telescopes = {

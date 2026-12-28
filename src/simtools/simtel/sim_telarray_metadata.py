@@ -16,7 +16,7 @@ from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
 from simtools.data_model.metadata_model import CTAO_PRODUCT_MODEL_VERSION
 from simtools.model.model_parameter import InvalidModelParameterError
-from simtools.runtime import dependencies
+from simtools.runtime import software_versions
 from simtools.sim_events.simtel_io_metadata import normalize_sim_telarray_metadata
 from simtools.utils.primary_particle import PrimaryParticle
 
@@ -147,7 +147,7 @@ def _get_shower_metadata(args, site_model):
 def get_software_versions(context=None):
     """Return the known sim_telarray and CORSIKA versions (``simtel_version``, ...)."""
     try:
-        build_options = dependencies.get_build_options(context=context)
+        build_options = software_versions.get_build_options(context=context)
     except FileNotFoundError, TypeError:
         return {}
     versions = {
