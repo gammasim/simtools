@@ -19,7 +19,8 @@ _GRID_ARGUMENTS = (
         nargs="+",
         help=(
             "Grid axis as NAME MIN UNIT MAX UNIT POINTS [SCALING]. Repeat for each axis. "
-            "Use azimuth/zenith or ha/dec, plus offset. SCALING is linear, log, or 1/cos."
+            "Use azimuth/zenith or ha/dec, plus offset and optionally position_angle. "
+            "SCALING is linear, log, or 1/cos."
         ),
         metavar="AXIS",
     ),

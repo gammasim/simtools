@@ -111,6 +111,20 @@ data:
         description: Name of the model parameter set from metadata.model_parameter_sets.
         required: false
         type: string
+      - name: source_offset
+        description: >-
+          Angular offset of the point source from the telescope pointing direction
+          (the primary direction is the pointing direction displaced by this offset).
+        required: false
+        type: float64
+        unit: deg
+      - name: source_position_angle
+        description: >-
+          Position angle of the source around the pointing direction, measured from the
+          direction of increasing altitude towards increasing azimuth.
+        required: false
+        type: float64
+        unit: deg
       - name: grid_point_id
         description: >-
           Identifier of the simulation grid point, derived from its simulation-defining fields

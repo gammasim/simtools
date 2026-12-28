@@ -18,6 +18,7 @@ from simtools.data_model.metadata_keys import OBSERVATORY_KEY, normalize_observa
 from simtools.io.ascii_handler import collect_data_from_file
 from simtools.job_execution.job import JobSpec
 from simtools.layout.array_layout_utils import resolve_array_layout_name
+from simtools.production_configuration import source_offset
 from simtools.science_tests.seeds import derive_job_seeds
 from simtools.utils.value_conversion import get_value_as_quantity, get_value_in_unit
 
@@ -49,6 +50,7 @@ SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS = frozenset(
     """primary azimuth_angle zenith_angle energy_range core_scatter view_cone showers_per_run
     model_version array_layout_name corsika_le_interaction corsika_he_interaction
     corsika_hadronic_transition_energy run_number run_number_offset site simulation_software
+    source_offset source_position_angle
     """.split()
 )
 _SIMULATE_PROD_PATH_FIELDS = (
@@ -309,7 +311,13 @@ def job_grid_row_to_simulate_prod_args(job_row, metadata=None):
     }
     if job_row.get("corsika_hadronic_transition_energy") is not None:
         args["corsika_hadronic_transition_energy"] = job_row["corsika_hadronic_transition_energy"]
-    args.update({key: job_row[key] for key in ("ha", "dec") if job_row.get(key) is not None})
+    args.update(
+        {
+            key: job_row[key]
+            for key in ("ha", "dec", "source_offset", "source_position_angle")
+            if job_row.get(key) is not None
+        }
+    )
 
     metadata = metadata or {}
     if metadata.get("simulation_software") and not isinstance(
@@ -522,6 +530,7 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         parser.error(
             "Job grid row(s) missing array_layout_name: " + ", ".join(map(str, missing_layout_rows))
         )
+    _validate_source_offsets(rows, parser)
     is_parameter_scan = any(row.get("model_parameter_set") for row in rows)
 
     is_local = args_dict.get("backend", "local") == "local"
@@ -540,6 +549,18 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         args_dict.update(job_grid_row_to_simulate_prod_args(selected_row, metadata))
         args_dict.update(_job_seed_arguments(selected_row, args_dict.get("base_seed")))
         _validate_simulation_arguments(args_dict, parser)
+
+
+def _validate_source_offsets(rows, parser):
+    """Reject job-grid rows with an invalid source offset (local and dispatched runs)."""
+    for i, row in enumerate(rows, start=1):
+        if row.get(source_offset.OFFSET_ROW_KEY) is not None:
+            try:
+                source_offset.validate_source_offset(
+                    row[source_offset.OFFSET_ROW_KEY], row.get("view_cone_max", 0.0 * u.deg)
+                )
+            except ValueError as exc:
+                parser.error(f"Job grid row {i}: {exc}")
 
 
 def _select_rows(args_dict, rows, is_parameter_scan, job_grid_row_is_explicit, parser):

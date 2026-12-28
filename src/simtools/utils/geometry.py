@@ -4,6 +4,7 @@ import math
 
 import astropy.units as u
 import numpy as np
+from astropy.coordinates import SkyCoord
 from astropy.units import UnitsError
 
 
@@ -411,3 +412,59 @@ def ground_direction_to_telescope_frame(direction, theta_deg, phi_deg):
     """Transform a direction from the ground frame into the telescope frame (see above)."""
     theta, phi = math.radians(theta_deg), math.radians(phi_deg)
     return np.asarray(direction, dtype=float) @ _rotation(phi, -theta)
+
+
+def offset_source_direction(zenith_deg, azimuth_deg, offset_deg, position_angle_deg):
+    """Return the source direction displaced from a telescope pointing direction.
+
+    The source is moved by ``offset_deg`` on the sphere. The position angle is measured at
+    the pointing direction from the direction of increasing altitude (0 deg) towards
+    increasing azimuth (90 deg, East of North for azimuth measured clockwise from North).
+
+    Parameters
+    ----------
+    zenith_deg, azimuth_deg : float
+        Telescope pointing direction (azimuth clockwise from North) in degrees.
+    offset_deg : float
+        Angular distance between source and pointing direction in degrees.
+    position_angle_deg : float
+        Position angle of the source around the pointing direction in degrees.
+
+    Returns
+    -------
+    tuple of float
+        Source zenith angle and azimuth in degrees (the pointing direction is returned
+        unchanged for a zero offset).
+    """
+    if not offset_deg:
+        return zenith_deg, azimuth_deg
+    pointing = SkyCoord(azimuth_deg * u.deg, (90.0 - zenith_deg) * u.deg, frame="altaz")
+    source = pointing.directional_offset_by(position_angle_deg * u.deg, offset_deg * u.deg)
+    return 90.0 - source.alt.to_value(u.deg), source.az.to_value(u.deg) % 360.0
+
+
+def source_zenith_angle(args, default_zenith=20.0 * u.deg):
+    """Return the zenith angle of the primary direction from simulation arguments.
+
+    The primary direction is the telescope pointing ('zenith_angle', 'azimuth_angle')
+    displaced by 'source_offset' at 'source_position_angle' (see offset_source_direction).
+
+    Parameters
+    ----------
+    args : dict
+        Simulation arguments with astropy Quantities.
+    default_zenith : astropy.units.Quantity
+        Pointing zenith angle used if 'zenith_angle' is missing.
+
+    Returns
+    -------
+    float
+        Zenith angle of the primary direction in degrees.
+    """
+    zenith, _ = offset_source_direction(
+        args.get("zenith_angle", default_zenith).to_value(u.deg),
+        args.get("azimuth_angle", 0.0 * u.deg).to_value(u.deg),
+        args.get("source_offset", 0.0 * u.deg).to_value(u.deg),
+        args.get("source_position_angle", 0.0 * u.deg).to_value(u.deg),
+    )
+    return zenith

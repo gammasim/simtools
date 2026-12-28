@@ -73,7 +73,7 @@ CORSIKA and sim_telarray still need local horizontal coordinates:
 axis:
 - ha 0 deg 360 deg 36 linear
 - dec -90 deg 90 deg 18 linear
-- offset 0 deg 10 deg 2 linear
+- offset 0 deg 0 deg 1 linear
 ```
 
 For either coordinate system, `direction_grid_density` can be used instead of an explicit number
@@ -85,7 +85,7 @@ sample solid angle more uniformly or follow the interpolation scale of CORSIKA l
 axis:
 - azimuth 0 deg 360 deg 0 linear
 - zenith 0 deg 70 deg 0 linear
-- offset 0 deg 10 deg 2 linear
+- offset 0 deg 0 deg 1 linear
 direction_grid_density: 0.25 1/deg^2
 ```
 
@@ -96,7 +96,7 @@ region needed for the production:
 axis:
 - ha 0 deg 360 deg 1 linear
 - dec -40 deg 80 deg 1 linear
-- offset 0 deg 10 deg 2 linear
+- offset 0 deg 0 deg 1 linear
 direction_grid_density: 0.25 1/deg^2
 local_zenith_range: 0 deg 70 deg
 local_azimuth_range: 300 deg 60 deg

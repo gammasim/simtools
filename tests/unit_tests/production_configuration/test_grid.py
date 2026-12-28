@@ -380,6 +380,7 @@ def test_build_production_grid_engine_resolves_layout_name(
     mock_production_grid_engine.assert_called_once_with(
         axes={
             "offset": {"range": [0.0, 10.0], "binning": 2, "scaling": "linear", "units": "deg"},
+            "position_angle": {"range": [0.0, 0.0], "binning": 1, "units": "deg"},
             "azimuth": {
                 "range": [310.0, 20.0],
                 "binning": 3,
@@ -1270,6 +1271,130 @@ def test_build_rows_for_point_assigns_run_index_per_energy_range():
     assert [row["run_index"] for row in second_range] == [0, 1]
     assert first_range[0]["grid_point_id"] != second_range[0]["grid_point_id"]
     assert [row["run_number"] for row in rows] == [1, 2, 1, 2]
+
+
+def _offset_axes(offset_range, position_angle_range=None):
+    axes = {
+        "zenith_angle": {"range": [20, 20], "binning": 1, "units": "deg"},
+        "azimuth": {"range": [0, 0], "binning": 1, "units": "deg"},
+        "offset": {"range": offset_range, "binning": 2, "units": "deg"},
+    }
+    if position_angle_range is not None:
+        axes["position_angle"] = {"range": position_angle_range, "binning": 2, "units": "deg"}
+    return axes
+
+
+def test_build_axes_dict_from_cli_args_defaults_position_angle_to_zero():
+    axes = build_axes_dict_from_cli_args(_horizontal_shared_axis_args({"all": "alpha"}))
+
+    assert axes["position_angle"] == {"range": [0.0, 0.0], "binning": 1, "units": "deg"}
+
+
+def test_build_axes_dict_from_cli_args_accepts_position_angle_axis():
+    args = _horizontal_shared_axis_args({"all": "alpha"})
+    args["axis"].append(["position_angle", "0", "deg", "270", "deg", "4"])
+
+    axes = build_axes_dict_from_cli_args(args)
+
+    assert axes["position_angle"]["range"] == [0.0, 270.0]
+    assert axes["position_angle"]["binning"] == 4
+
+
+def test_extra_axis_points_combine_offset_and_position_angle_without_duplicates():
+    engine = _make_engine(_offset_axes([0, 2], [0, 90]))
+
+    points = engine._extra_axis_points(("zenith_angle", "azimuth"))
+
+    assert [(p["offset"].value, p["position_angle"].value) for p in points] == [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 90.0),
+    ]
+
+
+@pytest.fixture
+def site_run_context(run_context):
+    """Run context whose shared mock model reader also provides site coordinates."""
+    model_source = run_context.model_reader
+    get_parameters = model_source.get_model_parameters.side_effect
+
+    def _with_site_coordinates(*args, **kwargs):
+        parameters = dict(get_parameters(*args, **kwargs))
+        for name, value in (
+            ("reference_point_latitude", 28.76),
+            ("reference_point_longitude", -17.89),
+        ):
+            parameters.setdefault(
+                name,
+                {
+                    "value": value,
+                    "parameter_version": "1.0.0",
+                    "type": "float64",
+                    "unit": "deg",
+                    "file": False,
+                    "model_parameter_schema_version": "1.0.0",
+                },
+            )
+        return parameters
+
+    model_source.get_model_parameters.side_effect = _with_site_coordinates
+    return run_context
+
+
+def _off_axis_grid_args(view_cone_max=0):
+    """Return job-grid arguments with real shared axes, including offset and position angle."""
+    args_dict = _base_simulation_jobs_args()
+    args_dict["view_cone"] = [0 * u.deg, view_cone_max * u.deg]
+    args_dict["axis"] = [
+        ["azimuth", "180", "deg", "180", "deg", "1"],
+        ["zenith", "20", "deg", "20", "deg", "1"],
+        ["offset", "0", "deg", "2", "deg", "2"],
+        ["position_angle", "90", "deg", "180", "deg", "2"],
+    ]
+    return args_dict
+
+
+def test_build_simulation_jobs_writes_source_offset_to_rows(site_run_context):
+    rows = build_simulation_jobs(_off_axis_grid_args(), context=site_run_context)
+
+    offsets = [
+        (row["source_offset"].to_value(u.deg), row["source_position_angle"].to_value(u.deg))
+        for row in rows
+    ]
+    assert offsets == [(0.0, 0.0), (2.0, 90.0), (2.0, 180.0)]
+    for row in rows:
+        assert row["zenith_angle"] == 20 * u.deg
+        assert row["azimuth_angle"] == 180 * u.deg
+    assert len({row["grid_point_id"] for row in rows}) == 3
+
+    on_axis_args = _off_axis_grid_args()
+    on_axis_args["axis"] = [*on_axis_args["axis"][:2], ["offset", "0", "deg", "0", "deg", "1"]]
+    on_axis = build_simulation_jobs(on_axis_args, context=site_run_context)
+    assert len(on_axis) == 1
+    assert on_axis[0]["grid_point_id"] == rows[0]["grid_point_id"]
+    assert on_axis[0]["source_position_angle"] == 0 * u.deg
+
+
+def test_build_simulation_jobs_rejects_source_offset_for_diffuse_runs(site_run_context):
+    with pytest.raises(ValueError, match="point-source"):
+        build_simulation_jobs(_off_axis_grid_args(view_cone_max=5), context=site_run_context)
+
+
+def test_build_simulation_jobs_rejects_negative_source_offset(site_run_context):
+    args_dict = _off_axis_grid_args()
+    args_dict["axis"][2] = ["offset", "-1", "deg", "1", "deg", "2"]
+
+    with pytest.raises(ValueError, match="must not be negative"):
+        build_simulation_jobs(args_dict, context=site_run_context)
+
+
+def test_grid_point_id_of_zero_offset_matches_on_axis_point():
+    on_axis = _identity_point()
+    zero_offset = _identity_point(source_offset=0 * u.deg, source_position_angle=0 * u.deg)
+    off_axis = _identity_point(source_offset=1 * u.deg, source_position_angle=0 * u.deg)
+
+    assert grid_point_id(on_axis, _ENERGY_RANGE) == grid_point_id(zero_offset, _ENERGY_RANGE)
+    assert grid_point_id(on_axis, _ENERGY_RANGE) != grid_point_id(off_axis, _ENERGY_RANGE)
 
 
 def _explicit_hadec_engine(ha_binning, dec_range, dec_binning):

@@ -480,6 +480,9 @@ def _build_selection_configuration(args_dict, simulator, atmosphere_configuratio
             if args_dict.get(key) is not None
         }
     )
+    if args_dict.get("source_offset") is not None and args_dict["source_offset"] > 0.0 * u.deg:
+        configuration["source_offset"] = args_dict["source_offset"]
+        configuration["source_position_angle"] = args_dict.get("source_position_angle", 0.0 * u.deg)
     return {key: value for key, value in configuration.items() if value is not None}
 
 
