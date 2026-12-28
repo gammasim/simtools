@@ -481,6 +481,29 @@ def test_serialize_and_read_job_grid_with_grid_point_id_and_run_index(tmp_test_d
     assert "run_index" not in read_rows[1]
 
 
+def test_serialize_and_read_job_grid_with_extrapolated_limits_flag(tmp_test_directory):
+    output_file = Path(tmp_test_directory) / "job_grid.ecsv"
+    rows = [
+        {**_job_rows()[0], "extrapolated_limits": True},
+        {**_job_rows()[0], "run_number": 11, "extrapolated_limits": False},
+    ]
+
+    jobs_io.serialize_job_grid(rows, output_file, metadata=_metadata())
+    read_rows, _ = jobs_io.read_job_grid(output_file)
+
+    assert [row["extrapolated_limits"] for row in read_rows] == [True, False]
+
+
+def test_build_job_grid_summary_counts_extrapolated_limit_rows():
+    rows = [
+        {**_job_rows()[0], "extrapolated_limits": True},
+        {**_job_rows()[0], "extrapolated_limits": False},
+        _job_rows()[0],
+    ]
+
+    assert jobs_io.build_job_grid_summary(rows)["extrapolated_limits_rows"] == 1
+
+
 def test_build_simulate_prod_job_specs_without_base_seed_adds_no_derived_seeds(
     tmp_test_directory,
 ):

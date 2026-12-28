@@ -76,6 +76,7 @@ def off_axis_string():
 def telescope_model_lst_mock(mocker, tmp_test_directory, io_handler):
     mock_telescope_model = mocker.Mock()
     mock_telescope_model.mirrors.number_of_mirrors = 3
+    mock_telescope_model.mirrors.panel_ids = [1, 2, 3]
     mock_telescope_model.get_parameter_value.return_value = 10.0
     mock_telescope_model.site = "North"
     mock_telescope_model.name = "LSTN-01"
@@ -164,6 +165,7 @@ def test_ray_tracing_single_mirror_mode(
     assert ray.single_mirror_mode
     assert "Single mirror mode is activated" in caplog.text
     assert len(ray.mirrors) == telescope_model_lst_mock.mirrors.number_of_mirrors
+    assert list(ray.mirrors) == [1, 2, 3]
 
 
 def test_export_results(ray_tracing_lst, caplog, mocker):

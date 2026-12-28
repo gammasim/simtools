@@ -1,0 +1,1 @@
+The HA/Dec production grid no longer duplicates directions: a full-circle hour-angle axis excludes the duplicate end point, and celestial poles give one point. Explicit HA/Dec grid points below the horizon (zenith above 90 deg) are dropped with a warning.

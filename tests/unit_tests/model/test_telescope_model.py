@@ -1,12 +1,12 @@
 #!/usr/bin/python3
 
 import logging
+from pathlib import Path
 from unittest.mock import Mock
 
 import astropy.table
 import pytest
 
-import simtools.utils.general as gen
 from simtools.model.model_parameter import InvalidModelParameterError
 
 logger = logging.getLogger()
@@ -41,40 +41,43 @@ def test_camera(telescope_model_lst, monkeypatch):
     assert load_camera_mock.call_count == 1
 
 
-def test_load_mirrors(telescope_model_lst, monkeypatch, caplog):
+def test_load_mirrors(telescope_model_lst, monkeypatch, caplog, tmp_test_directory):
     tel_model = telescope_model_lst
     mirror_list_file_name = "mirror_list.dat"
     tel_model.get_parameter_value = Mock(return_value=mirror_list_file_name)
-    find_file_mock = Mock()
-    monkeypatch.setattr(gen, "find_file", find_file_mock)
     mirrors_mock = Mock()
-    monkeypatch.setattr(tel_model, "_mirrors", None)
     monkeypatch.setattr("simtools.model.telescope_model.Mirrors", mirrors_mock)
+    config_directory = Path(tmp_test_directory) / "config"
+    model_path = Path(tmp_test_directory) / "model_path"
+    working_directory = Path(tmp_test_directory) / "working"
+    for directory in (config_directory, model_path, working_directory):
+        directory.mkdir()
+    tel_model._config_file_directory = config_directory
+    tel_model.io_handler.model_path = model_path
+    (working_directory / mirror_list_file_name).write_text("stale", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
 
-    # Test case 1: File found in config directory
-    find_file_mock.return_value = "path/to/mirror_list.dat"
-    tel_model._load_mirrors()
-    mirrors_mock.assert_called_with("path/to/mirror_list.dat", parameters=tel_model.parameters)
-    assert tel_model._mirrors == mirrors_mock.return_value
-    find_file_mock.reset_mock()
-
-    # Test case 2: File not found in config directory, found in model_path
+    # model_path is searched before the working directory
+    (model_path / mirror_list_file_name).write_text("model", encoding="utf-8")
     monkeypatch.setattr(tel_model, "_mirrors", None)
-    find_file_mock.side_effect = [FileNotFoundError, "path/to/model/mirror_list.dat"]
-    tel_model.io_handler.model_path = "model_path"
     with caplog.at_level(logging.WARNING):
         tel_model._load_mirrors()
     assert "Mirror_list_file was not found in the config directory" in caplog.text
-    assert "Using the one found in the model_path" in caplog.text
-    assert find_file_mock.call_count == 2
     mirrors_mock.assert_called_with(
-        "path/to/model/mirror_list.dat", parameters=tel_model.parameters
+        model_path / mirror_list_file_name, parameters=tel_model.parameters
+    )
+
+    # config directory is searched first
+    (config_directory / mirror_list_file_name).write_text("config", encoding="utf-8")
+    monkeypatch.setattr(tel_model, "_mirrors", None)
+    tel_model._load_mirrors()
+    mirrors_mock.assert_called_with(
+        config_directory / mirror_list_file_name, parameters=tel_model.parameters
     )
     assert tel_model._mirrors == mirrors_mock.return_value
 
-    # Test case 3: TypeError
     monkeypatch.setattr(tel_model, "_mirrors", None)
-    find_file_mock.side_effect = TypeError("Undefined mirror list")
+    tel_model.get_parameter_value = Mock(return_value=None)
     with pytest.raises(TypeError, match="Undefined mirror list"):
         tel_model._load_mirrors()
 

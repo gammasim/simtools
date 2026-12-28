@@ -11,7 +11,7 @@ from astropy.table import QTable
 from simtools.data_model import data_reader, schema
 from simtools.io.ascii_handler import to_builtin
 from simtools.model.calibration_model import CalibrationModel
-from simtools.model.model_parameter import InvalidModelParameterError
+from simtools.model.model_parameter import InvalidModelParameterError, unknown_override_elements
 from simtools.model.model_utils import read_overwrite_model_parameter_dict
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
@@ -151,8 +151,26 @@ class ArrayModel:
         telescope_models, calibration_models = self._build_telescope_models(
             site_model, array_elements, calibration_device_types
         )
+        self._check_override_elements(site_model, telescope_models, calibration_models)
 
         return array_elements, site_model, telescope_models, calibration_models
+
+    def _check_override_elements(self, site_model, telescope_models, calibration_models):
+        """Raise if a model parameter override refers to no element of this array."""
+        models = [
+            site_model,
+            *telescope_models.values(),
+            *(model for devices in calibration_models.values() for model in devices.values()),
+        ]
+        loaded = {f"OBS-{site_model.site}"}
+        for model in models:
+            loaded.update(model.override_elements)
+        unknown = unknown_override_elements(self.overwrite_model_parameter_dict, loaded)
+        if unknown:
+            raise ValueError(
+                "Model parameter overrides refer to elements not in the array: "
+                f"{', '.join(unknown)}"
+            )
 
     @property
     def config_file_path(self):
@@ -282,6 +300,13 @@ class ArrayModel:
                 model_reader=self.model_reader,
                 context=self.context,
             )
+            position = array_elements[element_name]
+            if position is not None:
+                telescope_models[element_name].overwrite_model_parameter(
+                    "array_element_position_ground",
+                    position["value"],
+                    metadata={"unit": position["unit"]},
+                )
             calibration_models[element_name] = self._build_calibration_models(
                 telescope_models[element_name],
                 site_model,
@@ -473,7 +498,10 @@ class ArrayModel:
             try:
                 array_elements_dict[names.validate_array_element_name(name)] = None
             except ValueError:
-                array_elements_dict.update(self._get_all_array_elements_of_type(name, site_model))
+                type_elements = self._get_all_array_elements_of_type(name, site_model)
+                if not type_elements:
+                    raise ValueError(f"No array elements found for '{name}'") from None
+                array_elements_dict.update(type_elements)
         return array_elements_dict
 
     def _get_all_array_elements_of_type(self, array_element_type, site_model):

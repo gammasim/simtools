@@ -153,12 +153,13 @@ class MirrorPanelPSF:
         )
 
         rt_label = f"{self.label}_m{mirror_idx}"
+        panel_id = self.telescope_model.mirrors.panel_ids[mirror_idx]
         ray = RayTracing(
             telescope_model=self.telescope_model,
             site_model=self.site_model,
             label=rt_label,
             single_mirror_mode=True,
-            mirror_numbers=[mirror_idx],
+            mirror_numbers=[panel_id],
             off_axis_angle=[(0.0, 0.0)],
             context=self.context,
         )

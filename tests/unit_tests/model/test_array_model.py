@@ -53,6 +53,7 @@ def test_array_model_north_from_file(model_version, tmp_test_directory, run_cont
         assert position["site"] == "North"
         assert position["instrument"] == name
         assert_quantity_allclose(position["value"] * u.Unit(position["unit"]), expected * u.m)
+        assert_quantity_allclose(am.telescope_models[name].position("ground"), expected * u.m)
 
 
 def test_array_model_run_specific_config_directory(model_version, io_handler, run_context):
@@ -278,3 +279,71 @@ def test_run_seeds_track_configured_seed(array_model_north_from_list):
     assert (model.run_seeds.instrument, model.run_seeds.simulation) == (11, 22)
     model.sim_telarray_seed = SimpleNamespace(seed_string="33,44")
     assert (model.run_seeds.instrument, model.run_seeds.simulation) == (33, 44)
+
+
+def test_array_model_rejects_override_element_not_in_array(model_version, run_context):
+    with pytest.raises(ValueError, match="LSTN-02"):
+        ArrayModel(
+            context=run_context,
+            label="test",
+            site="North",
+            model_version=model_version,
+            array_elements=["LSTN-01"],
+            overwrite_model_parameters={
+                "LSTN-02": {"mirror_reflection_random_angle": {"value": "0.01 0 0"}}
+            },
+        )
+
+
+def test_array_model_accepts_global_and_design_override_elements(model_version, run_context):
+    am = ArrayModel(
+        context=run_context,
+        label="test",
+        site="North",
+        model_version=model_version,
+        array_elements=["LSTN-01"],
+        overwrite_model_parameters={
+            "global": {"mirror_reflection_random_angle": {"value": "0.01 0 0"}},
+            "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.02 0 0"}},
+        },
+    )
+    assert am.telescope_models["LSTN-01"].get_parameter_value("mirror_reflection_random_angle")[
+        0
+    ] == pytest.approx(0.02)
+
+
+def test_array_model_accepts_fallback_design_override_element(
+    model_version, run_context, mock_model_reader
+):
+    mock_model_reader.get_design_model.side_effect = (
+        lambda _model_version, array_element_name, collection="telescopes": array_element_name
+    )
+    context = run_context.replace(args={**run_context.args, "ignore_missing_design_model": True})
+    am = ArrayModel(
+        context=context,
+        label="test",
+        site="North",
+        model_version=model_version,
+        array_elements=["LSTN-01"],
+        overwrite_model_parameters={
+            "LSTN-design": {"mirror_reflection_random_angle": {"value": "0.02 0 0"}},
+        },
+    )
+    assert am.telescope_models["LSTN-01"].get_parameter_value("mirror_reflection_random_angle")[
+        0
+    ] == pytest.approx(0.02)
+
+
+@pytest.mark.parametrize("array_elements", [["LSTN-01", "MSTN-1x"], ["LSTX"]])
+def test_array_model_rejects_unknown_array_element_names(
+    model_version, run_context, array_elements
+):
+    invalid_name = array_elements[-1]
+    with pytest.raises(ValueError, match=invalid_name):
+        ArrayModel(
+            context=run_context,
+            label="test",
+            site="North",
+            model_version=model_version,
+            array_elements=array_elements,
+        )
