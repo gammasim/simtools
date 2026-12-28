@@ -191,8 +191,8 @@ def export_obdeect_array_trigger(
     Returns
     -------
     dict
-        Configuration with schema, schema_version, wavefront_speed (m/ns), telescopes (ids,
-        positions, names and delays), and groups.
+        Configuration with schema, wavefront_speed (m/ns), telescopes (ids, positions, names
+        and delays), and groups.
 
     Raises
     ------
@@ -222,14 +222,8 @@ def export_obdeect_array_trigger(
                 "delay": delay,
             }
         )
-    schema_version = getattr(camera_cli, "ARRAY_SCHEMA_VERSION", None)
-    if schema_version is None:
-        raise RuntimeError(
-            "The installed obdeect camera package does not expose its array schema version"
-        )
     config = {
         "schema": camera_cli.ARRAY_SCHEMA,
-        "schema_version": schema_version,
         "wavefront_speed": light_speed,
         "telescopes": entries,
         "groups": trigger_groups(array_triggers, telescope_names),

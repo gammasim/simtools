@@ -78,7 +78,6 @@ def _compile_models(telescope, zenith_deg, instrument_seed):
     traced = {}
     for name, shape in (("flat", "flat"), ("spherical", "sphere")):
         window_records = deepcopy(records)
-        window_records["camera_filter"]["value"] = None
         parameters = window_records["camera_window_parameters"]["value"]
         if shape == "flat":
             parameters["shape"] = "flat"

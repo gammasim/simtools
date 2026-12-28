@@ -1,13 +1,11 @@
 """Build flasher and illuminator requests from calibration and telescope models."""
 
-import json
-from dataclasses import asdict, dataclass
-from pathlib import Path
+from dataclasses import dataclass
 
 import astropy.units as u
 import numpy as np
 
-from simtools.model.flasher_geometry import flasher_distance_m
+from simtools.model.flasher_geometry import focal_plane_and_distance_m
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
 from simtools.utils.geometry import fiducial_radius_from_shape
@@ -46,6 +44,12 @@ class FlasherRequest:
         Flasher position in the telescope frame [m] (+z along the optical axis).
     camera_radius_m : float
         Fiducial radius of the camera [m].
+    camera_z_m : float
+        z-coordinate of the camera plane in the telescope frame [m] (same frame as
+        ``position_m``): the focal-plane height (see
+        :func:`model.flasher_geometry.focal_plane_height_m`) minus ``mirror_offset``. It is
+        above the flasher for a single-mirror telescope and above or below it for a
+        dual-mirror telescope.
     events : tuple of int
         Events (pulses) per photon level.
     photons : tuple of int
@@ -60,8 +64,6 @@ class FlasherRequest:
         Time profile of the pulse.
     observation_level_m : float
         Observation level [m].
-    telescope, site, model_version : str
-        Telescope model that traces the light.
     run_number : int
         Run number.
     seed : int
@@ -75,15 +77,13 @@ class FlasherRequest:
 
     position_m: tuple
     camera_radius_m: float
+    camera_z_m: float
     events: tuple
     photons: tuple
     wavelength_nm: float
     angular: AngularDistribution
     pulse: PulseShape
     observation_level_m: float
-    telescope: str = ""
-    site: str = ""
-    model_version: str = ""
     run_number: int = 1
     seed: int = 1
     instrument_seed: int = 1
@@ -94,24 +94,6 @@ class FlasherRequest:
     def photons_per_pulse(self):
         """Return the photons emitted into 4 pi in each pulse (one entry per event)."""
         return tuple(n for count, n in zip(self.events, self.photons) for _ in range(count))
-
-
-def request_to_json(request, path):
-    """Write a ``FlasherRequest`` as JSON and return the path."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(request)), encoding="utf-8")
-    return path
-
-
-def flasher_request_from_json(path):
-    """Return the ``FlasherRequest`` written by :func:`request_to_json`."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    for name in ("position_m", "events", "photons"):
-        data[name] = tuple(data[name])
-    data["angular"] = AngularDistribution(**data["angular"])
-    data["pulse"] = PulseShape(**data["pulse"])
-    return FlasherRequest(**data)
 
 
 @dataclass(frozen=True)
@@ -305,7 +287,7 @@ def _common_settings(calibration_model, site_model, config):
     }
 
 
-def _flasher_emission_altitude_m(calibration_model, telescope_model, observation_level_m):
+def _flasher_emission_altitude_m(distance_m, observation_level_m):
     """
     Return the emission altitude of the flasher [m a.s.l.] as the light-emission run.
 
@@ -317,7 +299,7 @@ def _flasher_emission_altitude_m(calibration_model, telescope_model, observation
     ValueError
         If the emission altitude is not above the observation level.
     """
-    altitude_m = observation_level_m + flasher_distance_m(calibration_model, telescope_model)
+    altitude_m = observation_level_m + distance_m
     if altitude_m <= observation_level_m:
         raise ValueError(
             f"Flasher emission altitude {altitude_m:.3f} m is not above the observation level "
@@ -331,8 +313,8 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
     """
     Return the request of a flasher (flat-fielding light source) in a telescope.
 
-    The flasher position is given in the primary-mirror frame and converted to the telescope
-    frame (``mirror_offset``).
+    The flasher position and the focal-plane height are given in the primary-mirror frame and
+    converted to the telescope frame (``mirror_offset``).
 
     Parameters
     ----------
@@ -363,9 +345,11 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
     )
     events, photons = _photon_settings(calibration_model, config)
     common = _common_settings(calibration_model, site_model, config)
+    height_m, distance_m = focal_plane_and_distance_m(telescope_model, z_m)
     return FlasherRequest(
         position_m=(x_m, y_m, z_m - mirror_offset_m),
         camera_radius_m=camera_radius_m,
+        camera_z_m=height_m - mirror_offset_m,
         wavelength_fwhm_nm=(
             float(
                 calibration_model.get_parameter_value_with_unit("flasher_wavelength_fwhm").to_value(
@@ -377,14 +361,9 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
         ),
         events=events,
         photons=photons,
-        telescope=str(config.get("telescope") or ""),
-        site=str(config.get("site") or ""),
-        model_version=str(config.get("model_version") or ""),
         seed=int(seed),
         instrument_seed=int(config.get("instrument_seed") or 1),
-        emission_altitude_m=_flasher_emission_altitude_m(
-            calibration_model, telescope_model, common["observation_level_m"]
-        ),
+        emission_altitude_m=_flasher_emission_altitude_m(distance_m, common["observation_level_m"]),
         **common,
     )
 
@@ -564,15 +543,7 @@ def source_command(
     output=None,
     file_token="",
     executable=None,
-    simulation_models_path=None,
 ):
     """Return the command tokens of a light-source type (``command`` in the software catalog)."""
     command = software_catalog.load_object(software_catalog.light_source(name)["command"])
-    return command(
-        request,
-        work_directory,
-        output,
-        file_token,
-        executable,
-        simulation_models_path=simulation_models_path,
-    )
+    return command(request, work_directory, output, file_token, executable)
