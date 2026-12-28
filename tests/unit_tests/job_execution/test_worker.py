@@ -257,7 +257,9 @@ def test_worker_stages_tables_for_corsika_command_and_passes_local_path(
     scratch.mkdir()
     (run_directory / "inputs").mkdir()
     monkeypatch.setenv("SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH", str(source))
-    from tests.unit_tests.runtime.test_dependencies import _write_interaction_table_manifest
+    from tests.unit_tests.runtime.test_corsika_interaction_tables import (
+        _write_interaction_table_manifest,
+    )
 
     _write_interaction_table_manifest(source)
     job = JobSpec(
@@ -300,7 +302,9 @@ def test_worker_does_not_stage_tables_for_non_corsika_job(tmp_test_directory, mo
 
 def test_worker_stages_selected_tables_for_non_epos_model(tmp_test_directory, monkeypatch):
     """The manifest selects the requested model, excluding other models."""
-    from tests.unit_tests.runtime.test_dependencies import _write_interaction_table_manifest
+    from tests.unit_tests.runtime.test_corsika_interaction_tables import (
+        _write_interaction_table_manifest,
+    )
 
     root = Path(tmp_test_directory)
     source = root / "source-tables"

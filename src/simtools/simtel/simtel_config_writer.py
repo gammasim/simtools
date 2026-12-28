@@ -15,7 +15,7 @@ from simtools.data_model import schema
 from simtools.data_model.table_asset import get_simtel_serialization
 from simtools.model.mirrors import uses_segmented_dual_mirror_geometry
 from simtools.model_repository.asset_names import get_simtel_table_file_name
-from simtools.runtime import dependencies
+from simtools.runtime import provenance, software_versions
 from simtools.runtime.context import RunContext
 from simtools.simtel import (
     segmentation,
@@ -318,7 +318,7 @@ class SimtelConfigWriter:
         if not incompatible:
             return
         try:
-            tag = dependencies.get_build_options(
+            tag = software_versions.get_build_options(
                 run_time=self._context.run_time, context=self._context
             ).get("simtel_tag")
         except FileNotFoundError:
@@ -782,16 +782,16 @@ class SimtelConfigWriter:
 
     def _get_provenance_metadata(self):
         """Return dependency and build metadata; unavailable values use a placeholder."""
-        dependency_metadata = dependencies.get_dependency_metadata(context=self._context)
+        dependency_metadata = provenance.get_dependency_metadata(context=self._context)
         meta_items = {
             key: dependency_metadata.get(key, METADATA_UNAVAILABLE)
-            for key in dependencies.DEPENDENCY_METADATA_KEYS
+            for key in provenance.DEPENDENCY_METADATA_KEYS
         }
         try:
-            build_opts = dependencies.get_build_options(context=self._context)
+            build_opts = software_versions.get_build_options(context=self._context)
         except FileNotFoundError, TypeError:
             build_opts = {}  # don't expect build_opts.yml to be present on all systems
-        for key in sorted(dependencies.SIMTEL_METADATA_BUILD_OPTION_KEYS):
+        for key in sorted(software_versions.SIMTEL_METADATA_BUILD_OPTION_KEYS):
             meta_items[f"simtools_{key}"] = build_opts.get(key, METADATA_UNAVAILABLE)
         return meta_items
 

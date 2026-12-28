@@ -331,7 +331,9 @@ def test_integration_configs_match_application_workflow_schema(config_file):
 
 
 def _mock_software_version(monkeypatch):
-    monkeypatch.setattr("simtools.runtime.dependencies.get_software_version", lambda _: "1.0.0")
+    monkeypatch.setattr(
+        "simtools.runtime.software_versions.get_software_version", lambda _: "1.0.0"
+    )
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import simtools.configuration.show_options as show_options
+from simtools.runtime import software_versions
 
 
 def test_resolve_show_options_primary():
@@ -217,7 +218,7 @@ def test_show_corsika_interactions_include_environment(monkeypatch):
         ),
     ]
     monkeypatch.setattr(show_options, "get_installed_corsika_build_variants", lambda path: variants)
-    monkeypatch.setattr(show_options, "get_corsika_version", lambda context=None: "7.7400")
+    monkeypatch.setattr(software_versions, "get_corsika_version", lambda context=None: "7.7400")
 
     high_result = show_options.resolve_show_options(
         {"show_options": "corsika_he_interaction", "corsika_path": "/corsika"}
@@ -234,7 +235,7 @@ def test_show_corsika_interactions_include_environment(monkeypatch):
 
 def test_get_corsika_environment_handles_one_executable_without_version(monkeypatch, run_context):
     variant = SimpleNamespace(executable="corsika", he_hadronic_model="epos")
-    monkeypatch.setattr(show_options, "get_corsika_version", lambda context=None: None)
+    monkeypatch.setattr(software_versions, "get_corsika_version", lambda context=None: None)
 
     environment = show_options._get_corsika_environment(Path("/corsika"), [variant], run_context)
 
@@ -268,7 +269,7 @@ def test_show_corsika_hadronic_transition_energy_allows_missing_build_metadata(m
         ),
     ]
     monkeypatch.setattr(show_options, "get_installed_corsika_build_variants", lambda path: variants)
-    monkeypatch.setattr(show_options, "get_corsika_version", lambda context=None: None)
+    monkeypatch.setattr(software_versions, "get_corsika_version", lambda context=None: None)
 
     result = show_options.resolve_show_options(
         {"show_options": "corsika_hadronic_transition_energy", "corsika_path": "/corsika"}

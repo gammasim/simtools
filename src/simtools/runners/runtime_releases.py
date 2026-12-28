@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 
 import yaml
 
-from simtools.model_repository import dependency_versions
+from simtools.build_catalog import images
 
 
 def _read_url(url):
@@ -80,7 +80,7 @@ def latest_simtools_image(catalog):
         f"https://raw.githubusercontent.com/{repository}/{release}/dependency_versions.yml"
     )
     release_catalog = yaml.safe_load(_read_url(catalog_url))
-    matrix = dependency_versions.build_workflow_matrices(release_catalog)["production_matrix"]
+    matrix = images.build_workflow_matrices(release_catalog)["production_matrix"]
     combination = next((item for item in matrix if item["avx_flag"] == "generic"), None)
     if combination is None:
         raise ValueError("The simtools release catalog does not define a generic production image.")

@@ -29,6 +29,27 @@
    :members:
 ```
 
+## build_catalog.identifiers
+
+```{eval-rst}
+.. automodule:: simtools.build_catalog.identifiers
+   :members:
+```
+
+## build_catalog.images
+
+```{eval-rst}
+.. automodule:: simtools.build_catalog.images
+   :members:
+```
+
+## build_catalog.export
+
+```{eval-rst}
+.. automodule:: simtools.build_catalog.export
+   :members:
+```
+
 (version)=
 
 ## version

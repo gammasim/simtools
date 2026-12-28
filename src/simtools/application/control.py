@@ -15,7 +15,7 @@ from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import validate_release
 from simtools.runners import chain_spec
 from simtools.runners.simtools_runner import prepare_runtime_environment
-from simtools.runtime import dependencies
+from simtools.runtime import installed_software, provenance, software_versions
 from simtools.runtime.context import RunContext
 from simtools.visualization import visualize
 
@@ -202,7 +202,7 @@ def initialize_runtime(
         software = chain_spec.parse_chain(
             args_dict.get("simulation_software", ["sim_telarray"])
         ).software
-        dependencies.validate_simulation_dependencies(software, context=context)
+        installed_software.validate_simulation_dependencies(software, context=context)
 
     logger = setup_logging(
         log_level=args_dict["log_level"],
@@ -288,7 +288,7 @@ def _resolve_model_version_to_latest_patch(args_dict, logger, model_reader):
 def _version_info(args_dict, paths, logger, context):
     """Print and optionally write version information."""
     try:
-        build_options = dependencies.get_build_options(args_dict.get("run_time"), context)
+        build_options = software_versions.get_build_options(args_dict.get("run_time"), context)
     except FileNotFoundError:
         logger.debug("No build options found.")
         build_options = {}
@@ -306,7 +306,7 @@ def _version_info(args_dict, paths, logger, context):
             if paths
             else args_dict["export_build_info"]
         )
-        dependencies.export_build_info(output_path, args_dict.get("run_time"), context)
+        provenance.export_build_info(output_path, args_dict.get("run_time"), context)
 
 
 def _validate_model_compatibility(args):

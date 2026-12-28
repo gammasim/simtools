@@ -141,7 +141,7 @@ def test_initialize_runtime_validates_simulation_dependencies_after_loading():
     mock_args_dict = {"log_level": "info", "simulation_software": ["corsika"]}
     with (
         patch(
-            "simtools.application.control.dependencies.validate_simulation_dependencies"
+            "simtools.application.control.installed_software.validate_simulation_dependencies"
         ) as validate,
         patch("simtools.application.control.setup_logging") as setup_logging,
     ):
@@ -169,7 +169,7 @@ def test_initialize_runtime_validates_software_of_all_chain_stages():
     }
     with (
         patch(
-            "simtools.application.control.dependencies.validate_simulation_dependencies"
+            "simtools.application.control.installed_software.validate_simulation_dependencies"
         ) as validate,
         patch("simtools.application.control.setup_logging"),
     ):
@@ -182,7 +182,7 @@ def test_initialize_runtime_validates_sim_telarray_without_simulation_software()
     """Without a simulation chain only sim_telarray is validated."""
     with (
         patch(
-            "simtools.application.control.dependencies.validate_simulation_dependencies"
+            "simtools.application.control.installed_software.validate_simulation_dependencies"
         ) as validate,
         patch("simtools.application.control.setup_logging"),
     ):
@@ -200,7 +200,7 @@ def test_initialize_runtime_defers_dependency_validation_for_remote_jobs():
     }
     with (
         patch(
-            "simtools.application.control.dependencies.validate_simulation_dependencies"
+            "simtools.application.control.installed_software.validate_simulation_dependencies"
         ) as validate,
     ):
         initialize_runtime(
@@ -216,7 +216,7 @@ def test_initialize_runtime_stops_when_dependencies_are_unavailable():
     mock_args_dict = {"log_level": "info", "simulation_software": ["corsika"]}
     with (
         patch(
-            "simtools.application.control.dependencies.validate_simulation_dependencies",
+            "simtools.application.control.installed_software.validate_simulation_dependencies",
             side_effect=ValueError("missing dependency"),
         ),
         patch("simtools.application.control.setup_logging") as setup_logging,
@@ -375,8 +375,8 @@ def test_version_info_export_build_info_with_io_handler():
     mock_io_handler = MagicMock()
     mock_io_handler.get_output_file.return_value = "/output/build_info.json"
 
-    with patch("simtools.application.control.dependencies.get_build_options") as mock_build:
-        with patch("simtools.application.control.dependencies.export_build_info") as mock_export:
+    with patch("simtools.application.control.software_versions.get_build_options") as mock_build:
+        with patch("simtools.application.control.provenance.export_build_info") as mock_export:
             with patch("simtools.application.control.version.__version__", "1.0.0"):
                 mock_build.return_value = {"corsika_build_id": "7.7500"}
 
@@ -390,8 +390,8 @@ def test_version_info_export_build_info_without_io_handler():
     args_dict = {"run_time": "test_runtime", "export_build_info": "/output/build_info.json"}
     logger = logging.getLogger("test")
 
-    with patch("simtools.application.control.dependencies.get_build_options") as mock_build:
-        with patch("simtools.application.control.dependencies.export_build_info") as mock_export:
+    with patch("simtools.application.control.software_versions.get_build_options") as mock_build:
+        with patch("simtools.application.control.provenance.export_build_info") as mock_export:
             with patch("simtools.application.control.version.__version__", "1.0.0"):
                 mock_build.return_value = {"corsika_build_id": "7.7500"}
 
