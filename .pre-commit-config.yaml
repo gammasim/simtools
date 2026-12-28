@@ -5,7 +5,7 @@ default_language_version:
 repos:
 # Ruff
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.17.6
+  rev: v0.17.8
   hooks:
   - id: ruff-check
     args: ["--fix"]
@@ -79,7 +79,7 @@ repos:
     args: ["-ignore", "label \"ubuntu-26.04\" is unknown", "-ignore", "label \"ubuntu-26.04-arm\" is unknown"]
 # https://pyproject-fmt.readthedocs.io/en/latest/
 - repo: https://github.com/tox-dev/pyproject-fmt
-  rev: "v2.31.3"
+  rev: "v2.31.6"
   hooks:
   - id: pyproject-fmt
 # codespell
@@ -118,6 +118,6 @@ repos:
     args: ['--keep']
 # shellcheck
 - repo: https://github.com/shellcheck-py/shellcheck-py
-  rev: v0.11.0.1-1
+  rev: v0.12.0.1
   hooks:
   - id: shellcheck
