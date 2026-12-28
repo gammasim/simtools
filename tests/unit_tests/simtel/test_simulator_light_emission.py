@@ -3,6 +3,7 @@
 import dataclasses
 import gzip
 import math
+import re
 import subprocess
 from pathlib import Path
 from unittest.mock import ANY, Mock, patch
@@ -14,7 +15,7 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.io.output_paths import OutputPaths
 from simtools.job_execution.runner_services import RunnerBase
-from simtools.simtel.simtel_runner import SimtelRunner
+from simtools.simtel.simtel_runner import OpticsBypass, SimtelRunner
 from simtools.simtel.simulator_light_emission import LIGHT_SOURCE_POSITION, SimulatorLightEmission
 from simtools.simulation.configuration import get_light_source_writer
 from simtools.simulation.nsb import NsbSettings
@@ -198,6 +199,33 @@ def test_get_illuminator_position_keeps_configured_position(simulator_instance):
     simulator_instance.calibration_model.get_parameter_value_with_unit.assert_not_called()
 
 
+def test_write_telescope_position_file_unique_per_wavelength(
+    simulator_instance, tmp_test_directory
+):
+    simulator_instance.io_handler = Mock()
+    simulator_instance.io_handler.get_output_directory.return_value = tmp_test_directory
+    simulator_instance.telescope_model.get_parameter_value_with_unit.return_value = 10 * u.cm
+    illuminator_position = (0 * u.m, 0 * u.m, 1 * u.m)
+
+    paths = []
+    with patch.object(
+        SimulatorLightEmission,
+        "_get_telescope_position_ground_with_axis_offset",
+        return_value=(1 * u.m, 2 * u.m, 3 * u.m),
+    ):
+        for wavelength in (405, 450) * u.nm:
+            simulator_instance.light_emission_config = {
+                "telescope": "LSTN-01",
+                "light_source": "ff-1m",
+                "wavelength": wavelength,
+            }
+            paths.append(simulator_instance.write_telescope_position_file(illuminator_position))
+
+    assert paths[0] != paths[1]
+    assert paths[0].read_text(encoding="utf-8") == "100.0 200.0 300.0 10.0\n"
+    assert paths[1].read_text(encoding="utf-8") == "100.0 200.0 300.0 10.0\n"
+
+
 def test_uses_telescope_position_file_rule(simulator_instance):
     assert simulator_instance.uses_telescope_position_file([0.0, 0.0, -1.0]) is False
     assert simulator_instance.uses_telescope_position_file([0.0, 0.0, -0.9]) is True
@@ -312,7 +340,7 @@ def test_prepare_run_output_file_exists(simulator_instance, tmp_test_directory):
 
 def test_obdeect_run_checks_its_own_output(simulator_instance, tmp_test_directory):
     simulator_instance.light_emission_config = {
-        "simulation_software": ["obdeect_flasher", "obdeect_camera"]
+        "simulation_software": ["obdeect_flasher", "obdeect_optics", "obdeect_camera"]
     }
     simtel_output = Path(tmp_test_directory) / "reference.simtel"
     camera_output = Path(tmp_test_directory) / "camera.simtel"
@@ -450,8 +478,8 @@ def test__initialize_light_emission_configuration_with_position(simulator_instan
     ("chain", "writes_simtel"),
     [
         (None, True),
-        (["obdeect_flasher", "obdeect_camera"], False),
-        (["obdeect_flasher", "sim_telarray:bypass_optics=camera_entrance"], True),
+        (["obdeect_flasher", "obdeect_optics", "obdeect_camera"], False),
+        (["obdeect_flasher", "obdeect_optics", "sim_telarray:bypass_optics=camera_entrance"], True),
     ],
 )
 def test___init__(tmp_test_directory, run_context, chain, writes_simtel):
@@ -681,6 +709,26 @@ def test__get_telescope_pointing(simulator_instance):
         simulator_instance._logger.info.assert_not_called()
 
 
+def test_write_telescope_position_file_unique_per_position(simulator_instance, tmp_test_directory):
+    simulator_instance.context.paths.output_path["default"] = Path(tmp_test_directory)
+    simulator_instance.light_emission_config = {"telescope": "MSTS-04", "light_source": "ILLS-02"}
+    simulator_instance.telescope_model.get_parameter_value_with_unit.side_effect = {
+        "array_element_position_ground": [0.0, 0.0, 0.0] * u.m,
+        AXES_OFFSETS: [1.0, 0.0] * u.m,
+        TELESCOPE_SPHERE_RADIUS: 10.0 * u.m,
+    }.get
+
+    # positions that differ by less than 1 cm
+    paths = [
+        simulator_instance.write_telescope_position_file([x, 500.0, 0.0] * u.cm)
+        for x in (100.1, 100.4)
+    ]
+
+    assert paths[0] != paths[1]
+    contents = [path.read_text(encoding=TEXT_ENCODING) for path in paths]
+    assert contents[0] != contents[1]
+
+
 def test_write_telescope_position_file(simulator_instance, tmp_test_directory):
     simulator_instance.output_directory = Path("/output")
 
@@ -716,15 +764,16 @@ def test_write_telescope_position_file(simulator_instance, tmp_test_directory):
         "telescope": "MSTS-04",
         "light_source": "ILLS-02",
     }
-    expected_file = mock_output_dir / "light_emission" / "telescope_position_MSTS-04_ILLS-02.dat"
-
     # Call the method
     result = simulator_instance.write_telescope_position_file(
         illuminator_position=[0.0 * u.m, 0.0 * u.m, 1000.0 * u.m]
     )
 
     # Should return the telescope position file path
-    assert result == expected_file
+    assert result.parent == mock_output_dir / "light_emission"
+    assert re.fullmatch(
+        r"telescope_position_MSTS-04_ILLS-02_nowavelength_[0-9a-f]{16}\.dat", result.name
+    )
 
     # Verify file was created with correct content
     assert result.exists()
@@ -1133,7 +1182,9 @@ def test_make_sim_telarray_command_transmission_override(default_chain_simulator
 def test_make_sim_telarray_command_camera_transmission_unity(default_chain_simulator):
     simulator = default_chain_simulator
     simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
-    command = simulator.make_sim_telarray_command(camera_transmission_unity=True)
+    command = simulator.make_sim_telarray_command(
+        bypass=OpticsBypass(camera_transmission_unity=True)
+    )
     assert "-C camera_transmission=1" in command
     assert "-C camera_transmission=1" not in simulator.make_sim_telarray_command()
 
@@ -1143,12 +1194,12 @@ def test_make_sim_telarray_command_input_and_bypass(default_chain_simulator):
     simulator.light_emission_config = {LIGHT_SOURCE_TYPE: FLAT_FIELDING}
     with patch.object(simulator, TELESCOPE_POINTING_METHOD, return_value=(20.0, 30.0)):
         command = simulator.make_sim_telarray_command(
-            input_file="/in/photons.iact", bypass_optics=0
+            input_file="/in/photons.iact", bypass=OpticsBypass(level=0)
         )
         assert "-C input_file=/in/photons.iact" in command
         assert "Bypass_Optics" not in command
         assert "-C telescope_theta=20.0" in command
-        command = simulator.make_sim_telarray_command(bypass_optics=2)
+        command = simulator.make_sim_telarray_command(bypass=OpticsBypass(level=2))
     assert "-C Bypass_Optics=2" in command
     assert "-C telescope_theta=0.0" in command
 
@@ -1316,14 +1367,16 @@ def test_validate_light_source_camera_output(simulator_instance, tmp_test_direct
     output.write_bytes(b"events")
     with pytest.raises(ValueError, match="Invalid obdeect camera output"):
         simulator_instance.validate_simulations(
-            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+            ["obdeect_flasher", "obdeect_optics", "obdeect_camera:analog_step_ns=0.5"]
         )
     simulator_instance.runner_service.get_file_name.assert_called_with(
         file_type="obdeect_camera_events"
     )
     output.unlink()
     with pytest.raises(ValueError, match="produced no output file"):
-        simulator_instance.validate_simulations(["obdeect_flasher", "obdeect_camera"])
+        simulator_instance.validate_simulations(
+            ["obdeect_flasher", "obdeect_optics", "obdeect_camera"]
+        )
 
 
 def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
@@ -1355,5 +1408,5 @@ def test_validate_light_source_camera_output_rejects_wrong_telescope_mapping(
     simulator_instance.runner_service.get_file_name.return_value = output
     with pytest.raises(ValueError, match=r"telescope IDs \[2\].*configured IDs \[1\]"):
         simulator_instance.validate_simulations(
-            ["obdeect_flasher", "obdeect_camera:analog_step_ns=0.5"]
+            ["obdeect_flasher", "obdeect_optics", "obdeect_camera:analog_step_ns=0.5"]
         )

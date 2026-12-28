@@ -232,6 +232,35 @@ def test_config_from_file_rejects_inconsistent_unpreserved_by_version_key(
         config_builder._config_from_file(config_file)
 
 
+def test_config_from_file_raises_for_unreadable_file(tmp_test_directory):
+    config_builder = Configurator()
+
+    unsupported = tmp_test_directory / "configuration-unsupported.cfg"
+    unsupported.write_text("zenith_angle: 30\n", encoding="utf-8")
+    with pytest.raises(TypeError, match=r"Failed to read file .*configuration-unsupported\.cfg"):
+        config_builder._config_from_file(unsupported)
+
+    latin1 = tmp_test_directory / "configuration-latin1.yml"
+    with open(latin1, "wb") as output:
+        output.write("zenith_angle: 30\nlabel: ab\xe9\n".encode("latin-1"))
+    with pytest.raises(ValueError, match="not valid UTF-8"):
+        config_builder._config_from_file(latin1)
+
+    list_valued = tmp_test_directory / "configuration-list.yml"
+    list_valued.write_text("- zenith_angle: 30\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain a mapping of configuration parameters"):
+        config_builder._config_from_file(list_valued)
+
+    empty = tmp_test_directory / "configuration-empty.yml"
+    empty.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain a mapping of configuration parameters"):
+        config_builder._config_from_file(empty)
+
+
+def test_config_from_file_without_file_returns_empty_dict():
+    assert Configurator()._config_from_file(None) == {}
+
+
 def test_config_from_file_resolves_test_resource_paths_from_environment(
     tmp_test_directory, monkeypatch
 ):

@@ -3,9 +3,8 @@
 The atmosphere applies the atmospheric transmission and the in-telescope path of each telescope
 to a photon stream, moves photons from the sky to the ground frame, and thins or weights the
 photons. This module holds the model inputs (:class:`AtmosphereRequest`) and does not depend on
-a program. The command line of the obdeect program is in
-``simtools.simulation_software.obdeect.atmosphere``; the simulation stage is in
-``simtools.runners.atmosphere_stage``.
+a program. The program modules (e.g. ``simtools.simulation_software.obdeect.atmosphere``) write
+the command line; the simulation stage is in ``simtools.runners.atmosphere_stage``.
 """
 
 from dataclasses import dataclass, field
@@ -99,6 +98,11 @@ def in_telescope_pathlength_m(telescope_model):
     return telescope_model.get_parameter_value_with_unit("focal_length").to_value(u.m)
 
 
+def site_directory_parts(site_model):
+    """Return output sub-directory parts that identify a site model (site and model version)."""
+    return [site_model.site, str(site_model.model_version)]
+
+
 def export_atmosphere_files(site_model, directory=None):
     """
     Export the atmospheric profile and transmission of a site model as files.
@@ -122,7 +126,7 @@ def export_atmosphere_files(site_model, directory=None):
     profile_name = str(site_model.get_parameter_value("atmospheric_profile"))
     profile_file = config_directory / profile_name
     if profile_name.lower().endswith(".ecsv"):
-        # obdeect reads the atmprof text format, not the ECSV model parameter
+        # the atmosphere program reads the atmprof text format, not the ECSV model parameter
         profile_file = export_directory / get_model_writer(
             site_model
         ).export_model_parameter_as_simtel_file(

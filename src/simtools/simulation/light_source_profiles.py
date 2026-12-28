@@ -1,8 +1,9 @@
 """Angular and temporal emission profiles of calibration light sources.
 
 The profiles follow the calibration-model parameters ``flasher_angular_distribution``
-(with ``flasher_angular_distribution_width``) and ``flasher_pulse_shape``. They are
-tables, linear between nodes, for ray-tracing backends that make the light themselves.
+(with ``flasher_angular_distribution_width``), ``flasher_pulse_shape`` and
+``flasher_wavelength_fwhm``. They are tables, linear between nodes, for the programs that make
+the light.
 """
 
 import numpy as np
@@ -103,3 +104,40 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
         times = np.linspace(-n_sigma * width_ns, n_sigma * width_ns, samples)
         return times, np.exp(-0.5 * (times / width_ns) ** 2)
     raise ValueError(f"Pulse shape '{shape}' has no tabulated profile")
+
+
+def spectrum_profile(wavelength_nm, fwhm_nm, samples=SAMPLES, n_sigma=N_SIGMA):
+    """
+    Relative intensity versus wavelength of a Gaussian emission line.
+
+    Parameters
+    ----------
+    wavelength_nm: float
+        Central wavelength [nm].
+    fwhm_nm: float
+        Full width at half maximum [nm].
+    samples: int
+        Number of nodes of the table.
+    n_sigma: float
+        Range of the table in standard deviations.
+
+    Returns
+    -------
+    tuple of numpy.ndarray or None
+        Wavelengths [nm] and relative intensities, or None for a monochromatic line.
+
+    Raises
+    ------
+    ValueError
+        If the table reaches wavelengths at or below zero.
+    """
+    if fwhm_nm <= 0.0:
+        return None
+    sigma_nm = fwhm_nm / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+    if wavelength_nm - n_sigma * sigma_nm <= 0.0:
+        raise ValueError(
+            f"Spectral width {fwhm_nm} nm (FWHM) is too large for the wavelength "
+            f"{wavelength_nm} nm: the line reaches wavelengths at or below zero."
+        )
+    wavelengths = np.linspace(-n_sigma * sigma_nm, n_sigma * sigma_nm, samples)
+    return wavelength_nm + wavelengths, np.exp(-0.5 * (wavelengths / sigma_nm) ** 2)

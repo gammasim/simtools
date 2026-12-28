@@ -27,6 +27,7 @@ from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters
 from simtools.utils import names, value_conversion
 
 logger = logging.getLogger(__name__)
+TRACED_WINDOWS = "OBDEECT_WINDOWS"
 INCOMPATIBLE_SIMTEL_MARKER = "SIMTOOLS_INCOMPATIBLE_SIMTEL:"
 
 _CAMERA_COMPONENT_PARAMETERS = (
@@ -182,6 +183,15 @@ class SimtelConfigWriter:
                 f"   echo Configuration for {telescope_name} - TELESCOPE $(TELESCOPE)\n"
                 "#endif\n\n"
             )
+            if "camera_window_parameters" in parameters:
+                # The same configuration can serve native optics and a traced stream.
+                file.write(f"#ifdef {TRACED_WINDOWS}\ncamera_filter = none\n")
+                if "camera_filter" in simtel_par:
+                    file.write("#else\n")
+                    self._write_telescope_parameter(
+                        file, "camera_filter", simtel_par.pop("camera_filter")
+                    )
+                file.write("#endif\n")
             for simtel_name, simtel_value in simtel_par.items():
                 self._write_telescope_parameter(file, simtel_name, simtel_value)
             metadata = self._get_sim_telarray_metadata(
@@ -212,6 +222,8 @@ class SimtelConfigWriter:
     def _write_telescope_parameter(self, file, name, value):
         """Write a telescope parameter, including per-pixel background rates."""
         self._validate_config_text(name)
+        if name == "camera_filter" and str(value).strip().lower() in ("", "none"):
+            value = "none"
         if name == "nightsky_background" and isinstance(value, list | np.ndarray):
             if len(value) and all(rate == value[0] for rate in value):
                 file.write(f"{name} = all: {value[0]}\n")
@@ -917,40 +929,35 @@ class SimtelConfigWriter:
         lines = []
         non_hardstereo_groups = {}
         all_non_hardstereo_tels = []
-        multiplicity = None
         for tel_type, tel_list in trigger_per_telescope_type.items():
             suffix = "_single_telescope" if len(tel_list) == 1 else "_array"
-            trigger = next((t for t in array_triggers if t["name"] == tel_type + suffix), None)
+            trigger_name = tel_type + suffix
+            trigger = next((t for t in array_triggers if t["name"] == trigger_name), None)
+            if trigger is None:
+                raise ValueError(f"Missing array trigger definition '{trigger_name}'")
+            multiplicity = trigger["multiplicity"]["value"]
             width = trigger["width"]["value"] * u.Unit(trigger["width"]["unit"]).to("ns")
             sep = trigger["min_separation"]
             minsep = None
             if all(sep[key] is not None for key in ["value", "unit"]):
                 # sim_telarray reads the minimum separation in cm
                 minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
-            multiplicity = trigger["multiplicity"]["value"]  # Store for later use
             if trigger.get("hard_stereo", {}).get("value"):
                 lines.append(self._trigger_line(multiplicity, tel_list, width, minsep, True))
             else:
-                non_hardstereo_groups.setdefault((width, minsep), []).extend(tel_list)
+                non_hardstereo_groups.setdefault((multiplicity, width, minsep), []).extend(tel_list)
                 all_non_hardstereo_tels.extend(tel_list)
 
         # Individual non-hardstereo groups if they have different parameters
         if len(non_hardstereo_groups) > 1:
             lines += [
                 self._trigger_line(multiplicity, tel_list, width, minsep)
-                for (width, minsep), tel_list in non_hardstereo_groups.items()
+                for (multiplicity, width, minsep), tel_list in non_hardstereo_groups.items()
             ]
         # Combined line with all non-hardstereo telescopes using shortest values
         if all_non_hardstereo_tels:
-            group_keys = list(non_hardstereo_groups)
-            minseps = [minsep for _, minsep in group_keys if minsep is not None]
             lines.append(
-                self._trigger_line(
-                    multiplicity,
-                    sorted(all_non_hardstereo_tels),
-                    min(width for width, _ in group_keys),
-                    min(minseps) if minseps else None,
-                )
+                self._combined_trigger_line(non_hardstereo_groups, all_non_hardstereo_tels)
             )
 
         array_triggers_file = "array_triggers.dat"
@@ -960,6 +967,22 @@ class SimtelConfigWriter:
             file.write("# Array trigger definition\n" + "".join(f"{line}\n" for line in lines))
 
         return array_triggers_file
+
+    def _combined_trigger_line(self, non_hardstereo_groups, telescopes):
+        """Return the trigger line for all non-hardstereo telescopes (shortest width and minsep)."""
+        multiplicities = {multiplicity for multiplicity, _, _ in non_hardstereo_groups}
+        if len(multiplicities) > 1:
+            raise ValueError(
+                "Combined non-hardstereo trigger line needs one multiplicity, "
+                f"found {sorted(multiplicities)}"
+            )
+        minseps = [minsep for _, _, minsep in non_hardstereo_groups if minsep is not None]
+        return self._trigger_line(
+            multiplicities.pop(),
+            sorted(telescopes),
+            min(width for _, width, _ in non_hardstereo_groups),
+            min(minseps) if minseps else None,
+        )
 
     @staticmethod
     def _trigger_line(multiplicity, tel_list, width, minsep, hardstereo=False):

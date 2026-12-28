@@ -558,6 +558,32 @@ def test_global_metadata_rejects_control_characters(
         )
 
 
+@pytest.mark.parametrize("value", ["", " None ", None])
+def test_disabled_camera_filter(simtel_config_writer, tmp_test_directory, value):
+    path = tmp_test_directory / "telescope.cfg"
+    simtel_config_writer.write_telescope_config_file(path, {"camera_filter": {"value": value}})
+    assert "camera_filter = none\n" in path.read_text(encoding="utf-8")
+
+
+def test_camera_filter_for_traced_windows(simtel_config_writer, tmp_test_directory):
+    path = tmp_test_directory / "telescope.cfg"
+    window = {"camera_window_parameters": {"value": {}}}
+    table = {"camera_filter": {"value": "filter.dat"}}
+    simtel_config_writer.write_telescope_config_file(path, table)
+    config = path.read_text(encoding="utf-8")
+    assert "OBDEECT_WINDOWS" not in config
+    assert "camera_filter = filter.dat\n" in config
+
+    traced = "#ifdef OBDEECT_WINDOWS\ncamera_filter = none\n"
+    simtel_config_writer.write_telescope_config_file(path, window)
+    assert f"{traced}#endif" in path.read_text(encoding="utf-8")
+
+    simtel_config_writer.write_telescope_config_file(path, window | table)
+    config = path.read_text(encoding="utf-8")
+    assert f"{traced}#else\ncamera_filter = filter.dat\n#endif" in config
+    assert config.count("camera_filter = ") == 2
+
+
 def test_write_tel_config_file(simtel_config_writer, io_handler, file_has_text):
     _file = io_handler.get_output_file(file_name="simtel-config-writer_telescope.txt")
     simtel_config_writer.write_telescope_config_file(
@@ -1211,6 +1237,64 @@ def test_write_light_pulse_table_gauss_exp_conv_missing_params_raises(tmp_test_d
             width_ns=None,
             exp_decay_ns=5.0,
             fadc_sum_bins=10,
+        )
+
+
+def _trigger_entry(name, multiplicity, width, hard_stereo=False):
+    """Return an array trigger entry without minimum separation."""
+    return {
+        "name": name,
+        "multiplicity": {"value": multiplicity},
+        "width": {"value": width, "unit": "ns"},
+        "min_separation": {"value": None, "unit": None},
+        "hard_stereo": {"value": hard_stereo},
+    }
+
+
+def test_write_array_triggers_file_multiplicity_per_telescope_type(
+    simtel_config_writer, tmp_test_directory
+):
+    array_triggers = [
+        _trigger_entry("LSTS_array", 2, 120.0, hard_stereo=True),
+        _trigger_entry("MSTS_array", 3, 400.0),
+        _trigger_entry("SSTS_array", 2, 300.0, hard_stereo=True),
+    ]
+    telescope_model = dict.fromkeys(
+        ["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02", "SSTS-01", "SSTS-02"]
+    )
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        "# Array trigger definition",
+        "Trigger 2 of 1, 2 width 120.0 hardstereo",
+        "Trigger 2 of 5, 6 width 300.0 hardstereo",
+        "Trigger 3 of 3, 4 width 400.0",
+    ]
+
+
+def test_write_array_triggers_file_missing_trigger_entry(simtel_config_writer, tmp_test_directory):
+    array_triggers = [_trigger_entry("LSTS_single_telescope", 2, 120.0)]
+    telescope_model = dict.fromkeys(["LSTS-01", "SSTS-01"])
+    with pytest.raises(ValueError, match="SSTS_single_telescope"):
+        simtel_config_writer._write_array_triggers_file(
+            array_triggers, tmp_test_directory, telescope_model
+        )
+
+
+def test_write_array_triggers_file_combined_line_mixed_multiplicity(
+    simtel_config_writer, tmp_test_directory
+):
+    array_triggers = [
+        _trigger_entry("LSTS_array", 3, 120.0),
+        _trigger_entry("MSTS_array", 2, 400.0),
+    ]
+    telescope_model = dict.fromkeys(["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02"])
+    with pytest.raises(ValueError, match="multiplicit"):
+        simtel_config_writer._write_array_triggers_file(
+            array_triggers, tmp_test_directory, telescope_model
         )
 
 
