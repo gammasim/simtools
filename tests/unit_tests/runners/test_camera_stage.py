@@ -34,7 +34,7 @@ from tests.unit_tests.builders.obdeect_camera import (
 
 CameraStage = get_stage_class("obdeect_camera")
 CAMERA_CHAIN = ["corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
-FLASHER_CHAIN = ["obdeect_flasher", "obdeect_camera"]
+FLASHER_CHAIN = ["obdeect_flasher", "obdeect_optics", "obdeect_camera"]
 SUFFIXES = {
     "obdeect_camera_events": ".simtel.zst",
     "obdeect_camera_model": ".camera.json",

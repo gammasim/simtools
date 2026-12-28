@@ -29,7 +29,7 @@ from simtools.simulation_software.programs import STDIO, program_command
 from simtools.version import __version__ as simtools_version
 
 COMMAND_PROGRAM = "obdeect"
-#: Telescope id of the light-source stream (the flasher stream writes its telescope as 1).
+#: Telescope id of a light-source stream (obdeect writes the telescope of a light source as 1).
 LIGHT_SOURCE_TELESCOPE_ID = 1
 #: Fields of the camera model that name the telescope and not the camera.
 _TELESCOPE_FIELDS = ("name", "provenance")

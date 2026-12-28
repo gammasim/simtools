@@ -27,7 +27,7 @@ Each stage is `STAGE` or `STAGE:KEY=VALUE,...`. Camera-frame photons can go dire
 | `obdeect_optics` | mirrors, reflectivity, shadowing and telescope transmission; one process traces all telescopes of the array |
 | `obdeect_camera` | camera response, telescope and array triggers, and readout |
 | `stream_to_simtel` | camera-frame photons to the sim_telarray input |
-| `obdeect_flasher`, `obdeect_illuminator` | photons of a calibration device, traced to the camera |
+| `obdeect_flasher`, `obdeect_illuminator` | photons of a calibration device (`obdeect sources run`), in the telescope or sky frame |
 | `light_emission`, `corsika`, `sim_telarray` | sim_telarray LightEmission programs, CORSIKA, sim_telarray |
 
 Stages, their options and the files they write are declared in
@@ -39,6 +39,20 @@ simtools inserts the converters `corsika_to_stream` and `stream_to_simtel` betwe
 with different photon formats; list a converter to give it options. A chain in which two stages
 apply the same efficiency factor (for example the atmospheric extinction in `obdeect_atmosphere`
 and in sim_telarray) is rejected.
+
+### Camera window
+
+By default, `obdeect_optics` traces the geometry in `camera_window_parameters`, including
+refraction, propagation delay and transmission. The mode name `sphere` applies to both
+flat plates and spherical shells. The camera filter table describes the same window.
+
+- The obdeect camera reads the photon stream's efficiency status and skips the filter for
+  photons that have passed through a traced window.
+- For a downstream sim_telarray camera, simtools sets `camera_filter = none` only for
+  telescopes with a traced window. Other telescopes retain their configured filters.
+- `obdeect_optics:camera_window=flat` skips the window trace. Each telescope with
+  `camera_window_parameters` must then have a `camera_filter` table that accounts for
+  window transmission. Native sim_telarray optics also use the configured filter.
 
 ### Air showers
 
@@ -66,7 +80,7 @@ stage (`obdeect_flasher`, `obdeect_illuminator` or `light_emission`) and has no 
 
 ```bash
 simtools-simulate-flasher --run_mode full_simulation \
-  --simulation_software obdeect_flasher sim_telarray:bypass_optics=camera_only ...
+  --simulation_software obdeect_flasher obdeect_optics sim_telarray:bypass_optics=camera_entrance ...
 simtools-simulate-illuminator \
   --simulation_software obdeect_illuminator obdeect_atmosphere obdeect_optics \
   sim_telarray:bypass_optics=camera_only ...
@@ -74,13 +88,36 @@ simtools-simulate-illuminator \
 
 - The light source follows the calibration model as for LightEmission: angular distribution,
   pulse shape, wavelength and photon number per pulse.
-- Flasher light goes straight from the flasher to the camera; the telescope structure, if
-  described, shadows it. Illuminator light crosses the atmosphere along the real path and the
+- The light-source stages run `obdeect sources run` and write a photon stream; simtools makes no
+  photons itself. `obdeect_flasher` emits at the flasher position in the telescope frame, aimed at
+  the camera (the focal-plane height of the telescope model). `obdeect_optics` traces these
+  photons from the flasher to the camera without the mirrors; the telescope structure, if
+  described, shadows them. Illuminator light crosses the atmosphere along the real path and the
   optics.
-- When sim_telarray receives camera-frame photons, set `bypass_optics` to `camera_entrance`
-  (level 1 or 2 according to the mirror class) or `camera_only` (level 3, no optical depth).
-  Flasher photons stay in the telescope frame; illuminator photons arrive
-  through the optics.
+- `obdeect_optics` delivers photons at the camera entrance, so a downstream sim_telarray needs
+  `bypass_optics`: `camera_entrance` (level 1 or 2, for single- or dual-mirror telescopes) or
+  `camera_only` (level 3, no optical depth).
+
+### Flasher streams in Python
+
+Build the request from the calibration, telescope and site models. To reproduce a run, reuse
+the same models, configuration and seed. A saved JSON request without the camera height
+cannot determine where to aim the photons.
+
+```python
+import subprocess
+
+from simtools.simulation_software.light_sources import flasher_request
+from simtools.simulation_software.obdeect.sources import flasher_command
+
+request = flasher_request(calibration_model, telescope_model, site_model, config, seed=seed)
+command = flasher_command(request, work_directory, output="flasher.pst")
+subprocess.run(command, check=True)
+```
+
+The output contains telescope-frame photons. Pass it to `obdeect_optics` to obtain photons at
+the camera entrance. Configure `simulation_models_path` when loading the models. The command
+builders `source_command`, `flasher_command` and `illuminator_command` take a prepared request.
 
 ### What obdeect applies, and what sim_telarray applies
 
@@ -99,6 +136,9 @@ applies a factor itself or uses a scaled table.
   structure.
 - With `obdeect_camera`, obdeect applies the quantum efficiency and simulates the camera,
   triggers and readout. In the hybrid chains above, sim_telarray handles these steps.
+- When sim_telarray follows `obdeect_optics`, it simulates the light guides and camera
+  response. It applies the camera filter only if obdeect did not trace the
+  [camera window](#camera-window).
 
 ## Notes
 
