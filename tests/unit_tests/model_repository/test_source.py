@@ -117,6 +117,29 @@ def test_source_raises_for_parameter_documents_missing_from_production_table(
         source.read_production_table(collection, "1.0.0")
 
 
+def test_source_reports_all_missing_parameter_documents():
+    """All missing parameter documents are listed in one error, across production tables."""
+    storage = MemoryStorage(
+        {
+            "simulation-models/productions/1.0.0/LSTN-01.json": _json(
+                {"parameters": {"LSTN-01": {"mirror_list": "2.0.0", "camera_config_file": "3.0.0"}}}
+            ),
+            "simulation-models/productions/1.0.0/configuration_corsika.json": _json(
+                {"parameters": {"global": {"corsika_iact_io_buffer": "1.0.0"}}}
+            ),
+        }
+    )
+    source = ModelSource(storage)
+
+    with pytest.raises(FileNotFoundError) as exc_info:
+        source.read_production_table("telescopes", "1.0.0")
+
+    message = str(exc_info.value)
+    assert "telescopes LSTN-01 mirror_list 2.0.0" in message
+    assert "telescopes LSTN-01 camera_config_file 3.0.0" in message
+    assert "configuration_corsika global corsika_iact_io_buffer 1.0.0" in message
+
+
 @pytest.mark.parametrize(
     ("query", "collection", "instrument"),
     [
