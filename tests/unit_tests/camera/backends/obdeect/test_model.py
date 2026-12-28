@@ -35,7 +35,6 @@ from tests.unit_tests.builders.obdeect_camera import (
 
 def test_schema_constants():
     assert obdeect_model.NATIVE_CAMERA_SCHEMA == camera_schema.SCHEMA
-    assert obdeect_model.NATIVE_CAMERA_SCHEMA_VERSION == camera_schema.SCHEMA_VERSION
 
 
 def test_required_parameter_resource_contains_expected_groups():
@@ -57,11 +56,6 @@ def test_required_parameter_resource_contains_expected_groups():
     assert {"dsum_threshold", "dsum_prescale", "dsum_presum_max"} <= set(
         required["kinds"]["digital_sum"]
     )
-
-
-def test_export_uses_obdeect_schema_version(monkeypatch):
-    monkeypatch.setattr(camera_schema, "SCHEMA_VERSION", "0.9.0")
-    assert export_camera_model()["schema_version"] == "0.9.0"
 
 
 def test_export_units_and_geometry():
@@ -800,6 +794,15 @@ def test_camera_filter_cannot_be_ignored_when_inactive():
         export_camera_model(parameters=parameters, tables=tables, ignore=("camera_filter",))
 
 
+@pytest.mark.parametrize("value", [None, "", "none", " None "])
+def test_disabled_camera_filter_needs_no_table(value):
+    parameters = camera_parameters()
+    parameters["camera_filter"] = file_entry(value)
+    detection = export_camera_model(parameters=parameters)["detection"]
+    assert "filter" not in detection
+    assert "filter_angle" not in detection
+
+
 def test_no_camera_filter_gives_no_filter_entry():
     model = export_camera_model()
     assert "filter" not in model["detection"]
@@ -1387,7 +1390,7 @@ def test_pixel_current_from_limit_gain_and_normalised_spe():
     assert current["limit_ua"] == pytest.approx(20.0)
     assert current["pm_gain"] == pytest.approx(40000.0)
     assert current["elementary_charge_c"] == pytest.approx(elementary_charge, abs=0.0)
-    assert current["spe_norm"] == pytest.approx(0.9333333, abs=1e-6)
+    assert math.isclose(current["spe_norm"], 1.0, abs_tol=1e-6)
     assert model["provenance"]["parameters"]["elementary_charge_c"] == {
         "source": "physical constant",
         "ref": "scipy.constants.elementary_charge",

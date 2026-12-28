@@ -2,7 +2,7 @@
 
 sim_telarray reads Cherenkov photons as photon bunches in the EventIO format
 of the CORSIKA IACT interface. This module writes such files for light that
-simtools makes itself (e.g. calibration light traced by obdeect), with the
+simtools makes itself (e.g. traced calibration light), with the
 minimal set of objects sim_telarray needs, filled as the sim_telarray
 LightEmission programs (ff-1m, xyzls) fill them for artificial light.
 

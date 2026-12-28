@@ -12,8 +12,7 @@ from simtools.camera.flasher_dc_photons import (
     count_photons_per_pixel,
     count_pulses_with_total,
 )
-from simtools.ray_tracing.backends.obdeect import ObdeectRayTracer
-from simtools.simulation_software.flasher_stream import light_source_request
+from simtools.ray_tracing.backends.obdeect import ObdeectRayTracer, light_source_request
 from simtools.simulation_software.light_sources import flasher_request
 
 _logger = logging.getLogger(__name__)
@@ -44,8 +43,8 @@ def trace_flasher_pulses(telescope_model, calibration_model, site_model, config,
         One iterator per pulse over blocks of photons at the camera plane (see
         :meth:`ray_tracing.backends.obdeect.ObdeectRayTracer.trace_light_source`).
     """
-    request = flasher_request(calibration_model, telescope_model, site_model, config, seed=seed)
-    return ObdeectRayTracer(telescope_model).trace_light_source(light_source_request(request))
+    request = _flasher_light_request(telescope_model, calibration_model, site_model, config, seed)
+    return ObdeectRayTracer(telescope_model).trace_light_source(request)
 
 
 def pulse_chunks(number_of_pulses, max_workers):
@@ -104,14 +103,7 @@ def _pulses_of_chunk(light_request, first, size):
 
 def _count_chunk(first, size):
     """Trace and count the pulses of one chunk in a worker (see :func:`count_flasher_photons`)."""
-    light_request = _flasher_light_request(
-        _SHARED["telescope_model"],
-        _SHARED["calibration_model"],
-        _SHARED["site_model"],
-        _SHARED["config"],
-        _SHARED["seed"],
-    )
-    pulses = _pulses_of_chunk(light_request, first, size)
+    pulses = _pulses_of_chunk(_SHARED["light_request"], first, size)
     return count_pulses_with_total(pulses, _SHARED["camera_pixels"])
 
 
@@ -125,10 +117,7 @@ def _count_in_workers(
     chunks = pulse_chunks(len(light_request.photons_per_pulse), max_workers)
     _SHARED.update(
         telescope_model=telescope_model,
-        calibration_model=calibration_model,
-        site_model=site_model,
-        config=config,
-        seed=seed,
+        light_request=light_request,
         camera_pixels=camera_pixels,
     )
     try:

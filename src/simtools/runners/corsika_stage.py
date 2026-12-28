@@ -19,9 +19,9 @@ class CorsikaStage(CatalogStage):
     CORSIKA air-shower simulation stage.
 
     Writes the CORSIKA input card and the commands that run CORSIKA. Streamed output is passed
-    through CORSIKA's output pipe to downstream commands. Obdeect chains use a supervised stream
-    fan-out; ``multipipe_corsika`` handles sim_telarray chains and their cooperative sequential
-    processing.
+    through CORSIKA's output pipe to downstream commands. Photon-stream chains without sim_telarray
+    use a supervised stream fan-out; ``multipipe_corsika`` handles sim_telarray chains and their
+    cooperative sequential processing.
 
     Parameters
     ----------
@@ -30,7 +30,7 @@ class CorsikaStage(CatalogStage):
     label : str
         Instance label.
     sequential : bool
-        Run obdeect stream consumers one at a time after spooling; sim_telarray chains use
+        Run photon-stream consumers one at a time after spooling; sim_telarray chains use
         multipipe_corsika's cooperative sequential mode.
     save_output : bool
         Also save the streamed CORSIKA output to a compressed file.

@@ -5,7 +5,11 @@ import math
 import numpy as np
 import pytest
 
-from simtools.simulation.light_source_profiles import angular_profile, pulse_profile
+from simtools.simulation.light_source_profiles import (
+    angular_profile,
+    pulse_profile,
+    spectrum_profile,
+)
 
 
 def test_angular_profile():
@@ -55,3 +59,19 @@ def test_pulse_profile():
         pulse_profile("Gauss-Exponential", 1.0, 0.0)
     with pytest.raises(ValueError, match="no tabulated profile"):
         pulse_profile("Lorentz", 1.0, 0.0)
+
+
+def test_spectrum_profile():
+    wavelengths, intensity = spectrum_profile(400.0, 10.0)
+    assert math.isclose(wavelengths[np.argmax(intensity)], 400.0, rel_tol=1e-9)
+    assert math.isclose(intensity.max(), 1.0, rel_tol=1e-9)
+    assert np.all(np.diff(wavelengths) > 0.0)
+    # The intensity is one half at half the full width from the centre.
+    half = np.interp(405.0, wavelengths, intensity)
+    assert math.isclose(half, 0.5, rel_tol=1e-3)
+    assert spectrum_profile(400.0, 0.0) is None
+
+
+def test_spectrum_profile_rejects_non_positive_wavelengths():
+    with pytest.raises(ValueError, match="at or below zero"):
+        spectrum_profile(10.0, 20.0)

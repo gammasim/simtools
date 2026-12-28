@@ -28,6 +28,7 @@ jobs:
       - name: Install dependencies
         run: |
           bash .github/scripts/install_python_dependencies.sh '.[doc]'
+          python ci/dependency_pins.py check-installed
 
       - name: Check for non-ASCII characters
         run: |
