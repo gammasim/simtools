@@ -223,7 +223,7 @@ class RayTracing:
             " (this is not correct for dual-mirror telescopes)."
         )
         if "all" in mirror_numbers:
-            mirror_numbers = list(range(0, self.telescope_model.mirrors.number_of_mirrors))
+            mirror_numbers = self.telescope_model.mirrors.panel_ids
         mirrors = {mirror: {"focal_length": 0, "source_distance": 0.0} for mirror in mirror_numbers}
 
         for mirror in mirror_numbers:

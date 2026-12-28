@@ -2,6 +2,7 @@
 
 import logging
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 
@@ -94,16 +95,17 @@ class TelescopeModel(ModelParameter):
         """Load the attribute mirrors by creating a Mirrors object with the mirror list file."""
         mirror_list_file_name = self.get_parameter_value("mirror_list")
         self._logger.debug(f"Reading mirror list from {mirror_list_file_name}")
+        # both locations in one call: the working directory is searched only after them
         try:
-            mirror_list_file = gen.find_file(mirror_list_file_name, self.config_file_directory)
-        except FileNotFoundError:
-            mirror_list_file = gen.find_file(mirror_list_file_name, self.io_handler.model_path)
-            self._logger.warning(
-                "Mirror_list_file was not found in the config directory - "
-                "Using the one found in the model_path"
+            mirror_list_file = gen.find_file(
+                mirror_list_file_name, [self.config_file_directory, self.io_handler.model_path]
             )
         except TypeError as exc:
             raise TypeError("Undefined mirror list") from exc
+        if not Path(mirror_list_file).is_relative_to(self.config_file_directory):
+            self._logger.warning(
+                f"Mirror_list_file was not found in the config directory - Using {mirror_list_file}"
+            )
 
         self._mirrors = Mirrors(mirror_list_file, parameters=self.parameters)
 

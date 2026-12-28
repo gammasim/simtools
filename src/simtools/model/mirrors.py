@@ -134,25 +134,34 @@ class Mirrors:
                 self._logger.error(msg)
                 raise TypeError(msg) from error
 
+    @property
+    def panel_ids(self):
+        """Mirror panel ids in mirror table order."""
+        return [int(panel_id) for panel_id in self.mirror_table["mirror_panel_id"]]
+
     def get_single_mirror_parameters(self, number: int) -> tuple:
         """
-        Get parameters for a single mirror given by number.
+        Get parameters for a single mirror given by its mirror panel id.
 
         Parameters
         ----------
         number: int
-            Mirror number of desired parameters.
+            Mirror panel id of desired parameters (see ``panel_ids``).
 
         Returns
         -------
         tuple
             (pos_x, pos_y, mirror_diameter, focal_length, shape_type): tuple of float
             X, Y positions, mirror_diameter, focal length and shape_type.
+
+        Raises
+        ------
+        ValueError
+            If no mirror with this panel id is in the mirror table.
         """
         mask = self.mirror_table["mirror_panel_id"] == number
         if not np.any(mask):
-            self._logger.debug(f"Mirror id{number} not in table, using first mirror instead")
-            mask[0] = True
+            raise ValueError(f"Mirror panel id {number} not in the mirror table")
         try:
             return_values = (
                 u.Quantity(

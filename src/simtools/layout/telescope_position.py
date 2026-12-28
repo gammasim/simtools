@@ -104,8 +104,8 @@ class TelescopePosition:
             )
         if self.has_coordinates("mercator"):
             tel_str += (
-                f"\t Longitude: {self.crs['mercator']['xx']['value']:0.5f} "
-                f"Latitude: {self.crs['mercator']['yy']['value']:0.5f}"
+                f"\t Latitude: {self.crs['mercator']['xx']['value']:0.5f} "
+                f"Longitude: {self.crs['mercator']['yy']['value']:0.5f}"
             )
         for _crs_name, _crs_now in self.crs.items():
             if self.is_coordinate_system(_crs_name) and self.has_altitude(_crs_name):
