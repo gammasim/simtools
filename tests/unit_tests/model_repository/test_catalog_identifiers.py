@@ -1,8 +1,9 @@
-"""Tests for simtools.build_catalog.identifiers."""
+"""Tests for simtools.model_repository.catalog_identifiers."""
 
 import pytest
 
-from simtools.build_catalog import identifiers, images
+from simtools.build_catalog import images
+from simtools.model_repository import catalog_identifiers as identifiers
 from simtools.model_repository import dependency_versions
 
 

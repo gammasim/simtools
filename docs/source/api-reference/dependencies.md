@@ -29,10 +29,10 @@
    :members:
 ```
 
-## build_catalog.identifiers
+## model_repository.catalog_identifiers
 
 ```{eval-rst}
-.. automodule:: simtools.build_catalog.identifiers
+.. automodule:: simtools.model_repository.catalog_identifiers
    :members:
 ```
 

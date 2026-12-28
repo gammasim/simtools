@@ -380,6 +380,7 @@ root_packages = [
   "simtools.application",
   "simtools.applications",
   "simtools.atmosphere",
+  "simtools.build_catalog",
   "simtools.camera",
   "simtools.chain",
   "simtools.configuration",
@@ -420,7 +421,7 @@ layers = [
   "simtools.simulation_software",
   """\
   simtools.corsika : simtools.simtel : simtools.ray_tracing : simtools.camera : simtools.job_execution : \
-  simtools.simulation : simtools.atmosphere\
+  simtools.simulation : simtools.atmosphere : simtools.build_catalog\
   """,
   "simtools.visualization",
   "simtools.model : simtools.model_repository : simtools.layout",

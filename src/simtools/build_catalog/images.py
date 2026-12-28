@@ -1,6 +1,6 @@
 """Image references, production image matrix, and build summary of the dependency catalog."""
 
-from simtools.build_catalog import identifiers
+from simtools.model_repository import catalog_identifiers as identifiers
 from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import MODEL_KEY
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 from simtools import version as versioning
-from simtools.build_catalog import identifiers
+from simtools.model_repository import catalog_identifiers as identifiers
 from simtools.model_repository.compatibility import MODEL_KEY, RANGE_KEY, get_contract
 
 DEPENDENCY_VERSIONS_FILENAME = "dependency_versions.yml"
