@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt
 import pytest
 from astropy import units as u
 
+from simtools.chain.corsika_stage import CorsikaStage
 from simtools.configuration.arguments import (
     OUTPUT_PATH_ARGUMENTS,
     OVERWRITE_MODEL_PARAMETERS,
@@ -36,7 +37,6 @@ from simtools.io.output_paths import OutputPaths
 from simtools.model.array_model import ArrayModel
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
-from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runtime.context import RunContext, SimulationSoftware
 
 logger = logging.getLogger()

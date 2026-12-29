@@ -202,7 +202,7 @@ class LightEmissionConfigWriter:
     def add_illuminator_command_options(self):
         """Get illuminator-specific command options for light emission script."""
         pos = self.simulation.get_illuminator_position()
-        x_cal, y_cal, z_cal = pos
+        x_cal, y_cal, z_cal = (u.Quantity(coord, u.m).to(u.cm).value for coord in pos)
         pointing_vector = self.simulation.get_illuminator_pointing_vector(pos)
         flasher_wavelength = self.simulation.calibration_model.get_parameter_value_with_unit(
             "flasher_wavelength"
@@ -212,9 +212,9 @@ class LightEmissionConfigWriter:
         pulse_arg = self.get_pulse_shape_argument_for_sim_telarray()
 
         return [
-            f"-x {x_cal.to(u.cm).value}",
-            f"-y {y_cal.to(u.cm).value}",
-            f"-z {z_cal.to(u.cm).value}",
+            f"-x {x_cal}",
+            f"-y {y_cal}",
+            f"-z {z_cal}",
             f"-d {','.join(map(str, pointing_vector))}",
             f"-n {self.simulation.light_emission_config['flasher_photons']}",
             f"-N {int(self.simulation.light_emission_config.get('number_of_events') or 1)}",

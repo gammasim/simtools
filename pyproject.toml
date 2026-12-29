@@ -380,7 +380,9 @@ root_packages = [
   "simtools.application",
   "simtools.applications",
   "simtools.atmosphere",
+  "simtools.build_catalog",
   "simtools.camera",
+  "simtools.chain",
   "simtools.configuration",
   "simtools.corsika",
   "simtools.data_model",
@@ -391,10 +393,10 @@ root_packages = [
   "simtools.model",
   "simtools.model_repository",
   "simtools.simulation_software",
+  "simtools.parameter_setting",
   "simtools.production_configuration",
   "simtools.ray_tracing",
   "simtools.reporting",
-  "simtools.runners",
   "simtools.runtime",
   "simtools.science_tests",
   "simtools.sim_events",
@@ -403,6 +405,7 @@ root_packages = [
   "simtools.testing",
   "simtools.utils",
   "simtools.visualization",
+  "simtools.workflows",
 ]
 
 [[tool.importlinter.contracts]]
@@ -411,11 +414,14 @@ type = "layers"
 layers = [
   "simtools.applications",
   "simtools.application : simtools.configuration : simtools.testing",
-  "simtools.science_tests : simtools.production_configuration : simtools.reporting : simtools.runners",
+  """\
+  simtools.science_tests : simtools.production_configuration : simtools.reporting : simtools.chain : \
+  simtools.workflows : simtools.parameter_setting\
+  """,
   "simtools.simulation_software",
   """\
   simtools.corsika : simtools.simtel : simtools.ray_tracing : simtools.camera : simtools.job_execution : \
-  simtools.simulation : simtools.atmosphere\
+  simtools.simulation : simtools.atmosphere : simtools.build_catalog\
   """,
   "simtools.visualization",
   "simtools.model : simtools.model_repository : simtools.layout",

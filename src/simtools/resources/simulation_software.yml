@@ -255,7 +255,7 @@ stages:
   corsika:
     description: Air showers and Cherenkov photons.
     software: corsika
-    implementation: simtools.runners.corsika_stage:CorsikaStage
+    implementation: simtools.chain.corsika_stage:CorsikaStage
     source: air_shower
     produces: cherenkov_photons
     required_arguments: [primary]
@@ -264,14 +264,14 @@ stages:
   light_emission:
     description: Photons of a calibration light source (sim_telarray LightEmission program).
     software: sim_telarray
-    implementation: simtools.runners.light_source_stages:LightEmissionStage
+    implementation: simtools.chain.light_source_stages:LightEmissionStage
     source: light_source
     produces: light_emission_photons
 
   obdeect_flasher:
     description: Flasher photons emitted inside the telescope towards the camera (telescope frame).
     software: obdeect
-    implementation: simtools.runners.light_source_stages:LightSourceStage
+    implementation: simtools.chain.light_source_stages:LightSourceStage
     source: light_source
     light_source: flasher
     produces: photons_telescope
@@ -282,7 +282,7 @@ stages:
   obdeect_illuminator:
     description: Illuminator photons emitted in the sky frame.
     software: obdeect
-    implementation: simtools.runners.light_source_stages:LightSourceStage
+    implementation: simtools.chain.light_source_stages:LightSourceStage
     source: light_source
     light_source: illuminator
     produces: photons_sky
@@ -293,8 +293,9 @@ stages:
   corsika_to_stream:
     description: CORSIKA photon bunches to a photon stream.
     software: obdeect
-    implementation: simtools.runners.adapter_stages:CorsikaToStreamStage
+    implementation: simtools.chain.adapter_stages:CorsikaToStreamStage
     converter: true
+    corsika_input: stream
     consumes: [cherenkov_photons]
     produces: photons_ground
     files:
@@ -303,7 +304,7 @@ stages:
   obdeect_atmosphere:
     description: Photons from emission to the ground, with atmospheric extinction (thinned).
     software: obdeect
-    implementation: simtools.runners.atmosphere_stage:ObdeectAtmosphereStage
+    implementation: simtools.chain.atmosphere_stage:ObdeectAtmosphereStage
     single_array_model: true
     consumes: [photons_sky, photons_ground]
     produces: photons_ground
@@ -333,8 +334,9 @@ stages:
   obdeect_optics:
     description: Mirrors, shadowing and telescope transmission; one process for all telescopes.
     software: obdeect
-    implementation: simtools.runners.optics_stage:ObdeectOpticsStage
+    implementation: simtools.chain.optics_stage:ObdeectOpticsStage
     single_array_model: true
+    traces_optics: true
     consumes: [photons_ground, photons_telescope]
     produces: photons_camera
     applies: [mirror_reflectivity, telescope_transmission]
@@ -360,7 +362,7 @@ stages:
   stream_to_simtel:
     description: Camera-frame photon stream to sim_telarray photon bunches.
     software: obdeect
-    implementation: simtools.runners.adapter_stages:StreamToSimtelStage
+    implementation: simtools.chain.adapter_stages:StreamToSimtelStage
     single_array_model: true
     converter: true
     consumes: [photons_camera]
@@ -381,7 +383,7 @@ stages:
   obdeect_camera:
     description: Camera response, local and array trigger and readout (obdeect camera run); replaces sim_telarray.
     software: obdeect
-    implementation: simtools.runners.camera_stage:ObdeectCameraStage
+    implementation: simtools.chain.camera_stage:ObdeectCameraStage
     single_array_model: true
     consumes: [photons_camera]
     produces: camera_events
@@ -405,10 +407,13 @@ stages:
   sim_telarray:
     description: Telescopes (optics unless bypassed), camera and electronics.
     software: sim_telarray
-    implementation: simtools.runners.sim_telarray_stage:SimTelArrayStage
+    implementation: simtools.chain.sim_telarray_stage:SimTelArrayStage
     consumes: [cherenkov_photons, camera_photons_iact, light_emission_photons]
     produces: camera_events
     production_result: production_sim_telarray
+    corsika_input: multipipe
+    files:
+      output: sim_telarray_output
     options:
       bypass_optics:
         type: string

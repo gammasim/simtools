@@ -1,0 +1,1 @@
+Move `simtools.build_catalog.identifiers` to `simtools.model_repository.catalog_identifiers`, so that `simtools.model_repository` no longer imports `simtools.build_catalog`. `simtools.build_catalog` is checked by the import-linter layers contract.

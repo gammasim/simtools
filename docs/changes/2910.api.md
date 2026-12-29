@@ -1,0 +1,1 @@
+Split the `simtools.runners` package: simulation stages, chains and simulators are in `simtools.chain`, `simtools_runner` is in `simtools.workflows`, and the setting workflow, setting review and runtime releases are in `simtools.parameter_setting`. Stage implementation paths in `simulation_software.yml` and the import-linter configuration are updated.

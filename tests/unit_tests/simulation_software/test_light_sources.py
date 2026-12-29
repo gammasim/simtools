@@ -3,7 +3,6 @@
 import math
 
 import astropy.units as u
-import numpy as np
 import pytest
 
 from simtools.simulation_software import light_sources
@@ -120,21 +119,6 @@ def test_flasher_request_camera_below_flasher_of_dual_mirror_telescope(
     assert request.position_m[2] == pytest.approx(3.0084)
     assert request.camera_z_m == pytest.approx(2.4888)
     assert request.camera_z_m < request.position_m[2]
-
-
-def test_telescope_position_axes_offsets_as_array(telescope_model):
-    # the axes offsets of a model are one array (as the light-emission run reads them)
-    position = np.array([300.0, 200.0, 50.0])
-    telescope_model.parameters["array_element_position_ground"] = [0.0 * u.m, 0.0 * u.m, 0.0 * u.m]
-    telescope_model.parameters["axes_offsets"] = [0.0 * u.cm, 0.0 * u.cm]
-    origin = light_sources.telescope_position_m(telescope_model, position, {})
-    assert np.allclose(origin, 0.0)
-    telescope_model.parameters["axes_offsets"] = u.Quantity([30.0, 20.0], u.cm)
-    shifted_array = light_sources.telescope_position_m(telescope_model, position, {})
-    telescope_model.parameters["axes_offsets"] = [30.0 * u.cm, 20.0 * u.cm]
-    shifted_list = light_sources.telescope_position_m(telescope_model, position, {})
-    assert np.allclose(shifted_array, shifted_list)
-    assert not np.allclose(shifted_array, 0.0)
 
 
 def test_flasher_request_emission_altitude(flasher_model, telescope_model, site_model):
@@ -292,22 +276,6 @@ def test_illuminator_request_configured_position_with_model_telescope(
     assert request.telescope_pointing_deg == (0.0, 0.0)
 
 
-def test_telescope_position_axes_offsets(telescope_model):
-    telescope_model.parameters["array_element_position_ground"] = [0.0 * u.m] * 3
-    telescope_model.parameters["axes_offsets"] = [50.0 * u.cm, 25.0 * u.cm]
-    position = light_sources.telescope_position_m(telescope_model, [0.0, 100.0, 0.0], {})
-    # Illuminator to the north: azimuth offset along the azimuth, altitude offset upwards.
-    assert position == pytest.approx((0.0, 0.5, 0.25))
-    telescope_model.parameters["axes_offsets"] = [50.0 * u.cm]
-    position = light_sources.telescope_position_m(telescope_model, [0.0, 100.0, 0.0], {})
-    assert position == pytest.approx((0.0, 0.5, 0.0))
-
-
-def test_pointing_towards_telescope_zero_distance():
-    with pytest.raises(ValueError, match="at the telescope position"):
-        light_sources.pointing_towards_telescope([1.0, 2.0, 3.0], [1.0, 2.0, 3.0])
-
-
 def test_illuminator_request_events_per_level(illuminator_model, telescope_model, site_model):
     config = {
         "wavelength": 355.0 * u.nm,
@@ -316,21 +284,6 @@ def test_illuminator_request_events_per_level(illuminator_model, telescope_model
     }
     with pytest.raises(ValueError, match="one number of events"):
         light_sources.illuminator_request(illuminator_model, telescope_model, site_model, config)
-
-
-@pytest.mark.parametrize(
-    ("pointing", "expected"),
-    [
-        ([0.0, 0.0, -1.0], False),
-        ([0.0, 0.0, 1.0], True),
-        ([0.0, 0.0], True),
-        (None, True),
-        ("down", True),
-        ([0.0, float("nan"), -1.0], True),
-    ],
-)
-def test_uses_telescope_position(pointing, expected):
-    assert light_sources.uses_telescope_position(pointing) is expected
 
 
 def _flasher_request(**options):

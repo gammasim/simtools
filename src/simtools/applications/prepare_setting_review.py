@@ -5,7 +5,7 @@ from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
-from simtools.runners import setting_review
+from simtools.parameter_setting import setting_review
 
 APPLICATION = ApplicationDefinition.for_module(
     __name__,

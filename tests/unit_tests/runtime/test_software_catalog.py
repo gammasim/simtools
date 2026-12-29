@@ -237,3 +237,18 @@ def test_file_references_are_checked():
 
     with pytest.raises(ValueError, match="Unknown file product 'no_such_file'"):
         software_catalog._check_references(data)  # pylint: disable=protected-access
+
+
+def test_programs_by_role():
+    assert software_catalog.air_shower_software() == {"corsika"}
+    assert software_catalog.response_software() == {"sim_telarray", "obdeect"}
+    assert software_catalog.formats_of({"corsika"}) == {"corsika"}
+    assert software_catalog.formats_of({"sim_telarray"}) == {"sim_telarray"}
+
+
+def test_output_stage_and_type_defaults_to_end_of_default_light_chain():
+    assert software_catalog.output_stage_and_type(None) == ("sim_telarray", "sim_telarray_output")
+    assert software_catalog.output_stage_and_type(["obdeect_flasher", "obdeect_camera"]) == (
+        "obdeect_camera",
+        "obdeect_camera_events",
+    )

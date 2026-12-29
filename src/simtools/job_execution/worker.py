@@ -24,7 +24,7 @@ from astropy import units as u
 from simtools import constants
 from simtools.job_execution.job import CommandOptions, JobSpec
 from simtools.model_repository.reader import create_model_reader_from_source_config
-from simtools.runtime import corsika_interaction_tables
+from simtools.runtime import corsika_interaction_tables, software_catalog
 from simtools.runtime.context import RunContext
 
 logger = logging.getLogger(__name__)
@@ -267,9 +267,9 @@ def _initialize_runtime(job_spec):
 @contextmanager
 def _stage_tables_for_job(job_spec, scratch_directory=None):
     """Stage and verify CORSIKA interaction tables for one CORSIKA simulation job."""
-    software, he_model, le_model = _corsika_job_settings(job_spec)
+    stages, he_model, le_model = _corsika_job_settings(job_spec)
     source_path = _corsika_table_source(job_spec)
-    if not software or not software.startswith("corsika") or not source_path:
+    if not _runs_air_showers(stages) or not source_path:
         yield None
         return
 
@@ -314,15 +314,39 @@ def _corsika_table_source(job_spec):
     )
 
 
+def _runs_air_showers(stages):
+    """Return True if a stage of a simulation chain runs the program that simulates showers."""
+    air_shower_software = software_catalog.air_shower_software()
+    for stage in stages:
+        try:
+            if software_catalog.stage_spec(stage.partition(":")[0].strip()).software & (
+                air_shower_software
+            ):
+                return True
+        except ValueError:  # not a stage of the catalog
+            continue
+    return False
+
+
+def _stage_items(value):
+    """Return the stage items of a simulation chain given as a list or as text."""
+    if isinstance(value, str):
+        return tuple(re.split(r"[\s,]+", value.strip().lower())) if value.strip() else ()
+    return tuple(str(item).lower() for item in value or ())
+
+
 def _corsika_job_settings(job_spec):
-    """Return simulation software and hadronic models selected by a job."""
+    """Return the simulation stages and hadronic models selected by a job."""
     names = ("simulation_software", "corsika_he_interaction", "corsika_le_interaction")
     settings = (job_spec.context_spec or {}).get("args", {}).copy()
     tokens = _command_tokens(job_spec.command)
-    for name in names:
+    for name in names[1:]:
         value = _command_option(tokens, name)
         if value is not None:
             settings[name] = value
+    chain = _command_option_values(tokens, "simulation_software")
+    if chain:
+        settings["simulation_software"] = chain
     settings.update(job_spec.options.configuration or {})
     environment = os.environ.copy()
     environment.update(job_spec.options.env or {})
@@ -335,7 +359,10 @@ def _corsika_job_settings(job_spec):
             "SIMTOOLS_CORSIKA_LE_INTERACTION", constants.CORSIKA_LE_INTERACTION
         ),
     }
-    return tuple(str(settings.get(name) or defaults[name]).lower() for name in names)
+    return (
+        _stage_items(settings.get("simulation_software") or defaults["simulation_software"]),
+        *(str(settings.get(name) or defaults[name]).lower() for name in names[1:]),
+    )
 
 
 def _command_tokens(command):
@@ -345,6 +372,22 @@ def _command_tokens(command):
     if isinstance(command, Path):
         return [str(command)]
     return list(command or ())
+
+
+def _command_option_values(tokens, name):
+    """Return the values of the last use of a command-line option that takes several values."""
+    option = f"--{name}"
+    values = []
+    for index, token in enumerate(tokens):
+        if token == option:
+            values = []
+            for value in tokens[index + 1 :]:
+                if value.startswith("--"):
+                    break
+                values.append(value)
+        elif token.startswith(f"{option}="):
+            values = [token.partition("=")[2]]
+    return values
 
 
 def _command_option(tokens, name):

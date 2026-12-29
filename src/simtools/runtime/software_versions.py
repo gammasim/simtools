@@ -9,6 +9,7 @@ import yaml
 
 from simtools.io import ascii_handler
 from simtools.runtime import context as run_context
+from simtools.runtime import software_catalog
 from simtools.utils import general as gen
 from simtools.version import __version__
 
@@ -252,8 +253,8 @@ def get_build_options(run_time=None, context=None):
         try:
             build_opts.update(_get_build_options_from_file(path / "build_opts.yml", run_time))
         except FileNotFoundError, TypeError, ValueError:
-            # legacy fallback only for sim_telarray
-            if package == "sim_telarray":
+            # legacy fallback only for the response software (sim_telarray)
+            if package in software_catalog.response_software():
                 try:
                     legacy_path = path.parent / "build_opts.yml"
                     build_opts.update(_get_build_options_from_file(legacy_path, run_time))
