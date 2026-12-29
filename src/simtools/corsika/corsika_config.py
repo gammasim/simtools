@@ -60,6 +60,7 @@ class CorsikaConfig:
         self.label = label
         self.shower_events = self.mc_events = None
         self.zenith_angle = self.azimuth_angle = None
+        self.file_name_zenith_angle = None
         self.curved_atmosphere_min_zenith_angle = None
         self.run_number = run_number
         self.context = context or array_model.context
@@ -86,8 +87,7 @@ class CorsikaConfig:
             shower_events=self.shower_events,
             mc_events=self.mc_events,
             viewcone_max=self.get_config_parameter("VIEWCONE")[1],
-            # file names follow the telescope pointing, not the (displaced) primary direction
-            zenith_min=self.zenith_angle,
+            zenith_min=self.file_name_zenith_angle,
             run_mode=self.run_mode,
             use_curved_atmosphere=self.use_curved_atmosphere,
         )
@@ -209,13 +209,17 @@ class CorsikaConfig:
             thetap = self.config["USER_INPUT"]["THETAP"]
             azimuth = self._to_corsika_phi(0.5 * (phip[0] + phip[1]))
             zenith = primary_zenith = 0.5 * (thetap[0] + thetap[1])
+            file_name_zenith = thetap[0]
         else:
             azimuth = args.get("azimuth_angle", 0.0 * u.deg).to("deg").value
             zenith = args.get("zenith_angle", 20.0 * u.deg).to("deg").value
             primary_zenith = source_zenith_angle(args)
+            # file names follow the telescope pointing, not the (displaced) primary direction
+            file_name_zenith = zenith
 
         self.azimuth_angle = round(azimuth, 2)
         self.zenith_angle = round(zenith, 2)
+        self.file_name_zenith_angle = file_name_zenith
 
         self.curved_atmosphere_min_zenith_angle = (
             args.get("curved_atmosphere_min_zenith_angle", 90.0 * u.deg).to("deg").value
