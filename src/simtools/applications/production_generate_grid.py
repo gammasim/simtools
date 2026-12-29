@@ -19,7 +19,8 @@ _GRID_ARGUMENTS = (
         nargs="+",
         help=(
             "Grid axis as NAME MIN UNIT MAX UNIT POINTS [SCALING]. Repeat for each axis. "
-            "Use azimuth/zenith or ha/dec, plus offset. SCALING is linear, log, or 1/cos."
+            "Use azimuth/zenith or ha/dec, plus offset and optionally position_angle. "
+            "SCALING is linear, log, or 1/cos."
         ),
         metavar="AXIS",
     ),
@@ -58,6 +59,14 @@ _GRID_ARGUMENTS = (
         type=str,
         metavar="FILE",
         help="ECSV lookup table of direction-dependent CORSIKA simulation limits.",
+    ),
+    cli.ArgumentDefinition(
+        "allow_extrapolation",
+        action="store_true",
+        help=(
+            "Use nearest-neighbour CORSIKA limits for grid points outside the lookup table "
+            "(with a warning) instead of raising an error."
+        ),
     ),
     cli.NUMBER_OF_RUNS(help="Runs generated per grid point."),
     cli.ArgumentDefinition(

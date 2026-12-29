@@ -49,10 +49,7 @@ def sim_telarray_env_as_string():
 
 class SimtelRunner(RunnerBase):
     """
-    Base class for running simulations based on the sim_telarray software stack.
-
-    The sim_telarray software stack includes sim_telarray itself and auxiliary tools,
-    LightEmission, and other software packages.
+    Base class of the ray-tracing simulation with sim_telarray (runs the command of a subclass).
 
     Parameters
     ----------
@@ -117,7 +114,3 @@ class SimtelRunner(RunnerBase):
     def make_run_command(self, run_number=None, input_file=None):
         """Make the sim_telarray run command (to implemented in subclasses)."""
         raise NotImplementedError("Must be implemented in concrete subclass")
-
-    def get_resources(self, runtime=None):
-        """Return computing resources used."""
-        return self.runner_service.get_resources(runtime=runtime)

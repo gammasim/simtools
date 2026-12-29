@@ -10,12 +10,13 @@ from pathlib import Path
 
 import astropy.units as u
 
+from simtools.chain.chain_spec import parse_chain
+from simtools.chain.stages import get_stage_class, stage_role
 from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io import ascii_handler
 from simtools.io.file_type import product_suffixes
-from simtools.runners.chain_spec import parse_chain
-from simtools.runners.stages import get_stage_class, stage_role
+from simtools.runtime import software_catalog
 from simtools.sim_events.simtel_io_metadata import read_sim_telarray_metadata
 
 SIMULATE_PROD_JOB_METADATA = "simulate_prod_job_metadata.yml"
@@ -235,7 +236,7 @@ def _validate_listed_files(manifest):
                 )
             _validate_file_type(file_path, file_type, manifest.path)
             _validate_filename_run_number(file_path, manifest)
-            if file_type == "sim_telarray":
+            if file_type in software_catalog.formats_of(software_catalog.response_software()):
                 unverifiable_fields = _compare_simtel_metadata(
                     file_path, manifest, unverifiable_fields
                 )

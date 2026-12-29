@@ -5,7 +5,11 @@ from types import SimpleNamespace
 import astropy.units as u
 import pytest
 
-from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES, SimulationParameters
+from simtools.sim_events.simulation_parameters import (
+    CALIBRATION_RUN_MODES,
+    SimulationParameters,
+    reject_source_offset_with_input_file,
+)
 from simtools.utils.primary_particle import PrimaryParticle
 
 SHOWERS_PER_RUN = "showers_per_run"
@@ -101,3 +105,32 @@ def test_input_file_uses_selected_reader(height, cli_defaults, mocker):
         assert parameters.primary_particle.name == "gamma"
         assert parameters.use_curved_atmosphere
     factory.assert_called_once_with("showers.new", "example")
+
+
+def test_curved_atmosphere_follows_displaced_primary_zenith(mocker):
+    args = {
+        ZENITH_ANGLE: 64 * u.deg,
+        "source_offset": 2 * u.deg,
+        "source_position_angle": 180 * u.deg,
+        CURVED_ATMOSPHERE_MIN_ZENITH_ANGLE: 65 * u.deg,
+    }
+
+    parameters = SimulationParameters.from_args(args, 1, mocker.Mock())
+
+    assert parameters.zenith_angle == pytest.approx(64)
+    assert parameters.use_curved_atmosphere
+
+
+def test_input_file_rejects_source_offset(mocker):
+    reader = mocker.patch("simtools.sim_events.simulation_parameters.get_reader")
+
+    with pytest.raises(ValueError, match="not supported with --corsika_file"):
+        SimulationParameters.from_args(
+            {"corsika_file": "showers.corsika.zst", "source_offset": 2 * u.deg}, 1, mocker.Mock()
+        )
+    reader.assert_not_called()
+
+
+def test_reject_source_offset_with_input_file_accepts_zero_offset():
+    reject_source_offset_with_input_file({"corsika_file": "f", "source_offset": 0 * u.deg})
+    reject_source_offset_with_input_file({"source_offset": 2 * u.deg})

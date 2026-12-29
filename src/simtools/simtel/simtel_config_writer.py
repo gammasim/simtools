@@ -15,7 +15,7 @@ from simtools.data_model import schema
 from simtools.data_model.table_asset import get_simtel_serialization
 from simtools.model.mirrors import uses_segmented_dual_mirror_geometry
 from simtools.model_repository.asset_names import get_simtel_table_file_name
-from simtools.runtime import dependencies
+from simtools.runtime import provenance, software_versions
 from simtools.runtime.context import RunContext
 from simtools.simtel import (
     segmentation,
@@ -318,7 +318,7 @@ class SimtelConfigWriter:
         if not incompatible:
             return
         try:
-            tag = dependencies.get_build_options(
+            tag = software_versions.get_build_options(
                 run_time=self._context.run_time, context=self._context
             ).get("simtel_tag")
         except FileNotFoundError:
@@ -782,16 +782,16 @@ class SimtelConfigWriter:
 
     def _get_provenance_metadata(self):
         """Return dependency and build metadata; unavailable values use a placeholder."""
-        dependency_metadata = dependencies.get_dependency_metadata(context=self._context)
+        dependency_metadata = provenance.get_dependency_metadata(context=self._context)
         meta_items = {
             key: dependency_metadata.get(key, METADATA_UNAVAILABLE)
-            for key in dependencies.DEPENDENCY_METADATA_KEYS
+            for key in provenance.DEPENDENCY_METADATA_KEYS
         }
         try:
-            build_opts = dependencies.get_build_options(context=self._context)
+            build_opts = software_versions.get_build_options(context=self._context)
         except FileNotFoundError, TypeError:
             build_opts = {}  # don't expect build_opts.yml to be present on all systems
-        for key in sorted(dependencies.SIMTEL_METADATA_BUILD_OPTION_KEYS):
+        for key in sorted(software_versions.SIMTEL_METADATA_BUILD_OPTION_KEYS):
             meta_items[f"simtools_{key}"] = build_opts.get(key, METADATA_UNAVAILABLE)
         return meta_items
 
@@ -929,40 +929,35 @@ class SimtelConfigWriter:
         lines = []
         non_hardstereo_groups = {}
         all_non_hardstereo_tels = []
-        multiplicity = None
         for tel_type, tel_list in trigger_per_telescope_type.items():
             suffix = "_single_telescope" if len(tel_list) == 1 else "_array"
-            trigger = next((t for t in array_triggers if t["name"] == tel_type + suffix), None)
+            trigger_name = tel_type + suffix
+            trigger = next((t for t in array_triggers if t["name"] == trigger_name), None)
+            if trigger is None:
+                raise ValueError(f"Missing array trigger definition '{trigger_name}'")
+            multiplicity = trigger["multiplicity"]["value"]
             width = trigger["width"]["value"] * u.Unit(trigger["width"]["unit"]).to("ns")
             sep = trigger["min_separation"]
             minsep = None
             if all(sep[key] is not None for key in ["value", "unit"]):
                 # sim_telarray reads the minimum separation in cm
                 minsep = sep["value"] * u.Unit(sep["unit"]).to("cm")
-            multiplicity = trigger["multiplicity"]["value"]  # Store for later use
             if trigger.get("hard_stereo", {}).get("value"):
                 lines.append(self._trigger_line(multiplicity, tel_list, width, minsep, True))
             else:
-                non_hardstereo_groups.setdefault((width, minsep), []).extend(tel_list)
+                non_hardstereo_groups.setdefault((multiplicity, width, minsep), []).extend(tel_list)
                 all_non_hardstereo_tels.extend(tel_list)
 
         # Individual non-hardstereo groups if they have different parameters
         if len(non_hardstereo_groups) > 1:
             lines += [
                 self._trigger_line(multiplicity, tel_list, width, minsep)
-                for (width, minsep), tel_list in non_hardstereo_groups.items()
+                for (multiplicity, width, minsep), tel_list in non_hardstereo_groups.items()
             ]
         # Combined line with all non-hardstereo telescopes using shortest values
         if all_non_hardstereo_tels:
-            group_keys = list(non_hardstereo_groups)
-            minseps = [minsep for _, minsep in group_keys if minsep is not None]
             lines.append(
-                self._trigger_line(
-                    multiplicity,
-                    sorted(all_non_hardstereo_tels),
-                    min(width for width, _ in group_keys),
-                    min(minseps) if minseps else None,
-                )
+                self._combined_trigger_line(non_hardstereo_groups, all_non_hardstereo_tels)
             )
 
         array_triggers_file = "array_triggers.dat"
@@ -972,6 +967,22 @@ class SimtelConfigWriter:
             file.write("# Array trigger definition\n" + "".join(f"{line}\n" for line in lines))
 
         return array_triggers_file
+
+    def _combined_trigger_line(self, non_hardstereo_groups, telescopes):
+        """Return the trigger line for all non-hardstereo telescopes (shortest width and minsep)."""
+        multiplicities = {multiplicity for multiplicity, _, _ in non_hardstereo_groups}
+        if len(multiplicities) > 1:
+            raise ValueError(
+                "Combined non-hardstereo trigger line needs one multiplicity, "
+                f"found {sorted(multiplicities)}"
+            )
+        minseps = [minsep for _, _, minsep in non_hardstereo_groups if minsep is not None]
+        return self._trigger_line(
+            multiplicities.pop(),
+            sorted(telescopes),
+            min(width for _, width, _ in non_hardstereo_groups),
+            min(minseps) if minseps else None,
+        )
 
     @staticmethod
     def _trigger_line(multiplicity, tel_list, width, minsep, hardstereo=False):

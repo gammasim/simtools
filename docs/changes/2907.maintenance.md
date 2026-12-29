@@ -1,0 +1,1 @@
+Derive all simulation stage seeds with one helper, `simtools.utils.run_seeds.derive_seed`, from the base seed, the stage role and the run number. The obdeect optics, atmosphere and camera seeds and the science-test job seeds change values; the seeds are logged.

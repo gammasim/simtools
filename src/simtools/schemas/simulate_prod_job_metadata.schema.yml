@@ -145,6 +145,33 @@ properties:
       - showers_per_run
       - model_parameter_overrides
       - atmosphere
+  seeds:
+    type: object
+    additionalProperties: false
+    properties:
+      derived:
+        description: Seeds derived for the stages of the run, keyed by stage role.
+        type: object
+        additionalProperties:
+          type: integer
+          minimum: 1
+      sim_telarray:
+        description: >-
+          sim_telarray instrument seed of the run and simulation seed, keyed by model version.
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          properties:
+            instrument:
+              type: integer
+              minimum: 1
+            simulation:
+              type: integer
+              minimum: 1
+          required: [instrument, simulation]
+    required: [derived]
   files:
     type: object
     additionalProperties: false

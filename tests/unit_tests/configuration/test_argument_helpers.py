@@ -207,6 +207,28 @@ def test_parse_integer_and_quantity():
         helpers.parse_integer_and_quantity("0 m 5 m")
 
 
+@pytest.mark.parametrize(
+    ("test_string", "expected_quantity"),
+    [
+        ("10 1e3 m", 1000.0 * u.m),
+        ("10 .5 m", 0.5 * u.m),
+        ("10 5. m", 5.0 * u.m),
+        ("10 1.5e-3 m", 0.0015 * u.m),
+        ("(10, <Quantity 1.5e-05 m>)", 1.5e-5 * u.m),
+    ],
+)
+def test_parse_integer_and_quantity_scientific_notation(test_string, expected_quantity):
+    count, quantity = helpers.parse_integer_and_quantity(test_string)
+    assert count == 10
+    assert_quantity_allclose(quantity, expected_quantity)
+
+
+@pytest.mark.parametrize("test_string", ["10 500 m extra", "10 500 m 3", "(10, <Quantity 5 m>) x"])
+def test_parse_integer_and_quantity_rejects_trailing_text(test_string):
+    with pytest.raises(ValueError, match=r"does not contain an integer and a astropy quantity"):
+        helpers.parse_integer_and_quantity(test_string)
+
+
 def test_azimuth_angle(caplog):
     assert helpers.azimuth_angle(0).value == pytest.approx(0.0)
     assert helpers.azimuth_angle(45).value == pytest.approx(45.0)
@@ -257,7 +279,7 @@ def test_quantity():
 def test_build_info_action(mocker, caplog):
     caplog.set_level(logging.INFO)
     mock_get_dependency_summary = mocker.patch(
-        "simtools.runtime.dependencies.get_dependency_summary",
+        "simtools.runtime.provenance.get_dependency_summary",
         return_value="Python: 3.14",
     )
     mock_exit = mocker.patch.object(argparse.ArgumentParser, "exit")

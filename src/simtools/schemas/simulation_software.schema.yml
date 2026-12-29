@@ -61,7 +61,7 @@ properties:
       properties:
         description: {type: string}
         dependency:
-          description: How the installation is checked (see simtools.runtime.dependencies).
+          description: How the installation is checked (see simtools.runtime.installed_software).
           enum: [corsika, sim_telarray, python_package]
         ray_tracing_backend:
           description: Ray-tracing backend class of the software (see simtools.ray_tracing).
@@ -110,6 +110,14 @@ properties:
         light_source: {$ref: '#/definitions/name'}
         converter: {type: boolean}
         thins_photons: {type: boolean}
+        traces_optics:
+          description: The stage traces the photons through the telescope optics.
+          type: boolean
+        corsika_input:
+          description: >-
+            How the stage reads CORSIKA photons: from a stream (pipe) or from the multi-pipe
+            output of CORSIKA.
+          enum: [stream, multipipe]
         single_array_model:
           description: The stage runs for one array model (one model version) per run.
           type: boolean

@@ -18,7 +18,7 @@ Foundation modules `constants`, `version` and `statistics` import nothing from
 ```text
 5  applications/            thin CLI wrappers
 4  workflows                simulate, production, science_tests, reporting, derive_*
-3  simulation engines       corsika, simtel, ray_tracing, camera, job_execution
+3  simulation engines       corsika, simtel, ray_tracing, camera, job_execution, build_catalog
 2  model                    model (site/telescope/array), model_repository, layout
 1  data                     io, data_model (schemas, metadata), sim_events readers, runtime
 0  foundation               utils, constants, names, units

@@ -542,6 +542,21 @@ def test_load_environment_variables(tmp_test_directory, monkeypatch):
     assert result.get("external_var") == "external_value"
 
 
+def test_load_environment_variables_keeps_values_verbatim(tmp_test_directory, monkeypatch):
+    monkeypatch.setenv("SIMTOOLS_OUTPUT_PATH", "/data/run#3")
+    monkeypatch.setenv("SIMTOOLS_BACKEND_CONFIG", '{"queue": "long"}')
+    monkeypatch.setenv("SIMTOOLS_EMPTY_VALUE", "")
+    result = gen.load_environment_variables(
+        str(tmp_test_directory / "non_existent.env"),
+        ["output_path", "backend_config", "empty_value"],
+    )
+    assert result == {
+        "output_path": "/data/run#3",
+        "backend_config": '{"queue": "long"}',
+        "empty_value": "",
+    }
+
+
 def test_find_executable_in_dir(tmp_test_directory) -> None:
     executable_file = tmp_test_directory / "test_executable"
     with open(executable_file, "w", encoding="utf-8") as f:
@@ -594,3 +609,28 @@ def test_ensure_string_lists():
     # Tests that integers (non-iterable) raise a TypeError, as per list() behavior
     with pytest.raises(TypeError):
         value_conversion.ensure_string_lists(123)
+
+
+def test_find_file_prefers_given_location_over_current_directory(
+    tmp_test_directory, monkeypatch
+) -> None:
+    location = tmp_test_directory / "config"
+    working_directory = tmp_test_directory / "working"
+    location.mkdir()
+    working_directory.mkdir()
+    (location / "mirror_list.ecsv").write_text("exported model file", encoding="utf-8")
+    (working_directory / "mirror_list.ecsv").write_text("stale file", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
+
+    assert gen.find_file("mirror_list.ecsv", location) == location / "mirror_list.ecsv"
+
+
+def test_find_file_falls_back_to_current_directory(tmp_test_directory, monkeypatch) -> None:
+    location = tmp_test_directory / "config"
+    working_directory = tmp_test_directory / "working"
+    location.mkdir()
+    working_directory.mkdir()
+    (working_directory / "mirror_list.ecsv").write_text("local file", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
+
+    assert gen.find_file("mirror_list.ecsv", location) == Path("mirror_list.ecsv")

@@ -6,10 +6,7 @@ from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
-from simtools.runtime.dependencies import (
-    write_dependency_manifest,
-    write_development_dependency_manifest,
-)
+from simtools.runtime import provenance
 
 _DEFAULT_OUTPUT = Path("/opt/simtools/provenance/dependency-manifest.json")
 
@@ -50,11 +47,11 @@ def main():
     app_context = APPLICATION.start()
     args = app_context.args
     if args["development"]:
-        write_development_dependency_manifest(
+        provenance.write_development_dependency_manifest(
             args["output_file"], args["project_file"], args["build_option_files"]
         )
         return
-    write_dependency_manifest(args["output_file"], context=app_context)
+    provenance.write_dependency_manifest(args["output_file"], context=app_context)
 
 
 if __name__ == "__main__":

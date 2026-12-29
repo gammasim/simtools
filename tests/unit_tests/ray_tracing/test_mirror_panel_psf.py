@@ -348,3 +348,16 @@ def test_write_optimization_data_warns_when_parameter_export_fails(tmp_path, moc
 
     assert dump.call_count == 1
     assert "Failed to export model parameter" in caplog.text
+
+
+def test_simulate_single_mirror_psf_passes_panel_id_to_ray_tracing(mocker):
+    telescope_model = _make_dummy_tel()
+    telescope_model.mirrors = SimpleNamespace(panel_ids=[11, 12, 13])
+    inst = _make_minimal_instance(telescope_model=telescope_model)
+    # RayTracing runs sim_telarray (external program)
+    ray_tracing = mocker.patch.object(mpp, "RayTracing")
+    ray_tracing.return_value.get_psf_mm.return_value = 15.0
+
+    assert inst._simulate_single_mirror_psf(1, [0.0075, 0.22, 0.022]) == pytest.approx(15.0)
+    assert ray_tracing.call_args.kwargs["mirror_numbers"] == [12]
+    assert ray_tracing.call_args.kwargs["label"] == "base_m1"

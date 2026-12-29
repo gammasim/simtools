@@ -7,7 +7,7 @@ from pathlib import Path
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
 from simtools.io import ascii_handler
-from simtools.runners.simtools_runner import run_applications
+from simtools.workflows.simtools_runner import run_applications
 
 _ARGUMENTS = (
     cli.ArgumentDefinition(

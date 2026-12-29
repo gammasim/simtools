@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from simtools.io import ascii_handler
-from simtools.runners import simtools_runner
+from simtools.workflows import simtools_runner
 
 logger = logging.getLogger(__name__)
 _WORKFLOW_THREAD = threading.local()

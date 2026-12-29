@@ -20,6 +20,7 @@ _SCHEMA = "schemas/simulation_software.schema.yml"
 #: Kinds of photons a first stage generates.
 AIR_SHOWER_SOURCE = "air_shower"
 LIGHT_SOURCE = "light_source"
+DIAGNOSTIC_ROLES = ("diagnostic", "metadata")
 #: Format of the products that end a simulation chain (camera events).
 EVENTS_FORMAT = "events"
 #: Python types of the option types.
@@ -272,10 +273,30 @@ def output_stage_and_type(items):
         Final stage name and its output file type.
     """
     items = [items] if isinstance(items, str) else list(items or ())
-    stage = next(iter(reversed(items)), "sim_telarray").partition(":")[0].strip()
-    if stage == "sim_telarray":
-        return stage, "sim_telarray_output"
+    stage = next(iter(reversed(items)), default_chain(LIGHT_SOURCE)[-1]).partition(":")[0].strip()
     return stage, stage_spec(stage).file_type("output")
+
+
+def _stage_software(selected):
+    """Return the programs of the stages that a predicate on the catalog entry selects."""
+    return frozenset(entry["software"] for entry in catalog()["stages"].values() if selected(entry))
+
+
+def air_shower_software():
+    """Return the programs that simulate air showers (programs of the air-shower source stages)."""
+    return _stage_software(lambda entry: entry.get("source") == AIR_SHOWER_SOURCE)
+
+
+def response_software():
+    """Return the programs that simulate the telescope response (stages ending in camera events)."""
+    return _stage_software(
+        lambda entry: catalog()["products"][entry["produces"]]["format"] == EVENTS_FORMAT
+    )
+
+
+def formats_of(names):
+    """Return the file formats written by programs."""
+    return frozenset(format_ for name in names for format_ in software(name).get("formats", {}))
 
 
 def software(name):
@@ -301,6 +322,33 @@ def product(name):
 def default_chain(source):
     """Return the default chain of a kind of source (``air_shower`` or ``light_source``)."""
     return tuple(catalog()["default_chains"][source])
+
+
+def diagnostic_file_types():
+    """
+    Return the file types of all software and stages whose role is diagnostic or metadata.
+
+    A software declares its file types under ``files``. The files of a stage are named
+    ``<stage>_<key>`` for each entry ``key`` of its ``files`` mapping; the role is that of the
+    product the entry names.
+
+    Returns
+    -------
+    list of str
+        File types (logs, error files and resource records).
+    """
+    data = catalog()
+    types = [
+        name
+        for entry in data["software"].values()
+        for name, declared in entry.get("files", {}).items()
+        if declared.get("role") in DIAGNOSTIC_ROLES
+    ]
+    for stage_name, entry in data["stages"].items():
+        for key, product_id in (entry.get("files") or {}).items():
+            if product_value(product_id, "role") in DIAGNOSTIC_ROLES:
+                types.append(f"{stage_name}_{key}")
+    return types
 
 
 def light_source(name):

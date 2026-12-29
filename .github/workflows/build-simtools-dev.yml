@@ -19,7 +19,11 @@ on:
       - src/simtools/model_repository/dependency_versions.py
       - src/simtools/schemas/dependency_versions.schema.yml
       - src/simtools/applications/dependency_manifest.py
-      - src/simtools/runtime/dependencies.py
+      - src/simtools/runtime/installed_software.py
+      - src/simtools/runtime/corsika_interaction_tables.py
+      - src/simtools/runtime/provenance.py
+      - src/simtools/runtime/software_versions.py
+      - src/simtools/build_catalog/**
       - .github/workflows/build-simtools-dev.yml
   release:
     types: [published]

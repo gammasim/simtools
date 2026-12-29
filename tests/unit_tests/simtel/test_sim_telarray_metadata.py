@@ -124,7 +124,7 @@ def test_get_ctao_simtel_metadata_air_shower_activity_from_application():
 
 def test_get_software_versions_from_build_options(mocker):
     mocker.patch(
-        "simtools.simtel.sim_telarray_metadata.dependencies.get_build_options",
+        "simtools.simtel.sim_telarray_metadata.software_versions.get_build_options",
         return_value={"simtel_tag": "v2025-11-30-rc", "corsika_build_id": 78010, "other": "x"},
     )
 
@@ -145,7 +145,7 @@ def test_get_software_versions_from_build_options(mocker):
 
 def test_get_software_versions_without_build_options(mocker):
     mocker.patch(
-        "simtools.simtel.sim_telarray_metadata.dependencies.get_build_options",
+        "simtools.simtel.sim_telarray_metadata.software_versions.get_build_options",
         side_effect=FileNotFoundError,
     )
 

@@ -11,12 +11,21 @@ from simtools.constants import CORSIKA_MAX_SEED
 from simtools.corsika.input_writer import format_parameter
 from simtools.model.model_parameter import ModelParameter
 from simtools.sim_events import file_info
-from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES, SimulationParameters
+from simtools.sim_events.simulation_parameters import (
+    CALIBRATION_RUN_MODES,
+    SimulationParameters,
+    reject_source_offset_with_input_file,
+)
 from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import value_conversion
-from simtools.utils.geometry import geographic_to_corsika_azimuth
+from simtools.utils.geometry import (
+    geographic_to_corsika_azimuth,
+    offset_source_direction,
+    source_zenith_angle,
+)
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
+from simtools.utils.run_seeds import derive_seed, record_seed
 
 
 def _format_repository_entry(parameters_from_repository, name):
@@ -63,6 +72,8 @@ class CorsikaConfig:
         self.interaction_table_path = self.context.software.corsika_interaction_table_path
         self.config = self._fill_corsika_configuration(self.context.args)
         self._initialize_from_config(self.context.args)
+        if not self.use_curved_atmosphere and "INTERACTION_FLAGS" in self.config:
+            self.config["INTERACTION_FLAGS"]["TSTART"] = ["T"]
 
     @property
     def simulation_parameters(self):
@@ -143,6 +154,7 @@ class CorsikaConfig:
         if self.is_calibration_run():
             config["USER_INPUT"] = self._corsika_configuration_for_dummy_simulations(args)
         elif args.get("corsika_file", None) is not None:
+            reject_source_offset_with_input_file(args)
             config["USER_INPUT"] = self._corsika_configuration_from_corsika_file(
                 args["corsika_file"]
             )
@@ -195,10 +207,11 @@ class CorsikaConfig:
             phip = self.config["USER_INPUT"]["PHIP"]
             thetap = self.config["USER_INPUT"]["THETAP"]
             azimuth = self._to_corsika_phi(0.5 * (phip[0] + phip[1]))
-            zenith = 0.5 * (thetap[0] + thetap[1])
+            zenith = primary_zenith = 0.5 * (thetap[0] + thetap[1])
         else:
             azimuth = args.get("azimuth_angle", 0.0 * u.deg).to("deg").value
             zenith = args.get("zenith_angle", 20.0 * u.deg).to("deg").value
+            primary_zenith = source_zenith_angle(args)
 
         self.azimuth_angle = round(azimuth, 2)
         self.zenith_angle = round(zenith, 2)
@@ -206,6 +219,11 @@ class CorsikaConfig:
         self.curved_atmosphere_min_zenith_angle = (
             args.get("curved_atmosphere_min_zenith_angle", 90.0 * u.deg).to("deg").value
         )
+        # the atmosphere follows the primary direction, not the telescope pointing
+        self.use_curved_atmosphere = {
+            "zenith_angle": primary_zenith * u.deg,
+            "curved_atmosphere_min_zenith_angle": self.curved_atmosphere_min_zenith_angle * u.deg,
+        }
 
     def assert_corsika_configurations_match(self, model_versions):
         """
@@ -301,13 +319,21 @@ class CorsikaConfig:
             ],
             "CSCAT": [
                 to_int32(event_header["n_reuse"]),
-                to_float32(event_header["reuse_x"]),
-                to_float32(event_header["reuse_y"]),
+                to_float32(run_header["x_scatter"]),
+                to_float32(run_header["y_scatter"]),
             ],
         }
 
     def _corsika_configuration_from_user_input(self, args_dict):
         """Return CORSIKA run settings from user input."""
+        if (
+            args_dict.get("source_offset", 0.0 * u.deg) > 0.0 * u.deg
+            and args_dict["view_cone"][1] > 0.0 * u.deg
+        ):
+            raise ValueError(
+                "A non-zero source_offset requires a point-source run (view cone of 0 deg); "
+                f"got view_cone {args_dict['view_cone']}."
+            )
         theta, phi = self._get_corsika_theta_phi(args_dict)
         return {
             "EVTNR": [args_dict["event_number_first_shower"]],
@@ -341,15 +367,24 @@ class CorsikaConfig:
             )
 
     def _get_corsika_theta_phi(self, args_dict):
-        """Get CORSIKA theta and phi angles from args_dict."""
-        theta = args_dict.get("zenith_angle", 20.0 * u.deg).to("deg").value
-        phi = self._to_corsika_phi(
+        """Get CORSIKA theta and phi angles of the primary direction from args_dict.
+
+        The primary direction is the telescope pointing displaced by 'source_offset' at
+        'source_position_angle' (both default to 0 deg: on-axis source).
+        """
+        zenith, azimuth = offset_source_direction(
+            args_dict.get("zenith_angle", 20.0 * u.deg).to("deg").value,
             args_dict.get("azimuth_angle", 0.0 * u.deg).to("deg").value,
+            args_dict.get("source_offset", 0.0 * u.deg).to("deg").value,
+            args_dict.get("source_position_angle", 0.0 * u.deg).to("deg").value,
+        )
+        phi = self._to_corsika_phi(
+            azimuth,
             correct_for_geomagnetic_field_alignment=args_dict.get(
                 "correct_for_b_field_alignment", True
             ),
         )
-        return theta, phi
+        return zenith, phi
 
     def _corsika_configuration_interaction_flags(self, parameters_from_repository):
         """Return CORSIKA interaction flags and parameters."""
@@ -366,8 +401,6 @@ class CorsikaConfig:
                 grammage["unit"],
             )
         ]
-        if not self.use_curved_atmosphere:
-            parameters["TSTART"] = ["T"]
         parameters["ECUTS"] = _format_repository_entry(
             parameters_from_repository, "corsika_particle_kinetic_energy_cutoff"
         )
@@ -578,14 +611,32 @@ class CorsikaConfig:
         )
 
     def _write_seeds(self, file):
-        """Generate and write the four CORSIKA seeds to the input file."""
+        """
+        Write the four CORSIKA seeds to the input file.
+
+        Unless ``corsika_seeds`` is given, the seeds are derived from the simulation seed of the
+        array and the run number. Without a configured simulation seed, the base seed is random.
+        The seeds written (given or derived) are recorded as roles ``corsika0`` to ``corsika3``.
+        """
         corsika_seeds = self.context.args.get("corsika_seeds", False)
         if not corsika_seeds:
-            corsika_seeds = seeds(n_seeds=4, max_seed=CORSIKA_MAX_SEED)
+            corsika_seeds = self._derived_corsika_seeds()
         if len(corsika_seeds) != 4:
             raise ValueError("Exactly 4 CORSIKA seeds must be provided.")
-        for s in corsika_seeds:
-            file.write(f"SEED {s} 0 0\n")
+        for index, seed in enumerate(corsika_seeds):
+            record_seed(f"corsika{index}", seed)
+            file.write(f"SEED {seed} 0 0\n")
+
+    def _derived_corsika_seeds(self):
+        """Return the four CORSIKA seeds of this run (one per CORSIKA seed index)."""
+        run_seeds = self.array_model.run_seeds
+        base_seed = (
+            run_seeds.simulation if run_seeds is not None else seeds(max_seed=CORSIKA_MAX_SEED)
+        )
+        return [
+            derive_seed(base_seed, f"corsika{index}", self.run_number) % CORSIKA_MAX_SEED + 1
+            for index in range(4)
+        ]
 
     def get_corsika_telescope_list(self):
         """

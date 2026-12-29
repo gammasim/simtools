@@ -141,16 +141,16 @@ def find_file(name, loc):
     """
     all_locations = [loc] if not isinstance(loc, list) else loc
 
-    # Searching file locally
-    _file = _search_directory(".", name)
-    if _file:
-        return _file
-
     # Searching file in given locations
     for location in all_locations:
         _file = _search_directory(location, name, True)
         if _file:
             return _file
+
+    # Searching file in the current directory as last resort
+    _file = _search_directory(".", name)
+    if _file:
+        return _file
 
     msg = f"File {name} could not be found in {all_locations}"
     _logger.error(msg)
@@ -221,8 +221,7 @@ def load_environment_variables(env_file=".env", env_list=None):
         env_value = os.environ.get(key)
         if env_value is None:
             continue
-        cleaned_value = env_value.split("#")[0].strip().replace('"', "").replace("'", "")
-        env_values[key.removeprefix("SIMTOOLS_").lower()] = cleaned_value
+        env_values[key.removeprefix("SIMTOOLS_").lower()] = env_value.strip()
     return env_values
 
 
