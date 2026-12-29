@@ -74,9 +74,21 @@ def test_energy_bins_span_simulated_range(energy_min, energy_max):
     assert np.all(np.diff(bins) > 0)
 
 
-def test_energy_bins_reject_empty_simulated_range():
+def test_energy_bins_mono_energetic_single_bin():
     histograms = EventDataHistograms.create_accumulator()
-    histograms.file_info = {"energy_min": 1.0 * u.TeV, "energy_max": 1.0 * u.TeV}
+    histograms.file_info = {"energy_min": 0.03 * u.TeV, "energy_max": 0.03 * u.TeV}
+
+    bins = histograms.energy_bins
+
+    assert len(bins) == 2
+    assert np.sqrt(bins[0] * bins[1]) == pytest.approx(0.03)
+    assert np.log10(bins[1] / bins[0]) == pytest.approx(1.0 / histograms.energy_bins_per_decade)
+
+
+@pytest.mark.parametrize(("energy_min", "energy_max"), [(1.0, 0.5), (0.0, 0.0), (1.0, np.inf)])
+def test_energy_bins_reject_invalid_simulated_range(energy_min, energy_max):
+    histograms = EventDataHistograms.create_accumulator()
+    histograms.file_info = {"energy_min": energy_min * u.TeV, "energy_max": energy_max * u.TeV}
 
     with pytest.raises(ValueError, match="Simulation energy bounds"):
         _ = histograms.energy_bins

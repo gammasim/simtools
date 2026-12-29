@@ -112,6 +112,39 @@ def test_prepare_test_expands_telescopes_and_applies_overrides(bundle):
     assert all(app[CONFIGURATION][FIGURE_FORMAT] == ["pdf"] for app in applications)
 
 
+def test_prepare_test_restricts_telescopes_to_test_telescopes(bundle):
+    bundle.suites[NORTH]["camera_telescopes"] = [LSTN_01, MSTN_01]
+    bundle.suites[NORTH]["test_telescopes"] = {DERIVE: [MSTN_01]}
+    bundle.suites[NORTH]["telescope_configuration_overrides"] = {
+        DERIVE: {MSTN_01: {"core_scatter": "10 2000 m"}}
+    }
+    write_workflow(
+        bundle,
+        WORKFLOW_YML,
+        {
+            APPLICATION: VALIDATOR,
+            CONFIGURATION: {TELESCOPE: defs.TELESCOPE, "core_scatter": "10 1900 m"},
+        },
+    )
+
+    apps = prepare(bundle).workflow[APPLICATIONS]
+
+    assert [app[CONFIGURATION][TELESCOPE] for app in apps] == [MSTN_01]
+    assert apps[0][CONFIGURATION]["core_scatter"] == "10 2000 m"
+
+
+def test_prepare_test_rejects_test_telescopes_not_in_camera_telescopes(bundle):
+    bundle.suites[NORTH]["camera_telescopes"] = [LSTN_01]
+    bundle.suites[NORTH]["test_telescopes"] = {DERIVE: [MSTN_01]}
+    write_workflow(
+        bundle,
+        WORKFLOW_YML,
+        {APPLICATION: VALIDATOR, CONFIGURATION: {TELESCOPE: defs.TELESCOPE}},
+    )
+    with pytest.raises(ValueError, match=r"Telescopes \['MSTN-01'\].*not in camera_telescopes"):
+        prepare(bundle)
+
+
 def test_prepare_test_applies_telescope_settings_only_to_selected_test(bundle):
     bundle.suites[NORTH]["camera_telescopes"] = [LSTN_01, MSTN_01]
     bundle.suites[NORTH]["telescope_configuration_overrides"] = {

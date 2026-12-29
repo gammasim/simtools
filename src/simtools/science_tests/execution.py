@@ -74,6 +74,7 @@ _PRODUCES_PRODUCTION = "produces_production"
 _EXECUTION = "execution"
 _REASON = "reason"
 _TELESCOPES_KEY = "camera_telescopes"
+_TEST_TELESCOPES_KEY = "test_telescopes"
 _WORKFLOW_PATH = "workflow_path"
 _LOG_FILE = "log_file"
 _PROVENANCE_PATH = "provenance_path"
@@ -387,7 +388,7 @@ def _execute(test, overwrite, recover_production=False):
 def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
     """Expand, resolve, override, and validate one test workflow."""
     workflow = defs.load_yaml(definition[_WORKFLOW_PATH])
-    telescopes = bundle.suites[site].get(_TELESCOPES_KEY, [])
+    telescopes = _selected_telescopes(bundle.suites[site], test_id)
     overrides = bundle.suites[site].get("telescope_configuration_overrides", {}).get(test_id, {})
     workflow[_APPLICATIONS] = [
         expanded
@@ -429,6 +430,22 @@ def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
         workflow, schema_file=SCHEMA_PATH / "application_workflow.metaschema.yml", offline=True
     )
     return workflow
+
+
+def _selected_telescopes(suite, test_id):
+    """Return the telescopes a test expands over: its own list if configured, else the site's."""
+    camera_telescopes = suite.get(_TELESCOPES_KEY, [])
+    selected = suite.get(_TEST_TELESCOPES_KEY, {}).get(test_id)
+    if selected is None:
+        return camera_telescopes
+    unlisted = sorted(set(selected) - set(camera_telescopes))
+    if unlisted:
+        raise ValueError(
+            f"Telescopes {unlisted} in {_TEST_TELESCOPES_KEY}[{test_id!r}] are not in "
+            f"{_TELESCOPES_KEY}; add them to {_TELESCOPES_KEY} or remove them from "
+            f"{_TEST_TELESCOPES_KEY}."
+        )
+    return selected
 
 
 def _expand_telescopes(application, telescopes, overrides):

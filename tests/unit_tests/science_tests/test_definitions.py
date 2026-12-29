@@ -48,6 +48,13 @@ def test_site_schema_preserves_version_02_and_adds_overrides_in_new_version():
     assert "telescope_configuration_overrides" in new_fields
 
 
+def test_site_schema_accepts_test_telescopes_in_latest_version():
+    latest = schema.load_schema("science_tests/site.schema.yml", "latest")
+    fields = latest["definitions"]["ScienceTestSite"]["properties"]
+    assert fields["test_telescopes"]["type"] == "object"
+    assert fields["test_telescopes"]["additionalProperties"]["type"] == "array"
+
+
 def write_yaml(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data), encoding=UTF_8)
