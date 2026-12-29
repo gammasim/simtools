@@ -388,7 +388,7 @@ def _execute(test, overwrite, recover_production=False):
 def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
     """Expand, resolve, override, and validate one test workflow."""
     workflow = defs.load_yaml(definition[_WORKFLOW_PATH])
-    telescopes = _selected_telescopes(bundle.suites[site], test_id)
+    telescopes = selected_telescopes(bundle.suites[site], test_id)
     overrides = bundle.suites[site].get("telescope_configuration_overrides", {}).get(test_id, {})
     workflow[_APPLICATIONS] = [
         expanded
@@ -432,7 +432,7 @@ def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
     return workflow
 
 
-def _selected_telescopes(suite, test_id):
+def selected_telescopes(suite, test_id):
     """Return the telescopes a test expands over: its own list if configured, else the site's."""
     camera_telescopes = suite.get(_TELESCOPES_KEY, [])
     selected = suite.get(_TEST_TELESCOPES_KEY, {}).get(test_id)

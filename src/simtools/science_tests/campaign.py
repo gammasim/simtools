@@ -18,9 +18,16 @@ from simtools.science_tests.comparison_policy import (
     test_bundle,
     validate_comparisons,
 )
-from simtools.science_tests.execution import PASSED, execute_tests, log_planned, prepare_test
+from simtools.science_tests.execution import (
+    PASSED,
+    execute_tests,
+    log_planned,
+    prepare_test,
+    selected_telescopes,
+)
 from simtools.science_tests.preflight import (
     check_declared_axis,
+    check_scheduler_access,
     provenance_from_release,
     run_worker_canary,
     validate_context_paths,
@@ -122,6 +129,7 @@ def run_release(
         results = [test.result for test in prepared]
     else:
         if production:
+            check_scheduler_access()
             _preflight(preflight_bundle, prepared, preflight or resume)
         results = _run_prepared(bundle, prepared, run_id, overwrite, recover_production, resume)
     model_source = {
@@ -232,7 +240,7 @@ def _check_baseline_products(bundle, test):
     for pattern in test.definition.get("requires", []):
         if "__SCIENCE_BASELINE" in pattern:
             expanded = replace_placeholders_recursively(pattern, test.replacements)
-            telescopes = bundle.suites[test.site].get("camera_telescopes", [])
+            telescopes = selected_telescopes(bundle.suites[test.site], test.test_id)
             if "/bias_curves/*/" in pattern and telescopes:
                 for telescope in telescopes:
                     matched_files(expanded.replace("/bias_curves/*/", f"/bias_curves/{telescope}/"))

@@ -130,7 +130,7 @@ class ObdeectAtmosphereStage(CatalogStage):
             wavelength_range_nm=_wavelength_range(inputs, options),
             curvature=(
                 CURVATURE_CORSIKA
-                if any(config.use_curved_atmosphere for config in inputs.shower_configurations)
+                if any(run.use_curved_atmosphere for run in inputs.simulation_parameters)
                 else CURVATURE_NONE
             ),
             directory=site_tables_directory(inputs.context, array_model.site_model),

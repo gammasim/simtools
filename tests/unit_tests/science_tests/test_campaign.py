@@ -168,6 +168,7 @@ def test_production_requires_explicit_selection_and_preflight(campaign, mocker, 
     mocker.patch("simtools.science_tests.execution.preview", return_value={})
     execute = mocker.patch.object(campaign_runner, "execute_tests", return_value=[])
     validate = mocker.patch.object(campaign_runner, "validate_context_paths")
+    scheduler = mocker.patch.object(campaign_runner, "check_scheduler_access")
     canary = mocker.patch.object(campaign_runner, "run_worker_canary")
     with caplog.at_level(logging.WARNING):
         campaign_runner.run_release(**campaign, tests=[DERIVE], allow_production=True)
@@ -175,6 +176,7 @@ def test_production_requires_explicit_selection_and_preflight(campaign, mocker, 
     campaign_runner.run_release(**campaign, tests=[DERIVE], allow_production=True, preflight=True)
 
     validate.assert_called_once()
+    scheduler.assert_called()
     assert [call.args[0].site for call in canary.call_args_list] == [NORTH, SOUTH]
     assert canary.call_args.args[2].parts[-2:] == ("preflight", SOUTH)
     assert execute.call_count == 2
@@ -471,6 +473,18 @@ def test_resume_requires_baseline_for_each_telescope(bundle):
     with pytest.raises(ValueError, match="LSTN-01"):
         campaign_runner._validate_inputs(bundle, test)
     write_files(root, {"derived/bias_curves/LSTN-01/nsb_rates.ecsv": "rates"})
+    campaign_runner._validate_inputs(bundle, test)
+
+
+def test_resume_baseline_follows_test_telescope_selection(bundle):
+    test = campaign_runner.prepare_test(bundle, NORTH, COMPARE, {}, "check")
+    bundle.suites[NORTH]["camera_telescopes"] = ["MSTN-01", "LSTN-01"]
+    bundle.suites[NORTH].setdefault("test_telescopes", {})[COMPARE] = ["MSTN-01"]
+    root = Path(test.replacements[defs.BASELINE_SITE_PATH])
+    test.definition["requires"] = [
+        f"{defs.BASELINE_SITE_PATH}/derived/bias_curves/*/nsb_rates.ecsv",
+    ]
+    write_files(root, {"derived/bias_curves/MSTN-01/nsb_rates.ecsv": "rates"})
     campaign_runner._validate_inputs(bundle, test)
 
 

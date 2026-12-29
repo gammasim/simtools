@@ -6,6 +6,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -37,6 +38,8 @@ from simtools.production_configuration.production_file_selection import (
     validate_required_production_outputs,
 )
 from simtools.production_configuration.production_metadata import build_production_job_manifest
+
+logger = logging.getLogger(__name__)
 
 _JOB_METADATA_FILE = "simulate_prod_job_metadata.yml"
 _DEFAULT_SUBMISSION_BURST_SIZE = 250
@@ -265,20 +268,60 @@ def _write_plan(plan, expected):
     temporary.replace(plan)
 
 
+def _sha256(data):
+    """Return the SHA-256 hex digest of a JSON-serializable value."""
+    return hashlib.sha256(json.dumps(data, default=str, sort_keys=True).encode()).hexdigest()
+
+
+def _plan_identity(jobs, backend_config):
+    """Return the job commands and the plan that identifies them.
+
+    Commands and backend configuration are digested separately: a changed backend
+    configuration (for example a new container image for retries) is allowed, whereas
+    changed worker commands would mix results of different grids.
+    """
+    commands = {job.job_id: job.command for job in jobs}
+    plan = {
+        "job_ids": list(commands),
+        "commands_sha256": _sha256(commands),
+        "backend_config_sha256": _sha256(backend_config),
+    }
+    return commands, plan
+
+
+def _reconcile_plan(plan, expected, legacy_digest, *, recorded):
+    """Compare a stored submission plan with the current grid and rewrite it when allowed."""
+    stored = json.loads(plan.read_text(encoding="utf-8"))
+    if stored.get("job_ids") != expected["job_ids"]:
+        raise ValueError(f"Submission plan changed. Check the grid and backend against {plan}.")
+    if "sha256" in stored:  # legacy plan without separate digests
+        if stored["sha256"] != legacy_digest:
+            logger.warning(
+                "Legacy submission plan %s cannot verify that the worker commands are unchanged.",
+                plan,
+            )
+        _write_plan(plan, expected)
+        return
+    if stored.get("commands_sha256") != expected["commands_sha256"]:
+        raise ValueError(
+            f"Submission plan changed: worker commands differ from {plan}"
+            f"{' (jobs already recorded)' if recorded else ''}. Restore the original grid "
+            "or use a new output directory."
+        )
+    if stored != expected:  # only the backend configuration changed, e.g. a new image
+        logger.info("Backend configuration differs from %s; updating the plan.", plan)
+        _write_plan(plan, expected)
+
+
 def _remaining_jobs(jobs, options):
     """Persist the complete job identity before the first scheduler request."""
     directory = options.work_dir
     recorded = _recorded_jobs(directory)
     plan = directory / "submission-plan.json"
-    commands = {job.job_id: job.command for job in jobs}
-    data = json.dumps([commands, options.backend_config], default=str, sort_keys=True)
-    expected = {"job_ids": list(commands), "sha256": hashlib.sha256(data.encode()).hexdigest()}
+    commands, expected = _plan_identity(jobs, options.backend_config)
     if plan.exists():
-        stored = json.loads(plan.read_text(encoding="utf-8"))
-        if stored["job_ids"] != expected["job_ids"]:
-            raise ValueError(f"Submission plan changed. Check the grid and backend against {plan}.")
-        if stored != expected:  # same jobs, other commands or backend (e.g. new image)
-            _write_plan(plan, expected)
+        legacy_digest = _sha256([commands, options.backend_config])
+        _reconcile_plan(plan, expected, legacy_digest, recorded=bool(recorded))
     elif recorded:
         raise ValueError(f"Existing submissions have no matching plan: {plan}")
     else:

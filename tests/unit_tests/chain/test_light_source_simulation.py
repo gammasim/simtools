@@ -57,12 +57,26 @@ def test_dc_dispatches_to_pedestal_simulator(mocker, run_context):
 def test_full_simulation_runs_the_chain(mocker, chain):
     simulation_class = mocker.patch.object(light_source_simulation, "SimulatorLightEmission")
     runner = mocker.patch.object(light_source_simulation, "light_emission_runner")
+    runner.reuse_or_clear_output.return_value = False
     context = Mock(args=_full_simulation_args(chain))
 
     simulate_flasher(context)
 
     runner.simulate.assert_called_once_with(simulation_class.return_value)
     runner.validate_simulations.assert_called_once_with(simulation_class.return_value)
+
+
+def test_full_simulation_reuses_complete_output(mocker):
+    simulation_class = mocker.patch.object(light_source_simulation, "SimulatorLightEmission")
+    runner = mocker.patch.object(light_source_simulation, "light_emission_runner")
+    runner.reuse_or_clear_output.return_value = True
+    context = Mock(args=_full_simulation_args(None))
+
+    simulate_flasher(context)
+
+    runner.reuse_or_clear_output.assert_called_once_with(simulation_class.return_value)
+    runner.simulate.assert_not_called()
+    runner.validate_simulations.assert_not_called()
 
 
 def test_direct_injection_runs_injection_sequence(mocker):
@@ -139,6 +153,10 @@ def test_full_simulation_runs_levels_concurrently(monkeypatch, tmp_test_director
             self.run = light_emission_config["run_number"]
 
     class FakeRunner:
+        @staticmethod
+        def reuse_or_clear_output(simulation):
+            return False
+
         @staticmethod
         def simulate(simulation):
             barrier.wait()

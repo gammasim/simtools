@@ -256,9 +256,12 @@ def recover_submission(submission, recovery_root, *, max_attempts=3):
         state["failed_job_ids"] = sorted(failed)
         submission.metadata["recovery"] = state
         _write_manifest(submission)
-    else:
-        failed = backend.failed_job_ids(submission)
-        state["failed_job_ids"] = sorted(failed)
+    elif "failed_job_ids" not in state:
+        # No recovery has run yet: the original submission defines the failed jobs.
+        state["failed_job_ids"] = sorted(backend.failed_job_ids(submission))
+        submission.metadata["recovery"] = state
+    # Otherwise state["failed_job_ids"] holds the jobs that failed in the latest completed
+    # attempt; recomputing from the original submission would resubmit recovered jobs.
     if not state["failed_job_ids"]:
         return True
     if state["attempt"] >= max_attempts:

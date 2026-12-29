@@ -76,6 +76,26 @@ class HTCondorBackend:
             ) from exc
         return htcondor
 
+    def check_access(self):
+        """Confirm that the schedd accepts an authenticated query.
+
+        Credentials are only verified on the first query, so this cheap query (at most one
+        job record) reveals expired tickets before any cluster is submitted.
+
+        Raises
+        ------
+        BackendConfigurationError
+            The schedd cannot be reached or rejects every authentication method.
+        """
+        self._load_htcondor()
+        try:
+            list(self._schedd.query(limit=1, projection=["ClusterId"]))
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            raise BackendConfigurationError(
+                "Cannot access the HTCondor schedd with the current credentials. Renew them "
+                f"(for example with kinit) and retry: {exc}"
+            ) from exc
+
     @staticmethod
     def _validate_config(config):
         unknown = set(config) - _CONFIG_KEYS

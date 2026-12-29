@@ -335,6 +335,24 @@ def test_htcondor_load_reports_binding_errors(monkeypatch, module):
         HTCondorBackend()._load_htcondor()
 
 
+def test_htcondor_check_access_queries_schedd(mocker):
+    backend = HTCondorBackend()
+    mocker.patch.object(backend, "_load_htcondor")
+    backend._schedd = mocker.Mock()
+    backend._schedd.query.return_value = iter([])
+    backend.check_access()
+    backend._schedd.query.assert_called_once_with(limit=1, projection=["ClusterId"])
+
+
+def test_htcondor_check_access_reports_expired_credentials(mocker):
+    backend = HTCondorBackend()
+    mocker.patch.object(backend, "_load_htcondor")
+    backend._schedd = mocker.Mock()
+    backend._schedd.query.side_effect = RuntimeError("AUTHENTICATE:1003:Failed to authenticate")
+    with pytest.raises(BackendConfigurationError, match="Renew them"):
+        backend.check_access()
+
+
 def test_htcondor_submit_empty_job_list_returns_handle(tmp_test_directory):
     handle = HTCondorBackend().submit([], ExecutionOptions(work_dir=tmp_test_directory))
     assert handle.backend == "htcondor"

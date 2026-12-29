@@ -4,6 +4,7 @@
 
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -663,6 +664,56 @@ def test_resume_accepts_changed_image_contents(tmp_test_directory):
     assert app._remaining_jobs(jobs, other) == jobs
     with pytest.raises(ValueError, match="Submission plan changed"):
         app._remaining_jobs([JobSpec("other", 0, command=("simulate",))], other)
+
+
+def test_resume_rejects_changed_commands_with_same_job_ids(tmp_test_directory):
+    root = Path(tmp_test_directory) / "commands"
+    root.mkdir()
+    options = ExecutionOptions(backend="htcondor", work_dir=root)
+    jobs = [JobSpec("job-0", 0, command=("simulate", "first"))]
+    assert app._remaining_jobs(jobs, options) == jobs
+    changed = [JobSpec("job-0", 0, command=("simulate", "second"))]
+    with pytest.raises(ValueError, match="worker commands differ"):
+        app._remaining_jobs(changed, options)
+    assert json.loads((root / "submission-plan.json").read_text())["commands_sha256"] == (
+        app._sha256({"job-0": ("simulate", "first")})
+    )
+
+
+def test_resume_updates_plan_for_changed_backend_config_only(tmp_test_directory):
+    root = Path(tmp_test_directory) / "backend"
+    root.mkdir()
+    jobs = [JobSpec("job-0", 0, command=("simulate",))]
+    first = ExecutionOptions(
+        backend="htcondor", work_dir=root, backend_config={"container_image": "a.sif"}
+    )
+    app._remaining_jobs(jobs, first)
+    second = ExecutionOptions(
+        backend="htcondor", work_dir=root, backend_config={"container_image": "b.sif"}
+    )
+    assert app._remaining_jobs(jobs, second) == jobs
+    stored = json.loads((root / "submission-plan.json").read_text(encoding="utf-8"))
+    assert stored["backend_config_sha256"] == app._sha256({"container_image": "b.sif"})
+
+
+@pytest.mark.parametrize(("digest", "warns"), [("matching", False), ("other", True)])
+def test_resume_upgrades_legacy_plan(tmp_test_directory, caplog, digest, warns):
+    root = Path(tmp_test_directory) / f"legacy-{digest}"
+    root.mkdir()
+    options = ExecutionOptions(backend="htcondor", work_dir=root, backend_config={})
+    jobs = [JobSpec("job-0", 0, command=("simulate",))]
+    legacy_digest = app._sha256([{"job-0": ("simulate",)}, {}])
+    if digest == "other":
+        legacy_digest = "0" * 64
+    (root / "submission-plan.json").write_text(
+        json.dumps({"job_ids": ["job-0"], "sha256": legacy_digest}), encoding="utf-8"
+    )
+    with caplog.at_level(logging.WARNING):
+        assert app._remaining_jobs(jobs, options) == jobs
+    assert ("cannot verify that the worker commands" in caplog.text) is warns
+    stored = json.loads((root / "submission-plan.json").read_text(encoding="utf-8"))
+    assert "commands_sha256" in stored
+    assert "sha256" not in stored
 
 
 def _metadata_args(**updates):

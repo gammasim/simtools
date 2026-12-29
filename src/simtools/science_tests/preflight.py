@@ -9,6 +9,7 @@ import copy
 import shlex
 from pathlib import Path
 
+from simtools.job_execution.backends.htcondor import HTCondorBackend
 from simtools.job_execution.execution import submit_jobs, wait_for_submission
 from simtools.job_execution.job import ExecutionOptions, JobSpec
 from simtools.runtime import software_catalog
@@ -66,6 +67,17 @@ def validate_context_paths(context):
     ]
     if errors:
         raise ValueError("Science-test preflight failed:\n- " + "\n- ".join(errors))
+
+
+def check_scheduler_access():
+    """Require an authenticated HTCondor schedd before any production cluster is submitted.
+
+    Raises
+    ------
+    BackendConfigurationError
+        If the schedd cannot be reached or the credentials are expired.
+    """
+    HTCondorBackend().check_access()
 
 
 def provenance_from_release(release):

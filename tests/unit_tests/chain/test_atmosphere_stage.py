@@ -75,7 +75,7 @@ def _inputs(run_context, array_model, chain_items=("obdeect_atmosphere",), **kwa
     """Stage inputs of one array model and a chain given by its items."""
     return StageInputs(
         array_models=(array_model,),
-        simulation_parameters=(),
+        simulation_parameters=kwargs.pop("simulation_parameters", ()),
         shower_configurations=kwargs.pop("shower_configurations", ()),
         args=kwargs.pop("args", {}),
         context=run_context,
@@ -490,7 +490,7 @@ def test_calibration_rejects_explicit_qe_envelope(run_context):
 
 
 @pytest.mark.parametrize(("curved", "expected"), [(True, "corsika"), (False, "none")])
-def test_instances_set_curvature_from_the_corsika_configuration(
+def test_instances_set_curvature_from_the_simulation_parameters(
     array_model_north, run_context, curved, expected, monkeypatch
 ):
     monkeypatch.setattr(
@@ -499,7 +499,9 @@ def test_instances_set_curvature_from_the_corsika_configuration(
     inputs = _inputs(
         run_context,
         array_model_north,
-        shower_configurations=(SimpleNamespace(use_curved_atmosphere=curved),),
+        simulation_parameters=(SimpleNamespace(use_curved_atmosphere=curved),),
+        # a chain reading an existing CORSIKA file has no shower configuration
+        shower_configurations=(None,),
     )
     stage = _instance(inputs, run_context)
 

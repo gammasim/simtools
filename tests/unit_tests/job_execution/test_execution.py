@@ -156,6 +156,54 @@ def test_recover_submission_finished_retry_promotes_results_and_exhausts(
     backend.collect.assert_called_once()
 
 
+def test_recover_submission_resumes_from_latest_failed_jobs(tmp_test_directory, mocker):
+    """A crash after a retry must not resubmit jobs that an earlier attempt recovered."""
+    root = Path(tmp_test_directory)
+    original_dir = root / "original"
+    retry_dir = root / "retry"
+    retry = SubmissionHandle("htcondor", retry_dir, ("job-1", "job-2"))
+    submission = SubmissionHandle(
+        "htcondor",
+        original_dir,
+        ("job-1", "job-2"),
+        metadata={
+            "expected_outputs": {},
+            "working_directory": str(original_dir),
+            "recovery": {"attempt": 1, "handle": retry.as_dict()},
+        },
+    )
+
+    def failed_job_ids(handle):
+        if handle.work_dir == retry_dir:
+            return {"job-2"}
+        return {"job-1", "job-2"}
+
+    backend = mocker.Mock()
+    backend.is_finished.return_value = True
+    backend.failed_job_ids.side_effect = failed_job_ids
+    backend.collect.side_effect = BackendExecutionError("job-2 failed")
+    mocker.patch("simtools.job_execution.execution.get_backend", return_value=backend)
+    mocker.patch(
+        "simtools.job_execution.execution.load_job_payload",
+        side_effect=lambda path: JobSpec(path.stem, 0, command=("true",)),
+    )
+    submit = mocker.patch(
+        "simtools.job_execution.execution.submit_jobs",
+        side_effect=[
+            RuntimeError("interrupted"),
+            SubmissionHandle("htcondor", root / "r2", ("job-2",)),
+        ],
+    )
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        recover_submission(submission, root / "recovery")
+    assert submission.metadata["recovery"]["handle"] is None
+    assert submission.metadata["recovery"]["failed_job_ids"] == ["job-2"]
+
+    assert not recover_submission(submission, root / "recovery")
+    assert [job.job_id for job in submit.call_args.args[0]] == ["job-2"]
+
+
 def test_retry_result_replaces_read_only_original(tmp_test_directory):
     root = Path(tmp_test_directory)
     original = SubmissionHandle("htcondor", root / "original", ("job",))
