@@ -2,10 +2,10 @@
 applications:
 - application: simtools-simulate-prod
   docs:
-    title: Simulate high-zenith gamma rays for South
+    title: Simulate high-zenith off-axis gamma rays for South
     summary: >-
-      Run CORSIKA and sim_telarray for 62 deg gamma rays using curved-atmosphere settings and the
-      South Beta layout.
+      Run CORSIKA and sim_telarray for 62 deg gamma rays from a point source 1.5 deg off the
+      pointing direction, using curved-atmosphere settings and the South Beta layout.
   simulation_matrix:
     shower: [corsika7]
     telescope: [sim_telarray]
@@ -40,6 +40,8 @@ applications:
     - sim_telarray
     site: South
     zenith_angle: 62.0
+    source_offset: 1.5 deg
+    source_position_angle: 135 deg
     curved_atmosphere_min_zenith_angle: 60. deg
     overwrite_model_parameters: tests/resources/static/info_test_model_parameter_changes.yml
   integration_tests:
@@ -84,6 +86,25 @@ applications:
       file: gamma_run000020_za62deg_azm180deg_South_CTAO-South-Beta_7.0.0_test.simtel.err.gz
     - path_descriptor: grid_output_path
       file: gamma_run000020_za62deg_azm180deg_South_CTAO-South-Beta_7.0.0_test.corsika.log.gz
+      validations:
+      # primary direction: pointing (62 deg, 180 deg) displaced by 1.5 deg at position angle
+      # 135 deg gives zenith 63.066 deg and azimuth 181.190 deg; CORSIKA phi includes the
+      # South geomagnetic rotation (-4.533 deg); the telescopes keep the pointing
+      - type: log
+        expected:
+          numeric_range:
+          - pattern: "THETAP"
+            minimum: 63.06
+            maximum: 63.07
+          - pattern: "PHIP"
+            minimum: 354.27
+            maximum: 354.29
+          - pattern: "IACT setenv ZA"
+            minimum: 62.0
+            maximum: 62.0
+          - pattern: "IACT setenv AZM"
+            minimum: 180.0
+            maximum: 180.0
     - path_descriptor: grid_output_path
       file: gamma_run000020_za62deg_azm180deg_South_CTAO-South-Beta_7.0.0_test.corsika.err.gz
     - path_descriptor: grid_output_path

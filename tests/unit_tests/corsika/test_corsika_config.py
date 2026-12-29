@@ -914,6 +914,21 @@ def test_source_offset_moves_primary_direction_not_pointing(mocker, run_context)
     assert config.get_config_parameter("PHIP") == pytest.approx([90.0, 90.0])
 
 
+def test_source_offset_file_name_angles_follow_pointing(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=1.5 * u.deg,
+        source_position_angle=135.0 * u.deg,
+        azimuth_angle=180.0 * u.deg,
+    )
+    parameters = config.simulation_parameters
+    assert config.get_config_parameter("THETAP")[0] == pytest.approx(21.086, abs=0.001)
+    assert parameters.zenith_min == pytest.approx(20.0)
+    assert parameters.zenith_angle == pytest.approx(20.0)
+    assert parameters.azimuth_angle == pytest.approx(180.0)
+
+
 def test_source_offset_towards_east(mocker, run_context):
     config = _off_axis_config(
         mocker,

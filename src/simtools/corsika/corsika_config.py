@@ -86,7 +86,8 @@ class CorsikaConfig:
             shower_events=self.shower_events,
             mc_events=self.mc_events,
             viewcone_max=self.get_config_parameter("VIEWCONE")[1],
-            zenith_min=self.get_config_parameter("THETAP")[0],
+            # file names follow the telescope pointing, not the (displaced) primary direction
+            zenith_min=self.zenith_angle,
             run_mode=self.run_mode,
             use_curved_atmosphere=self.use_curved_atmosphere,
         )
