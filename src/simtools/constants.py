@@ -12,11 +12,12 @@ SCHEMA_PATH = files("simtools") / "schemas"
 # Pinned to a tag (not ``main``) so that a stored URL resolves to fixed content.
 # Update when a new simtools release is tagged.
 SIMTOOLS_SCHEMA_REF = "v0.39.0"
+# Base URL of raw files in the simtools GitHub repository (followed by a git ref)
+SCHEMA_URL_BASE = "https://raw.githubusercontent.com/gammasim/simtools"
+# Path of the schema directory in the simtools GitHub repository
+SCHEMA_URL_PATH = "src/simtools/schemas"
 # Schema URL
-SCHEMA_URL = (
-    "https://raw.githubusercontent.com/gammasim/simtools/"
-    f"{SIMTOOLS_SCHEMA_REF}/src/simtools/schemas"
-)
+SCHEMA_URL = f"{SCHEMA_URL_BASE}/{SIMTOOLS_SCHEMA_REF}/{SCHEMA_URL_PATH}"
 # URL for files in the main branch of the GitHub repository
 GITHUB_BLOB_BASE = "https://github.com/gammasim/simtools/blob/main/"
 # Path to metadata jsonschema
