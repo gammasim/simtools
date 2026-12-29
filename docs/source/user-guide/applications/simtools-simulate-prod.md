@@ -36,8 +36,8 @@ low- and high-energy models. If omitted, the selected CORSIKA build default is r
 `--simulation_software` lists the stages of the simulation in order, each as
 `STAGE` or `STAGE:KEY=VALUE,...`. The default is `corsika sim_telarray`: showers with CORSIKA,
 telescopes and cameras with sim_telarray. A stage must consume what the previous stage produces.
-The obdeect stages (for example `obdeect_atmosphere` and `obdeect_optics`), their options and the
-efficiency factors of a chain are described in [obdeect](../../components/obdeect.md#simulation-chain).
+Stages of other programs (for example `obdeect_atmosphere` and `obdeect_optics`), their options
+and the efficiency factors of a chain are described in [obdeect](../../components/obdeect.md#simulation-chain).
 Examples:
 
 ```bash
@@ -59,11 +59,12 @@ simulation_software:
 
 ## Sequential mode and temporary disk space
 
-With `--sequential` and an obdeect chain (a CORSIKA stage followed by obdeect stages), the
+With `--sequential` and a photon-stream chain without sim_telarray (a CORSIKA stage followed by
+photon-stream stages), the
 CORSIKA output stream is first spooled to a temporary file in the directory given by `TMPDIR`,
 then read once for each consumer. The spool holds the complete stream of the run, so free disk
 space of at least that size is required on the temporary-directory file system. The spool is
-released when the fan-out process exits. Without `--sequential`, obdeect streams are fanned out
+released when the fan-out process exits. Without `--sequential`, photon streams are fanned out
 concurrently without a spool file. sim_telarray chains do not use the spool.
 
 ## Resume a grid submission

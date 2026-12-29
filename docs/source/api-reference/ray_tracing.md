@@ -116,3 +116,22 @@ The ray-tracing modules handle ray tracing simulations, incident angle calculati
 .. automodule:: ray_tracing.telescope_shadowing
    :members:
 ```
+
+## Camera-window study
+
+Compare star images without a traced window, with a flat and with a spherical window.
+
+```{eval-rst}
+.. automodule:: simtools.ray_tracing.window_study
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.ray_tracing.window_study_geometry
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.ray_tracing.window_study_analysis
+   :members:
+```

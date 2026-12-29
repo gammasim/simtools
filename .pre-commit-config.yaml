@@ -5,7 +5,7 @@ default_language_version:
 repos:
 # Ruff
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.17.6
+  rev: v0.17.8
   hooks:
   - id: ruff-check
     args: ["--fix"]
@@ -44,6 +44,12 @@ repos:
     language: system
     files: ^pyproject\.toml$
     pass_filenames: false
+  - id: dependency-pins
+    name: pyproject.toml pins match dependency_versions.yml
+    entry: python ci/dependency_pins.py check-pyproject
+    language: system
+    files: ^(pyproject\.toml|dependency_versions\.yml|ci/dependency_pins\.py)$
+    pass_filenames: false
 # https://github.com/pre-commit/pre-commit-hooks
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v6.0.0
@@ -63,6 +69,14 @@ repos:
   - id: docstr-coverage
     language_version: python3.14
     args: ["--verbose", "2", "--fail-under", "70.", "src/simtools"]
+# Non-ASCII characters (lines mentioning "latin" are exempt)
+- repo: local
+  hooks:
+  - id: check-non-ascii
+    name: check for non-ASCII characters
+    entry: '(?i)^(?!.*latin).*[^\x00-\x7F]'
+    language: pygrep
+    types_or: [python, rst, yaml, toml]
 # Github action
 - repo: https://github.com/rhysd/actionlint
   rev: v1.7.12
@@ -71,7 +85,7 @@ repos:
     args: ["-ignore", "label \"ubuntu-26.04\" is unknown", "-ignore", "label \"ubuntu-26.04-arm\" is unknown"]
 # https://pyproject-fmt.readthedocs.io/en/latest/
 - repo: https://github.com/tox-dev/pyproject-fmt
-  rev: "v2.31.3"
+  rev: "v2.31.6"
   hooks:
   - id: pyproject-fmt
 # codespell
@@ -110,6 +124,6 @@ repos:
     args: ['--keep']
 # shellcheck
 - repo: https://github.com/shellcheck-py/shellcheck-py
-  rev: v0.11.0.1-1
+  rev: v0.12.0.1
   hooks:
   - id: shellcheck

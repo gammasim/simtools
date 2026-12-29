@@ -77,6 +77,7 @@ simtools-prepare-setting-review <applications/simtools-prepare-setting-review>
 simtools-dependency-manifest <applications/simtools-dependency-manifest>
 simtools-dependency-versions <applications/simtools-dependency-versions>
 simtools-derive-bias-curves <applications/simtools-derive-bias-curves>
+simtools-derive-camera-window-transmittance <applications/simtools-derive-camera-window-transmittance>
 simtools-derive-ctao-array-layouts <applications/simtools-derive-ctao-array-layouts>
 simtools-derive-flasher-dc-relative-photons <applications/simtools-derive-flasher-dc-relative-photons>
 simtools-derive-incident-angle <applications/simtools-derive-incident-angle>
@@ -90,6 +91,7 @@ simtools-docs-assemble-pages <applications/simtools-docs-assemble-pages>
 simtools-docs-generate-toctree <applications/simtools-docs-generate-toctree>
 simtools-docs-produce-production-summary <applications/simtools-docs-produce-production-summary>
 simtools-docs-produce-reports <applications/simtools-docs-produce-reports>
+simtools-evaluate-camera-window-optics <applications/simtools-evaluate-camera-window-optics>
 simtools-export-sim-telarray-metadata-schema <applications/simtools-export-sim-telarray-metadata-schema>
 simtools-generate-array-config <applications/simtools-generate-array-config>
 simtools-generate-bias-curve-submissions <applications/simtools-generate-bias-curve-submissions>

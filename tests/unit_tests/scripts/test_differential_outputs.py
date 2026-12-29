@@ -309,3 +309,36 @@ def test_normalize_value_maps_legacy_cta_block_to_ctao():
     assert DIFFERENTIAL_OUTPUTS.normalize_value(legacy) == DIFFERENTIAL_OUTPUTS.normalize_value(
         current
     )
+
+
+def test_normalize_config_lines_ignores_whitespace_and_metaparameter_order():
+    base = "a = 1 \n   metaparam global set b = 2\n   metaparam global set a = 1\n#endif \n"
+    head = "a = 1\n   metaparam global set a = 1  \n   metaparam global set b = 2\n#endif\n"
+
+    assert DIFFERENTIAL_OUTPUTS.normalize_config_lines(base) == (
+        DIFFERENTIAL_OUTPUTS.normalize_config_lines(head)
+    )
+
+
+def test_normalize_config_lines_keeps_other_lines_and_changed_values():
+    base = "x = 1\nmetaparam global set b = 2\ny = 2\nmetaparam global set a = 1\n"
+    head = "x = 1\nmetaparam global set b = 3\ny = 2\nmetaparam global set a = 1\n"
+
+    normalized = DIFFERENTIAL_OUTPUTS.normalize_config_lines(base)
+    assert normalized == [
+        "x = 1",
+        "metaparam global set b = 2",
+        "y = 2",
+        "metaparam global set a = 1",
+    ]
+    assert normalized != DIFFERENTIAL_OUTPUTS.normalize_config_lines(head)
+
+
+def test_normalize_config_lines_keeps_order_of_repeated_keys():
+    text = "metaparam global set b = 1\nmetaparam global set a = 1\nmetaparam global set b = 2\n"
+
+    assert DIFFERENTIAL_OUTPUTS.normalize_config_lines(text) == [
+        "metaparam global set a = 1",
+        "metaparam global set b = 1",
+        "metaparam global set b = 2",
+    ]

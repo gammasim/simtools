@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 
 import copy
+import io
 import logging
+import math
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -10,6 +12,7 @@ from astropy import units as u
 
 from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.runtime.context import RunContext
+from simtools.utils.run_seeds import RunSeeds, record_derived_seeds
 
 logger = logging.getLogger()
 
@@ -494,9 +497,8 @@ def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model
         "energy_spectrum_slope": -2.0,
         "energy_min": 10.0,
         "energy_max": 1000.0,
-        # core scatter coordinates used later for reuse_x/reuse_y compatibility
-        "reuse_x": 1400.0,
-        "reuse_y": 0.0,
+        "x_scatter": 1400.0,  # cm
+        "y_scatter": 0.0,  # cm
         "n_observation_levels": 1,
         "observation_height": [220000.0],  # in cm (2200.0 m)
     }
@@ -510,9 +512,8 @@ def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model
         "viewcone_inner_angle": 0.0,
         "viewcone_outer_angle": 10.0,
         "n_reuse": 10,
-        # reuse coords mirrored here for compatibility with earlier tests
-        "reuse_x": 1400.0,
-        "reuse_y": 0.0,
+        "reuse_x": [1400.0] * 20,  # core offsets of the reuses, not the scatter range
+        "reuse_y": [0.0] * 20,
     }
 
     mock_get_headers = mocker.patch(
@@ -623,6 +624,8 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
                 "energy_spectrum_slope": None,
                 "energy_min": None,
                 "energy_max": None,
+                "x_scatter": 1400.0,
+                "y_scatter": 0.0,
                 "n_observation_levels": 1,
                 "observation_height": [220000.0],  # in cm (2200.0 m)
             }
@@ -701,6 +704,47 @@ def test_write_seeds_invalid_seed_count_wrong(corsika_config_mock_array_model, s
     with patch("io.open", return_value=mock_file):
         with pytest.raises(ValueError, match="Exactly 4 CORSIKA seeds must be provided"):
             corsika_config_mock_array_model._write_seeds(mock_file)
+
+
+def _seed_values(config):
+    buffer = io.StringIO()
+    config._write_seeds(buffer)
+    return [line.split()[1] for line in buffer.getvalue().splitlines()]
+
+
+def test_write_seeds_are_derived_from_base_seed_and_run_number(corsika_config_mock_array_model):
+    config = corsika_config_mock_array_model
+    config.array_model.run_seeds = RunSeeds(11, 22)
+    config.run_number = 3
+    first = _seed_values(config)
+
+    assert len(first) == 4
+    assert first == _seed_values(config)
+    config.run_number = 4
+    assert _seed_values(config) != first
+
+
+def test_write_seeds_records_the_seeds_written_to_the_input_card(corsika_config_mock_array_model):
+    config = corsika_config_mock_array_model
+    config.array_model.run_seeds = RunSeeds(11, 22)
+    config.run_number = 3
+    with record_derived_seeds() as derived:
+        written = _seed_values(config)
+
+    assert [derived[f"corsika{index}"] for index in range(4)] == [int(seed) for seed in written]
+
+
+def test_write_seeds_records_configured_corsika_seeds(corsika_config_mock_array_model):
+    """Seeds given with corsika_seeds are recorded like derived seeds."""
+    config = corsika_config_mock_array_model
+    config.context = config.context.replace(
+        args={**dict(config.context.args), "corsika_seeds": [534, 220, 1104, 382]}
+    )
+    with record_derived_seeds() as derived:
+        written = _seed_values(config)
+
+    assert written == ["534", "220", "1104", "382"]
+    assert [derived[f"corsika{index}"] for index in range(4)] == [534, 220, 1104, 382]
 
 
 def test_write_seeds_random_generation(corsika_config_mock_array_model):
@@ -834,3 +878,226 @@ def test_corsika_card_matches_previous_parameter_formatting(
     config.config = previous
     config.generate_corsika_input_file(False, old_input_path, output_path)
     assert input_path.read_bytes() == old_input_path.read_bytes()
+
+
+def _off_axis_config(mocker, run_context, **kwargs):
+    return CorsikaConfig(
+        array_model=create_mock_array_model(mocker),
+        label="test",
+        run_number=1,
+        context=run_context.replace(args={**_BASE_CORSIKA_ARGS, **kwargs}),
+    )
+
+
+def test_source_offset_zero_is_on_axis(mocker, run_context):
+    reference = _off_axis_config(mocker, run_context)
+    config = _off_axis_config(
+        mocker, run_context, source_offset=0.0 * u.deg, source_position_angle=75.0 * u.deg
+    )
+    assert config.get_config_parameter("THETAP") == reference.get_config_parameter("THETAP")
+    assert config.get_config_parameter("PHIP") == reference.get_config_parameter("PHIP")
+
+
+def test_source_offset_moves_primary_direction_not_pointing(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=2.0 * u.deg,
+        source_position_angle=0.0 * u.deg,
+        azimuth_angle=90.0 * u.deg,
+    )
+    # pointing (used by sim_telarray and the IACT environment) is unchanged
+    assert config.zenith_angle == pytest.approx(20.0)
+    assert config.azimuth_angle == pytest.approx(90.0)
+    # source towards increasing altitude: zenith decreases by the offset, azimuth stays
+    assert config.get_config_parameter("THETAP") == pytest.approx([18.0, 18.0])
+    # CORSIKA phi for geographic azimuth 90 deg (no geomagnetic correction)
+    assert config.get_config_parameter("PHIP") == pytest.approx([90.0, 90.0])
+
+
+def test_source_offset_file_name_angles_follow_pointing(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=1.5 * u.deg,
+        source_position_angle=135.0 * u.deg,
+        azimuth_angle=180.0 * u.deg,
+    )
+    parameters = config.simulation_parameters
+    assert math.isclose(config.get_config_parameter("THETAP")[0], 21.086, abs_tol=0.001)
+    assert math.isclose(parameters.zenith_min, 20.0, abs_tol=1e-9)
+    assert math.isclose(parameters.zenith_angle, 20.0, abs_tol=1e-9)
+    assert math.isclose(parameters.azimuth_angle, 180.0, abs_tol=1e-9)
+
+
+def test_source_offset_towards_east(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=1.0 * u.deg,
+        source_position_angle=90.0 * u.deg,
+        azimuth_angle=0.0 * u.deg,
+    )
+    # increasing geographic azimuth means decreasing CORSIKA phi (starting at 180 deg)
+    phi = config.get_config_parameter("PHIP")[0]
+    assert phi < 180.0
+    assert phi == pytest.approx(180.0 - 1.0 / 0.342, abs=0.05)
+
+
+def test_source_offset_with_view_cone_raises(mocker, run_context):
+    with pytest.raises(ValueError, match="point-source"):
+        _off_axis_config(
+            mocker,
+            run_context,
+            source_offset=1.0 * u.deg,
+            view_cone=(0 * u.deg, 5 * u.deg),
+        )
+
+
+def _corsika_file_config(
+    mocker,
+    run_context,
+    theta,
+    phi_min,
+    phi_max,
+    curved_min_angle=60 * u.deg,
+    repository_parameters=None,
+    theta_max=None,
+):
+    """Create CorsikaConfig from a CORSIKA file with given event header angles.
+
+    With repository_parameters, the site model provides these CORSIKA parameters and the
+    configuration is filled from the model repository (model version 6.0.0).
+    """
+    run_header = {
+        "n_showers": 10,
+        "energy_spectrum_slope": None,
+        "energy_min": None,
+        "energy_max": None,
+        "x_scatter": 1400.0,
+        "y_scatter": 0.0,
+        "n_observation_levels": 1,
+        "observation_height": [220000.0],
+    }
+    event_header = {
+        "event_number": None,
+        "particle_id": 14,
+        "theta_min": theta,
+        "theta_max": theta if theta_max is None else theta_max,
+        "phi_min": phi_min,
+        "phi_max": phi_max,
+        "viewcone_inner_angle": None,
+        "viewcone_outer_angle": None,
+        "n_reuse": None,
+        "reuse_x": None,
+        "reuse_y": None,
+    }
+    array_model = create_mock_array_model(mocker)
+    args = {
+        "corsika_file": "test.corsika",
+        "correct_for_b_field_alignment": False,
+        "curved_atmosphere_min_zenith_angle": curved_min_angle,
+    }
+    if repository_parameters is not None:
+        array_model.site_model.get_simulation_software_parameters.return_value = (
+            repository_parameters
+        )
+        args["model_version"] = ["6.0.0"]
+    with patch(
+        "simtools.sim_events.file_info.get_corsika_run_and_event_headers",
+        return_value=(run_header, event_header),
+    ):
+        return CorsikaConfig(
+            array_model=array_model,
+            label="test",
+            run_number=1,
+            context=run_context.replace(args=args),
+        )
+
+
+def test_corsika_file_zenith_selects_curved_atmosphere(mocker, run_context):
+    """Curved-atmosphere decision uses the zenith angle of the CORSIKA file."""
+    config = _corsika_file_config(mocker, run_context, theta=70.0, phi_min=90.0, phi_max=90.0)
+
+    assert config.zenith_angle == pytest.approx(70.0)
+    assert config.use_curved_atmosphere
+
+
+def test_corsika_file_name_zenith_is_lower_bound_of_file_range(mocker, run_context):
+    """File names of runs reading a CORSIKA file use the lower zenith bound of the file."""
+    config = _corsika_file_config(
+        mocker, run_context, theta=20.0, theta_max=40.0, phi_min=90.0, phi_max=90.0
+    )
+
+    assert math.isclose(config.zenith_angle, 30.0, abs_tol=1e-9)
+    assert math.isclose(config.simulation_parameters.zenith_min, 20.0, abs_tol=1e-9)
+
+
+def test_corsika_file_flat_atmosphere_below_threshold(mocker, run_context):
+    """Zenith from CORSIKA file below the curved-atmosphere threshold gives flat atmosphere."""
+    config = _corsika_file_config(mocker, run_context, theta=30.0, phi_min=90.0, phi_max=90.0)
+
+    assert not config.use_curved_atmosphere
+
+
+def test_corsika_file_azimuth_is_midpoint_of_ordered_range(mocker, run_context):
+    """CORSIKA stores PHIP as (low, high); 10..350 deg is centred on 180 deg, not on 0 deg."""
+    wide = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=10.0, phi_max=350.0)
+    centre = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=180.0, phi_max=180.0)
+
+    assert wide.azimuth_angle == pytest.approx(centre.azimuth_angle)
+
+
+def test_corsika_file_tstart_follows_file_zenith(
+    mocker, run_context, get_standard_corsika_parameters
+):
+    """TSTART (flat atmosphere) is set from the zenith angle of the CORSIKA file."""
+    flat = _corsika_file_config(
+        mocker,
+        run_context,
+        theta=30.0,
+        phi_min=90.0,
+        phi_max=90.0,
+        repository_parameters=get_standard_corsika_parameters,
+    )
+    curved = _corsika_file_config(
+        mocker,
+        run_context,
+        theta=70.0,
+        phi_min=90.0,
+        phi_max=90.0,
+        repository_parameters=get_standard_corsika_parameters,
+    )
+
+    assert flat.config["INTERACTION_FLAGS"]["TSTART"] == ["T"]
+    assert "TSTART" not in curved.config["INTERACTION_FLAGS"]
+    assert "ECUTS" in curved.config["INTERACTION_FLAGS"]
+
+
+def test_source_offset_zenith_selects_curved_atmosphere(mocker, run_context):
+    """The displaced primary zenith (66 deg), not the pointing (64 deg), selects the atmosphere."""
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        zenith_angle=64.0 * u.deg,
+        source_offset=2.0 * u.deg,
+        source_position_angle=180.0 * u.deg,
+        curved_atmosphere_min_zenith_angle=65.0 * u.deg,
+    )
+
+    assert config.get_config_parameter("THETAP") == pytest.approx([66.0, 66.0])
+    assert config.zenith_angle == pytest.approx(64.0)
+    assert config.use_curved_atmosphere
+    assert config.simulation_parameters.use_curved_atmosphere
+
+
+def test_corsika_file_with_source_offset_raises(mocker, run_context):
+    with pytest.raises(ValueError, match="not supported with --corsika_file"):
+        CorsikaConfig(
+            array_model=create_mock_array_model(mocker),
+            label="test",
+            run_number=1,
+            context=run_context.replace(
+                args={"corsika_file": "test.corsika", "source_offset": 2.0 * u.deg}
+            ),
+        )

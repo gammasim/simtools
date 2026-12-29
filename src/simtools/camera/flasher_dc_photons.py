@@ -1,8 +1,8 @@
-"""Relative photon map of the FlashCam DC flasher from obdeect ray tracing.
+"""Relative photon map of the FlashCam DC flasher from ray tracing.
 
-The Lambertian light of the DC flasher is traced with obdeect pulse by pulse to the
+The Lambertian light of the DC flasher is traced pulse by pulse to the
 camera plane (the entrance plane of the light cones). Each photon is counted with its
-obdeect weight in [0, 1], so the summed weight per pixel estimates the mean number of
+ray-tracing weight in [0, 1], so the summed weight per pixel estimates the mean number of
 photons reaching it. Photons are counted per pixel without storing all photons. The
 relative map is ``w_i = S_i / mean(S_j)``, where ``S_i`` is the sum of weights in pixel
 ``i`` and the mean runs over the existing pixels with a positive sum. The error of
@@ -117,7 +117,7 @@ class PixelAssigner:
 
 
 def _block_weights(block):
-    """Return the obdeect weights of a block of photons (float64)."""
+    """Return the ray-tracing weights of a block of photons (float64)."""
     if "weight" not in block:
         raise ValueError(
             "Photon block has no 'weight'; obdeect weights are required to count photons."
@@ -147,7 +147,7 @@ def count_pulses_with_total(pulses, camera_pixels):
 
 def count_photons_per_pixel(pulses, camera_pixels):
     """
-    Count the photons per pixel over all pulses, weighted by their obdeect weights.
+    Count the photons per pixel over all pulses, weighted by their ray-tracing weights.
 
     Blocks of photons are binned as they are produced; photons are not kept.
 
@@ -155,7 +155,7 @@ def count_photons_per_pixel(pulses, camera_pixels):
     ----------
     pulses : iterable
         Pulses, each an iterable of blocks with ``position_m`` (camera plane, metres) and
-        ``weight`` (obdeect weights in [0, 1]).
+        ``weight`` (ray-tracing weights in [0, 1]).
     camera_pixels : dict
         Pixel dictionary of the camera model.
 
@@ -192,7 +192,7 @@ def relative_photons(counts, existing):
     ----------
     counts : PhotonCounts
         Weighted counts and weight-squared sums per pixel (see
-        :func:`simtools.runners.flasher_dc_photons.count_flasher_photons`).
+        :func:`simtools.chain.flasher_dc_photons.count_flasher_photons`).
     existing : array-like of bool
         Existing (enabled) pixels.
 

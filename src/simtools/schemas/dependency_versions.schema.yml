@@ -1695,6 +1695,9 @@ properties:
       repository-url:
         type: string
         pattern: ^https://
+      development-repository-url:
+        type: string
+        pattern: ^https://
       git-revision:
         $ref: '#/definitions/revision'
       compatible-versions:
@@ -1759,6 +1762,25 @@ properties:
       version:
         type: string
         pattern: '^\d+\.\d+\.\d+$'
+      source-url:
+        type: string
+        pattern: ^https://
+  simtools:
+    type: object
+    additionalProperties: false
+    required: [source-url]
+    properties:
+      source-url:
+        type: string
+        pattern: ^https://
+  parameter-setting:
+    type: object
+    additionalProperties: false
+    required: [source-url]
+    properties:
+      source-url:
+        type: string
+        pattern: ^https://
 definitions:
   tag:
     type: string

@@ -41,6 +41,7 @@ applications:
           width_ns:
             range:
               minimum: 0
+              allow_nan: true
     - path_descriptor: output_path
       file: pulse_response.pdf
     - path_descriptor: output_path

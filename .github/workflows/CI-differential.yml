@@ -9,7 +9,7 @@ env:
 
 on:
   pull_request:
-    types: [opened, synchronize, labeled]
+    types: [opened, synchronize]
     paths-ignore:
       - 'docs/**'
       - 'tests/unit_tests/**'
@@ -20,42 +20,82 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+    outputs:
+      base_models: ${{ steps.models.outputs.base_models }}
+      head_models: ${{ steps.models.outputs.head_models }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-      - name: Export dependency environment
-        run: |
-          bash .github/scripts/install_python_dependencies.sh packaging pyyaml
-          python src/simtools/applications/dependency_versions.py --format env >> "$GITHUB_ENV"
-          python src/simtools/applications/dependency_versions.py --format github-output \
-            | sed -n 's/^model_repository=/SIM_MODELS_REPO=/p' >> "$GITHUB_ENV"
-      - name: Clone simulation models repository
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Resolve simulation models for both revisions
+        id: models
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         run: |
           set -euo pipefail
-          repositories=("$SIM_MODELS_REPO" "https://github.com/gammasim/simulations-models.git")
-          cloned=false
-          for repository in "${repositories[@]}"; do
-            args=()
-            if [[ "$repository" == https://github.com/* ]]; then
-              if [[ -z "$CTAO_GITLAB_MIRROR" ]]; then
-                continue
-              fi
-              auth=$(printf 'x-access-token:%s' "$CTAO_GITLAB_MIRROR" | base64 -w0)
-              args=(-c "http.extraheader=AUTHORIZATION: basic $auth")
-            fi
-            if git "${args[@]}" clone --bare --depth 1 --branch "$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION" "$repository" simulation-models.git; then
-              cloned=true
-              break
-            fi
-            rm -rf simulation-models.git
-          done
-          if [[ "$cloned" != true ]]; then
-            echo 'Could not clone the configured simulation-model repository.'
-            exit 1
+          bash .github/scripts/install_python_dependencies.sh packaging pyyaml
+          if ! git rev-parse --verify --quiet "$BASE_SHA^{commit}" > /dev/null; then
+            git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE_SHA"
           fi
-          git --git-dir=simulation-models.git rev-parse --verify HEAD
+          git show "$BASE_SHA:dependency_versions.yml" > base-dependencies.yml
+          python - <<'PYTHON' > model-refs
+          import yaml
+          for path in ("base-dependencies.yml", "dependency_versions.yml"):
+              with open(path, encoding="utf-8") as source:
+                  model = yaml.safe_load(source)["model-repository"]
+              print(model["repository-url"], model["default-ref"])
+          PYTHON
+          {
+            read -r base_repo base_ref
+            read -r head_repo head_ref
+          } < model-refs
+
+          clone_models() {
+            repositories=("$1" "https://github.com/gammasim/${1##*/}")
+            cloned=false
+            for repository in "${repositories[@]}"; do
+              args=(git)
+              if [[ "$repository" == https://github.com/* ]]; then
+                if [[ -z "$CTAO_GITLAB_MIRROR" ]]; then
+                  continue
+                fi
+                auth=$(printf 'x-access-token:%s' "$CTAO_GITLAB_MIRROR" | base64 -w0)
+                args+=(-c "http.extraheader=AUTHORIZATION: basic $auth")
+              fi
+              if "${args[@]}" clone --bare --depth 1 --branch "$2" "$repository" "$3"; then
+                cloned=true
+                break
+              fi
+              rm -rf "$3"
+            done
+            if [[ "$cloned" != true ]]; then
+              echo 'Could not clone the configured simulation-model repository.'
+              exit 1
+            fi
+          }
+          clone_models "$base_repo" "$base_ref" simulation-models.git
+          base_models=$(git --git-dir=simulation-models.git rev-parse HEAD)
+          head_models=$base_models
+          if [[ "$base_repo" != "$head_repo" || "$base_ref" != "$head_ref" ]]; then
+            clone_models "$head_repo" "$head_ref" head-models.git
+            head_models=$(git --git-dir=head-models.git rev-parse HEAD)
+            if [[ "$head_models" != "$base_models" ]]; then
+              (cd head-models.git && python -m zipfile -c ../head-models.git.zip .)
+            fi
+          fi
+          echo "base_models=$base_models" >> "$GITHUB_OUTPUT"
+          echo "head_models=$head_models" >> "$GITHUB_OUTPUT"
           (cd simulation-models.git && python -m zipfile -c ../simulation-models.git.zip .)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        if: steps.models.outputs.base_models != steps.models.outputs.head_models
+        with:
+          name: head-models-repo
+          path: head-models.git.zip
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: simulation-models-repo
@@ -84,13 +124,12 @@ jobs:
       - id: version
         name: Set test-resource revision
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           echo "resource_version=$SIMTOOLS_TESTS_RESOURCE_VERSION" >> "$GITHUB_OUTPUT"
           echo "repository=$SIMTOOLS_TESTS_REPOSITORY" >> "$GITHUB_OUTPUT"
-          base_commit="$(git merge-base "origin/$BASE_REF" HEAD)"
-          git show "$base_commit:dependency_versions.yml" > base-dependency-versions.yml
+          git show "$BASE_SHA:dependency_versions.yml" > base-dependency-versions.yml
           python -c '
           import yaml
           with open("base-dependency-versions.yml", encoding="utf-8") as source:
@@ -123,13 +162,133 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  differential_array_config:
+    name: Compare array configurations
+    needs: [prepare_simulation_models]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    container:
+      image: ${{ vars.SIMTOOLS_DEV_IMAGE || 'ghcr.io/gammasim/simtools-dev:latest' }}
+      options: --user 0
+    env:
+      SIMTOOLS_SIMULATION_MODELS_GIT_PATH: ${{ github.workspace }}/simulation-models.git
+      SIMTOOLS_SIMULATION_MODELS_GIT_REVISION: HEAD
+    steps:
+      - name: Checkout exact pull-request head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Download simulation models repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: simulation-models-repo
+          path: .
+      - name: Prepare pull-request checkouts
+        id: checkouts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          head_sha="$(git rev-parse --verify "HEAD^{commit}")"
+          if ! git rev-parse --verify --quiet "$BASE_SHA^{commit}" > /dev/null; then
+            git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE_SHA"
+          fi
+          git worktree add ../base "$BASE_SHA"
+          python -m zipfile -t simulation-models.git.zip
+          mkdir simulation-models.git
+          python -m zipfile -e simulation-models.git.zip simulation-models.git
+          models_sha="$(git --git-dir=simulation-models.git rev-parse --verify "HEAD^{commit}")"
+          {
+            echo "base_sha=$BASE_SHA"
+            echo "head_sha=$head_sha"
+            echo "models_sha=$models_sha"
+          } >> "$GITHUB_OUTPUT"
+      - name: Install runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
+          mapfile -t base_dependencies < <(python - <<'PY'
+          import tomllib
+
+          with open("../base/pyproject.toml", "rb") as source:
+              print(*tomllib.load(source)["project"]["dependencies"], sep="\n")
+          PY
+          )
+          bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${base_dependencies[@]}"
+          cp src/simtools/_version.py ../base/src/simtools/_version.py
+      - name: Run array configuration comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tests python -m integration_tests.differential_array_config \
+            --base ../base --head . --output ../array-outputs --report array_report.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        if: >-
+          ${{ !cancelled() && needs.prepare_simulation_models.outputs.base_models !=
+          needs.prepare_simulation_models.outputs.head_models }}
+        id: head_models
+        with:
+          name: head-models-repo
+      - name: Validate configurations with pull-request models
+        if: "!cancelled() && steps.head_models.outcome == 'success'"
+        env:
+          SIMTOOLS_SIMULATION_MODELS_GIT_PATH: ${{ github.workspace }}/head-models.git
+        run: |
+          set -euo pipefail
+          python -m zipfile -e head-models.git.zip head-models.git
+          PYTHONPATH=tests python - <<'PY'
+          from integration_tests.differential_array_config import validate_head
+          validate_head()
+          PY
+      - name: Record comparison revisions
+        if: always()
+        env:
+          BASE_SHA: ${{ steps.checkouts.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.checkouts.outputs.head_sha }}
+          HEAD_MODELS_SHA: ${{ needs.prepare_simulation_models.outputs.head_models }}
+          MODELS_SHA: ${{ steps.checkouts.outputs.models_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f array_report.md ]]; then
+            printf '# Array configuration comparison\n\nComparison did not complete.\n' > array_report.md
+          fi
+          {
+            printf '\n## Revisions\n\n'
+            printf -- "- base: %s\n" "$BASE_SHA"
+            printf -- "- pull-request head: %s\n" "$HEAD_SHA"
+            printf -- "- comparison models: %s\n" "$MODELS_SHA"
+            printf -- "- pull-request models: %s\n" "$HEAD_MODELS_SHA"
+          } >> array_report.md
+          if (( $(wc -c < array_report.md) > 900000 )); then
+            sed '/^## /,$d' array_report.md >> "$GITHUB_STEP_SUMMARY"
+            echo 'See the differential-array-config-report artifact for full details.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat array_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload array configuration report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: differential-array-config-report
+          path: array_report.md
+          if-no-files-found: warn
+          retention-days: 14
+
   differential:
     name: Compare integration outputs
     needs: [prepare_simulation_models, prepare_test_resources]
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      pull-requests: read
+    outputs:
+      compare_result: ${{ steps.compare.outputs.result }}
     container:
       image: ${{ vars.SIMTOOLS_DEV_IMAGE || 'ghcr.io/gammasim/simtools-dev:latest' }}
       options: --user 0
@@ -153,7 +312,7 @@ jobs:
         with:
           name: simulation-models-repo
           path: .
-      - name: Download merge-base test resources
+      - name: Download base test resources
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         with:
           name: base-simtools-test-resources
@@ -179,23 +338,22 @@ jobs:
       - name: Initialize differential report
         run: |
           printf '# Differential output report\n\nIntegration output comparison did not complete.\n' > diff_report.md
-      - name: Install head and merge-base checkouts
+      - name: Install head and base checkouts
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           git config --global --add safe.directory '*'
-          base_commit="$(git merge-base "origin/$BASE_REF" HEAD)"
-          git worktree add ../base "$base_commit"
+          git worktree add ../base "$BASE_SHA"
           cp ../base-runtime.env ../base/.env
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir -e '.[tests]'
-          # The merge base runs from source and may require dependencies the head dropped.
+          # The base commit runs from source and may require dependencies the head dropped.
           mapfile -t base_dependencies < <(python -c \
             'import tomllib; print(*tomllib.load(open("../base/pyproject.toml", "rb"))["project"]["dependencies"], sep="\n")')
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${base_dependencies[@]}"
-          # The merge base runs from source (PYTHONPATH); give it the generated version file.
+          # The base commit runs from source (PYTHONPATH); give it the generated version file.
           cp src/simtools/_version.py ../base/src/simtools/_version.py
-      - name: Run merge-base outputs
+      - name: Run base outputs
         env:
           PYTHONPATH: ../base/src
           SIMTOOLS_TESTS_PATH: ${{ github.workspace }}/base-simtools-tests/simtools-tests
@@ -211,16 +369,20 @@ jobs:
           python tests/integration_tests/differential_outputs.py run --checkout . \
             --selection-checkout . --basetemp ../head-outputs \
             --model-versions "$DIFFERENTIAL_MODEL_VERSIONS"
+      # Exit code 1 (outputs differ) is reported to the approval job; other codes fail here.
       - name: Compare outputs
         id: compare
         if: always()
-        continue-on-error: true
         run: |
           set +e
           python tests/integration_tests/differential_outputs.py compare \
             --base ../base-outputs --head ../head-outputs --report diff_report.md
           result=$?
           echo "result=$result" >> "$GITHUB_OUTPUT"
+          if [ "$result" = 1 ]; then
+            echo '::notice::Outputs differ; see the report. Approval requires the expected-output-change label.'
+            exit 0
+          fi
           exit "$result"
       - name: Upload diff report
         if: always()
@@ -234,21 +396,35 @@ jobs:
         if: always()
         run: |
           if [[ -f diff_report.md ]]; then cat diff_report.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Enforce expected-output-change label
-        if: always()
+
+  approve_output_changes:
+    name: Approve output changes
+    needs: [differential]
+    runs-on: ubuntu-26.04
+    permissions:
+      pull-requests: read
+    steps:
+      # Labels are read from the API (not the event payload), so re-running only this job
+      # after adding the label approves the differences without repeating the comparison.
+      - name: Require expected-output-change label for output differences
         env:
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          COMPARE_RESULT: ${{ steps.compare.outputs.result }}
+          COMPARE_RESULT: ${{ needs.differential.outputs.compare_result }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          if [[ "$COMPARE_RESULT" == 0 ]]; then exit 0; fi
+          if [[ "$COMPARE_RESULT" == 0 ]]; then
+            echo 'No output differences.'
+            exit 0
+          fi
           if [[ "$COMPARE_RESULT" != 1 ]]; then
-            echo 'Output comparison failed; the expected-output-change label cannot approve it.'
+            echo "Unexpected comparison result '$COMPARE_RESULT'."
             exit 1
           fi
-          if grep -q '"expected-output-change"' <<< "$LABELS"; then
+          labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name')
+          if grep -qx 'expected-output-change' <<< "$labels"; then
             echo 'Output differences are approved by expected-output-change.'
             exit 0
           fi
-          echo 'Output differences require the expected-output-change pull-request label.'
+          echo '::error::Output differences require the expected-output-change pull-request label. Add the label, then re-run this job.'
           exit 1

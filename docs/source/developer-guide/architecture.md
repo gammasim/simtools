@@ -15,15 +15,26 @@ Foundation modules `constants`, `version` and `statistics` import nothing from
 `simtools`; `tests/unit_tests/test_foundation_modules.py` checks this rule. The
 `runtime` package holds `context` and `dependencies`.
 
+The layers, from top to bottom, as enforced by the import-linter contract in
+`pyproject.toml`:
+
 ```text
-5  applications/            thin CLI wrappers
-4  workflows                simulate, production, science_tests, reporting, derive_*
-3  simulation engines       corsika, simtel, ray_tracing, camera, job_execution
-2  model                    model (site/telescope/array), model_repository, layout
-1  data                     io, data_model (schemas, metadata), sim_events readers, runtime
-0  foundation               utils, constants, names, units
-   visualization            may import 0-2 only; receives data, never computes it
+9  applications       thin CLI wrappers
+8  application setup  application, configuration, testing
+7  workflows          chain, workflows, parameter_setting, production_configuration,
+                      science_tests, reporting
+6  software catalog   simulation_software
+5  simulation engines corsika, simtel, ray_tracing, camera, job_execution, simulation,
+                      atmosphere, build_catalog
+4  visualization      receives data, never computes it
+3  model              model (site/telescope/array), model_repository, layout
+2  data               io, data_model (schemas, metadata), sim_events readers, runtime
+1  histogram          histogram
+0  utilities          utils
 ```
+
+Visualization must not import `model`, `ray_tracing` or `camera` directly; the
+data to draw is passed in.
 
 Plotting modules receive arrays, tables or dataclasses and draw them.
 Rebinning, statistics and comparison metrics belong in the module that

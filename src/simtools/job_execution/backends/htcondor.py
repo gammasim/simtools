@@ -266,7 +266,9 @@ class HTCondorBackend:
         value = HTCondorBackend._strip_environment_comment(value).strip().strip("\"'")
         if not key:
             raise BackendConfigurationError(f"Invalid empty environment key in {path}.")
-        value = os.path.expandvars(str(Path(value).expanduser()))
+        if value.startswith("~"):
+            value = str(Path(value).expanduser())
+        value = os.path.expandvars(value)
         return key, value
 
     @staticmethod

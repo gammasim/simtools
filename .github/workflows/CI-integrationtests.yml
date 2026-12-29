@@ -9,6 +9,12 @@ env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 30
   RETRY_SLEEP_SECONDS: 60
+  # Companion-ref overrides from repository variables (ci/README.md); empty when unset.
+  COMPANION_REFS: ${{ vars.COMPANION_REFS }}
+  COMPANION_SIMULATION_MODELS_REF: ${{ vars.COMPANION_SIMULATION_MODELS_REF }}
+  COMPANION_SIMULATION_MODELS_DEV_REF: ${{ vars.COMPANION_SIMULATION_MODELS_DEV_REF }}
+  COMPANION_SIMTOOLS_TESTS_REF: ${{ vars.COMPANION_SIMTOOLS_TESTS_REF }}
+  COMPANION_OBDEECT_REF: ${{ vars.COMPANION_OBDEECT_REF }}
 
 on:
   workflow_dispatch:
@@ -25,10 +31,10 @@ on:
         type: string
         default: ''
       simtools_tests_branch:
-        description: 'simtools-tests branch'
+        description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
-        default: 'main'
+        default: ''
   workflow_call:
     inputs:
       simulation_model_repository:
@@ -42,10 +48,10 @@ on:
         type: string
         default: ''
       simtools_tests_branch:
-        description: 'simtools-tests branch'
+        description: 'simtools-tests branch (empty: companion branch or main)'
         required: false
         type: string
-        default: 'main'
+        default: ''
       container_image:
         description: 'Container image to use for tests'
         required: false
@@ -139,10 +145,14 @@ jobs:
             sed -n 's/^corsika_tables_ref=//p')
           CORSIKA_TABLES_REVISION=$(printf '%s\n' "$CATALOG_OUTPUT" | \
             sed -n 's/^corsika_tables_revision=//p')
+          CORSIKA_TABLES_SOURCE_URL=$(printf '%s\n' "$CATALOG_OUTPUT" | \
+            sed -n 's/^corsika_tables_source_url=//p')
           test -n "$CORSIKA_TABLES_REF"
+          test -n "$CORSIKA_TABLES_SOURCE_URL"
           {
             echo "CORSIKA_TABLES_REF=$CORSIKA_TABLES_REF"
             echo "CORSIKA_TABLES_REVISION=$CORSIKA_TABLES_REVISION"
+            echo "CORSIKA_TABLES_SOURCE_URL=$CORSIKA_TABLES_SOURCE_URL"
           } >> "$GITHUB_ENV"
           echo "version=${CORSIKA_TABLES_REVISION:-$CORSIKA_TABLES_REF}" >> "$GITHUB_OUTPUT"
 
@@ -159,10 +169,7 @@ jobs:
         env:
           CTAO_GITLAB_MIRROR: ${{ secrets.CTAO_GITLAB_MIRROR }}
         run: |
-          REPO_URLS=(
-            "https://gitlab.cta-observatory.org/cta-computing/dpps/simpipe/simulation_software/${IT_NAME}"
-            "https://github.com/gammasim/corsika7-interaction-tables.git"
-          )
+          mirror_url="https://github.com/gammasim/corsika7-interaction-tables.git"
           export GIT_LFS_SKIP_SMUDGE=1  # disable automatic downloading of all LFS files
 
           CLONE_DIR="${IT_NAME}-clone"
@@ -170,19 +177,23 @@ jobs:
           rm -rf "$CLONE_DIR"
           CLONE_SUCCESS=false
 
+          # The private GitHub mirror (requires the CTAO_GITLAB_MIRROR token) is tried first;
+          # the primary source (GitLab) is the backup and the only source without the token.
+          REPO_URLS=()
+          if [[ -n "$CTAO_GITLAB_MIRROR" ]]; then
+            REPO_URLS+=("$mirror_url")
+            GIT_AUTH_HEADER=$(printf 'x-access-token:%s' "$CTAO_GITLAB_MIRROR" | base64 -w0)
+          else
+            echo "CTAO_GITLAB_MIRROR is not available; skipping the GitHub mirror."
+          fi
+          REPO_URLS+=("$CORSIKA_TABLES_SOURCE_URL")
+
           for repo_url in "${REPO_URLS[@]}"; do
+            GIT_CLONE_ARGS=()
+            if [[ "$repo_url" == "$mirror_url" ]]; then
+              GIT_CLONE_ARGS=(-c "http.extraheader=AUTHORIZATION: basic $GIT_AUTH_HEADER")
+            fi
             for attempt in $(seq 1 "$CLONE_ATTEMPTS"); do
-              GIT_CLONE_ARGS=()
-              if [[ "$repo_url" == https://github.com/* ]]; then
-                if [[ -z "$CTAO_GITLAB_MIRROR" ]]; then
-                  echo "The CTAO_GITLAB_MIRROR secret is required for the GitHub mirror."
-                  break
-                fi
-                GIT_AUTH_HEADER=$(printf 'x-access-token:%s' "$CTAO_GITLAB_MIRROR" | base64 -w0)
-                GIT_CLONE_ARGS=(
-                  -c "http.extraheader=AUTHORIZATION: basic $GIT_AUTH_HEADER"
-                )
-              fi
               if git \
                 "${GIT_CLONE_ARGS[@]}" \
                 -c "http.connectTimeout=$GIT_HTTP_CONNECT_TIMEOUT" \
@@ -234,7 +245,7 @@ jobs:
           fi
 
           if [ "$CLONE_SUCCESS" = false ]; then
-            echo "All repository clones failed; using cached CORSIKA interaction tables $CORSIKA_TABLES_REF."
+            echo "Using cached CORSIKA interaction tables $CORSIKA_TABLES_REF."
           fi
 
       - name: Save cached CORSIKA interaction tables
@@ -273,16 +284,21 @@ jobs:
       - name: Select simulation model repository
         id: simulation_model_repository
         env:
+          SIMTOOLS_BRANCH: ${{ github.head_ref || github.ref_name }}
           REQUESTED_FLAVOR: ${{ inputs.simulation_model_repository || 'configured' }}
         run: |
           FLAVOR="$REQUESTED_FLAVOR"
           if [[ "$FLAVOR" == configured ]]; then
             FLAVOR="$SIMULATION_MODELS_FLAVOR"
+            # Temporary model source for the LST window feature branch.
+            if [[ "$SIMTOOLS_BRANCH" == lst-window ]]; then
+              FLAVOR=development
+            fi
           fi
           case "$FLAVOR" in
             production)
               REPO="https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models.git"
-              MIRROR="https://github.com/gammasim/simulations-models.git"
+              MIRROR="https://github.com/gammasim/simulation-models.git"
               ;;
             development)
               REPO="https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models-dev.git"
@@ -304,14 +320,21 @@ jobs:
         id: simulation_model_branch
         env:
           BRANCH: ${{ inputs.simulation_model_branch || '' }}
+          MODEL_FLAVOR: ${{ steps.simulation_model_repository.outputs.flavor }}
+          SIMTOOLS_BRANCH: ${{ github.head_ref || github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          FLAVOR: ${{ steps.simulation_model_repository.outputs.flavor }}
         run: |
           if [[ "$EVENT_NAME" == release ||
                 ( "$EVENT_NAME" == pull_request && "$PR_TITLE" == v*-rc* ) ]]; then
             BRANCH="$SIMTOOLS_SIMULATION_MODELS_GIT_REVISION"
-          elif [[ "$EVENT_NAME" == pull_request ]]; then
-            BRANCH=main
+          elif [[ -z "$BRANCH" ]]; then
+            REPO_KEY=simulation-models
+            if [[ "$FLAVOR" == development ]]; then
+              REPO_KEY=simulation-models-dev
+            fi
+            BRANCH=$(python ci/companion_refs.py resolve "$REPO_KEY" --default main)
           fi
           BRANCH="${BRANCH:-main}"
           git check-ref-format --branch "$BRANCH"
@@ -484,10 +507,11 @@ jobs:
       - name: Set test resource checkout
         id: test_resources
         env:
-          BRANCH: >-
-            ${{ inputs.simtools_tests_branch ||
-            'main' }}
+          BRANCH: ${{ inputs.simtools_tests_branch || '' }}
         run: |
+          if [[ -z "$BRANCH" ]]; then
+            BRANCH=$(python ci/companion_refs.py resolve simtools-tests --default main)
+          fi
           git check-ref-format --branch "$BRANCH"
           test -n "$SIMTOOLS_TESTS_RESOURCE_VERSION"
           test -n "$SIMTOOLS_TESTS_REPOSITORY"
@@ -626,6 +650,7 @@ jobs:
             REQUIREMENTS+=(pytest-retry)
           fi
           bash .github/scripts/install_python_dependencies.sh --no-cache-dir "${REQUIREMENTS[@]}"
+          python ci/companion_refs.py install --obdeect-only
           command -v obdeect
           obdeect --help >/dev/null
 
@@ -755,6 +780,8 @@ jobs:
           docker run --rm --user 0 \
             --volume "$GITHUB_WORKSPACE:/workdir/external/simtools" \
             --env MODEL_VERSION --env REFERENCE_MODEL_VERSION --env OBDEECT_VERSION --env FULL_SUITE \
+            --env GITHUB_HEAD_REF --env GITHUB_REF_NAME --env GITHUB_REF_TYPE \
+            --env COMPANION_REFS --env COMPANION_BRANCH --env COMPANION_OBDEECT_REF \
             --workdir /workdir/external/simtools \
             "simtools-integration:$CORSIKA_BUILD_ID" \
             bash -lc '
@@ -774,6 +801,7 @@ jobs:
               export SIMTOOLS_TESTS_PATH SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH
               bash .github/scripts/install_python_dependencies.sh --no-cache-dir \
                 -e ".[tests]" "obdeect==$OBDEECT_VERSION" pytest-retry
+              python ci/companion_refs.py install --obdeect-only
               command -v obdeect
               obdeect --help >/dev/null
               MODEL_VERSION_ARGS=()

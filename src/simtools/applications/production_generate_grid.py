@@ -8,7 +8,7 @@ from simtools.configuration import defaults
 from simtools.configuration.argument_helpers import scientific_int
 from simtools.data_model.metadata_collector import MetadataCollector
 from simtools.production_configuration.grid import (
-    TOTAL_SHOWERS_ROUNDING_WARNINGS_MAX_DEFAULT,
+    SHOWERS_PER_GRID_POINT_ROUNDING_WARNINGS_MAX_DEFAULT,
     generate_job_grid,
 )
 
@@ -19,7 +19,8 @@ _GRID_ARGUMENTS = (
         nargs="+",
         help=(
             "Grid axis as NAME MIN UNIT MAX UNIT POINTS [SCALING]. Repeat for each axis. "
-            "Use azimuth/zenith or ha/dec, plus offset. SCALING is linear, log, or 1/cos."
+            "Use azimuth/zenith or ha/dec, plus offset and optionally position_angle. "
+            "SCALING is linear, log, or 1/cos."
         ),
         metavar="AXIS",
     ),
@@ -59,42 +60,74 @@ _GRID_ARGUMENTS = (
         metavar="FILE",
         help="ECSV lookup table of direction-dependent CORSIKA simulation limits.",
     ),
+    cli.ArgumentDefinition(
+        "allow_extrapolation",
+        action="store_true",
+        help=(
+            "Use nearest-neighbour CORSIKA limits for grid points outside the lookup table "
+            "(with a warning) instead of raising an error."
+        ),
+    ),
     cli.NUMBER_OF_RUNS(help="Runs generated per grid point."),
     cli.ArgumentDefinition(
-        "total_showers",
+        "showers_per_grid_point",
         help=(
-            "Target showers per grid point and energy interval; incompatible with --number_of_runs."
+            "Showers per grid point and energy interval, summed over all runs; "
+            "incompatible with --number_of_runs."
         ),
         type=scientific_int,
         default=None,
     ),
     cli.ArgumentDefinition(
         "max_showers_per_run",
-        help="Maximum equal shower count per run when total_showers is configured.",
+        help="Maximum equal shower count per run when the showers per grid point are set.",
         type=scientific_int,
         default=None,
     ),
     cli.ArgumentDefinition(
-        "total_showers_scaling",
+        "showers_per_grid_point_scaling",
         help=(
-            "Total-shower zenith scaling. zenith_scaled applies "
-            "N * exp(factor * (cos(zenith) - 1))."
+            "Zenith scaling of the showers per grid point. zenith_scaled applies "
+            "N * exp(factor * (cos(zenith) - 1)); double_gaussian and sigmoid "
+            "use absolute counts."
         ),
         type=str,
-        choices=["fixed", "zenith_scaled"],
+        choices=["fixed", "zenith_scaled", "double_gaussian", "sigmoid"],
         default="fixed",
     ),
     cli.ArgumentDefinition(
+        "showers_per_grid_point_gaussians",
+        help=(
+            "Double-Gaussian parameters: amplitude, center in degrees, width in degrees, "
+            "for each Gaussian. Amplitudes are absolute shower counts."
+        ),
+        nargs=6,
+        type=float,
+        default=None,
+        metavar="PARAMETER",
+    ),
+    cli.ArgumentDefinition(
+        "showers_per_grid_point_sigmoid",
+        help=(
+            "Sigmoid parameters: lower asymptote, amplitude, midpoint in degrees, "
+            "and width in degrees. The first two values are shower counts."
+        ),
+        nargs=4,
+        type=float,
+        default=None,
+        metavar="PARAMETER",
+    ),
+    cli.ArgumentDefinition(
         "zenith_angle_scaling_factor",
-        help="Factor in the zenith_scaled total-showers expression.",
+        help="Factor in the zenith_scaled showers-per-grid-point expression.",
         type=float,
         default=defaults.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT,
     ),
     cli.ArgumentDefinition(
-        "max_total_showers_rounding_warnings",
-        help="Maximum warnings emitted when total_showers is rounded up to complete runs.",
+        "max_showers_per_grid_point_rounding_warnings",
+        help="Maximum warnings emitted when showers_per_grid_point is rounded up to complete runs.",
         type=scientific_int,
-        default=TOTAL_SHOWERS_ROUNDING_WARNINGS_MAX_DEFAULT,
+        default=SHOWERS_PER_GRID_POINT_ROUNDING_WARNINGS_MAX_DEFAULT,
     ),
     cli.ArgumentDefinition(
         "showers_per_run_power_law",

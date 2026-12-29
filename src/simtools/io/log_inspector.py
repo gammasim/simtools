@@ -145,8 +145,11 @@ def check_plain_logs(log_files, file_test):
         True if the logs are correct.
     """
     wanted, forbidden = _get_expected_patterns(file_test)
-    if wanted is None and forbidden is None:
+    ranges = _get_numeric_ranges(file_test)
+    if wanted is None and forbidden is None and not ranges:
         return True
+    wanted = wanted or []
+    forbidden = forbidden or []
 
     log_files = _include_stderr_logs(value_conversion.ensure_list(log_files))
 
@@ -157,6 +160,7 @@ def check_plain_logs(log_files, file_test):
 
     found = set()
     bad = set()
+    texts = []
     for log_file in log_files:
         try:
             with file_open(log_file) as f:
@@ -167,8 +171,9 @@ def check_plain_logs(log_files, file_test):
 
         found |= _find_patterns(text, wanted)
         bad |= _find_patterns(text, forbidden)
+        texts.append(text)
 
-    return _validate_patterns(found, bad, wanted)
+    return _validate_patterns(found, bad, wanted) and _validate_numeric_ranges(texts, ranges)
 
 
 def _include_stderr_logs(log_files):
@@ -213,6 +218,36 @@ def _get_expected_patterns(file_test):
         return None, None
 
     return wanted, forbidden
+
+
+def _get_numeric_ranges(file_test):
+    """Return numeric range checks (prefix, minimum, maximum) from a file test configuration."""
+    expected_log = file_test.get("expected_log_output", file_test)
+    if not isinstance(expected_log, dict):
+        return []
+    return expected_log.get("numeric_range", [])
+
+
+def _validate_numeric_ranges(texts, ranges):
+    """
+    Validate that numbers following a text prefix lie within the given bounds.
+
+    Every occurrence of a prefix must be within bounds and each prefix must occur at least once.
+    """
+    valid = True
+    for entry in ranges:
+        prefix = entry["pattern"]
+        minimum = entry.get("minimum", float("-inf"))
+        maximum = entry.get("maximum", float("inf"))
+        regex = re.compile(re.escape(prefix) + r"\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)")
+        values = [float(m) for text in texts for m in regex.findall(text)]
+        if not values:
+            _logger.error(f"No numeric value found after '{prefix}'")
+            valid = False
+        elif not all(minimum <= v <= maximum for v in values):
+            _logger.error(f"Value(s) {values} after '{prefix}' outside [{minimum}, {maximum}]")
+            valid = False
+    return valid
 
 
 def _validate_patterns(found, bad, wanted):

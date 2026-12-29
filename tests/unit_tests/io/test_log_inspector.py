@@ -255,3 +255,29 @@ def test_check_tar_logs_includes_stderr(tmp_test_directory, safe_tar_open):
         tar.add(stderr, arcname=stderr.name)
     assert log_inspector.check_tar_logs(archive, {PATTERN_KEY: [STDERR_DIAGNOSTIC]})
     assert not log_inspector.check_tar_logs(archive, {FORBIDDEN_PATTERN_KEY: [STDERR_DIAGNOSTIC]})
+
+
+@pytest.mark.parametrize(
+    ("content", "numeric_range", "should_pass"),
+    [
+        ("Trigger rate for A array: 1735.48 Hz\n", {"minimum": 1500, "maximum": 2000}, True),
+        ("Trigger rate for A array: 1735.48 Hz\n", {"minimum": 1800}, False),
+        ("Trigger rate for A array: 1735.48 Hz\n", {"maximum": 1700}, False),
+        ("Trigger rate for A array: 1.5e3 Hz\n", {"minimum": 1400, "maximum": 1600}, True),
+        (
+            "Trigger rate for A array: 1500 Hz\nTrigger rate for A array: 2500 Hz\n",
+            {"maximum": 2000},
+            False,
+        ),
+        ("Nothing relevant here\n", {"minimum": 0}, False),
+    ],
+)
+def test_check_plain_logs_numeric_range(tmp_test_directory, content, numeric_range, should_pass):
+    log_file = Path(str(tmp_test_directory)) / "run.log"
+    log_file.write_text(content, encoding=UTF8_ENCODING)
+    file_test = {
+        "expected_log_output": {
+            "numeric_range": [{"pattern": "Trigger rate for A array:", **numeric_range}]
+        }
+    }
+    assert log_inspector.check_plain_logs(log_file, file_test) is should_pass

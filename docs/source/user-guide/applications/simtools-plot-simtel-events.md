@@ -62,7 +62,7 @@ flat_fielding (flag, optional)
 number_of_pixels (int, optional)
     For time_traces: number of brightest pixel traces to plot. Default: 3.
 pixel_step (int, optional)
-    For step_traces and waveforms: step between pixel indices. Default: 100.
+    For step_traces and waveforms: step between pixel indices. Default: 10 for step_traces, 1 (all pixels) for waveforms.
 max_pixels (int, optional)
     For step_traces: maximum number of pixels to plot. Default: None (no limit).
 vmax (float, optional)

@@ -35,7 +35,7 @@ dependencies = [
   "jsonschema",
   "matplotlib",
   "numpy",
-  "obdeect>=0.18",
+  "obdeect==0.20.1",
   "packaging",
   "particle",
   "pillow",
@@ -86,6 +86,7 @@ scripts.simtools-create-setting-workflow = "simtools.applications.create_setting
 scripts.simtools-dependency-manifest = "simtools.applications.dependency_manifest:main"
 scripts.simtools-dependency-versions = "simtools.applications.dependency_versions:main"
 scripts.simtools-derive-bias-curves = "simtools.applications.derive_bias_curves:main"
+scripts.simtools-derive-camera-window-transmittance = "simtools.applications.derive_camera_window_transmittance:main"
 scripts.simtools-derive-ctao-array-layouts = "simtools.applications.derive_ctao_array_layouts:main"
 scripts.simtools-derive-flasher-dc-relative-photons = "simtools.applications.derive_flasher_dc_relative_photons:main"
 scripts.simtools-derive-incident-angle = "simtools.applications.derive_incident_angle:main"
@@ -99,6 +100,7 @@ scripts.simtools-docs-assemble-pages = "simtools.applications.docs_assemble_page
 scripts.simtools-docs-generate-toctree = "simtools.applications.docs_generate_toctree:main"
 scripts.simtools-docs-produce-production-summary = "simtools.applications.docs_produce_production_summary:main"
 scripts.simtools-docs-produce-reports = "simtools.applications.docs_produce_reports:main"
+scripts.simtools-evaluate-camera-window-optics = "simtools.applications.evaluate_camera_window_optics:main"
 scripts.simtools-export-sim-telarray-metadata-schema = "simtools.applications.export_sim_telarray_metadata_schema:main"
 scripts.simtools-generate-array-config = "simtools.applications.generate_array_config:main"
 scripts.simtools-generate-bias-curve-submissions = "simtools.applications.generate_bias_curve_submissions:main"
@@ -378,7 +380,9 @@ root_packages = [
   "simtools.application",
   "simtools.applications",
   "simtools.atmosphere",
+  "simtools.build_catalog",
   "simtools.camera",
+  "simtools.chain",
   "simtools.configuration",
   "simtools.corsika",
   "simtools.data_model",
@@ -389,10 +393,10 @@ root_packages = [
   "simtools.model",
   "simtools.model_repository",
   "simtools.simulation_software",
+  "simtools.parameter_setting",
   "simtools.production_configuration",
   "simtools.ray_tracing",
   "simtools.reporting",
-  "simtools.runners",
   "simtools.runtime",
   "simtools.science_tests",
   "simtools.sim_events",
@@ -401,6 +405,7 @@ root_packages = [
   "simtools.testing",
   "simtools.utils",
   "simtools.visualization",
+  "simtools.workflows",
 ]
 
 [[tool.importlinter.contracts]]
@@ -409,11 +414,14 @@ type = "layers"
 layers = [
   "simtools.applications",
   "simtools.application : simtools.configuration : simtools.testing",
-  "simtools.science_tests : simtools.production_configuration : simtools.reporting : simtools.runners",
+  """\
+  simtools.science_tests : simtools.production_configuration : simtools.reporting : simtools.chain : \
+  simtools.workflows : simtools.parameter_setting\
+  """,
   "simtools.simulation_software",
   """\
   simtools.corsika : simtools.simtel : simtools.ray_tracing : simtools.camera : simtools.job_execution : \
-  simtools.simulation : simtools.atmosphere\
+  simtools.simulation : simtools.atmosphere : simtools.build_catalog\
   """,
   "simtools.visualization",
   "simtools.model : simtools.model_repository : simtools.layout",

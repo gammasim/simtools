@@ -1,47 +1,15 @@
 """Derive reproducible simulation seeds for science-test grid points.
 
 Seeds depend only on the base seed, the grid point identifier and the run index. They are
-computed with SHA-256 rather than Python's ``hash()``, which is randomised per process.
+derived with :func:`simtools.utils.run_seeds.derive_seed`, the seed helper of all stages.
 """
 
-import hashlib
 import itertools
 
 from simtools.constants import CORSIKA_MAX_SEED
+from simtools.utils.run_seeds import derive_seed
 
-SEED_MIN = 1
-SEED_MAX = 2**31 - 1
 N_CORSIKA_SEEDS = 4
-
-
-def derive_seed(base_seed, grid_point_id, run_index):
-    """Return a deterministic seed for one run of one grid point.
-
-    Parameters
-    ----------
-    base_seed : int
-        Base seed of the science-test campaign.
-    grid_point_id : str
-        Non-empty identifier of the grid point, for example ``north_LST_za20_az0``.
-    run_index : int
-        Zero-based run index within the grid point.
-
-    Returns
-    -------
-    int
-        Seed in the range ``[SEED_MIN, SEED_MAX]``.
-
-    Raises
-    ------
-    ValueError
-        If ``grid_point_id`` is empty or ``run_index`` is negative.
-    """
-    if not grid_point_id:
-        raise ValueError("grid_point_id must be a non-empty string.")
-    if run_index < 0:
-        raise ValueError(f"run_index must be non-negative, got {run_index}.")
-    digest = hashlib.sha256(f"{base_seed}:{grid_point_id}:{run_index}".encode()).digest()
-    return int.from_bytes(digest[:8], "big") % SEED_MAX + SEED_MIN
 
 
 def derive_job_seeds(base_seed, grid_point_id, run_index):
@@ -63,7 +31,7 @@ def derive_job_seeds(base_seed, grid_point_id, run_index):
     Returns
     -------
     dict
-        ``instrument_seed`` and ``simulation_seed`` in ``[SEED_MIN, SEED_MAX]`` and
+        ``instrument_seed`` and ``simulation_seed`` in ``[1, 2**31 - 1]`` and
         ``corsika_seeds``, a list of four distinct integers in ``[1, CORSIKA_MAX_SEED]``.
 
     Raises
@@ -73,6 +41,8 @@ def derive_job_seeds(base_seed, grid_point_id, run_index):
     """
     if not grid_point_id:
         raise ValueError("grid_point_id must be a non-empty string.")
+    if run_index < 0:
+        raise ValueError(f"run_index must be non-negative, got {run_index}.")
     corsika_seeds = []
     for stage in range(N_CORSIKA_SEEDS):
         seed = _corsika_seed(base_seed, grid_point_id, run_index, stage, corsika_seeds)

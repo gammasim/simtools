@@ -215,8 +215,32 @@ def test_select_assets(model_version, tmp_test_directory, run_context):
     layout.select_assets(["MSTN", "SSTS"])
     assert len(layout._telescope_list) == 9
 
-    layout.select_assets(["NOT_AN_ASSET", "ALSO_NOT_AN_ASSET"])
-    assert len(layout._telescope_list) == 0
+    with pytest.raises(ValueError, match="No telescopes match"):
+        layout.select_assets(["NOT_AN_ASSET", "ALSO_NOT_AN_ASSET"])
+
+
+def test_select_assets_by_telescope_name_keeps_layout_order(
+    model_version, tmp_test_directory, run_context
+):
+    telescope_names = ["LSTN-01", "LSTN-02", "MSTN-01", "MSTN-02"]
+    telescope_list_file = _write_ground_position_table(
+        tmp_test_directory,
+        "north-names.ecsv",
+        telescope_names,
+        np.arange(4),
+        np.arange(4),
+    )
+    layout = ArrayLayout(
+        context=run_context,
+        site="North",
+        name="test_layout",
+        telescope_list_file=telescope_list_file,
+        model_version=model_version,
+    )
+
+    layout.select_assets(["MSTN-02", "LSTN-01"])
+
+    assert [tel.name for tel in layout._telescope_list] == ["LSTN-01", "MSTN-02"]
 
 
 def check_table_columns(_table, add_geocode, asset_code, sequence_number):

@@ -15,13 +15,14 @@ each image. The catalog only names the published images.
 | --- | --- | --- |
 | `images` | Registry and tag suffix of the CORSIKA and sim_telarray images | Production and development image builds |
 | `corsika`, `sim_telarray` | Component version (`source-ref`), optional `build-id`, optional image digests | Production matrix, development images |
-| `obdeect.version` | Pinned obdeect Python package version | Integration-test CI |
+| `obdeect` | Pinned obdeect Python package version, source repository URL | `pyproject.toml` pin, CI installs, companion refs |
 | `production-combinations` | CORSIKA and sim_telarray versions per production image, optional CPU variants | Production matrix |
 | `base-image`, `python`, `apptainer` | Container base image and tool versions | Image builds, summary export |
 | `corsika-interaction-tables` | Interaction tables reference | Integration test setup |
-| `model-repository` | Simulation model repository, default ref, compatible release range | CI and runtime model checks |
+| `model-repository` | Simulation model repository (and development repository) URL, default ref, compatible release range | CI and runtime model checks |
 | `simtools-tests` | Test repository, ref, and resource directory version | CI and runtime test resources |
 | `cpu-variants` | CPU variants of the images | Production matrix |
+| `simtools`, `parameter-setting` | Source repository URL of simtools and of the parameter-setting repository | Companion refs (`ci/companion_refs.py`) |
 
 ## Update dependencies
 
@@ -101,9 +102,19 @@ its parents before bundled catalogs.
 CI uses `model-repository.default-ref` from `dependency_versions.yml` unless overridden by the
 `SIMULATION_MODEL_BRANCH` repository variable or a workflow input. The `simtools-tests` Git ref
 defaults to `main` and can be overridden with `SIMTOOLS_TESTS_BRANCH` or its workflow input. Its
-resource directory is selected independently by `resource-version`. Integration-test CI reads
-`obdeect.version` from the catalog to install and verify the obdeect package used by obdeect
-workflows.
+resource directory is selected independently by `resource-version`.
+
+A catalog section with a `version` key, such as `obdeect.version`, pins the Python package of
+the same name and is the only source of its version. `pyproject.toml` requires exactly this
+version (`obdeect==<version>`); the pre-commit hook `dependency-pins` checks this, so change
+both files together. CI workflows check the installed packages with
+`python ci/dependency_pins.py check-installed`, which skips a package installed from a source
+directory or a VCS URL, as the companion installation does. The `CI-obdeect-canary` workflow runs the unit tests nightly against the latest
+obdeect release and obdeect `main`.
+
+The CI of simtools and of the repositories that use it selects development branches of
+companion repositories with the same name automatically; the repository URLs come from this
+catalog. See `ci/README.md`.
 
 ## Model compatibility
 
@@ -130,6 +141,6 @@ production.
 
 ## Catalog schema
 
-`schema_version` selects the schema document in `src/simtools/schemas/dependency_versions.schema.yml`.
-Each schema version is a separate YAML document in that file, and the validator accepts every
-listed version.
+`schema_version` must be the version of the schema document in
+`src/simtools/schemas/dependency_versions.schema.yml` that simtools supports (currently `0.10.0`).
+The validator accepts no other version.

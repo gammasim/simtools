@@ -10,13 +10,14 @@ import numpy as np
 from astropy import units as u
 from astropy.table import Table
 
-from simtools.io.file_type import product_filename
+from simtools.io.file_type import product_filename, product_suffixes
 from simtools.production_configuration.production_file_selection import (
     discover_manifests,
     filter_manifests,
     resolve_relative_manifest_path,
 )
 from simtools.production_configuration.production_metadata import get_sim_telarray_event_counts
+from simtools.runtime import software_catalog
 
 _BASELINE = "baseline"
 _CANDIDATE = "candidate"
@@ -418,7 +419,9 @@ def _resource_row(manifest, role, label, comparison_role=None):
     output_sizes = _output_sizes(manifest, role)
     statistics = manifest.data.get("statistics", {})
     triggered_events = (
-        _simtel_triggered_events(manifest, statistics) if role == "sim_telarray" else None
+        _simtel_triggered_events(manifest, statistics)
+        if role in software_catalog.response_software()
+        else None
     )
     cpu_time = _sum_or_none(record.get("user_cpu_seconds"), record.get("system_cpu_seconds"))
     storage_sizes = [output_sizes[key] for key in _STORAGE_OUTPUT_TYPES]
@@ -527,7 +530,7 @@ def _execution_environment(record):
 
 def _resource_record_paths(manifest, role):
     """Find resource records for a manifest role and run number."""
-    suffix = f".{'simtel' if role == 'sim_telarray' else role}.resources"
+    suffix = product_suffixes(f"{role}_resources")[0].removesuffix(".json")
     records = sorted(manifest.directory.rglob(f"*{suffix}*.json"))
     matching = [path for path in records if f"run{manifest.run_number:06d}" in path.parts]
     if not matching:
@@ -592,7 +595,10 @@ def _output_sizes(manifest, role):
     """Return output sizes attributable to a CORSIKA or sim_telarray process."""
     sizes = {}
     for output_type in _OUTPUT_TYPES:
-        belongs_to_role = (output_type == "corsika") == (role == "corsika")
+        air_shower = software_catalog.air_shower_software()
+        belongs_to_role = (output_type in software_catalog.formats_of(air_shower)) == (
+            role in air_shower
+        )
         if not belongs_to_role:
             sizes[output_type] = None
             continue

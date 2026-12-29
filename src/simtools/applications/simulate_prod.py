@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
+from simtools.chain.simulator import Simulator
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import bounded_int
 from simtools.constants import CORSIKA_MAX_SEED
@@ -36,7 +37,6 @@ from simtools.production_configuration.production_file_selection import (
     validate_required_production_outputs,
 )
 from simtools.production_configuration.production_metadata import build_production_job_manifest
-from simtools.runners.simulator import Simulator
 
 _JOB_METADATA_FILE = "simulate_prod_job_metadata.yml"
 _DEFAULT_SUBMISSION_BURST_SIZE = 250
@@ -315,6 +315,7 @@ def _write_job_metadata(args_dict, simulator, output_directory):
     output_directory = Path(output_directory)
     manifest_path = output_directory / _JOB_METADATA_FILE
     manifest = build_production_job_manifest(args_dict, simulator, output_directory)
+    manifest["seeds"] = simulator.seed_record()
     validate_required_production_outputs(
         manifest["files"],
         manifest["configuration"]["simulation_software"],

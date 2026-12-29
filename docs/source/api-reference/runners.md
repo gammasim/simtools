@@ -16,7 +16,7 @@ Support modules for running simtools, CORSIKA, and sim_telarray.
 (simtools-runner-1)=
 
 ```{eval-rst}
-.. automodule:: runners.simtools_runner
+.. automodule:: workflows.simtools_runner
    :members:
 ```
 
@@ -28,14 +28,14 @@ Simulation stages (e.g. CORSIKA, sim_telarray), the data products connecting the
 simulation chains.
 
 ```{eval-rst}
-.. automodule:: runners.stages
+.. automodule:: chain.stages
    :members:
 ```
 
 ## stage_types
 
 ```{eval-rst}
-.. automodule:: runners.stage_types
+.. automodule:: chain.stage_types
    :members:
 ```
 
@@ -44,7 +44,7 @@ simulation chains.
 (chain-runner)=
 
 ```{eval-rst}
-.. automodule:: runners.chain_runner
+.. automodule:: chain.chain_runner
    :members:
 ```
 
@@ -53,18 +53,19 @@ simulation chains.
 (corsika-stage)=
 
 ```{eval-rst}
-.. automodule:: runners.corsika_stage
+.. automodule:: chain.corsika_stage
    :members:
 ```
 
 ## stream_fanout
 
-The obdeect CORSIKA stream fan-out uses bounded-memory concurrent consumers by default. In
-sequential mode it spools the input stream and feeds each consumer in order. CORSIKA 7 and
-sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavior.
+Photon-stream chains without sim_telarray fan out the CORSIKA stream to bounded-memory
+concurrent consumers by default. In sequential mode the fan-out spools the input stream and feeds
+each consumer in order. CORSIKA 7 and sim_telarray sequential runs retain the cooperative
+``multipipe_corsika`` behavior.
 
 ```{eval-rst}
-.. automodule:: runners.stream_fanout
+.. automodule:: chain.stream_fanout
    :members:
 ```
 
@@ -73,7 +74,7 @@ sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavi
 (sim-telarray-stage)=
 
 ```{eval-rst}
-.. automodule:: runners.sim_telarray_stage
+.. automodule:: chain.sim_telarray_stage
    :members:
 ```
 
@@ -98,7 +99,7 @@ sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavi
 ## setting_workflow
 
 ```{eval-rst}
-.. automodule:: runners.setting_workflow
+.. automodule:: parameter_setting.setting_workflow
    :members:
 ```
 
@@ -107,14 +108,14 @@ sim_telarray sequential runs retain the cooperative ``multipipe_corsika`` behavi
 Summaries of executed setting workflows for review and generation of production info.yml changes.
 
 ```{eval-rst}
-.. automodule:: runners.setting_review
+.. automodule:: parameter_setting.setting_review
    :members:
 ```
 
 ## runtime_releases
 
 ```{eval-rst}
-.. automodule:: runners.runtime_releases
+.. automodule:: parameter_setting.runtime_releases
    :members:
 ```
 
@@ -122,9 +123,6 @@ Summaries of executed setting workflows for review and generation of production 
 
 ```{eval-rst}
 .. automodule:: simulation_software.atmosphere
-   :members:
-
-.. automodule:: simulation_software.flasher_stream
    :members:
 
 .. automodule:: simulation_software.light_sources
@@ -152,31 +150,37 @@ Summaries of executed setting workflows for review and generation of production 
 ## Simulation chain stages
 
 ```{eval-rst}
-.. automodule:: runners.adapter_stages
+.. automodule:: chain.adapter_stages
    :members:
 
-.. automodule:: runners.atmosphere_stage
+.. automodule:: chain.atmosphere_stage
    :members:
 
-.. automodule:: runners.camera_stage
+.. automodule:: chain.camera_stage
    :members:
 
-.. automodule:: runners.chain_spec
+.. automodule:: chain.chain_spec
    :members:
 
-.. automodule:: runners.light_emission_runner
+.. automodule:: chain.light_emission_runner
    :members:
 
-.. automodule:: runners.light_source_stages
+.. automodule:: chain.light_source_stages
    :members:
 
-.. automodule:: runners.optics_stage
+.. automodule:: chain.light_source_simulation
+   :members:
+
+.. automodule:: chain.multi_illuminator_simulator
+   :members:
+
+.. automodule:: chain.optics_stage
    :members:
 ```
 
 ### flasher_dc_photons
 
 ```{eval-rst}
-.. automodule:: simtools.runners.flasher_dc_photons
+.. automodule:: simtools.chain.flasher_dc_photons
    :members:
 ```

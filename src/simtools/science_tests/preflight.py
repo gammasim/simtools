@@ -11,11 +11,11 @@ from pathlib import Path
 
 from simtools.job_execution.execution import submit_jobs, wait_for_submission
 from simtools.job_execution.job import ExecutionOptions, JobSpec
-from simtools.runners.simtools_runner import resolve_nested_configuration_files
 from simtools.runtime import software_catalog
 from simtools.science_tests.acceptance import nonempty
 from simtools.science_tests.axes import RELEASE_FIELDS, check_single_axis
 from simtools.science_tests.definitions import DECLARED_AXIS_KEY
+from simtools.workflows.simtools_runner import resolve_nested_configuration_files
 
 PREFLIGHT_PRIORITY = 1_000_000
 _CONFIGURATION_OVERRIDES_KEY = "configuration_overrides"

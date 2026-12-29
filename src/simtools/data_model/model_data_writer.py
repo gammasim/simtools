@@ -122,7 +122,7 @@ class ModelDataWriter:
             output_file_format=output_file_format,
             context=context,
         )
-        skip_output_validation = writer.context.args.get("skip_output_validation", True)
+        skip_output_validation = writer.context.args.get("skip_output_validation", False)
         if validate_schema_file is not None and not skip_output_validation:
             product_data = writer.validate_and_transform(
                 product_data_table=product_data,

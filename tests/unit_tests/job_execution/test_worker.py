@@ -112,7 +112,7 @@ def test_corsika_settings_use_job_environment(monkeypatch):
             }
         ),
     )
-    assert worker._corsika_job_settings(job)[:2] == ("corsika", "qgs3")
+    assert worker._corsika_job_settings(job)[:2] == (("corsika",), "qgs3")
 
 
 def test_execute_job_spec_initializes_serialized_runtime(mocker):
@@ -257,7 +257,9 @@ def test_worker_stages_tables_for_corsika_command_and_passes_local_path(
     scratch.mkdir()
     (run_directory / "inputs").mkdir()
     monkeypatch.setenv("SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH", str(source))
-    from tests.unit_tests.runtime.test_dependencies import _write_interaction_table_manifest
+    from tests.unit_tests.runtime.test_corsika_interaction_tables import (
+        _write_interaction_table_manifest,
+    )
 
     _write_interaction_table_manifest(source)
     job = JobSpec(
@@ -268,7 +270,8 @@ def test_worker_stages_tables_for_corsika_command_and_passes_local_path(
             "-c",
             "import os; print(os.environ['SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH'])",
             "--simulation_software",
-            "corsika_sim_telarray",
+            "corsika",
+            "sim_telarray",
             "--corsika_he_interaction",
             "epos",
             "--corsika_le_interaction",
@@ -300,7 +303,9 @@ def test_worker_does_not_stage_tables_for_non_corsika_job(tmp_test_directory, mo
 
 def test_worker_stages_selected_tables_for_non_epos_model(tmp_test_directory, monkeypatch):
     """The manifest selects the requested model, excluding other models."""
-    from tests.unit_tests.runtime.test_dependencies import _write_interaction_table_manifest
+    from tests.unit_tests.runtime.test_corsika_interaction_tables import (
+        _write_interaction_table_manifest,
+    )
 
     root = Path(tmp_test_directory)
     source = root / "source-tables"
@@ -368,3 +373,22 @@ def test_command_job_without_options_inherits_output(capfd):
 
     assert execute_job_spec(job) == 0
     assert "child output" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("command", "configuration", "expected"),
+    [
+        (("simulate", "--simulation_software", "corsika", "sim_telarray"), None, True),
+        (("simulate", "--simulation_software", "sim_telarray", "corsika"), None, True),
+        (("simulate", "--simulation_software", "corsika_to_stream"), None, False),
+        (("simulate", "--simulation_software", "sim_telarray"), None, False),
+        (("simulate",), {"simulation_software": ["corsika", "sim_telarray"]}, True),
+        (("simulate",), {"simulation_software": ["light_emission", "sim_telarray"]}, False),
+    ],
+)
+def test_corsika_tables_follow_the_stages_of_the_chain(command, configuration, expected):
+    job = JobSpec(
+        "job", 0, command=command, options=CommandOptions(configuration=configuration or {})
+    )
+    stages, _, _ = worker._corsika_job_settings(job)
+    assert worker._runs_air_showers(stages) is expected

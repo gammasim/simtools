@@ -9,7 +9,7 @@ Base modules for calling external simulation software.
 (simulatormodule)=
 
 ```{eval-rst}
-.. automodule:: simtools.runners.simulator
+.. automodule:: simtools.chain.simulator
    :members:
 ```
 

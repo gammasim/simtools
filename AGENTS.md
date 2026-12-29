@@ -114,6 +114,11 @@ modify files: inspect the diff and rerun the complete pre-commit suite afterward
   `schema_version` in `src/simtools/schemas`. Backward-compatible changes (such as a new
   optional key) are added to the existing version's document and keep its
   `schema_version`. Never replace or delete an existing document.
+- Units in model parameters are astropy-compatible data, never part of a name: no `_cm`,
+  `_deg` or similar suffixes on parameter, table-column or dict-key names. Use the `unit`
+  field, and `{value, unit}` objects (`length_quantity`, `angle_quantity` in
+  `common_definitions.schema.yml`) inside `dict` parameters; see
+  `docs/source/data-model/model_parameters.md`.
 - Model versions in new configs are semantic and have no leading `v`. Integration
   names that vary by model version use `by_version`.
 - Use SHA-256 for integrity and configuration digests. Any other algorithm requires an

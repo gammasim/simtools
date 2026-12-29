@@ -9,15 +9,15 @@ from astropy.utils import iers
 
 from simtools import version
 from simtools.application.model_reader import create_model_reader_from_configuration
+from simtools.chain import chain_spec
 from simtools.corsika.build_options import with_installed_build_variants
 from simtools.io.output_paths import OutputPaths
 from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import validate_release
-from simtools.runners import chain_spec
-from simtools.runners.simtools_runner import prepare_runtime_environment
-from simtools.runtime import dependencies
+from simtools.runtime import installed_software, provenance, software_catalog, software_versions
 from simtools.runtime.context import RunContext
 from simtools.visualization import visualize
+from simtools.workflows.simtools_runner import prepare_runtime_environment
 
 _DEFER_SIMULATION_VALIDATION = "_defer_simulation_dependency_validation"
 
@@ -197,12 +197,12 @@ def initialize_runtime(
     )
     if "corsika" in needs:
         context = context.replace(software=with_installed_build_variants(context.software))
-    validate_simulation_dependencies = "sim_telarray" in needs
+    validate_simulation_dependencies = bool(software_catalog.response_software() & set(needs))
     if validate_simulation_dependencies and not args_dict.get(_DEFER_SIMULATION_VALIDATION, False):
         software = chain_spec.parse_chain(
             args_dict.get("simulation_software", ["sim_telarray"])
         ).software
-        dependencies.validate_simulation_dependencies(software, context=context)
+        installed_software.validate_simulation_dependencies(software, context=context)
 
     logger = setup_logging(
         log_level=args_dict["log_level"],
@@ -288,7 +288,7 @@ def _resolve_model_version_to_latest_patch(args_dict, logger, model_reader):
 def _version_info(args_dict, paths, logger, context):
     """Print and optionally write version information."""
     try:
-        build_options = dependencies.get_build_options(args_dict.get("run_time"), context)
+        build_options = software_versions.get_build_options(args_dict.get("run_time"), context)
     except FileNotFoundError:
         logger.debug("No build options found.")
         build_options = {}
@@ -306,7 +306,7 @@ def _version_info(args_dict, paths, logger, context):
             if paths
             else args_dict["export_build_info"]
         )
-        dependencies.export_build_info(output_path, args_dict.get("run_time"), context)
+        provenance.export_build_info(output_path, args_dict.get("run_time"), context)
 
 
 def _validate_model_compatibility(args):

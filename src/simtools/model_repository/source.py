@@ -123,6 +123,7 @@ class ModelSource:
             tables = files.read_production_tables_from_documents(model_version, documents)
             parameter_paths = self._parameter_paths(tables)
             self._read_parameter_paths(parameter_paths)
+            self._raise_for_missing_parameters(model_version, parameter_paths)
             for collection, table in tables.items():
                 self._production_tables[(model_version, collection)] = table
             self._snapshots[model_version] = True
@@ -186,12 +187,7 @@ class ModelSource:
         paths = {}
         for collection, table in tables.items():
             parameters = table.get("parameters", {})
-            parameter_sets = (
-                {"global": parameters}
-                if collection in ("configuration_corsika", "configuration_sim_telarray")
-                else parameters
-            )
-            for instrument, values in parameter_sets.items():
+            for instrument, values in parameters.items():
                 if not isinstance(values, dict):
                     continue
                 for parameter, version in values.items():
@@ -199,8 +195,21 @@ class ModelSource:
                         path = ModelSource._parameter_path(
                             collection, instrument, parameter, version
                         )
-                        paths[path] = (parameter, version)
+                        paths[path] = (collection, instrument, parameter, version)
         return paths
+
+    def _raise_for_missing_parameters(self, model_version, parameter_paths):
+        """Raise if a parameter document referenced by a production table is missing."""
+        missing = [
+            f"{collection} {instrument} {parameter} {version}"
+            for path, (collection, instrument, parameter, version) in parameter_paths.items()
+            if path not in self._parameters
+        ]
+        if missing:
+            raise FileNotFoundError(
+                f"Parameter documents referenced by production tables of model version "
+                f"{model_version} are missing: {'; '.join(missing)}"
+            )
 
     @staticmethod
     def _parameter_path(collection_name, instrument, parameter, parameter_version):
@@ -334,7 +343,10 @@ class ModelSource:
         selected = [
             p
             for p in (parameters or {}).values()
-            if isinstance(p, dict) and p.get("file") and p.get("value")
+            if isinstance(p, dict)
+            and p.get("file")
+            and p.get("value")
+            and str(p["value"]).strip().lower() != "none"
         ]
         destination = Path(dest)
         os.close(self._open_export_directory(destination))

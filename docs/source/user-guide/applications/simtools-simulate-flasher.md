@@ -23,12 +23,13 @@ In full-simulation mode, ``--simulation_software`` lists the stages that simulat
 (default ``light_emission sim_telarray``: the sim_telarray LightEmission program, then
 sim_telarray). Each stage is ``STAGE`` or ``STAGE:KEY=VALUE,...``; the chain starts with a light
 source stage and has no ``corsika`` stage. The direct-injection run mode accepts only the default.
+Example of a chain with other light-source and optics stages:
 
 .. code-block:: console
 
     simtools-simulate-flasher --run_mode full_simulation --light_source_type flat_fielding \
     --model_version 7.0.0 --site North --telescopes MSTN-04 \
-    --simulation_software obdeect_flasher sim_telarray:bypass_optics=camera_entrance
+    --simulation_software obdeect_flasher obdeect_optics sim_telarray:bypass_optics=camera_entrance
 
 See :doc:`/components/obdeect` for the stages.
 

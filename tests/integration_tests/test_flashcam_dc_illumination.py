@@ -9,15 +9,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from simtools.testing import options
+
 
 def test_flashcam_dc_illumination(tmp_path, request, simtools_root_path):
     """The map is a per-pixel list, normalized to mean 1 over existing pixels."""
     model_version = request.config.getoption("model_version")
     if model_version and model_version != "8.0.0":
         pytest.skip("The FlashCam illumination workflow uses model 8.0.0")
-    model_path = request.config.getoption("simulation_models_path", default=None)
-    git_path = request.config.getoption("simulation_models_git_path", default=None)
-    revision = request.config.getoption("simulation_models_git_revision", default=None)
+    model_path = options.get_mirrored_option(request.config, "simulation_models_path")
+    git_path = options.get_mirrored_option(request.config, "simulation_models_git_path")
+    revision = options.get_mirrored_option(request.config, "simulation_models_git_revision")
     if not model_path and not git_path:
         model_path = Path(simtools_root_path).parent / "simulation-models"
     if model_path:

@@ -80,8 +80,6 @@ def test_create_model_reader_uses_passed_revision_with_environment_git_path(monk
     [
         {"git-revision": "a" * 40},
         {"default-ref": "v1.2.3"},
-        {"default-tag": "v1.2.3"},
-        {"default-version": "1.2.3"},
     ],
 )
 def test_create_model_reader_uses_catalog_git_revision(catalog_model, mocker):

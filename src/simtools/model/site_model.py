@@ -186,8 +186,8 @@ class SiteModel(ModelParameter):
         """
         try:
             collection = names.get_collection_name_from_array_element_name(array_element_type)
-        except ValueError:
-            return []
+        except ValueError as exc:
+            raise ValueError(f"Unknown array element type {array_element_type}") from exc
 
         return self.model_reader.get_array_elements_of_type(
             array_element_type=array_element_type,

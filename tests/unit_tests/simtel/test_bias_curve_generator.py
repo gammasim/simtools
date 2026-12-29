@@ -13,6 +13,7 @@ from astropy.table import Table
 from simtools.applications import derive_bias_curves
 from simtools.configuration.commandline_parser import CommandLineParser
 from simtools.simtel import bias_curve_generator
+from simtools.simtel.telescope_trigger_rates import NoTriggeredEventsError
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
 PARAMETER_NAME = "parameter_name"
@@ -194,36 +195,34 @@ def test_extract_proton_rates_calculates_statistics_per_threshold(tmp_path, run_
     assert mock_calc.call_args_list[1].args == (grouped_files[240], args, run_context)
 
 
-def test_calculate_proton_statistics_for_threshold_uses_non_none_rates(tmp_path, run_context):
+def test_calculate_proton_statistics_for_threshold_uses_all_rates(tmp_path, run_context):
     files = {1: tmp_path / "run1.hdf5", 2: tmp_path / "run2.hdf5", 3: tmp_path / "run3.hdf5"}
 
     with patch(
         "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
-        side_effect=[10.0, None, 20.0],
+        side_effect=[10.0, 12.0, 20.0],
     ):
         stats = bias_curve_generator._calculate_proton_statistics_for_threshold(
             files, {}, run_context
         )
 
-    assert stats["runs"] == {1: 10.0, 3: 20.0}
-    assert stats["rate_hz"] == pytest.approx(15.0)
+    assert stats["runs"] == {1: 10.0, 2: 12.0, 3: 20.0}
+    assert stats["rate_hz"] == pytest.approx(14.0)
     assert stats["error_hz"] > 0
-    assert stats["num_runs"] == 2
+    assert stats["num_runs"] == 3
 
 
-def test_calculate_proton_statistics_for_threshold_returns_nan_when_no_rates(tmp_path, run_context):
-    with patch(
-        "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
-        return_value=None,
+def test_calculate_proton_statistics_for_threshold_fails_on_lost_run(tmp_path, run_context):
+    files = {1: tmp_path / "run1.hdf5", 2: tmp_path / "run2.hdf5"}
+
+    with (
+        patch(
+            "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
+            side_effect=[10.0, None],
+        ),
+        pytest.raises(ValueError, match=r"run2\.hdf5"),
     ):
-        stats = bias_curve_generator._calculate_proton_statistics_for_threshold(
-            {1: tmp_path / "run1.hdf5"}, {}, run_context
-        )
-
-    assert stats["runs"] == {}
-    assert np.isnan(stats["rate_hz"])
-    assert np.isnan(stats["error_hz"])
-    assert stats["num_runs"] == 0
+        bias_curve_generator._calculate_proton_statistics_for_threshold(files, {}, run_context)
 
 
 def test_calculate_proton_rate_for_file_with_array_layout(tmp_path, run_context):
@@ -241,8 +240,25 @@ def test_calculate_proton_rate_for_file_with_array_layout(tmp_path, run_context)
         )
 
 
-def test_calculate_proton_rate_for_file_returns_zero_for_missing_trigger_histograms(
+def test_calculate_proton_rate_for_file_returns_zero_without_triggered_events(
     tmp_path, run_context
+):
+    args = _base_args(tmp_path)
+
+    with patch(
+        "simtools.simtel.bias_curve_generator.telescope_trigger_rates",
+        side_effect=NoTriggeredEventsError("No triggered events"),
+    ):
+        assert (
+            bias_curve_generator._calculate_proton_rate_for_file(
+                tmp_path / "events.hdf5", args, run_context
+            )
+            == 0
+        )
+
+
+def test_calculate_proton_rate_for_file_logs_unexpected_error_with_file_name(
+    tmp_path, run_context, caplog
 ):
     args = _base_args(tmp_path)
 
@@ -254,8 +270,9 @@ def test_calculate_proton_rate_for_file_returns_zero_for_missing_trigger_histogr
             bias_curve_generator._calculate_proton_rate_for_file(
                 tmp_path / "events.hdf5", args, run_context
             )
-            == 0
+            is None
         )
+    assert "events.hdf5" in caplog.text
 
 
 def test_calculate_proton_rate_for_file_returns_none_without_telescope_config(
@@ -303,7 +320,7 @@ def test_write_bias_curve_ecsv_writes_combined_table(tmp_path):
     output_file = tmp_path / "bias.ecsv"
 
     bias_curve_generator._write_bias_curve_ecsv(
-        nsb_stats={220: {"rate_hz": 100.125, "error_hz": 1.234}},
+        nsb_stats={220: {"rate_hz": 100.125, "error_hz": 1.234, "upper_limit_hz": np.nan}},
         proton_stats={
             220: {"rate_hz": 5.987, "error_hz": 0.456},
             240: {"rate_hz": 7.0, "error_hz": 0.0},
@@ -323,7 +340,33 @@ def test_write_bias_curve_ecsv_writes_combined_table(tmp_path):
     assert table["Proton error (Hz)"][1] == pytest.approx(0.0)
 
     output_text = output_file.read_text(encoding="utf-8")
-    assert "220 100.12 1.23 5.99 0.46" in output_text
+    assert "220 100.12 1.23 nan 5.99 0.46" in output_text
+
+
+def test_bias_curve_table_has_nsb_upper_limit_without_nsb_table_file(tmp_test_directory):
+    for run, (threshold, n_triggers) in enumerate([(220, 5), (240, 0)], start=1):
+        file_name = f"gamma_run{run:06d}"
+        hdf5_file = tmp_test_directory / f"{file_name}.reduced_event_data.hdf5"
+        _write_file_info_hdf5(hdf5_file, f"{file_name}.simtel.zst", threshold=threshold)
+        for path, n_rows in (("SHOWERS", 100), ("TRIGGERS", n_triggers)):
+            Table({"event_id": np.arange(n_rows)}).write(
+                hdf5_file, path=path, format="hdf5", append=True
+            )
+    output_file = tmp_test_directory / "bias.ecsv"
+
+    # no nsb_table_file: the bias-curve table is the only NSB output
+    nsb_stats = bias_curve_generator._extract_nsb_rates(
+        _base_args(tmp_test_directory), time_window=0.001
+    )
+    bias_curve_generator._write_bias_curve_ecsv(
+        nsb_stats, {260: {"rate_hz": 7.0, "error_hz": 0.0}}, output_file
+    )
+
+    table = Table.read(output_file, format="ascii.ecsv")
+    assert list(table["threshold"]) == [220, 240, 260]
+    np.testing.assert_allclose(table["NSB rate (Hz)"], [50.0, 0.0, np.nan])
+    # 95 % upper limit of 3 counts in 100 events of 1 ms
+    np.testing.assert_allclose(table["NSB upper limit (Hz)"], [np.nan, 30.0, np.nan])
 
 
 def test_generate_bias_curves_raises_when_no_nsb_inputs_exist(tmp_path):

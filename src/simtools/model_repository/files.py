@@ -59,7 +59,10 @@ def _merge_production_table(model_dict, array_element, model_name, parameter_dic
             "deprecated_parameters": [],
         },
     )
-    if array_element in ("configuration_corsika", "configuration_sim_telarray"):
+    if array_element == "configuration_corsika":
+        for scope, parameters in parameter_dict["parameters"].items():
+            model_dict[collection]["parameters"].setdefault(scope, {}).update(parameters)
+    elif array_element == "configuration_sim_telarray":
         model_dict[collection]["parameters"] = parameter_dict["parameters"]
     else:
         model_dict[collection]["parameters"].setdefault(array_element, {}).update(
@@ -71,8 +74,10 @@ def _merge_production_table(model_dict, array_element, model_name, parameter_dic
         ]
     except KeyError:
         pass
-    if "deprecated_parameters" in parameter_dict:
-        model_dict[collection]["deprecated_parameters"] = parameter_dict["deprecated_parameters"]
+    deprecated = model_dict[collection]["deprecated_parameters"]
+    for name in parameter_dict.get("deprecated_parameters", []):
+        if name not in deprecated:
+            deprecated.append(name)
 
 
 def _remove_deprecated_model_parameters(model_dict):

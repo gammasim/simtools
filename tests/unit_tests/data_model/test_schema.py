@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 
 import logging
+import urllib.error
 from pathlib import Path
 
 import jsonschema
@@ -12,6 +13,8 @@ from packaging.specifiers import InvalidSpecifier
 from simtools.constants import (
     MODEL_PARAMETER_SCHEMA_PATH,
     SCHEMA_PATH,
+    SCHEMA_URL_BASE,
+    SCHEMA_URL_PATH,
 )
 from simtools.data_model import schema
 from simtools.io import ascii_handler
@@ -137,6 +140,151 @@ def test_validate_dict_using_schema(tmp_test_directory, caplog):
         schema.validate_dict_using_schema(invalid_data, schema_file)
 
 
+@pytest.mark.parametrize(
+    "window_parameters",
+    [
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 2.0, "unit": "cm"},
+        },
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 2.0, "unit": "cm"},
+            "flat_rim": True,
+        },
+        {
+            "shape": "flat",
+            "thickness": {"value": 0.5, "unit": "cm"},
+            "aperture_diameter": {"value": 235.15, "unit": "cm"},
+            "outer_diameter": {"value": 250.34, "unit": "cm"},
+            "flange_offset": {"value": 0.0, "unit": "cm"},
+        },
+        {
+            "shape": "sphere",
+            "radius_of_curvature": {"value": 3.5, "unit": "m"},
+            "thickness": {"value": 5.0, "unit": "mm"},
+            "aperture_diameter": {"value": 2351.5, "unit": "mm"},
+            "outer_diameter": {"value": 2.5034, "unit": "m"},
+            "flange_offset": {"value": 20.0, "unit": "mm"},
+        },
+    ],
+)
+def test_camera_window_parameters_schema_accepts_valid_shapes(window_parameters):
+    parameter_schema = schema.get_model_parameter_schema("camera_window_parameters", "0.1.0")
+    schema.validate_dict_using_schema(
+        window_parameters,
+        json_schema=parameter_schema["data"][0]["json_schema"],
+        offline=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("window_parameters", "error"),
+    [
+        (
+            {
+                "shape": "dome",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+            },
+            "not valid under any|not one of",
+        ),
+        (
+            {
+                "shape": "sphere",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+            },
+            "radius_of_curvature",
+        ),
+        (
+            {
+                "shape": "flat",
+                "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "flat",
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+                "flat_rim": True,
+            },
+            "not valid under any",
+        ),
+        (
+            {
+                "shape": "sphere",
+                "radius_of_curvature": {"value": 350.0, "unit": "cm"},
+                "thickness": {"value": 0.5, "unit": "cm"},
+                "aperture_diameter": {"value": 235.15, "unit": "cm"},
+                "outer_diameter": {"value": 250.34, "unit": "cm"},
+                "flange_offset": {"value": 2.0, "unit": "cm"},
+                "flat_rim": True,
+                "opaque_rim": True,
+            },
+            "should not be valid under",
+        ),
+    ],
+)
+def test_camera_window_parameters_schema_rejects_invalid_shapes(window_parameters, error):
+    parameter_schema = schema.get_model_parameter_schema("camera_window_parameters", "0.1.0")
+    with pytest.raises(jsonschema.ValidationError, match=error):
+        schema.validate_dict_using_schema(
+            window_parameters,
+            json_schema=parameter_schema["data"][0]["json_schema"],
+            offline=True,
+        )
+
+
+@pytest.mark.parametrize(
+    ("thickness", "flange_offset", "error"),
+    [
+        (0.5, {"value": 2.0, "unit": "cm"}, "is not of type 'object'"),
+        ({"value": 0.5}, {"value": 2.0, "unit": "cm"}, "'unit' is a required property"),
+        ({"value": 0.5, "unit": "deg"}, {"value": 2.0, "unit": "cm"}, "'deg' is not one of"),
+        ({"value": 0.0, "unit": "cm"}, {"value": 2.0, "unit": "cm"}, "less than or equal to"),
+        ({"value": 0.5, "unit": "cm"}, {"value": -1.0, "unit": "cm"}, "less than the minimum"),
+    ],
+)
+def test_camera_window_parameters_schema_requires_length_quantities(
+    thickness, flange_offset, error
+):
+    parameter_schema = schema.get_model_parameter_schema("camera_window_parameters", "0.1.0")
+    window_parameters = {
+        "shape": "flat",
+        "thickness": thickness,
+        "aperture_diameter": {"value": 235.15, "unit": "cm"},
+        "outer_diameter": {"value": 250.34, "unit": "cm"},
+        "flange_offset": flange_offset,
+    }
+    with pytest.raises(jsonschema.ValidationError, match=error):
+        schema.validate_dict_using_schema(
+            window_parameters,
+            json_schema=parameter_schema["data"][0]["json_schema"],
+            offline=True,
+        )
+
+
 def _output_validation_workflow(*validations):
     """Build a minimal workflow containing composable output validators."""
     return {
@@ -186,7 +334,9 @@ def test_integration_configs_match_application_workflow_schema(config_file):
 
 
 def _mock_software_version(monkeypatch):
-    monkeypatch.setattr("simtools.runtime.dependencies.get_software_version", lambda _: "1.0.0")
+    monkeypatch.setattr(
+        "simtools.runtime.software_versions.get_software_version", lambda _: "1.0.0"
+    )
 
 
 @pytest.mark.parametrize(
@@ -474,3 +624,103 @@ def test_get_schema_version_from_data_reads_ctao_and_legacy_cta(data, expected):
 def test_get_schema_version_from_data_custom_observatory():
     data = {"veritas": {"reference": {"version": "1.2.3"}}}
     assert schema.get_schema_version_from_data(data, observatory="veritas") == "1.2.3"
+
+
+@pytest.mark.parametrize("ref", ["main", "v0.39.0", "local/meta-schema-url-robust"])
+def test_validate_meta_schema_url_resolves_simtools_schemas_locally(mocker, ref):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+    url = (
+        f"https://raw.githubusercontent.com/gammasim/simtools/{ref}/src/simtools/schemas/"
+        "model_parameter_and_data_schema.metaschema.yml"
+    )
+
+    schema._validate_meta_schema_url({"meta_schema_url": url})
+
+    urlopen.assert_not_called()
+
+
+def test_validate_meta_schema_url_missing_simtools_schema(mocker):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+    url = (
+        "https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/"
+        "does_not_exist.metaschema.yml"
+    )
+
+    with pytest.raises(FileNotFoundError, match=r"no file does_not_exist\.metaschema\.yml"):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+    urlopen.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    ["../constants.py", "/etc/hosts", "model_parameters/../../constants.py"],
+)
+def test_validate_meta_schema_url_rejects_paths_outside_schema_directory(mocker, relative_path):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+    url = f"{SCHEMA_URL_BASE}/main/{SCHEMA_URL_PATH}/{relative_path}"
+
+    with pytest.raises(FileNotFoundError, match=r"Meta schema URL does not exist"):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+    urlopen.assert_not_called()
+
+
+def test_validate_meta_schema_url_remote_exists(mocker):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+
+    schema._validate_meta_schema_url({"meta_schema_url": "https://schema.example.com/a.yml"})
+
+    urlopen.assert_called_once_with(
+        "https://schema.example.com/a.yml", timeout=schema.META_SCHEMA_URL_TIMEOUT_SECONDS
+    )
+
+
+@pytest.mark.parametrize("code", [404, 410])
+def test_validate_meta_schema_url_remote_not_found(mocker, code):
+    url = "https://schema.example.com/missing.yml"
+    urlopen = mocker.patch(
+        "simtools.data_model.schema.urllib.request.urlopen",
+        side_effect=urllib.error.HTTPError(url, code, "Not Found", None, None),
+    )
+    sleep = mocker.patch("simtools.data_model.schema.time.sleep")
+
+    with pytest.raises(FileNotFoundError, match=rf"does not exist: .*missing\.yml \(HTTP {code}\)"):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+    urlopen.assert_called_once()
+    sleep.assert_not_called()
+
+
+def test_validate_meta_schema_url_remote_retries_transient_errors(mocker, caplog):
+    url = "https://schema.example.com/a.yml"
+    urlopen = mocker.patch(
+        "simtools.data_model.schema.urllib.request.urlopen",
+        side_effect=[
+            urllib.error.HTTPError(url, 429, "Too Many Requests", None, None),
+            TimeoutError("read timed out"),
+            mocker.MagicMock(),
+        ],
+    )
+    sleep = mocker.patch("simtools.data_model.schema.time.sleep")
+
+    with caplog.at_level(logging.WARNING):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+
+    assert urlopen.call_count == 3
+    assert sleep.call_count == 2
+    assert "Attempt 1 of 3" in caplog.text
+    assert "read timed out" in caplog.text
+
+
+def test_validate_meta_schema_url_remote_unreachable(mocker):
+    url = "https://schema.example.com/a.yml"
+    urlopen = mocker.patch(
+        "simtools.data_model.schema.urllib.request.urlopen",
+        side_effect=urllib.error.URLError("Temporary failure in name resolution"),
+    )
+    sleep = mocker.patch("simtools.data_model.schema.time.sleep")
+
+    with pytest.raises(ConnectionError, match=r"after 3 attempts.*name resolution") as exc_info:
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+
+    assert urlopen.call_count == schema.META_SCHEMA_URL_ATTEMPTS
+    assert sleep.call_count == schema.META_SCHEMA_URL_ATTEMPTS - 1
+    assert isinstance(exc_info.value.__cause__, urllib.error.URLError)

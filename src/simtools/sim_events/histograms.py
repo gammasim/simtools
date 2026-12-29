@@ -398,7 +398,8 @@ class EventDataHistograms:
     ):
         """Accumulate one already-read event dataset into all configured histograms."""
         self._update_file_info(file_info_table, source_file=source_file)
-        self._update_data_range("angular_distance", triggered_data.angular_distance)
+        if triggered_data is not None:
+            self._update_data_range("angular_distance", triggered_data.angular_distance)
         current_histograms = self._define_histograms(event_data, triggered_data, shower_data)
         if self.energy_only:
             current_histograms = {

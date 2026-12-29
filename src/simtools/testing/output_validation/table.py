@@ -61,6 +61,8 @@ def _validate_range(path, column_name, column, rule):
     if range_rule.get("unit"):
         quantities = quantities.to(range_rule["unit"])
     values = np.asarray(quantities.value)
+    if range_rule.get("allow_nan", False):
+        values = values[~np.isnan(values)]
     inclusive = range_rule.get("inclusive", True)
     minimum = range_rule.get("minimum")
     maximum = range_rule.get("maximum")

@@ -31,21 +31,15 @@ _ARGUMENTS = (
         help="For time_traces: number of pixel traces",
     ),
     cli.ArgumentDefinition(
-        "pixel_step", type=int, default=10, help="Step between pixel ids for step plots"
+        "pixel_step",
+        type=int,
+        default=None,
+        help="Step between pixel ids (default: every pixel for waveforms, 10 for step traces)",
     ),
     cli.ArgumentDefinition(
         "max_pixels", type=int, default=None, help="Cap number of pixels for step traces"
     ),
     cli.ArgumentDefinition("vmax", type=float, default=None, help="Color scale vmax"),
-    cli.ArgumentDefinition(
-        "half_width", type=int, default=8, help="Half window width for integrated images"
-    ),
-    cli.ArgumentDefinition(
-        "offset",
-        type=int,
-        default=16,
-        help="offset between pedestal and peak windows (integrated_pedestal_image)",
-    ),
     cli.ArgumentDefinition(
         "sum_threshold",
         type=float,
@@ -53,22 +47,10 @@ _ARGUMENTS = (
         help="Minimum pixel sum to consider in peak timing",
     ),
     cli.ArgumentDefinition(
-        "peak_width", type=int, default=8, help="Expected peak width in samples"
-    ),
-    cli.ArgumentDefinition(
-        "examples", type=int, default=3, help="Number of example traces to draw"
-    ),
-    cli.ArgumentDefinition(
         "timing_bins",
         type=int,
         default=None,
         help="Number of bins for timing histogram (contiguous if not set)",
-    ),
-    cli.ArgumentDefinition(
-        "distance",
-        type=float,
-        default=None,
-        help="Optional distance annotation for event_image (same units as input expects)",
     ),
     cli.ArgumentDefinition(
         "event_id",
@@ -108,12 +90,11 @@ APPLICATION = ApplicationDefinition.for_module(
     arguments=(
         *_ARGUMENTS,
         cli.FIGURE_DPI(aliases=("dpi",)),
-        cli.SITE,
         cli.TELESCOPE,
         *cli.OUTPUT_PATH_ARGUMENTS,
-        *cli.OUTPUT_ARGUMENTS,
+        cli.OUTPUT_FILE,
     ),
-    excluded_standard_arguments=("figure_dpi",),
+    excluded_standard_arguments=("figure_dpi", "figure_format"),
     needs=("corsika", "output"),
 )
 

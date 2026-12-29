@@ -2,8 +2,8 @@
 
 [![LICENSE](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://github.com/gammasim/simtools/blob/main/LICENSE)
 [![release](https://img.shields.io/github/v/release/gammasim/simtools)](https://github.com/gammasim/simtools/releases)
-[![DOI](https://zenodo.org/badge/195011575.svg)](https://zenodo.org/badge/latestdoi/195011575)
-[![pypyi](https://badge.fury.io/py/gammasimtools.svg)](https://badge.fury.io/py/gammasimtools)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.6346696-blue)](https://doi.org/10.5281/zenodo.6346696)
+[![PyPI](https://badge.fury.io/py/gammasimtools.svg)](https://badge.fury.io/py/gammasimtools)
 
 **simtools** is a modular toolkit for managing simulation model parameters, configuring, running, and validating simulation productions for arrays of imaging atmospheric Cherenkov telescopes.
 
@@ -24,18 +24,24 @@
 - Interfaces for reading simulation model parameters from the [CTAO Simulation Models repository](https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-models)
 - Tools for preparing, configuring, running, and validating simulation productions
 - Applications for deriving and validating model parameters (see CTAO [Model setting and validation workflows](https://gitlab.cta-observatory.org/cta-science/simulations/simulation-model/simulation-model-parameter-setting))
-- Standardized interfaces and outputs independent of the simulation software (e.g., [CORSIKA](https://www.iap.kit.edu/corsika/) air shower simulations and [sim_telarray](https://www.mpi-hd.mpg.de/hfm/~bernlohr/sim_telarray/) telescope simulations)
+- Standardized interfaces and outputs for simulation chains combining
+  [CORSIKA7](https://gitlab.kit.edu/kit/airshowerphysics/corsika-legacy/corsika7) or
+  [CORSIKA8](https://gitlab.kit.edu/kit/airshowerphysics/corsika) for air showers with
+  [obdeect](https://github.com/gammasim/obdeect) or
+  [sim_telarray](https://www.mpi-hd.mpg.de/hfm/~bernlohr/sim_telarray/) for telescope simulations.
 - I/O and reporting tools for simulation models and production data
 
 ## Quick Start
 
-For users:
+For users with Python 3.14 or later:
 
 ```console
 pip install gammasimtools
 ```
 
 Copy [.env_template](https://github.com/gammasim/simtools/blob/main/.env_template) to `.env` and update the file to set up your environment.
+See [Getting Started](https://gammasim.github.io/simtools/user-guide/getting_started.html)
+for container images, simulation software installation, and access to simulation models.
 
 For developers:
 
@@ -44,7 +50,6 @@ git clone https://github.com/gammasim/simtools.git
 cd simtools
 python -m venv .venv
 source .venv/bin/activate
-# rehash (to avoid shell mixup in certain envs)
 pip install -e '.[tests,dev,doc]'
 ```
 

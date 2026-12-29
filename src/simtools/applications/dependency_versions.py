@@ -65,9 +65,9 @@ def _main_standalone():
 def _export_dependency_configuration(pyproject_path, output_format, extras):
     """Load the library exporter without requiring the full application stack."""
     # pylint: disable=import-outside-toplevel
-    from simtools.model_repository.dependency_versions import export_dependency_configuration
+    from simtools.build_catalog import export
 
-    return export_dependency_configuration(pyproject_path, output_format, extras)
+    return export.export_dependency_configuration(pyproject_path, output_format, extras)
 
 
 if __name__ == "__main__":

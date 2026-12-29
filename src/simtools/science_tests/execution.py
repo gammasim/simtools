@@ -30,13 +30,6 @@ from simtools.production_configuration.comparison import validate_comparison_inp
 from simtools.production_configuration.compatibility import preview
 from simtools.production_configuration.production_file_selection import normalize_for_comparison
 from simtools.production_configuration.trigger_histograms import validate_derived_workflow
-from simtools.runners.simtools_runner import (
-    apply_execution_overrides,
-    get_explicit_env_file,
-    model_source_options,
-    resolve_nested_configuration_files,
-    run_applications,
-)
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.acceptance import evaluate_products
 from simtools.science_tests.comparison_policy import (
@@ -58,6 +51,13 @@ from simtools.science_tests.reports import write_test_report
 from simtools.utils import names
 from simtools.utils.value_conversion import replace_placeholders_recursively
 from simtools.version import __version__, is_valid_revision
+from simtools.workflows.simtools_runner import (
+    apply_execution_overrides,
+    get_explicit_env_file,
+    model_source_options,
+    resolve_nested_configuration_files,
+    run_applications,
+)
 
 EXECUTION_LOG = "execution.log"
 WORKFLOW_RECORD = "workflow.yml"

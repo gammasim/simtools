@@ -22,6 +22,22 @@ applications:
     - path_descriptor: output_path
       file: ray_tracing_North_LSTN-01_d11.0km_za20.0deg_validate_optics.ecsv
       output_sub_path: results
+      validations:
+      - type: table
+        minimum_rows: 13
+        columns:
+          off axis angle:
+            allowed_values: [0.0, 0.5, 1.0, 1.5]
+          psf_deg:
+            range:
+              minimum: 0.04
+              maximum: 0.16
+              unit: deg
+          eff_area:
+            range:
+              minimum: 330.0
+              maximum: 390.0
+              unit: m2
   test_name: run
 schema_name: application_workflow.metaschema
 schema_version: 0.5.0

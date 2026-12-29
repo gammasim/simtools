@@ -15,7 +15,7 @@ from pathlib import Path
 from simtools.io import ascii_handler
 from simtools.job_execution import execution
 from simtools.job_execution.job import JobSpec
-from simtools.runners import simtools_runner
+from simtools.workflows import simtools_runner
 
 logger = logging.getLogger(__name__)
 _WORKFLOW_THREAD = threading.local()
