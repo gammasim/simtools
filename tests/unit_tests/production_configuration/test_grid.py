@@ -10,9 +10,10 @@ from astropy.utils import iers
 from simtools.production_configuration.grid import (
     MAX_SHOWERS_PER_RUN_ARGUMENT,
     NUMBER_OF_RUNS_ARGUMENT,
-    TOTAL_SHOWERS_ARGUMENT,
+    SHOWERS_PER_GRID_POINT_ARGUMENT,
     ProductionGridEngine,
     _build_rows_for_point,
+    _build_run_allocation,
     _generate_observation_grids_per_layout,
     _generate_observation_points_from_axes,
     _parse_axis_spec,
@@ -454,16 +455,16 @@ def test_resolve_shower_params_converts_showers_per_run_power_law(
         showers_per_run,
         power_law_parsed,
         showers_per_run_scaling,
-        total_showers,
-        total_showers_scaling,
+        showers_per_grid_point,
+        showers_per_grid_point_scaling,
     ) = _resolve_shower_params({"showers_per_run": 5, "showers_per_run_power_law": power_law})
 
     assert showers_per_run == 5
     assert power_law_parsed[0] == pytest.approx(expected_index)
     assert power_law_parsed[1] == expected_energy
     assert showers_per_run_scaling == "fixed"
-    assert total_showers is None
-    assert total_showers_scaling == "fixed"
+    assert showers_per_grid_point is None
+    assert showers_per_grid_point_scaling == "fixed"
 
 
 def test_build_rows_for_point_skips_energy_ranges_below_threshold():
@@ -483,7 +484,7 @@ def test_build_rows_for_point_skips_energy_ranges_below_threshold():
     assert all(row["showers_per_run"] == 5 for row in rows)
 
 
-def test_build_rows_for_point_rounds_total_showers_up_with_warning(caplog):
+def test_build_rows_for_point_rounds_showers_per_grid_point_up_with_warning(caplog):
     caplog.set_level("WARNING")
 
     rows = _build_rows_for_point(
@@ -494,7 +495,7 @@ def test_build_rows_for_point_rounds_total_showers_up_with_warning(caplog):
         showers_per_run_power_law=None,
         number_of_runs=2,
         run_number=1,
-        run_allocation=_RunAllocationConfig(total_showers=2500),
+        run_allocation=_RunAllocationConfig(showers_per_grid_point=2500),
     )
 
     assert [row["showers_per_run"] for row in rows] == [1000, 1000, 1000]
@@ -513,7 +514,7 @@ def test_build_rows_for_point_preserves_zenith_scaling_with_showers_cap():
         number_of_runs=1,
         run_number=1,
         run_allocation=_RunAllocationConfig(
-            total_showers=2500,
+            showers_per_grid_point=2500,
             max_showers_per_run=1000,
         ),
     )
@@ -521,7 +522,7 @@ def test_build_rows_for_point_preserves_zenith_scaling_with_showers_cap():
     assert [row["showers_per_run"] for row in rows] == [250] * 10
 
 
-def test_build_rows_for_point_caps_total_showers_rounding_warnings(caplog):
+def test_build_rows_for_point_caps_showers_per_grid_point_rounding_warnings(caplog):
     caplog.set_level("WARNING")
 
     _build_rows_for_point(
@@ -533,7 +534,7 @@ def test_build_rows_for_point_caps_total_showers_rounding_warnings(caplog):
         number_of_runs=1,
         run_number=1,
         run_allocation=_RunAllocationConfig(
-            total_showers=2500,
+            showers_per_grid_point=2500,
             rounding_warning_state={
                 "emitted_warnings": 0,
                 "max_warnings": 2,
@@ -550,14 +551,14 @@ def test_build_rows_for_point_caps_total_showers_rounding_warnings(caplog):
     suppression_warning_messages = [
         record.message
         for record in caplog.records
-        if "further total_showers rounding warnings will be suppressed" in record.message
+        if "further showers_per_grid_point rounding warnings will be suppressed" in record.message
     ]
 
     assert len(detailed_warning_messages) == 2
     assert len(suppression_warning_messages) == 1
 
 
-def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
+def test_build_rows_for_point_scales_showers_per_grid_point_with_zenith_scaled():
     rows = _build_rows_for_point(
         point_base={ZENITH_ANGLE_KEY: 60 * u.deg},
         energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
@@ -567,13 +568,74 @@ def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
         number_of_runs=1,
         run_number=1,
         run_allocation=_RunAllocationConfig(
-            total_showers=2500,
-            total_showers_scaling="zenith_scaled",
+            showers_per_grid_point=2500,
+            showers_per_grid_point_scaling="zenith_scaled",
         ),
     )
 
     assert [row["showers_per_run"] for row in rows] == [200, 200]
     assert [row["run_number"] for row in rows] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("mode", "key", "parameters"),
+    [
+        ("double_gaussian", "showers_per_grid_point_gaussians", [100, 0, 10, 0, 0, 1]),
+        ("sigmoid", "showers_per_grid_point_sigmoid", [50, 100, 0, 1]),
+    ],
+)
+def test_fitted_showers_per_grid_point_allocates_equal_runs_with_cap(mode, key, parameters):
+    allocation = _build_run_allocation({key: parameters, "max_showers_per_run": 40}, None, mode)
+    rows = _build_rows_for_point(
+        point_base={ZENITH_ANGLE_KEY: 0 * u.deg},
+        energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
+        lower_energy_threshold=None,
+        showers_per_run=40,
+        showers_per_run_power_law=None,
+        number_of_runs=1,
+        run_number=1,
+        run_allocation=allocation,
+    )
+    assert [row["showers_per_run"] for row in rows] == [34, 34, 34]
+    assert [row["run_index"] for row in rows] == [0, 1, 2]
+    assert len({row["grid_point_id"] for row in rows}) == 1
+
+
+@pytest.mark.parametrize(
+    ("cap", "scaling", "expected_runs", "expected_per_run"),
+    [(None, "fixed", 3, 40), (40, "cosine_zenith", 6, 17)],
+)
+def test_fitted_showers_per_grid_point_uses_run_size_scaling(
+    cap, scaling, expected_runs, expected_per_run
+):
+    allocation = _build_run_allocation(
+        {"showers_per_grid_point_sigmoid": [51, 100, 60, 1], "max_showers_per_run": cap},
+        None,
+        "sigmoid",
+    )
+    rows = _build_rows_for_point(
+        point_base={ZENITH_ANGLE_KEY: 60 * u.deg},
+        energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
+        lower_energy_threshold=None,
+        showers_per_run=40,
+        showers_per_run_power_law=None,
+        number_of_runs=1,
+        run_number=1,
+        run_allocation=allocation,
+        showers_per_run_scaling=scaling,
+    )
+    assert len(rows) == expected_runs
+    assert {row["showers_per_run"] for row in rows} == {expected_per_run}
+
+
+@pytest.mark.parametrize("conflict", ["showers_per_grid_point", "number_of_runs"])
+def test_fitted_showers_per_grid_point_rejects_conflicting_allocation(conflict):
+    options = {"showers_per_grid_point_sigmoid": [50, 100, 0, 1]}
+    showers_per_grid_point = 100 if conflict == "showers_per_grid_point" else None
+    if conflict == "number_of_runs":
+        options["number_of_runs"] = 2
+    with pytest.raises(ValueError, match=conflict):
+        _build_run_allocation(options, showers_per_grid_point, "sigmoid")
 
 
 def test_generate_observation_points_from_axes_adds_lookup_limits():
@@ -711,22 +773,37 @@ def test_build_simulation_jobs_propagates_explicit_hadronic_transition_energy(
 
 
 @patch("simtools.production_configuration.grid._generate_observation_grids_per_layout")
-def test_build_simulation_jobs_raises_for_total_showers_and_number_of_runs(
+def test_build_simulation_jobs_raises_for_showers_per_grid_point_and_number_of_runs(
     mock_generate_observation_grids_per_layout,
 ):
     mock_generate_observation_grids_per_layout.return_value = ({"alpha": []}, {"6.3.0": "alpha"})
     args_dict = _base_simulation_jobs_args()
     args_dict[NUMBER_OF_RUNS_ARGUMENT] = 2
-    args_dict[TOTAL_SHOWERS_ARGUMENT] = 100
+    args_dict[SHOWERS_PER_GRID_POINT_ARGUMENT] = 100
 
-    with pytest.raises(ValueError, match="total_showers and number_of_runs"):
+    with pytest.raises(ValueError, match="showers_per_grid_point and number_of_runs"):
         build_simulation_jobs(args_dict)
+
+
+def test_grid_rejects_total_showers_input(tmp_test_directory):
+    args = _base_simulation_jobs_args()
+    args.update(
+        simulation_software=["corsika", "sim_telarray"],
+        number_of_runs=None,
+        total_showers=2500,
+        showers_per_run=1000,
+    )
+    message = "total_showers.*Use 'showers_per_grid_point'"
+    with pytest.raises(ValueError, match=message):
+        build_simulation_jobs(args)
+    with pytest.raises(ValueError, match=message):
+        generate_job_grid(args, tmp_test_directory / "job_grid.ecsv")
 
 
 @pytest.mark.parametrize("maximum", [0, -1])
 def test_build_simulation_jobs_rejects_non_positive_maximum(maximum):
     args_dict = _base_simulation_jobs_args()
-    args_dict[TOTAL_SHOWERS_ARGUMENT] = 2500
+    args_dict[SHOWERS_PER_GRID_POINT_ARGUMENT] = 2500
     args_dict[NUMBER_OF_RUNS_ARGUMENT] = None
     args_dict[MAX_SHOWERS_PER_RUN_ARGUMENT] = maximum
 
@@ -774,7 +851,7 @@ def test_build_axes_dict_from_cli_args_raises_for_missing_required_axes():
         )
 
 
-def test_build_rows_for_point_skips_when_effective_total_showers_is_zero():
+def test_build_rows_for_point_skips_when_effective_showers_per_grid_point_is_zero():
     rows = _build_rows_for_point(
         point_base={"primary": "gamma", ZENITH_ANGLE_KEY: 20 * u.deg},
         energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
@@ -783,7 +860,7 @@ def test_build_rows_for_point_skips_when_effective_total_showers_is_zero():
         showers_per_run_power_law=None,
         number_of_runs=1,
         run_number=1,
-        run_allocation=_RunAllocationConfig(total_showers=0),
+        run_allocation=_RunAllocationConfig(showers_per_grid_point=0),
     )
 
     assert rows == []

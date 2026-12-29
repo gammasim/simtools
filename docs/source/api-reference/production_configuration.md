@@ -89,6 +89,13 @@ related production-configuration helpers used by the supported workflows.
    :members:
 ```
 
+## showers_per_grid_point
+
+```{eval-rst}
+.. automodule:: production_configuration.showers_per_grid_point
+   :members:
+```
+
 ## production_metadata
 
 ```{eval-rst}

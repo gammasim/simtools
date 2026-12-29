@@ -43,14 +43,17 @@ from simtools.production_configuration.jobs_io import (
 from simtools.production_configuration.production_definition import (
     production_definition_from_arguments,
 )
+from simtools.production_configuration.showers_per_grid_point import (
+    resolve_showers_per_grid_point_parameters,
+)
 from simtools.utils.value_conversion import ensure_list, parse_quantity_pair
 
 logger = logging.getLogger(__name__)
 
-TOTAL_SHOWERS_ROUNDING_WARNINGS_MAX_DEFAULT = 20
+SHOWERS_PER_GRID_POINT_ROUNDING_WARNINGS_MAX_DEFAULT = 20
 MAX_SHOWERS_PER_RUN_ARGUMENT = "max_showers_per_run"
 NUMBER_OF_RUNS_ARGUMENT = "number_of_runs"
-TOTAL_SHOWERS_ARGUMENT = "total_showers"
+SHOWERS_PER_GRID_POINT_ARGUMENT = "showers_per_grid_point"
 
 _GRID_AXIS_ENGINE_NAMES = {
     "azimuth": "azimuth",
@@ -510,9 +513,10 @@ def _in_range(values_deg, angle_range):
 class _RunAllocationConfig:
     """Run-count settings shared across all energy ranges at one grid point."""
 
-    total_showers: int | None = None
-    total_showers_scaling: str = "fixed"
+    showers_per_grid_point: int | None = None
+    showers_per_grid_point_scaling: str = "fixed"
     zenith_angle_scaling_factor: float = constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT
+    showers_per_grid_point_parameters: tuple[float, ...] | None = None
     max_showers_per_run: int | None = None
     rounding_warning_state: dict | None = None
 
@@ -863,6 +867,11 @@ def _parse_power_index_quantity(tokens, parameter_name):
 
 def _resolve_shower_params(args_dict):
     """Extract and convert shower-statistics parameters from an args dict."""
+    if "total_showers" in args_dict:
+        raise ValueError(
+            "Invalid grid input 'total_showers'. Use 'showers_per_grid_point' instead."
+        )
+
     showers_per_run = args_dict.get("showers_per_run")
     if showers_per_run is None:
         showers_per_run = args_dict.get(MAX_SHOWERS_PER_RUN_ARGUMENT)
@@ -877,8 +886,8 @@ def _resolve_shower_params(args_dict):
         showers_per_run,
         showers_per_run_power_law,
         args_dict.get("showers_per_run_scaling", "fixed"),
-        args_dict.get(TOTAL_SHOWERS_ARGUMENT),
-        args_dict.get("total_showers_scaling", "fixed"),
+        args_dict.get(SHOWERS_PER_GRID_POINT_ARGUMENT),
+        args_dict.get("showers_per_grid_point_scaling", "fixed"),
     )
 
 
@@ -993,7 +1002,10 @@ def _build_rows_for_point(
         )
 
         per_point_number_of_runs = number_of_runs
-        if run_allocation.total_showers is not None:
+        if (
+            run_allocation.showers_per_grid_point is not None
+            or run_allocation.showers_per_grid_point_parameters is not None
+        ):
             per_point_number_of_runs, selected_showers_per_run = compute_per_point_runs(
                 run_allocation, zenith_angle, selected_showers_per_run
             )
@@ -1091,7 +1103,7 @@ def _log_generated_row_summary(rows):
             summary["extrapolated_limits_rows"],
             EXTRAPOLATED_LIMITS_KEY,
         )
-    logger.info("Total showers for the entire production: %d.", summary[TOTAL_SHOWERS_ARGUMENT])
+    logger.info("Total showers for the entire production: %d.", summary["total_showers"])
 
 
 def _resolve_nsb_rates_per_model_version(args_dict, model_versions, context=None):
@@ -1149,19 +1161,38 @@ def _generate_observation_grids_per_layout(
     return observation_grids_per_model_version, resolved_layout_names
 
 
-def _build_run_allocation(args_dict, total_showers, total_showers_scaling):
+def _build_run_allocation(args_dict, showers_per_grid_point, showers_per_grid_point_scaling):
     """Build the run-count allocation config and validate run-count arguments."""
-    if total_showers is not None and args_dict.get(NUMBER_OF_RUNS_ARGUMENT) is not None:
-        raise ValueError("total_showers and number_of_runs cannot be configured together.")
+    fitted_parameters = resolve_showers_per_grid_point_parameters(
+        args_dict, showers_per_grid_point_scaling
+    )
+    if fitted_parameters is not None and showers_per_grid_point is not None:
+        raise ValueError(
+            "showers_per_grid_point cannot be configured with "
+            f"{showers_per_grid_point_scaling} scaling."
+        )
+    if fitted_parameters is not None and args_dict.get(NUMBER_OF_RUNS_ARGUMENT) is not None:
+        raise ValueError(
+            f"{showers_per_grid_point_scaling} scaling cannot be configured with number_of_runs."
+        )
+    if showers_per_grid_point is not None and args_dict.get(NUMBER_OF_RUNS_ARGUMENT) is not None:
+        raise ValueError("showers_per_grid_point and number_of_runs cannot be configured together.")
     max_showers_per_run = args_dict.get(MAX_SHOWERS_PER_RUN_ARGUMENT)
-    if max_showers_per_run is not None and total_showers is None:
-        raise ValueError(f"{MAX_SHOWERS_PER_RUN_ARGUMENT} requires total_showers.")
+    if (
+        max_showers_per_run is not None
+        and showers_per_grid_point is None
+        and fitted_parameters is None
+    ):
+        raise ValueError(
+            f"{MAX_SHOWERS_PER_RUN_ARGUMENT} requires showers_per_grid_point or a fitted scaling."
+        )
     if max_showers_per_run is not None and int(max_showers_per_run) < 1:
         raise ValueError(f"{MAX_SHOWERS_PER_RUN_ARGUMENT} must be a positive integer.")
 
     return _RunAllocationConfig(
-        total_showers=total_showers,
-        total_showers_scaling=total_showers_scaling,
+        showers_per_grid_point=showers_per_grid_point,
+        showers_per_grid_point_scaling=showers_per_grid_point_scaling,
+        showers_per_grid_point_parameters=fitted_parameters,
         zenith_angle_scaling_factor=float(
             args_dict.get(
                 "zenith_angle_scaling_factor", constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT
@@ -1174,8 +1205,8 @@ def _build_run_allocation(args_dict, total_showers, total_showers_scaling):
                 0,
                 int(
                     args_dict.get(
-                        "max_total_showers_rounding_warnings",
-                        TOTAL_SHOWERS_ROUNDING_WARNINGS_MAX_DEFAULT,
+                        "max_showers_per_grid_point_rounding_warnings",
+                        SHOWERS_PER_GRID_POINT_ROUNDING_WARNINGS_MAX_DEFAULT,
                     )
                 ),
             ),
@@ -1205,10 +1236,12 @@ def build_simulation_jobs(args_dict, context=None):
         showers_per_run,
         showers_per_run_power_law,
         showers_per_run_scaling,
-        total_showers,
-        total_showers_scaling,
+        showers_per_grid_point,
+        showers_per_grid_point_scaling,
     ) = _resolve_shower_params(args_dict)
-    run_allocation = _build_run_allocation(args_dict, total_showers, total_showers_scaling)
+    run_allocation = _build_run_allocation(
+        args_dict, showers_per_grid_point, showers_per_grid_point_scaling
+    )
     energy_max_scaling = _resolve_energy_max_scaling(args_dict)
 
     number_of_runs = int(args_dict.get(NUMBER_OF_RUNS_ARGUMENT) or 1)

@@ -116,7 +116,7 @@ CORSIKA_LE_INTERACTION = "urqmd"
 CORSIKA_INTERACTION_TABLE_PATH = (
     "/workdir/external/simpipe/simulation_software/corsika7-interaction-tables/interaction-tables/"
 )
-# Default exponential factor for zenith-dependent total shower scaling.
+# Default exponential factor for zenith-dependent scaling of showers per grid point.
 # Derived by the LST team for a 4-LST array, likely different for other array layouts.
 ZENITH_ANGLE_SCALING_FACTOR_DEFAULT = 3.9781
 
