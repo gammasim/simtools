@@ -245,3 +245,39 @@ Summary generation does not scan candidate or baseline data. If those files chan
 runner, rerun the affected tests to refresh their results.
 
 The runner records effective execution settings with each external workflow.
+
+## Browse an offline review
+
+Set `SIMTOOLS_SCIENCE_TESTS_ROOT` to the same absolute storage root used by the
+runner when the context references it. Place a `review.yml` beside `release.yml`.
+
+```yaml
+telescopes: [MSTN-01]
+calibration_devices: [MSFN-01]
+associations:
+  MSFN-01: [MSTN-01]
+sites: [North]
+layouts:
+  - {site: North, name: CTAO-North-Alpha}
+computing_resources: true
+```
+
+Use exact model names. Associate devices and groups only with known instruments.
+Each member retains its own results. An association identifies the source telescope
+and does not establish a separate calibration-device measurement.
+
+```bash
+simtools-review-science-tests --release_dir "$release/science_tests" --output_dir tmp-review
+```
+
+Open `tmp-review/README.md`. The selection controls presentation only.
+The runner's release verdict and site statuses remain authoritative. A missing,
+dry-run or mismatched summary cannot supply current measurements. Each test
+uses its declared reference, so an unavailable baseline need not hide a different
+comparison. Restore the matching definitions and original context to review an
+archived campaign. No simulation or comparison jobs are submitted.
+
+Use a separate, empty directory for the first build. Keep its local
+`.science-review.json` manifest for subsequent builds. The command refuses to
+replace edited or unrelated files. Copy only reviewed Markdown and linked PNGs
+to the release's `review/` directory.

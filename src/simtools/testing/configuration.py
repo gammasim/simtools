@@ -288,7 +288,9 @@ def _prepare_test_options(config, output_path, model_version=None, test_resource
 def _relocate_output_paths(config, output_path):
     """Relocate configured output directories and paths beneath them together."""
     output_roots = [
-        Path(config[key]) for key in ("output_path", "grid_output_path") if key in config
+        Path(config[key])
+        for key in ("output_path", "grid_output_path", "output_dir")
+        if key in config
     ]
     for key, value in config.items():
         if not isinstance(value, str | Path):

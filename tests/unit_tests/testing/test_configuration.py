@@ -203,6 +203,8 @@ def test_prepare_test_options_relocates_output_paths(tmp_test_directory):
     config = {
         "output_path": "results",
         "grid_output_path": "grid",
+        "output_dir": "review",
+        "review_figure": "review/figures/plot.png",
         "figure_file": "results/plots",
         "nsb_table_file": "results/nsb.ecsv",
         "proton_table_file": "results/proton.ecsv",

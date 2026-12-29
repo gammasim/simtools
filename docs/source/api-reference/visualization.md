@@ -212,3 +212,38 @@ the visualization module.
 .. automodule:: simtools.visualization.camera_window_plots
    :members:
 ```
+
+## review_bias
+
+```{eval-rst}
+.. automodule:: visualization.review_bias
+   :members:
+```
+
+## review_flasher
+
+```{eval-rst}
+.. automodule:: visualization.review_flasher
+   :members:
+```
+
+## review_gamma
+
+```{eval-rst}
+.. automodule:: visualization.review_gamma
+   :members:
+```
+
+## review_resources
+
+```{eval-rst}
+.. automodule:: visualization.review_resources
+   :members:
+```
+
+## review_records
+
+```{eval-rst}
+.. automodule:: visualization.review_records
+   :members:
+```

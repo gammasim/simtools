@@ -168,3 +168,31 @@ components, camera response, and night-sky-background rates.
 .. automodule:: simtools.science_tests.comparison_io
    :members:
 ```
+
+## review
+
+```{eval-rst}
+.. automodule:: science_tests.review
+   :members:
+```
+
+## review_results
+
+```{eval-rst}
+.. automodule:: science_tests.review_results
+   :members:
+```
+
+## review_sections
+
+```{eval-rst}
+.. automodule:: science_tests.review_sections
+   :members:
+```
+
+## review_selection
+
+```{eval-rst}
+.. automodule:: science_tests.review_selection
+   :members:
+```
