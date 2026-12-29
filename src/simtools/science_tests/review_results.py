@@ -83,14 +83,7 @@ def products(directory, test, entity):
         paths = [directory / entity / "bias_curve.ecsv"]
         paths.extend(sorted((directory / entity).glob("*_threshold/*.json")))
     elif test == "compare.atmospheres":
-        paths = [
-            directory / name
-            for name in (
-                "atmosphere_summary.json",
-                "atmosphere_profiles.pdf",
-                "atmosphere_transmission.pdf",
-            )
-        ]
+        paths = [directory / "atmosphere_summary.json"]
     elif test == "flasher_dc.scan":
         paths = [directory / "flasher_dc_pixels.ecsv", directory / "flasher_dc_summary.json"]
     elif test == "flasher_response.scan":
@@ -104,7 +97,6 @@ def products(directory, test, entity):
                 "resource_requirements.json",
                 "comparison_inventory.json",
                 "comparison_statistics.json",
-                "trigger-report.pdf",
             )
         ]
     return tuple(p for p in paths if p.is_file() and p.resolve() == p)

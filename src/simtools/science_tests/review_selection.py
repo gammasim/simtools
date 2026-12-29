@@ -5,6 +5,7 @@ from pathlib import Path
 from simtools.science_tests.definitions import VALID_NAME, load_yaml, validate_config
 
 _SELECTION_KEYS = ("telescopes", "calibration_devices", "sites", "layouts")
+_COMPUTING_FOLDER = "computing"
 
 
 def _load_review_selection(path, release_sites, entities, layouts_by_site):
@@ -25,6 +26,7 @@ def _load_review_selection(path, release_sites, entities, layouts_by_site):
 
 def _resolve_selection(selection, release_sites, entities, layouts_by_site):
     _validate_path_components(selection)
+    _validate_element_folders(selection)
 
     site_keys = {
         definition.get("site_label", key): key for key, definition in release_sites.items()
@@ -70,6 +72,23 @@ def _validate_path_components(selection):
         for value in values:
             if not VALID_NAME.fullmatch(value):
                 raise ValueError(f"Unsafe path component in review selection {key}: {value!r}")
+
+
+def _validate_element_folders(selection):
+    """Element folders share the output root with site folders and the computing page."""
+    reserved = {*selection["sites"], _COMPUTING_FOLDER}
+    for name in selection["telescopes"] + selection["calibration_devices"]:
+        if name in reserved:
+            raise ValueError(
+                f"Element name {name!r} clashes with a review site or computing folder; "
+                "rename the element or the site label in the review selection."
+            )
+    both = sorted(set(selection["telescopes"]) & set(selection["calibration_devices"]))
+    if both:
+        raise ValueError(
+            f"Names {both} are listed in both telescopes and calibration_devices; "
+            "each element folder must appear once. Keep each name in one list."
+        )
 
 
 def load_selection(bundle, path):

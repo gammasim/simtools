@@ -85,6 +85,24 @@ def test_rebuild_is_repeatable_and_drops_stale_figures(pilot):
     assert not list(output.rglob("*.png"))
 
 
+def test_tree_has_element_site_layout_and_computing_folders(pilot):
+    root, output = pilot
+    index = review.generate_review(root, output)
+    assert "(MSTN-01/README.md)" in index.read_text()
+    assert (output / "MSTN-01" / "README.md").is_file()
+    assert (output / "ILLN-01" / "README.md").is_file()
+    assert (output / "North" / "README.md").is_file()
+    assert (output / "computing" / "README.md").is_file()
+    layout = output / "North" / "CTAO-north" / "README.md"
+    assert layout.is_file()
+    assert layout.read_text().startswith("[Science review](../../README.md)")
+    assert (
+        (output / "MSTN-01" / "README.md").read_text().startswith("[Science review](../README.md)")
+    )
+    assert not (output / "telescopes").exists()
+    assert not (output / "calibration").exists()
+
+
 def test_rebuild_preserves_manual_edits_and_rejects_raw_destination(pilot):
     root, output = pilot
     output.mkdir()
@@ -102,28 +120,6 @@ def test_cell_distinguishes_zero_and_missing():
     assert review._cell(None) == "Unavailable"
     assert review._cell(0.0) == "0"
     assert review._cell("a|b\nc") == r"a\|b c"
-
-
-def test_archived_observation_cannot_restore_verdict(pilot):
-    root, output = pilot
-    config_path = root / "review.yml"
-    config = yaml.safe_load(config_path.read_text())
-    config["archived_examples"] = {"derive.bias_curves": "v2"}
-    _write(config_path, config)
-    (root / "reports" / "release-summary.json").unlink()
-    index = review.generate_review(root, output)
-    page = (output / "telescopes" / "MSTN-01" / "README.md").read_text()
-    assert "Unavailable" in index.read_text()
-    assert "excluded from qualification" in page
-    assert "Archived" in page
-    assert len(list(output.rglob("*.png"))) == 1
-    assert "run-1" not in page
-    before = review._inventory(output)
-    config["archived_examples"] = {"derive.bias_curves": "v9"}
-    _write(config_path, config)
-    with pytest.raises(ValueError, match="not a configured source"):
-        review.generate_review(root, output)
-    assert before == review._inventory(output)
 
 
 def test_review_rejects_conflicting_device_association(pilot):

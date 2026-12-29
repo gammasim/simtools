@@ -118,3 +118,29 @@ def test_shared_device_selection_requires_exact_available_name(tmp_test_director
     path = write_selection(tmp_test_directory, calibration_devices=["MSFN-01"])
     with pytest.raises(ValueError, match="Unknown calibration_devices"):
         _load_review_selection(path, RELEASE_SITES, ENTITIES, LAYOUTS)
+
+
+def test_element_name_equal_to_selected_site_label_is_rejected(tmp_test_directory):
+    path = write_selection(tmp_test_directory, telescopes=["North"])
+    entities = {**ENTITIES, "telescopes": ["North", "MSTN-01"]}
+
+    with pytest.raises(ValueError, match="clashes with a review site or computing folder"):
+        _load_review_selection(path, RELEASE_SITES, entities, LAYOUTS)
+
+
+def test_element_name_computing_is_rejected(tmp_test_directory):
+    path = write_selection(tmp_test_directory, telescopes=["computing"])
+    entities = {**ENTITIES, "telescopes": ["computing", "MSTN-01"]}
+
+    with pytest.raises(ValueError, match="clashes with a review site or computing folder"):
+        _load_review_selection(path, RELEASE_SITES, entities, LAYOUTS)
+
+
+def test_name_in_telescopes_and_calibration_devices_is_rejected(tmp_test_directory):
+    path = write_selection(
+        tmp_test_directory, telescopes=["MSTN-01"], calibration_devices=["MSTN-01"]
+    )
+    entities = {**ENTITIES, "calibration_devices": ["MSTN-01"]}
+
+    with pytest.raises(ValueError, match="listed in both telescopes and calibration_devices"):
+        _load_review_selection(path, RELEASE_SITES, entities, LAYOUTS)

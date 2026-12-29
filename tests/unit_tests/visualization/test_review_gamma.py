@@ -2,7 +2,6 @@
 
 import json
 from dataclasses import replace
-from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -88,38 +87,6 @@ def test_missing_comparison_is_reported(tmp_test_directory):
     rendered = render(_section(root / "science-comparison.json"), root / "out")
     assert not rendered.figures
     assert any("Cannot read" in note for note in rendered.source_notes)
-
-
-def test_distribution_pages_use_indexed_layout(tmp_test_directory):
-    import shutil
-
-    from simtools.visualization.matplotlib_backend import pyplot as plt
-
-    root = Path(tmp_test_directory)
-    pdf = root / "trigger-report.pdf"
-    fig, axis = plt.subplots()
-    axis.plot([1, 2], [3, 4])
-    buffer = BytesIO()
-    fig.savefig(buffer, format="pdf")
-    pdf.write_bytes(buffer.getvalue())
-    assert pdf.is_file()
-    plt.close(fig)
-    path = root / "comparison_metrics.csv"
-    path.write_text(
-        "pair,array_layout,plot,scope,report_page,metric,value,valid\n"
-        "A,Alpha,core,whole_array,1,ks,0.2,True\n"
-        "B,Beta,other,whole_array,2,ks,0.3,True\n"
-    )
-
-    section = _section(path, "layout", "Alpha", "Alpha")
-    section = replace(section, candidate=ReviewSide("candidate", True, (path, pdf)))
-    result = render(section, root / "figures")
-    if shutil.which("pdftoppm"):
-        assert result.figures[0].path.name == "trigger-page-1.png", result.source_notes
-        assert result.figures[0].path.is_file()
-        assert len(result.figures) == 2
-    else:
-        assert "Poppler" in result.source_notes[0]
 
 
 def test_atmosphere_discloses_candidate_only(tmp_test_directory):

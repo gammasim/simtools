@@ -29,9 +29,10 @@ _TOPICS = {
 
 
 def pages(bundle, selection):
-    """Yield page paths, titles, and individual scopes without grouping statistics."""
+    """Yield page paths, titles, scopes, and calibration flags without grouping statistics."""
     sites = selection["site_keys"]
     for key in ("telescopes", "calibration_devices"):
+        calibration = key == "calibration_devices"
         for name in selection[key]:
             members = selection.get("associations", {}).get(name, [name])
             scopes = [
@@ -40,18 +41,23 @@ def pages(bundle, selection):
                 for site in sites
                 if member in bundle.suites[site].get("camera_telescopes", [])
             ]
-            folder = "telescopes" if key == "telescopes" else "calibration"
-            yield Path(folder, name), name, scopes
+            yield Path(name), name, scopes, calibration
     for site, label in zip(sites, selection["sites"], strict=True):
-        yield Path("sites", label), label, [("site", label, site)]
+        yield Path(label), label, [("site", label, site)], False
     for item in selection["layouts"]:
         name = item["name"]
-        yield Path("layouts", item["site"], name), name, [("layout", name, item["site_key"])]
+        yield (
+            Path(item["site"], name),
+            name,
+            [("layout", name, item["site_key"])],
+            False,
+        )
     if selection["computing_resources"]:
         yield (
             Path("computing"),
             "Computing resources",
             [("computing", "Computing resources", site) for site in sites],
+            False,
         )
 
 
@@ -118,12 +124,12 @@ def _section(bundle, snapshots, scope, test, topic):
     )
 
 
-def sections(bundle, snapshots, page, scopes, examples=None):
+def sections(bundle, snapshots, scopes, calibration):
     """Restrict each section to the declared scope, including flasher exclusions."""
     for scope in scopes:
         kind, name, site = scope
         suite = bundle.suites[site]
-        for test, topic in _tests(suite, kind, page.parts[0] == "calibration").items():
+        for test, topic in _tests(suite, kind, calibration).items():
             source = _OBSERVATIONS.get(topic, test)
             if topic == "flasher_dc" and name != _dc_telescope(bundle):
                 continue
@@ -146,36 +152,6 @@ def sections(bundle, snapshots, page, scopes, examples=None):
                 continue
             current = _section(bundle, snapshots, scope, test, topic)
             yield topic, current
-            example = _archived(current, snapshots, site, source, examples or {})
-            if example:
-                yield topic, example
-
-
-def _archived(current, snapshots, site, source, examples):
-    """Offer explicitly requested historical measurements in isolation only."""
-    label = examples.get(source)
-    if not label or current.candidate.available or current.reference.available:
-        return None
-    if label not in {current.candidate.name, current.reference.name}:
-        raise ValueError(f"{label} is not a configured source for {source}.")
-    bundle = snapshots[label][0]
-    if bundle is None or site not in bundle.suites:
-        return None
-    directory = bundle.release_dir / "reports" / site / source
-    paths = products(directory, source, current.entity_name)
-    if not paths:
-        return None
-    return ReviewSection(
-        current.entity_kind,
-        current.entity_name,
-        current.site,
-        source,
-        ReviewSide(label, True, paths),
-        ReviewSide("", False),
-        "archived example",
-        "excluded from qualification",
-        "Archived",
-    )
 
 
 def _dc_telescope(bundle):

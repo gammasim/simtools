@@ -48,13 +48,6 @@ definitions:
         uniqueItems: true
         items:
           $ref: '#/definitions/LayoutSelection'
-      archived_examples:
-        type: object
-        propertyNames:
-          enum: [derive.bias_curves, flasher_response.scan, compare.compute_resources]
-        additionalProperties:
-          type: string
-          pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
       associations:
         type: object
         propertyNames:

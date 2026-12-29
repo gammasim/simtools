@@ -116,7 +116,7 @@ def test_product_scope_excludes_other_telescopes(tmp_test_directory):
     assert products(directory, "flasher_response.scan", entity.name) == (summary,)
     assert not products(directory, "flasher_response.scan", "MSTN-02")
     for test, name in [
-        ("compare.atmospheres", "atmosphere_profiles.pdf"),
+        ("compare.atmospheres", "atmosphere_summary.json"),
         ("flasher_dc.scan", "flasher_dc_pixels.ecsv"),
         ("compare.compute_resources", "resource_requirements.json"),
     ]:

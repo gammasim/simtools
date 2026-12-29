@@ -102,12 +102,9 @@ def _write_page(directory, title, entries, model):
         destination = directory / "figures" / slug
         result = _render(section, topic, destination)
         plots += len(result.figures)
-        archived = section.runner_status == "Archived"
         if result.figures and len(highlights) < 3:
-            label = f"Archived / {section.site}" if archived else section.site
-            highlights.append(f"- **{label} / {_TOPICS[topic][0]}**: {result.finding}")
-        if not archived:
-            statuses.append(section.runner_status.replace("_", " "))
+            highlights.append(f"- **{section.site} / {_TOPICS[topic][0]}**: {result.finding}")
+        statuses.append(section.runner_status.replace("_", " "))
         lines.append(_heading(section, title, topic))
         lines.extend(_details(section, result, directory))
     if highlights:
@@ -147,14 +144,9 @@ def _write_review(bundle, selection, root):
     if summary:
         lines.extend(_attention(summary["results"]))
     lines.append("The verdict covers all required tests. Each row lists site-level results.")
-    if selection.get("archived_examples"):
-        lines.append(
-            "Plots labelled **archived** show earlier measurements only. "
-            "They do not count towards qualification."
-        )
     table = ["| Review | Site test statuses | Plots |", "| --- | --- | ---: |"]
-    for page, title, scopes in pages(bundle, selection):
-        entries = sections(bundle, snapshots, page, scopes, selection.get("archived_examples"))
+    for page, title, scopes, calibration in pages(bundle, selection):
+        entries = sections(bundle, snapshots, scopes, calibration)
         status, plots = _write_page(
             root / page, title, entries, {"label": label, "version": version, "root": root}
         )
@@ -217,8 +209,6 @@ def generate_review(release_dir, output_dir):
 
 
 def _heading(section, title, topic):
-    if section.runner_status == "Archived":
-        return "### Archived example"
     scope = section.site
     if section.entity_kind == "telescope" and section.entity_name != title:
         scope += f" / {section.entity_name}"

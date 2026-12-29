@@ -3,8 +3,6 @@
 import csv
 import json
 import math
-import shutil
-import subprocess
 from pathlib import Path
 
 from simtools.utils.names import validate_site_name
@@ -132,9 +130,6 @@ def _metrics(path, section, destination, figures, values, notes):
     except OSError:
         notes.append("Cannot read comparison metrics.")
         return
-    pdf = path.with_name("trigger-report.pdf")
-    if pdf in section.candidate.source_paths:
-        _distribution_pages(pdf, rows, section.layout, destination, figures, notes)
     _scalar_groups(rows, section.layout, destination, figures, values, notes)
 
 
@@ -195,84 +190,18 @@ def _plot_metrics(rows, metric, unit, destination, figures):
     )
 
 
-def _distribution_pages(pdf, rows, layout, destination, figures, notes):
-    """Reuse one labelled example per observable from simtools' compact PDF."""
-    selected = {}
-    for row in rows:
-        if row.get("array_layout") != layout or row.get("scope") != "whole_array":
-            continue
-        page = row.get("report_page", "").split(",")[0].strip()
-        if page.isdecimal() and int(page) > 0:
-            selected.setdefault(row["plot"], (page, row["pair"]))
-    for plot, (page, pair) in selected.items():
-        destination.mkdir(parents=True, exist_ok=True)
-        target = destination / f"trigger-page-{page}"
-        if not _pdf_page(pdf, page, target, notes):
-            continue
-        figures.append(
-            ReviewFigure(
-                target.with_suffix(".png"),
-                plot.replace("_", " "),
-                f"Example from pair {pair}, trigger report page {page}.",
-            )
-        )
-
-
-def _pdf_page(pdf, page, target, notes):
-    """Render a page selected by the original report index."""
-    converter = shutil.which("pdftoppm")
-    if not converter:
-        notes.append("Poppler is required to include plots from the saved PDF.")
-        return False
-    try:
-        subprocess.run(
-            [
-                converter,
-                "-f",
-                page,
-                "-l",
-                page,
-                "-singlefile",
-                "-scale-to",
-                "1440",
-                "-png",
-                str(pdf.resolve()),
-                str(target.resolve()),
-            ],
-            check=True,
-            capture_output=True,
-            timeout=30,
-        )
-    except OSError, subprocess.SubprocessError:
-        notes.append(f"Could not render {pdf.name} page {page}.")
-        return False
-    return True
-
-
 def render_atmosphere(section, destination):
-    """Include the original profile and transmission plots, keeping fallback provenance."""
-    files = section.candidate.source_paths
-    figures, notes = [], []
-    destination.mkdir(parents=True, exist_ok=True)
-    for path in files:
-        if path.suffix == ".json":
-            if json.loads(path.read_text(encoding="utf-8")).get("fallback_to_candidate"):
-                notes.append(
-                    "The reference atmosphere was unavailable. Only the candidate is shown."
-                )
-            continue
-        target = destination / path.stem
-        if _pdf_page(path, "1", target, notes):
-            figures.append(
-                ReviewFigure(
-                    target.with_suffix(".png"), path.stem.replace("_", " "), f"Source: {path.name}."
-                )
-            )
+    """Report the atmosphere summary, keeping its fallback provenance."""
+    notes = []
+    for path in section.candidate.source_paths:
+        if path.suffix == ".json" and json.loads(path.read_text(encoding="utf-8")).get(
+            "fallback_to_candidate"
+        ):
+            notes.append("The reference atmosphere was unavailable. Only the candidate is shown.")
     return ReviewRenderResult(
         destination,
         "Atmosphere",
         f"Atmosphere products for {section.site}.",
-        tuple(figures),
         source_notes=tuple(notes),
     )
 
