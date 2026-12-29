@@ -4,7 +4,7 @@ applications:
   docs:
     title: Generate an HA/Dec production grid
     summary: >-
-      Generate point-source simulation jobs at fixed hour-angle and declination offsets, applying
+      Generate diffuse simulation jobs at fixed hour-angle and declination grid points, applying
       tabulated CORSIKA limits.
   configuration:
     array_layout_name: LSTN-01
