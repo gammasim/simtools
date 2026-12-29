@@ -1,11 +1,11 @@
-"""Scaling of showers per run, energy ranges and total showers with zenith angle and energy."""
+"""Scaling of showers per run and per grid point, and of energy ranges."""
 
 import logging
 
 import numpy as np
 from astropy import units as u
 
-from simtools import constants
+from simtools.production_configuration.showers_per_grid_point import scale_showers_per_grid_point
 
 logger = logging.getLogger(__name__)
 
@@ -161,24 +161,8 @@ def clip_max_quantity(configured_max, lookup_max):
     return min(configured_max, lookup_max.to(configured_max.unit))
 
 
-def _scale_total_showers(
-    total_showers,
-    zenith_angle,
-    total_showers_scaling,
-    cos_scaling_factor=constants.ZENITH_ANGLE_SCALING_FACTOR_DEFAULT,
-):
-    """Return total showers adjusted for the selected scaling mode."""
-    if total_showers_scaling == "fixed":
-        return int(total_showers)
-    if total_showers_scaling == "zenith_scaled":
-        cos_zenith = np.cos(zenith_angle.to(u.rad).value)
-        scaled_total_showers = total_showers * np.exp(cos_scaling_factor * (cos_zenith - 1))
-        return int(np.ceil(scaled_total_showers))
-    raise ValueError(f"Unknown total_showers_scaling mode: {total_showers_scaling}")
-
-
 def _should_log_rounding_warning(rounding_warning_state):
-    """Return whether to log a total-showers rounding warning and update its state."""
+    """Return whether to log a showers-per-grid-point rounding warning and update its state."""
     if rounding_warning_state is None:
         return True
     if rounding_warning_state["emitted_warnings"] < rounding_warning_state["max_warnings"]:
@@ -186,8 +170,8 @@ def _should_log_rounding_warning(rounding_warning_state):
         return True
     if not rounding_warning_state.get("suppression_warning_emitted", False):
         logger.warning(
-            "Reached max_total_showers_rounding_warnings=%s; further total_showers "
-            "rounding warnings will be suppressed.",
+            "Reached max_showers_per_grid_point_rounding_warnings=%s; "
+            "further showers_per_grid_point rounding warnings will be suppressed.",
             rounding_warning_state["max_warnings"],
         )
         rounding_warning_state["suppression_warning_emitted"] = True
@@ -195,31 +179,36 @@ def _should_log_rounding_warning(rounding_warning_state):
 
 
 def compute_per_point_runs(run_allocation, zenith_angle, selected_showers_per_run):
-    """Compute the number of runs per point considering total-showers constraints."""
-    effective_total_showers = _scale_total_showers(
-        run_allocation.total_showers,
+    """Compute the number of runs per point from the showers per grid point."""
+    effective_showers_per_grid_point = scale_showers_per_grid_point(
+        run_allocation.showers_per_grid_point,
         zenith_angle,
-        run_allocation.total_showers_scaling,
+        run_allocation.showers_per_grid_point_scaling,
         cos_scaling_factor=run_allocation.zenith_angle_scaling_factor,
+        parameters=run_allocation.showers_per_grid_point_parameters,
     )
-    if effective_total_showers <= 0:
+    if effective_showers_per_grid_point <= 0:
         return 0, selected_showers_per_run
     if run_allocation.max_showers_per_run is not None:
         showers_per_run_limit = min(selected_showers_per_run, run_allocation.max_showers_per_run)
-        per_point_number_of_runs = int(np.ceil(effective_total_showers / showers_per_run_limit))
-        selected_showers_per_run = int(np.ceil(effective_total_showers / per_point_number_of_runs))
+        per_point_number_of_runs = int(
+            np.ceil(effective_showers_per_grid_point / showers_per_run_limit)
+        )
+        selected_showers_per_run = int(
+            np.ceil(effective_showers_per_grid_point / per_point_number_of_runs)
+        )
         return per_point_number_of_runs, selected_showers_per_run
     number_of_full_runs, remainder_showers = divmod(
-        effective_total_showers, selected_showers_per_run
+        effective_showers_per_grid_point, selected_showers_per_run
     )
     per_point_number_of_runs = number_of_full_runs + int(remainder_showers > 0)
     if remainder_showers > 0 and _should_log_rounding_warning(
         run_allocation.rounding_warning_state
     ):
         logger.warning(
-            "total_showers=%s is not divisible by showers_per_run=%s; "
+            "showers_per_grid_point=%s is not divisible by showers_per_run=%s; "
             "adjusting to %s to keep equal showers per run.",
-            effective_total_showers,
+            effective_showers_per_grid_point,
             selected_showers_per_run,
             per_point_number_of_runs * selected_showers_per_run,
         )

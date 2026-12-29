@@ -3,6 +3,7 @@
 import copy
 import io
 import logging
+import math
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -914,6 +915,21 @@ def test_source_offset_moves_primary_direction_not_pointing(mocker, run_context)
     assert config.get_config_parameter("PHIP") == pytest.approx([90.0, 90.0])
 
 
+def test_source_offset_file_name_angles_follow_pointing(mocker, run_context):
+    config = _off_axis_config(
+        mocker,
+        run_context,
+        source_offset=1.5 * u.deg,
+        source_position_angle=135.0 * u.deg,
+        azimuth_angle=180.0 * u.deg,
+    )
+    parameters = config.simulation_parameters
+    assert math.isclose(config.get_config_parameter("THETAP")[0], 21.086, abs_tol=0.001)
+    assert math.isclose(parameters.zenith_min, 20.0, abs_tol=1e-9)
+    assert math.isclose(parameters.zenith_angle, 20.0, abs_tol=1e-9)
+    assert math.isclose(parameters.azimuth_angle, 180.0, abs_tol=1e-9)
+
+
 def test_source_offset_towards_east(mocker, run_context):
     config = _off_axis_config(
         mocker,
@@ -946,6 +962,7 @@ def _corsika_file_config(
     phi_max,
     curved_min_angle=60 * u.deg,
     repository_parameters=None,
+    theta_max=None,
 ):
     """Create CorsikaConfig from a CORSIKA file with given event header angles.
 
@@ -966,7 +983,7 @@ def _corsika_file_config(
         "event_number": None,
         "particle_id": 14,
         "theta_min": theta,
-        "theta_max": theta,
+        "theta_max": theta if theta_max is None else theta_max,
         "phi_min": phi_min,
         "phi_max": phi_max,
         "viewcone_inner_angle": None,
@@ -1004,6 +1021,16 @@ def test_corsika_file_zenith_selects_curved_atmosphere(mocker, run_context):
 
     assert config.zenith_angle == pytest.approx(70.0)
     assert config.use_curved_atmosphere
+
+
+def test_corsika_file_name_zenith_is_lower_bound_of_file_range(mocker, run_context):
+    """File names of runs reading a CORSIKA file use the lower zenith bound of the file."""
+    config = _corsika_file_config(
+        mocker, run_context, theta=20.0, theta_max=40.0, phi_min=90.0, phi_max=90.0
+    )
+
+    assert math.isclose(config.zenith_angle, 30.0, abs_tol=1e-9)
+    assert math.isclose(config.simulation_parameters.zenith_min, 20.0, abs_tol=1e-9)
 
 
 def test_corsika_file_flat_atmosphere_below_threshold(mocker, run_context):
