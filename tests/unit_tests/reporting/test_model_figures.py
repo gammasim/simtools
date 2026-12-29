@@ -282,7 +282,8 @@ def test_write_flasher_pulse_shape_plots_skips_unmatched_parameter_version(run_c
     model_reader.read_production_table.assert_not_called()
 
 
-def test_generate_gauss_exponential_samples_match_requested_edge_widths():
+def test_generate_gauss_exponential_samples_use_rms_width_and_decay_time():
+    # Gaussian rms 1.2879 ns convolved with a 2.0961 ns exponential: 2.5 ns rise, 5 ns fall.
     times, rates = _generate_pulse_samples("Gauss-Exponential", 1.2879, 2.0961, 60)
     peak = rates.argmax()
     rising_low = np.interp(0.1, rates[: peak + 1], times[: peak + 1])
@@ -291,8 +292,8 @@ def test_generate_gauss_exponential_samples_match_requested_edge_widths():
     falling_low = np.interp(0.1, rates[peak:][::-1], times[peak:][::-1])
 
     assert np.isclose(rates[peak], 1.0)
-    assert np.isclose(rising_high - rising_low, 1.2879, atol=0.15)
-    assert np.isclose(falling_low - falling_high, 2.0961, atol=0.15)
+    assert np.isclose(rising_high - rising_low, 2.5, atol=0.15)
+    assert np.isclose(falling_low - falling_high, 5.0, atol=0.15)
 
 
 def test_supported_gauss_exponential_is_case_insensitive():

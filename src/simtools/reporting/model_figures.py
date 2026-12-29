@@ -216,21 +216,10 @@ def _write_flasher_model_figure(
 
     if image_path.is_file():
         file.write(
-            _flasher_caption(shape)
-            + f"![Flasher pulse profile for {shape} on {telescope_model}.]"
-            + f"({image_path.as_posix()})\n\n"
+            "The figure shows the normalized pulse profile for the selected values.\n\n"
+            f"![Flasher pulse profile for {shape} on {telescope_model}.]"
+            f"({image_path.as_posix()})\n\n"
         )
-
-
-def _flasher_caption(shape):
-    """Describe the source of the plotted pulse profile."""
-    if shape == "Gauss-Exponential":
-        return (
-            "The figure shows the pulse table produced by the current sim_telarray "
-            "configuration generator. Its width is interpreted as a 10-90 rise time "
-            "by that generator; the parameter schema describes it as an RMS width.\n\n"
-        )
-    return "The figure shows the normalized analytic pulse profile for the selected values.\n\n"
 
 
 def _latest_model_version(model_versions):
