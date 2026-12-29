@@ -692,8 +692,7 @@ def test_flasher_gauss_exponential_uses_simtel_table_writer(tmp_test_directory, 
         fadc_sum_bins=10,
         time_margin_ns=5.0,
     )
-    assert "interpreted as a 10-90 rise time" in buf.getvalue()
-    assert "schema describes it as an RMS width" in buf.getvalue()
+    assert "normalized pulse profile for the selected values" in buf.getvalue()
     assert list((Path(tmp_test_directory) / "_images").glob("flasher_pulse_shape_*.png"))
 
 

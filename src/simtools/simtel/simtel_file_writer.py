@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from simtools.simtel.pulse_shapes import generate_pulse_from_rise_fall_times
+from simtools.simtel.pulse_shapes import generate_gauss_expconv_pulse
 
 logger = logging.getLogger(__name__)
 
@@ -265,28 +265,25 @@ def write_light_pulse_table_gauss_exp_conv(
     exp_decay_ns,
     fadc_sum_bins,
     dt_ns=0.1,
-    rise_range=(0.1, 0.9),
-    fall_range=(0.9, 0.1),
     time_margin_ns=10.0,
 ):
     """Write a pulse table for a Gaussian convolved with a causal exponential.
+
+    The parameters follow ``flasher_pulse_shape`` and the sim_telarray parameters
+    ``laser_pulse_sigtime`` and ``laser_pulse_exptime``.
 
     Parameters
     ----------
     file_path : str or Path
         Destination path of the ASCII pulse table. Parent directory must exist.
     width_ns : float
-        Rise time in ns between the fractional levels defined by ``rise_range``.
+        Standard deviation (rms width) of the Gaussian in ns.
     exp_decay_ns : float
-        Fall time in ns between the fractional levels defined by ``fall_range``.
+        Decay time of the exponential in ns.
     fadc_sum_bins : int
         FADC integration window length in bins, used to set the time range.
     dt_ns : float, optional
         Time sampling step in ns.
-    rise_range : tuple[float, float], optional
-        Fractional amplitude bounds (low, high) for rise-time definition.
-    fall_range : tuple[float, float], optional
-        Fractional amplitude bounds (high, low) for fall-time definition.
     time_margin_ns : float, optional
         Extra margin in ns added to both ends of the time window.
 
@@ -301,22 +298,18 @@ def write_light_pulse_table_gauss_exp_conv(
         If ``width_ns`` or ``exp_decay_ns`` is None.
     """
     if width_ns is None or exp_decay_ns is None:
-        raise ValueError("width_ns (rise 10-90) and exp_decay_ns (fall 90-10) are required")
+        raise ValueError("width_ns (Gaussian rms) and exp_decay_ns (decay time) are required")
     logger.info(
         "Generating pulse-shape table with "
-        f"rise{int(rise_range[0] * 100)}-{int(rise_range[1] * 100)}={width_ns} ns, "
-        f"fall{int(fall_range[0] * 100)}-{int(fall_range[1] * 100)}={exp_decay_ns} ns, "
-        f"dt={dt_ns} ns"
+        f"Gaussian rms={width_ns} ns, exponential decay={exp_decay_ns} ns, dt={dt_ns} ns"
     )
     width = float(fadc_sum_bins)
     t_start_ns = -abs(time_margin_ns + width)
     t_stop_ns = +abs(time_margin_ns + width)
-    t, y = generate_pulse_from_rise_fall_times(
+    t, y = generate_gauss_expconv_pulse(
         width_ns,
         exp_decay_ns,
         dt_ns=dt_ns,
-        rise_range=rise_range,
-        fall_range=fall_range,
         t_start_ns=t_start_ns,
         t_stop_ns=t_stop_ns,
         center_on_peak=True,

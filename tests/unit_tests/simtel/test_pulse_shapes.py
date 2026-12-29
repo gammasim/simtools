@@ -2,7 +2,6 @@ import numpy as np
 
 from simtools.simtel.pulse_shapes import (
     generate_gauss_expconv_pulse,
-    generate_pulse_from_rise_fall_times,
     solve_sigma_tau_from_rise_fall,
 )
 
@@ -23,10 +22,12 @@ def test_generate_gauss_expconv_pulse_shape():
     assert np.max(left) <= 1.0
 
 
-def test_generate_pulse_from_risefall_roundtrip():
-    t, y = generate_pulse_from_rise_fall_times(2.5, 5.0, dt_ns=0.05)
-    assert y.size == t.size
-    assert np.isclose(y.max(), 1.0)
+def test_solved_sigma_tau_reproduce_rise_and_fall_times():
+    sigma, tau = solve_sigma_tau_from_rise_fall(2.5, 5.0, dt_ns=0.05)
+    t, y = generate_gauss_expconv_pulse(sigma, tau, dt_ns=0.05, t_start_ns=-20, t_stop_ns=40)
+    rise, fall = _measure_rise_fall_widths(t, y)
+    assert np.isclose(rise, 2.5, atol=0.05)
+    assert np.isclose(fall, 5.0, atol=0.05)
 
 
 def _measure_rise_fall_widths(t, y):

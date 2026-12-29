@@ -8,7 +8,7 @@ the light.
 
 import numpy as np
 
-from simtools.simtel.pulse_shapes import generate_pulse_from_rise_fall_times
+from simtools.simtel.pulse_shapes import generate_gauss_expconv_pulse
 
 SAMPLES = 201  # Nodes of a tabulated smooth profile.
 N_SIGMA = 5.0  # Range of a Gaussian profile in standard deviations.
@@ -61,16 +61,16 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
     shape: str
         ``TopHat`` (full width ``width_ns``), ``Gauss`` (standard deviation
         ``width_ns``), ``Exponential`` (decay time ``decay_ns``) or
-        ``Gauss-Exponential`` (10-90% rise time ``width_ns``, 90-10% fall time
-        ``decay_ns``, a Gaussian convolved with an exponential).
+        ``Gauss-Exponential`` (a Gaussian with standard deviation ``width_ns``
+        convolved with an exponential with decay time ``decay_ns``).
     width_ns, decay_ns: float
         Width and decay time [ns].
     samples: int
         Number of nodes of the smooth profiles.
     n_sigma: float
         Range of the profiles: ``n_sigma`` standard deviations (Gauss), ``4 n_sigma``
-        decay times (Exponential, down to exp(-20)), ``n_sigma`` times rise plus four
-        fall times on either side of the peak (Gauss-Exponential).
+        decay times (Exponential, down to exp(-20)), ``n_sigma`` times the standard
+        deviation plus four decay times on either side of the peak (Gauss-Exponential).
 
     Returns
     -------
@@ -85,9 +85,9 @@ def pulse_profile(shape, width_ns, decay_ns, samples=SAMPLES, n_sigma=N_SIGMA):
         return times, np.exp(-times / decay_ns)
     if name == "gauss-exponential":
         if width_ns <= 0.0 or decay_ns <= 0.0:
-            raise ValueError("A Gauss-Exponential pulse needs positive rise and fall times")
+            raise ValueError("A Gauss-Exponential pulse needs a positive width and decay time")
         span = n_sigma * (width_ns + 4.0 * decay_ns)
-        times, rates = generate_pulse_from_rise_fall_times(
+        times, rates = generate_gauss_expconv_pulse(
             width_ns,
             decay_ns,
             dt_ns=2.0 * span / (samples - 1),
