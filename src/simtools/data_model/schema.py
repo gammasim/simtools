@@ -17,6 +17,8 @@ from simtools.constants import (
     MODEL_PARAMETER_METASCHEMA,
     MODEL_PARAMETER_SCHEMA_PATH,
     SCHEMA_PATH,
+    SCHEMA_URL_BASE,
+    SCHEMA_URL_PATH,
 )
 from simtools.data_model import format_checkers, schema_loader
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, get_observatory_metadata
@@ -27,10 +29,9 @@ from simtools.version import check_version_constraint
 
 _logger = logging.getLogger(__name__)
 
-# Schema URLs of this repository; resolved against the installed schema directory.
+# Schema URLs of this repository (any git ref); resolved against the installed schema directory.
 SIMTOOLS_SCHEMA_URL_PATTERN = re.compile(
-    r"^https://raw\.githubusercontent\.com/gammasim/simtools/[^/]+/src/simtools/schemas/"
-    r"(?P<path>[^?#]+)$"
+    rf"^{re.escape(SCHEMA_URL_BASE)}/.+?/{re.escape(SCHEMA_URL_PATH)}/(?P<path>[^?#]+)$"
 )
 META_SCHEMA_URL_TIMEOUT_SECONDS = 10
 META_SCHEMA_URL_ATTEMPTS = 3
@@ -201,7 +202,7 @@ def _validate_meta_schema_url(data):
         return
 
     if match := SIMTOOLS_SCHEMA_URL_PATTERN.match(meta_schema_url):
-        if not (SCHEMA_PATH / match["path"]).is_file():
+        if not _is_installed_schema_file(match["path"]):
             raise FileNotFoundError(
                 f"Meta schema URL does not exist: {meta_schema_url} "
                 f"(no file {match['path']} in {SCHEMA_PATH})"
@@ -209,6 +210,13 @@ def _validate_meta_schema_url(data):
         return
 
     _check_remote_url_exists(meta_schema_url)
+
+
+def _is_installed_schema_file(relative_path):
+    """Return True if relative_path is an existing file inside the installed schema directory."""
+    schema_root = Path(SCHEMA_PATH).resolve()
+    candidate = (schema_root / relative_path).resolve()
+    return candidate.is_relative_to(schema_root) and candidate.is_file()
 
 
 def _check_remote_url_exists(url):

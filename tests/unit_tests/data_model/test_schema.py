@@ -13,6 +13,8 @@ from packaging.specifiers import InvalidSpecifier
 from simtools.constants import (
     MODEL_PARAMETER_SCHEMA_PATH,
     SCHEMA_PATH,
+    SCHEMA_URL_BASE,
+    SCHEMA_URL_PATH,
 )
 from simtools.data_model import schema
 from simtools.io import ascii_handler
@@ -624,7 +626,7 @@ def test_get_schema_version_from_data_custom_observatory():
     assert schema.get_schema_version_from_data(data, observatory="veritas") == "1.2.3"
 
 
-@pytest.mark.parametrize("ref", ["main", "v0.39.0"])
+@pytest.mark.parametrize("ref", ["main", "v0.39.0", "local/meta-schema-url-robust"])
 def test_validate_meta_schema_url_resolves_simtools_schemas_locally(mocker, ref):
     urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
     url = (
@@ -645,6 +647,19 @@ def test_validate_meta_schema_url_missing_simtools_schema(mocker):
     )
 
     with pytest.raises(FileNotFoundError, match=r"no file does_not_exist\.metaschema\.yml"):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+    urlopen.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    ["../constants.py", "/etc/hosts", "model_parameters/../../constants.py"],
+)
+def test_validate_meta_schema_url_rejects_paths_outside_schema_directory(mocker, relative_path):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+    url = f"{SCHEMA_URL_BASE}/main/{SCHEMA_URL_PATH}/{relative_path}"
+
+    with pytest.raises(FileNotFoundError, match=r"Meta schema URL does not exist"):
         schema._validate_meta_schema_url({"meta_schema_url": url})
     urlopen.assert_not_called()
 
