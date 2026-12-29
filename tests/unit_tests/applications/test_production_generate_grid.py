@@ -116,7 +116,7 @@ def test_full_parser_allows_max_showers_without_showers_per_run():
             "LSTN-01",
             "--primary",
             "gamma",
-            "--total_showers",
+            "--showers_per_grid_point",
             "2500",
             "--max_showers_per_run",
             "1000",
@@ -130,11 +130,15 @@ def test_full_parser_allows_max_showers_without_showers_per_run():
 @pytest.mark.parametrize(
     ("mode", "option", "values"),
     [
-        ("double_gaussian", "total_showers_gaussians", ["100", "-5", "30", "20", "35", "5"]),
-        ("sigmoid", "total_showers_sigmoid", ["50", "100", "30", "5"]),
+        (
+            "double_gaussian",
+            "showers_per_grid_point_gaussians",
+            ["100", "-5", "30", "20", "35", "5"],
+        ),
+        ("sigmoid", "showers_per_grid_point_sigmoid", ["50", "100", "30", "5"]),
     ],
 )
-def test_full_parser_accepts_fitted_target(mode, option, values):
+def test_full_parser_accepts_fitted_showers_per_grid_point(mode, option, values):
     args = _full_parser().parse_args(
         [
             "--model_version",
@@ -145,7 +149,7 @@ def test_full_parser_accepts_fitted_target(mode, option, values):
             "LSTN-01",
             "--primary",
             "proton",
-            "--total_showers_scaling",
+            "--showers_per_grid_point_scaling",
             mode,
             f"--{option}",
             *values,
@@ -153,9 +157,9 @@ def test_full_parser_accepts_fitted_target(mode, option, values):
             "100",
         ]
     )
-    assert args.total_showers_scaling == mode
+    assert args.showers_per_grid_point_scaling == mode
     assert getattr(args, option) == [float(value) for value in values]
-    assert args.total_showers is None
+    assert args.showers_per_grid_point is None
 
 
 @pytest.mark.parametrize("option", ["showers_per_run_power_law", "energy_max_scaling"])

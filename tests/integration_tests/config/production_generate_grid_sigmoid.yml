@@ -13,8 +13,8 @@ applications:
     energy_range: 30 GeV 300 GeV
     model_version: 7.0.0
     max_showers_per_run: 100
-    total_showers_scaling: sigmoid
-    total_showers_sigmoid: [100, 200, 30, 5]
+    showers_per_grid_point_scaling: sigmoid
+    showers_per_grid_point_sigmoid: [100, 200, 30, 5]
     output_file: job_grid_sigmoid.ecsv
     output_path: simtools-output
     primary: proton

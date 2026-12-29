@@ -13,8 +13,8 @@ applications:
     energy_range: 30 GeV 300 GeV
     model_version: 7.0.0
     max_showers_per_run: 200
-    total_showers_scaling: double_gaussian
-    total_showers_gaussians: [1000, 20, 10, 200, 40, 10]
+    showers_per_grid_point_scaling: double_gaussian
+    showers_per_grid_point_gaussians: [1000, 20, 10, 200, 40, 10]
     output_file: job_grid_double_gaussian.ecsv
     output_path: simtools-output
     primary: proton

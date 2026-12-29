@@ -6,7 +6,7 @@ from simtools.data_model import schema
 
 _DEFINITION_SCHEMA = SCHEMA_PATH / "production_definition.schema.yml"
 _SCHEMA_NAME = "production_definition"
-_SCHEMA_VERSION = "1.1.0"
+_SCHEMA_VERSION = "2.0.0"
 
 
 def production_definition_from_arguments(args_dict):
@@ -30,7 +30,7 @@ def production_definition_from_arguments(args_dict):
         },
         "job_sizes": {
             "showers_per_run": args_dict.get("showers_per_run"),
-            "total_showers": args_dict.get("total_showers"),
+            "showers_per_grid_point": args_dict.get("showers_per_grid_point"),
             "max_showers_per_run": args_dict.get("max_showers_per_run"),
         },
         "simulation_stages": stages,

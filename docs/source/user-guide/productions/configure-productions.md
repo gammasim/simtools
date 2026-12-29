@@ -24,7 +24,7 @@ The production context includes:
 - whether the pointing grid is horizontal (`azimuth`/`zenith`) or hour-angle (`ha`/`dec`);
 - the source-offset grid points;
 - the model version, which determines the NSB rate used by the production grid;
-- whether the number of runs is fixed or derived from a total shower target;
+- whether the number of runs is fixed or derived from the number of showers per grid point;
 - whether direction-dependent CORSIKA limits or zenith-dependent scaling should be applied.
 
 The CORSIKA and sim_telarray executable versions are not selected directly in the grid. They are
@@ -129,14 +129,14 @@ lookup-table limits.
 Production statistics can be configured in two common ways:
 
 - `number_of_runs` and `showers_per_run` when the number of jobs per grid point is fixed;
-- `total_showers` and `showers_per_run` when the number of jobs should be derived from a
-  physics-motivated total shower target.
+- `showers_per_grid_point` and `showers_per_run` when the number of jobs should be derived from a
+  physics-motivated number of showers per grid point and energy interval.
 
 The second mode rounds up the number of runs when the requested total is not divisible by the
 selected showers per run, so all runs at a grid point have the same shower count.
 
 For fixed-energy or wide-zenith productions, the grid generator also supports energy- and
-zenith-dependent scaling of showers per run, total showers, and maximum energy. The exact
+zenith-dependent scaling of showers per run, showers per grid point, and maximum energy. The exact
 formulae and parameter names are documented in the
 [simtools-production-generate-grid](../applications/simtools-production-generate-grid) reference.
 

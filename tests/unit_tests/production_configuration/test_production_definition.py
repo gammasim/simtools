@@ -15,7 +15,7 @@ def test_production_definition_from_grid_arguments():
             "run_number_offset": 4,
             "number_of_runs": 5,
             "showers_per_run": 100,
-            "total_showers": None,
+            "showers_per_grid_point": None,
             "max_showers_per_run": None,
             "simulation_software": ["corsika", "sim_telarray"],
         }
