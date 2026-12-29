@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 
 import logging
+import urllib.error
 from pathlib import Path
 
 import jsonschema
@@ -621,3 +622,90 @@ def test_get_schema_version_from_data_reads_ctao_and_legacy_cta(data, expected):
 def test_get_schema_version_from_data_custom_observatory():
     data = {"veritas": {"reference": {"version": "1.2.3"}}}
     assert schema.get_schema_version_from_data(data, observatory="veritas") == "1.2.3"
+
+
+@pytest.mark.parametrize("ref", ["main", "v0.39.0"])
+def test_validate_meta_schema_url_resolves_simtools_schemas_locally(mocker, ref):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+    url = (
+        f"https://raw.githubusercontent.com/gammasim/simtools/{ref}/src/simtools/schemas/"
+        "model_parameter_and_data_schema.metaschema.yml"
+    )
+
+    schema._validate_meta_schema_url({"meta_schema_url": url})
+
+    urlopen.assert_not_called()
+
+
+def test_validate_meta_schema_url_missing_simtools_schema(mocker):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+    url = (
+        "https://raw.githubusercontent.com/gammasim/simtools/main/src/simtools/schemas/"
+        "does_not_exist.metaschema.yml"
+    )
+
+    with pytest.raises(FileNotFoundError, match=r"no file does_not_exist\.metaschema\.yml"):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+    urlopen.assert_not_called()
+
+
+def test_validate_meta_schema_url_remote_exists(mocker):
+    urlopen = mocker.patch("simtools.data_model.schema.urllib.request.urlopen")
+
+    schema._validate_meta_schema_url({"meta_schema_url": "https://schema.example.com/a.yml"})
+
+    urlopen.assert_called_once_with(
+        "https://schema.example.com/a.yml", timeout=schema.META_SCHEMA_URL_TIMEOUT_SECONDS
+    )
+
+
+@pytest.mark.parametrize("code", [404, 410])
+def test_validate_meta_schema_url_remote_not_found(mocker, code):
+    url = "https://schema.example.com/missing.yml"
+    urlopen = mocker.patch(
+        "simtools.data_model.schema.urllib.request.urlopen",
+        side_effect=urllib.error.HTTPError(url, code, "Not Found", None, None),
+    )
+    sleep = mocker.patch("simtools.data_model.schema.time.sleep")
+
+    with pytest.raises(FileNotFoundError, match=rf"does not exist: .*missing\.yml \(HTTP {code}\)"):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+    urlopen.assert_called_once()
+    sleep.assert_not_called()
+
+
+def test_validate_meta_schema_url_remote_retries_transient_errors(mocker, caplog):
+    url = "https://schema.example.com/a.yml"
+    urlopen = mocker.patch(
+        "simtools.data_model.schema.urllib.request.urlopen",
+        side_effect=[
+            urllib.error.HTTPError(url, 429, "Too Many Requests", None, None),
+            TimeoutError("read timed out"),
+            mocker.MagicMock(),
+        ],
+    )
+    sleep = mocker.patch("simtools.data_model.schema.time.sleep")
+
+    with caplog.at_level(logging.WARNING):
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+
+    assert urlopen.call_count == 3
+    assert sleep.call_count == 2
+    assert "Attempt 1 of 3" in caplog.text
+    assert "read timed out" in caplog.text
+
+
+def test_validate_meta_schema_url_remote_unreachable(mocker):
+    url = "https://schema.example.com/a.yml"
+    urlopen = mocker.patch(
+        "simtools.data_model.schema.urllib.request.urlopen",
+        side_effect=urllib.error.URLError("Temporary failure in name resolution"),
+    )
+    sleep = mocker.patch("simtools.data_model.schema.time.sleep")
+
+    with pytest.raises(ConnectionError, match=r"after 3 attempts.*name resolution") as exc_info:
+        schema._validate_meta_schema_url({"meta_schema_url": url})
+
+    assert urlopen.call_count == schema.META_SCHEMA_URL_ATTEMPTS
+    assert sleep.call_count == schema.META_SCHEMA_URL_ATTEMPTS - 1
+    assert isinstance(exc_info.value.__cause__, urllib.error.URLError)

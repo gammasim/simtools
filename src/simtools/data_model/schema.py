@@ -1,6 +1,8 @@
 """Module providing functionality to read and validate dictionaries using schema."""
 
 import logging
+import re
+import time
 import urllib.error
 import urllib.request
 from functools import lru_cache
@@ -24,6 +26,15 @@ from simtools.utils import names, value_conversion
 from simtools.version import check_version_constraint
 
 _logger = logging.getLogger(__name__)
+
+# Schema URLs of this repository; resolved against the installed schema directory.
+SIMTOOLS_SCHEMA_URL_PATTERN = re.compile(
+    r"^https://raw\.githubusercontent\.com/gammasim/simtools/[^/]+/src/simtools/schemas/"
+    r"(?P<path>[^?#]+)$"
+)
+META_SCHEMA_URL_TIMEOUT_SECONDS = 10
+META_SCHEMA_URL_ATTEMPTS = 3
+META_SCHEMA_URL_RETRY_DELAY_SECONDS = 2
 
 
 def get_model_parameter_schema_files(schema_directory=MODEL_PARAMETER_SCHEMA_PATH):
@@ -169,19 +180,63 @@ def validate_dict_using_schema(
 
 
 def _validate_meta_schema_url(data):
-    """Validate meta_schema_url if present in data."""
+    """
+    Validate meta_schema_url if present in data.
+
+    URLs pointing to simtools schema files are checked against the installed schema
+    directory. Other URLs are requested remotely, with retries on transient failures.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the meta schema does not exist.
+    ConnectionError
+        If the existence of a remote meta schema cannot be verified.
+    """
     if not isinstance(data, dict):
         return
 
     meta_schema_url = data.get("meta_schema_url")
-    if meta_schema_url is not None:
+    if meta_schema_url is None:
+        return
+
+    if match := SIMTOOLS_SCHEMA_URL_PATTERN.match(meta_schema_url):
+        if not (SCHEMA_PATH / match["path"]).is_file():
+            raise FileNotFoundError(
+                f"Meta schema URL does not exist: {meta_schema_url} "
+                f"(no file {match['path']} in {SCHEMA_PATH})"
+            )
+        return
+
+    _check_remote_url_exists(meta_schema_url)
+
+
+def _check_remote_url_exists(url):
+    """Check that a remote URL exists, retrying on transient network or server errors."""
+    last_error = None
+    for attempt in range(1, META_SCHEMA_URL_ATTEMPTS + 1):
         try:
-            with urllib.request.urlopen(meta_schema_url, timeout=5) as response:
-                url_exists = response.status == 200
-        except urllib.error.URLError, AttributeError:
-            url_exists = False
-        if not url_exists:
-            raise FileNotFoundError(f"Meta schema URL does not exist: {meta_schema_url}")
+            with urllib.request.urlopen(url, timeout=META_SCHEMA_URL_TIMEOUT_SECONDS):
+                return
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code in (404, 410):
+                raise FileNotFoundError(
+                    f"Meta schema URL does not exist: {url} (HTTP {exc.code})"
+                ) from exc
+            last_error = exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_error = exc
+        if attempt < META_SCHEMA_URL_ATTEMPTS:
+            _logger.warning(
+                f"Attempt {attempt} of {META_SCHEMA_URL_ATTEMPTS} to reach meta schema URL "
+                f"{url} failed ({last_error}); retrying"
+            )
+            time.sleep(META_SCHEMA_URL_RETRY_DELAY_SECONDS * attempt)
+    raise ConnectionError(
+        f"Could not verify meta schema URL {url} after {META_SCHEMA_URL_ATTEMPTS} attempts "
+        f"({last_error}). Check network access to this URL."
+    ) from last_error
 
 
 @lru_cache
