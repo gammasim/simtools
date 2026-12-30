@@ -1,6 +1,7 @@
 """Unit tests for bias_curve_generator."""
 
 import json
+import math
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +16,7 @@ from simtools.configuration.commandline_parser import CommandLineParser
 from simtools.simtel import bias_curve_generator
 from simtools.simtel.telescope_trigger_rates import NoTriggeredEventsError
 from simtools.visualization.matplotlib_backend import pyplot as plt
+from tests.unit_tests.builders.tables import write_reduced_event_file
 
 PARAMETER_NAME = "parameter_name"
 
@@ -200,7 +202,7 @@ def test_calculate_proton_statistics_for_threshold_uses_all_rates(tmp_path, run_
 
     with patch(
         "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
-        side_effect=[10.0, 12.0, 20.0],
+        side_effect=[(10.0, 1.0), (12.0, 1.0), (20.0, 1.0)],
     ):
         stats = bias_curve_generator._calculate_proton_statistics_for_threshold(
             files, {}, run_context
@@ -208,8 +210,54 @@ def test_calculate_proton_statistics_for_threshold_uses_all_rates(tmp_path, run_
 
     assert stats["runs"] == {1: 10.0, 2: 12.0, 3: 20.0}
     assert stats["rate_hz"] == pytest.approx(14.0)
-    assert stats["error_hz"] > 0
+    # Run scatter (std / sqrt(3) = 3.055 Hz) exceeds the statistical error (sqrt(3) / 3 Hz).
+    assert stats["error_hz"] == pytest.approx(np.std([10.0, 12.0, 20.0], ddof=1) / np.sqrt(3))
     assert stats["num_runs"] == 3
+
+
+def test_calculate_proton_statistics_uses_statistical_error_above_scatter(
+    tmp_test_directory, run_context
+):
+    directory = Path(tmp_test_directory)
+    files = {
+        run: write_reduced_event_file(directory / f"run{run}.hdf5", simulated=[4], triggered=[2])
+        for run in (1, 2)
+    }
+
+    stats = bias_curve_generator._calculate_proton_statistics_for_threshold(
+        files, _base_args(directory), run_context
+    )
+
+    # Efficiency 0.5 +- 0.25 per run, averaged over two runs without scatter.
+    assert stats["rate_hz"] > 0
+    assert math.isclose(stats["error_hz"] / stats["rate_hz"], 0.5 / np.sqrt(2), rel_tol=1e-9)
+
+
+def test_trigger_threshold_from_single_triggered_proton_event(tmp_test_directory, run_context):
+    """A single run with one simulated and triggered event in a bin can be fitted."""
+    directory = Path(tmp_test_directory)
+    proton = {}
+    for threshold in (1, 3):
+        event_file = write_reduced_event_file(
+            directory / f"asum{threshold}.hdf5", simulated=[1, 5], triggered=[1, 0]
+        )
+        proton[threshold] = bias_curve_generator._calculate_proton_statistics_for_threshold(
+            {1: event_file}, _base_args(directory), run_context
+        )
+        # Efficiency error 1 / (1 + 1) of the fully efficient bin.
+        relative_error = proton[threshold]["error_hz"] / proton[threshold]["rate_hz"]
+        assert math.isclose(relative_error, 0.5, rel_tol=1e-9)
+
+    # The NSB rate falls by a decade per unit and crosses the flat proton curve at 2.
+    crossing_rate = 0.1 * proton[1]["rate_hz"]
+    nsb = {
+        t: {"rate_hz": crossing_rate * 10.0 ** (2 - t), "error_hz": crossing_rate * 10.0 ** (1 - t)}
+        for t in (1, 3)
+    }
+    threshold = bias_curve_generator._calculate_trigger_threshold(
+        {"scaling_factor": 1, "proton_intersection_fraction": 0.1}, nsb, proton
+    )
+    assert math.isclose(threshold, 2.0, rel_tol=1e-9)
 
 
 def test_calculate_proton_statistics_for_threshold_fails_on_lost_run(tmp_path, run_context):
@@ -218,7 +266,7 @@ def test_calculate_proton_statistics_for_threshold_fails_on_lost_run(tmp_path, r
     with (
         patch(
             "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
-            side_effect=[10.0, None],
+            side_effect=[(10.0, 1.0), None],
         ),
         pytest.raises(ValueError, match=r"run2\.hdf5"),
     ):
@@ -229,15 +277,12 @@ def test_calculate_proton_rate_for_file_with_array_layout(tmp_path, run_context)
     args = _base_args(tmp_path)
 
     with patch(
-        "simtools.simtel.bias_curve_generator.telescope_trigger_rates",
-        return_value={"array": 5 * u.Hz},
+        "simtools.simtel.bias_curve_generator.telescope_trigger_rates_with_errors",
+        return_value={"array": (5 * u.Hz, 0.5 * u.Hz)},
     ):
-        assert (
-            bias_curve_generator._calculate_proton_rate_for_file(
-                tmp_path / "events.hdf5", args, run_context
-            )
-            == 5
-        )
+        assert bias_curve_generator._calculate_proton_rate_for_file(
+            tmp_path / "events.hdf5", args, run_context
+        ) == pytest.approx((5.0, 0.5))
 
 
 def test_calculate_proton_rate_for_file_returns_zero_without_triggered_events(
@@ -246,15 +291,12 @@ def test_calculate_proton_rate_for_file_returns_zero_without_triggered_events(
     args = _base_args(tmp_path)
 
     with patch(
-        "simtools.simtel.bias_curve_generator.telescope_trigger_rates",
+        "simtools.simtel.bias_curve_generator.telescope_trigger_rates_with_errors",
         side_effect=NoTriggeredEventsError("No triggered events"),
     ):
-        assert (
-            bias_curve_generator._calculate_proton_rate_for_file(
-                tmp_path / "events.hdf5", args, run_context
-            )
-            == 0
-        )
+        assert bias_curve_generator._calculate_proton_rate_for_file(
+            tmp_path / "events.hdf5", args, run_context
+        ) == pytest.approx((0.0, 0.0))
 
 
 def test_calculate_proton_rate_for_file_logs_unexpected_error_with_file_name(
@@ -263,7 +305,7 @@ def test_calculate_proton_rate_for_file_logs_unexpected_error_with_file_name(
     args = _base_args(tmp_path)
 
     with patch(
-        "simtools.simtel.bias_curve_generator.telescope_trigger_rates",
+        "simtools.simtel.bias_curve_generator.telescope_trigger_rates_with_errors",
         side_effect=TypeError("'NoneType' object is not subscriptable"),
     ):
         assert (
@@ -430,7 +472,8 @@ def test_calculate_trigger_threshold_success():
 
     args = {"scaling_factor": 1.35, "proton_intersection_fraction": 0.1}
     threshold = bias_curve_generator._calculate_trigger_threshold(args, nsb_stats, proton_stats)
-    assert threshold == pytest.approx(231.81755150982445)
+    # Intersection of the fits weighted by the errors in log10(rate).
+    assert threshold == pytest.approx(235.018393199691)
 
 
 def test_calculate_trigger_threshold_no_valid_points():
@@ -446,16 +489,16 @@ def test_calculate_trigger_threshold_no_valid_points():
 def test_calculate_trigger_threshold_no_intersection():
     """Test that ValueError is raised when curves don't intersect."""
     args = {"scaling_factor": 1.35, "proton_intersection_fraction": 0.1}
-    # NSB rates are always higher than 1.35*proton rates
+    # Parallel curves: NSB rates are always higher than the scaled proton rates
     nsb_stats = {
         220: {"rate_hz": 1000.0, "error_hz": 50.0},
         250: {"rate_hz": 800.0, "error_hz": 30.0},
-        280: {"rate_hz": 600.0, "error_hz": 20.0},
+        280: {"rate_hz": 640.0, "error_hz": 20.0},
     }
     proton_stats = {
         220: {"rate_hz": 500.0, "error_hz": 40.0},
         250: {"rate_hz": 400.0, "error_hz": 25.0},
-        280: {"rate_hz": 300.0, "error_hz": 15.0},
+        280: {"rate_hz": 320.0, "error_hz": 15.0},
     }
 
     with pytest.raises(ValueError, match="Could not find intersection point"):
@@ -680,7 +723,7 @@ def test_calculate_proton_statistics_single_run(tmp_path, run_context):
 
     with patch(
         "simtools.simtel.bias_curve_generator._calculate_proton_rate_for_file",
-        return_value=10.0,
+        return_value=(10.0, 0.5),
     ):
         stats = bias_curve_generator._calculate_proton_statistics_for_threshold(
             files, {}, run_context
@@ -688,7 +731,7 @@ def test_calculate_proton_statistics_single_run(tmp_path, run_context):
 
     assert stats["runs"] == {1: 10.0}
     assert stats["rate_hz"] == pytest.approx(10.0)
-    assert stats["error_hz"] == pytest.approx(0.0)  # Zero error for single run
+    assert stats["error_hz"] == pytest.approx(0.5)  # Statistical error of the single run
     assert stats["num_runs"] == 1
 
 
@@ -699,7 +742,7 @@ def test_calculate_proton_rate_for_file_returns_none_for_errors(tmp_path, run_co
     args = _base_args(tmp_path)
 
     with patch(
-        "simtools.simtel.bias_curve_generator.telescope_trigger_rates",
+        "simtools.simtel.bias_curve_generator.telescope_trigger_rates_with_errors",
         side_effect=error,
     ):
         result = bias_curve_generator._calculate_proton_rate_for_file(
@@ -722,8 +765,11 @@ def test_group_hdf5_files_skips_missing_metadata(tmp_test_directory):
 
 @pytest.mark.parametrize("scaling_factor", [1.0, 1.35, 2.0])
 def test_trigger_threshold_matches_scaled_fitted_curves(scaling_factor):
-    nsb = {t: {"rate_hz": 100 * 10 ** (-(t - 7))} for t in (7, 7.2, 7.4, 8, 9)}
-    proton = {t: {"rate_hz": 100.0} for t in (7.1, 7.3, 8.1, 9.1)}
+    nsb = {
+        t: {"rate_hz": 100 * 10 ** (-(t - 7)), "error_hz": 10 * 10 ** (-(t - 7))}
+        for t in (7, 7.2, 7.4, 8, 9)
+    }
+    proton = {t: {"rate_hz": 100.0, "error_hz": 10.0} for t in (7.1, 7.3, 8.1, 9.1)}
     threshold = bias_curve_generator._calculate_trigger_threshold(
         {"scaling_factor": scaling_factor, "proton_intersection_fraction": 0.1}, nsb, proton
     )
@@ -743,9 +789,12 @@ def test_group_proton_files_preserves_decimal_thresholds(tmp_test_directory):
 
 
 def test_trigger_threshold_extrapolates_intersection_outside_data_range():
-    nsb = {220: {"rate_hz": 1000}, 230: {"rate_hz": 100}}
+    nsb = {220: {"rate_hz": 1000, "error_hz": 100}, 230: {"rate_hz": 100, "error_hz": 10}}
     proton_rate = 10 / (1.35 * 0.1)
-    proton = {220: {"rate_hz": proton_rate}, 230: {"rate_hz": proton_rate}}
+    proton = {
+        220: {"rate_hz": proton_rate, "error_hz": 1},
+        230: {"rate_hz": proton_rate, "error_hz": 1},
+    }
 
     threshold = bias_curve_generator._calculate_trigger_threshold(
         {"proton_intersection_fraction": 0.1}, nsb, proton
@@ -760,6 +809,43 @@ def test_trigger_threshold_extrapolates_intersection_outside_data_range():
 )
 def test_fit_bias_curve_insufficient_points(thresholds, rates):
     assert bias_curve_generator.fit_bias_curve(thresholds, rates) is None
+
+
+def test_fit_bias_curve_weights_points_by_their_errors():
+    thresholds = [1, 2, 3]
+    rates = [100.0, 10.0, 100.0]
+    # The outlier at threshold 3 has a large error and hardly pulls the fit.
+    _, weighted = bias_curve_generator.fit_bias_curve(thresholds, rates, [1.0, 0.1, 1.0e4])
+    _, unweighted = bias_curve_generator.fit_bias_curve(thresholds, rates)
+    assert weighted[0] == pytest.approx(-1.0, abs=1e-3)
+    assert unweighted[0] == pytest.approx(0.0, abs=1e-9)
+
+
+@pytest.mark.parametrize("bad_error", [0.0, np.nan])
+def test_fit_bias_curve_rejects_missing_errors(bad_error):
+    with pytest.raises(ValueError, match="finite positive errors"):
+        bias_curve_generator.fit_bias_curve([1, 2], [100.0, 10.0], [1.0, bad_error])
+
+
+def test_fit_bias_curve_logs_thresholds_without_rate(caplog):
+    with caplog.at_level("INFO"):
+        bias_curve_generator.fit_bias_curve([1, 2, 3], [100.0, 10.0, 0.0])
+    assert "not fitted: [3.0]" in caplog.text
+
+
+def test_calculate_trigger_threshold_logs_uncertainty(caplog):
+    # Exact log-linear curves crossing at threshold 1; 10 % errors on every rate.
+    nsb = {t: {"rate_hz": 10.0 ** (2 - t), "error_hz": 0.1 * 10.0 ** (2 - t)} for t in (0, 2)}
+    proton = {t: {"rate_hz": 100.0, "error_hz": 10.0} for t in (0, 2)}
+    with caplog.at_level("INFO"):
+        threshold = bias_curve_generator._calculate_trigger_threshold(
+            {"scaling_factor": 1, "proton_intersection_fraction": 0.1}, nsb, proton
+        )
+    assert math.isclose(threshold, 1.0, rel_tol=1e-9)
+    # Each line has sigma(log10 rate) = 0.1 / ln(10) at both ends, so the value of each
+    # line at the crossing (mid-way) has sigma / sqrt(2); slope difference is 1 per unit.
+    expected = 0.1 / np.log(10.0)
+    assert f"+- {expected:.6f}"[:9] in caplog.text
 
 
 def test_fit_bias_curve_filters_invalid_points():
@@ -899,8 +985,8 @@ def test_plot_bias_curves_writes_figure(tmp_test_directory, empty):
 
 @pytest.mark.parametrize("fraction", [0.1, 0.25, 0.5])
 def test_trigger_threshold_uses_configured_proton_fraction(fraction):
-    nsb = {0: {"rate_hz": 100}, 1: {"rate_hz": 10}}
-    proton = {0: {"rate_hz": 100}, 1: {"rate_hz": 100}}
+    nsb = {0: {"rate_hz": 100, "error_hz": 10}, 1: {"rate_hz": 10, "error_hz": 1}}
+    proton = {0: {"rate_hz": 100, "error_hz": 10}, 1: {"rate_hz": 100, "error_hz": 10}}
     threshold = bias_curve_generator._calculate_trigger_threshold(
         {"scaling_factor": 1, "proton_intersection_fraction": fraction}, nsb, proton
     )
