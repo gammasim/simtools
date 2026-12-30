@@ -162,6 +162,19 @@ def test_test_definition_adds_contracts_and_baseline_usage(bundle):
     assert derive["workflow_path"] == bundle.template_dir / WORKFLOW_YML
 
 
+def test_test_definition_uses_comparison_acceptance_rule(bundle):
+    bundle.rules["strict"] = {"mode": "thresholds", "metrics": []}
+    bundle.release["comparisons"] = {
+        COMPARE: {"mode": "regression", "acceptance": "required", "acceptance_rule": "strict"}
+    }
+    definition = defs.test_definition(bundle, COMPARE)
+    assert definition["acceptance_rule"] == "strict"
+    assert definition["rule"]["mode"] == "thresholds"
+    bundle.release["comparisons"][COMPARE]["acceptance_rule"] = "unknown"
+    with pytest.raises(ValueError, match="Missing acceptance rule unknown"):
+        defs.test_definition(bundle, COMPARE)
+
+
 def test_test_definition_requires_products_and_rules(bundle):
     del bundle.products[DERIVE]
     with pytest.raises(ValueError, match="expected-product contract"):

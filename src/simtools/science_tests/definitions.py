@@ -377,11 +377,15 @@ def test_definition(bundle, test_id):
     dict
         Catalogue entry extended by ``workflow_path``, ``products``, ``rule``,
         ``uses_baseline``, and the release ``configuration_overrides`` and ``comparison``.
+        An ``acceptance_rule`` of the release comparison replaces the catalogue rule.
     """
     definition = dict(bundle.catalogue[test_id])
     if test_id not in bundle.products:
         raise ValueError(f"Missing expected-product contract for {test_id}.")
-    rule_id = definition.get("acceptance_rule")
+    comparison = bundle.release.get("comparisons", {}).get(test_id, {})
+    rule_id = comparison.get("acceptance_rule", definition.get("acceptance_rule"))
+    if rule_id:
+        definition["acceptance_rule"] = rule_id
     if rule_id and rule_id not in bundle.rules:
         raise ValueError(f"Missing acceptance rule {rule_id} for {test_id}.")
     workflow = resolve_workflow(bundle, definition[_WORKFLOW_KEY])
@@ -392,7 +396,7 @@ def test_definition(bundle, test_id):
         uses_baseline=_BASELINE_PLACEHOLDER
         in workflow.read_text(encoding=_ENCODING) + json.dumps(definition),
         configuration_overrides=bundle.release.get("configuration_overrides", {}).get(test_id, {}),
-        comparison=bundle.release.get("comparisons", {}).get(test_id, {}),
+        comparison=comparison,
     )
     return definition
 

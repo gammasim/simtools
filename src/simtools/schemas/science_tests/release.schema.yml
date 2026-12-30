@@ -120,6 +120,9 @@ definitions:
             acceptance:
               description: Advisory results require review but do not block qualification.
               enum: [required, advisory]
+            acceptance_rule:
+              description: Acceptance rule replacing the catalogue rule of the test.
+              type: string
           required: [mode, acceptance]
       flavours:
         description: >-

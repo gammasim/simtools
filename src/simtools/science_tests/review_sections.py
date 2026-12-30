@@ -170,7 +170,11 @@ def _dc_telescope(bundle):
 
 def _limits(bundle, test):
     """Show declared maxima for this scope without evaluating them again."""
-    rule = bundle.catalogue.get(test, {}).get("acceptance_rule")
+    rule = (
+        bundle.release.get("comparisons", {})
+        .get(test, {})
+        .get("acceptance_rule", bundle.catalogue.get(test, {}).get("acceptance_rule"))
+    )
     labels = []
     for metric in bundle.rules.get(rule, {}).get("metrics", []):
         select = metric.get("select", {})
