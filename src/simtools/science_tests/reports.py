@@ -13,9 +13,8 @@ from simtools.science_tests.comparison_policy import (
     NO_REFERENCE,
     REFERENCE_CREATED,
 )
-from simtools.science_tests.definitions import dependency_order
+from simtools.science_tests.definitions import dependency_order, reports_path
 
-REPORTS_DIRECTORY = "reports"
 SUMMARY_FILE = "release-summary"
 ACCEPTANCE_FILE = "acceptance.md"
 _REPORT = "report"
@@ -27,6 +26,7 @@ _PREVIOUS_REPORT = "previous_report"
 _NOT_RUN = "not_run"
 _JSON_SUFFIX = ".json"
 _RELEASE = "release"
+_FLAVOUR = "flavour"
 _BASELINE = "baseline"
 _SIGNATURE = "campaign_sha256"
 _QUALIFIED = "qualified"
@@ -123,7 +123,7 @@ def release_summary(bundle, results, dry_run, signature):
         Release summary with results for all required site/test pairs.
     """
     catalogue = bundle.catalogue
-    path = bundle.release_dir / REPORTS_DIRECTORY / f"{SUMMARY_FILE}{_JSON_SUFFIX}"
+    path = reports_path(bundle.release_dir, bundle.flavour) / f"{SUMMARY_FILE}{_JSON_SUFFIX}"
     previous = {}
     if path.is_file() and not dry_run:
         previous = json.loads(path.read_text(encoding=_ENCODING))
@@ -153,7 +153,8 @@ def release_summary(bundle, results, dry_run, signature):
     history.update(
         {result["id"]: result for result in results if _affects_production(catalogue, result)}
     )
-    return {
+    flavour = {_FLAVOUR: bundle.flavour} if bundle.flavour else {}
+    return flavour | {
         _RELEASE: bundle.release["release_label"],
         _BASELINE: bundle.release.get(_BASELINE),
         "required_sites": list(bundle.suites),
@@ -190,7 +191,7 @@ def write_summary(report_dir, summary):
     for result in summary[_RESULTS]:
         reason = result.get("error") or result.get(_REASON) or "-"
         links = [
-            f"[{label}]({_relative_link(result[key])})"
+            f"[{label}]({_relative_link(result[key], summary.get(_FLAVOUR))})"
             for key, label in ((_REPORT, _REPORT), (_ACCEPTANCE_REPORT, "deviations"))
             if result.get(key)
         ]
@@ -268,8 +269,8 @@ def _comparison(result):
     return f"{mode} ({result[_BASELINE]})" if result.get(_BASELINE) else mode
 
 
-def _relative_link(path):
-    return Path(path).relative_to(REPORTS_DIRECTORY).as_posix()
+def _relative_link(path, flavour):
+    return Path(path).relative_to(reports_path("", flavour)).as_posix()
 
 
 def _site_test(record):

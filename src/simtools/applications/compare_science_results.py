@@ -8,6 +8,12 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``bias_curves``: derived bias-curve ECSV tables, telescope by telescope.
 - ``flasher_response``: directories with one subdirectory per telescope holding
   ``flasher_response_summary.ecsv``.
+- ``optics``: directories with one subdirectory per telescope holding the field-angle table
+  of ``simtools-validate-optics`` (D80, effective area and focal length per off-axis angle).
+  The status is ``no_reference`` if the baseline directory does not exist.
+- ``pedestals``: directories with one subdirectory per telescope holding
+  ``pedestal_summary.ecsv`` (pedestal level and noise per pixel). The status is
+  ``no_reference`` if the baseline directory does not exist.
 - ``equivalence``: site derived directories for independent gamma and NSB runs, or YAML
   and JSON samples. Lists pair by index. Independent samples specify a method and values.
   Use an absolute margin for differences and a relative margin for ratios.
@@ -22,6 +28,8 @@ from simtools.science_tests import (
     equivalence_comparison_report,
     flasher_compare,
     flasher_comparison_report,
+    optics_comparison,
+    pedestal_comparison,
     throughput_comparison,
 )
 from simtools.visualization.visualize import pdf_report
@@ -40,12 +48,16 @@ _APPEND = "append"
 _PATH_HELP = (
     "Summary or result file, telescope result directory, or directory of telescope results "
     "(telescope_throughput, bias_curves); directory of telescope flasher summaries "
-    "(flasher_response); site derived directories or YAML or JSON samples (equivalence)"
+    "(flasher_response); directory of telescope optics results (optics); "
+    "directory of telescope pedestal summaries (pedestals); "
+    "site derived directories or YAML or JSON samples (equivalence)"
 )
 _TELESCOPE_THROUGHPUT = "telescope_throughput"
 _BIAS_CURVES = "bias_curves"
 _FLASHER_RESPONSE = "flasher_response"
 _EQUIVALENCE = "equivalence"
+_OPTICS = "optics"
+_PEDESTALS = "pedestals"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
 _STATUS = "status"
@@ -63,7 +75,14 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.ArgumentDefinition(
             _COMPARISON_TYPE,
             type=str,
-            choices=(_TELESCOPE_THROUGHPUT, _BIAS_CURVES, _FLASHER_RESPONSE, _EQUIVALENCE),
+            choices=(
+                _TELESCOPE_THROUGHPUT,
+                _BIAS_CURVES,
+                _FLASHER_RESPONSE,
+                _EQUIVALENCE,
+                _OPTICS,
+                _PEDESTALS,
+            ),
             default=_TELESCOPE_THROUGHPUT,
             help="Type of science results to compare.",
         ),
@@ -147,6 +166,8 @@ _COMPARISON_HANDLERS = {
     _BIAS_CURVES: bias_comparison_report.compare,
     _FLASHER_RESPONSE: flasher_comparison_report.compare,
     _EQUIVALENCE: equivalence_comparison_report.compare,
+    _OPTICS: optics_comparison.compare,
+    _PEDESTALS: pedestal_comparison.compare,
 }
 
 

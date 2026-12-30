@@ -1,17 +1,21 @@
 #!/usr/bin/python3
 """Run the reusable release science-test catalogue."""
 
+import logging
 import subprocess
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import argument_helpers
 from simtools.configuration import arguments as cli
 from simtools.science_tests.campaign import run_release, setup_release
+from simtools.science_tests.definitions import release_flavours
 
 RELEASE_DIR = "release_dir"
 CONTEXT_FILE = "context_file"
 TEMPLATE_DIR = "template_dir"
 BASELINE_VERSION = "baseline_version"
+
+logger = logging.getLogger(__name__)
 
 
 def _post_parse(args_dict, _config_sources, parser):
@@ -67,6 +71,11 @@ APPLICATION = ApplicationDefinition.for_module(
                 "Select one or more tests to execute; can be repeated. Prerequisites must be "
                 "selected explicitly unless using --resume_release."
             ),
+        ),
+        cli.ArgumentDefinition(
+            "flavour",
+            type=str,
+            help="Run one release flavour (default: all flavours in declared order).",
         ),
         cli.ArgumentDefinition(
             "max_workers",
@@ -145,19 +154,31 @@ def _run(args):
             simulation_models_git_revision=args.get("simulation_models_git_revision"),
         )
         return
-    run_release(
-        args[RELEASE_DIR],
-        context_file=args.get(CONTEXT_FILE),
-        template_dir=args.get(TEMPLATE_DIR),
-        sites=args.get("site"),
-        tests=args.get("test"),
-        dry_run=args.get("dry_run", False),
-        allow_production=args.get("allow_production", False),
-        preflight=args.get("preflight", False),
-        overwrite=args.get("overwrite", False),
-        recover_production=args.get("recover_production", False),
-        application_args=args,
-    )
+    flavour = args.get("flavour")
+    flavours = [flavour] if flavour else release_flavours(args[RELEASE_DIR]) or [None]
+    failures = []
+    for name in flavours:
+        if name:
+            logger.info("Release flavour: %s", name)
+        try:
+            run_release(
+                args[RELEASE_DIR],
+                context_file=args.get(CONTEXT_FILE),
+                template_dir=args.get(TEMPLATE_DIR),
+                sites=args.get("site"),
+                tests=args.get("test"),
+                dry_run=args.get("dry_run", False),
+                allow_production=args.get("allow_production", False),
+                preflight=args.get("preflight", False),
+                overwrite=args.get("overwrite", False),
+                recover_production=args.get("recover_production", False),
+                application_args=args,
+                flavour=name,
+            )
+        except RuntimeError as exc:
+            failures.append(f"{name}: {exc}" if name else str(exc))
+    if failures:
+        raise RuntimeError("\n".join(failures))
 
 
 if __name__ == "__main__":

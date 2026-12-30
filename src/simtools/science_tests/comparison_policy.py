@@ -137,16 +137,25 @@ def test_bundle(bundle, test_id):
 
 
 def _with_reference(bundle, name):
-    """Select a reference release stored beside the release baseline."""
+    """Select a sibling flavour, or a reference release stored beside the release baseline."""
     reference = bundle.release[_REFERENCES_KEY][name]
-    label = reference["release"]
-    baseline_path = bundle.context.get(defs.BASELINE_PATH)
-    return _with_baseline(
+    flavour = reference.get("flavour")
+    if flavour:
+        label = f"{bundle.release['release_label']}-{flavour}"
+        root = bundle.context.get(defs.CANDIDATE_PATH)
+        path = root and str(Path(root) / flavour)
+    else:
+        label = reference["release"]
+        baseline_path = bundle.context.get(defs.BASELINE_PATH)
+        path = baseline_path and str(Path(baseline_path).parent / label)
+    selected = _with_baseline(
         bundle,
         bundle.release
         | {_BASELINE_KEY: label, defs.DECLARED_AXIS_KEY: reference[defs.DECLARED_AXIS_KEY]},
-        {defs.BASELINE_PATH: baseline_path and str(Path(baseline_path).parent / label)},
+        {defs.BASELINE_PATH: path},
     )
+    selected.reference_flavour = flavour
+    return selected
 
 
 def _with_baseline(bundle, release, context):

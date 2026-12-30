@@ -6,16 +6,16 @@ from pathlib import Path
 from simtools.science_tests import comparison_policy
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.definitions import VALID_NAME
-from simtools.science_tests.reports import REPORTS_DIRECTORY, SUMMARY_FILE
+from simtools.science_tests.reports import SUMMARY_FILE
 
 
-def _load_summary(release_dir, release_label, campaign_sha256=None):
+def _load_summary(release_dir, release_label, campaign_sha256=None, flavour=None):
     """Return a validated summary, or a reason why it cannot establish a verdict.
 
     The optional campaign digest must come from an independently established campaign
     identity; loading a report does not run preflight or compute that identity.
     """
-    path = Path(release_dir) / REPORTS_DIRECTORY / f"{SUMMARY_FILE}.json"
+    path = defs.reports_path(release_dir, flavour) / f"{SUMMARY_FILE}.json"
     try:
         summary = json.loads(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
@@ -36,7 +36,7 @@ def _load_summary(release_dir, release_label, campaign_sha256=None):
     return summary, None
 
 
-def current_report(release_dir, result):
+def current_report(release_dir, result, flavour=None):
     """Return the current report directory, excluding stale or unsafe paths."""
     relative = result.get("report")
     if result.get("status") in (None, "not_run") or not isinstance(relative, str):
@@ -44,8 +44,9 @@ def current_report(release_dir, result):
     site, test = result.get("site"), result.get("test")
     if not all(isinstance(part, str) and VALID_NAME.fullmatch(part) for part in (site, test)):
         return None
-    expected = Path(release_dir).resolve() / REPORTS_DIRECTORY / site / test
-    if relative != f"{REPORTS_DIRECTORY}/{site}/{test}" or not expected.is_dir():
+    report = defs.reports_path("", flavour) / site / test
+    expected = Path(release_dir).resolve() / report
+    if relative != report.as_posix() or not expected.is_dir():
         return None
     return expected if expected.resolve() == expected else None
 
@@ -62,7 +63,9 @@ def _snapshot(bundle):
         key: str(settings[key]) for key in defs.MODEL_SOURCE_KEYS if settings.get(key) is not None
     }
     digest = defs.campaign_signature(bundle, source)
-    return _load_summary(bundle.release_dir, bundle.release["release_label"], digest)
+    return _load_summary(
+        bundle.release_dir, bundle.release["release_label"], digest, bundle.flavour
+    )
 
 
 def row(summary, site, test):
@@ -111,7 +114,7 @@ def observations(snapshot, site, test, entity, layout):
     if not suite or (layout and suite.get("array_layout_name") != layout):
         return (), None, "Site or layout unavailable."
     result = row(summary, site, test)
-    paths = products(current_report(bundle.release_dir, result), test, entity)
+    paths = products(current_report(bundle.release_dir, result, bundle.flavour), test, entity)
     if paths:
         return paths, result.get("run_id"), None
     status = result.get("status", "not_run").replace("_", " ")
@@ -120,7 +123,9 @@ def observations(snapshot, site, test, entity, layout):
 
 def load_snapshots(bundle):
     """Keep unavailable references local to the tests that select them."""
-    snapshots = {bundle.release["release_label"]: (bundle, *_snapshot(bundle))}
+    own_label = bundle.release["release_label"]
+    snapshots = {own_label: (bundle, *_snapshot(bundle))}
+    flavours = {f"{own_label}-{name}": name for name in defs.release_flavours(bundle.release_dir)}
     tests = {
         test
         for suite in bundle.suites.values()
@@ -133,10 +138,16 @@ def load_snapshots(bundle):
             continue
         if not VALID_NAME.fullmatch(label):
             raise ValueError(f"Invalid review reference: {label!r}")
+        flavour = flavours.get(label)
         directory = bundle.release_dir.parent.parent / label / "science_tests"
+        expected = label
+        if flavour:
+            directory, expected = bundle.release_dir, own_label
+        elif bundle.flavour in defs.release_flavours(directory):
+            flavour = bundle.flavour
         try:
-            other = defs.load_release(directory, bundle.template_dir)
-            if other.release["release_label"] != label:
+            other = defs.load_release(directory, bundle.template_dir, flavour=flavour)
+            if other.release["release_label"] != expected:
                 raise ValueError("Unexpected release label.")
             snapshots[label] = (other, *_snapshot(other))
         except ValueError, OSError, KeyError:

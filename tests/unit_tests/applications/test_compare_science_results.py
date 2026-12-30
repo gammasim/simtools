@@ -407,3 +407,29 @@ def test_main_reports_malformed_sample_values(tmp_test_directory, mocker, sample
     assert result[STATUS] == INCOMPLETE
     assert "reference.yml" in result[DIAGNOSTICS][0]
     assert "North rate" in result[DIAGNOSTICS][0]
+
+
+@pytest.mark.parametrize("has_baseline", [True, False])
+def test_main_optics(tmp_test_directory, mocker, has_baseline):
+    root = Path(tmp_test_directory) / f"optics_{has_baseline}"
+    for side in ("a", "b") if has_baseline else ("b",):
+        results = root / side / TELESCOPE / "results"
+        results.mkdir(parents=True)
+        table = Table({"off_x": [0.0], "off_y": [1.0], "psf_cm": [3.0], "eff_area": [360.0]})
+        table["eff_flen"] = [2930.0]
+        for column, unit in (("off_x", "deg"), ("off_y", "deg"), ("psf_cm", "cm")):
+            table[column].unit = unit
+        table["eff_area"].unit = "m2"
+        table.write(results / "ray_tracing_x.ecsv", format="ascii.ecsv")
+
+    result = run_main(
+        mocker,
+        root,
+        baseline_path=root / "a",
+        candidate_path=root / "b",
+        comparison_type="optics",
+        tolerance=[],
+    )
+
+    assert result[STATUS] == ("complete" if has_baseline else "no_reference")
+    assert (root / "report.pdf").is_file()

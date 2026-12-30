@@ -188,9 +188,9 @@ def _publish(stage, output):
     shutil.rmtree(previous)
 
 
-def generate_review(release_dir, output_dir):
+def generate_review(release_dir, output_dir, flavour=None):
     """Generate an offline Markdown tree, never changing production or runner outputs."""
-    bundle = definitions.load_release(release_dir)
+    bundle = definitions.load_release(release_dir, flavour=flavour)
     selection = load_selection(bundle, bundle.release_dir / "review.yml")
     if not str(output_dir).strip():
         raise ValueError("An output directory is required.")

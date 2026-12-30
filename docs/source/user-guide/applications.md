@@ -68,6 +68,7 @@ finite choices declared by argparse.
 
 simtools-analyze-flasher-dc <applications/simtools-analyze-flasher-dc>
 simtools-analyze-flasher-response <applications/simtools-analyze-flasher-response>
+simtools-analyze-pedestals <applications/simtools-analyze-pedestals>
 simtools-compare-atmospheres <applications/simtools-compare-atmospheres>
 simtools-compare-productions <applications/simtools-compare-productions>
 simtools-compare-science-results <applications/simtools-compare-science-results>

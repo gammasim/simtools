@@ -98,7 +98,9 @@ def _section(bundle, snapshots, scope, test, topic):
     other = ReviewSide(reference or "", False)
     reasons = []
     if source != test:
-        comparison = products(current_report(bundle.release_dir, record), test, name)
+        comparison = products(
+            current_report(bundle.release_dir, record, bundle.flavour), test, name
+        )
         candidate = ReviewSide(
             label, candidate.available, candidate.source_paths + comparison, candidate.run_id
         )

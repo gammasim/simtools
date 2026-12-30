@@ -1,5 +1,7 @@
 import sys
 
+import pytest
+
 from simtools.applications import run_science_tests
 
 RELEASE_DIR = "release_dir"
@@ -125,3 +127,23 @@ def test_invalid_release_cli_diagnostic(monkeypatch, tmp_test_directory):
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit, match="template"):
         run_science_tests.main()
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [(None, ["sim_telarray", "obdeect"]), ("obdeect", ["obdeect"])],
+)
+def test_main_runs_each_flavour(mocker, selected, expected):
+    args = {RELEASE_DIR: RELEASE_PATH, "flavour": selected}
+    mocker.patch(APPLICATION_START, return_value=mocker.Mock(args=args))
+    mocker.patch.object(
+        run_science_tests, "release_flavours", return_value=["sim_telarray", "obdeect"]
+    )
+    run_release = mocker.patch.object(
+        run_science_tests, "run_release", side_effect=RuntimeError("failed")
+    )
+
+    with pytest.raises(SystemExit, match="obdeect: failed"):
+        run_science_tests.main()
+
+    assert [call.kwargs["flavour"] for call in run_release.call_args_list] == expected

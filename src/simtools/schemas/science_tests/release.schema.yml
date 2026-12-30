@@ -84,6 +84,10 @@ definitions:
           type: object
           additionalProperties: false
           properties:
+            flavour:
+              description: Sibling flavour of this release used as reference.
+              type: string
+              pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
             release:
               description: Release label of the reference.
               type: string
@@ -97,7 +101,10 @@ definitions:
                   uniqueItems: true
                   items:
                     $ref: "#/definitions/ProvenanceAxis"
-          required: [release, declared_axis]
+          required: [declared_axis]
+          oneOf:
+            - required: [release]
+            - required: [flavour]
       comparisons:
         description: Comparison mode, reference and acceptance policy by test.
         type: object
@@ -114,6 +121,39 @@ definitions:
               description: Advisory results require review but do not block qualification.
               enum: [required, advisory]
           required: [mode, acceptance]
+      flavours:
+        description: >-
+          Flavours of the release by name, each run separately with its values merged over
+          the release values.
+        type: object
+        minProperties: 1
+        propertyNames:
+          pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$'
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          properties:
+            declared_axis:
+              $ref: "#/definitions/ScienceTestRelease/properties/declared_axis"
+            expected_changes:
+              $ref: "#/definitions/ScienceTestRelease/properties/expected_changes"
+            configuration_overrides:
+              $ref: "#/definitions/ScienceTestRelease/properties/configuration_overrides"
+            references:
+              $ref: "#/definitions/ScienceTestRelease/properties/references"
+            comparisons:
+              $ref: "#/definitions/ScienceTestRelease/properties/comparisons"
+            exclude_tests:
+              description: Required tests of the sites not run in this flavour.
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+            context:
+              description: Context placeholder values replacing those of the context file.
+              type: object
+              additionalProperties:
+                type: [string, "null"]
     required: [required_sites, release_label]
 ---
 $schema: http://json-schema.org/draft-06/schema#

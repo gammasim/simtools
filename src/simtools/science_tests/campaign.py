@@ -22,6 +22,7 @@ from simtools.science_tests.execution import (
     PASSED,
     execute_tests,
     log_planned,
+    missing_reference,
     prepare_test,
     selected_telescopes,
 )
@@ -32,7 +33,7 @@ from simtools.science_tests.preflight import (
     run_worker_canary,
     validate_context_paths,
 )
-from simtools.science_tests.reports import REPORTS_DIRECTORY, release_summary, write_summary
+from simtools.science_tests.reports import release_summary, write_summary
 from simtools.utils.general import get_uuid
 from simtools.utils.value_conversion import replace_placeholders_recursively
 
@@ -58,6 +59,7 @@ def run_release(
     overwrite=False,
     recover_production=False,
     application_args=None,
+    flavour=None,
 ):
     """Validate and run the selected site/test pairs of one release.
 
@@ -86,6 +88,8 @@ def run_release(
     application_args : dict or None
         Common runner arguments. Set resume_release to resolve prerequisites,
         require reviewed production grids and wait for collection.
+    flavour : str or None
+        Release flavour to run; required if the release defines flavours.
 
     Returns
     -------
@@ -100,7 +104,7 @@ def run_release(
         A selected test failed or is incomplete.
     """
     resume = _resume_requested(release_dir, application_args, overwrite)
-    bundle = defs.load_release(release_dir, template_dir, context_file)
+    bundle = defs.load_release(release_dir, template_dir, context_file, flavour)
     validate_comparisons(bundle)
     selected_sites = defs.select(sites, bundle.suites, "site")
     selected_tests = None if tests is None else defs.select(tests, bundle.catalogue, "test")
@@ -141,7 +145,7 @@ def run_release(
         bundle, results, dry_run, defs.campaign_signature(bundle, model_source)
     )
     if not dry_run:
-        write_summary(bundle.release_dir / REPORTS_DIRECTORY, summary)
+        write_summary(defs.reports_path(bundle.release_dir, bundle.flavour), summary)
     failed = _FAILED | {"pending"} if resume else _FAILED
     failures = [result for result in results if result[_STATUS] in failed]
     if failures:
@@ -218,7 +222,8 @@ def _validate_resume(bundle, prepared, context):
 
 def _validate_inputs(bundle, test):
     """Require baseline products, immutable reviewed grids and resolvable inputs."""
-    if not lacks_reference(test.definition):
+    absent = bundle.flavour and missing_reference(test)
+    if not lacks_reference(test.definition) and not absent:
         _check_baseline_products(bundle, test)
     if test.definition.get("affects_production"):
         checked = evaluate_products(test.definition, test.replacements)
@@ -324,11 +329,19 @@ def _check_declared_axis(bundle):
     """
     if bundle.release.get(defs.DECLARED_AXIS_KEY) is None:
         return
+    if bundle.flavour and not bundle.context.get(defs.BASELINE_PATH):
+        return
+    if bundle.reference_flavour:
+        release = defs.load_yaml(bundle.release_dir / defs.RELEASE_FILE)
+        check_declared_axis(bundle.release, defs.merge_flavour(release, bundle.reference_flavour))
+        return
     baseline_dir = defs.baseline_release_dir(bundle)
     if baseline_dir is None:
         raise ValueError(f"A release with {defs.DECLARED_AXIS_KEY} requires a baseline release.")
     baseline = defs.load_yaml(baseline_dir / defs.RELEASE_FILE)
     defs.validate_config(baseline, "release.schema.yml")
+    if bundle.flavour in baseline.get("flavours", {}):
+        baseline = defs.merge_flavour(baseline, bundle.flavour)
     check_declared_axis(bundle.release, baseline)
 
 

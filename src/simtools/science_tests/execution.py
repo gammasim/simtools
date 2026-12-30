@@ -31,7 +31,7 @@ from simtools.production_configuration.compatibility import preview
 from simtools.production_configuration.production_file_selection import normalize_for_comparison
 from simtools.production_configuration.trigger_histograms import validate_derived_workflow
 from simtools.science_tests import definitions as defs
-from simtools.science_tests.acceptance import evaluate_products
+from simtools.science_tests.acceptance import evaluate_products, matched_files
 from simtools.science_tests.comparison_policy import (
     ADVISORY,
     NO_REFERENCE,
@@ -109,6 +109,7 @@ class PreparedTest:
     work: Path
     report_root: Path
     result: dict
+    flavour: str | None = None
 
 
 def prepare_test(bundle, site, test_id, application_args, run_id):
@@ -133,7 +134,7 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
     definition = defs.test_definition(bundle, test_id)
     if site not in definition["sites"]:
         raise ValueError(f"Test {test_id!r} does not support site {site!r}.")
-    work = Path(bundle.context[defs.CANDIDATE_PATH]) / "work" / "science-tests" / site / test_id
+    work = defs.candidate_path(bundle) / "work" / "science-tests" / site / test_id
     workflow_path = definition[_WORKFLOW_PATH]
     replacements = defs.site_replacements(bundle, site, work) | {
         defs.CONFIG_DIRECTORY: str(workflow_path.parent.resolve())
@@ -181,8 +182,9 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
         args=args,
         workflow=workflow,
         work=work,
-        report_root=bundle.release_dir / "reports" / site / test_id,
+        report_root=defs.reports_path(bundle.release_dir, bundle.flavour) / site / test_id,
         result=result,
+        flavour=bundle.flavour,
     )
 
 
@@ -211,19 +213,16 @@ def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recove
     for test in tests:
         result = test.result
         if lacks_reference(test.definition):
-            result.update(
-                {
-                    STATUS: NO_REFERENCE,
-                    _EXECUTION: "not_run",
-                    _REASON: "The release declares that no reference exists for this comparison.",
-                }
-            )
-            results.append(result)
+            reason = "The release declares that no reference exists for this comparison."
+            results.append(_without_reference(result, reason))
             continue
         upstream = {
             f"{name}.{test.site}" for name in defs.dependency_order([test.test_id], catalogue)[:-1]
         }
         upstream_status = {r[STATUS] for r in results if r["id"] in upstream}
+        if test.flavour and upstream_status - _DEPENDENCY_PASSED == {NO_REFERENCE}:
+            results.append(_without_reference(result, "A dependency has no reference."))
+            continue
         if upstream_status - _DEPENDENCY_PASSED:
             waiting = _DEPENDENCY_PASSED | {_SUBMITTED, _PENDING}
             status = _PENDING if upstream_status <= waiting else "blocked"
@@ -236,10 +235,60 @@ def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recove
                 }
             )
             continue
+        reason = missing_reference(test)
+        if reason and _has_candidate_inputs(test):
+            results.append(_without_reference(result, reason))
+            continue
         _log_test(result, "Running")
         run_test(test, release_dir, run_id, overwrite, recover_production)
         results.append(result)
     return results
+
+
+def missing_reference(test):
+    """Return why the reference products of a flavoured comparison are absent, or None.
+
+    Releases without flavours require their reference products.
+
+    Parameters
+    ----------
+    test : PreparedTest
+        Prepared test.
+
+    Returns
+    -------
+    str or None
+        Reason for the ``no_reference`` status.
+    """
+    if not test.flavour or not test.definition["uses_baseline"]:
+        return None
+    if defs.BASELINE_PATH not in test.replacements:
+        return f"No baseline is configured for flavour {test.flavour}."
+    for pattern in test.definition.get("requires", []):
+        if "__SCIENCE_BASELINE" in pattern:
+            try:
+                matched_files(replace_placeholders_recursively(pattern, test.replacements))
+            except ValueError as exc:
+                return str(exc)
+    return None
+
+
+def _has_candidate_inputs(test):
+    """Return whether the required candidate-side products exist."""
+    try:
+        for pattern in test.definition.get("requires", []):
+            if "__SCIENCE_BASELINE" not in pattern:
+                matched_files(replace_placeholders_recursively(pattern, test.replacements))
+    except ValueError:
+        return False
+    return True
+
+
+def _without_reference(result, reason):
+    """Record a comparison that is not run for lack of a reference."""
+    result.update({STATUS: NO_REFERENCE, _EXECUTION: "not_run", _REASON: reason})
+    logger.info("%s: %s %s", result["id"], NO_REFERENCE, reason)
+    return result
 
 
 def run_test(test, release_dir, run_id, overwrite=False, recover_production=False):
