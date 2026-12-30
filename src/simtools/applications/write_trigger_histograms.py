@@ -39,12 +39,8 @@ _ARGUMENTS = (
         exclusive_group_required=True,
     ),
     cli.SELECT,
-    cli.ArgumentDefinition(
-        "require_complete_runs",
-        help="Fail when selected run numbers are not contiguous within each configuration group.",
-        action="store_true",
-        default=False,
-    ),
+    cli.PRODUCTION_JOB_GRID_FILE,
+    cli.REQUIRE_COMPLETE_RUNS,
     cli.ArgumentDefinition(
         "energy_bins_per_decade",
         help="Number of logarithmic energy bins per decade.",

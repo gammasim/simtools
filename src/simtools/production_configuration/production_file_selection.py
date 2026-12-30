@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -16,8 +17,11 @@ from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io import ascii_handler
 from simtools.io.file_type import product_suffixes
+from simtools.production_configuration.jobs_io import read_job_grid
 from simtools.runtime import software_catalog
 from simtools.sim_events.simtel_io_metadata import read_sim_telarray_metadata
+
+_logger = logging.getLogger(__name__)
 
 SIMULATE_PROD_JOB_METADATA = "simulate_prod_job_metadata.yml"
 
@@ -141,24 +145,161 @@ def select_file_groups(
     file_type="reduced_event_data",
     require_complete_runs=False,
     manifest_name=SIMULATE_PROD_JOB_METADATA,
+    job_grid_file=None,
 ):
-    """Discover manifests, filter jobs, and group selected files by configuration."""
+    """
+    Discover manifests, filter jobs, and group selected files by configuration.
+
+    Parameters
+    ----------
+    production_path : str or Path
+        Directory containing the job output directories.
+    selections : list[str], optional
+        Selection expressions (KEY=VALUE).
+    file_type : str, optional
+        Manifest file type to select.
+    require_complete_runs : bool, optional
+        Raise if runs of the job grid are missing. Requires ``job_grid_file``.
+    manifest_name : str, optional
+        File name of the job manifests.
+    job_grid_file : str or Path, optional
+        Job grid of the production. Without it, only gaps between the first and last run
+        of each group are found.
+
+    Returns
+    -------
+    dict
+        Number of manifests, matching jobs and groups, the groups, and the grid points
+        without any output (None without job grid: not checked).
+    """
+    if require_complete_runs and not job_grid_file:
+        raise ValueError(
+            "Checking for complete runs requires the job grid of the production ('job_grid_file')."
+        )
     manifests = discover_manifests(production_path, manifest_name=manifest_name)
     selected = filter_manifests(manifests, selections or [])
     groups = group_selected_files(selected, file_type=file_type)
-    if require_complete_runs:
-        incomplete = [group for group in groups if group.missing_run_numbers]
-        if incomplete:
-            raise ValueError(
-                "Missing run numbers in selected production groups: "
-                + "; ".join(",".join(map(str, group.missing_run_numbers)) for group in incomplete)
-            )
-    return {
+    missing_grid_points = None
+    if job_grid_file:
+        missing_grid_points = _find_missing_runs(groups, manifests, selections or [], job_grid_file)
+    else:
+        _logger.info(
+            "No job grid given: missing runs are found only between the first and last run "
+            "of each configuration group."
+        )
+    result = {
         "metadata_files_read": len(manifests),
         "matching_jobs": len(selected),
         "configuration_groups": len(groups),
         "groups": groups,
+        "missing_grid_points": missing_grid_points,
     }
+    if require_complete_runs:
+        reject_missing_runs(result)
+    return result
+
+
+def reject_missing_runs(selection_result):
+    """Raise if a file selection has missing runs or grid points without any output."""
+    missing = {
+        "Missing run numbers in selected production groups": [
+            group.missing_run_numbers
+            for group in selection_result["groups"]
+            if group.missing_run_numbers
+        ],
+        "Run numbers of grid points without any output": [
+            point["run_numbers"] for point in selection_result["missing_grid_points"] or []
+        ],
+    }
+    messages = [
+        f"{text}: " + "; ".join(",".join(map(str, runs)) for runs in run_lists)
+        for text, run_lists in missing.items()
+        if run_lists
+    ]
+    if messages:
+        raise ValueError(". ".join(messages))
+
+
+def _find_missing_runs(groups, manifests, selections, job_grid_file):
+    """
+    Compare the runs found with the job grid and set the missing runs of each group.
+
+    Returns
+    -------
+    list[dict]
+        Configuration and run numbers of selected grid points without any output.
+    """
+    grid_points = _read_grid_points(job_grid_file)
+    found = [manifest.run_number for manifest in manifests]
+    _validate_runs_belong_to_grid(found, grid_points, job_grid_file)
+    found = set(found)
+    parsed = [_parse_selection(selection) for selection in selections]
+    for group in groups:
+        group.missing_run_numbers = []
+
+    missing_grid_points = []
+    for configuration, run_numbers in grid_points:
+        missing = [
+            run
+            for run in run_numbers
+            if run not in found
+            and all(
+                _grid_run_may_match(configuration | {"run_number": run}, key, expected)
+                for key, expected in parsed
+            )
+        ]
+        if not missing:
+            continue
+        if found.isdisjoint(run_numbers):
+            missing_grid_points.append({"configuration": configuration, "run_numbers": missing})
+            continue
+        for group in groups:
+            if not set(group.run_numbers).isdisjoint(run_numbers):
+                group.missing_run_numbers = sorted({*group.missing_run_numbers, *missing})
+    return missing_grid_points
+
+
+def _read_grid_points(job_grid_file):
+    """Return the configuration and planned run numbers of each job-grid point."""
+    rows, metadata = read_job_grid(job_grid_file)
+    fixed = {key: metadata[key] for key in ("site", "simulation_software") if metadata.get(key)}
+    grid_points = {}
+    for row in rows:
+        configuration = fixed | {
+            key: {"value": float(value.value), "unit": str(value.unit)}
+            if isinstance(value, u.Quantity)
+            else value
+            for key, value in row.items()
+            if key not in ("run_number", "run_index")
+        }
+        _, run_numbers = grid_points.setdefault(
+            normalize_for_comparison(configuration), (configuration, [])
+        )
+        run_numbers.append(int(row["run_number"]))
+    return list(grid_points.values())
+
+
+def _validate_runs_belong_to_grid(found, grid_points, job_grid_file):
+    """Reject productions with runs that are not in the job grid or found more than once."""
+    planned = {run for _, run_numbers in grid_points for run in run_numbers}
+    unknown = sorted(set(found) - planned)
+    if unknown:
+        raise ValueError(
+            f"Run numbers not in job grid {job_grid_file}: {', '.join(map(str, unknown))}"
+        )
+    duplicates = _duplicate_run_numbers(found)
+    if duplicates:
+        raise ValueError(
+            "Duplicate run numbers in production; cannot compare with the job grid: "
+            + ", ".join(map(str, duplicates))
+        )
+
+
+def _grid_run_may_match(configuration, key, expected):
+    """Return whether a planned run matches a selection; fields not in the grid always match."""
+    data = {"configuration": configuration}
+    value = _get_dotted_value(data, key if "." in key else f"configuration.{key}")
+    return value is None or values_match(value, expected)
 
 
 def filter_manifests(manifests, selections):
@@ -322,6 +463,7 @@ def write_selection_file(selection_result, output_file):
             }
             for group in selection_result["groups"]
         ],
+        "missing_grid_points": selection_result["missing_grid_points"],
     }
     ascii_handler.write_data_to_file(output, output_file)
 
@@ -331,11 +473,14 @@ def selection_summary(selection_result):
     missing = sorted(
         {run for group in selection_result["groups"] for run in group.missing_run_numbers}
     )
+    missing_points = selection_result["missing_grid_points"]
     return (
         f"Metadata files read: {selection_result['metadata_files_read']}\n"
         f"Matching jobs: {selection_result['matching_jobs']}\n"
         f"Configuration groups: {selection_result['configuration_groups']}\n"
-        f"Missing runs: {', '.join(map(str, missing)) if missing else 'none'}"
+        f"Missing runs: {', '.join(map(str, missing)) if missing else 'none'}\n"
+        f"Grid points without any output: "
+        f"{'not checked (no job grid)' if missing_points is None else len(missing_points)}"
     )
 
 

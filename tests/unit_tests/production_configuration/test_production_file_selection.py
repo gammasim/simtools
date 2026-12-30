@@ -7,6 +7,7 @@ import pytest
 
 from simtools.data_model import schema
 from simtools.io.ascii_handler import collect_data_from_file, write_data_to_file
+from simtools.production_configuration.jobs_io import serialize_job_grid
 from simtools.production_configuration.production_file_selection import (
     SIMULATE_PROD_JOB_METADATA,
     ProductionFileGroup,
@@ -30,6 +31,7 @@ from simtools.production_configuration.production_file_selection import (
     inventory_production_files,
     load_manifest,
     normalize_for_comparison,
+    reject_missing_runs,
     resolve_relative_manifest_path,
     select_file_groups,
     selection_summary,
@@ -156,21 +158,157 @@ def test_select_file_groups_keeps_multiple_files_from_one_run(tmp_test_directory
     ]
 
 
-def test_select_file_groups_can_require_complete_runs(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000001", 1)
-    _write_manifest(tmp_test_directory, "job-000003", 3)
+def _write_job_grid(base, zenith_angles=(20.0,), runs_per_point=5):
+    """Write a job grid with consecutive runs (starting at 1) for each zenith angle."""
+    rows = [
+        {
+            "run_number": point * runs_per_point + run + 1,
+            "run_index": run,
+            "primary": "gamma",
+            "azimuth_angle": 180.0 * u.deg,
+            "zenith_angle": zenith_angle * u.deg,
+            "energy_min": 0.03 * u.TeV,
+            "energy_max": 300.0 * u.TeV,
+            "cores_per_shower": 10,
+            "core_scatter_max": 500.0 * u.m,
+            "view_cone_min": 0.0 * u.deg,
+            "view_cone_max": 10.0 * u.deg,
+            "showers_per_run": 100,
+            "nsb_rate": 0.24 / (u.cm**2 * u.ns * u.sr),
+            "model_version": "7.0.0",
+            "array_layout_name": "CTAO-North-Alpha",
+            "corsika_le_interaction": "urqmd",
+            "corsika_he_interaction": "qgs3",
+        }
+        for point, zenith_angle in enumerate(zenith_angles)
+        for run in range(runs_per_point)
+    ]
+    job_grid_file = Path(base) / "job_grid.ecsv"
+    serialize_job_grid(
+        rows,
+        job_grid_file,
+        metadata={"site": "North", "simulation_software": ["corsika", "sim_telarray"]},
+    )
+    return job_grid_file
 
-    with pytest.raises(ValueError, match=r"Missing run numbers.*2"):
+
+def _write_runs(base, run_numbers, zenith=20.0):
+    for run in run_numbers:
+        _write_manifest(base, f"job-{run:06d}", run, zenith={"value": zenith, "unit": "deg"})
+
+
+@pytest.mark.parametrize(
+    ("present", "missing"),
+    [([1, 2, 4, 5], [3]), ([1, 2, 3], [4, 5]), ([3, 4, 5], [1, 2])],
+)
+def test_job_grid_reveals_missing_runs(tmp_test_directory, present, missing):
+    job_grid_file = _write_job_grid(tmp_test_directory)
+    _write_runs(tmp_test_directory, present)
+
+    result = select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
+
+    assert result["groups"][0].missing_run_numbers == missing
+    assert result["missing_grid_points"] == []
+    with pytest.raises(
+        ValueError, match=f"selected production groups: {','.join(map(str, missing))}$"
+    ):
+        select_file_groups(
+            tmp_test_directory, job_grid_file=job_grid_file, require_complete_runs=True
+        )
+
+
+def test_job_grid_reveals_grid_point_without_output(tmp_test_directory):
+    job_grid_file = _write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    _write_runs(tmp_test_directory, range(1, 6))
+
+    result = select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
+
+    assert result["groups"][0].missing_run_numbers == []
+    (missing_point,) = result["missing_grid_points"]
+    assert missing_point["run_numbers"] == [6, 7, 8, 9, 10]
+    assert missing_point["configuration"]["zenith_angle"] == {"value": 40.0, "unit": "deg"}
+    assert "Grid points without any output: 1" in selection_summary(result)
+    output_file = Path(tmp_test_directory) / "selection.yml"
+    write_selection_file(result, output_file)
+    assert collect_data_from_file(output_file)["missing_grid_points"] == [missing_point]
+    with pytest.raises(ValueError, match="without any output: 6,7,8,9,10"):
+        select_file_groups(
+            tmp_test_directory, job_grid_file=job_grid_file, require_complete_runs=True
+        )
+
+
+@pytest.mark.parametrize(
+    ("selections", "missing_run_numbers", "missing_points"),
+    [
+        (["configuration.zenith_angle=20 deg"], [5], 0),
+        (["zenith_angle=40 deg"], None, 1),
+        (["configuration.run_number=1"], [], 0),
+        # Not a job-grid field: missing runs cannot be excluded.
+        (["status=complete"], [5], 1),
+    ],
+)
+def test_job_grid_check_is_restricted_to_selection(
+    tmp_test_directory, selections, missing_run_numbers, missing_points
+):
+    job_grid_file = _write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    _write_runs(tmp_test_directory, range(1, 5))
+
+    result = select_file_groups(
+        tmp_test_directory, selections=selections, job_grid_file=job_grid_file
+    )
+
+    groups = result["groups"]
+    assert (groups[0].missing_run_numbers if groups else None) == missing_run_numbers
+    assert len(result["missing_grid_points"]) == missing_points
+
+
+def test_job_grid_accepts_complete_production(tmp_test_directory):
+    job_grid_file = _write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    _write_runs(tmp_test_directory, range(1, 6))
+    _write_runs(tmp_test_directory, range(6, 11), zenith=40.0)
+
+    result = select_file_groups(
+        tmp_test_directory, job_grid_file=job_grid_file, require_complete_runs=True
+    )
+
+    assert [group.run_numbers for group in result["groups"]] == [
+        [1, 2, 3, 4, 5],
+        [6, 7, 8, 9, 10],
+    ]
+
+
+def test_job_grid_rejects_runs_of_other_productions(tmp_test_directory):
+    job_grid_file = _write_job_grid(tmp_test_directory)
+    _write_runs(tmp_test_directory, [1, 6])
+    with pytest.raises(ValueError, match=r"not in job grid .*: 6"):
+        select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
+
+
+def test_job_grid_rejects_duplicate_runs_in_different_groups(tmp_test_directory):
+    job_grid_file = _write_job_grid(tmp_test_directory)
+    _write_manifest(tmp_test_directory, "job-000001", 1)
+    _write_manifest(tmp_test_directory, "job-000002", 1, he_interaction="epos")
+    with pytest.raises(ValueError, match="cannot compare with the job grid: 1"):
+        select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
+
+
+def test_require_complete_runs_needs_job_grid(tmp_test_directory):
+    _write_manifest(tmp_test_directory, "job-000001", 1)
+
+    with pytest.raises(ValueError, match="requires the job grid"):
         select_file_groups(tmp_test_directory, require_complete_runs=True)
 
 
-def test_select_file_groups_accepts_complete_runs(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000001", 1)
-    _write_manifest(tmp_test_directory, "job-000002", 2)
+def test_reject_missing_runs_without_job_grid_finds_gaps(tmp_test_directory, caplog):
+    _write_runs(tmp_test_directory, [1, 3])
 
-    result = select_file_groups(tmp_test_directory, require_complete_runs=True)
+    with caplog.at_level("INFO"):
+        result = select_file_groups(tmp_test_directory)
 
-    assert result["groups"][0].missing_run_numbers == []
+    assert "No job grid given" in caplog.text
+    assert "without any output: not checked" in selection_summary(result)
+    with pytest.raises(ValueError, match=r"Missing run numbers.*2"):
+        reject_missing_runs(result)
 
 
 def test_select_file_groups_rejects_duplicate_runs(tmp_test_directory):
@@ -489,6 +627,7 @@ def test_write_selection_file_and_summary(tmp_test_directory):
         "matching_jobs": 2,
         "configuration_groups": 1,
         "groups": [group],
+        "missing_grid_points": [],
     }
     output_file = Path(tmp_test_directory) / "selection.yml"
 
@@ -636,8 +775,14 @@ def test_production_file_type_and_quantity_helpers():
 
 
 def test_empty_selection_summary_has_no_missing_runs():
-    result = {"metadata_files_read": 0, "matching_jobs": 0, "configuration_groups": 0, "groups": []}
-    assert selection_summary(result).endswith("Missing runs: none")
+    result = {
+        "metadata_files_read": 0,
+        "matching_jobs": 0,
+        "configuration_groups": 0,
+        "groups": [],
+        "missing_grid_points": [],
+    }
+    assert "Missing runs: none" in selection_summary(result)
     assert _missing_run_numbers([]) == []
 
 
