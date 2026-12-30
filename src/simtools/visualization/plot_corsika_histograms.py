@@ -41,8 +41,10 @@ def _plot_2d(hist_list, labels=None):
             fig, ax = plt.subplots()
             norm = None
             if hist_dict.get("log_z", False):
-                max_val = np.amax(hist_values[i_hist])
-                norm = colors.LogNorm(vmin=1, vmax=np.amax([max_val, 2]))
+                values = hist_values[i_hist]
+                # densities can be below 1
+                min_val = np.amin(values, where=values > 0, initial=1)
+                norm = colors.LogNorm(vmin=min_val, vmax=np.amax([np.amax(values), 2 * min_val]))
             mesh = ax.pcolormesh(
                 x_bin_edges[i_hist],
                 y_bin_edges[i_hist],

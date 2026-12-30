@@ -92,8 +92,9 @@ class CorsikaHistograms:
             telescope_positions = np.array(f.telescope_positions)
             for event_counter, event in enumerate(f):
                 if hasattr(event, "photon_bunches"):
-                    photons = list(event.photon_bunches.values())
-                    self._fill_histograms(photons, event_counter, telescope_positions, False)
+                    self._fill_histograms(
+                        event.photon_bunches, event_counter, telescope_positions, False
+                    )
 
         self._update_distributions()
 
@@ -159,10 +160,10 @@ class CorsikaHistograms:
 
         Parameters
         ----------
-        photons: list
-            List of size M of numpy.array of size (N,8), where M is the number of telescopes in the
-            array, N is the number of photons that reached each telescope. The following information
-             of the Cherenkov photons on the ground are saved:
+        photons: dict
+            Photon bunches (numpy.array of size (N,8)) by telescope index, where N is the number
+            of photon bunches that reached the telescope. Telescopes without photons can be
+            missing. The following information of the Cherenkov photons on the ground are saved:
              x: x position on the ground (CORSIKA coordinate system),
              y: y position on the ground (CORSIKA coordinate system),
              cx: direction cosine in the x direction, i.e., the cosine of the angle between the
@@ -186,7 +187,8 @@ class CorsikaHistograms:
         photons_per_telescope = np.zeros(len(telescope_positions))
         zenith_rad = np.deg2rad(self.events["zenith_deg"][event_counter])
 
-        for tel_idx, (photon, telescope) in enumerate(zip(photons, telescope_positions)):
+        for tel_idx, photon in photons.items():
+            telescope = telescope_positions[tel_idx]
             if rotate_photons:
                 px, py = rotate(
                     photon["x"],
@@ -266,22 +268,40 @@ class CorsikaHistograms:
         return counts, x_edges, y_edges, uncertainties
 
     def _get_hist_1d_from_numpy(self, label, hist):
-        """Get 1D histogram from numpy histogram."""
+        """Get 1D histogram from numpy histogram (logarithmic axes: positive values only)."""
         bins = hist["x_bins"][0]
-        start = hist["x_bins"][1] if hist["x_bins"][1] else np.min(self.events[label])
-        stop = hist["x_bins"][2] if hist["x_bins"][2] is not None else np.max(self.events[label])
         scale = hist["x_bins"][3] if len(hist["x_bins"]) > 3 else "linear"
+        values = self.events[label]
         if scale == "log":
-            bin_edges = np.logspace(np.log10(start), np.log10(stop), bins + 1)
+            values = values[values > 0]
+            n_excluded = len(self.events) - len(values)
+            if n_excluded:
+                self._logger.warning(
+                    f"{n_excluded} of {len(self.events)} events with {label}=0 are not shown "
+                    "in the histogram with logarithmic axis."
+                )
+            if len(values) == 0:
+                return self._empty_log_histogram(bins)
+        start = hist["x_bins"][1] if hist["x_bins"][1] else np.min(values)
+        stop = hist["x_bins"][2] if hist["x_bins"][2] is not None else np.max(values)
+        if scale == "log":
+            if start == stop:  # all events have the same value
+                start, stop = 0.9 * start, 1.1 * stop
+            bin_edges = np.geomspace(start, stop, bins + 1)
         else:
             bin_edges = np.linspace(start, stop, bins + 1)
-        histo_1d, _ = np.histogram(self.events[label], bins=bin_edges)
+        histo_1d, _ = np.histogram(values, bins=bin_edges)
         uncertainties = np.sqrt(histo_1d)
         return (
             histo_1d.reshape(1, bins),
             bin_edges.reshape(1, bins + 1),
             uncertainties.reshape(1, bins),
         )
+
+    @staticmethod
+    def _empty_log_histogram(bins):
+        """Return counts, bin edges and uncertainties of an empty logarithmic histogram."""
+        return np.zeros((1, bins)), np.geomspace(1, 10, bins + 1)[np.newaxis], np.zeros((1, bins))
 
     def get_hist_1d_projection(self, label, hist):
         """
@@ -396,7 +416,7 @@ class CorsikaHistograms:
                 x_bins: [bins, 0 * u.m, r_max, "linear"],
                 x_axis_title: distance_to_center,
                 x_axis_unit: u.m,
-                y_axis_title: photon_density,
+                y_axis_title: "Photon density per event",
                 y_axis_unit: u.m**-2,
             },
             "density_x": {
@@ -523,7 +543,7 @@ class CorsikaHistograms:
                 x_axis_unit: xy_maximum.unit,
                 y_axis_title: y_pos,
                 y_axis_unit: xy_maximum.unit,
-                z_axis_title: photon_density,
+                z_axis_title: "Photon density per event",
                 z_axis_unit: u.m**-2,
             },
             "direction_xy": {
@@ -683,14 +703,20 @@ class CorsikaHistograms:
             )
 
     def _populate_density_from_counts(self):
-        """Build density distributions by dividing counts histograms by bin area."""
+        """
+        Build density distributions by dividing counts histograms by bin area and events.
+
+        The result is the mean photon density per event, summed over all telescopes. Each core
+        reuse counts as one event, including events without photons.
+        """
+        n_events = len(self.events)
         # --- 2D ---
         hxy = self.hist["counts_xy"]["histogram"]
         xw = np.diff(hxy.axes[0].edges)
         yw = np.diff(hxy.axes[1].edges)
         areas2d = np.outer(xw, yw)
 
-        dens_xy, unc_xy = self._density_and_unc(hxy.view(), areas2d)
+        dens_xy, unc_xy = self._density_and_unc(hxy.view(), areas2d * n_events)
 
         self.hist["density_xy_from_counts"].update(
             {
@@ -706,7 +732,7 @@ class CorsikaHistograms:
         r = hr.axes[0].edges
         areas1d = np.pi * (r[1:] ** 2 - r[:-1] ** 2)
 
-        dens_r, unc_r = self._density_and_unc(hr.view(), areas1d)
+        dens_r, unc_r = self._density_and_unc(hr.view(), areas1d * n_events)
 
         self.hist["density_r_from_counts"].update(
             {

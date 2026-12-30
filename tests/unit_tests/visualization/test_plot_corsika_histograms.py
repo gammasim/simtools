@@ -143,6 +143,26 @@ def test_plot_2d_log_scale(mocker, hist_2d_factory):
     assert isinstance(figs[0].axes[0].collections[0].norm, LogNorm)
 
 
+@pytest.mark.parametrize(
+    ("values", "limits"),
+    [
+        ([[0, 10], [100, 1000]], (1, 1000)),
+        ([[0, 0.01], [0.1, 0.5]], (0.01, 0.5)),
+        ([[0, 0]], (1, 2)),
+    ],
+)
+def test_plot_2d_log_scale_covers_all_positive_values(hist_2d_factory, values, limits):
+    hist_dict = hist_2d_factory(
+        hist_values=[np.array(values)],
+        x_bin_edges=[np.array([1, 10, 100])],
+        y_bin_edges=[np.arange(len(values) + 1)],
+        log_z=True,
+    )
+    (figure,) = plot_corsika_histograms._plot_2d([hist_dict])
+    norm = figure.axes[0].collections[0].norm
+    assert (norm.vmin, norm.vmax) == pytest.approx(limits)
+
+
 def test_plot_2d_empty_list():
     figs = plot_corsika_histograms._plot_2d([])
     assert figs == []
