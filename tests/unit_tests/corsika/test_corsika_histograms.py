@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -339,26 +340,26 @@ def test_fill_runs_and_updates_hist(monkeypatch, tmp_path, photon_dtype):
     assert counts["hist_values"].sum() == pytest.approx(1.0)
 
 
-def _photon_histograms(monkeypatch, tmp_path, events, telescopes, normalization):
+def _photon_histograms(monkeypatch, tmp_test_directory, events, telescopes, normalization):
     """Return filled histograms for a dummy CORSIKA IACT file."""
     telescope_pos = np.array(telescopes, dtype=[("x", "f8"), ("y", "f8"), ("r", "f8")])
     monkeypatch.setattr(
         "simtools.corsika.corsika_histograms.IACTFile",
         create_dummy_iact_file(events, telescope_pos),
     )
-    dummy_file = tmp_path / "dummy.iact"
-    dummy_file.write_text("dummy")
+    dummy_file = Path(tmp_test_directory) / "dummy.iact"
+    dummy_file.touch()
     histograms = CorsikaHistograms(dummy_file, normalization_method=normalization)
     histograms.fill()
     return histograms
 
 
-def test_photons_are_assigned_by_telescope_index(monkeypatch, tmp_path, photon_dtype):
+def test_photons_are_assigned_by_telescope_index(monkeypatch, tmp_test_directory, photon_dtype):
     """Telescope 0 has no photons and is missing in the event."""
     photons = np.array([(50010.0, 20.0, 0.1, 0.2, 5.0, 100.0, 4.0, 400.0)], dtype=photon_dtype)
     event = create_dummy_event(1, 10.0, 0.0, 0.0, photon_bunches={1: photons})
     ch = _photon_histograms(
-        monkeypatch, tmp_path, [event], [(0, 0, 100), (50000, 0, 100)], "per-telescope"
+        monkeypatch, tmp_test_directory, [event], [(0, 0, 100), (50000, 0, 100)], "per-telescope"
     )
 
     assert [sample["density"] for sample in ch._density_samples] == pytest.approx([0, 4 / np.pi])
@@ -367,14 +368,16 @@ def test_photons_are_assigned_by_telescope_index(monkeypatch, tmp_path, photon_d
 
 
 @pytest.mark.parametrize("n_empty", [0, 1, 3])
-def test_per_bin_density_is_normalized_by_events(monkeypatch, tmp_path, photon_dtype, n_empty):
+def test_per_bin_density_is_normalized_by_events(
+    monkeypatch, tmp_test_directory, photon_dtype, n_empty
+):
     photons = np.array([(10.0, 20.0, 0.1, 0.2, 5.0, 100.0, 8.0, 400.0)], dtype=photon_dtype)
     n_filled = 2
     events = [
         create_dummy_event(1, 10.0, 0.0, 0.0, photon_bunches={0: bunches})
         for bunches in [photons] * n_filled + [photons[:0]] * n_empty
     ]
-    ch = _photon_histograms(monkeypatch, tmp_path, events, [(0, 0, 100)], "per-bin")
+    ch = _photon_histograms(monkeypatch, tmp_test_directory, events, [(0, 0, 100)], "per-bin")
 
     n_events = n_filled + n_empty
     for key, area in (("density_xy_from_counts", 20.0**2), ("density_r_from_counts", np.pi * 400)):
@@ -383,14 +386,14 @@ def test_per_bin_density_is_normalized_by_events(monkeypatch, tmp_path, photon_d
         assert density["uncertainties"].sum() == pytest.approx(np.sqrt(128) / area / n_events)
 
 
-def test_photons_per_event_with_empty_events(monkeypatch, tmp_path, photon_dtype, caplog):
+def test_photons_per_event_with_empty_events(monkeypatch, tmp_test_directory, photon_dtype, caplog):
     photons = np.zeros(1, dtype=photon_dtype)
     bunches = []
     for number in (0, 1000, 20000):
         photons["photons"] = number
         bunches.append(photons.copy())
     events = [create_dummy_event(1, 10.0, 0.0, 0.0, photon_bunches={0: b}) for b in bunches]
-    ch = _photon_histograms(monkeypatch, tmp_path, events, [(0, 0, 100)], "per-telescope")
+    ch = _photon_histograms(monkeypatch, tmp_test_directory, events, [(0, 0, 100)], "per-telescope")
 
     hist = ch.hist["num_photons"]
     assert hist["hist_values"].sum() == 2
@@ -400,27 +403,50 @@ def test_photons_per_event_with_empty_events(monkeypatch, tmp_path, photon_dtype
 
 @pytest.mark.parametrize("photon_numbers", [(1234.5,), (1234.5, 1234.5), (3.3, 8191.7, 20000.1)])
 def test_photons_per_event_includes_lowest_and_highest_value(
-    monkeypatch, tmp_path, photon_dtype, photon_numbers
+    monkeypatch, tmp_test_directory, photon_dtype, photon_numbers
 ):
     events = []
     for number in photon_numbers:
         photons = np.zeros(1, dtype=photon_dtype)
         photons["photons"] = number
         events.append(create_dummy_event(1, 10.0, 0.0, 0.0, photon_bunches={0: photons}))
-    ch = _photon_histograms(monkeypatch, tmp_path, events, [(0, 0, 100)], "per-telescope")
+    ch = _photon_histograms(monkeypatch, tmp_test_directory, events, [(0, 0, 100)], "per-telescope")
 
     assert ch.hist["num_photons"]["hist_values"].sum() == len(photon_numbers)
 
 
-def test_photons_per_event_without_any_photons(monkeypatch, tmp_path, photon_dtype):
+def test_photons_per_event_without_any_photons(monkeypatch, tmp_test_directory, photon_dtype):
     event = create_dummy_event(
         1, 10.0, 0.0, 0.0, photon_bunches={0: np.zeros(0, dtype=photon_dtype)}
     )
-    ch = _photon_histograms(monkeypatch, tmp_path, [event], [(0, 0, 100)], "per-telescope")
+    ch = _photon_histograms(
+        monkeypatch, tmp_test_directory, [event], [(0, 0, 100)], "per-telescope"
+    )
 
     hist = ch.hist["num_photons"]
     assert hist["hist_values"].sum() == 0
     assert np.all(np.isfinite(hist["x_bin_edges"]))
+
+
+def test_fill_rejects_file_without_events(monkeypatch, tmp_test_directory):
+    with pytest.raises(ValueError, match=r"No events found in .*dummy\.iact"):
+        _photon_histograms(monkeypatch, tmp_test_directory, [], [(0, 0, 100)], "per-telescope")
+
+
+@pytest.mark.parametrize(
+    ("start", "stop", "expected"),
+    [(100, 10000, (100, 10000)), (100, None, (100, 1000)), (0, 50, (5, 50)), (0, None, (1, 10))],
+)
+def test_empty_logarithmic_histogram_keeps_explicit_bounds(start, stop, expected):
+    ch = CorsikaHistograms.__new__(CorsikaHistograms)
+    ch._logger = logging.getLogger(__name__)
+    ch.events = np.zeros(2, dtype=[("num_photons", "f8")])
+    counts, edges, uncertainties = ch.get_hist_1d_projection(
+        "num_photons", {"x_bins": [5, start, stop, "log"]}
+    )
+    np.testing.assert_allclose(counts, np.zeros((1, 5)))
+    np.testing.assert_allclose(uncertainties, np.zeros((1, 5)))
+    np.testing.assert_allclose(edges, [np.geomspace(*expected, 6)])
 
 
 def test_corsika_histograms_init_file_not_exists(tmp_path):

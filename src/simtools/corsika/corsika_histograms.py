@@ -87,6 +87,8 @@ class CorsikaHistograms:
     def fill(self):
         """Fill Cherenkov photons histograms."""
         self._read_event_headers()
+        if len(self.events) == 0:
+            raise ValueError(f"No events found in {self.input_file}.")
 
         with IACTFile(self.input_file) as f:
             telescope_positions = np.array(f.telescope_positions)
@@ -280,15 +282,10 @@ class CorsikaHistograms:
                     f"{n_excluded} of {len(self.events)} events with {label}=0 are not shown "
                     "in the histogram with logarithmic axis."
                 )
-            if len(values) == 0:
-                return self._empty_log_histogram(bins)
-        start = hist["x_bins"][1] if hist["x_bins"][1] else np.min(values)
-        stop = hist["x_bins"][2] if hist["x_bins"][2] is not None else np.max(values)
-        if scale == "log":
-            if start == stop:  # all events have the same value
-                start, stop = 0.9 * start, 1.1 * stop
-            bin_edges = np.geomspace(start, stop, bins + 1)
+            bin_edges = np.geomspace(*self._log_axis_range(*hist["x_bins"][1:3], values), bins + 1)
         else:
+            start = hist["x_bins"][1] if hist["x_bins"][1] else np.min(values)
+            stop = hist["x_bins"][2] if hist["x_bins"][2] is not None else np.max(values)
             bin_edges = np.linspace(start, stop, bins + 1)
         histo_1d, _ = np.histogram(values, bins=bin_edges)
         uncertainties = np.sqrt(histo_1d)
@@ -299,9 +296,16 @@ class CorsikaHistograms:
         )
 
     @staticmethod
-    def _empty_log_histogram(bins):
-        """Return counts, bin edges and uncertainties of an empty logarithmic histogram."""
-        return np.zeros((1, bins)), np.geomspace(1, 10, bins + 1)[np.newaxis], np.zeros((1, bins))
+    def _log_axis_range(start, stop, values):
+        """Return the range of a logarithmic axis; limits not set are taken from the values."""
+        if len(values) == 0:  # one decade if there is nothing to show
+            start = start or (stop / 10 if stop else 1)
+            return start, stop or 10 * start
+        start = start or np.min(values)
+        stop = stop or np.max(values)
+        if start == stop:  # all events have the same value
+            return 0.9 * start, 1.1 * stop
+        return start, stop
 
     def get_hist_1d_projection(self, label, hist):
         """
