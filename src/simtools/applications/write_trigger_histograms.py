@@ -84,10 +84,20 @@ _ARGUMENTS = (
 )
 
 
+def _reject_job_grid_options_without_production_path(args_dict, parser):
+    """Reject job-grid options in modes that do not select files from a production."""
+    if not args_dict.get("production_path"):
+        for key in ("job_grid_file", "require_complete_runs"):
+            if args_dict.get(key):
+                parser.error(f"'--{key}' requires '--production_path'.")
+
+
 def _post_parse(args_dict, config_sources, parser):
     """Validate output options selected for the event-data input mode."""
     if args_dict.get("minimum_triggered_telescopes", 2) < 1:
         parser.error("'--minimum_triggered_telescopes' must be at least 1.")
+
+    _reject_job_grid_options_without_production_path(args_dict, parser)
 
     if args_dict.get("event_data_directory") or args_dict.get("production_path"):
         if config_sources.get("output_path") not in {"environment", "yaml", "cli"}:

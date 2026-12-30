@@ -8,6 +8,7 @@ from astropy.table import Table
 from simtools.io import table_handler
 from simtools.production_configuration import trigger_histograms
 from simtools.production_configuration.production_file_selection import ProductionManifest
+from tests.unit_tests.builders.production import write_job_grid, write_production_runs
 
 _DISCOVER_PRODUCT_MANIFESTS = "discover_product_manifests"
 _FILES_KEY = "files"
@@ -182,16 +183,16 @@ def test_derived_products_validate_complete_groups_and_reject_duplicates(
         trigger_histograms.validate_derived_products(configuration)
 
 
-def test_derived_products_reject_grid_points_without_output(mocker, tmp_test_directory):
-    select = mocker.patch.object(
-        trigger_histograms,
-        _SELECT_FILE_GROUPS,
-        return_value={_GROUPS_KEY: [], _MISSING_GRID_POINTS_KEY: [{"run_numbers": [6, 7]}]},
-    )
-    configuration = {_PRODUCTION_PATH_KEY: str(tmp_test_directory), "job_grid_file": "grid.ecsv"}
-    with pytest.raises(ValueError, match="without any output: 6,7"):
+def test_derived_products_reject_grid_points_without_output(tmp_test_directory):
+    job_grid_file = write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    write_production_runs(tmp_test_directory, range(1, 6))
+    configuration = {
+        _PRODUCTION_PATH_KEY: str(tmp_test_directory),
+        _OUTPUT_PATH_KEY: str(tmp_test_directory),
+        "job_grid_file": str(job_grid_file),
+    }
+    with pytest.raises(ValueError, match=r"without selected output: 6,7,8,9,10$"):
         trigger_histograms.validate_derived_products(configuration)
-    assert select.call_args.kwargs["job_grid_file"] == "grid.ecsv"
 
 
 @pytest.mark.parametrize(

@@ -7,9 +7,8 @@ import pytest
 
 from simtools.data_model import schema
 from simtools.io.ascii_handler import collect_data_from_file, write_data_to_file
-from simtools.production_configuration.jobs_io import serialize_job_grid
+from simtools.production_configuration.jobs_io import read_job_grid, serialize_job_grid
 from simtools.production_configuration.production_file_selection import (
-    SIMULATE_PROD_JOB_METADATA,
     ProductionFileGroup,
     ProductionManifest,
     _compare_simtel_metadata,
@@ -40,6 +39,11 @@ from simtools.production_configuration.production_file_selection import (
     values_match,
     write_selection_file,
 )
+from tests.unit_tests.builders.production import (
+    write_job_grid,
+    write_job_manifest,
+    write_production_runs,
+)
 
 SIM_TELARRAY_LOG_TYPE = "sim_telarray_log"
 CORSIKA_LOG_TYPE = "corsika_log"
@@ -47,55 +51,10 @@ SIMTEL_SOFTWARE = "simtel"
 CORSIKA_SOFTWARE = "corsika"
 
 
-def _write_manifest(base, job_name, run_number, he_interaction="qgs3", zenith=None):
-    base = Path(base)
-    job_directory = base / job_name
-    job_directory.mkdir()
-    data_file = job_directory / f"gamma_run{run_number:06d}.reduced_event_data.hdf5"
-    simtel_file = job_directory / f"gamma_run{run_number:06d}.simtel.zst"
-    data_file.touch()
-    simtel_file.touch()
-    manifest = {
-        "schema_name": "simulate_prod_job_metadata",
-        "schema_version": "2.0.0",
-        "product_type": "simulate_prod_job",
-        "job_id": job_name,
-        "status": "complete",
-        "catalog_metadata": {"runNumber": run_number},
-        "configuration": {
-            "run_number": run_number,
-            "primary": "gamma",
-            "site": "North",
-            "array_layout_name": "CTAO-North-Alpha",
-            "model_version": "7.0.0",
-            "simulation_software": ["corsika", "sim_telarray"],
-            "corsika_he_interaction": he_interaction,
-            "azimuth_angle": {"value": 180.0, "unit": "deg"},
-            "zenith_angle": zenith or {"value": 20.0, "unit": "deg"},
-            "energy_min": {"value": 0.03, "unit": "TeV"},
-            "energy_max": {"value": 300.0, "unit": "TeV"},
-            "view_cone_min": {"value": 0.0, "unit": "deg"},
-            "view_cone_max": {"value": 10.0, "unit": "deg"},
-            "cores_per_shower": 10,
-            "core_scatter_max": {"value": 500.0, "unit": "m"},
-            "showers_per_run": 100,
-            "model_parameter_overrides": {},
-            "atmosphere": {},
-        },
-        "files": {
-            "reduced_event_data": [data_file.name],
-            "sim_telarray": [simtel_file.name],
-        },
-    }
-    manifest_path = job_directory / SIMULATE_PROD_JOB_METADATA
-    write_data_to_file(manifest, manifest_path)
-    return manifest_path
-
-
 def test_select_file_groups_filters_quantities_and_orders_runs(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000002", 2, he_interaction="qgs3")
-    _write_manifest(tmp_test_directory, "job-000001", 1, he_interaction="qgs3")
-    _write_manifest(tmp_test_directory, "job-000003", 3, he_interaction="epos")
+    write_job_manifest(tmp_test_directory, "job-000002", 2, he_interaction="qgs3")
+    write_job_manifest(tmp_test_directory, "job-000001", 1, he_interaction="qgs3")
+    write_job_manifest(tmp_test_directory, "job-000003", 3, he_interaction="epos")
 
     result = select_file_groups(
         tmp_test_directory,
@@ -117,8 +76,8 @@ def test_select_file_groups_filters_quantities_and_orders_runs(tmp_test_director
 
 
 def test_select_file_groups_separates_different_configurations(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000001", 1, he_interaction="qgs3")
-    _write_manifest(
+    write_job_manifest(tmp_test_directory, "job-000001", 1, he_interaction="qgs3")
+    write_job_manifest(
         tmp_test_directory,
         "job-000002",
         2,
@@ -133,8 +92,8 @@ def test_select_file_groups_separates_different_configurations(tmp_test_director
 
 
 def test_select_file_groups_reports_missing_runs(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000001", 1)
-    _write_manifest(tmp_test_directory, "job-000003", 3)
+    write_job_manifest(tmp_test_directory, "job-000001", 1)
+    write_job_manifest(tmp_test_directory, "job-000003", 3)
 
     result = select_file_groups(tmp_test_directory)
 
@@ -142,7 +101,7 @@ def test_select_file_groups_reports_missing_runs(tmp_test_directory):
 
 
 def test_select_file_groups_keeps_multiple_files_from_one_run(tmp_test_directory):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     second_file = manifest_path.parent / "gamma_run000001.part0002.reduced_event_data.hdf5"
     second_file.touch()
     manifest = collect_data_from_file(manifest_path)
@@ -158,52 +117,13 @@ def test_select_file_groups_keeps_multiple_files_from_one_run(tmp_test_directory
     ]
 
 
-def _write_job_grid(base, zenith_angles=(20.0,), runs_per_point=5):
-    """Write a job grid with consecutive runs (starting at 1) for each zenith angle."""
-    rows = [
-        {
-            "run_number": point * runs_per_point + run + 1,
-            "run_index": run,
-            "primary": "gamma",
-            "azimuth_angle": 180.0 * u.deg,
-            "zenith_angle": zenith_angle * u.deg,
-            "energy_min": 0.03 * u.TeV,
-            "energy_max": 300.0 * u.TeV,
-            "cores_per_shower": 10,
-            "core_scatter_max": 500.0 * u.m,
-            "view_cone_min": 0.0 * u.deg,
-            "view_cone_max": 10.0 * u.deg,
-            "showers_per_run": 100,
-            "nsb_rate": 0.24 / (u.cm**2 * u.ns * u.sr),
-            "model_version": "7.0.0",
-            "array_layout_name": "CTAO-North-Alpha",
-            "corsika_le_interaction": "urqmd",
-            "corsika_he_interaction": "qgs3",
-        }
-        for point, zenith_angle in enumerate(zenith_angles)
-        for run in range(runs_per_point)
-    ]
-    job_grid_file = Path(base) / "job_grid.ecsv"
-    serialize_job_grid(
-        rows,
-        job_grid_file,
-        metadata={"site": "North", "simulation_software": ["corsika", "sim_telarray"]},
-    )
-    return job_grid_file
-
-
-def _write_runs(base, run_numbers, zenith=20.0):
-    for run in run_numbers:
-        _write_manifest(base, f"job-{run:06d}", run, zenith={"value": zenith, "unit": "deg"})
-
-
 @pytest.mark.parametrize(
     ("present", "missing"),
     [([1, 2, 4, 5], [3]), ([1, 2, 3], [4, 5]), ([3, 4, 5], [1, 2])],
 )
 def test_job_grid_reveals_missing_runs(tmp_test_directory, present, missing):
-    job_grid_file = _write_job_grid(tmp_test_directory)
-    _write_runs(tmp_test_directory, present)
+    job_grid_file = write_job_grid(tmp_test_directory)
+    write_production_runs(tmp_test_directory, present)
 
     result = select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
 
@@ -218,8 +138,8 @@ def test_job_grid_reveals_missing_runs(tmp_test_directory, present, missing):
 
 
 def test_job_grid_reveals_grid_point_without_output(tmp_test_directory):
-    job_grid_file = _write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
-    _write_runs(tmp_test_directory, range(1, 6))
+    job_grid_file = write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    write_production_runs(tmp_test_directory, range(1, 6))
 
     result = select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
 
@@ -227,11 +147,11 @@ def test_job_grid_reveals_grid_point_without_output(tmp_test_directory):
     (missing_point,) = result["missing_grid_points"]
     assert missing_point["run_numbers"] == [6, 7, 8, 9, 10]
     assert missing_point["configuration"]["zenith_angle"] == {"value": 40.0, "unit": "deg"}
-    assert "Grid points without any output: 1" in selection_summary(result)
+    assert "Grid points without selected output: 1" in selection_summary(result)
     output_file = Path(tmp_test_directory) / "selection.yml"
     write_selection_file(result, output_file)
     assert collect_data_from_file(output_file)["missing_grid_points"] == [missing_point]
-    with pytest.raises(ValueError, match="without any output: 6,7,8,9,10"):
+    with pytest.raises(ValueError, match="without selected output: 6,7,8,9,10"):
         select_file_groups(
             tmp_test_directory, job_grid_file=job_grid_file, require_complete_runs=True
         )
@@ -250,8 +170,8 @@ def test_job_grid_reveals_grid_point_without_output(tmp_test_directory):
 def test_job_grid_check_is_restricted_to_selection(
     tmp_test_directory, selections, missing_run_numbers, missing_points
 ):
-    job_grid_file = _write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
-    _write_runs(tmp_test_directory, range(1, 5))
+    job_grid_file = write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    write_production_runs(tmp_test_directory, range(1, 5))
 
     result = select_file_groups(
         tmp_test_directory, selections=selections, job_grid_file=job_grid_file
@@ -262,10 +182,35 @@ def test_job_grid_check_is_restricted_to_selection(
     assert len(result["missing_grid_points"]) == missing_points
 
 
+def test_job_grid_reports_missing_selected_run_without_matching_group(tmp_test_directory):
+    job_grid_file = write_job_grid(tmp_test_directory)
+    write_production_runs(tmp_test_directory, range(1, 5))
+
+    with pytest.raises(ValueError, match=r"without selected output: 5$"):
+        select_file_groups(
+            tmp_test_directory,
+            selections=["configuration.run_number=5"],
+            job_grid_file=job_grid_file,
+            require_complete_runs=True,
+        )
+
+
+def test_job_grid_rejects_duplicate_planned_runs(tmp_test_directory):
+    job_grid_file = write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    rows, metadata = read_job_grid(job_grid_file)
+    for row in rows:
+        row["run_number"] = row["run_index"] + 1
+    serialize_job_grid(rows, job_grid_file, metadata=metadata)
+    write_production_runs(tmp_test_directory, range(1, 6))
+
+    with pytest.raises(ValueError, match=r"Duplicate run numbers in job grid .*: 1, 2, 3, 4, 5$"):
+        select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
+
+
 def test_job_grid_accepts_complete_production(tmp_test_directory):
-    job_grid_file = _write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
-    _write_runs(tmp_test_directory, range(1, 6))
-    _write_runs(tmp_test_directory, range(6, 11), zenith=40.0)
+    job_grid_file = write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    write_production_runs(tmp_test_directory, range(1, 6))
+    write_production_runs(tmp_test_directory, range(6, 11), zenith=40.0)
 
     result = select_file_groups(
         tmp_test_directory, job_grid_file=job_grid_file, require_complete_runs=True
@@ -278,49 +223,49 @@ def test_job_grid_accepts_complete_production(tmp_test_directory):
 
 
 def test_job_grid_rejects_runs_of_other_productions(tmp_test_directory):
-    job_grid_file = _write_job_grid(tmp_test_directory)
-    _write_runs(tmp_test_directory, [1, 6])
+    job_grid_file = write_job_grid(tmp_test_directory)
+    write_production_runs(tmp_test_directory, [1, 6])
     with pytest.raises(ValueError, match=r"not in job grid .*: 6"):
         select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
 
 
 def test_job_grid_rejects_duplicate_runs_in_different_groups(tmp_test_directory):
-    job_grid_file = _write_job_grid(tmp_test_directory)
-    _write_manifest(tmp_test_directory, "job-000001", 1)
-    _write_manifest(tmp_test_directory, "job-000002", 1, he_interaction="epos")
+    job_grid_file = write_job_grid(tmp_test_directory)
+    write_job_manifest(tmp_test_directory, "job-000001", 1)
+    write_job_manifest(tmp_test_directory, "job-000002", 1, he_interaction="epos")
     with pytest.raises(ValueError, match="cannot compare with the job grid: 1"):
         select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
 
 
 def test_require_complete_runs_needs_job_grid(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000001", 1)
+    write_job_manifest(tmp_test_directory, "job-000001", 1)
 
     with pytest.raises(ValueError, match="requires the job grid"):
         select_file_groups(tmp_test_directory, require_complete_runs=True)
 
 
 def test_reject_missing_runs_without_job_grid_finds_gaps(tmp_test_directory, caplog):
-    _write_runs(tmp_test_directory, [1, 3])
+    write_production_runs(tmp_test_directory, [1, 3])
 
     with caplog.at_level("INFO"):
         result = select_file_groups(tmp_test_directory)
 
     assert "No job grid given" in caplog.text
-    assert "without any output: not checked" in selection_summary(result)
+    assert "without selected output: not checked" in selection_summary(result)
     with pytest.raises(ValueError, match=r"Missing run numbers.*2"):
         reject_missing_runs(result)
 
 
 def test_select_file_groups_rejects_duplicate_runs(tmp_test_directory):
-    _write_manifest(tmp_test_directory, "job-000001", 1)
-    _write_manifest(tmp_test_directory, "job-000002", 1)
+    write_job_manifest(tmp_test_directory, "job-000001", 1)
+    write_job_manifest(tmp_test_directory, "job-000002", 1)
 
     with pytest.raises(ValueError, match="Duplicate run numbers"):
         select_file_groups(tmp_test_directory)
 
 
 def test_check_manifest_rejects_paths_outside_job_directory(tmp_test_directory):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     manifest = {
         "schema_name": "simulate_prod_job_metadata",
         "schema_version": "2.0.0",
@@ -356,7 +301,7 @@ def test_check_manifest_rejects_paths_outside_job_directory(tmp_test_directory):
 
 
 def test_check_manifest_rejects_missing_files(tmp_test_directory):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     (manifest_path.parent / "gamma_run000001.reduced_event_data.hdf5").unlink()
 
     with pytest.raises(FileNotFoundError, match="references missing file"):
@@ -364,7 +309,7 @@ def test_check_manifest_rejects_missing_files(tmp_test_directory):
 
 
 def test_check_manifest_rejects_unlisted_production_files(tmp_test_directory):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     (manifest_path.parent / "gamma_run000001.simtel.log.gz").touch()
 
     with pytest.raises(ValueError, match="Unexpected production files"):
@@ -433,7 +378,7 @@ def test_embedded_metadata_matches_in_memory_and_serialized_quantities():
 
 
 def test_check_manifest_compares_embedded_simtel_metadata(tmp_test_directory, mocker):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     mocker.patch(
         "simtools.production_configuration.production_file_selection.read_sim_telarray_metadata",
         return_value=({"primary": "gamma", "zenith": "20 deg", "simaz": "180.0"}, None),
@@ -460,7 +405,7 @@ def test_compare_simtel_metadata_skips_configuration_fields_without_metadata(moc
 
 
 def test_check_manifest_rejects_mismatched_embedded_simtel_metadata(tmp_test_directory, mocker):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     mocker.patch(
         "simtools.production_configuration.production_file_selection.read_sim_telarray_metadata",
         return_value=({"primary": "proton"}, None),
@@ -608,7 +553,7 @@ def test_discover_product_manifests_rejects_missing_production_path(tmp_test_dir
 
 
 def test_group_selected_files_rejects_missing_file_type(tmp_test_directory):
-    manifest_path = _write_manifest(tmp_test_directory, "job-000001", 1)
+    manifest_path = write_job_manifest(tmp_test_directory, "job-000001", 1)
     manifest = load_manifest(manifest_path)
 
     with pytest.raises(ValueError, match="lists no files"):

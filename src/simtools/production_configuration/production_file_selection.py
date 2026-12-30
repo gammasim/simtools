@@ -170,7 +170,7 @@ def select_file_groups(
     -------
     dict
         Number of manifests, matching jobs and groups, the groups, and the grid points
-        without any output (None without job grid: not checked).
+        with missing runs but no selected output (None without job grid: not checked).
     """
     if require_complete_runs and not job_grid_file:
         raise ValueError(
@@ -200,14 +200,14 @@ def select_file_groups(
 
 
 def reject_missing_runs(selection_result):
-    """Raise if a file selection has missing runs or grid points without any output."""
+    """Raise if a file selection has missing runs or grid points without selected output."""
     missing = {
         "Missing run numbers in selected production groups": [
             group.missing_run_numbers
             for group in selection_result["groups"]
             if group.missing_run_numbers
         ],
-        "Run numbers of grid points without any output": [
+        "Missing run numbers of grid points without selected output": [
             point["run_numbers"] for point in selection_result["missing_grid_points"] or []
         ],
     }
@@ -227,7 +227,7 @@ def _find_missing_runs(groups, manifests, selections, job_grid_file):
     Returns
     -------
     list[dict]
-        Configuration and run numbers of selected grid points without any output.
+        Configuration and missing run numbers of grid points without selected output.
     """
     grid_points = _read_grid_points(job_grid_file)
     found = [manifest.run_number for manifest in manifests]
@@ -250,12 +250,13 @@ def _find_missing_runs(groups, manifests, selections, job_grid_file):
         ]
         if not missing:
             continue
-        if found.isdisjoint(run_numbers):
+        point_groups = [
+            group for group in groups if not set(group.run_numbers).isdisjoint(run_numbers)
+        ]
+        if not point_groups:
             missing_grid_points.append({"configuration": configuration, "run_numbers": missing})
-            continue
-        for group in groups:
-            if not set(group.run_numbers).isdisjoint(run_numbers):
-                group.missing_run_numbers = sorted({*group.missing_run_numbers, *missing})
+        for group in point_groups:
+            group.missing_run_numbers = sorted({*group.missing_run_numbers, *missing})
     return missing_grid_points
 
 
@@ -280,9 +281,14 @@ def _read_grid_points(job_grid_file):
 
 
 def _validate_runs_belong_to_grid(found, grid_points, job_grid_file):
-    """Reject productions with runs that are not in the job grid or found more than once."""
-    planned = {run for _, run_numbers in grid_points for run in run_numbers}
-    unknown = sorted(set(found) - planned)
+    """Reject runs that are not in the job grid, and runs planned or found more than once."""
+    planned = [run for _, run_numbers in grid_points for run in run_numbers]
+    duplicates = _duplicate_run_numbers(planned)
+    if duplicates:
+        raise ValueError(
+            f"Duplicate run numbers in job grid {job_grid_file}: {', '.join(map(str, duplicates))}"
+        )
+    unknown = sorted(set(found) - set(planned))
     if unknown:
         raise ValueError(
             f"Run numbers not in job grid {job_grid_file}: {', '.join(map(str, unknown))}"
@@ -479,7 +485,7 @@ def selection_summary(selection_result):
         f"Matching jobs: {selection_result['matching_jobs']}\n"
         f"Configuration groups: {selection_result['configuration_groups']}\n"
         f"Missing runs: {', '.join(map(str, missing)) if missing else 'none'}\n"
-        f"Grid points without any output: "
+        f"Grid points without selected output: "
         f"{'not checked (no job grid)' if missing_points is None else len(missing_points)}"
     )
 
