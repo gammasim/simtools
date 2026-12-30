@@ -13,6 +13,7 @@ from simtools.configuration.configurator import Configurator
 from simtools.model_repository import dependency_versions
 from simtools.science_tests import definitions as defs
 from simtools.science_tests import execution
+from simtools.science_tests.definitions import runner_path
 
 MODELS = "/models"
 PRODUCTION_SIF = "/production.sif"
@@ -237,17 +238,17 @@ def test_prepare_test_adds_shared_runtime_and_production_preview(bundle, mocker)
 
 def test_run_test_executes_workflow_and_publishes_report(bundle, successful_workflow):
     test = prepare(bundle)
-    execution.run_test(test, bundle.release_dir, RUN_ID)
+    execution.run_test(test, RUN_ID)
 
     assert test.result[STATUS] == "pass"
     assert successful_workflow[0][1] == str(test.work / execution.WORKFLOW_RECORD)
-    assert (bundle.release_dir / "reports" / NORTH / DERIVE / "metrics.json").is_file()
+    assert (runner_path(bundle, bundle.flavour) / NORTH / DERIVE / "metrics.json").is_file()
 
 
 def test_run_test_records_execution_failures(bundle, mocker):
     test = prepare(bundle)
     mocker.patch.object(execution, "run_applications", side_effect=RuntimeError("boom"))
-    execution.run_test(test, bundle.release_dir, RUN_ID)
+    execution.run_test(test, RUN_ID)
     assert test.result[STATUS] == INCOMPLETE
     assert test.result["error"] == "boom"
 
@@ -262,12 +263,12 @@ def test_run_test_publishes_acceptance_failures_and_warnings(bundle, successful_
     mocker.patch.object(execution, "evaluate_products", return_value=evaluation)
     test = prepare(bundle)
 
-    execution.run_test(test, bundle.release_dir, RUN_ID)
+    execution.run_test(test, RUN_ID)
 
     assert test.result[STATUS] == "fail"
-    assert test.result["report"] == "reports/north/derive"
+    assert test.result["report"] == "north/derive"
     assert "acceptance_failures" not in test.result
-    deviations = bundle.release_dir / "reports" / NORTH / DERIVE / "acceptance.md"
+    deviations = runner_path(bundle, bundle.flavour) / NORTH / DERIVE / "acceptance.md"
     assert deviations.read_text(encoding=UTF_8) == (
         "# Acceptance deviations\n\n- Failure: a=5 outside [0, 4]\n- b high\n"
     )
@@ -275,7 +276,7 @@ def test_run_test_publishes_acceptance_failures_and_warnings(bundle, successful_
 
 def test_execute_tests_runs_dependencies_first(bundle, successful_workflow):
     tests = [prepare(bundle), prepare(bundle, COMPARE)]
-    results = execution.execute_tests(tests, bundle.catalogue, bundle.release_dir, RUN_ID)
+    results = execution.execute_tests(tests, bundle.catalogue, RUN_ID)
     assert [result[STATUS] for result in results] == ["pass", "warn"]
     assert [call[0] for call in successful_workflow] == [NORTH, NORTH]
 
@@ -287,14 +288,14 @@ def test_execute_tests_blocks_dependents(bundle, mocker):
         test.result[STATUS] = SUBMITTED if test.test_id == DERIVE else "pass"
 
     mocker.patch.object(execution, "run_test", side_effect=fail)
-    results = execution.execute_tests([derive, compare], bundle.catalogue, None, RUN_ID)
+    results = execution.execute_tests([derive, compare], bundle.catalogue, RUN_ID)
     assert results[1][STATUS] == PENDING
 
     def incomplete(test, *_args):
         test.result[STATUS] = INCOMPLETE
 
     execution.run_test.side_effect = incomplete
-    results = execution.execute_tests([derive, compare], bundle.catalogue, None, RUN_ID)
+    results = execution.execute_tests([derive, compare], bundle.catalogue, RUN_ID)
     assert results[1][STATUS] == "blocked"
 
 
@@ -475,10 +476,13 @@ def test_prepare_flasher_scan_expands_telescope_specific_levels(bundle):
             },
         },
     )
+    bundle.release["configuration_overrides"] = {DERIVE: {"simulation_software": ["chain"]}}
     apps = prepare(bundle).workflow[APPLICATIONS]
     assert [app[CONFIGURATION]["illumination"] for app in apps[2:4]] == [[10, 100], [30, 300, 3000]]
     assert len(apps[4:]) == 5
     assert all("flasher_photons" not in app[CONFIGURATION] for app in apps[2:])
+    assert [app[CONFIGURATION]["simulation_software"] for app in apps[:2]] == [["chain"]] * 2
+    assert all("simulation_software" not in app[CONFIGURATION] for app in apps[2:])
 
 
 def _git(path, *arguments):
@@ -803,7 +807,7 @@ def test_resume_release_restricts_submission(bundle, successful_workflow):
     application = test.workflow[APPLICATIONS][0]
     application[APPLICATION] = "simtools-simulate-prod"
     application[CONFIGURATION].update(backend="htcondor", job_grid_file="grid.ecsv")
-    execution.run_test(test, bundle.release_dir, "run")
+    execution.run_test(test, "run")
     assert application[CONFIGURATION]["resume_submission"]
     assert test.result[STATUS] == "pass"
     assert test.result["execution"] == SUBMITTED
@@ -850,6 +854,6 @@ def test_resumed_submission_recognizes_completed_production(
     (directory / execution.SUBMISSION_FILE).write_text(
         json.dumps({"metadata": {"state": state}}), encoding=UTF_8
     )
-    execution.run_test(test, bundle.release_dir, RUN_ID)
+    execution.run_test(test, RUN_ID)
     assert test.result["execution"] == expected
     assert len(successful_workflow) == 1

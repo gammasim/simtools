@@ -213,37 +213,9 @@ the visualization module.
    :members:
 ```
 
-## review_bias
+## plot_entity_reports
 
 ```{eval-rst}
-.. automodule:: visualization.review_bias
-   :members:
-```
-
-## review_flasher
-
-```{eval-rst}
-.. automodule:: visualization.review_flasher
-   :members:
-```
-
-## review_gamma
-
-```{eval-rst}
-.. automodule:: visualization.review_gamma
-   :members:
-```
-
-## review_resources
-
-```{eval-rst}
-.. automodule:: visualization.review_resources
-   :members:
-```
-
-## review_records
-
-```{eval-rst}
-.. automodule:: visualization.review_records
+.. automodule:: visualization.plot_entity_reports
    :members:
 ```

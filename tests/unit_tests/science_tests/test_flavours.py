@@ -65,12 +65,12 @@ def test_load_release_requires_known_flavour(flavoured, flavour):
 def test_flavour_paths_and_sibling_reference(flavoured):
     bundle = load(flavoured, "obdeect")
     root = Path(bundle.context[defs.CANDIDATE_PATH])
-    reports = bundle.release_dir / "reports"
+    runner = root / "obdeect" / "runner"
     values = defs.site_replacements(policy.test_bundle(bundle, "compare"), "north", root / "work")
     assert values[defs.CANDIDATE_SITE_PATH] == str(root / "obdeect" / "north")
     assert values[defs.BASELINE_SITE_PATH] == str(root / "sim_telarray" / "north")
-    assert values[defs.CANDIDATE_REPORTS_PATH] == str(reports / "obdeect" / "north")
-    assert values[defs.BASELINE_REPORTS_PATH] == str(reports / "sim_telarray" / "north")
+    assert values[defs.CANDIDATE_REPORTS_PATH] == str(runner / "north")
+    assert values[defs.BASELINE_REPORTS_PATH] == str(root / "sim_telarray" / "runner" / "north")
     assert values[defs.BASELINE_LABEL] == "v2-sim_telarray"
 
 
@@ -95,8 +95,8 @@ def test_missing_baseline_gives_no_reference(flavoured, successful_workflow):
     results = {item["test"]: item for item in summary["results"] if item["site"] == "north"}
     assert results["compare"]["status"] == "no_reference"
     assert "No baseline" in results["compare"]["reason"]
-    reports = flavoured[RELEASE_DIR] / "reports" / "obdeect"
-    assert (reports / "release-summary.md").is_file()
+    runner = defs.runner_path(load(flavoured, "obdeect"), "obdeect")
+    assert (runner / "release-summary.md").is_file()
     assert summary["flavour"] == "obdeect"
 
 

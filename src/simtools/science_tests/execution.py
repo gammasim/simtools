@@ -182,13 +182,13 @@ def prepare_test(bundle, site, test_id, application_args, run_id):
         args=args,
         workflow=workflow,
         work=work,
-        report_root=defs.reports_path(bundle.release_dir, bundle.flavour) / site / test_id,
+        report_root=defs.runner_path(bundle, bundle.flavour) / site / test_id,
         result=result,
         flavour=bundle.flavour,
     )
 
 
-def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recover_production=False):
+def execute_tests(tests, catalogue, run_id, overwrite=False, recover_production=False):
     """Execute prepared tests in order, blocking tests whose selected dependencies failed.
 
     Parameters
@@ -197,8 +197,6 @@ def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recove
         Prepared tests in dependency order.
     catalogue : dict
         Test definitions by name.
-    release_dir : pathlib.Path
-        Release directory for published reports.
     run_id : str
         Identifier used for archives.
     overwrite : bool
@@ -240,7 +238,7 @@ def execute_tests(tests, catalogue, release_dir, run_id, overwrite=False, recove
             results.append(_without_reference(result, reason))
             continue
         _log_test(result, "Running")
-        run_test(test, release_dir, run_id, overwrite, recover_production)
+        run_test(test, run_id, overwrite, recover_production)
         results.append(result)
     return results
 
@@ -291,15 +289,13 @@ def _without_reference(result, reason):
     return result
 
 
-def run_test(test, release_dir, run_id, overwrite=False, recover_production=False):
+def run_test(test, run_id, overwrite=False, recover_production=False):
     """Execute one prepared test, evaluate its products, and publish its report.
 
     Parameters
     ----------
     test : PreparedTest
         Prepared test.
-    release_dir : pathlib.Path
-        Release directory for published reports.
     run_id : str
         Identifier used for archives.
     overwrite : bool
@@ -337,7 +333,6 @@ def run_test(test, release_dir, run_id, overwrite=False, recover_production=Fals
     write_test_report(
         test.work,
         test.report_root,
-        release_dir,
         result,
         definition.get("publish_report", True),
     )
@@ -434,6 +429,14 @@ def _execute(test, overwrite, recover_production=False):
     return evaluated
 
 
+def _takes_overrides(definition, application):
+    """Return whether configuration overrides apply: in a flasher scan only to the simulation."""
+    return (
+        not definition.get("expand_flasher_scan")
+        or application.get("application") == "simtools-simulate-flasher"
+    )
+
+
 def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
     """Expand, resolve, override, and validate one test workflow."""
     workflow = defs.load_yaml(definition[_WORKFLOW_PATH])
@@ -443,19 +446,15 @@ def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
         expanded
         for application in workflow.get(_APPLICATIONS, [])
         for expanded in _expand_telescopes(
-            application,
-            telescopes,
-            overrides
-            if not definition.get("expand_flasher_scan")
-            or application.get("application") == "simtools-simulate-flasher"
-            else {},
+            application, telescopes, overrides if _takes_overrides(definition, application) else {}
         )
     ]
     workflow = replace_placeholders_recursively(workflow, replacements)
     allowed_changes = set(bundle.release.get("expected_changes", []))
     for application in workflow[_APPLICATIONS]:
         configuration = application.setdefault(_CONFIGURATION, {})
-        configuration.update(definition["configuration_overrides"])
+        if _takes_overrides(definition, application):
+            configuration.update(definition["configuration_overrides"])
         if application.get("application") == "simtools-simulate-flasher" and args.get(
             "max_workers"
         ):

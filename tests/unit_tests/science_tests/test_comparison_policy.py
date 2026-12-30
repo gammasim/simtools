@@ -27,6 +27,13 @@ PROVENANCE = {
 OTHER_CHAIN = {"production.gamma.grid": {"simulation_software": ["corsika", "other"]}}
 
 
+def runner_dir(campaign):
+    """Return the runner output directory of the campaign candidate release."""
+    return defs.runner_path(
+        defs.load_release(campaign[RELEASE_DIR], context_file=campaign["context_file"])
+    )
+
+
 def update_yaml(path, **values):
     data = yaml.safe_load(path.read_text(encoding=UTF_8)) if path.is_file() else {}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,7 +106,7 @@ def test_test_bundle_selects_reference_paths_and_reports(bundle):
     replacements = defs.site_replacements(selected, NORTH, "/work")
 
     reference = baseline.parent / "v2-simtel" / NORTH
-    reports = bundle.release_dir.parents[1] / "v2-simtel" / bundle.release_dir.name / "reports"
+    reports = baseline.parent / "v2-simtel" / "runner"
     assert replacements[defs.BASELINE_SITE_PATH] == str(reference)
     assert replacements[defs.BASELINE_REPORTS_PATH] == str(reports / NORTH)
     assert replacements[defs.BASELINE_LABEL] == "v2-simtel"
@@ -153,7 +160,7 @@ def test_cross_chain_campaign_reads_reference_products(campaign, successful_work
     workflow = yaml.safe_load(Path(successful_workflow[1][1]).read_text(encoding=UTF_8))
     baseline_path = workflow["applications"][0]["configuration"]["baseline_path"]
     assert Path(baseline_path).parts[-2:] == ("v2-simtel", NORTH)
-    markdown = campaign[RELEASE_DIR] / "reports" / "release-summary.md"
+    markdown = runner_dir(campaign) / "release-summary.md"
     assert "| cross_chain (v2-simtel) | completed | pass |" in markdown.read_text(encoding=UTF_8)
 
 
@@ -193,9 +200,7 @@ def test_comparison_without_reference_does_not_satisfy_dependents(campaign, succ
     with pytest.raises(RuntimeError, match=r"summary\.north: Dependency failed"):
         science_campaign.run_release(campaign[RELEASE_DIR], sites=[NORTH])
 
-    summary = json.loads(
-        (campaign[RELEASE_DIR] / "reports" / "release-summary.json").read_text(encoding=UTF_8)
-    )
+    summary = json.loads((runner_dir(campaign) / "release-summary.json").read_text(encoding=UTF_8))
     assert statuses(summary)["compare.north"] == "no_reference"
     assert statuses(summary)["summary.north"] == "blocked"
 
@@ -234,9 +239,7 @@ def test_missing_reference_product_blocks_advisory_comparison(campaign, successf
     with pytest.raises(RuntimeError, match=r"v2-simtel/north/data\.hdf5"):
         science_campaign.run_release(campaign[RELEASE_DIR], sites=[NORTH])
 
-    summary = json.loads(
-        (campaign[RELEASE_DIR] / "reports" / "release-summary.json").read_text(encoding=UTF_8)
-    )
+    summary = json.loads((runner_dir(campaign) / "release-summary.json").read_text(encoding=UTF_8))
     assert statuses(summary)["compare.north"] == "incomplete"
     assert summary["qualified"] is False
     assert successful_workflow == []

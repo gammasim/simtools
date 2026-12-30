@@ -1,0 +1,455 @@
+"""Overlay the products of all sources of one science test in one figure.
+
+Every function takes ``sources``, an ordered mapping of source label to product paths (a
+missing source maps to an empty tuple), and the output PNG path. The first available source
+is the reference of the ratio panels. Each function returns the written figure (or ``None``
+when no source has data) and a table of key numbers, one row per source.
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import yaml
+from astropy.table import Table
+
+from simtools.visualization.matplotlib_backend import pyplot as plt
+
+_COLORS = ("#1f77b4", "#ff7f0e", "#7f7f7f", "#2ca02c", "#9467bd")
+_MEASURED_COLOR = "black"
+_RATIO_LIMITS = (0.8, 1.2)
+_DPI = 110
+
+
+def _color(index):
+    return _COLORS[index % len(_COLORS)]
+
+
+def _first(paths, suffix=None, contains=None):
+    """Return the first path with the given suffix and name fragment."""
+    for path in paths:
+        path = Path(path)
+        if suffix and path.suffix != suffix:
+            continue
+        if contains and contains not in path.name:
+            continue
+        return path
+    return None
+
+
+def _figure(rows, ratio=True):
+    """Return a figure with value panels and, optionally, one ratio panel per column."""
+    height = (3.0, 1.3) if ratio else (3.0,)
+    figure, axes = plt.subplots(
+        len(height),
+        rows,
+        figsize=(5.2 * rows, sum(height) + 0.6),
+        squeeze=False,
+        sharex="col",
+        gridspec_kw={"height_ratios": height},
+    )
+    return figure, axes
+
+
+def _ratio_axis(axis, reference, label):
+    axis.axhline(1.0, color=_MEASURED_COLOR, linewidth=0.8)
+    axis.set_ylim(*_RATIO_LIMITS)
+    axis.set_ylabel(f"ratio to\n{reference}" if reference else "ratio")
+    axis.set_xlabel(label)
+    axis.grid(alpha=0.3)
+
+
+def _save(figure, output):
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    figure.tight_layout()
+    figure.savefig(output, dpi=_DPI)
+    plt.close(figure)
+    return output
+
+
+def _ratio(x_ref, y_ref, x, y):
+    """Return ``y / y_ref`` at the points of ``x`` that the reference also covers."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    common = np.isin(x, np.asarray(x_ref, float))
+    reference = np.interp(x[common], np.asarray(x_ref, float), np.asarray(y_ref, float))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return x[common], np.where(reference != 0, y[common] / reference, np.nan)
+
+
+def _clip(values):
+    """Clip ratios to the panel so that large deviations stay visible at the edge."""
+    return np.clip(values, *_RATIO_LIMITS)
+
+
+def _read_tables(sources, suffix=".ecsv", contains=None):
+    tables = {}
+    for label, paths in sources.items():
+        path = _first(paths, suffix, contains)
+        if path is not None:
+            tables[label] = Table.read(path)
+    return tables
+
+
+def _finite(value, digits=4):
+    value = float(value)
+    return None if not np.isfinite(value) else float(f"{value:.{digits}g}")
+
+
+def plot_optics(sources, output):
+    """Plot D80 and effective area against off-axis angle (east and north directions).
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ray-tracing tables (``ray_tracing_*.ecsv``).
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources)
+    if not tables:
+        return None, []
+    panels = (("psf_cm", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"))
+    figure, axes = _figure(len(panels))
+    reference = next(iter(tables))
+    for index, (label, table) in enumerate(tables.items()):
+        for column, (key, unit) in enumerate(panels):
+            for direction, style in (("off_x", "-"), ("off_y", "--")):
+                x, y = _direction(table, direction, key)
+                axes[0][column].plot(
+                    x,
+                    y,
+                    style,
+                    marker="o",
+                    color=_color(index),
+                    label=f"{label} ({_name(direction)})",
+                )
+                rx, ry = _direction(tables[reference], direction, key)
+                xr, ratio = _ratio(rx, ry, x, y)
+                axes[1][column].plot(xr, _clip(ratio), style, marker="o", color=_color(index))
+            axes[0][column].set_ylabel(unit)
+            axes[0][column].grid(alpha=0.3)
+            _ratio_axis(axes[1][column], reference, "Off-axis angle (deg)")
+    axes[0][0].legend(fontsize=7)
+    rows = [_optics_numbers(label, table) for label, table in tables.items()]
+    return _save(figure, output), rows
+
+
+def _name(direction):
+    return "east" if direction == "off_x" else "north"
+
+
+def _direction(table, direction, key):
+    """Return the on-axis point and the points along one direction."""
+    other = "off_y" if direction == "off_x" else "off_x"
+    selected = (np.asarray(table[other], float) == 0) & np.isfinite(np.asarray(table[key], float))
+    x = np.asarray(table[direction], float)[selected]
+    order = np.argsort(x)
+    return x[order], np.asarray(table[key], float)[selected][order]
+
+
+def _optics_numbers(label, table):
+    on_axis = (np.asarray(table["off_x"], float) == 0) & (np.asarray(table["off_y"], float) == 0)
+    angle = np.asarray(table["off axis angle"], float)
+    edge = angle == angle.max()
+    return {
+        "Source": label,
+        "D80 on-axis (cm)": _finite(np.asarray(table["psf_cm"], float)[on_axis][0]),
+        f"D80 at {angle.max():g} deg (cm)": _finite(np.nanmean(table["psf_cm"][edge])),
+        "Eff. area on-axis (m2)": _finite(np.asarray(table["eff_area"], float)[on_axis][0]),
+        "Eff. focal length at 1 deg (cm)": _finite(
+            np.nanmean(np.asarray(table["eff_flen"], float)[np.isclose(angle, 1.0)])
+        ),
+    }
+
+
+def plot_throughput(sources, output):
+    """Plot the total telescope efficiency against wavelength and list the summary values.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to the throughput summary (``.yml``) and spectra (``.ecsv``).
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    rows = []
+    for label, paths in sources.items():
+        path = _first(paths, ".yml", "summary")
+        if path is None:
+            continue
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        row = {"Source": label}
+        for key, name in (
+            ("tel_eff", "Telescope efficiency"),
+            ("cam_eff", "Camera efficiency"),
+            ("reflectivity", "Mirror reflectivity"),
+            ("tot_sens", "Cherenkov/sqrt(NSB)"),
+        ):
+            row[name] = _finite(data.get(key, {}).get("value", np.nan))
+        rows.append(row)
+    tables = _read_tables(sources, contains="shower")
+    if not tables:
+        return None, rows
+    figure, axes = _figure(1)
+    reference = next(iter(tables))
+    for index, (label, table) in enumerate(tables.items()):
+        wavelength, efficiency = np.asarray(table["wl"], float), np.asarray(table["eff"], float)
+        axes[0][0].plot(wavelength, efficiency, color=_color(index), label=label)
+        selected = efficiency > 0.01 * efficiency.max()
+        xr, ratio = _ratio(
+            tables[reference]["wl"],
+            tables[reference]["eff"],
+            wavelength[selected],
+            efficiency[selected],
+        )
+        axes[1][0].plot(xr, _clip(ratio), color=_color(index))
+    axes[0][0].set_ylabel("Total efficiency, no atmosphere")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], reference, "Wavelength (nm)")
+    return _save(figure, output), rows
+
+
+def plot_pedestals(sources, output):
+    """Plot the pixel distributions of the pedestal RMS for high and low gain.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``pedestal_summary.ecsv``.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources)
+    if not tables:
+        return None, []
+    gains = sorted({str(g) for table in tables.values() for g in table["gain"]})
+    figure, axes = _figure(len(gains), ratio=False)
+    rows = []
+    for index, (label, table) in enumerate(tables.items()):
+        row = {"Source": label}
+        for column, gain in enumerate(gains):
+            selected = np.asarray(table["gain"]).astype(str) == gain
+            rms = np.asarray(table["pedestal_std"], float)[selected]
+            mean = np.asarray(table["pedestal_mean"], float)[selected]
+            axes[0][column].hist(
+                rms, bins=50, histtype="step", color=_color(index), label=label, linewidth=1.4
+            )
+            axes[0][column].set_xlabel(f"Pedestal RMS per pixel, {gain} (counts)")
+            row[f"{gain} median pedestal"] = _finite(np.median(mean)) if mean.size else None
+            row[f"{gain} median RMS"] = _finite(np.median(rms)) if rms.size else None
+        rows.append(row)
+    for axis in axes[0]:
+        axis.set_ylabel("Pixels")
+        axis.grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    return _save(figure, output), rows
+
+
+def plot_flasher_response(sources, output):
+    """Plot the mean pixel charge against flasher intensity for high and low gain.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``flasher_response_summary.ecsv``.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources)
+    if not tables:
+        return None, []
+    gains = ("HG", "LG")
+    figure, axes = _figure(len(gains))
+    reference = next(iter(tables))
+    rows = []
+    for index, (label, table) in enumerate(tables.items()):
+        row = {"Source": label}
+        for column, gain in enumerate(gains):
+            x, y, error = _charges(table, gain)
+            if not x.size:
+                continue
+            axes[0][column].errorbar(
+                x, y, yerr=error, marker="o", color=_color(index), label=label, capsize=2
+            )
+            rx, ry, _ = _charges(tables[reference], gain)
+            xr, ratio = _ratio(rx, ry, x, y)
+            axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
+            row[f"{gain} charge at {x[-1]:.0e} ph"] = _finite(y[-1])
+            if label != reference and ratio.size:
+                row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
+        rows.append(row)
+    for column, gain in enumerate(gains):
+        axes[0][column].set_xscale("log")
+        axes[0][column].set_yscale("log")
+        axes[0][column].set_ylabel(f"Mean charge {gain} (counts)")
+        axes[0][column].grid(alpha=0.3)
+        _ratio_axis(axes[1][column], reference, "Flasher photons per pixel")
+    axes[0][0].legend(fontsize=7)
+    return _save(figure, output), rows
+
+
+def _charges(table, gain):
+    """Return intensities, mean charge and its error of pixel 0 for one gain."""
+    selected = (np.asarray(table["gain"]).astype(str) == gain) & (
+        np.asarray(table["pixel"]) == np.min(table["pixel"])
+    )
+    x = np.asarray(table["illumination"], float)[selected]
+    y = np.asarray(table["adc_sum"], float)[selected]
+    counts = np.maximum(np.asarray(table["event_count"], float)[selected], 1)
+    error = np.asarray(table["adc_sum_std"], float)[selected] / np.sqrt(counts)
+    order = np.argsort(x)
+    return x[order], y[order], error[order]
+
+
+def plot_bias_curves(sources, output):
+    """Plot NSB and proton trigger rates against the discriminator threshold.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``bias_curve.ecsv``.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources)
+    if not tables:
+        return None, []
+    figure, axes = _figure(1)
+    reference = next(iter(tables))
+    rows = []
+    for index, (label, table) in enumerate(tables.items()):
+        threshold = np.asarray(table["threshold"], float)
+        for column, style in (("NSB rate (Hz)", "-"), ("Proton rate (Hz)", "--")):
+            axes[0][0].plot(
+                threshold,
+                table[column],
+                style,
+                marker="o",
+                color=_color(index),
+                label=f"{label}, {column.split()[0]}",
+            )
+            xr, ratio = _ratio(
+                tables[reference]["threshold"], tables[reference][column], threshold, table[column]
+            )
+            axes[1][0].plot(xr, _clip(ratio), style, marker="o", color=_color(index))
+        rows.append(
+            {
+                "Source": label,
+                "Thresholds": len(table),
+                f"NSB rate at {threshold.min():g} (Hz)": _finite(table["NSB rate (Hz)"][0]),
+                f"Proton rate at {threshold.min():g} (Hz)": _finite(table["Proton rate (Hz)"][0]),
+            }
+        )
+    axes[0][0].set_yscale("log")
+    axes[0][0].set_ylabel("Trigger rate (Hz)")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], reference, "Discriminator threshold")
+    return _save(figure, output), rows
+
+
+def plot_cumulative_psf(sources, output):
+    """Plot the simulated cumulative PSF of each source and the measured curve.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to the cumulative PSF table (``*cumulative_psf.ecsv`` with
+        columns ``radius``, ``measured`` and ``simulated``).
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources, contains="cumulative")
+    if not tables:
+        return None, []
+    figure, axes = _figure(1)
+    measured = next(iter(tables.values()))
+    radius = np.asarray(measured["radius"], float)
+    axes[0][0].plot(radius, measured["measured"], "o", color=_MEASURED_COLOR, label="measured")
+    rows = [
+        {
+            "Source": "measured",
+            "Radius of 80 % containment (cm)": _containment(radius, measured["measured"]),
+        }
+    ]
+    for index, (label, table) in enumerate(tables.items()):
+        x, y = np.asarray(table["radius"], float), np.asarray(table["simulated"], float)
+        axes[0][0].plot(x, y, color=_color(index), label=label)
+        xr, ratio = _ratio(radius, measured["measured"], x, y)
+        axes[1][0].plot(xr, _clip(ratio), color=_color(index))
+        rows.append({"Source": label, "Radius of 80 % containment (cm)": _containment(x, y)})
+    axes[0][0].set_ylabel("Cumulative PSF")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], "measured", "Radius (cm)")
+    return _save(figure, output), rows
+
+
+def _containment(radius, cumulative, fraction=0.8):
+    cumulative = np.asarray(cumulative, float)
+    return _finite(np.interp(fraction * cumulative.max(), cumulative, np.asarray(radius, float)))
+
+
+def atmosphere_numbers(sources, _output=None):
+    """Return the atmosphere comparison of each source as rows; no figure.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``atmosphere_summary.json``.
+
+    Returns
+    -------
+    tuple
+        ``None`` and rows of key numbers, one per compared atmosphere.
+    """
+    rows = []
+    for label, paths in sources.items():
+        path = _first(paths, ".json")
+        if path is None:
+            continue
+        for item in json.loads(path.read_text(encoding="utf-8")).get("atmospheres", []):
+            difference = item.get("transmission_difference", {})
+            rows.append(
+                {
+                    "Source": label,
+                    "Atmosphere": item.get("label"),
+                    "Profile version": item.get("profile_version"),
+                    "Transmission version": item.get("transmission_version"),
+                    "Observation level (km)": item.get("observation_level_km"),
+                    "Max. transmission difference": difference.get("max_absolute_difference"),
+                }
+            )
+    return None, rows

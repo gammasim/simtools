@@ -17,8 +17,8 @@ science-test-template/
 ```
 
 Each release has a `science_tests` directory containing `release.yml`, `context.yml`,
-optional `sites/*.yml` overrides, and generated `reports/`. The release selects required sites;
-shared site templates supply defaults. The context provides the candidate and production-configuration
+optional `sites/*.yml` overrides, and the generated entity reports in `reports/`.
+The release selects required sites; shared site templates supply defaults. The context provides the candidate and production-configuration
 paths; a baseline path is required only for comparison tests.
 
 ## Setup and run
@@ -119,7 +119,8 @@ simtools-run-science-tests --release_dir /path/to/release/science_tests \
   --test production.gamma.collect --recover_production
 ```
 
-Use `--run_label non-linear` to isolate candidate products and reports under `variants/non-linear/`.
+Use `--run_label non-linear` to isolate candidate products and runner outputs under
+`variants/non-linear/`.
 Use the same label for dependent tests and collection; explicitly configured paths are not redirected.
 
 Workflows reference release and site values through placeholders such as
@@ -211,7 +212,7 @@ simtools-run-science-tests --release_dir /path/to/release/science_tests \
 Once both releases have results, configure the baseline and candidate paths in the candidate
 release context and run `--test compare.telescope_throughput`. The comparison reads the existing
 results and publishes `report.pdf` and `science-comparison.json` to
-`reports/<site>/compare.telescope_throughput/` in that release directory. Its analysis image must
+`runner/<site>/compare.telescope_throughput/` beside the candidate products. Its analysis image must
 contain `simtools-compare-science-results`. Execution logs and effective workflows remain below
 `$SIMTOOLS_SCIENCE_TESTS_ROOT/<release>/work/science-tests/`.
 
@@ -239,45 +240,38 @@ declared by its [comparison mode](#comparison-modes-and-references).
 Missing configured comparison metrics produce warnings; duplicate measurements are errors.
 All acceptance deviations are collected in a small `acceptance.md` report linked from the
 release summary, with PDF page links where available. Complete scalar results remain in CSV.
-The release summary and small acceptance reports are written under `reports/`; production data and
-science-test artifacts remain under the external candidate or baseline paths.
+The release summary, per-test outputs and acceptance reports are written to
+`<candidate>/<flavour>/runner/`, beside the products and outside Git.
 Summary generation does not scan candidate or baseline data. If those files change outside the
 runner, rerun the affected tests to refresh their results.
 
 The runner records effective execution settings with each external workflow.
 
-## Browse an offline review
+## Reports
 
-Set `SIMTOOLS_SCIENCE_TESTS_ROOT` to the same absolute storage root used by the
-runner when the context references it. Place a `review.yml` beside `release.yml`.
+`simtools-report-science-tests` writes one report per entity to the release's `reports/`
+directory, which is kept in Git:
 
-```yaml
-telescopes: [MSTN-01]
-calibration_devices: [MSFN-01]
-associations:
-  MSFN-01: [MSTN-01]
-sites: [North]
-layouts:
-  - {site: North, name: CTAO-North-Alpha}
-computing_resources: true
+```text
+reports/
+  README.md            overview: one row per entity, one column per test, legend, sources
+  LSTN-01/README.md    one section per test, with figures (optics.png, pedestals.png, ...)
+  OBS-North/README.md  atmosphere and gamma-shower tests of the site and its array layout
+  computing/README.md  computing resources of the productions
 ```
 
-Use exact model names. Associate devices and groups only with known instruments.
-Each member retains its own results. An association identifies the source telescope
-and does not establish a separate calibration-device measurement.
+Each test section overlays all sources in one figure, with a ratio panel against the first
+flavour of the release: every flavour of the release, every flavour of the baseline release
+and, where available, measurements. A table lists key numbers per source, and a second
+table lists the runner checks (measurement and comparisons) of each flavour. A test has one
+status, the most severe of its checks; a test with one passing and one missing reference is a
+pass. The overview defines the statuses.
 
 ```bash
-simtools-review-science-tests --release_dir "$release/science_tests" --output_dir tmp-review
+export SIMTOOLS_SCIENCE_TESTS_ROOT=/path/to/science_tests
+simtools-report-science-tests --release_dir "$release/science_tests"
 ```
 
-Open `tmp-review/README.md`. The selection controls presentation only.
-The runner's release verdict and site statuses remain authoritative. A missing,
-dry-run or mismatched summary cannot supply current measurements. Each test
-uses its declared reference, so an unavailable baseline need not hide a different
-comparison. Restore the matching definitions and original context to review an
-archived campaign. No simulation or comparison jobs are submitted.
-
-Use a separate, empty directory for the first build. Keep its local
-`.science-review.json` manifest for subsequent builds. The command refuses to
-replace edited or unrelated files. Copy only reviewed Markdown and linked PNGs
-to the release's `review/` directory.
+The command reads products and runner outputs only; it submits no jobs. It replaces the
+files of its previous run, listed in `reports/.generated.json`, and keeps any other file.
+Paths below `SIMTOOLS_SCIENCE_TESTS_ROOT` are shown relative to it.

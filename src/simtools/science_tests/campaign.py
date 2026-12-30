@@ -145,7 +145,7 @@ def run_release(
         bundle, results, dry_run, defs.campaign_signature(bundle, model_source)
     )
     if not dry_run:
-        write_summary(defs.reports_path(bundle.release_dir, bundle.flavour), summary)
+        write_summary(defs.runner_path(bundle, bundle.flavour), summary)
     failed = _FAILED | {"pending"} if resume else _FAILED
     failures = [result for result in results if result[_STATUS] in failed]
     if failures:
@@ -199,9 +199,7 @@ def _run_prepared(bundle, prepared, run_id, overwrite, recover, resume):
             )
         else:
             remaining.append(test)
-    return reused + execute_tests(
-        remaining, bundle.catalogue, bundle.release_dir, run_id, overwrite, recover
-    )
+    return reused + execute_tests(remaining, bundle.catalogue, run_id, overwrite, recover)
 
 
 def _validate_resume(bundle, prepared, context):

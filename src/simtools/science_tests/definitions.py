@@ -46,6 +46,7 @@ RUNTIME_FILE = "run_time.yml"
 VALID_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
 SCIENCE_TESTS_ROOT_ENV = "SIMTOOLS_SCIENCE_TESTS_ROOT"
 REPORTS_DIRECTORY = "reports"
+RUNNER_DIRECTORY = "runner"
 _FLAVOURS_KEY = "flavours"
 _ENCODING = "utf-8"
 _TESTS_KEY = "tests"
@@ -210,22 +211,46 @@ def candidate_path(bundle):
     return Path(bundle.context.get(CANDIDATE_PATH, "")) / (bundle.flavour or "")
 
 
-def reports_path(release_dir, flavour=None):
-    """Return the report directory of a release or of one of its flavours.
+def runner_path(bundle, flavour=None):
+    """Return the runner output directory of a release flavour.
+
+    Runner outputs (per-test comparisons, acceptance notes, the release summary) are kept
+    beside the products in ``<candidate products>/<flavour>/runner``, outside Git. The
+    release's ``reports/`` directory holds only the generated entity reports.
 
     Parameters
     ----------
-    release_dir : str or pathlib.Path
-        Release directory.
+    bundle : ReleaseDefinition
+        Release definitions.
     flavour : str or None
         Release flavour.
 
     Returns
     -------
     pathlib.Path
-        Report directory.
+        Runner output directory; ``<release_dir>/runner`` without a candidate products path.
     """
-    return Path(release_dir) / REPORTS_DIRECTORY / (flavour or "")
+    root = bundle.context.get(CANDIDATE_PATH)
+    return Path(root or bundle.release_dir) / (flavour or "") / RUNNER_DIRECTORY
+
+
+def baseline_runner_path(bundle):
+    """Return the runner output directory of the baseline release.
+
+    Parameters
+    ----------
+    bundle : ReleaseDefinition
+        Release definitions.
+
+    Returns
+    -------
+    pathlib.Path or None
+        ``<baseline products>[/<flavour>]/runner``; ``None`` without a baseline path.
+    """
+    baseline = bundle.context.get(BASELINE_PATH)
+    if not baseline:
+        return None
+    return flavoured_path(baseline, bundle.flavour) / RUNNER_DIRECTORY
 
 
 def flavoured_path(path, flavour):
@@ -498,15 +523,15 @@ def site_replacements(bundle, site, report_path):
             CANDIDATE_SITE_PATH: str(candidate / site),
             BASELINE_SITE_PATH: str(Path(baseline or "") / site),
             REPORT_PATH: str(report_path),
-            CANDIDATE_REPORTS_PATH: str(reports_path(bundle.release_dir, bundle.flavour) / site),
+            CANDIDATE_REPORTS_PATH: str(runner_path(bundle, bundle.flavour) / site),
         }
     )
-    baseline_dir = baseline_release_dir(bundle)
-    if bundle.reference_flavour:
-        reports = reports_path(bundle.release_dir, bundle.reference_flavour)
-        replacements[BASELINE_REPORTS_PATH] = str(reports / site)
-    elif baseline_dir is not None:
-        reports = flavoured_path(reports_path(baseline_dir), bundle.flavour)
+    reports = (
+        runner_path(bundle, bundle.reference_flavour)
+        if bundle.reference_flavour
+        else baseline_runner_path(bundle)
+    )
+    if reports is not None:
         replacements[BASELINE_REPORTS_PATH] = str(reports / site)
     site_values = {key: str(value) for key, value in suite.get(_REPLACEMENTS_KEY, {}).items()}
     reserved = set(replacements) & set(site_values)

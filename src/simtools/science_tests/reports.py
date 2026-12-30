@@ -4,7 +4,6 @@ import json
 import logging
 import re
 import shutil
-from pathlib import Path
 
 from simtools.science_tests.acceptance import FAILURES_KEY, UNDERPOWERED, WARNINGS_KEY
 from simtools.science_tests.comparison_policy import (
@@ -13,7 +12,7 @@ from simtools.science_tests.comparison_policy import (
     NO_REFERENCE,
     REFERENCE_CREATED,
 )
-from simtools.science_tests.definitions import dependency_order, reports_path
+from simtools.science_tests.definitions import dependency_order, runner_path
 
 SUMMARY_FILE = "release-summary"
 ACCEPTANCE_FILE = "acceptance.md"
@@ -58,7 +57,7 @@ _PUBLICATION_WARNING_BYTES = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
-def write_test_report(work, report_root, release_dir, result, publish=True):
+def write_test_report(work, report_root, result, publish=True):
     """Publish the products of a completed test to the report directory.
 
     Parameters
@@ -66,9 +65,8 @@ def write_test_report(work, report_root, release_dir, result, publish=True):
     work : pathlib.Path
         Work directory with the test products.
     report_root : pathlib.Path
-        Report directory of this site/test.
-    release_dir : pathlib.Path
-        Release directory; report paths are recorded relative to it.
+        Runner output directory of this site/test; recorded as ``<site>/<test>``, relative to
+        the runner directory of the flavour.
     result : dict
         Test result, updated with report paths and publication size. Acceptance failures
         and warnings are removed from the result and listed in the acceptance report.
@@ -81,7 +79,7 @@ def write_test_report(work, report_root, release_dir, result, publish=True):
     if not publish:
         _remove(report_root)
         return
-    report = report_root.relative_to(release_dir).as_posix()
+    report = f"{report_root.parent.name}/{report_root.name}"
     if result[_STATUS] not in _PUBLISHED:
         if report_root.exists():
             result[_PREVIOUS_REPORT] = report
@@ -123,7 +121,7 @@ def release_summary(bundle, results, dry_run, signature):
         Release summary with results for all required site/test pairs.
     """
     catalogue = bundle.catalogue
-    path = reports_path(bundle.release_dir, bundle.flavour) / f"{SUMMARY_FILE}{_JSON_SUFFIX}"
+    path = runner_path(bundle, bundle.flavour) / f"{SUMMARY_FILE}{_JSON_SUFFIX}"
     previous = {}
     if path.is_file() and not dry_run:
         previous = json.loads(path.read_text(encoding=_ENCODING))
@@ -191,7 +189,7 @@ def write_summary(report_dir, summary):
     for result in summary[_RESULTS]:
         reason = result.get("error") or result.get(_REASON) or "-"
         links = [
-            f"[{label}]({_relative_link(result[key], summary.get(_FLAVOUR))})"
+            f"[{label}]({result[key]})"
             for key, label in ((_REPORT, _REPORT), (_ACCEPTANCE_REPORT, "deviations"))
             if result.get(key)
         ]
@@ -267,10 +265,6 @@ def _comparison(result):
     if not mode:
         return "-"
     return f"{mode} ({result[_BASELINE]})" if result.get(_BASELINE) else mode
-
-
-def _relative_link(path, flavour):
-    return Path(path).relative_to(reports_path("", flavour)).as_posix()
 
 
 def _site_test(record):

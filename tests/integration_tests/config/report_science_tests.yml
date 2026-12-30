@@ -1,16 +1,16 @@
 ---
 applications:
-- application: simtools-review-science-tests
+- application: simtools-report-science-tests
   docs:
-    title: Generate a science-test review
-    summary: Generate the release review from the selected entities and current reports.
+    title: Write the science-test reports
+    summary: Write one report per array element, site and computing from the current results.
   configuration:
     release_dir: ${static:../../science_tests}
-    output_dir: science-review
+    output_dir: science-reports
   integration_tests:
   - test_outputs:
     - path_descriptor: output_dir
       file: README.md
-  test_name: review_science_tests
+  test_name: report_science_tests
 schema_name: application_workflow.metaschema
 schema_version: 0.6.0

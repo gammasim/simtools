@@ -23,6 +23,16 @@ SITES_NORTH_YML = "sites/north.yml"
 SOUTH = "south"
 
 ENCODING = "utf-8"
+
+
+def runner_dir(campaign, label=None):
+    """Return the runner output directory of the candidate release, optionally labelled."""
+    bundle = defs.load_release(campaign[RELEASE_DIR], context_file=campaign[CONTEXT_FILE])
+    if label is None:
+        return defs.runner_path(bundle)
+    return Path(bundle.context[defs.CANDIDATE_PATH]) / "variants" / label / "runner"
+
+
 TEMPLATE = defs.TEMPLATE_DIRECTORY
 CONTEXT_TEMPLATE = "context.example.yml"
 NORTH = "north"
@@ -117,7 +127,7 @@ def test_dry_run_plans_required_tests_without_writes(campaign, successful_workfl
     assert {result[STATUS] for result in summary[RESULTS]} == {"planned"}
     assert len(summary[RESULTS]) == 2
     assert not successful_workflow
-    assert not (campaign[RELEASE_DIR] / REPORTS).exists()
+    assert not runner_dir(campaign).exists()
 
 
 def test_run_writes_summary_and_keeps_subset_results(campaign, successful_workflow):
@@ -128,9 +138,9 @@ def test_run_writes_summary_and_keeps_subset_results(campaign, successful_workfl
     assert results_by_id(second)[COMPARE_NORTH][STATUS] == "warn"
     assert results_by_id(second)["compare.south"][RUN_ID] != first[RESULTS][0][RUN_ID]
     assert first["qualified"] is False
-    reports = campaign[RELEASE_DIR] / REPORTS
-    assert json.loads((reports / "release-summary.json").read_text(encoding=ENCODING))
-    assert "acceptance.md" in {path.name for path in (reports / NORTH / COMPARE).iterdir()}
+    runner = runner_dir(campaign)
+    assert json.loads((runner / "release-summary.json").read_text(encoding=ENCODING))
+    assert "acceptance.md" in {path.name for path in (runner / NORTH / COMPARE).iterdir()}
 
 
 def test_rerunning_dependency_invalidates_dependent_result(campaign, successful_workflow):
@@ -215,10 +225,10 @@ def test_labeled_run_isolates_data_and_reports(campaign, successful_workflow):
     result = results_by_id(labeled)["derive.north"]
     assert "/variants/non-linear/" in result["execution_provenance"]
     assert original_result["execution_provenance"] != result["execution_provenance"]
-    report_root = campaign[RELEASE_DIR] / "variants" / "non-linear" / REPORTS
-    assert (report_root / NORTH / DERIVE / "metrics.json").is_file()
-    assert (report_root / "release-summary.json").is_file()
-    assert (campaign[RELEASE_DIR] / REPORTS / NORTH / DERIVE / "metrics.json").is_file()
+    labeled_runner = runner_dir(campaign, "non-linear")
+    assert (labeled_runner / NORTH / DERIVE / "metrics.json").is_file()
+    assert (labeled_runner / "release-summary.json").is_file()
+    assert (runner_dir(campaign) / NORTH / DERIVE / "metrics.json").is_file()
     second = campaign_runner.run_release(
         **campaign, sites=[SOUTH], tests=[DERIVE], application_args={"run_label": "non-linear"}
     )
