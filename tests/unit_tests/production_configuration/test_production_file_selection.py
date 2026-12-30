@@ -229,6 +229,34 @@ def test_job_grid_rejects_runs_of_other_productions(tmp_test_directory):
         select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
 
 
+def test_job_grid_rejects_runs_with_other_configuration(tmp_test_directory):
+    job_grid_file = write_job_grid(tmp_test_directory, zenith_angles=(20.0, 40.0))
+    write_production_runs(tmp_test_directory, [1, 6])
+    write_job_manifest(tmp_test_directory, "job-000002", 2, he_interaction="epos")
+
+    with pytest.raises(
+        ValueError,
+        match=r"differs from job grid .*: run 2 \(corsika_he_interaction\); run 6 \(zenith_angle\)$",
+    ):
+        select_file_groups(tmp_test_directory, job_grid_file=job_grid_file)
+
+
+def test_job_grid_accepts_equivalent_configuration_values(tmp_test_directory):
+    job_grid_file = write_job_grid(tmp_test_directory, runs_per_point=1)
+    manifest_path = write_job_manifest(
+        tmp_test_directory, "job-000001", 1, zenith={"value": 0.3490658503988659, "unit": "rad"}
+    )
+    manifest = collect_data_from_file(manifest_path)
+    manifest["configuration"]["model_version"] = ["7.0.0"]
+    write_data_to_file(manifest, manifest_path)
+
+    result = select_file_groups(
+        tmp_test_directory, job_grid_file=job_grid_file, require_complete_runs=True
+    )
+
+    assert result["groups"][0].run_numbers == [1]
+
+
 def test_job_grid_rejects_duplicate_runs_in_different_groups(tmp_test_directory):
     job_grid_file = write_job_grid(tmp_test_directory)
     write_job_manifest(tmp_test_directory, "job-000001", 1)

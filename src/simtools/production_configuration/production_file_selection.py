@@ -232,6 +232,7 @@ def _find_missing_runs(groups, manifests, selections, job_grid_file):
     grid_points = _read_grid_points(job_grid_file)
     found = [manifest.run_number for manifest in manifests]
     _validate_runs_belong_to_grid(found, grid_points, job_grid_file)
+    _validate_run_configurations(manifests, grid_points, job_grid_file)
     found = set(found)
     parsed = [_parse_selection(selection) for selection in selections]
     for group in groups:
@@ -299,6 +300,34 @@ def _validate_runs_belong_to_grid(found, grid_points, job_grid_file):
             "Duplicate run numbers in production; cannot compare with the job grid: "
             + ", ".join(map(str, duplicates))
         )
+
+
+def _validate_run_configurations(manifests, grid_points, job_grid_file):
+    """Reject runs simulated with another configuration than planned in the job grid."""
+    planned = {run: configuration for configuration, runs in grid_points for run in runs}
+    mismatches = []
+    for manifest in manifests:
+        configuration = manifest.data["configuration"]
+        fields = [
+            key
+            for key, value in planned[manifest.run_number].items()
+            if key in configuration and not _grid_value_matches(value, configuration[key])
+        ]
+        if fields:
+            mismatches.append(f"run {manifest.run_number} ({', '.join(fields)})")
+    if mismatches:
+        raise ValueError(
+            f"Configuration differs from job grid {job_grid_file}: {'; '.join(mismatches)}"
+        )
+
+
+def _grid_value_matches(planned, observed):
+    """Return whether a job configuration value agrees with the value planned in the job grid."""
+    if isinstance(observed, list) and len(observed) == 1 and not isinstance(planned, list):
+        observed = observed[0]
+    if isinstance(planned, str) and isinstance(observed, str):
+        return planned.lower() == observed.lower()
+    return normalize_for_comparison(planned) == normalize_for_comparison(observed)
 
 
 def _grid_run_may_match(configuration, key, expected):
