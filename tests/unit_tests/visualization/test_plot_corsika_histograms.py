@@ -160,7 +160,7 @@ def test_plot_2d_log_scale_covers_all_positive_values(hist_2d_factory, values, l
     )
     (figure,) = plot_corsika_histograms._plot_2d([hist_dict])
     norm = figure.axes[0].collections[0].norm
-    assert (norm.vmin, norm.vmax) == pytest.approx(limits)
+    np.testing.assert_allclose((norm.vmin, norm.vmax), limits)
 
 
 def test_plot_2d_empty_list():
