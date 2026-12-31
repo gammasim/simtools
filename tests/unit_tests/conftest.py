@@ -40,6 +40,7 @@ from simtools.model.array_model import ArrayModel
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
 from simtools.runtime.context import RunContext, SimulationSoftware
+from simtools.visualization import visualize
 
 logger = logging.getLogger()
 _REPO_ROOT = Path(__file__).parent.parent.parent
@@ -111,6 +112,13 @@ def restore_environment():
     yield
     os.environ.clear()
     os.environ.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def reset_figure_output():
+    """Reset process-wide figure output options set by application ``main()`` calls."""
+    yield
+    visualize.configure_figure_output({})
 
 
 @pytest.fixture(autouse=True)
