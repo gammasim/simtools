@@ -135,6 +135,7 @@ simtools-validate-file-using-schema <applications/simtools-validate-file-using-s
 simtools-validate-optics <applications/simtools-validate-optics>
 simtools-validate-pulse-response <applications/simtools-validate-pulse-response>
 simtools-validate-telescope-throughput <applications/simtools-validate-telescope-throughput>
+simtools-validate-transmission <applications/simtools-validate-transmission>
 simtools-validate-repository-consistency <applications/simtools-validate-repository-consistency>
 simtools-write-production-metadata <applications/simtools-write-production-metadata>
 simtools-write-reduced-event-lists <applications/simtools-write-reduced-event-lists>

@@ -196,3 +196,17 @@ components, camera response, and night-sky-background rates.
 .. automodule:: science_tests.pedestals
    :members:
 ```
+
+## transmission
+
+```{eval-rst}
+.. automodule:: science_tests.transmission
+   :members:
+```
+
+## transmission_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.transmission_comparison
+   :members:
+```

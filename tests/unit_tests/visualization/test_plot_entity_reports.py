@@ -410,3 +410,69 @@ def test_plot_flasher_timing_converts_units_to_ns(tmp_test_directory):
     axes = _timing_axes(path, tmp)
     assert axes[10].get_ylabel() == "FWHM HG (ns)"
     assert axes[10].get_lines()[0].get_ydata() == pytest.approx([4.0, 4.0, 4.0])
+
+
+def test_plot_telescope_transmission_two_sources(tmp_test_directory):
+    sources = {}
+    for label, scale in (("sim_telarray", 1.0), ("obdeect", 1.01)):
+        path = Path(tmp_test_directory) / label / "telescope_transmission.ecsv"
+        _write_table(
+            path,
+            ("off_axis_angle", "transmission", "reference"),
+            [(0.0, 0.9 * scale, 0.9), (5.0, 0.8 * scale, 0.8)],
+        )
+        sources[label] = (path,)
+
+    figure, rows = plots.plot_telescope_transmission(
+        sources, Path(tmp_test_directory) / "transmission.png"
+    )
+
+    assert figure.is_file()
+    assert rows[0]["On axis"] == pytest.approx(0.9)
+    assert rows[1]["At 5 deg"] == pytest.approx(0.808)
+    assert rows[1]["Max. deviation from expectation"] == pytest.approx(0.009)
+
+
+def test_plot_atmospheric_transmission_two_sources(tmp_test_directory):
+    names = (
+        "curvature",
+        "wavelength",
+        "emission_altitude",
+        "zenith_angle",
+        "transmission",
+        "reference",
+    )
+    rows = [
+        (curvature, wavelength, altitude, zenith, 0.5, 0.5)
+        for curvature in ("flat", "curved")
+        for wavelength in (400, 500)
+        for altitude in (8000.0, 10000.0)
+        for zenith in (20.0, 65.0)
+    ]
+    sources = {"missing": ()}
+    for label, telescopes in (("sim_telarray", ("LSTN-01",)), ("obdeect", ("LSTN-01", "MSTN-01"))):
+        paths = []
+        for telescope in telescopes:
+            path = Path(tmp_test_directory) / label / telescope / "atmospheric_transmission.ecsv"
+            _write_table(path, names, rows)
+            paths.append(path)
+        sources[label] = tuple(paths)
+
+    figure, numbers = plots.plot_atmospheric_transmission(
+        sources, Path(tmp_test_directory) / "atmosphere.png"
+    )
+
+    assert figure.is_file()
+    assert [(row["Source"], row["Telescope"]) for row in numbers] == [
+        ("sim_telarray", "LSTN-01"),
+        ("obdeect", "LSTN-01"),
+        ("obdeect", "MSTN-01"),
+    ]
+    assert numbers[0]["400 nm, 10 km, 65 deg, curved"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize(
+    "plot", [plots.plot_telescope_transmission, plots.plot_atmospheric_transmission]
+)
+def test_transmission_plots_without_products(tmp_test_directory, plot):
+    assert plot({"v1": ()}, Path(tmp_test_directory) / "none.png") == (None, [])

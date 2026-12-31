@@ -153,6 +153,13 @@ run by `chain.light_emission_runner.simulate()`.
    :members:
 ```
 
+## transmission
+
+```{eval-rst}
+.. automodule:: simtel.transmission
+   :members:
+```
+
 ## pulse_response
 
 ```{eval-rst}
@@ -162,5 +169,10 @@ run by `chain.light_emission_runner.simulate()`.
 
 ```{eval-rst}
 .. automodule:: simtools.simulation_software.obdeect.simtel
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.simulation_software.obdeect.transmission
    :members:
 ```

@@ -1,0 +1,23 @@
+---
+applications:
+- application: simtools-validate-transmission
+  docs:
+    title: Validate the transmission of an LST with obdeect
+    summary: >-
+      Atmospheric transmission to the telescope platform against wavelength, emission altitude
+      and zenith angle, and telescope transmission against off-axis angle.
+  configuration:
+    model_version: 6.0.2
+    output_path: simtools-output
+    site: North
+    telescope: LSTN-01
+    transmission_backend: obdeect
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: atmospheric_transmission.ecsv
+    - path_descriptor: output_path
+      file: telescope_transmission.ecsv
+  test_name: obdeect
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0
