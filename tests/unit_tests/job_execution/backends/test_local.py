@@ -6,7 +6,7 @@ import pytest
 
 from simtools.job_execution.backends.base import BackendConfigurationError, BackendExecutionError
 from simtools.job_execution.backends.local import LocalBackend, determine_max_workers
-from simtools.job_execution.job import ExecutionOptions, JobSpec, SubmissionHandle
+from simtools.job_execution.job import ExecutionOptions, JobRuntime, JobSpec, SubmissionHandle
 
 
 def _square(value):
@@ -164,6 +164,10 @@ def test_local_backend_declares_in_process_capabilities(tmp_test_directory):
     assert not backend.supports_resume
     assert not backend.supports_recovery
     assert backend.check_access() is None
+    assert backend.job_runtime({"container_image": "image.sif"}) == JobRuntime()
+    config = {"mp_start_method": "spawn"}
+    assert backend.high_priority_config(config) == config
+    assert backend.high_priority_config(config) is not config
     assert backend.submission_directories(Path(tmp_test_directory)) == []
     submission = SubmissionHandle("local", Path(tmp_test_directory), ("job",))
     with pytest.raises(BackendConfigurationError, match="does not support recovery"):

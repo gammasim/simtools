@@ -14,7 +14,7 @@ from simtools.job_execution.backends.base import (
     BackendSubmissionError,
 )
 from simtools.job_execution.backends.htcondor import HTCondorBackend
-from simtools.job_execution.job import ExecutionOptions, JobSpec, SubmissionHandle
+from simtools.job_execution.job import ExecutionOptions, JobRuntime, JobSpec, SubmissionHandle
 
 
 def _raise_submission_error(*_args, **_kwargs):
@@ -889,3 +889,21 @@ def test_htcondor_retry_options_restore_configuration_without_event_log(tmp_test
         "request_cpus": 2,
         "extra_submit_attributes": {},
     }
+
+
+def test_htcondor_job_runtime_prefers_job_image():
+    config = {"container_image": "base.sif", "environment_file": "job.env"}
+    runtime = HTCondorBackend.job_runtime(config)
+    assert runtime == JobRuntime(container_image="base.sif", environment_file="job.env")
+    assert HTCondorBackend.job_runtime(config, {"container_image": "job.sif"}).container_image == (
+        "job.sif"
+    )
+    assert HTCondorBackend.job_runtime({}) == JobRuntime()
+
+
+def test_htcondor_high_priority_config_copies_configuration():
+    config = {"priority": 1, "request_cpus": 2}
+    prioritized = HTCondorBackend.high_priority_config(config)
+    assert prioritized["priority"] > config["priority"]
+    assert prioritized["request_cpus"] == 2
+    assert config["priority"] == 1

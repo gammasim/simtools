@@ -1,9 +1,15 @@
 """Protocol and exceptions shared by execution backends."""
 
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
-from simtools.job_execution.job import ExecutionOptions, JobResult, JobSpec, SubmissionHandle
+from simtools.job_execution.job import (
+    ExecutionOptions,
+    JobResult,
+    JobRuntime,
+    JobSpec,
+    SubmissionHandle,
+)
 
 
 class BackendError(RuntimeError):
@@ -42,6 +48,14 @@ class ExecutionBackend(Protocol):
 
     def check_access(self) -> None:
         """Raise BackendConfigurationError if jobs cannot be submitted now."""
+
+    def job_runtime(
+        self, config: dict[str, Any], resources: dict[str, Any] | None = None
+    ) -> JobRuntime:
+        """Return the runtime of jobs submitted with a configuration and job resources."""
+
+    def high_priority_config(self, config: dict[str, Any]) -> dict[str, Any]:
+        """Return a copy of a configuration whose jobs start before other queued jobs."""
 
     def submission_directories(self, root: Path) -> list[Path]:
         """Return the submission directories this backend created below ``root``."""

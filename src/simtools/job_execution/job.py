@@ -50,6 +50,14 @@ class JobSpec:
             object.__setattr__(self, "options", CommandOptions())
 
 
+@dataclass(frozen=True)
+class JobRuntime:
+    """Container image and environment file in which a backend runs jobs."""
+
+    container_image: str | None = None
+    environment_file: str | None = None
+
+
 @dataclass
 class ExecutionOptions:
     """Options shared by execution backends."""
