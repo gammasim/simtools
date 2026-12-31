@@ -1,5 +1,7 @@
 import sys
 
+import pytest
+
 from simtools.applications import run_science_tests
 
 RELEASE_DIR = "release_dir"
@@ -100,3 +102,48 @@ def test_max_workers_rejects_one_for_separate_intensities(capsys):
     with pytest.raises(SystemExit, match="2"):
         run_science_tests._post_parse({"max_workers": 1}, {}, argparse.ArgumentParser())
     assert "must be at least 2" in capsys.readouterr().err
+
+
+def test_resume_release_parser(monkeypatch, capsys):
+    import pytest
+
+    argv = ["run_science_tests.py", "--release_dir", RELEASE_PATH, "--resume_release"]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert run_science_tests.APPLICATION._parse()["resume_release"]
+    for args, message in (
+        ([*argv, "--overwrite"], "cannot be combined"),
+        (["run_science_tests.py", "--release_dir", " "], "non-empty path"),
+    ):
+        monkeypatch.setattr(sys, "argv", args)
+        with pytest.raises(SystemExit, match="2"):
+            run_science_tests.APPLICATION._parse()
+        assert message in capsys.readouterr().err
+
+
+def test_invalid_release_cli_diagnostic(monkeypatch, tmp_test_directory):
+    import pytest
+
+    argv = ["run_science_tests.py", "--release_dir", str(tmp_test_directory), "--dry_run"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit, match="template"):
+        run_science_tests.main()
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [(None, ["sim_telarray", "obdeect"]), ("obdeect", ["obdeect"])],
+)
+def test_main_runs_each_flavour(mocker, selected, expected):
+    args = {RELEASE_DIR: RELEASE_PATH, "flavour": selected}
+    mocker.patch(APPLICATION_START, return_value=mocker.Mock(args=args))
+    mocker.patch.object(
+        run_science_tests, "release_flavours", return_value=["sim_telarray", "obdeect"]
+    )
+    run_release = mocker.patch.object(
+        run_science_tests, "run_release", side_effect=RuntimeError("failed")
+    )
+
+    with pytest.raises(SystemExit, match="obdeect: failed"):
+        run_science_tests.main()
+
+    assert [call.kwargs["flavour"] for call in run_release.call_args_list] == expected

@@ -4,12 +4,16 @@ import json
 import logging
 import re
 import shutil
-from pathlib import Path
 
-from simtools.science_tests.acceptance import FAILURES_KEY, WARNINGS_KEY
-from simtools.science_tests.definitions import dependency_order
+from simtools.science_tests.acceptance import FAILURES_KEY, UNDERPOWERED, WARNINGS_KEY
+from simtools.science_tests.comparison_policy import (
+    ADVISORY,
+    MODE_KEY,
+    NO_REFERENCE,
+    REFERENCE_CREATED,
+)
+from simtools.science_tests.definitions import dependency_order, runner_path
 
-REPORTS_DIRECTORY = "reports"
 SUMMARY_FILE = "release-summary"
 ACCEPTANCE_FILE = "acceptance.md"
 _REPORT = "report"
@@ -21,13 +25,24 @@ _PREVIOUS_REPORT = "previous_report"
 _NOT_RUN = "not_run"
 _JSON_SUFFIX = ".json"
 _RELEASE = "release"
+_FLAVOUR = "flavour"
 _BASELINE = "baseline"
 _SIGNATURE = "campaign_sha256"
 _QUALIFIED = "qualified"
 _RESULTS = "results"
 _HISTORY = "production_history"
 _UNKNOWN = "unknown"
-_PUBLISHED = {"pass", "warn", "fail", "submitted"}
+_PUBLISHED = {
+    "pass",
+    "warn",
+    "fail",
+    "submitted",
+    UNDERPOWERED,
+    ADVISORY,
+    REFERENCE_CREATED,
+}
+# Statuses that do not block qualification; all but pass require an explicit release policy.
+_QUALIFYING = {"pass", ADVISORY, NO_REFERENCE, REFERENCE_CREATED}
 _ENCODING = "utf-8"
 # Work-directory files kept with the execution record but not published.
 _UNPUBLISHED_FILES = {
@@ -42,17 +57,16 @@ _PUBLICATION_WARNING_BYTES = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
-def write_test_report(work, report_root, release_dir, result, publish=True):
-    """Publish the products of a completed test (pass, warn or fail) to the report directory.
+def write_test_report(work, report_root, result, publish=True):
+    """Publish the products of a completed test to the report directory.
 
     Parameters
     ----------
     work : pathlib.Path
         Work directory with the test products.
     report_root : pathlib.Path
-        Report directory of this site/test.
-    release_dir : pathlib.Path
-        Release directory; report paths are recorded relative to it.
+        Runner output directory of this site/test; recorded as ``<site>/<test>``, relative to
+        the runner directory of the flavour.
     result : dict
         Test result, updated with report paths and publication size. Acceptance failures
         and warnings are removed from the result and listed in the acceptance report.
@@ -65,7 +79,7 @@ def write_test_report(work, report_root, release_dir, result, publish=True):
     if not publish:
         _remove(report_root)
         return
-    report = report_root.relative_to(release_dir).as_posix()
+    report = f"{report_root.parent.name}/{report_root.name}"
     if result[_STATUS] not in _PUBLISHED:
         if report_root.exists():
             result[_PREVIOUS_REPORT] = report
@@ -107,7 +121,7 @@ def release_summary(bundle, results, dry_run, signature):
         Release summary with results for all required site/test pairs.
     """
     catalogue = bundle.catalogue
-    path = bundle.release_dir / REPORTS_DIRECTORY / f"{SUMMARY_FILE}{_JSON_SUFFIX}"
+    path = runner_path(bundle, bundle.flavour) / f"{SUMMARY_FILE}{_JSON_SUFFIX}"
     previous = {}
     if path.is_file() and not dry_run:
         previous = json.loads(path.read_text(encoding=_ENCODING))
@@ -137,13 +151,14 @@ def release_summary(bundle, results, dry_run, signature):
     history.update(
         {result["id"]: result for result in results if _affects_production(catalogue, result)}
     )
-    return {
+    flavour = {_FLAVOUR: bundle.flavour} if bundle.flavour else {}
+    return flavour | {
         _RELEASE: bundle.release["release_label"],
         _BASELINE: bundle.release.get(_BASELINE),
         "required_sites": list(bundle.suites),
         "dry_run": dry_run,
         _SIGNATURE: signature,
-        _QUALIFIED: all(records[key][_STATUS] == "pass" for key in required),
+        _QUALIFIED: all(records[key][_STATUS] in _QUALIFYING for key in required),
         _RESULTS: sorted(records.values(), key=_site_test),
         _HISTORY: sorted(history.values(), key=_site_test),
     }
@@ -168,19 +183,19 @@ def write_summary(report_dir, summary):
         "",
         f"Qualified: {summary[_QUALIFIED]}",
         "",
-        "| Site | Test | Execution | Status | Reason | Report |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Site | Test | Comparison | Execution | Status | Reason | Report |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for result in summary[_RESULTS]:
         reason = result.get("error") or result.get(_REASON) or "-"
         links = [
-            f"[{label}]({_relative_link(result[key])})"
+            f"[{label}]({result[key]})"
             for key, label in ((_REPORT, _REPORT), (_ACCEPTANCE_REPORT, "deviations"))
             if result.get(key)
         ]
         lines.append(
-            f"| {result['site']} | {result['test']} | {result[_EXECUTION]} | "
-            f"{result[_STATUS]} | {reason} | {'; '.join(links) or '-'} |"
+            f"| {result['site']} | {result['test']} | {_comparison(result)} | "
+            f"{result[_EXECUTION]} | {result[_STATUS]} | {reason} | {'; '.join(links) or '-'} |"
         )
     if summary[_HISTORY]:
         lines.extend(["", "## Production history", ""])
@@ -194,9 +209,14 @@ def write_summary(report_dir, summary):
 
 def _invalidate_dependents(records, results, catalogue):
     """Mark kept results as not run when upstream evidence of the same site was rerun."""
+    changed = [
+        result
+        for result in results
+        if result.get(_EXECUTION) != "reused" or result[_STATUS] not in _QUALIFYING | {"warn"}
+    ]
     for record in records.values():
         upstream = set(dependency_order([record["test"]], catalogue))
-        for result in results:
+        for result in changed:
             if (
                 result["site"] == record["site"]
                 and result["id"] != record["id"]
@@ -239,8 +259,12 @@ def _publication_size(report_root):
     return size
 
 
-def _relative_link(path):
-    return Path(path).relative_to(REPORTS_DIRECTORY).as_posix()
+def _comparison(result):
+    """Describe the declared comparison mode and its reference release."""
+    mode = result.get("comparison", {}).get(MODE_KEY)
+    if not mode:
+        return "-"
+    return f"{mode} ({result[_BASELINE]})" if result.get(_BASELINE) else mode
 
 
 def _site_test(record):

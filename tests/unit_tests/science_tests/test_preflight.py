@@ -94,6 +94,12 @@ def test_worker_canary_requires_container_backend(paths):
 
 CHAIN = ["corsika", "corsika_to_stream", "obdeect_camera"]
 SWAPPED_CHAIN = ["obdeect_camera", "corsika", "corsika_to_stream"]
+SOFTWARE = {
+    "corsika7": "v7.8050",
+    "corsika8": "not installed",
+    "sim_telarray": "v2025-11-30-rc",
+    "obdeect": "0.20.1",
+}
 
 
 def _release(**changes):
@@ -111,7 +117,7 @@ def _release(**changes):
 def test_check_declared_axis_ok_when_only_declared_axis_differs():
     baseline = _release()
     candidate = _release(model_version="8.1.0", declared_axis="model_version")
-    preflight.check_declared_axis(candidate, baseline)
+    preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
 
 
 def test_check_declared_axis_rejects_two_differing_axes():
@@ -122,14 +128,14 @@ def test_check_declared_axis_rejects_two_differing_axes():
         declared_axis="model_version",
     )
     with pytest.raises(ValueError, match="Science-test preflight failed") as error:
-        preflight.check_declared_axis(candidate, baseline)
+        preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
     assert "models_revision" in str(error.value)
 
 
 def test_check_declared_axis_skipped_when_absent():
     baseline = _release()
     candidate = _release(model_version="8.1.0", interaction_model="other")
-    preflight.check_declared_axis(candidate, baseline)
+    preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
 
 
 def test_check_declared_axis_chain_swap_as_simulation_software():
@@ -138,7 +144,7 @@ def test_check_declared_axis_chain_swap_as_simulation_software():
         configuration_overrides={"production.gamma.grid": {"simulation_software": SWAPPED_CHAIN}},
         declared_axis="simulation_software",
     )
-    preflight.check_declared_axis(candidate, baseline)
+    preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
 
 
 def test_check_declared_axis_rejects_chain_swap_when_other_axis_differs():
@@ -149,7 +155,7 @@ def test_check_declared_axis_rejects_chain_swap_when_other_axis_differs():
         declared_axis="simulation_software",
     )
     with pytest.raises(ValueError, match="model_version"):
-        preflight.check_declared_axis(candidate, baseline)
+        preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
 
 
 def test_provenance_from_release_maps_fields():
@@ -160,11 +166,38 @@ def test_provenance_from_release_maps_fields():
         "models_revision": "v0.19.0",
         "model_version": "8.0.0",
         "interaction_model": "sibyll",
+        "corsika7": None,
+        "corsika8": None,
+        "sim_telarray": None,
+        "obdeect": None,
     }
+    assert preflight.provenance_from_release(_release(), SOFTWARE) == provenance | SOFTWARE
     assert preflight.provenance_from_release({})["simulation_software"] == [
         "corsika",
         "sim_telarray",
     ]
+
+
+def test_check_declared_axis_compares_software_versions():
+    newer = SOFTWARE | {"corsika7": "v7.8060"}
+    preflight.check_declared_axis(_release(declared_axis="corsika7"), _release(), newer, SOFTWARE)
+    with pytest.raises(ValueError, match="undeclared axis 'corsika7' differs"):
+        preflight.check_declared_axis(
+            _release(model_version="8.1.0", declared_axis="model_version"),
+            _release(),
+            newer,
+            SOFTWARE,
+        )
+
+
+def test_check_declared_axis_rejects_unknown_baseline_software():
+    with pytest.raises(ValueError, match=r"'obdeect' differs \(unknown value\)"):
+        preflight.check_declared_axis(
+            _release(model_version="8.1.0", declared_axis="model_version"),
+            _release(),
+            SOFTWARE,
+            {},
+        )
 
 
 def test_provenance_from_release_uses_simtools_version_not_release_label():
@@ -178,13 +211,15 @@ def test_provenance_from_release_uses_simtools_version_not_release_label():
 def test_check_declared_axis_simtools_version_is_the_simtools_axis():
     baseline = _release(simtools_version="0.40.0")
     candidate = _release(simtools_version="0.41.0", declared_axis="simtools")
-    preflight.check_declared_axis(candidate, baseline)
+    preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
     with pytest.raises(ValueError, match="simtools"):
         preflight.check_declared_axis(
             _release(
                 simtools_version="0.41.0", model_version="8.1.0", declared_axis="model_version"
             ),
             baseline,
+            SOFTWARE,
+            SOFTWARE,
         )
 
 
@@ -197,7 +232,7 @@ def test_obdeect_candidate_differs_from_default_chain_baseline():
     baseline = _release(configuration_overrides={})
     candidate = _release(declared_axis="simulation_software")
     assert preflight.provenance_from_release(candidate)["simulation_software"] == CHAIN
-    preflight.check_declared_axis(candidate, baseline)
+    preflight.check_declared_axis(candidate, baseline, SOFTWARE, SOFTWARE)
     undeclared = _release()
     undeclared.pop("configuration_overrides")
     assert (

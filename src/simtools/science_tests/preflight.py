@@ -9,15 +9,16 @@ import copy
 import shlex
 from pathlib import Path
 
+from simtools.job_execution.backends.htcondor import HTCondorBackend
 from simtools.job_execution.execution import submit_jobs, wait_for_submission
 from simtools.job_execution.job import ExecutionOptions, JobSpec
 from simtools.runtime import software_catalog
 from simtools.science_tests.acceptance import nonempty
-from simtools.science_tests.axes import RELEASE_FIELDS, check_single_axis
+from simtools.science_tests.axes import RELEASE_FIELDS, SOFTWARE_AXES, check_single_axis
+from simtools.science_tests.definitions import DECLARED_AXIS_KEY
 from simtools.workflows.simtools_runner import resolve_nested_configuration_files
 
 PREFLIGHT_PRIORITY = 1_000_000
-DECLARED_AXIS_KEY = "declared_axis"
 _CONFIGURATION_OVERRIDES_KEY = "configuration_overrides"
 _SIMULATION_SOFTWARE_TEST = "production.gamma.grid"
 _SIMULATION_SOFTWARE_KEY = "simulation_software"
@@ -68,20 +69,34 @@ def validate_context_paths(context):
         raise ValueError("Science-test preflight failed:\n- " + "\n- ".join(errors))
 
 
-def provenance_from_release(release):
+def check_scheduler_access():
+    """Require an authenticated HTCondor schedd before any production cluster is submitted.
+
+    Raises
+    ------
+    BackendConfigurationError
+        If the schedd cannot be reached or the credentials are expired.
+    """
+    HTCondorBackend().check_access()
+
+
+def provenance_from_release(release, software=None):
     """Return the provenance axes of one release configuration.
 
     Parameters
     ----------
     release : dict
         Release configuration (``release.yml`` contents).
+    software : dict, optional
+        Simulation-software versions of the release runtime, as returned by
+        :func:`simtools.runtime.provenance.runtime_software`.
 
     Returns
     -------
     dict
         Provenance keyed by ``simtools.science_tests.axes.AXES``. The simulation software
         defaults to the air-shower chain unless the gamma grid overrides it; axes not set in
-        the release are ``None`` (unknown).
+        the release or in ``software`` are ``None`` (unknown).
     """
     overrides = release.get(_CONFIGURATION_OVERRIDES_KEY, {})
     chain = overrides.get(_SIMULATION_SOFTWARE_TEST, {}).get(_SIMULATION_SOFTWARE_KEY)
@@ -91,10 +106,11 @@ def provenance_from_release(release):
         axis: release.get(field) for axis, field in RELEASE_FIELDS.items() if field is not None
     }
     provenance[_SIMULATION_SOFTWARE_KEY] = chain
+    provenance |= {axis: (software or {}).get(axis) for axis in SOFTWARE_AXES}
     return provenance
 
 
-def check_declared_axis(candidate_release, baseline_release):
+def check_declared_axis(candidate_release, baseline_release, candidate_software, baseline_software):
     """Require that the declared axis is the only provenance difference to the baseline.
 
     Does nothing when the candidate release does not declare ``declared_axis``.
@@ -105,13 +121,15 @@ def check_declared_axis(candidate_release, baseline_release):
         Candidate release configuration.
     baseline_release : dict
         Baseline release configuration.
+    candidate_software, baseline_software : dict
+        Simulation-software versions of the candidate and baseline runtimes.
     """
     declared_axis = candidate_release.get(DECLARED_AXIS_KEY)
     if declared_axis is None:
         return
     result = check_single_axis(
-        provenance_from_release(baseline_release),
-        provenance_from_release(candidate_release),
+        provenance_from_release(baseline_release, baseline_software),
+        provenance_from_release(candidate_release, candidate_software),
         declared_axis,
     )
     if not result["ok"]:

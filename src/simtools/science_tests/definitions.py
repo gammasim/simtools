@@ -27,6 +27,8 @@ PRODUCTION_CONFIGURATION_PATH = "__PRODUCTION_CONFIGURATION_PATH__"
 REPORT_PATH = "__SCIENCE_REPORT_PATH__"
 CANDIDATE_REPORTS_PATH = "__SCIENCE_CANDIDATE_REPORTS_PATH__"
 BASELINE_REPORTS_PATH = "__SCIENCE_BASELINE_REPORTS_PATH__"
+CONTAINER_IMAGE_PATH = "__SCIENCE_CONTAINER_IMAGE_PATH__"
+BASELINE_IMAGE_PATH = "__SCIENCE_BASELINE_IMAGE_PATH__"
 RELEASE_LABEL = "__SCIENCE_RELEASE_LABEL__"
 BASELINE_LABEL = "__SCIENCE_BASELINE_LABEL__"
 TELESCOPE = "__SCIENCE_CAMERA_TELESCOPE__"
@@ -45,12 +47,16 @@ TEMPLATE_DIRECTORY = "science-test-template"
 RUNTIME_FILE = "run_time.yml"
 VALID_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
 SCIENCE_TESTS_ROOT_ENV = "SIMTOOLS_SCIENCE_TESTS_ROOT"
+REPORTS_DIRECTORY = "reports"
+RUNNER_DIRECTORY = "runner"
+_FLAVOURS_KEY = "flavours"
 _ENCODING = "utf-8"
 _TESTS_KEY = "tests"
 _SITES_KEY = "sites"
 _RELEASE_LABEL_KEY = "release_label"
 _REPLACEMENTS_KEY = "replacements"
 _WORKFLOW_KEY = "workflow"
+DECLARED_AXIS_KEY = "declared_axis"
 _REQUIRED_TESTS_KEY = "required_tests"
 
 logger = logging.getLogger(__name__)
@@ -69,9 +75,11 @@ class ReleaseDefinition:
     rules: dict
     suites: dict = field(default_factory=dict)
     workflow_release_dir: Path | None = field(default=None, init=False, repr=False, compare=False)
+    flavour: str | None = None
+    reference_flavour: str | None = None
 
 
-def load_release(release_dir, template_dir=None, context_file=None):
+def load_release(release_dir, template_dir=None, context_file=None, flavour=None):
     """Load and validate all definitions of one release.
 
     Parameters
@@ -82,6 +90,8 @@ def load_release(release_dir, template_dir=None, context_file=None):
         Shared template; discovered above the release directory by default.
     context_file : str or pathlib.Path or None
         Context file; ``<release_dir>/context.yml`` by default.
+    flavour : str or None
+        Flavour to select; required if the release defines ``flavours``.
 
     Returns
     -------
@@ -92,6 +102,15 @@ def load_release(release_dir, template_dir=None, context_file=None):
     template_dir = resolve_template_dir(release_dir, template_dir)
     release = load_yaml(release_dir / RELEASE_FILE)
     validate_config(release, "release.schema.yml")
+    context_overrides = {}
+    flavours = release.get(_FLAVOURS_KEY)
+    if flavours or flavour is not None:
+        if flavour not in (flavours or {}):
+            raise ValueError(
+                f"Select a release flavour: {sorted(flavours or {})} (got {flavour!r})."
+            )
+        context_overrides = flavours[flavour].get("context", {})
+        release = merge_flavour(release, flavour)
     if not VALID_NAME.fullmatch(release[_RELEASE_LABEL_KEY]):
         raise ValueError(f"release_label must be a filename-safe label: {release_dir}")
     catalogue_path = Path(release.get("catalogue", template_dir / "catalogue.yml"))
@@ -107,14 +126,152 @@ def load_release(release_dir, template_dir=None, context_file=None):
         template_dir=template_dir,
         release=release,
         catalogue=catalogue[_TESTS_KEY],
-        context=load_context(context_file or release_dir / CONTEXT_FILE),
+        context=load_context(context_file or release_dir / CONTEXT_FILE, context_overrides),
         products=products[_TESTS_KEY],
         rules=thresholds["rules"],
+        flavour=flavour,
     )
     bundle.suites = {
         site: _load_suite(bundle, site) for site in dict.fromkeys(release["required_sites"])
     }
     return bundle
+
+
+def release_flavours(release_dir):
+    """Return the flavour names of a release in declared order.
+
+    Parameters
+    ----------
+    release_dir : str or pathlib.Path
+        Release directory.
+
+    Returns
+    -------
+    list of str
+        Flavour names; empty for a release without flavours or without ``release.yml``.
+    """
+    path = Path(release_dir) / RELEASE_FILE
+    return list(load_yaml(path).get(_FLAVOURS_KEY, {})) if path.is_file() else []
+
+
+def merge_flavour(release, flavour):
+    """Return a release configuration with one flavour merged over the top-level values.
+
+    ``configuration_overrides`` are merged per test, ``comparisons`` and ``references`` per
+    key; other values replace the top-level ones. References to the flavour itself are dropped.
+
+    Parameters
+    ----------
+    release : dict
+        Release configuration with ``flavours``.
+    flavour : str
+        Flavour name.
+
+    Returns
+    -------
+    dict
+        Release configuration without ``flavours``.
+    """
+    merged = {key: value for key, value in release.items() if key != _FLAVOURS_KEY}
+    for key, value in release[_FLAVOURS_KEY][flavour].items():
+        if key == "context":
+            continue
+        if key == "configuration_overrides":
+            overrides = merged.get(key, {})
+            value = overrides | {
+                test: overrides.get(test, {}) | settings for test, settings in value.items()
+            }
+        elif key in ("comparisons", "references"):
+            value = merged.get(key, {}) | value
+        merged[key] = value
+    if "references" in merged:
+        references = merged["references"]
+        unknown = {item["flavour"] for item in references.values() if "flavour" in item} - release[
+            _FLAVOURS_KEY
+        ].keys()
+        if unknown:
+            raise ValueError(f"References to unknown flavours: {sorted(unknown)}")
+        merged["references"] = {
+            name: item for name, item in references.items() if item.get("flavour") != flavour
+        }
+    return merged
+
+
+def candidate_path(bundle):
+    """Return the candidate products directory, including the flavour.
+
+    Parameters
+    ----------
+    bundle : ReleaseDefinition
+        Release definitions.
+
+    Returns
+    -------
+    pathlib.Path
+        Candidate directory.
+    """
+    return Path(bundle.context.get(CANDIDATE_PATH, "")) / (bundle.flavour or "")
+
+
+def runner_path(bundle, flavour=None):
+    """Return the runner output directory of a release flavour.
+
+    Runner outputs (per-test comparisons, acceptance notes, the release summary) are kept
+    beside the products in ``<candidate products>/<flavour>/runner``, outside Git. The
+    release's ``reports/`` directory holds only the generated entity reports.
+
+    Parameters
+    ----------
+    bundle : ReleaseDefinition
+        Release definitions.
+    flavour : str or None
+        Release flavour.
+
+    Returns
+    -------
+    pathlib.Path
+        Runner output directory; ``<release_dir>/runner`` without a candidate products path.
+    """
+    root = bundle.context.get(CANDIDATE_PATH)
+    return Path(root or bundle.release_dir) / (flavour or "") / RUNNER_DIRECTORY
+
+
+def baseline_runner_path(bundle):
+    """Return the runner output directory of the baseline release.
+
+    Parameters
+    ----------
+    bundle : ReleaseDefinition
+        Release definitions.
+
+    Returns
+    -------
+    pathlib.Path or None
+        ``<baseline products>[/<flavour>]/runner``; ``None`` without a baseline path.
+    """
+    baseline = bundle.context.get(BASELINE_PATH)
+    if not baseline:
+        return None
+    return flavoured_path(baseline, bundle.flavour) / RUNNER_DIRECTORY
+
+
+def flavoured_path(path, flavour):
+    """Return ``path/flavour`` if that directory exists, else the unflavoured ``path``.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Products or report directory.
+    flavour : str or None
+        Release flavour.
+
+    Returns
+    -------
+    pathlib.Path
+        Selected directory.
+    """
+    flavoured = Path(path) / (flavour or "")
+    return flavoured if flavoured.is_dir() else Path(path)
 
 
 def resolve_template_dir(release_dir, template_dir=None):
@@ -140,13 +297,15 @@ def resolve_template_dir(release_dir, template_dir=None):
     raise FileNotFoundError(f"No {TEMPLATE_DIRECTORY} directory found above {release_dir}.")
 
 
-def load_context(context_file):
+def load_context(context_file, overrides=None):
     """Load context paths, resolving the shared storage root environment variable.
 
     Parameters
     ----------
     context_file : str or pathlib.Path
         Context YAML file.
+    overrides : dict or None
+        Context values replacing those of the file.
 
     Returns
     -------
@@ -155,6 +314,7 @@ def load_context(context_file):
     """
     context = load_yaml(Path(context_file))
     validate_config(context, "context.schema.yml")
+    context |= overrides or {}
     placeholder = f"${{{SCIENCE_TESTS_ROOT_ENV}}}"
     if placeholder not in json.dumps(context):
         return context
@@ -243,12 +403,16 @@ def test_definition(bundle, test_id):
     -------
     dict
         Catalogue entry extended by ``workflow_path``, ``products``, ``rule``,
-        ``uses_baseline``, and release ``configuration_overrides``.
+        ``uses_baseline``, and the release ``configuration_overrides`` and ``comparison``.
+        An ``acceptance_rule`` of the release comparison replaces the catalogue rule.
     """
     definition = dict(bundle.catalogue[test_id])
     if test_id not in bundle.products:
         raise ValueError(f"Missing expected-product contract for {test_id}.")
-    rule_id = definition.get("acceptance_rule")
+    comparison = bundle.release.get("comparisons", {}).get(test_id, {})
+    rule_id = comparison.get("acceptance_rule", definition.get("acceptance_rule"))
+    if rule_id:
+        definition["acceptance_rule"] = rule_id
     if rule_id and rule_id not in bundle.rules:
         raise ValueError(f"Missing acceptance rule {rule_id} for {test_id}.")
     workflow = resolve_workflow(bundle, definition[_WORKFLOW_KEY])
@@ -259,6 +423,7 @@ def test_definition(bundle, test_id):
         uses_baseline=_BASELINE_PLACEHOLDER
         in workflow.read_text(encoding=_ENCODING) + json.dumps(definition),
         configuration_overrides=bundle.release.get("configuration_overrides", {}).get(test_id, {}),
+        comparison=comparison,
     )
     return definition
 
@@ -274,6 +439,8 @@ def validate_context(bundle, uses_baseline):
         Whether any selected test reads baseline products.
     """
     context = bundle.context
+    if bundle.flavour and not context.get(BASELINE_PATH):
+        uses_baseline = False
     required = (CANDIDATE_PATH, PRODUCTION_CONFIGURATION_PATH)
     for key in (*required, BASELINE_PATH) if uses_baseline else required:
         value = context.get(key)
@@ -285,7 +452,7 @@ def validate_context(bundle, uses_baseline):
             raise ValueError(f"Context requires an absolute path for {key}.")
     if not uses_baseline:
         return
-    candidate = Path(context[CANDIDATE_PATH]).resolve()
+    candidate = candidate_path(bundle).resolve()
     baseline = Path(context[BASELINE_PATH]).resolve()
     if candidate == baseline or candidate in baseline.parents or baseline in candidate.parents:
         raise ValueError(
@@ -333,6 +500,13 @@ def site_replacements(bundle, site, report_path):
     """
     context, release, suite = bundle.context, bundle.release, bundle.suites[site]
     replacements = {key: str(value) for key, value in context.items() if value is not None}
+    candidate = candidate_path(bundle)
+    if bundle.flavour:
+        replacements[CANDIDATE_PATH] = str(candidate)
+    baseline = context.get(BASELINE_PATH)
+    if baseline and bundle.flavour and not bundle.reference_flavour:
+        baseline = str(flavoured_path(baseline, bundle.flavour))
+        replacements[BASELINE_PATH] = baseline
     model_source = context.get(MODELS_PATH) or context.get(MODELS_GIT_PATH)
     if model_source:
         replacements["__SCIENCE_MODELS_SOURCE_PATH__"] = str(model_source)
@@ -348,15 +522,19 @@ def site_replacements(bundle, site, report_path):
             "__SCIENCE_SITE_KEY__": site,
             "__SCIENCE_SITE__": suite.get("site_label", site.title()),
             "__SCIENCE_ARRAY_LAYOUT__": suite["array_layout_name"],
-            CANDIDATE_SITE_PATH: str(Path(context.get(CANDIDATE_PATH, "")) / site),
-            BASELINE_SITE_PATH: str(Path(context.get(BASELINE_PATH, "")) / site),
+            CANDIDATE_SITE_PATH: str(candidate / site),
+            BASELINE_SITE_PATH: str(Path(baseline or "") / site),
             REPORT_PATH: str(report_path),
-            CANDIDATE_REPORTS_PATH: str(bundle.release_dir / "reports" / site),
+            CANDIDATE_REPORTS_PATH: str(runner_path(bundle, bundle.flavour) / site),
         }
     )
-    baseline_dir = baseline_release_dir(bundle)
-    if baseline_dir is not None:
-        replacements[BASELINE_REPORTS_PATH] = str(baseline_dir / "reports" / site)
+    reports = (
+        runner_path(bundle, bundle.reference_flavour)
+        if bundle.reference_flavour
+        else baseline_runner_path(bundle)
+    )
+    if reports is not None:
+        replacements[BASELINE_REPORTS_PATH] = str(reports / site)
     site_values = {key: str(value) for key, value in suite.get(_REPLACEMENTS_KEY, {}).items()}
     reserved = set(replacements) & set(site_values)
     if reserved:
@@ -477,7 +655,11 @@ def campaign_signature(bundle, model_source):
         Hex digest.
     """
     definitions = asdict(bundle)
-    payload = [value for key, value in definitions.items() if not key.endswith("_dir")]
+    payload = [
+        value
+        for key, value in definitions.items()
+        if not key.endswith("_dir") and not (key.endswith("flavour") and value is None)
+    ]
     payload.append(model_source)
     for definition in bundle.catalogue.values():
         payload.append(resolve_workflow(bundle, definition[_WORKFLOW_KEY]).read_text(_ENCODING))
@@ -536,6 +718,8 @@ def _load_suite(bundle, site):
     validate_config(suite, "site.schema.yml")
     if suite["site"] != site:
         raise ValueError(f"Site definition {site} declares site {suite['site']!r}.")
+    excluded = set(bundle.release.get("exclude_tests", []))
+    suite[_REQUIRED_TESTS_KEY] = [t for t in suite[_REQUIRED_TESTS_KEY] if t not in excluded]
     for test_id in dependency_order(suite[_REQUIRED_TESTS_KEY], bundle.catalogue):
         if site not in bundle.catalogue[test_id][_SITES_KEY]:
             raise ValueError(f"Test {test_id!r} does not support site {site!r}.")
