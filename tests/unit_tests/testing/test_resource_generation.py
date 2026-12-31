@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 
+import sys
 import threading
 import urllib.error
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
+from simtools.job_execution.backends.base import BackendSubmissionError
+from simtools.job_execution.worker import load_job_payload
+from simtools.runtime.context import RunContext
 from simtools.testing import resource_generation
+from simtools.utils.value_conversion import replace_placeholders_recursively
 
 DOWNLOAD_CONFIG = """
 base_urls:
@@ -604,3 +610,63 @@ def test_run_configured_applications_parallel_rejects_duplicate_names(
         )
 
     assert not called_configs
+
+
+@pytest.mark.parametrize(
+    "suffix", ["tmp/run", "tmp_application_output", "tmp_application_output/a"]
+)
+def test_workflow_paths_isolate_scratch_only(tmp_test_directory, suffix):
+    root = Path(tmp_test_directory) / "integration_tests"
+    replacements = {
+        "__TEST_DIRECTORY__": str(tmp_test_directory),
+        "__SIMTOOLS_VERSION__": "v1",
+        "__INTEGRATION_TESTS_DIRECTORY__": str(root),
+    }
+    config = root / "scan.config.yml"
+    paths = [
+        f"__INTEGRATION_TESTS_DIRECTORY__/{suffix}",
+        f"__TEST_DIRECTORY__/simtools-tests/__SIMTOOLS_VERSION__/integration_tests/{suffix}",
+        "__INTEGRATION_TESTS_DIRECTORY__/generated/output",
+    ]
+    first, second = [
+        replace_placeholders_recursively(
+            paths, resource_generation._workflow_paths(config, replacements)
+        )
+        for _ in range(2)
+    ]
+    assert first[0] == first[1]
+    assert first[0] != second[0]
+    assert Path(first[0]).is_relative_to(root / "tmp")
+    assert first[2] == second[2] == str(root / "generated/output")
+
+
+def test_htcondor_workflow_payloads(tmp_test_directory, monkeypatch):
+    """Submit each workflow once and propagate a scheduler rejection."""
+    root = Path(tmp_test_directory)
+    configs = _write_workflow_configs(root, ["north", "south"])
+    scheduler = Mock()
+    scheduler.Schedd.return_value.submit.side_effect = RuntimeError("queue unavailable")
+    monkeypatch.setitem(sys.modules, "htcondor2", scheduler)
+    runtime = ["apptainer", "exec", "test.sif"]
+    with pytest.raises(BackendSubmissionError, match="queue unavailable"):
+        resource_generation.run_configured_applications(
+            args_dict={"backend": "htcondor", "backend_config": {"request_cpus": 2}},
+            config_dir=configs,
+            log_dir=root / "log_files",
+            run_time=runtime,
+            replacements={"__INTEGRATION_TESTS_DIRECTORY__": str(root)},
+            unique_tmp_directories=True,
+            context=RunContext.from_arguments({}),
+        )
+    scheduler.Schedd.return_value.submit.assert_called_once()
+    assert scheduler.Submit.call_args.args[0]["request_cpus"] == "2"
+    payloads = sorted((root / "log_files/jobs").glob("*/inputs/*.json"))
+    jobs = [load_job_payload(path) for path in payloads]
+    assert [job.job_id for job in jobs] == ["north", "south"]
+    for job in jobs:
+        args, command, replacements = job.item
+        assert command == runtime
+        assert job.context_spec is not None
+        assert Path(args["config_file"]) == configs / f"{job.job_id}.config.yml"
+        assert Path(args["provenance_path"]).name == f"{job.job_id}.yml"
+        assert job.job_id in replacements["__INTEGRATION_TESTS_DIRECTORY__/tmp/"]
