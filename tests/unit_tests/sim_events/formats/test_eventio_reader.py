@@ -1,5 +1,6 @@
 """Test eventio-specific interpretation and unit conversions."""
 
+import math
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -339,7 +340,7 @@ def _iact_file_objects(n_core_positions):
     reuse_x = np.zeros(20)
     reuse_x[:n_header] = offsets["x"][:n_header]
     run_header = MagicMock(spec=iact.RunHeader)
-    run_header.parse.return_value = {"run_number": 3}
+    run_header.parse.return_value = {"run_number": 3, "x_scatter": 50000.0}
     event_header = MagicMock(spec=iact.EventHeader)
     event_header.parse.return_value = {
         "n_reuse": n_header,
@@ -350,6 +351,13 @@ def _iact_file_objects(n_core_positions):
         "azimuth": 0.1,
         "angle_array_x_magnetic_north": 0.05,
         "zenith": 0.2,
+        "run_number": 3,
+        "particle_id": 1,
+        "energy_spectrum_slope": -2.0,
+        "energy_min": 30.0,
+        "energy_max": 100.0,
+        "viewcone_inner_angle": 0.0,
+        "viewcone_outer_angle": 0.0,
     }
     array_offsets = MagicMock(spec=iact.ArrayOffsets)
     array_offsets.parse.return_value = (0.0, offsets)
@@ -357,6 +365,7 @@ def _iact_file_objects(n_core_positions):
 
 
 def _mock_iact_file(mocker, n_core_positions, n_showers=1):
+    """Replace the eventio file by synthetic IACT objects."""
     run_header, *shower = _iact_file_objects(n_core_positions)
     file = mocker.patch("simtools.sim_events.formats.eventio_reader.EventIOFile")
     file.return_value.__enter__.return_value = [run_header, *(shower * n_showers)]
@@ -364,19 +373,22 @@ def _mock_iact_file(mocker, n_core_positions, n_showers=1):
 
 @pytest.mark.parametrize("n_core_positions", [1, 19, 20, 21, 100])
 def test_iter_records_reads_all_core_positions_of_iact_showers(mocker, n_core_positions):
-    reader = EventioReader("showers.iact")
-    mocker.patch.object(reader, "_process_file_info")
-    mocker.patch.object(reader, "_record_input_metadata")
-    reader.file_info = [{}]
     _mock_iact_file(mocker, n_core_positions, n_showers=2)
+    reader = EventioReader("showers.iact")
 
-    rows = [row for name, row in reader.iter_records() if name == "SHOWERS"]
+    records = list(reader.iter_records())
 
+    rows = [row for name, row in records if name == "SHOWERS"]
     expected = np.tile(np.arange(1, n_core_positions + 1), 2)
     np.testing.assert_allclose([row["x_core"] for row in rows], expected)
     np.testing.assert_allclose([row["y_core"] for row in rows], -expected)
+    np.testing.assert_allclose([row["simulated_energy"] for row in rows], 0.042)
     assert [row["event_id"] for row in rows] == (700 + expected - 1).tolist()
-    assert {row["simulated_energy"] for row in rows} == {0.042}
+    name, file_info = records[-1]
+    assert name == "FILE_INFO"
+    assert file_info["run_number"] == 3
+    assert math.isclose(file_info["core_scatter_max"], 500.0)
+    assert reader.read_metadata()["simulation_software"] == "corsika"
 
 
 def test_iter_records_rejects_more_than_100_core_positions(mocker):
@@ -386,11 +398,19 @@ def test_iter_records_rejects_more_than_100_core_positions(mocker):
         list(EventioReader("showers.iact").iter_records())
 
 
-@pytest.mark.parametrize("n_core_positions", [1, 20, 50])
+@pytest.mark.parametrize("n_core_positions", [1, 20, 50, 100])
 def test_corsika_event_header_has_number_of_all_core_positions(mocker, n_core_positions):
     _mock_iact_file(mocker, n_core_positions)
 
     run_header, event_header = get_corsika_run_and_event_headers("showers.iact")
 
-    assert run_header == {"run_number": 3}
+    assert run_header["run_number"] == 3
     assert event_header["n_reuse"] == n_core_positions
+
+
+@pytest.mark.parametrize("n_core_positions", [0, 101])
+def test_corsika_headers_with_invalid_number_of_core_positions(mocker, n_core_positions):
+    _mock_iact_file(mocker, n_core_positions)
+
+    with pytest.raises(ValueError, match=rf"between 1 and 100; got {n_core_positions}\."):
+        get_corsika_run_and_event_headers("showers.iact")

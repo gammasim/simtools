@@ -281,7 +281,7 @@ def test_get_triggered_shower_data_no_matches(mock_hdf5_file):
     with pytest.raises(
         ValueError,
         match=(
-            rf"'{re.escape(str(mock_hdf5_file))}' has triggers without a unique matching shower: "
+            r"^Reduced event data has triggers without a unique matching shower: "
             r"1 without match, 0 with multiple matches. First ids: shower 999 event 999 file 999"
         ),
     ):
@@ -291,6 +291,27 @@ def test_get_triggered_shower_data_no_matches(mock_hdf5_file):
             [999],  # event_id
             [999],  # shower_id
         )
+
+
+def test_unmatched_triggers_error_names_file_being_read(
+    mock_hdf5_file, mock_tables, tmp_test_directory
+):
+    """The error names the file being read, not the file used to create the reader."""
+    showers, triggers, file_info = mock_tables
+    triggers["shower_id"] = [1, 999]
+    unmatched_file = tmp_test_directory / "unmatched.hdf5"
+    write_tables([showers, triggers, file_info], unmatched_file, file_type="HDF5")
+    reader = EventDataReader(mock_hdf5_file)
+
+    with pytest.raises(
+        ValueError,
+        match=(
+            rf"file '{re.escape(str(unmatched_file))}' has triggers without a unique "
+            r"matching shower: 1 without match, 0 with multiple matches\. "
+            r"First ids: shower 999 event 2 file 0\."
+        ),
+    ):
+        reader.read_event_data(unmatched_file)
 
 
 def test_get_triggered_shower_data_multiple_matches(mock_hdf5_file):

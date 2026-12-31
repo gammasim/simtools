@@ -110,6 +110,11 @@ def get_corsika_run_and_event_headers(corsika_iact_file):
     -------
     tuple
         CORSIKA run header and event header as dictionaries.
+
+    Raises
+    ------
+    ValueError
+        If the number of core positions per shower is outside the supported range.
     """
     run_header = event_header = None
     n_reuse = None
@@ -122,6 +127,7 @@ def get_corsika_run_and_event_headers(corsika_iact_file):
                 event_header = o.parse()
             elif isinstance(o, iact.ArrayOffsets) and n_reuse is None:
                 n_reuse = len(o.parse()[1])
+                validate_number_of_core_positions(n_reuse)
             if run_header and event_header and n_reuse is not None:
                 break
 

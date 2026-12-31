@@ -39,7 +39,7 @@ def test_core_scatter_number_limits(number, valid):
     if valid:
         count, radius = helpers.core_scatter(f"{number} 500 m")
         assert count == number
-        assert radius.to_value("m") == pytest.approx(500.0)
+        assert_quantity_allclose(radius, 500.0 * u.m)
     else:
         with pytest.raises(
             argparse.ArgumentTypeError,

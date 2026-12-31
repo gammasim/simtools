@@ -84,7 +84,6 @@ class EventDataReader:
         """Initialize EventDataReader."""
         self._logger = logging.getLogger(__name__)
         self.telescope_list = telescope_list
-        self.event_data_file = event_data_file
 
         self._validate_hdf5_event_data_file(event_data_file)
         self.data_sets = self.read_table_list(event_data_file)
@@ -220,7 +219,12 @@ class EventDataReader:
         return triggered_data
 
     def _get_triggered_shower_data(
-        self, shower_data, triggered_file_id, triggered_event_id, triggered_shower_id
+        self,
+        shower_data,
+        triggered_file_id,
+        triggered_event_id,
+        triggered_shower_id,
+        event_data_file=None,
     ):
         """
         Get shower data corresponding to triggered events.
@@ -237,6 +241,8 @@ class EventDataReader:
             List of event IDs for triggered events.
         triggered_shower_id : list
             List of shower IDs for triggered events.
+        event_data_file : str or Path, optional
+            File the events were read from (for error messages).
 
         Returns
         -------
@@ -297,6 +303,7 @@ class EventDataReader:
                 n_unmatched=int(np.count_nonzero(~found)),
                 n_multiple=int(np.count_nonzero(duplicate_match)),
                 trigger_ids=(triggered_shower_id, triggered_event_id, triggered_file_id),
+                event_data_file=event_data_file,
             )
 
         valid_matches = found & ~duplicate_match
@@ -310,8 +317,9 @@ class EventDataReader:
 
         return triggered_shower
 
+    @staticmethod
     def _raise_invalid_trigger_matches(
-        self, invalid_triggers, n_unmatched, n_multiple, trigger_ids
+        invalid_triggers, n_unmatched, n_multiple, trigger_ids, event_data_file
     ):
         """Raise ValueError for triggers without a unique matching shower.
 
@@ -325,19 +333,23 @@ class EventDataReader:
             Number of triggers with multiple matching showers.
         trigger_ids : tuple
             Triggered shower ids, event ids and file ids (in this order).
+        event_data_file : str, Path, or None
+            File the events were read from.
 
         Raises
         ------
         ValueError
-            Always, naming the event data file and up to 5 offending shower/event/file ids.
+            Always, naming the event data file (if known) and up to 5 offending
+            shower/event/file ids.
         """
         shower_ids, event_ids, file_ids = trigger_ids
         examples = ", ".join(
             f"shower {shower_ids[i]} event {event_ids[i]} file {file_ids[i]}"
             for i in invalid_triggers[:5]
         )
+        source = f" file '{event_data_file}'" if event_data_file is not None else ""
         raise ValueError(
-            f"Reduced event data file '{self.event_data_file}' has triggers without a unique "
+            f"Reduced event data{source} has triggers without a unique "
             f"matching shower: {n_unmatched} without match, {n_multiple} with multiple matches. "
             f"First ids: {examples}."
         )
@@ -406,6 +418,7 @@ class EventDataReader:
             tables[get_name("TRIGGERS")]["file_id"],
             tables[get_name("TRIGGERS")]["event_id"],
             tables[get_name("TRIGGERS")]["shower_id"],
+            event_data_file=event_data_file,
         )
 
         triggered_data.angular_distance = (
