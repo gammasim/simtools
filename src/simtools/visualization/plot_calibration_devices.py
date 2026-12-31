@@ -89,7 +89,7 @@ def _rows(sources, columns):
         if label not in summaries:
             rows.append(
                 {"Source": label, "Telescope": NO_REFERENCE}
-                | {name: NO_REFERENCE for name, _ in columns}
+                | dict.fromkeys((name for name, _ in columns), NO_REFERENCE)
             )
             continue
         for telescope, summary in summaries[label].items():
