@@ -1,0 +1,43 @@
+---
+applications:
+- application: simtools-analyze-pedestals
+  test_name: north_lst
+  preparation:
+  - application: simtools-simulate-pedestals
+    configuration:
+      run_mode: pedestals
+      model_version: 7.0.0
+      site: North
+      array_layout_name: LSTN-01
+      number_of_events: 3
+      run_number: 1
+      zenith_angle: 20
+      azimuth_angle: 0.0
+      label: analyze-pedestals
+  configuration:
+    telescope: LSTN-01
+    simtel_files:
+    - ${prepared:sim_telarray/run000001/pedestals_*.simtel.zst}
+    output_path: simtools-output
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: pedestal_summary.ecsv
+      validations:
+      - type: table
+        minimum_rows: 1855
+        columns:
+          gain:
+            allowed_values: [HG, LG]
+          event_count:
+            allowed_values: [3]
+          pedestal_mean:
+            range:
+              minimum: 0
+              unit: ct
+          pedestal_std:
+            range:
+              minimum: 0
+              unit: ct
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

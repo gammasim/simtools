@@ -81,3 +81,12 @@ enforce deletion or content validation.
 .. automodule:: simtools.io.log_inspector
    :members:
 ```
+
+(io_science_products)=
+
+## science_products
+
+```{eval-rst}
+.. automodule:: simtools.io.science_products
+   :members:
+```
