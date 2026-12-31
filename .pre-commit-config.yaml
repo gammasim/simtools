@@ -44,6 +44,12 @@ repos:
     language: system
     files: ^pyproject\.toml$
     pass_filenames: false
+  - id: scheduler-vocabulary
+    name: HTCondor terms only in the HTCondor backend
+    entry: '(?i)condor'
+    language: pygrep
+    files: ^src/simtools/
+    exclude: ^src/simtools/(job_execution/backends/(htcondor|registry)\.py|schemas/execution_backends/htcondor_backend\.schema\.yml)$
   - id: dependency-pins
     name: pyproject.toml pins match dependency_versions.yml
     entry: python ci/dependency_pins.py check-pyproject

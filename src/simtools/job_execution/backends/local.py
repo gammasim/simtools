@@ -1,28 +1,20 @@
 """Local process execution backend."""
 
 import logging
-import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from multiprocessing import get_all_start_methods, get_context
 from pathlib import Path
 
-from simtools.constants import SCIENCE_TEST_SCHEMA_PATH
+from simtools.constants import EXECUTION_BACKEND_SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.job_execution.backends.base import BackendConfigurationError, BackendExecutionError
+from simtools.job_execution.execution import determine_max_workers
 from simtools.job_execution.job import JobResult, JobRuntime, SubmissionHandle
 from simtools.job_execution.worker import execute_job_spec
 
 logger = logging.getLogger(__name__)
 
 _CONFIG_KEYS = {"mp_start_method"}
-
-
-def determine_max_workers(max_workers=None, default_fraction=0.6):
-    """Determine the local worker count."""
-    cpu_count = os.cpu_count() or 1
-    if max_workers is None:
-        return max(1, int(cpu_count * default_fraction))
-    return max_workers if max_workers > 0 else cpu_count
 
 
 class LocalBackend:
@@ -127,7 +119,7 @@ class LocalBackend:
                 )
         schema.validate_dict_using_schema(
             config,
-            schema_file=SCIENCE_TEST_SCHEMA_PATH / "local_backend.schema.yml",
+            schema_file=EXECUTION_BACKEND_SCHEMA_PATH / "local_backend.schema.yml",
             offline=True,
         )
 

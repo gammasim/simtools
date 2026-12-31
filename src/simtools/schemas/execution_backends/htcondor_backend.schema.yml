@@ -1,10 +1,10 @@
 ---
 $schema: http://json-schema.org/draft-06/schema#
 $ref: '#/definitions/HTCondorBackendConfiguration'
-title: Science-test HTCondor backend configuration
-description: Resource and runtime settings for HTCondor science-test jobs.
+title: HTCondor backend configuration
+description: Resource and runtime settings for HTCondor jobs.
 schema_version: 0.1.0
-schema_name: science_tests/htcondor_backend.schema
+schema_name: execution_backends/htcondor_backend.schema
 type: object
 additionalProperties: false
 

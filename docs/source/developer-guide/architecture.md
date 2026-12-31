@@ -68,7 +68,7 @@ Each axis where simtools grows has one extension point:
 | Ray-tracing backend | `RayTracingBackend` Protocol in `ray_tracing/backends/interface.py`, declared by the `ray_tracing_backend` field of a software entry in `resources/simulation_software.yml`; see [Extend the simulation chain](extending/simulation-chain.md#ray-tracing-applications) |
 | Event-file format | `EventReader` Protocol in `sim_events/formats/readers.py` |
 | Model-repository storage | `ModelStorage` Protocol in `model_repository/storage.py` |
-| Execution backend | `job_execution/backends/registry.py` |
+| Execution backend | `ExecutionBackend` Protocol in `job_execution/backends/base.py`, registered in `job_execution/backends/registry.py` |
 | Simulation stage | entry in `resources/simulation_software.yml` with its `implementation` class; see [Extend the simulation chain](extending/simulation-chain.md#add-or-change-a-stage) |
 | Plot | `plot_tables` and `plot_configuration.metaschema.yml` |
 | Application | `ApplicationDefinition` plus the `[project.scripts]` entry |
@@ -79,6 +79,14 @@ dependencies). Do not add `register_*` functions, factories or plug-in
 machinery outside these axes. Engine-specific vocabulary (CORSIKA keywords,
 sim_telarray option names) stays inside the engine's package; other code uses
 physics terms.
+
+Scheduler-specific vocabulary and configuration keys stay inside the execution
+backend module. Other code obtains a backend with `get_backend` and selects
+behavior through its capability attributes and hooks (for example
+`supports_resume` or `job_runtime`), never through its name. Import-linter
+forbids importing a concrete backend module outside the registry, and the
+`scheduler-vocabulary` pre-commit hook rejects HTCondor terms elsewhere in
+`src/simtools`.
 
 ### Adding a simple plot
 
