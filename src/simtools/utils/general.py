@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 import dotenv
 
+from simtools import constants
+
 _logger = logging.getLogger(__name__)
 
 
@@ -291,3 +293,23 @@ def extract_subdirectories_from_path(path, anchor="input"):
         raise ValueError(f"Could not find subdirectory under '{anchor}'")
 
     return str(Path(*subdirs))
+
+
+def validate_number_of_core_positions(number):
+    """Validate the number of core positions per shower.
+
+    Parameters
+    ----------
+    number : int
+        Number of core positions per shower.
+
+    Raises
+    ------
+    ValueError
+        If number is outside 1 to MAX_CORE_POSITIONS_PER_SHOWER (inclusive).
+    """
+    if not 1 <= number <= constants.MAX_CORE_POSITIONS_PER_SHOWER:
+        raise ValueError(
+            "Number of core positions per shower must be between 1 and "
+            f"{constants.MAX_CORE_POSITIONS_PER_SHOWER}; got {number}."
+        )

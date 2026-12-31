@@ -36,12 +36,12 @@ from pathlib import Path
 import numpy as np
 
 from simtools.application.definition import ApplicationDefinition
-from simtools.camera.flasher_dc_photons import (
+from simtools.camera.flasher_dc_pixel_map import (
     plot_pixel_map,
     plot_radial_map,
     relative_photons,
 )
-from simtools.chain.flasher_dc_photons import count_flasher_photons
+from simtools.chain.flasher_dc_tracing import count_flasher_photons
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import scientific_int
 from simtools.data_model.model_data_writer import ModelDataWriter

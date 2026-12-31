@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from simtools.simulation.light_source_profiles import (
+from simtools.model.light_source_profiles import (
     angular_profile,
     pulse_profile,
     spectrum_profile,

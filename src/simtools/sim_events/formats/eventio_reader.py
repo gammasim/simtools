@@ -19,12 +19,20 @@ from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
     read_sim_telarray_metadata,
 )
-from simtools.utils.geometry import calculate_circular_mean, geographic_to_corsika_azimuth
+from simtools.utils.general import validate_number_of_core_positions
+from simtools.utils.geometry import (
+    calculate_circular_mean,
+    corsika_phi_to_geographic_azimuth,
+)
 from simtools.utils.names import get_common_identifier_from_array_element_name
 from simtools.utils.primary_particle import PrimaryParticle
 
 # Suppress all UserWarnings from corsikaio - no CORSIKA versions <7.7 are supported anyway
 warnings.filterwarnings("ignore", category=UserWarning, module=r"corsikaio\.subblocks\..*")
+
+# The CORSIKA event header holds at most 20 core positions, and its n_reuse is capped at this
+# number. All core positions are in iact.ArrayOffsets, written after the event header.
+IACT_EVENT_HEADER_CORE_POSITIONS = 20
 
 
 def get_corsika_run_number(file):
@@ -93,6 +101,9 @@ def get_corsika_run_and_event_headers(corsika_iact_file):
     """
     Return the CORSIKA run and event headers from a CORSIKA IACT eventio file.
 
+    The number of core positions ('n_reuse') is taken from the array offsets, as the
+    event header is limited to 20.
+
     Parameters
     ----------
     corsika_iact_file: str, Path
@@ -102,8 +113,14 @@ def get_corsika_run_and_event_headers(corsika_iact_file):
     -------
     tuple
         CORSIKA run header and event header as dictionaries.
+
+    Raises
+    ------
+    ValueError
+        If the number of core positions per shower is outside the supported range.
     """
     run_header = event_header = None
+    n_reuse = None
 
     with EventIOFile(corsika_iact_file) as f:
         for o in f:
@@ -111,10 +128,16 @@ def get_corsika_run_and_event_headers(corsika_iact_file):
                 run_header = o.parse()
             elif isinstance(o, iact.EventHeader) and event_header is None:
                 event_header = o.parse()
-            if run_header and event_header:
+            elif isinstance(o, iact.ArrayOffsets) and n_reuse is None:
+                n_reuse = len(o.parse()[1])
+                validate_number_of_core_positions(n_reuse)
+            if run_header and event_header and n_reuse is not None:
                 break
 
-    return _header_mapping(run_header), _header_mapping(event_header)
+    event_header = _header_mapping(event_header)
+    if event_header is not None and n_reuse is not None:
+        event_header["n_reuse"] = n_reuse
+    return _header_mapping(run_header), event_header
 
 
 def _header_mapping(header):
@@ -126,10 +149,11 @@ def _header_mapping(header):
 
 def _iact_geographic_azimuth(event_header):
     """Convert the CORSIKA shower frame to geographic arrival azimuth in degrees."""
-    return (
-        geographic_to_corsika_azimuth(np.degrees(event_header["azimuth"]))
-        + np.degrees(event_header["angle_array_x_magnetic_north"])
-    ) % 360
+    return corsika_phi_to_geographic_azimuth(
+        np.degrees(float(event_header["azimuth"])),
+        np.degrees(float(event_header["angle_array_x_magnetic_north"])),
+        decimals=4,  # precision of the single-precision header values
+    )
 
 
 def get_simulated_events(event_io_file):
@@ -211,13 +235,14 @@ class EventioReader:
         if run is None or event is None:
             raise ValueError(f"Missing IACT run or event header in '{self.file_name}'.")
         zenith = 0.5 * (np.float32(event["theta_min"]) + np.float32(event["theta_max"]))
-        phi = 0.5 * (np.float32(event["phi_min"]) + np.float32(event["phi_max"]))
-        rotation = np.degrees(event["angle_array_x_magnetic_north"])
         showers = int(run["n_showers"])
         return {
             "primary_particle": PrimaryParticle("corsika7_id", int(event["particle_id"])),
             "zenith_angle": round(float(zenith), 2),
-            "azimuth_angle": round(float((geographic_to_corsika_azimuth(phi) + rotation) % 360), 2),
+            "azimuth_angle": corsika_phi_to_geographic_azimuth(
+                0.5 * (event["phi_min"] + event["phi_max"]),
+                np.degrees(event["angle_array_x_magnetic_north"]),
+            ),
             "zenith_min": float(np.float32(event["theta_min"])),
             "viewcone_max": float(np.float32(event["viewcone_outer_angle"])),
             "shower_events": showers,
@@ -290,6 +315,8 @@ class EventioReader:
             self._process_array_event(eventio_object, file_id)
         elif isinstance(eventio_object, iact.EventHeader):
             self._process_mc_shower_from_iact(eventio_object, file_id)
+        elif isinstance(eventio_object, iact.ArrayOffsets):
+            self._process_iact_array_offsets(eventio_object)
 
     def _process_mc_run_header(self, eventio_object):
         """Process MC run header (sim_telarray file)."""
@@ -433,7 +460,8 @@ class EventioReader:
         Process MC shower from IACT file and update shower event list.
 
         Duplicated entries 'self.n_use' times to match the number simulated events with
-        different core positions.
+        different core positions. Core positions beyond the event header limit are added
+        by _process_iact_array_offsets.
         """
         shower_header = eventio_object.parse()
         self.n_use = int(shower_header["n_reuse"])
@@ -452,6 +480,28 @@ class EventioReader:
             }
             for i in range(self.n_use)
         )
+
+    def _process_iact_array_offsets(self, eventio_object):
+        """
+        Add the core positions missing in the event header to the current IACT shower.
+
+        Array offsets are in cm, with the same sign as in the event header.
+        """
+        if self.n_use != IACT_EVENT_HEADER_CORE_POSITIONS:
+            return
+        _, offsets = eventio_object.parse()
+        validate_number_of_core_positions(len(offsets))
+        first_row = self.shower_data[-self.n_use]
+        self.shower_data.extend(
+            first_row
+            | {
+                "event_id": first_row["event_id"] + i,
+                "x_core": offsets["x"][i] / 1.0e2,
+                "y_core": offsets["y"][i] / 1.0e2,
+            }
+            for i in range(self.n_use, len(offsets))
+        )
+        self.n_use = len(offsets)
 
     def _process_mc_event(self, eventio_object):
         """

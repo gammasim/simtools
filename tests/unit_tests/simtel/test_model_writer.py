@@ -11,9 +11,9 @@ from astropy.table import Table
 
 from simtools.model.array_model import ArrayModel
 from simtools.model.mirrors import Mirrors
+from simtools.model.nsb import NsbSettings
 from simtools.simtel.model_writer import SimtelModelWriter
 from simtools.simulation.configuration import get_model_writer
-from simtools.simulation.nsb import NsbSettings
 from simtools.utils.primary_particle import PrimaryParticle
 
 _NORTH = "North"

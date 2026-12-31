@@ -14,10 +14,10 @@ from astropy.table import Table
 from simtools.model import camera as camera_model
 from simtools.model import mirrors as mirror_model
 from simtools.model import telescope_geometry
+from simtools.model.light_source_profiles import pulse_profile
 from simtools.model_repository.asset_names import get_export_file_name
 from simtools.runtime.context import RunContext
 from simtools.simtel import simtel_file_writer
-from simtools.simulation.light_source_profiles import pulse_profile
 from simtools.utils import names, value_conversion
 from simtools.visualization import (
     camera_plot_utils,
@@ -194,7 +194,7 @@ def _write_flasher_model_figure(
         logging.getLogger(__name__).info("Unable to generate flasher pulse table: %s", exc)
         return
     cache_key = visualize.figure_cache_key(
-        renderer="simulation.light_source_profiles.pulse_profile",
+        renderer="model.light_source_profiles.pulse_profile",
         renderer_modules={
             "model_figures": __file__,
             "simtel_file_writer": simtel_file_writer.__file__,

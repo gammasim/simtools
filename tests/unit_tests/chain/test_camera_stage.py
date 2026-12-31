@@ -21,8 +21,8 @@ from simtools.chain.camera_stage import (
 )
 from simtools.chain.chain_spec import parse_chain
 from simtools.chain.stages import STDIN, StageInputs, StreamTo, get_stage_class
+from simtools.model.nsb import NsbSettings, airmass_scale
 from simtools.sim_events.file_info import validate_camera_output
-from simtools.simulation.nsb import NsbSettings, airmass_scale
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils.run_seeds import RunSeeds, derive_seed
 from tests.unit_tests.builders.obdeect_camera import (

@@ -14,6 +14,7 @@ from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
 from simtools.data_model.table_asset import get_simtel_serialization
 from simtools.model.mirrors import uses_segmented_dual_mirror_geometry
+from simtools.model.nsb import NsbSettings, scale_nsb_parameters
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runtime import provenance, software_versions
 from simtools.runtime.context import RunContext
@@ -23,7 +24,6 @@ from simtools.simtel import (
     simtel_file_writer,
     table_serializers,
 )
-from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters
 from simtools.utils import names, value_conversion
 
 logger = logging.getLogger(__name__)

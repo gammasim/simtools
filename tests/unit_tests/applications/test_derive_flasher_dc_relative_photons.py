@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from simtools.applications import derive_flasher_dc_relative_photons as app
-from simtools.camera.flasher_dc_photons import PhotonCounts
+from simtools.camera.flasher_dc_pixel_map import PhotonCounts
 from simtools.configuration.commandline_parser import CommandLineParser
 
 
