@@ -446,25 +446,30 @@ def _containment(radius, cumulative, fraction=0.8):
     return _finite(np.interp(fraction * cumulative.max(), cumulative, np.asarray(radius, float)))
 
 
-def atmosphere_numbers(sources, _output=None):
-    """Return the atmosphere comparison of each source as rows; no figure.
+def atmosphere_numbers(sources, output=None):
+    """Return the atmosphere comparison of each source and plot its synthetic variants.
 
     Parameters
     ----------
     sources : dict
-        Source label mapped to ``atmosphere_summary.json``.
+        Source label mapped to ``atmosphere_summary.json`` and, if written,
+        ``atmosphere_variants.ecsv``.
+    output : pathlib.Path or None
+        Figure file of the synthetic variants.
 
     Returns
     -------
     tuple
-        ``None`` and rows of key numbers, one per compared atmosphere.
+        Figure path or ``None``, and rows of key numbers, one per compared atmosphere and
+        synthetic variant.
     """
     rows = []
     for label, paths in sources.items():
         path = _first(paths, ".json")
         if path is None:
             continue
-        for item in json.loads(path.read_text(encoding="utf-8")).get("atmospheres", []):
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        for item in summary.get("atmospheres", []):
             difference = item.get("transmission_difference", {})
             rows.append(
                 {
@@ -476,4 +481,100 @@ def atmosphere_numbers(sources, _output=None):
                     "Max. transmission difference": difference.get("max_absolute_difference"),
                 }
             )
-    return None, rows
+        for name, values in summary.get("synthetic_tables", {}).items():
+            rows.append(
+                {
+                    "Source": label,
+                    "Atmosphere": name.replace("_", " and "),
+                    "Max. transmission difference": _finite(values["max_transmission_difference"]),
+                }
+            )
+    return _plot_atmosphere_variants(sources, output), rows
+
+
+def _plot_atmosphere_variants(sources, output):
+    """Plot the transmission of the synthetic variants and their ratio to the model table."""
+    tables = _read_tables(sources, contains="atmosphere_variants")
+    if not tables:
+        return None
+    figure, axes = _figure(1)
+    reference_label, reference = next(iter(tables.items()))
+    styles = {"reference": "-", "aerosol_volcanic": "--", "layer": ":"}
+    for index, (label, table) in enumerate(tables.items()):
+        wavelength = np.asarray(table["wavelength"], float)
+        for name, style in styles.items():
+            values = np.asarray(table[name], float)
+            axes[0][0].plot(wavelength, values, style, color=_color(index), label=f"{label} {name}")
+            if name != "reference" or index:
+                x, ratio = _ratio(
+                    reference["wavelength"], reference["reference"], wavelength, values
+                )
+                axes[1][0].plot(x, _clip(ratio), style, color=_color(index))
+    axes[0][0].set_ylabel("Transmission to top of atmosphere")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], f"{reference_label} model", "Wavelength (nm)")
+    return _save(figure, output)
+
+
+def plot_site_checks(sources, output):
+    """Return the recorded site checks and plot the extinction comparison with Patat et al.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``site_checks.json``.
+    output : pathlib.Path
+        Figure file (written only for sites with an extinction measurement).
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and one row per source and check.
+    """
+    rows, spectra = [], {}
+    for label, paths in sources.items():
+        path = _first(paths, ".json")
+        if path is None:
+            continue
+        content = json.loads(path.read_text(encoding="utf-8"))
+        if content.get("extinction"):
+            spectra[label] = content["extinction"]
+        rows.extend(_site_check_row(label, check) for check in content["checks"])
+    return _plot_extinction(spectra, output), rows
+
+
+def _site_check_row(label, check):
+    limit = None
+    if check["tolerance"] is not None:
+        limit = f"{check['expected']:g} +- {check['tolerance']:g}"
+    return {
+        "Source": label,
+        "Check": check["check"].replace("_", " "),
+        "Quantity": check["quantity"],
+        "Value": f"{check['value']:.5g} {check['unit']}".strip(),
+        "Limit": limit,
+        "Within": {True: "yes", False: "no", None: None}[check["within"]],
+    }
+
+
+def _plot_extinction(spectra, output):
+    """Plot the model extinction of each source against the Patat measurement."""
+    if not spectra:
+        return None
+    figure, axes = _figure(1)
+    measured = next(iter(spectra.values()))
+    wavelength = [row["wavelength"] for row in measured]
+    patat = [row["patat"] for row in measured]
+    axes[0][0].plot(wavelength, patat, "o", color=_MEASURED_COLOR, label="Patat et al. 2011")
+    for index, (label, spectrum) in enumerate(spectra.items()):
+        x = [row["wavelength"] for row in spectrum]
+        y = [row["model"] for row in spectrum]
+        axes[0][0].plot(x, y, marker="o", color=_color(index), label=label)
+        xr, ratio = _ratio(wavelength, patat, x, y)
+        axes[1][0].plot(xr, _clip(ratio), marker="o", color=_color(index))
+    axes[0][0].set_ylabel("Vertical extinction (mag)")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], "Patat", "Wavelength (nm)")
+    return _save(figure, output)

@@ -19,3 +19,10 @@ Tools to handle atmospheric models and related calculations.
 .. automodule:: simtools.atmosphere.atmosphere_characterization
    :members:
 ```
+
+## synthetic_atmospheres
+
+```{eval-rst}
+.. automodule:: simtools.atmosphere.synthetic_atmospheres
+   :members:
+```
