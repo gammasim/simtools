@@ -37,15 +37,21 @@ Use `--comparison_type flasher_response` for flasher response summaries. Each in
 with one subdirectory per telescope holding `flasher_response_summary.ecsv`. Telescopes present in
 both directories are compared; `--telescopes` restricts the comparison. For each telescope, the
 mean charge, the charge dispersion (standard deviation relative to the mean), and the saturation
-onset are compared per gain channel; the worst case over gains is reported. The saturation
-reference of a channel is the lowest intensity whose mean charge exceeds 5 standard errors; the
-onset is the lowest intensity above it where the charge per photon falls below
-`--saturation_fraction` (default 0.95) of its reference value. Channels without a reference on
-either side are listed under `skipped_channels`. `science-comparison.json` keeps the per-telescope
-results under `comparisons`, adds `summary` (`n_telescopes`, `n_skipped_channels` and the maxima
+onset are compared per gain channel; the worst case over gains is reported. An intensity is
+compared only if, on both sides, its mean charge exceeds 5 times the pedestal noise of the charge
+(`adc_sum_noise` of the candidate; both sides use the same telescope model), it has at least two
+events and a non-zero charge dispersion, and its pulse peak is not clipped (all events with the
+same peak, a saturated ADC). Other intensities are listed with the reason under `skipped_points`.
+The saturation reference of a channel is the lowest unclipped intensity that passes the noise
+cut; the onset is the lowest intensity above it with a clipped peak or a charge more than 3
+standard errors below `--saturation_fraction` (default 0.95) times the reference charge per
+photon. Channels without a reference on either side are listed under `skipped_channels`.
+`science-comparison.json` keeps the per-telescope results under `comparisons`, adds `summary`
+(`n_telescopes`, `n_skipped_channels`, `n_skipped_points` and the maxima
 `max_mean_charge_relative_difference`, `max_charge_rms_relative_difference`, and
 `max_saturation_onset_relative_difference` when available) and lists telescopes present in only
-one input under `unpaired_telescopes`. The report is a table page with one row per telescope.
+one input under `unpaired_telescopes`. The report is a table page with one row per telescope and
+a page listing the intensities that were not compared.
 Unpaired telescopes do not make the comparison `incomplete`.
 
 Use `--comparison_type optics` for ray-tracing results. Each input is a directory with one

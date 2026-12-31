@@ -201,6 +201,9 @@ def _flasher_summary(scale=1.0):
                 "gain": "HG",
                 "adc_sum": charge,
                 "adc_sum_std": 0.1 * charge,
+                "peak_adc": charge / 4.0,
+                "peak_adc_std": 0.01 * charge,
+                "adc_sum_noise": 1.0,
                 "event_count": 50,
             }
         )

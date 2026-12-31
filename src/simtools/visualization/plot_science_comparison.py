@@ -287,13 +287,15 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
             _format_value(item["charge_rms_max_relative_difference"]),
             _format_value(item["saturation_onset_relative_difference"]),
             str(len(item["skipped_channels"])),
+            str(len(item["skipped_points"])),
             str(len(item["unpaired_intensities"])),
         ]
         for name, item in sorted(comparison["telescopes"].items())
     ]
     title = (
         f"Flasher response: {labels[0]} vs {labels[1]} "
-        f"({summary['n_telescopes']} telescopes, {summary['n_skipped_channels']} skipped channels)"
+        f"({summary['n_telescopes']} telescopes, {summary['n_skipped_channels']} skipped channels, "
+        f"{summary['n_skipped_points']} skipped points)"
     )
     columns = [
         "Telescope",
@@ -301,9 +303,28 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
         "Max charge RMS difference",
         "Saturation onset difference",
         "Skipped channels",
+        "Skipped points",
         "Unpaired intensities",
     ]
     _add_table_page(title, columns, rows, pdf_pages)
+    skipped = [
+        [
+            name,
+            point["gain"],
+            str(point.get("pixel", "")),
+            f"{point['illumination']:g}",
+            point["reason"],
+        ]
+        for name, item in sorted(comparison["telescopes"].items())
+        for point in item["skipped_points"]
+    ]
+    if skipped:
+        _add_table_page(
+            "Flasher intensities not compared",
+            ["Telescope", "Gain", "Pixel", "Photons", "Reason"],
+            skipped,
+            pdf_pages,
+        )
     unpaired = comparison.get("unpaired_telescopes", [])
     if unpaired:
         _add_table_page(

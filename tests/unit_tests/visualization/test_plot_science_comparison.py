@@ -155,7 +155,7 @@ def test_flasher_report_includes_unpaired_telescopes():
 
     report = Report()
     comparison = {
-        "summary": {"n_telescopes": 0, "n_skipped_channels": 0},
+        "summary": {"n_telescopes": 0, "n_skipped_channels": 0, "n_skipped_points": 0},
         "telescopes": {},
         "unpaired_telescopes": [{"telescope": "LSTN-01", "present_in": "baseline"}],
     }
@@ -164,3 +164,41 @@ def test_flasher_report_includes_unpaired_telescopes():
     table = report.figures[1].axes[0].tables[0]
     assert table[(1, 0)].get_text().get_text() == "LSTN-01"
     assert table[(1, 1)].get_text().get_text() == "baseline"
+
+
+def test_flasher_report_lists_skipped_points():
+    class Report:
+        def __init__(self):
+            self.figures = []
+
+        def add(self, figure):
+            self.figures.append(figure)
+
+    report = Report()
+    reason = "clipped peak (saturated) in baseline"
+    comparison = {
+        "summary": {"n_telescopes": 1, "n_skipped_channels": 0, "n_skipped_points": 1},
+        "telescopes": {
+            "LSTN-01": {
+                "mean_charge_max_relative_difference": 0.05,
+                "charge_rms_max_relative_difference": 0.1,
+                "saturation_onset_relative_difference": None,
+                "skipped_channels": [],
+                "skipped_points": [{"gain": "HG", "illumination": 3.0e6, "reason": reason}],
+                "unpaired_intensities": [],
+            }
+        },
+    }
+    plots.plot_flasher_summary(comparison, ("v1", "v2"), report)
+    assert len(report.figures) == 2
+    summary = report.figures[0].axes[0].tables[0]
+    assert summary[(1, 4)].get_text().get_text() == "0"
+    assert summary[(1, 5)].get_text().get_text() == "1"
+    table = report.figures[1].axes[0].tables[0]
+    assert [table[(1, column)].get_text().get_text() for column in range(5)] == [
+        "LSTN-01",
+        "HG",
+        "",
+        "3e+06",
+        reason,
+    ]
