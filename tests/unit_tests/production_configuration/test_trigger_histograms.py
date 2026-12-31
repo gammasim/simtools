@@ -541,6 +541,7 @@ def test_production_selection_controls_hash_for_number_of_outputs(
             "matching_jobs": group_count,
             "configuration_groups": group_count,
             "groups": groups,
+            "missing_grid_points": [],
         },
     )
     mocker.patch(
