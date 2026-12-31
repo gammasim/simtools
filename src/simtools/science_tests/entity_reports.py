@@ -124,6 +124,19 @@ TOPICS = (
         chain_independent=True,
     ),
     Topic(
+        "mirror_structure",
+        "Mirrors and structure",
+        _TELESCOPE,
+        ("mirror_structure", "compare.mirror_structure"),
+        "Mirror reflectivity (mean over 300-550 nm), facets, mirror area and shadowing of the "
+        "model; values of model inputs, run once per release. Measured MST reflectivities "
+        "are of two facet types whose site is not confirmed.",
+        "products:{site}/mirror_structure/{entity}",
+        ("mirror_structure_summary_*.yml", "mirror_reflectivity_*.ecsv"),
+        plots.plot_mirror_structure,
+        chain_independent=True,
+    ),
+    Topic(
         "pedestals",
         "Pedestals",
         _TELESCOPE,

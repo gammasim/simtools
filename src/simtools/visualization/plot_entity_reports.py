@@ -241,6 +241,82 @@ def plot_throughput(sources, output):
     return _save(figure, output), rows
 
 
+def plot_mirror_structure(sources, output):
+    """Plot the mirror reflectivity against wavelength and list the model values.
+
+    Measured mean reflectivities are drawn as horizontal lines over their wavelength range.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to the summary (``.yml``) and reflectivity table (``.ecsv``).
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    rows, measurements, limits = _mirror_numbers(sources)
+    tables = _read_tables(sources, contains="reflectivity")
+    if not tables:
+        return None, rows
+    figure, axes = _figure(1)
+    reference = next(iter(tables))
+    for index, (label, table) in enumerate(tables.items()):
+        compared = None if label == reference else tables[reference]
+        _draw_reflectivity(axes, table, compared, label, _color(index))
+    for (name, value), style in zip(measurements.items(), ("-.", ":"), strict=False):
+        axes[0][0].hlines(
+            value,
+            *limits,
+            color=_MEASURED_COLOR,
+            linestyle=style,
+            label=f"measured {name} (mean)",
+        )
+    axes[0][0].set_ylabel("Mirror reflectivity")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], reference, "Wavelength (nm)")
+    return _save(figure, output), rows
+
+
+def _mirror_numbers(sources):
+    """Return the rows of model values, and the measurements with their wavelength range."""
+    rows, measurements, limits = [], {}, None
+    for label, paths in sources.items():
+        path = _first(paths, ".yml", "summary")
+        if path is None:
+            continue
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        row = {"Source": label}
+        for name, metric in data.get("metrics", {}).items():
+            unit = metric.get("unit")
+            column = f"{name} ({unit})" if unit not in ("", "1", None) else name
+            row[column] = _finite(metric["value"])
+        rows.append(row)
+        if data.get("measurements"):
+            measurements, limits = data["measurements"], data["wavelength_range_nm"]
+    return rows, measurements, limits
+
+
+def _draw_reflectivity(axes, table, reference, label, color):
+    """Draw the reflectivity of one source and its ratio to the reference table."""
+    wavelength = np.asarray(table["wavelength"], float)
+    for name, style, suffix in (
+        ("reflectivity", "-", ""),
+        ("secondary_reflectivity", "--", " (secondary)"),
+    ):
+        if name not in table.colnames:
+            continue
+        axes[0][0].plot(wavelength, table[name], style, color=color, label=f"{label}{suffix}")
+        if reference is None or name not in reference.colnames:
+            continue
+        xr, ratio = _ratio(reference["wavelength"], reference[name], wavelength, table[name])
+        axes[1][0].plot(xr, _clip(ratio), style, color=color)
+
+
 def plot_pedestals(sources, output):
     """Plot the pixel distributions of the pedestal RMS for high and low gain.
 

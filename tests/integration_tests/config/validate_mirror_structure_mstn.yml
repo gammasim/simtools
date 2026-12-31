@@ -1,0 +1,24 @@
+---
+applications:
+- application: simtools-validate-mirror-structure
+  docs:
+    title: Record mirror reflectivity and structure of a North MST
+    summary: >-
+      Calculate the mean mirror reflectivity, facet count, mirror area and shadowing of MSTN-01
+      from the model parameters.
+  configuration:
+    log_level: debug
+    model_version: 7.0.0
+    output_path: simtools-output
+    site: North
+    telescope: MSTN-01
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: mirror_structure_summary_MSTN-01.yml
+    - path_descriptor: output_path
+      file: mirror_reflectivity_MSTN-01.ecsv
+  model_version_use_current: true
+  test_name: MSTN
+schema_name: application_workflow.metaschema
+schema_version: 0.6.0
