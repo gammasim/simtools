@@ -28,7 +28,26 @@ def determine_max_workers(max_workers=None, default_fraction=0.6):
 class LocalBackend:
     """Execute job specifications with local worker processes."""
 
+    name = "local"
     supports_submit_only = False
+    supports_resume = False
+    supports_recovery = False
+    runs_on_submit_host = True
+
+    def check_access(self):
+        """Accept every submission: local jobs need no scheduler access."""
+
+    def submission_directories(self, _root):
+        """Return no directories: local submissions are not persisted."""
+        return []
+
+    def failed_job_ids(self, _submission):
+        """Reject failed-job lookup: local failures raise during execution."""
+        raise BackendConfigurationError("The local backend does not support recovery.")
+
+    def retry_options(self, _submission, _work_dir):
+        """Reject retries: local failures raise during execution."""
+        raise BackendConfigurationError("The local backend does not support recovery.")
 
     def submit(self, job_specs, options):
         """Submit jobs to a local process pool."""
@@ -56,7 +75,7 @@ class LocalBackend:
         if failures:
             raise BackendExecutionError("Local job failure(s): " + "; ".join(failures))
         return SubmissionHandle(
-            backend="local",
+            backend=LocalBackend.name,
             work_dir=Path(options.work_dir or Path.cwd()),
             job_ids=tuple(job.job_id for job in item_list),
             metadata={"direct_results": results},
@@ -77,7 +96,7 @@ class LocalBackend:
         executor = ProcessPoolExecutor(**executor_kwargs)
         futures = {executor.submit(execute_job_spec, job_spec): job_spec for job_spec in item_list}
         return SubmissionHandle(
-            backend="local",
+            backend=LocalBackend.name,
             work_dir=Path(options.work_dir or Path.cwd()),
             job_ids=tuple(job.job_id for job in item_list),
             metadata={"executor": executor, "futures": futures},
