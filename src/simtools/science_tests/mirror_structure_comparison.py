@@ -79,7 +79,7 @@ def read_summary(directory):
     ValueError
         Missing or ambiguous summary, or a summary without metrics.
     """
-    files = sorted(Path(directory).glob(SUMMARY_PATTERN))
+    files = list(Path(directory).glob(SUMMARY_PATTERN))
     if len(files) != 1:
         raise ValueError(f"Expected one file matching {SUMMARY_PATTERN} in {directory}.")
     metrics = (yaml.safe_load(files[0].read_text(encoding="utf-8")) or {}).get("metrics")
@@ -90,14 +90,14 @@ def read_summary(directory):
 
 def _compare_metric(metric, tables, tolerances, changes, diagnostics):
     """Add the change of one metric, or the reason why there is none."""
-    missing = [side for side, rows in tables.items() if metric not in rows]
-    if missing:
-        diagnostics.append(f"{metric} missing in {missing[0]}.")
-        return
-    before = tables["baseline"][metric]["value"]
-    after = tables["candidate"][metric]["value"]
-    unit = tables["candidate"][metric]["unit"]
-    if unit != tables["baseline"][metric]["unit"]:
+    for side, rows in tables.items():
+        if metric not in rows:
+            diagnostics.append(f"{metric} missing in {side}.")
+            return
+    baseline = tables["baseline"][metric]
+    candidate = tables["candidate"][metric]
+    before, after = baseline["value"], candidate["value"]
+    if candidate["unit"] != baseline["unit"]:
         diagnostics.append(f"{metric}: units differ.")
         return
     if not (math.isfinite(before) and math.isfinite(after)):
@@ -108,14 +108,14 @@ def _compare_metric(metric, tables, tolerances, changes, diagnostics):
         return
     name = "reflectivity" if metric.endswith("reflectivity_mean") else "structure"
     tolerance = tolerances[name]
-    relative = (after - before) / before if before else None
-    changed = after != before if relative is None else abs(relative) > tolerance
+    delta = after - before
+    relative = delta / before if before else None
     changes[metric] = {
         "baseline": before,
         "candidate": after,
-        "unit": unit,
-        "absolute": after - before,
+        "unit": candidate["unit"],
+        "absolute": delta,
         "relative": relative,
         "tolerance": tolerance,
-        "advisory": bool(changed),
+        "advisory": after != before if relative is None else abs(relative) > tolerance,
     }

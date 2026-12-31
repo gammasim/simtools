@@ -36,7 +36,6 @@ class FakeModel:
         self.tables = tables
         self.mirrors = SimpleNamespace(mirror_table=mirrors)
         self.model_reader = SimpleNamespace(export_model_files=lambda **_kwargs: None)
-        self.model_files_exported = False
 
     def get_parameter_value(self, name):
         return self.parameters[name]["value"]
@@ -85,16 +84,9 @@ def test_evaluate_single_mirror_dish(tmp_test_directory):
 
 
 def test_evaluate_explicit_structure_and_no_camera_body(tmp_test_directory):
-    directory = Path(tmp_test_directory)
-    Table({"id": ["mast-1", "mast-2", "mast-3"]}).write(
-        directory / "structure.ecsv", format="ascii.ecsv", overwrite=True
-    )
-    model = single_mirror_model(
-        directory,
-        name="LSTN-01",
-        camera_body_diameter=None,
-        telescope_structure="structure.ecsv",
-    )
+    model = single_mirror_model(tmp_test_directory, name="LSTN-01", camera_body_diameter=None)
+    model.parameters["telescope_structure"] = {"value": "structure.ecsv"}
+    model.tables["telescope_structure"] = Table({"id": ["mast-1", "mast-2", "mast-3"]})
 
     summary, _ = mirror_structure.evaluate(model)
 

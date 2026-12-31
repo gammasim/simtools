@@ -48,7 +48,6 @@ def evaluate(tel_model):
     ValueError
         A reflectivity table does not cover 300-550 nm or an aperture shape is unknown.
     """
-    export_model_files(tel_model)
     dual = is_dual_mirror(tel_model)
     low, high = WAVELENGTH_RANGE_NM
     wavelength = np.arange(low, high + 1, 1.0)
@@ -171,12 +170,13 @@ def _mirror_geometry(tel_model, dual):
     An aspheric primary without segmentation has no facets.
     """
     if dual:
-        parameter = tel_model.parameters.get("primary_mirror_segmentation", {})
-        if parameter.get("value"):
-            return segment_geometry(parameter["value"])
+        segments = tel_model.parameters.get("primary_mirror_segmentation", {}).get("value")
+        if segments:
+            return segment_geometry(segments)
         outer = _length(tel_model, "primary_mirror_diameter")
         hole = _length(tel_model, "primary_mirror_hole_diameter")
         return 0, math.pi / 4 * (outer**2 - hole**2)
+    export_model_files(tel_model)
     table = tel_model.mirrors.mirror_table
     diameter = u.Quantity(table["mirror_diameter"]).to_value(u.m)
     area = sum(
@@ -230,18 +230,15 @@ def _shadowing(tel_model, mirror_area):
     area = 0.0
     if diameter:
         area = aperture_area(tel_model.get_parameter_value("camera_body_shape"), diameter)
-    structure_file = tel_model.parameters.get("telescope_structure", {}).get("value")
-    elements = 0
-    if structure_file:
-        path = Path(tel_model.config_file_directory) / structure_file
-        elements = len(Table.read(path, format="ascii.ecsv"))
+    explicit = bool(tel_model.parameters.get("telescope_structure", {}).get("value"))
+    elements = len(tel_model.get_parameter_table("telescope_structure")) if explicit else 0
     metrics = {
         "camera_body_diameter": _metric(diameter, "m"),
         "camera_body_area_fraction": _metric(area / mirror_area, "1"),
-        "explicit_structure": _metric(bool(structure_file)),
+        "explicit_structure": _metric(explicit),
         "n_structure_elements": _metric(elements),
     }
-    if not structure_file:
+    if not explicit:
         transmission = float(tel_model.get_parameter_value("telescope_transmission")[0])
         metrics["parameterised_shadowed_fraction"] = _metric(1.0 - transmission, "1")
     return metrics

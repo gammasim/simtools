@@ -226,9 +226,9 @@ def plot_throughput(sources, output):
     tables = _read_tables(sources, contains="shower")
     if not tables:
         return None, rows
-    figure, axes = _draw_spectra(tables, "wl", [("eff", "-", "")], cutoff=0.01)
+    axis = _draw_spectra(tables, "wl", [("eff", "-", "")], cutoff=0.01)
     ylabel = "Total efficiency, no atmosphere"
-    return _save_spectra(figure, axes, tables, ylabel, output), rows
+    return _save_spectra(axis, ylabel, output), rows
 
 
 def _summaries(sources):
@@ -260,16 +260,16 @@ def plot_mirror_structure(sources, output):
     if not tables:
         return None, rows
     components = [("reflectivity", "-", ""), ("secondary_reflectivity", "--", " (secondary)")]
-    figure, axes = _draw_spectra(tables, "wavelength", components, optional=True)
+    axis = _draw_spectra(tables, "wavelength", components, optional=True)
     for (name, value), style in zip(measurements.items(), ("-.", ":"), strict=False):
-        axes[0][0].hlines(
+        axis.hlines(
             value,
             *limits,
             color=_MEASURED_COLOR,
             linestyle=style,
             label=f"measured {name} (mean)",
         )
-    return _save_spectra(figure, axes, tables, "Mirror reflectivity", output), rows
+    return _save_spectra(axis, "Mirror reflectivity", output), rows
 
 
 def _mirror_numbers(sources):
@@ -289,33 +289,33 @@ def _mirror_numbers(sources):
 
 def _draw_spectra(tables, x, components, *, cutoff=None, optional=False):
     """Plot spectra and ratios above an optional fraction of each component's peak."""
-    figure, axes = _figure(1)
-    reference = next(iter(tables.values()))
+    _, axes = _figure(1)
+    axis, ratio_axis = axes[:, 0]
+    reference_label, reference = next(iter(tables.items()))
     for index, (label, table) in enumerate(tables.items()):
+        color = _color(index)
         wavelength = np.asarray(table[x], float)
         for name, style, suffix in components:
             if optional and name not in table.colnames:
                 continue
             values = np.asarray(table[name], float)
-            axes[0][0].plot(
-                wavelength, values, style, color=_color(index), label=f"{label}{suffix}"
-            )
+            axis.plot(wavelength, values, style, color=color, label=f"{label}{suffix}")
             if index == 0 or name not in reference.colnames:
                 continue
             selected = slice(None) if cutoff is None else values > cutoff * values.max()
             xr, ratio = _ratio(
                 reference[x], reference[name], wavelength[selected], values[selected]
             )
-            axes[1][0].plot(xr, _clip(ratio), style, color=_color(index))
-    return figure, axes
+            ratio_axis.plot(xr, _clip(ratio), style, color=color)
+    _ratio_axis(ratio_axis, reference_label, "Wavelength (nm)")
+    return axis
 
 
-def _save_spectra(figure, axes, tables, ylabel, output):
-    axes[0][0].set_ylabel(ylabel)
-    axes[0][0].grid(alpha=0.3)
-    axes[0][0].legend(fontsize=7)
-    _ratio_axis(axes[1][0], next(iter(tables)), "Wavelength (nm)")
-    return _save(figure, output)
+def _save_spectra(axis, ylabel, output):
+    axis.set_ylabel(ylabel)
+    axis.grid(alpha=0.3)
+    axis.legend(fontsize=7)
+    return _save(axis.figure, output)
 
 
 def plot_pedestals(sources, output):
