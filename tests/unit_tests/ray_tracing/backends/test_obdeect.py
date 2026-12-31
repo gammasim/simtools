@@ -18,7 +18,7 @@ from simtools.ray_tracing.backends.obdeect import (
     make_shower_tracer,
     star_direction,
 )
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import get_model_writer
 from simtools.simulation_software.light_sources import (
     AngularDistribution,
     FlasherRequest,

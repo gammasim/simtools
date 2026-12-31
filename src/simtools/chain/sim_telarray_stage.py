@@ -16,10 +16,10 @@ from simtools.model.nsb import NsbSettings, site_nsb_factor
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runtime import software_versions
 from simtools.runtime.context import RunContext
+from simtools.simtel.model_writer import get_model_writer
 from simtools.simtel.photon_bunch_file import bypass_optics_level
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simtel.simtel_runner import SIM_TELARRAY_ENV, OpticsBypass, sim_telarray_env_as_string
-from simtools.simulation.configuration import get_model_writer
 from simtools.simulation_software import efficiency
 from simtools.simulation_software.atmosphere import (
     export_atmosphere_files,

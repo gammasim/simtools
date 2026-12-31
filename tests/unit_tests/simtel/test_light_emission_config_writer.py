@@ -8,21 +8,20 @@ import numpy as np
 import pytest
 
 from simtools.model.model_parameter import InvalidModelParameterError
-from simtools.simulation.configuration import get_light_source_writer
 
 LOG_FILE_OPTION = "--log-file"
 
 
-def test__get_angular_distribution_string_for_sim_telarray(simulator_instance):
+def test__get_angular_distribution_string_for_sim_telarray(
+    simulator_instance, light_emission_writer
+):
     # Test with width provided
     simulator_instance.calibration_model.get_parameter_value.return_value = "Gauss"
     mock_width = Mock()
     mock_width.to.return_value.value = 5.0
     simulator_instance.calibration_model.get_parameter_value_with_unit.return_value = mock_width
 
-    result = get_light_source_writer(
-        simulator_instance
-    ).get_angular_distribution_string_for_sim_telarray()
+    result = light_emission_writer.get_angular_distribution_string_for_sim_telarray()
     assert result == "gauss:5.0"
 
     simulator_instance.calibration_model.get_parameter_value.assert_called_once_with(
@@ -34,7 +33,7 @@ def test__get_angular_distribution_string_for_sim_telarray(simulator_instance):
 
 
 def test__get_angular_distribution_string_for_sim_telarray_lambertian(
-    simulator_instance, tmp_test_directory
+    simulator_instance, light_emission_writer, tmp_test_directory
 ):
     # Prepare mocked IO handler directory
     base_dir = Path(tmp_test_directory) / "angular_distributions"
@@ -57,9 +56,7 @@ def test__get_angular_distribution_string_for_sim_telarray_lambertian(
     # Mock the unit-aware method for width parameter
     simulator_instance.calibration_model.get_parameter_value_with_unit.return_value = 45.0 * u.deg
 
-    result = get_light_source_writer(
-        simulator_instance
-    ).get_angular_distribution_string_for_sim_telarray()
+    result = light_emission_writer.get_angular_distribution_string_for_sim_telarray()
 
     # Result should be a string path to the generated table
     table_path = Path(result)
@@ -75,25 +72,25 @@ def test__get_angular_distribution_string_for_sim_telarray_lambertian(
     )
 
 
-def test__get_pulse_shape_argument_for_sim_telarray_simple_shapes(simulator_instance):
+def test__get_pulse_shape_argument_for_sim_telarray_simple_shapes(
+    simulator_instance, light_emission_writer
+):
     # Mock simple pulse shape
     simulator_instance.calibration_model.get_parameter_value.return_value = ["Gauss", 5.0, 0.0]
 
-    result = get_light_source_writer(simulator_instance).get_pulse_shape_argument_for_sim_telarray()
+    result = light_emission_writer.get_pulse_shape_argument_for_sim_telarray()
     assert result == "gauss:5.0"
 
     # Mock Tophat shape
     simulator_instance.calibration_model.get_parameter_value.return_value = ["Tophat", 3.0, 0.0]
 
-    result = get_light_source_writer(simulator_instance).get_pulse_shape_argument_for_sim_telarray()
+    result = light_emission_writer.get_pulse_shape_argument_for_sim_telarray()
     assert result == "simple:3.0"
 
 
-def test__get_pulse_shape_string_token_exponential(simulator_instance):
+def test__get_pulse_shape_string_token_exponential(simulator_instance, light_emission_writer):
     # LightEmission matches the first three characters ("Exp") and reads the value after "Exp:"
-    token = get_light_source_writer(simulator_instance).get_pulse_shape_string_token(
-        "Exponential", None, 25.0
-    )
+    token = light_emission_writer.get_pulse_shape_string_token("Exponential", None, 25.0)
     assert token == "exp:25.0"
     assert token[:4].lower() == "exp:"
     assert float(token[4:]) == pytest.approx(25.0)
@@ -101,7 +98,7 @@ def test__get_pulse_shape_string_token_exponential(simulator_instance):
 
 @pytest.mark.parametrize("shape", ["Gauss-Exponential", "gauss-exponential"])
 def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_dat_file(
-    simulator_instance, tmp_test_directory, shape
+    simulator_instance, light_emission_writer, tmp_test_directory, shape
 ):
     # Mock Gauss-Exponential pulse shape
     simulator_instance.calibration_model.get_parameter_value.return_value = [
@@ -130,9 +127,7 @@ def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_dat_file(
         "simtools.simtel.light_emission_config_writer."
         "simtel_file_writer.write_light_pulse_table_gauss_exp_conv"
     ) as mock_writer:
-        result = get_light_source_writer(
-            simulator_instance
-        ).get_pulse_shape_argument_for_sim_telarray()
+        result = light_emission_writer.get_pulse_shape_argument_for_sim_telarray()
 
         # Should call the writer with correct params
         assert mock_writer.called
@@ -146,7 +141,9 @@ def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_dat_file(
         assert "flasher_pulse_shape" in result
 
 
-def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_failure(simulator_instance):
+def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_failure(
+    simulator_instance, light_emission_writer
+):
     # Mock Gauss-Exponential pulse shape
     simulator_instance.calibration_model.get_parameter_value.return_value = [
         "Gauss-Exponential",
@@ -168,7 +165,7 @@ def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_failure(simulator_
     }
 
     # Should log warning and return token string instead of raising
-    result = get_light_source_writer(simulator_instance).get_pulse_shape_argument_for_sim_telarray()
+    result = light_emission_writer.get_pulse_shape_argument_for_sim_telarray()
 
     # Verify warning was logged
     simulator_instance._logger.warning.assert_called_once()
@@ -179,7 +176,7 @@ def test__get_pulse_shape_argument_for_sim_telarray_gauss_exp_failure(simulator_
     assert result == "gauss-exponential"
 
 
-def test__add_illuminator_command_options(simulator_instance):
+def test__add_illuminator_command_options(simulator_instance, light_emission_writer):
     # Mock calibration model methods
     mock_wavelength = Mock()
     mock_wavelength.to.return_value.value = 450
@@ -192,12 +189,12 @@ def test__add_illuminator_command_options(simulator_instance):
     # Mock helper methods
     with (
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_angular_distribution_string_for_sim_telarray",
             return_value="gauss:5.0",
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_pulse_shape_argument_for_sim_telarray",
             return_value="square:2.0",
         ),
@@ -210,7 +207,7 @@ def test__add_illuminator_command_options(simulator_instance):
         # Test 1: No light_source_position, no light_source_pointing (uses defaults)
         simulator_instance.light_emission_config = {"flasher_photons": 1000000}
 
-        result = get_light_source_writer(simulator_instance).add_illuminator_command_options()
+        result = light_emission_writer.add_illuminator_command_options()
 
         # Verify structure and key values
         assert isinstance(result, list)
@@ -226,7 +223,9 @@ def test__add_illuminator_command_options(simulator_instance):
         assert result[8] == "-a gauss:5.0"  # angular distribution
 
 
-def test__add_illuminator_command_options_with_custom_position_and_pointing(simulator_instance):
+def test__add_illuminator_command_options_with_custom_position_and_pointing(
+    simulator_instance, light_emission_writer
+):
     # Mock calibration model methods (only wavelength needed when position is provided)
     mock_wavelength = Mock()
     mock_wavelength.to.return_value.value = 380
@@ -237,12 +236,12 @@ def test__add_illuminator_command_options_with_custom_position_and_pointing(simu
     # Mock helper methods
     with (
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_angular_distribution_string_for_sim_telarray",
             return_value="uniform",
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_pulse_shape_argument_for_sim_telarray",
             return_value="gauss",
         ),
@@ -255,7 +254,7 @@ def test__add_illuminator_command_options_with_custom_position_and_pointing(simu
             "number_of_events": 20,
         }
 
-        result = get_light_source_writer(simulator_instance).add_illuminator_command_options()
+        result = light_emission_writer.add_illuminator_command_options()
 
         # Verify custom values are used
         assert isinstance(result, list)
@@ -271,7 +270,7 @@ def test__add_illuminator_command_options_with_custom_position_and_pointing(simu
         assert result[8] == "-a uniform"  # angular distribution
 
 
-def test_sst_m2_flasher_command(simulator_instance):
+def test_sst_m2_flasher_command(simulator_instance, light_emission_writer):
     telescope = {
         "mirror_class": 2,
         "camera_body_shape": 0,
@@ -301,7 +300,7 @@ def test_sst_m2_flasher_command(simulator_instance):
     )
     simulator_instance.light_emission_config = {"number_of_events": 1, "flasher_photons": 1500000}
 
-    options = get_light_source_writer(simulator_instance).add_flasher_command_options()
+    options = light_emission_writer.add_flasher_command_options()
 
     assert float(
         next(option.split()[1] for option in options if option.startswith("--distance"))
@@ -310,13 +309,13 @@ def test_sst_m2_flasher_command(simulator_instance):
     assert "--lightpulse gauss:1.06" in options
 
     calibration_units["flasher_position"][2] = 310.84 * u.cm
-    options = get_light_source_writer(simulator_instance).add_flasher_command_options()
+    options = light_emission_writer.add_flasher_command_options()
     assert float(
         next(option.split()[1] for option in options if option.startswith("--distance"))
     ) == pytest.approx(51.96)
 
 
-def test__add_flasher_command_options(simulator_instance):
+def test__add_flasher_command_options(simulator_instance, light_emission_writer):
 
     # Mock calibration model methods
     def mock_get_param_with_unit(name):
@@ -355,12 +354,12 @@ def test__add_flasher_command_options(simulator_instance):
             simulator_instance, "calculate_distance_focal_plane_calibration_device"
         ) as mock_distance,
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_angular_distribution_string_for_sim_telarray",
             return_value="gauss:2.5",
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_pulse_shape_argument_for_sim_telarray",
             return_value="square:3.0",
         ),
@@ -379,7 +378,7 @@ def test__add_flasher_command_options(simulator_instance):
             "flasher_photons": 500000,
         }
 
-        result = get_light_source_writer(simulator_instance).add_flasher_command_options()
+        result = light_emission_writer.add_flasher_command_options()
 
         # Verify the result structure and values
         assert isinstance(result, list)
@@ -408,7 +407,7 @@ def test__add_flasher_command_options(simulator_instance):
     ids=["one-event-per-intensity", "single-event-broadcast"],
 )
 def test__add_flasher_command_options_multi_intensity(
-    simulator_instance, number_of_events, expected_events
+    simulator_instance, light_emission_writer, number_of_events, expected_events
 ):
     _setup_multi_intensity_flasher_test(simulator_instance)
 
@@ -421,12 +420,12 @@ def test__add_flasher_command_options_multi_intensity(
             return_value=90.0,
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_angular_distribution_string_for_sim_telarray",
             return_value="gauss:2.5",
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_pulse_shape_argument_for_sim_telarray",
             return_value="gauss:2.0",
         ),
@@ -440,13 +439,15 @@ def test__add_flasher_command_options_multi_intensity(
             "flasher_photons": [1000000, 2000000, 3000000],
         }
 
-        result = get_light_source_writer(simulator_instance).add_flasher_command_options()
+        result = light_emission_writer.add_flasher_command_options()
 
         assert f"--events {expected_events}" in result
         assert "--photons 1000000,2000000,3000000" in result
 
 
-def test__add_flasher_command_options_with_pulse_table(simulator_instance, tmp_test_directory):
+def test__add_flasher_command_options_with_pulse_table(
+    simulator_instance, light_emission_writer, tmp_test_directory
+):
 
     # Mock calibration model values
     params_with_unit = {
@@ -511,7 +512,7 @@ def test__add_flasher_command_options_with_pulse_table(simulator_instance, tmp_t
             "light_source": "NectarCam",
         }
 
-        result = get_light_source_writer(simulator_instance).add_flasher_command_options()
+        result = light_emission_writer.add_flasher_command_options()
 
         # Writer called with expected numeric values in ns
         assert mock_writer.called
@@ -524,7 +525,9 @@ def test__add_flasher_command_options_with_pulse_table(simulator_instance, tmp_t
         )
 
 
-def test__add_flasher_command_options_invalid_gauss_exponential_width(simulator_instance):
+def test__add_flasher_command_options_invalid_gauss_exponential_width(
+    simulator_instance, light_emission_writer
+):
 
     # Minimal calibration mocks
     def mock_get_param_with_unit(name):
@@ -571,10 +574,10 @@ def test__add_flasher_command_options_invalid_gauss_exponential_width(simulator_
                 "Gauss-Exponential pulse shape requires positive width and exponential decay values"
             ),
         ):
-            get_light_source_writer(simulator_instance).add_flasher_command_options()
+            light_emission_writer.add_flasher_command_options()
 
 
-def test__get_site_command(simulator_instance, tmp_test_directory):
+def test__get_site_command(simulator_instance, light_emission_writer, tmp_test_directory):
 
     # Mock altitude value
     mock_altitude = Mock()
@@ -583,15 +586,13 @@ def test__get_site_command(simulator_instance, tmp_test_directory):
     # Test ff-1m app (flasher path)
     with (
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "prepare_flasher_atmosphere_files",
             return_value="atm_id_123",
         ) as mock_atmo,
     ):
         sim_path = simulator_instance.context.software.sim_telarray_path
-        result = get_light_source_writer(simulator_instance).get_site_command(
-            "ff-1m", "/config/dir", mock_altitude
-        )
+        result = light_emission_writer.get_site_command("ff-1m", "/config/dir", mock_altitude)
 
         expected = [
             "-I.",
@@ -622,9 +623,7 @@ def test__get_site_command(simulator_instance, tmp_test_directory):
             "light_source_type": "illuminator",
             "light_source_pointing": [0.0, 0.0, -1.0],
         }
-        result = get_light_source_writer(simulator_instance).get_site_command(
-            "other-app", "/config/dir", mock_altitude
-        )
+        result = light_emission_writer.get_site_command("other-app", "/config/dir", mock_altitude)
         expected = ["-h  2200 ", f"--telpos-file {telescope_position_file}"]
         assert result == expected
         assert mock_telpos.call_count == 1
@@ -634,14 +633,12 @@ def test__get_site_command(simulator_instance, tmp_test_directory):
             "light_source_type": "illuminator",
             "light_source_pointing": [0.0, 0.0, -0.9],
         }
-        result = get_light_source_writer(simulator_instance).get_site_command(
-            "other-app", "/config/dir", mock_altitude
-        )
+        result = light_emission_writer.get_site_command("other-app", "/config/dir", mock_altitude)
         assert result == expected
         assert mock_telpos.call_count == 2
 
 
-def test__make_light_emission_script(simulator_instance):
+def test__make_light_emission_script(simulator_instance, light_emission_writer):
     simulator_instance.output_directory = "/output"
     simulator_instance.label = "test_label"
 
@@ -656,17 +653,17 @@ def test__make_light_emission_script(simulator_instance):
     # Mock helper methods
     with (
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_light_emission_application_name",
             return_value="ff-1m",
         ) as mock_app_name,
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_site_command",
             return_value=["-I.", "--altitude 2200"],
         ) as mock_site,
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_light_source_command",
             return_value=["--photons 1000000"],
         ) as mock_light_source,
@@ -678,7 +675,7 @@ def test__make_light_emission_script(simulator_instance):
         # Mock runner_service.get_file_name to return a string path
         simulator_instance.runner_service.get_file_name.return_value = Path("/output/ff-1m.log.gz")
 
-        result = get_light_source_writer(simulator_instance).make_command("/output/ff-1m.iact.gz")
+        result = light_emission_writer.make_command("/output/ff-1m.iact.gz")
 
         expected = (
             f"{sim_path}/LightEmission/ff-1m -I. --altitude 2200 "
@@ -701,17 +698,17 @@ def test__make_light_emission_script(simulator_instance):
 
     with (
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_light_emission_application_name",
             return_value="illuminator-app",
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_site_command",
             return_value=["-h 2200"],
         ),
         patch.object(
-            get_light_source_writer(simulator_instance),
+            light_emission_writer,
             "get_light_source_command",
             return_value=["-x 100", "-y 200"],
         ),
@@ -724,9 +721,7 @@ def test__make_light_emission_script(simulator_instance):
             "/output/illuminator-app.log.gz"
         )
 
-        result = get_light_source_writer(simulator_instance).make_command(
-            "/output/illuminator-app.iact.gz"
-        )
+        result = light_emission_writer.make_command("/output/illuminator-app.iact.gz")
 
         expected = (
             f"{sim_path}/LightEmission/illuminator-app -h 2200 "
@@ -742,7 +737,7 @@ def test__make_light_emission_script(simulator_instance):
         simulator_instance.telescope_model.get_parameter_value.assert_not_called()
 
 
-def test__prepare_flasher_atmosphere_files(simulator_instance):
+def test__prepare_flasher_atmosphere_files(simulator_instance, light_emission_writer):
     config_directory = Path("/config/dir")
 
     # Mock site model
@@ -756,9 +751,7 @@ def test__prepare_flasher_atmosphere_files(simulator_instance):
         patch("shutil.copy2"),
     ):
         # Test successful symlink creation
-        result = get_light_source_writer(simulator_instance).prepare_flasher_atmosphere_files(
-            config_directory
-        )
+        result = light_emission_writer.prepare_flasher_atmosphere_files(config_directory)
 
         # Should return the default model_id
         assert result == 1
@@ -779,7 +772,7 @@ def test__prepare_flasher_atmosphere_files(simulator_instance):
         patch("pathlib.Path.is_symlink", return_value=False),
         patch("pathlib.Path.symlink_to") as mock_symlink,
     ):
-        result = get_light_source_writer(simulator_instance).prepare_flasher_atmosphere_files(
+        result = light_emission_writer.prepare_flasher_atmosphere_files(
             config_directory, model_id=5
         )
 
@@ -788,7 +781,9 @@ def test__prepare_flasher_atmosphere_files(simulator_instance):
         assert mock_symlink.call_count == 2
 
 
-def test__prepare_flasher_atmosphere_files_symlink_fallback_to_copy(simulator_instance):
+def test__prepare_flasher_atmosphere_files_symlink_fallback_to_copy(
+    simulator_instance, light_emission_writer
+):
     config_directory = Path("/config/dir")
 
     # Mock site model
@@ -801,28 +796,28 @@ def test__prepare_flasher_atmosphere_files_symlink_fallback_to_copy(simulator_in
         patch("pathlib.Path.symlink_to", side_effect=OSError("Symlink failed")),
         patch("shutil.copy2") as mock_copy,
     ):
-        result = get_light_source_writer(simulator_instance).prepare_flasher_atmosphere_files(
-            config_directory
-        )
+        result = light_emission_writer.prepare_flasher_atmosphere_files(config_directory)
 
         # Should fall back to copy when symlink fails
         assert mock_copy.call_count == 2
         assert result == 1
 
 
-def test__get_light_emission_application_name(simulator_instance):
+def test__get_light_emission_application_name(simulator_instance, light_emission_writer):
     # Test flat_fielding type returns ff-1m
     simulator_instance.light_emission_config = {"light_source_type": "flat_fielding"}
-    result = get_light_source_writer(simulator_instance).get_light_emission_application_name()
+    result = light_emission_writer.get_light_emission_application_name()
     assert result == "ff-1m"
 
     # Test any other type returns xyzls (default)
     simulator_instance.light_emission_config = {"light_source_type": "illuminator"}
-    result = get_light_source_writer(simulator_instance).get_light_emission_application_name()
+    result = light_emission_writer.get_light_emission_application_name()
     assert result == "xyzls"
 
 
-def test__get_angular_distribution_string_for_sim_telarray_isotropic(simulator_instance):
+def test__get_angular_distribution_string_for_sim_telarray_isotropic(
+    simulator_instance, light_emission_writer
+):
     simulator_instance.calibration_model.get_parameter_value.return_value = "Isotropic"
 
     # Even if width is available (though it shouldn't be for isotropic), it should be ignored
@@ -830,9 +825,7 @@ def test__get_angular_distribution_string_for_sim_telarray_isotropic(simulator_i
     mock_width.to.return_value.value = 10.0
     simulator_instance.calibration_model.get_parameter_value_with_unit.return_value = mock_width
 
-    result = get_light_source_writer(
-        simulator_instance
-    ).get_angular_distribution_string_for_sim_telarray()
+    result = light_emission_writer.get_angular_distribution_string_for_sim_telarray()
     assert result == "isotropic"
 
     # Verify width was NOT requested: the implementation returns early for isotropic distributions
@@ -866,13 +859,13 @@ def _setup_multi_intensity_flasher_test(simulator_instance):
 @pytest.mark.parametrize("source_type", ["flat_fielding", "illuminator"])
 @pytest.mark.parametrize("width", [10.0, 0.0, None])
 def test_light_emission_warns_when_spectral_width_is_ignored(
-    simulator_instance, caplog, source_type, width
+    simulator_instance, light_emission_writer, caplog, source_type, width
 ):
     simulator_instance.light_emission_config = {"light_source_type": source_type}
     model = simulator_instance.calibration_model
     model.parameters = {} if width is None else {"flasher_wavelength_fwhm": {"value": width}}
     model.get_parameter_value.return_value = width
-    writer = get_light_source_writer(simulator_instance)
+    writer = light_emission_writer
     writer._logger = logging.getLogger("simtools.simtel.light_emission_config_writer")
     method = (
         "add_flasher_command_options"

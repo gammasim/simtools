@@ -53,9 +53,11 @@ def light_simulation(run_context, tmp_test_directory, monkeypatch):
     simulation.submission_files.get_file_name.side_effect = lambda file_type: (
         Path(tmp_test_directory) / "sub_script.sh"
     )
-    writer = LightEmissionConfigWriter(simulation)
-    simulation.configuration_writers = {"light_emission": writer}
-    monkeypatch.setattr(writer, "make_command", lambda iact_output: f"ff-1m -o {iact_output}")
+    monkeypatch.setattr(
+        LightEmissionConfigWriter,
+        "make_command",
+        lambda self, iact_output: f"ff-1m -o {iact_output}",
+    )
     return simulation
 
 

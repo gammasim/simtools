@@ -101,7 +101,7 @@ class ModelParameter:
 
     Provides methods to read and manipulate parameters from the model repository.
     Writing of sim_telarray configuration files and model exports is done by the model
-    writers (see ``simulation.configuration.get_model_writer``).
+    writers (see ``simtools.simtel.model_writer.get_model_writer``).
 
     Parameters
     ----------

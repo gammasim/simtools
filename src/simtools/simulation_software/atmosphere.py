@@ -14,7 +14,7 @@ import astropy.units as u
 
 from simtools.model import mirrors
 from simtools.model.model_utils import export_model_files
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import get_model_writer
 
 PLANE_PARALLEL = "plane_parallel"
 #: Seed of the thinning if the telescope models give no simulation seed.

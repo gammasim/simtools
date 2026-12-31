@@ -47,9 +47,13 @@ model's parameter dictionary.
    Add an API reference entry and a real-file integration example when the
    format is supported.
 
-Shower configuration uses CORSIKA7. Calibration light uses the LightEmission
-writer selected by `light_source_software` in the light-source configuration.
-Its writer implements `make_command(iact_output)`. Source position, pointing,
+The configuration class of an air-shower or LightEmission stage is the
+`configuration` entry of the stage in
+[`resources/simulation_software.yml`](https://github.com/gammasim/simtools/blob/main/src/simtools/resources/simulation_software.yml).
+Air showers use CORSIKA7; an air-shower configuration is created with
+`array_model`, `run_number`, `label`, and `context`, and provides
+`simulation_parameters`. Calibration light uses the LightEmission writer, which
+implements `make_command(iact_output)`. Source position, pointing,
 wavelength, intensity, and event numbering remain in the simulation setup;
 native LightEmission options and pulse/angular-distribution tables belong to
 its writer.

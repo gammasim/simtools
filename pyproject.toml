@@ -401,7 +401,6 @@ root_packages = [
   "simtools.science_tests",
   "simtools.sim_events",
   "simtools.simtel",
-  "simtools.simulation",
   "simtools.testing",
   "simtools.utils",
   "simtools.visualization",
@@ -421,7 +420,7 @@ layers = [
   "simtools.simulation_software",
   """\
   simtools.corsika : simtools.simtel : simtools.ray_tracing : simtools.camera : simtools.job_execution : \
-  simtools.simulation : simtools.atmosphere : simtools.build_catalog\
+  simtools.atmosphere : simtools.build_catalog\
   """,
   "simtools.visualization",
   "simtools.model : simtools.model_repository : simtools.layout",

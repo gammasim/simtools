@@ -3,6 +3,7 @@
 import copy
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import astropy.units as u
@@ -12,8 +13,7 @@ from astropy.table import Table
 from simtools.model.array_model import ArrayModel
 from simtools.model.mirrors import Mirrors
 from simtools.model.nsb import NsbSettings
-from simtools.simtel.model_writer import SimtelModelWriter
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import SimtelModelWriter, get_model_writer
 from simtools.utils.primary_particle import PrimaryParticle
 
 _NORTH = "North"
@@ -469,3 +469,12 @@ def test_single_mirror_list_file_uses_mirror_panel_ids(telescope_model_lst, tmp_
     single_mirror_file = writer.get_single_mirror_list_file(2)
     assert single_mirror_file.parent == telescope_model._config_file_directory
     assert "151.0 3010.0" in single_mirror_file.read_text(encoding="utf-8")
+
+
+def test_get_model_writer_is_cached_and_rejects_unknown_software():
+    model = SimpleNamespace(configuration_writers={})
+    writer = get_model_writer(model)
+    assert isinstance(writer, SimtelModelWriter)
+    assert get_model_writer(model) is writer
+    with pytest.raises(ValueError, match="Unknown model configuration writer 'missing'"):
+        get_model_writer(model, "missing")
