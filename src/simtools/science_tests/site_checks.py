@@ -16,6 +16,7 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+import pyproj
 
 from simtools.atmosphere.synthetic_atmospheres import MAG_PER_NEPER
 from simtools.layout.geo_coordinates import GeoCoordinates
@@ -194,11 +195,8 @@ def reference_point_checks(site, reference_point, latitude, longitude, element_p
     northing = reference_point["center_northing"]
     epsg = int(reference_point["epsg_code"])
     centre, crs = _reference_position(easting, northing, reference_point["center_altitude"], epsg)
-    from_latlon = TelescopePosition("latlon")
-    from_latlon.set_coordinates("mercator", latitude * u.deg, longitude * u.deg)
-    from_latlon.set_altitude(reference_point["center_altitude"])
-    from_latlon.convert_all(**crs)
-    lat_east, lat_north, _ = from_latlon.get_coordinates("utm")
+    geographic = pyproj.Transformer.from_crs(crs["crs_wgs84"], crs["crs_utm"])
+    lat_east, lat_north = geographic.transform(latitude, longitude) * u.m
     model_east, model_north, _ = centre.get_coordinates("utm")
     rows = [
         _row(

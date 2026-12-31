@@ -11,6 +11,8 @@ _EFFICIENCY_LABEL = "Efficiency"
 _RELATIVE_CHANGE_LABEL = "Relative change (%)"
 _ZERO_LINE = {"color": "black", "linewidth": 0.7}
 _COMBINED_LABEL = "Combined throughput"
+# Pulse-timing quantities of the flasher comparison, in the column order of its table.
+_TIMING_COLUMNS = ("rise_time_ns", "fall_time_ns", "mean_time_ns", "fwhm_ns")
 # Optical stages and the table columns whose product forms each plotted curve.
 EFFICIENCY_COMPONENT_GROUPS = {
     "Mirrors": {
@@ -267,6 +269,25 @@ def _label_wavelength_axis(axis, unit):
     axis.tick_params(axis="x", labelbottom=True)
 
 
+def _format_timing(entry):
+    """Format one timing difference, marking values above the advisory limit."""
+    if entry is None:
+        return "n/a"
+    flag = " (above limit)" if entry["exceeds_limit"] else ""
+    return f"{entry['difference']:+.2f}{flag}"
+
+
+def _flasher_timing_rows(comparison):
+    """Return one row of formatted timing differences per telescope and gain."""
+    rows = []
+    for name, item in sorted(comparison["telescopes"].items()):
+        for gain, channel in sorted(item["channels"].items()):
+            timing = channel["timing"] or {}
+            values = [_format_timing(timing.get(key)) for key in _TIMING_COLUMNS]
+            rows.append([name, gain, *values])
+    return rows
+
+
 def plot_flasher_summary(comparison, labels, pdf_pages):
     """Add a table page with the flasher response maxima per telescope.
 
@@ -307,6 +328,14 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
         "Unpaired intensities",
     ]
     _add_table_page(title, columns, rows, pdf_pages)
+    timing_rows = _flasher_timing_rows(comparison)
+    if timing_rows:
+        _add_table_page(
+            "Flasher pulse timing: largest difference candidate - baseline in ns (advisory)",
+            ["Telescope", "Gain", "Rise time", "Fall time", "Mean time", "FWHM"],
+            timing_rows,
+            pdf_pages,
+        )
     skipped = [
         [
             name,
