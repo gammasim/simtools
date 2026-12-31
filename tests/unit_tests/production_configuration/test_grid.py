@@ -1167,39 +1167,6 @@ def test_create_circular_binning_treats_full_circle_range_as_full_span():
     assert np.allclose(binning, [0, 90, 180, 270])
 
 
-def test_convert_altaz_to_hadec_returns_local_coordinates():
-    engine = _make_engine(
-        observing_location=DEFAULT_OBSERVING_LOCATION,
-    )
-
-    hadec = engine.convert_altaz_to_hadec(45 * u.deg, 180 * u.deg)
-
-    assert_quantity_allclose(hadec.ha.to(u.deg), 0 * u.deg, atol=1e-10 * u.deg)
-    assert_quantity_allclose(hadec.dec.to(u.deg), -16.24 * u.deg, atol=1e-10 * u.deg)
-
-
-def test_convert_coordinates_drops_horizontal_coordinates_when_requested():
-    engine = _make_engine(coordinate_system="ha_dec")
-    engine.convert_altaz_to_hadec = Mock(return_value=Mock(ha=10 * u.deg, dec=-20 * u.deg))
-    points = [{"zenith_angle": 20 * u.deg, "azimuth": 180 * u.deg}]
-
-    converted = engine.convert_coordinates(points, keep_horizontal_coordinates=False)
-
-    assert "zenith_angle" not in converted[0]
-    assert "azimuth" not in converted[0]
-    assert_quantity_allclose(converted[0]["ha"], 10 * u.deg)
-    assert_quantity_allclose(converted[0]["dec"], -20 * u.deg)
-
-
-def test_convert_coordinates_keeps_points_without_horizontal_values():
-    engine = _make_engine(coordinate_system="ha_dec")
-    points = [{"ha": 10 * u.deg, "dec": -20 * u.deg}]
-
-    converted = engine.convert_coordinates(points, keep_horizontal_coordinates=False)
-
-    assert converted == points
-
-
 @patch("simtools.production_configuration.grid.CorsikaLimitsLookup")
 def test_init_with_lookup_prepares_point_interpolation(mock_corsika_limits_lookup):
     ProductionGridEngine(

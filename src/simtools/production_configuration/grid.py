@@ -10,7 +10,6 @@ import json
 import logging
 import shlex
 from dataclasses import dataclass
-from types import SimpleNamespace
 
 import numpy as np
 from astropy import units as u
@@ -139,16 +138,6 @@ class ProductionGridEngine:
             self._limits_lookup.prepare_point_interpolators()
         self.target_values = self._generate_target_values()
 
-    def _get_max_zenith_for_hadec_mode(self):
-        """Read maximum zenith from axes for HA/Dec direction sampling."""
-        zenith_range = (self.axes.get("zenith_angle") or {}).get("range", [])
-        if len(zenith_range) != 2:
-            raise ValueError(
-                "HA/Dec direction sampling requires 'zenith_angle' axis with a valid "
-                "two-element 'range' in the axes definition."
-            )
-        return float(zenith_range[1])
-
     def _generate_target_values(self):
         """Generate target axis values and store them as Quantities."""
         target_values = {}
@@ -173,23 +162,6 @@ class ProductionGridEngine:
             target_values[axis_name] = values
         return target_values
 
-    def _generate_hadec_grid_direction_points(self):
-        """Generate direction points from declination lines and hour-angle spacing."""
-        max_zenith = self._get_max_zenith_for_hadec_mode()
-        direction_points = []
-        for declination in np.arange(-90.0, 91.0, 1.0):
-            cos_dec = np.cos(np.deg2rad(declination))
-            step_ha = 1.0 / cos_dec if cos_dec > 1e-6 else 360.0
-            n_ha = max(1, int(np.ceil(360.0 / step_ha)))
-            hour_angles = np.linspace(-180.0, 180.0, n_ha, endpoint=False)
-            zenith, azimuth = self._hadec_to_horizontal(
-                hour_angles * u.deg, np.full_like(hour_angles, declination) * u.deg
-            )
-            zenith_deg = zenith.to_value(u.deg)
-            for idx in np.nonzero((zenith_deg >= 0.0) & (zenith_deg <= max_zenith))[0]:
-                direction_points.append({"zenith_angle": zenith[idx], "azimuth": azimuth[idx]})
-        return direction_points
-
     def _extra_axis_points(self, excluded_keys):
         """Return one ``{axis: Quantity}`` dict per combination of the remaining axes."""
         extra_axes = {k: v for k, v in self.target_values.items() if k not in excluded_keys}
@@ -208,8 +180,6 @@ class ProductionGridEngine:
         if not self.lookup_table:
             return
         nsb_value = self.lookup_nsb_rate
-        if nsb_value is None:
-            nsb_value = point.get("nsb_level")
         if nsb_value is None:
             raise ValueError("nsb_rate is required to interpolate lookup limits.")
         if isinstance(nsb_value, Quantity):
@@ -248,23 +218,6 @@ class ProductionGridEngine:
                 f"Dropped {below_horizon} HA/Dec grid points below the horizon (zenith > 90 deg)."
             )
         return grid_points
-
-    def _generate_grid_hadec_mode(self, include_horizontal_coordinates=False):
-        """Generate grid points for HA/Dec mode."""
-        if "ha" in self.axes and "dec" in self.axes:
-            return self._generate_grid_from_hadec_axes(include_horizontal_coordinates)
-
-        direction_points = self._generate_hadec_grid_direction_points()
-        extra_points = self._extra_axis_points(excluded_keys=("zenith_angle", "azimuth"))
-        grid_points = []
-        for direction_point in direction_points:
-            for extra_point in extra_points:
-                point = {**direction_point, **extra_point}
-                self._add_lookup_limits_to_point(
-                    point, zenith=point["zenith_angle"].value, azimuth=point["azimuth"].value
-                )
-                grid_points.append(point)
-        return self.convert_coordinates(grid_points, include_horizontal_coordinates)
 
     def create_circular_binning(self, azimuth_range, num_bins):
         """
@@ -415,7 +368,7 @@ class ProductionGridEngine:
     def generate_simulation_grid(self):
         """Generate a grid for the configured coordinate system."""
         if self.coordinate_system == "ha_dec":
-            return self._generate_grid_hadec_mode(include_horizontal_coordinates=True)
+            return self._generate_grid_from_hadec_axes(include_horizontal_coordinates=True)
         return self._generate_horizontal_grid()
 
     def _hadec_to_horizontal(self, hour_angle, declination):
@@ -428,57 +381,6 @@ class ProductionGridEngine:
         return (90.0 * u.deg - altitude * u.rad).to(u.deg), (azimuth * u.rad).to(u.deg) % (
             360.0 * u.deg
         )
-
-    def convert_altaz_to_hadec(self, alt, az):
-        """
-        Convert Altitude/Azimuth (AltAz) coordinates to HA/Dec.
-
-        Parameters
-        ----------
-        alt : float
-            Altitude angle in degrees.
-        az : float
-            Azimuth angle in degrees.
-
-        Returns
-        -------
-        SimpleNamespace
-            Object exposing ``ha`` and ``dec`` angle attributes.
-        """
-        declination, hour_angle = _spherical_angles(
-            u.Quantity(az).to_value(u.rad),
-            u.Quantity(alt).to_value(u.rad),
-            self.observing_location.lat.to_value(u.rad),
-        )
-        return SimpleNamespace(ha=hour_angle * u.rad, dec=declination * u.rad)
-
-    def convert_coordinates(self, grid_points, keep_horizontal_coordinates=False):
-        """
-        Convert the grid points HA/Dec coordinates if necessary.
-
-        Parameters
-        ----------
-        grid_points : list of dict
-            List of grid points.
-        keep_horizontal_coordinates : bool
-            Keep ``zenith_angle`` and ``azimuth`` in the converted points.
-
-        Returns
-        -------
-        list of dict
-            The grid points with converted HA/Dec coordinates.
-        """
-        for point in grid_points:
-            if "zenith_angle" in point and "azimuth" in point:
-                hadec = self.convert_altaz_to_hadec(
-                    (90.0 * u.deg) - point["zenith_angle"], point["azimuth"]
-                )
-                if not keep_horizontal_coordinates:
-                    point.pop("zenith_angle")
-                    point.pop("azimuth")
-                point["ha"] = hadec.ha.to(u.deg)
-                point["dec"] = hadec.dec.to(u.deg)
-        return grid_points
 
 
 def _hadec_direction_key(grid_point, zenith, azimuth):

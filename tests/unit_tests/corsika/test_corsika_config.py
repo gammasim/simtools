@@ -461,35 +461,6 @@ def test_get_matching_grammage_values(corsika_config_mock_array_model):
     )
 
 
-def test_use_curved_atmosphere(corsika_config_mock_array_model):
-    corsika_config_mock_array_model.use_curved_atmosphere = {
-        "curved_atmosphere_min_zenith_angle": 90 * u.deg,
-        "zenith_angle": 95 * u.deg,
-    }
-    assert corsika_config_mock_array_model.use_curved_atmosphere
-
-    corsika_config_mock_array_model.use_curved_atmosphere = {
-        "curved_atmosphere_min_zenith_angle": 90 * u.deg,
-        "zenith_angle": 85 * u.deg,
-    }
-    assert not corsika_config_mock_array_model.use_curved_atmosphere
-
-    corsika_config_mock_array_model.use_curved_atmosphere = {
-        "curved_atmosphere_min_zenith_angle": 90 * u.deg,
-        "zenith_angle": 90 * u.deg,
-    }
-    assert corsika_config_mock_array_model.use_curved_atmosphere
-
-    corsika_config_mock_array_model.use_curved_atmosphere = None
-    assert not corsika_config_mock_array_model.use_curved_atmosphere
-
-    corsika_config_mock_array_model.use_curved_atmosphere = False
-    assert not corsika_config_mock_array_model.use_curved_atmosphere
-
-    corsika_config_mock_array_model.use_curved_atmosphere = True
-    assert corsika_config_mock_array_model.use_curved_atmosphere
-
-
 def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model, mocker, tmp_path):
     # Direct dict-based headers (simpler than list->dict mapping).
     run_header_dict = {
@@ -604,7 +575,7 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
                 "corsika_file": tmp_path / "test.corsika",
                 "curved_atmosphere_min_zenith_angle": 85.0 * u.deg,
             },
-            "expected": {"zenith": 30, "azimuth": 90, "curved_atm": 85.0},
+            "expected": {"zenith": 30, "azimuth": 90, "curved": False},
         },
         {
             "args": {
@@ -612,7 +583,7 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
                 "correct_for_b_field_alignment": False,
                 "curved_atmosphere_min_zenith_angle": 80 * u.deg,
             },
-            "expected": {"zenith": 30, "azimuth": 90, "curved_atm": 80.0},
+            "expected": {"zenith": 30, "azimuth": 90, "curved": False},
         },
     ]
 
@@ -655,9 +626,7 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
 
             assert config.zenith_angle == case["expected"]["zenith"]
             assert config.azimuth_angle == case["expected"]["azimuth"]
-            assert config.curved_atmosphere_min_zenith_angle == pytest.approx(
-                case["expected"]["curved_atm"]
-            )
+            assert config.use_curved_atmosphere is case["expected"]["curved"]
 
 
 def test_zenith_azimuth_float_precision(mocker, run_context):

@@ -265,6 +265,33 @@ def corsika_phi_to_geographic_azimuth(phi, rotation, decimals=2):
     return round(azimuth, decimals) % 360.0
 
 
+def pointing_from_corsika_header(event_header, decimals=2):
+    """Return the array pointing (centre of the simulated directions) of a CORSIKA file.
+
+    The pointing is the centre of the zenith and azimuth ranges (CORSIKA THETAP, PHIP), not
+    the direction of a single shower, which differs in runs with a view cone.
+
+    Parameters
+    ----------
+    event_header : dict
+        CORSIKA event header.
+    decimals : int
+        Number of decimals of the returned angles.
+
+    Returns
+    -------
+    tuple of float
+        Zenith angle and geographic azimuth in degrees.
+    """
+    zenith = 0.5 * (float(event_header["theta_min"]) + float(event_header["theta_max"]))
+    azimuth = corsika_phi_to_geographic_azimuth(
+        0.5 * (float(event_header["phi_min"]) + float(event_header["phi_max"])),
+        math.degrees(event_header["angle_array_x_magnetic_north"]),
+        decimals=decimals,
+    )
+    return round(zenith, decimals), azimuth
+
+
 def fiducial_radius_from_shape(width, shape):
     """
     Calculate minimum radius including different geometrical shapes.
@@ -399,40 +426,13 @@ def _rotation(alpha, beta):
     return matrix
 
 
-def ground_to_telescope_frame(point, theta_deg, phi_deg, axes_offsets=()):
+def ground_direction_to_telescope_frame(direction, theta_deg, phi_deg):
     """
-    Transform a point relative to the telescope position into the telescope frame.
+    Transform a direction from the ground frame into the telescope frame.
 
     The ground frame is the array frame (x north, y west, z up); the telescope
     frame has +z along the optical axis.
-
-    Parameters
-    ----------
-    point: array_like
-        Point relative to the telescope position (ground frame).
-    theta_deg, phi_deg: float
-        Telescope pointing: zenith angle and azimuth (array frame) [deg].
-    axes_offsets: sequence of float
-        Offsets azimuth axis - altitude axis and altitude axis - optical axis
-        (same unit as ``point``); missing values are zero.
-
-    Returns
-    -------
-    numpy.ndarray
-        Point in the telescope frame.
     """
-    offsets = np.zeros(2)
-    offsets[: len(axes_offsets)] = axes_offsets
-    theta, phi = math.radians(theta_deg), math.radians(phi_deg)
-    point = np.asarray(point, dtype=float) @ _rotation(phi, 0.0)
-    point[0] -= offsets[0]
-    point = point @ _rotation(0.0, -theta)
-    point[0] += offsets[1]
-    return point
-
-
-def ground_direction_to_telescope_frame(direction, theta_deg, phi_deg):
-    """Transform a direction from the ground frame into the telescope frame (see above)."""
     theta, phi = math.radians(theta_deg), math.radians(phi_deg)
     return np.asarray(direction, dtype=float) @ _rotation(phi, -theta)
 
@@ -491,3 +491,22 @@ def source_zenith_angle(args, default_zenith=20.0 * u.deg):
         args.get("source_position_angle", 0.0 * u.deg).to_value(u.deg),
     )
     return zenith
+
+
+def uses_curved_atmosphere(primary_zenith, min_zenith_angle):
+    """Return whether a run needs the curved-atmosphere version of CORSIKA.
+
+    Parameters
+    ----------
+    primary_zenith : float
+        Zenith angle of the primary direction in degrees (see source_zenith_angle).
+    min_zenith_angle : astropy.units.Quantity or None
+        Smallest zenith angle simulated with a curved atmosphere; None for a flat atmosphere
+        at all zenith angles.
+
+    Returns
+    -------
+    bool
+        True for a curved atmosphere.
+    """
+    return min_zenith_angle is not None and bool(primary_zenith >= min_zenith_angle.to_value(u.deg))

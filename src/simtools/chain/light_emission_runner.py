@@ -190,8 +190,8 @@ def chain_items(calibration):
 
 def _is_sim_telarray_chain(items):
     """Return True if the chain is validated by its sim_telarray output and logs."""
-    last_stage = items[-1].partition(":")[0].strip()
-    return items == software_catalog.default_chain(LIGHT_SOURCE) or last_stage == "sim_telarray"
+    _, output_type = software_catalog.output_stage_and_type(items)
+    return output_type == "sim_telarray_output"
 
 
 def reuse_or_clear_output(calibration):
@@ -275,12 +275,12 @@ def validate_simulations(calibration):
     """
     Validate that the simulations were successful.
 
-    A chain that ends in sim_telarray is validated by its log and by reading the run header,
+    A chain that writes sim_telarray output is validated by its log and by reading the run header,
     telescope descriptions and event stream of its output. Other chains end in their own stage:
     its output file must exist and not be empty.
     """
     items = tuple(chain_items(calibration))
-    last_stage = items[-1].partition(":")[0].strip()
+    last_stage, output_type = software_catalog.output_stage_and_type(items)
     service = calibration.runner_service
     if _is_sim_telarray_chain(items):
         data_file = Path(service.get_file_name(file_type="sim_telarray_output"))
@@ -291,7 +291,6 @@ def validate_simulations(calibration):
         )
         validate_camera_output([data_file])
         return
-    _, output_type = software_catalog.output_stage_and_type(items)
     output = Path(service.get_file_name(file_type=output_type))
     if not output.is_file() or output.stat().st_size == 0:
         raise ValueError(f"Chain {list(items)} produced no output file {output}.")

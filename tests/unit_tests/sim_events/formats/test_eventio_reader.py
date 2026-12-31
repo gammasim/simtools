@@ -228,11 +228,16 @@ def test_process_file_info_else(monkeypatch, tmp_test_directory):
         "energy_spectrum_slope": -2.3,
         "energy_min": 0.5,
         "energy_max": 5.0,
+        # direction of the first shower, displaced from the pointing (20 deg zenith, South)
         "zenith": 0.5,
         "azimuth": 1.0,
-        "angle_array_x_magnetic_north": 0.1,
-        "viewcone_inner_angle": 0.1,
-        "viewcone_outer_angle": 0.2,
+        "theta_min": 20.0,
+        "theta_max": 20.0,
+        "phi_min": 356.0,
+        "phi_max": 356.0,
+        "angle_array_x_magnetic_north": np.deg2rad(-4.0),
+        "viewcone_inner_angle": 0.0,
+        "viewcone_outer_angle": 10.0,
     }
 
     monkeypatch.setattr(
@@ -251,12 +256,12 @@ def test_process_file_info_else(monkeypatch, tmp_test_directory):
     assert info["spectral_index"] == pytest.approx(-2.3)
     assert info["energy_min"] == pytest.approx(0.0005)
     assert info["energy_max"] == pytest.approx(0.005)
-    assert info["viewcone_min"] == pytest.approx(0.1)
-    assert info["viewcone_max"] == pytest.approx(0.2)
+    assert info["viewcone_min"] == pytest.approx(0.0)
+    assert info["viewcone_max"] == pytest.approx(10.0)
     assert info["core_scatter_min"] == pytest.approx(0.0)
     assert info["core_scatter_max"] == pytest.approx(100.0)
-    assert info["zenith"] == pytest.approx(28.64788975654116)
-    assert info["azimuth"] == pytest.approx(180.0 - np.rad2deg(0.9))
+    assert info["zenith"] == pytest.approx(20.0)
+    assert info["azimuth"] == pytest.approx(180.0)
     assert info["nsb_level"] == pytest.approx(0.0)
 
 
@@ -371,6 +376,10 @@ def _iact_file_objects(n_core_positions):
         "azimuth": 0.1,
         "angle_array_x_magnetic_north": 0.05,
         "zenith": 0.2,
+        "theta_min": 20.0,
+        "theta_max": 20.0,
+        "phi_min": 180.0,
+        "phi_max": 180.0,
         "run_number": 3,
         "particle_id": 1,
         "energy_spectrum_slope": -2.0,
