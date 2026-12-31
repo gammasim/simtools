@@ -242,6 +242,27 @@ def geographic_to_corsika_azimuth(az_deg):
     return (-az_deg + 180.0) % 360.0
 
 
+def corsika_phi_range_to_geographic_azimuth(phi_min, phi_max, rotation):
+    """Return the geographic arrival azimuth at the centre of a CORSIKA PHIP range.
+
+    Parameters
+    ----------
+    phi_min, phi_max : float
+        CORSIKA PHIP range in degrees (shower frame, relative to magnetic North).
+    rotation : float
+        Rotation between geographic and magnetic North (CORSIKA ARRANG) used to simulate
+        the showers, in degrees.
+
+    Returns
+    -------
+    float
+        Geographic arrival azimuth in degrees, rounded to two decimals, in [0, 360).
+    """
+    azimuth = geographic_to_corsika_azimuth(0.5 * (phi_min + phi_max)) + rotation
+    # modulo after rounding: single-precision header values give 359.99999 deg instead of 0 deg
+    return round(float(azimuth), 2) % 360.0
+
+
 def fiducial_radius_from_shape(width, shape):
     """
     Calculate minimum radius including different geometrical shapes.

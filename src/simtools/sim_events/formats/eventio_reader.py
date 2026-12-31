@@ -19,7 +19,11 @@ from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
     read_sim_telarray_metadata,
 )
-from simtools.utils.geometry import calculate_circular_mean, geographic_to_corsika_azimuth
+from simtools.utils.geometry import (
+    calculate_circular_mean,
+    corsika_phi_range_to_geographic_azimuth,
+    geographic_to_corsika_azimuth,
+)
 from simtools.utils.names import get_common_identifier_from_array_element_name
 from simtools.utils.primary_particle import PrimaryParticle
 
@@ -211,13 +215,15 @@ class EventioReader:
         if run is None or event is None:
             raise ValueError(f"Missing IACT run or event header in '{self.file_name}'.")
         zenith = 0.5 * (np.float32(event["theta_min"]) + np.float32(event["theta_max"]))
-        phi = 0.5 * (np.float32(event["phi_min"]) + np.float32(event["phi_max"]))
-        rotation = np.degrees(event["angle_array_x_magnetic_north"])
         showers = int(run["n_showers"])
         return {
             "primary_particle": PrimaryParticle("corsika7_id", int(event["particle_id"])),
             "zenith_angle": round(float(zenith), 2),
-            "azimuth_angle": round(float((geographic_to_corsika_azimuth(phi) + rotation) % 360), 2),
+            "azimuth_angle": corsika_phi_range_to_geographic_azimuth(
+                event["phi_min"],
+                event["phi_max"],
+                np.degrees(event["angle_array_x_magnetic_north"]),
+            ),
             "zenith_min": float(np.float32(event["theta_min"])),
             "viewcone_max": float(np.float32(event["viewcone_outer_angle"])),
             "shower_events": showers,
