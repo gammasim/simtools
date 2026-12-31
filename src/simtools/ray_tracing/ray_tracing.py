@@ -22,7 +22,7 @@ from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.backends import interface
 from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.runtime.context import RunContext
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import names, random
 from simtools.visualization import visualize
 

@@ -12,8 +12,8 @@ from simtools.chain.stages import (
     stage_file,
 )
 from simtools.model.model_utils import initialize_simulation_models
+from simtools.runtime import software_catalog
 from simtools.simtel.simtel_seeds import instance_seed_pairs
-from simtools.simulation.configuration import get_light_source_writer
 from simtools.simulation_software import light_sources
 from simtools.utils import value_conversion
 from simtools.utils.run_seeds import derive_seed
@@ -212,6 +212,7 @@ class LightEmissionStage(CatalogStage):
     def __init__(self, calibration):
         """Initialize LightEmissionStage."""
         self.calibration = calibration
+        self.writer = software_catalog.load_object(self.spec.configuration)(calibration)
         self.file_list = {}
 
     @classmethod
@@ -251,7 +252,7 @@ class LightEmissionStage(CatalogStage):
             )
         iact_output = self.output_file()
         check = f"[ -s '{iact_output}' ] || {IACT_FILE_MISSING}"
-        return [get_light_source_writer(self.calibration).make_command(iact_output), check]
+        return [self.writer.make_command(iact_output), check]
 
     def output_file(self, run_number=None):
         """Return the IACT file written by the LightEmission program."""

@@ -27,11 +27,11 @@ from simtools.model.model_utils import (
 )
 from simtools.model_repository.reader import resolve_model_reader
 from simtools.runtime.context import RunContext
-from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
-from simtools.simtel.simtel_seeds import split_simulation_seed
-from simtools.simulation.configuration import (
+from simtools.simtel.model_writer import (
     get_model_writer,
 )
+from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
+from simtools.simtel.simtel_seeds import split_simulation_seed
 from simtools.utils import random, value_conversion
 from simtools.utils.run_seeds import derive_seed
 
@@ -154,7 +154,6 @@ class SimulatorLightEmission(RunnerBase):
         """Initialize SimulatorLightEmission."""
         light_emission_config = dict(light_emission_config)
         self._logger = logging.getLogger(__name__)
-        self.configuration_writers = {}
         self._seed_pair = None
         self.context = context or RunContext.from_environment()
         self.model_reader = resolve_model_reader(model_reader, self.context)

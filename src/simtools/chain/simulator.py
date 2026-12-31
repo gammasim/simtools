@@ -15,7 +15,7 @@ from simtools.chain.camera_stage import ObdeectCameraStage
 from simtools.chain.chain_runner import ChainRunner
 from simtools.chain.corsika_stage import CorsikaStage
 from simtools.chain.sim_telarray_stage import SimTelArrayStage
-from simtools.chain.stages import StageInputs
+from simtools.chain.stages import StageInputs, stage_role
 from simtools.corsika import output_validation as corsika_output_validation
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.io import table_handler
@@ -34,8 +34,8 @@ from simtools.sim_events.hdf5_output_validation import validate_sim_events
 from simtools.sim_events.metadata import build_simulation_metadata, build_standard_metadata
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simtel import output_validation as simtel_output_validation
+from simtools.simtel.model_writer import get_model_writer
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
-from simtools.simulation.configuration import get_model_writer, get_shower_configuration
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils import general, value_conversion
 from simtools.utils.run_seeds import record_derived_seeds, run_seed_record
@@ -275,6 +275,12 @@ class Simulator:
             )
         return runner_services.validate_corsika_run_number(run_number)
 
+    def _shower_configuration_class(self):
+        """Return the configuration class of the air-shower stage (the first of the chain)."""
+        return software_catalog.load_object(
+            stage_role(self.chain.stage_classes[0], "configuration")
+        )
+
     def _initialize_array_models(self):
         """Initialize array models and CORSIKA configurations (one per model version)."""
         array_model = []
@@ -298,7 +304,7 @@ class Simulator:
                 context=self.context,
             )
             if self.chain.generates_air_showers:
-                cfg = get_shower_configuration(
+                cfg = self._shower_configuration_class()(
                     array_model=model,
                     label=self.label,
                     run_number=self.run_number,

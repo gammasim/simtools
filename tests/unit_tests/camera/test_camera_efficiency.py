@@ -12,7 +12,7 @@ from astropy.table import Table
 from simtools.camera.camera_efficiency import CameraEfficiency
 from simtools.camera.camera_efficiency_calculator import CameraEfficiencyCalculator
 from simtools.data_model import product_checksum
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import get_model_writer
 
 logger = logging.getLogger()
 _TELESCOPE_THROUGHPUT_FILE_PREFIX = "telescope_throughput_"

@@ -256,6 +256,7 @@ stages:
     description: Air showers and Cherenkov photons.
     software: corsika
     implementation: simtools.chain.corsika_stage:CorsikaStage
+    configuration: simtools.corsika.corsika_config:CorsikaConfig
     source: air_shower
     produces: cherenkov_photons
     required_arguments: [primary]
@@ -265,6 +266,7 @@ stages:
     description: Photons of a calibration light source (sim_telarray LightEmission program).
     software: sim_telarray
     implementation: simtools.chain.light_source_stages:LightEmissionStage
+    configuration: simtools.simtel.light_emission_config_writer:LightEmissionConfigWriter
     source: light_source
     produces: light_emission_photons
 

@@ -100,10 +100,21 @@ properties:
       type: object
       required: [description, software, implementation, produces]
       additionalProperties: false
+      if:
+        required: [source]
+        properties:
+          source: {const: air_shower}
+      then:
+        required: [configuration]
       properties:
         description: {type: string}
         software: {$ref: '#/definitions/name'}
         implementation: {$ref: '#/definitions/object_path'}
+        configuration:
+          description: >-
+            Class that writes the configuration of the program of the stage (required for
+            air-shower stages).
+          $ref: '#/definitions/object_path'
         consumes: {$ref: '#/definitions/names'}
         produces: {$ref: '#/definitions/name'}
         source: {enum: [air_shower, light_source]}

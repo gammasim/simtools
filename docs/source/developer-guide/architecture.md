@@ -24,7 +24,7 @@ The layers, from top to bottom, as enforced by the import-linter contract in
 7  workflows          chain, workflows, parameter_setting, production_configuration,
                       science_tests, reporting
 6  software catalog   simulation_software
-5  simulation engines corsika, simtel, ray_tracing, camera, job_execution, simulation,
+5  simulation engines corsika, simtel, ray_tracing, camera, job_execution,
                       atmosphere, build_catalog
 4  visualization      receives data, never computes it
 3  model              model (site/telescope/array), model_repository, layout

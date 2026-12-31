@@ -27,6 +27,8 @@ OBDEECT_ILLUMINATOR_CHAIN = [
     "sim_telarray:bypass_optics=camera_only",
 ]
 STANDARD_CHAIN = ["light_emission", "sim_telarray"]
+# The method itself; the light_simulation fixture replaces it on the class.
+MAKE_COMMAND = LightEmissionConfigWriter.make_command
 
 
 @pytest.mark.parametrize(
@@ -260,9 +262,10 @@ def test_chain_script_preserves_pipeline_failure(
     iact_file.write_bytes(b"photon stream")
     log_file = tmp_test_directory / "diagnostics.log.gz"
     failing_command = f"(echo diagnostic >&2; exit 7) 2>&1 | gzip > '{log_file}'"
-    writer = light_simulation.configuration_writers["light_emission"]
     monkeypatch.setattr(
-        writer, "make_command", lambda _: failing_command if failing_stage == "emission" else "true"
+        LightEmissionConfigWriter,
+        "make_command",
+        lambda self, _: failing_command if failing_stage == "emission" else "true",
     )
     monkeypatch.setattr(
         LightSimTelArrayStage,
@@ -322,10 +325,9 @@ def test_chain_script_separates_diagnostics(
         ),
         args={"write_hdata": write_hdata},
     )
-    writer = LightEmissionConfigWriter(light_simulation)
-    monkeypatch.setattr(writer, "get_site_command", lambda *args: [])
-    monkeypatch.setattr(writer, "get_light_source_command", lambda: [])
-    light_simulation.configuration_writers = {"light_emission": writer}
+    monkeypatch.setattr(LightEmissionConfigWriter, "make_command", MAKE_COMMAND)
+    monkeypatch.setattr(LightEmissionConfigWriter, "get_site_command", lambda *args: [])
+    monkeypatch.setattr(LightEmissionConfigWriter, "get_light_source_command", lambda self: [])
     monkeypatch.setattr(sim_telarray_stage, "sim_telarray_env_as_string", lambda: "")
     script = tmp_test_directory / "chain.sh"
     light_emission_runner.write_chain_script(light_simulation, STANDARD_CHAIN, script)

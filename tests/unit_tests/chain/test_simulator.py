@@ -85,7 +85,7 @@ def make_simulator(io_handler, run_context, simulations_args_dict, mock_array_mo
             args_dict["simulation_software"] = simulation_software
 
         mocker.patch("simtools.chain.simulator.ArrayModel", return_value=mock_array_model)
-        mocker.patch("simtools.chain.simulator.get_shower_configuration")
+        mocker.patch("simtools.corsika.corsika_config.CorsikaConfig")
         runner_service = mocker.patch("simtools.chain.simulator.runner_services.RunnerServices")
         runner_service.return_value.load_files.return_value = {}
         runner_service.return_value.get_file_name.side_effect = (
@@ -402,9 +402,7 @@ def test_pack_for_register_with_multiple_versions(
     )
     mock_corsika_config.primary_particle.name = "proton"  # from args
 
-    mocker.patch(
-        "simtools.chain.simulator.get_shower_configuration", return_value=mock_corsika_config
-    )
+    mocker.patch("simtools.corsika.corsika_config.CorsikaConfig", return_value=mock_corsika_config)
     mocker.patch("simtools.chain.simulator.ChainRunner")
 
     local_shower_array_simulator = Simulator(
@@ -1915,7 +1913,7 @@ def test_validate_simulations_with_reduced_event_lists(array_simulator, mocker, 
 def test_telescope_only_does_not_create_shower_configuration(array_simulator, mocker):
     assert array_simulator.corsika_configurations is None
     assert array_simulator.simulation_parameters[0].shower_events == 10
-    mocker.patch("simtools.chain.simulator.get_shower_configuration", side_effect=AssertionError)
+    mocker.patch("simtools.corsika.corsika_config.CorsikaConfig", side_effect=AssertionError)
     array_simulator._initialize_array_models()
 
 
