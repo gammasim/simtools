@@ -34,6 +34,8 @@ LINEAR = "linear_clipped"
 AMPLITUDE = "amplitude"
 TIME = "time"
 ADC_SUM = "adc_sum"
+# Pedestal noise of the ADC sum: monitoring noise per sample times sqrt(samples), in ct.
+ADC_SUM_NOISE = "adc_sum_noise"
 PEAK = "peak_adc"
 WIDTH = "width_ns"
 WIDTH_FRACTION = "width_fraction"
@@ -347,7 +349,7 @@ def _read_scan_file(
             if count >= len(expected_steps):
                 raise ValueError(f"Event count exceeds the declared scan in {file}")
             step = int(expected_steps[count])
-            for pixel, gain, wave in _event_waveforms(event, tel_id, pixels, pedestal):
+            for pixel, gain, wave, noise in _event_waveforms(event, tel_id, pixels, pedestal):
                 row = {
                     "file": str(file),
                     EVENT_ID: event[EVENT_ID],
@@ -357,6 +359,7 @@ def _read_scan_file(
                     RESPONSE: FLASHER,
                     INTENSITY: levels[step],
                     **measure_waveform(wave, dt, **width_options),
+                    ADC_SUM_NOISE: noise,
                 }
                 yield row, wave, dt
             count += 1
@@ -368,14 +371,32 @@ def _read_scan_file(
 
 
 def _event_waveforms(event, tel_id, pixels, pedestal):
-    """Yield pedestal-subtracted raw gain channels for the selected pixels."""
+    """Yield pedestal-subtracted raw gain channels and their ADC-sum noise per selected pixel."""
     adc = np.asarray(event[TELESCOPE_EVENTS][tel_id].get("adc_samples"), dtype=float)
     if adc.ndim != 3 or adc.shape[0] not in (1, len(GAINS)) or max(pixels) >= adc.shape[1]:
         raise ValueError("Expected one or two raw gain channels and valid selected pixels")
     baselines = _pedestals(event, tel_id, adc.shape[:2], pedestal)
+    noise = _sum_noise(event, tel_id, adc.shape)
     for pixel in pixels:
         for gain_index, gain in enumerate(GAINS[: adc.shape[0]]):
-            yield pixel, gain, adc[gain_index, pixel] - baselines[gain_index, pixel]
+            yield (
+                pixel,
+                gain,
+                adc[gain_index, pixel] - baselines[gain_index, pixel],
+                float(noise[gain_index, pixel]),
+            )
+
+
+def _sum_noise(event, tel_id, shape):
+    """Return the pedestal noise of the ADC sum per gain and pixel (NaN without monitoring).
+
+    The monitoring noise is the noise per sample; samples are taken as uncorrelated.
+    """
+    noise = event.get("camera_monitorings", {}).get(tel_id, {}).get("noise")
+    values = np.asarray(noise if noise is not None else np.nan, dtype=float)
+    if values.shape != shape[:2]:
+        return np.full(shape[:2], np.nan)
+    return values * np.sqrt(shape[2])
 
 
 def _pedestals(event, tel_id, shape, pedestal):
@@ -415,6 +436,7 @@ def _metrics_table(rows, axis, fraction, threshold):
                 PEAK_TIME,
                 WIDTH,
                 "truncated",
+                ADC_SUM_NOISE,
             ),
             dtype=(
                 "U1",
@@ -430,10 +452,13 @@ def _metrics_table(rows, axis, fraction, threshold):
                 float,
                 float,
                 bool,
+                float,
             ),
         )
     for name in (PEAK, ADC_SUM):
         table[name].unit = u.ct
+    if ADC_SUM_NOISE in table.colnames:
+        table[ADC_SUM_NOISE].unit = u.ct
     table[INTEGRAL].unit = u.ct * u.ns
     for name in (WIDTH, PEAK_TIME):
         table[name].unit = u.ns
@@ -484,6 +509,10 @@ def _summarize_group(group, keys, metadata):
         finite = values[np.isfinite(values)]
         row[name] = float(np.mean(finite)) if finite.size else float("nan")
         row[f"{name}_std"] = float(np.std(finite)) if finite.size else float("nan")
+    if ADC_SUM_NOISE in group.colnames:
+        noise = np.asarray(group[ADC_SUM_NOISE], dtype=float)
+        noise = noise[np.isfinite(noise)]
+        row[ADC_SUM_NOISE] = float(np.mean(noise)) if noise.size else float("nan")
     return row
 
 
@@ -515,6 +544,8 @@ def summarize_response(table):
     for name in (PEAK, ADC_SUM, INTEGRAL, WIDTH):
         summary[name].unit = table[name].unit
         summary[f"{name}_std"].unit = table[name].unit
+    if ADC_SUM_NOISE in summary.colnames:
+        summary[ADC_SUM_NOISE].unit = u.ct
     return summary
 
 
@@ -524,18 +555,24 @@ def _append_missing_scan_rows(table, rows):
         present = {(row["step"], row[PIXEL]) for row in rows}
         for step, level in enumerate(table.meta["scan_levels"]):
             for pixel in table.meta["scan_pixels"]:
-                if (step, pixel) in present:
-                    continue
-                row = {
-                    INTENSITY: level,
-                    "gain": "none",
-                    RESPONSE: FLASHER,
-                    "step": step,
-                    PIXEL: pixel,
-                    "event_count": 0,
-                    "expected_event_count": table.meta["scan_expected_events"][step],
-                    "truncated_count": 0,
-                }
-                for name in (PEAK, ADC_SUM, INTEGRAL, WIDTH):
-                    row[name] = row[f"{name}_std"] = float("nan")
-                rows.append(row)
+                if (step, pixel) not in present:
+                    rows.append(_missing_scan_row(table, step, level, pixel))
+
+
+def _missing_scan_row(table, step, level, pixel):
+    """Return the summary row of an unrecorded level, with unavailable measurements."""
+    row = {
+        INTENSITY: level,
+        "gain": "none",
+        RESPONSE: FLASHER,
+        "step": step,
+        PIXEL: pixel,
+        "event_count": 0,
+        "expected_event_count": table.meta["scan_expected_events"][step],
+        "truncated_count": 0,
+    }
+    for name in (PEAK, ADC_SUM, INTEGRAL, WIDTH):
+        row[name] = row[f"{name}_std"] = float("nan")
+    if ADC_SUM_NOISE in table.colnames:
+        row[ADC_SUM_NOISE] = float("nan")
+    return row

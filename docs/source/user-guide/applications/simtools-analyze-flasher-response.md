@@ -24,6 +24,9 @@ not detected p.e.
 Monitoring pedestals are converted to per-sample values separately for both
 gains. If monitoring is unavailable, provide an explicit per-sample pedestal.
 There is no automatic baseline estimate from possibly saturated pulse tails.
+`adc_sum_noise` is the pedestal noise of the ADC sum: the monitoring noise per sample
+times the square root of the number of samples (samples taken as uncorrelated);
+it is `NaN` without monitoring noise.
 A pulse lacking width crossings inside the readout window is flagged as truncated;
 its ADC sum covers only the recorded window.
 

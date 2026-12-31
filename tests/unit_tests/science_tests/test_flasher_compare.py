@@ -10,8 +10,11 @@ from simtools.science_tests.flasher_compare import (
 LEVELS = [1.0e4, 1.0e5, 1.0e6, 1.0e7]
 
 
-def _summary(rows):
-    """Build a flasher response summary table from (level, gain, charge, std) rows."""
+def _summary(rows, noise=1.0):
+    """Build a flasher response summary table from (level, gain, charge, std) rows.
+
+    The pulse peak is a quarter of the charge with a 10 % dispersion (never clipped).
+    """
     return Table(
         rows=[
             {
@@ -19,6 +22,9 @@ def _summary(rows):
                 "gain": gain,
                 "adc_sum": charge,
                 "adc_sum_std": std,
+                "peak_adc": charge / 4.0,
+                "peak_adc_std": 0.1 * abs(charge / 4.0) + 1.0,
+                "adc_sum_noise": noise,
                 "event_count": 50,
             }
             for level, gain, charge, std in rows
@@ -26,7 +32,7 @@ def _summary(rows):
     )
 
 
-def _curve(levels, gain="HG", scale=1.0, saturation=None, cv=0.1):
+def _curve(levels, gain="HG", scale=1.0, saturation=None, cv=0.01):
     """Charge curve; with saturation, charge per photon falls as 1 / (1 + level / saturation)."""
     rows = []
     for level in levels:
@@ -51,8 +57,8 @@ def test_identical_tables_give_zero_differences():
 
 
 def test_rms_difference_detects_dispersion_change():
-    baseline = _curve(LEVELS, cv=0.10)
-    candidate = _curve(LEVELS, cv=0.13)
+    baseline = _curve(LEVELS, cv=0.010)
+    candidate = _curve(LEVELS, cv=0.013)
     result = compare_flasher_response({"T": candidate}, {"T": baseline})
     assert result["telescopes"]["T"]["charge_rms_max_relative_difference"] == pytest.approx(0.3)
 
@@ -180,8 +186,8 @@ def test_no_common_telescopes_raises():
 
 
 def test_lowest_noisy_lg_intensity_is_not_used_as_reference():
-    # Lowest LG intensity has a negative mean with a standard error of about 5.7 ct: it does
-    # not exceed 5 standard errors, so the reference is the next intensity.
+    # Lowest LG intensity has a negative mean: it does not exceed 5 x the pedestal noise,
+    # so the reference is the next intensity.
     rows = [(LEVELS[0], "LG", -5.0, 40.0)]
     rows += [(level, "LG", level * 1.0e-3, 1.0) for level in LEVELS[1:]]
     table = _summary(rows)
@@ -189,17 +195,21 @@ def test_lowest_noisy_lg_intensity_is_not_used_as_reference():
     channel = result["telescopes"]["T"]["channels"]["LG"]
     assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
     assert result["telescopes"]["T"]["skipped_channels"] == []
+    reason = "mean charge below 5 x pedestal noise in candidate and baseline"
+    assert channel["skipped_points"] == [
+        {"gain": "LG", "illumination": LEVELS[0], "reason": reason}
+    ]
 
 
 def test_reference_is_not_the_lowest_intensity_when_lowest_is_noisy_and_saturating():
     saturation = 1.0e5
-    # Lowest HG intensity: mean 50 ct with std 1000 ct (standard error about 141 ct) is noisy.
+    # Lowest HG intensity: mean 50 ct is below 5 x the pedestal noise of 20 ct.
     rows = [(LEVELS[0], "HG", 1.0e-2 * LEVELS[0] * 0.5, 1000.0)]
     rows += [
         (level, "HG", level * 1.0e-2 / (1.0 + level / saturation), 1.0e-3 * level)
         for level in LEVELS[1:]
     ]
-    table = _summary(rows)
+    table = _summary(rows, noise=20.0)
     result = compare_flasher_response({"T": table}, {"T": table})
     channel = result["telescopes"]["T"]["channels"]["HG"]
     assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
@@ -215,7 +225,7 @@ def test_channel_without_valid_reference_is_skipped_not_an_error():
     channel = telescope["channels"]["LG"]
     assert channel["saturation_onset_candidate"] is None
     assert channel["saturation_onset_relative_difference"] is None
-    reason = "no saturation reference (mean above 5 standard errors) in candidate and baseline"
+    reason = "no saturation reference (mean above 5 x pedestal noise) in candidate and baseline"
     assert telescope["skipped_channels"] == [{"gain": "LG", "reason": reason}]
     assert telescope["channels"]["HG"]["skip_reason"] is None
     assert result["summary"]["n_skipped_channels"] == 1
@@ -251,10 +261,140 @@ def test_missing_column_raises():
         compare_flasher_response({"T": table}, {"T": _curve(LEVELS)})
 
 
-def test_zero_baseline_charge_raises():
+def test_zero_baseline_charge_is_skipped_not_an_error():
     baseline = _summary([(level, "HG", 0.0, 1.0) for level in LEVELS])
-    with pytest.raises(ValueError, match="Baseline mean charge is zero"):
-        compare_flasher_response({"T": _curve(LEVELS)}, {"T": baseline})
+    result = compare_flasher_response({"T": _curve(LEVELS)}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["mean_charge_max_relative_difference"] is None
+    assert telescope["charge_rms_max_relative_difference"] is None
+    reason = "mean charge below 5 x pedestal noise in baseline"
+    assert telescope["skipped_points"] == [
+        {"gain": "HG", "illumination": level, "reason": reason} for level in LEVELS
+    ]
+    assert result["summary"]["n_skipped_points"] == len(LEVELS)
+    assert "max_mean_charge_relative_difference" not in result["summary"]
+
+
+def test_candidate_without_pedestal_noise_column_raises():
+    candidate = _curve(LEVELS)
+    candidate.remove_column("adc_sum_noise")
+    with pytest.raises(ValueError, match="lacks column\\(s\\): adc_sum_noise"):
+        compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+
+
+def test_baseline_without_pedestal_noise_column_is_compared():
+    baseline = _curve(LEVELS)
+    baseline.remove_column("adc_sum_noise")
+    result = compare_flasher_response({"T": _curve(LEVELS, scale=1.02)}, {"T": baseline})
+    assert result["summary"]["max_mean_charge_relative_difference"] == pytest.approx(0.02)
+
+
+def test_unknown_pedestal_noise_skips_all_points():
+    candidate = _curve(LEVELS)
+    candidate["adc_sum_noise"] = np.nan
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    telescope = result["telescopes"]["T"]
+    assert {point["reason"] for point in telescope["skipped_points"]} == {
+        "no pedestal noise in candidate"
+    }
+    assert telescope["channels"]["HG"]["skip_reason"] == (
+        "no saturation reference (mean above 5 x pedestal noise) in candidate and baseline"
+    )
+
+
+def test_noise_cut_uses_candidate_noise_on_both_sides():
+    # 1e4 photons: baseline 100 ct, candidate 200 ct; the cut at 5 x 30 ct = 150 ct
+    # removes the baseline point only.
+    candidate = _curve(LEVELS, scale=2.0)
+    candidate["adc_sum_noise"][0] = 30.0
+    baseline = _curve(LEVELS)
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["skipped_points"] == [
+        {
+            "gain": "HG",
+            "illumination": LEVELS[0],
+            "reason": "mean charge below 5 x pedestal noise in baseline",
+        }
+    ]
+    assert telescope["channels"]["HG"]["saturation_reference_baseline"] == pytest.approx(LEVELS[1])
+
+
+def test_missing_noise_skips_only_affected_intensity():
+    candidate = _curve(LEVELS)
+    candidate["adc_sum_noise"][0] = np.nan
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    telescope = result["telescopes"]["T"]
+    assert telescope["skipped_points"] == [
+        {"gain": "HG", "illumination": LEVELS[0], "reason": "no pedestal noise in candidate"}
+    ]
+    channel = telescope["channels"]["HG"]
+    assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
+    assert channel["saturation_reference_baseline"] == pytest.approx(LEVELS[1])
+
+
+def test_single_event_drop_does_not_set_saturation_onset():
+    candidate = _curve(LEVELS)
+    candidate["event_count"][1] = 1
+    candidate["adc_sum"][1] = 10.0
+    candidate["adc_sum_std"][1] = 0.0
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    assert result["telescopes"]["T"]["channels"]["HG"]["saturation_onset_candidate"] is None
+
+
+def test_clipped_peak_is_skipped_and_marks_saturation_onset():
+    baseline = _curve(LEVELS)
+    candidate = _curve(LEVELS)
+    # At the highest intensity all candidate events reach the same (clipped) peak.
+    candidate["peak_adc_std"][-1] = 0.0
+    candidate["adc_sum"][-1] *= 0.8
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    telescope = result["telescopes"]["T"]
+    assert telescope["skipped_points"] == [
+        {
+            "gain": "HG",
+            "illumination": LEVELS[-1],
+            "reason": "clipped peak (saturated) in candidate",
+        }
+    ]
+    assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+    channel = telescope["channels"]["HG"]
+    assert channel["saturation_onset_candidate"] == pytest.approx(LEVELS[-1])
+    assert channel["saturation_onset_baseline"] is None
+
+
+def test_clipped_lowest_intensity_is_not_the_reference():
+    table = _curve(LEVELS)
+    table["peak_adc_std"][0] = 0.0
+    result = compare_flasher_response({"T": table}, {"T": table})
+    channel = result["telescopes"]["T"]["channels"]["HG"]
+    assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
+
+
+@pytest.mark.parametrize(
+    ("column", "value", "reason"),
+    [
+        ("event_count", 1, "fewer than 2 events in candidate"),
+        ("adc_sum_std", 0.0, "zero charge RMS in candidate"),
+    ],
+)
+def test_points_without_dispersion_are_skipped(column, value, reason):
+    candidate = _curve(LEVELS)
+    candidate[column][1] = value
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    telescope = result["telescopes"]["T"]
+    assert telescope["skipped_points"] == [
+        {"gain": "HG", "illumination": LEVELS[1], "reason": reason}
+    ]
+    assert telescope["charge_rms_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_statistically_insignificant_drop_is_not_a_saturation_onset():
+    # Charge per photon 8 % below the reference with a 50 % dispersion (7 % standard error).
+    curve = _curve(LEVELS, saturation=1.0e6, cv=0.5)
+    result = compare_flasher_response({"T": curve}, {"T": curve}, saturation_fraction=0.999)
+    channel = result["telescopes"]["T"]["channels"]["HG"]
+    assert channel["saturation_onset_candidate"] == pytest.approx(1.0e6)
 
 
 @pytest.mark.parametrize("fraction", [0.0, 1.0, np.nan, np.inf])
@@ -296,6 +436,7 @@ def test_pixel_present_in_only_one_table_is_reported_unpaired():
         for level in LEVELS
     ]
     # Pixel 1 is not paired, so it does not enter the charge comparison.
+    assert telescope["skipped_points"] == []
     assert telescope["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)
     assert sorted(telescope["channels"]["HG"]["pixels"]) == [0]
 
@@ -350,3 +491,20 @@ def test_saturation_fraction_rejects_invalid_values(fraction):
     table = _curve(LEVELS)
     with pytest.raises(ValueError, match="saturation_fraction must be between"):
         compare_flasher_response({"T": table}, {"T": table}, saturation_fraction=fraction)
+
+
+def test_skipped_points_carry_the_pixel():
+    baseline = _pixel_summary({0: _curve(LEVELS), 2: _curve(LEVELS)})
+    candidate = _pixel_summary({0: _curve(LEVELS), 2: _curve(LEVELS)})
+    candidate["event_count"][len(LEVELS)] = 1
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+    expected = [
+        {
+            "gain": "HG",
+            "illumination": LEVELS[0],
+            "reason": "fewer than 2 events in candidate",
+            "pixel": 2,
+        }
+    ]
+    assert result["telescopes"]["T"]["skipped_points"] == expected
+    assert result["telescopes"]["T"]["channels"]["HG"]["skipped_points"] == expected
