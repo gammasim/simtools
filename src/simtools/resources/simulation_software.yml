@@ -426,6 +426,11 @@ stages:
           follows the light-source type); camera_entrance takes photons at the camera entrance
           (Bypass_Optics 1 or 2 from the mirror class); camera_only simulates the camera only
           (Bypass_Optics 3).
+      forced_readout:
+        type: boolean
+        description: >-
+          Read out every event of a light source, triggered or not (force_fake_trigger of
+          sim_telarray).
     consumes_by_option:
       bypass_optics:
         none: [cherenkov_photons, light_emission_photons]

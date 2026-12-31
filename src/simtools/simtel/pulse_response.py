@@ -374,13 +374,37 @@ def _read_scan_file(
         logger.warning("%s; response is conditional on recorded triggers.", message)
 
 
+def event_traces(event, tel_id, pedestal=None):
+    """
+    Return the raw traces of one telescope event with their baselines and noise.
+
+    Parameters
+    ----------
+    event : dict
+        EventIO event with a telescope event of ``tel_id``.
+    tel_id : int
+        Telescope ID.
+    pedestal : float, optional
+        Explicit per-sample pedestal for both gains; otherwise the monitoring pedestals.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Raw ADC samples (gains, pixels, samples), per-sample baselines (gains, pixels) and
+        pedestal noise of the ADC sum (gains, pixels; NaN without monitoring).
+    """
+    adc = np.asarray(event[TELESCOPE_EVENTS][tel_id].get("adc_samples"), dtype=float)
+    if adc.ndim != 3 or adc.shape[0] not in (1, len(GAINS)):
+        raise ValueError("Expected one or two raw gain channels of ADC samples")
+    baselines = _pedestals(event, tel_id, adc.shape[:2], pedestal)
+    return adc, baselines, _sum_noise(event, tel_id, adc.shape)
+
+
 def _event_waveforms(event, tel_id, pixels, pedestal):
     """Yield pedestal-subtracted raw gain channels and their ADC-sum noise per selected pixel."""
-    adc = np.asarray(event[TELESCOPE_EVENTS][tel_id].get("adc_samples"), dtype=float)
-    if adc.ndim != 3 or adc.shape[0] not in (1, len(GAINS)) or max(pixels) >= adc.shape[1]:
+    adc, baselines, noise = event_traces(event, tel_id, pedestal)
+    if max(pixels) >= adc.shape[1]:
         raise ValueError("Expected one or two raw gain channels and valid selected pixels")
-    baselines = _pedestals(event, tel_id, adc.shape[:2], pedestal)
-    noise = _sum_noise(event, tel_id, adc.shape)
     for pixel in pixels:
         for gain_index, gain in enumerate(GAINS[: adc.shape[0]]):
             yield (

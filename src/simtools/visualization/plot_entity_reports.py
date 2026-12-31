@@ -561,3 +561,181 @@ def atmosphere_numbers(sources, _output=None):
                 }
             )
     return None, rows
+
+
+_FLASHER_PHOTONS = "Flasher photons per pixel"
+_SWITCHED_GAIN = "switched"
+# Panel title, table column, gain (None: gain-switched if present, else high gain), y scale.
+_CAMERA_PANELS = (
+    ("Trigger fraction", "trigger_fraction", "HG", "linear"),
+    ("Charge, gain-switched (counts)", "charge", None, "log"),
+    ("Charge, low gain (counts)", "charge", "LG", "log"),
+    ("Pixel-to-pixel charge spread", "pixel_spread", None, "log"),
+    ("Saturated pixel fraction (HG)", "saturated_fraction", "HG", "linear"),
+    ("Camera charge resolution", "resolution", None, "log"),
+)
+_CAMERA_COLUMNS = 3
+_CAMERA_SUMMARY = "flasher_camera_summary"
+_SPE_SPECTRUM = "flasher_spe_spectrum"
+
+
+def plot_flasher_camera(sources, output):
+    """
+    Plot the camera-wide response against flasher intensity.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``flasher_camera_summary.ecsv``.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources, contains=_CAMERA_SUMMARY)
+    if not tables:
+        return None, []
+    lines = 2 * ((len(_CAMERA_PANELS) + _CAMERA_COLUMNS - 1) // _CAMERA_COLUMNS)
+    heights = (3.0, 1.3) * (lines // 2)
+    figure, axes = plt.subplots(
+        lines,
+        _CAMERA_COLUMNS,
+        figsize=(5.2 * _CAMERA_COLUMNS, sum(heights) + 0.6),
+        squeeze=False,
+        gridspec_kw={"height_ratios": heights},
+    )
+    reference = next(iter(tables))
+    for number, (title, column, gain, scale) in enumerate(_CAMERA_PANELS):
+        line, position = divmod(number, _CAMERA_COLUMNS)
+        value, ratio = axes[2 * line][position], axes[2 * line + 1][position]
+        _plot_quantity(value, ratio, tables, column, gain)
+        value.set_xscale("log")
+        ratio.set_xscale("log")
+        if any(np.any(np.asarray(item.get_ydata(), float) > 0) for item in value.get_lines()):
+            value.set_yscale(scale)
+        value.set_ylabel(title)
+        value.grid(alpha=0.3)
+        _ratio_axis(ratio, reference, _FLASHER_PHOTONS)
+    axes[0][0].legend(fontsize=7)
+    rows = [_camera_numbers(label, table) for label, table in tables.items()]
+    return _save(figure, output), rows
+
+
+def _plot_quantity(value, ratio, tables, column, gain):
+    """Plot one quantity of every source and its ratio to the first source."""
+    reference = next(iter(tables))
+    for index, (label, table) in enumerate(tables.items()):
+        x, y = _series(table, column, gain)
+        value.plot(x, y, marker="o", color=_color(index), label=label)
+        if label == reference:
+            continue
+        xr, values = _ratio(*_series(tables[reference], column, gain), x, y)
+        ratio.plot(xr, _clip(values), marker="o", color=_color(index))
+
+
+def _series(table, column, gain):
+    """Return intensities and finite values of one column and gain, ordered by intensity."""
+    gains = np.asarray(table["gain"]).astype(str)
+    if gain is None:
+        gain = _SWITCHED_GAIN if _SWITCHED_GAIN in gains else "HG"
+    selected = table[gains == gain]
+    x = np.asarray(selected["illumination"], float)
+    y = np.asarray(selected[column], float)
+    keep = np.isfinite(y)
+    order = np.argsort(x[keep])
+    return x[keep][order], y[keep][order]
+
+
+def _camera_numbers(label, table):
+    """Return the key numbers of one source."""
+    photons, fraction = _series(table, "trigger_fraction", "HG")
+    triggering = photons[fraction >= 0.5]
+    _, charge = _series(table, "charge", None)
+    _, spread = _series(table, "pixel_spread", None)
+    _, saturated = _series(table, "saturated_fraction", "HG")
+    return {
+        "Source": label,
+        "Lowest intensity with >= 50 % triggers (ph)": (
+            _finite(triggering[0]) if triggering.size else None
+        ),
+        "Charge at highest intensity (ct)": _finite(charge[-1]) if charge.size else None,
+        "Pixel spread at highest intensity": _finite(spread[-1], 3) if spread.size else None,
+        "Largest saturated fraction": _finite(saturated.max(), 3) if saturated.size else None,
+    }
+
+
+def plot_single_pe(sources, output):
+    """
+    Plot the pixel charge spectra at the single-pe intensity closest to 0.1 pe per pixel.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``flasher_camera_summary.ecsv`` and
+        ``flasher_spe_spectrum.ecsv``.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    summaries = _read_tables(sources, contains=_CAMERA_SUMMARY)
+    spectra = _read_tables(sources, contains=_SPE_SPECTRUM, reader=Table.read)
+    selected = {}
+    rows = []
+    for label, table in summaries.items():
+        row = _single_pe_row(table)
+        if row is None or label not in spectra:
+            continue
+        spectrum = spectra[label]
+        keep = (np.asarray(spectrum["illumination"], float) == row["illumination"]) & (
+            np.asarray(spectrum["gain"]).astype(str) == "HG"
+        )
+        selected[label] = (
+            np.asarray(spectrum["charge"], float)[keep],
+            np.asarray(spectrum["density"], float)[keep],
+        )
+        rows.append(
+            {
+                "Source": label,
+                "Flasher photons per pixel": _finite(row["illumination"]),
+                "Photoelectrons per pixel": _finite(row["photoelectrons"], 3),
+                "Charge per photoelectron (ct)": _finite(row["charge_per_pe"]),
+                "Pedestal noise (ct)": _finite(row["charge_noise"], 3),
+            }
+        )
+    if not selected:
+        return None, []
+    figure, axes = plt.subplots(
+        2,
+        1,
+        figsize=(7.0, 4.9),
+        sharex=True,
+        gridspec_kw={"height_ratios": (3.0, 1.3)},
+    )
+    reference = next(iter(selected))
+    for index, (label, (charge, density)) in enumerate(selected.items()):
+        axes[0].plot(charge, density, color=_color(index), label=label)
+        if label != reference:
+            base = np.interp(charge, *selected[reference], left=np.nan, right=np.nan)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                axes[1].plot(charge, _clip(density / base), color=_color(index))
+    axes[0].set_yscale("log")
+    axes[0].set_ylabel("Pixel charge density (HG)")
+    axes[0].grid(alpha=0.3)
+    axes[0].legend(fontsize=7)
+    _ratio_axis(axes[1], reference, "Pixel charge (counts)")
+    return _save(figure, output), rows
+
+
+def _single_pe_row(table):
+    """Return the HG row closest to 0.1 pe per pixel that has a single-pe charge (or None)."""
+    rows = [row for row in table if str(row["gain"]) == "HG" and np.isfinite(row["charge_per_pe"])]
+    if not rows:
+        return None
+    return min(rows, key=lambda row: abs(np.log(row["photoelectrons"] / 0.1)))

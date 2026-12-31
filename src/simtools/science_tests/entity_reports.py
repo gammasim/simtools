@@ -146,6 +146,29 @@ TOPICS = (
         plots.plot_flasher_response,
     ),
     Topic(
+        "flasher_camera",
+        "Camera response from the flasher scan",
+        _TELESCOPE,
+        ("flasher_response.scan", "compare.flasher_response"),
+        "All pixels: trigger fraction, charge in low and switched gain, pixel-to-pixel spread, "
+        "saturated fraction and resolution against flasher intensity. Charges are of "
+        "triggered events only.",
+        "runner:{site}/flasher_response.scan/{entity}",
+        ("flasher_camera_summary.ecsv",),
+        plots.plot_flasher_camera,
+    ),
+    Topic(
+        "flasher_single_pe",
+        "Single photoelectrons",
+        _TELESCOPE,
+        ("flasher_response.single_pe",),
+        "Pixel charges at about 0.1 photoelectrons per pixel, every event read out. "
+        "sim_telarray only: obdeect writes triggered events only.",
+        "runner:{site}/flasher_response.single_pe/{entity}",
+        ("flasher_camera_summary.ecsv", "flasher_spe_spectrum.ecsv"),
+        plots.plot_single_pe,
+    ),
+    Topic(
         "flasher_dc",
         "DC flasher illumination",
         _TELESCOPE,

@@ -30,6 +30,8 @@ from simtools.simulation_software.obdeect import simtel as obdeect_streams
 
 #: Chain option selecting the photons sim_telarray simulates (values: see the catalog).
 BYPASS_OPTICS_OPTION = "bypass_optics"
+#: Chain option reading out every light-source event.
+FORCED_READOUT_OPTION = "forced_readout"
 #: Option values: sim_telarray optics on the photons of the source (default); photons at the
 #: camera entrance (Bypass_Optics 1 or 2 from the mirror class); camera only (Bypass_Optics 3).
 BYPASS_NONE = "none"
@@ -168,7 +170,7 @@ def _array_instances(stage_class, inputs, label, mode, zero_extinction):
     ]
 
 
-def _light_instances(stage_class, inputs, mode, zero_extinction):
+def _light_instances(stage_class, inputs, mode, zero_extinction, forced_readout=False):
     """Return the sim_telarray stage of a light-emission run (one telescope)."""
     calibration = inputs.calibration
     telescope_model = calibration.telescope_model
@@ -180,6 +182,7 @@ def _light_instances(stage_class, inputs, mode, zero_extinction):
             atmospheric_transmission=_transmission_file(
                 zero_extinction, calibration.site_model, inputs.context
             ),
+            forced_readout=forced_readout,
         )
     ]
 
@@ -251,8 +254,11 @@ class SimTelArrayStage(CatalogStage):
         if mode == BYPASS_CAMERA_ONLY:
             _check_camera_only_build(inputs.context)
         zero_extinction = bool(inputs.chain.skipped_factors(cls.name))
+        forced_readout = inputs.options_of(cls.name).get(FORCED_READOUT_OPTION, False)
         if inputs.calibration is not None:
-            return _light_instances(cls, inputs, mode, zero_extinction)
+            return _light_instances(cls, inputs, mode, zero_extinction, forced_readout)
+        if forced_readout:
+            raise ValueError(f"Option {FORCED_READOUT_OPTION!r} applies to light sources only.")
         return _array_instances(cls, inputs, label, mode, zero_extinction)
 
     def prepare(self, run_number, input_file=None, output=None):
@@ -551,6 +557,8 @@ class LightSimTelArrayStage:
         other sources); an explicit zero selects native optics.
     atmospheric_transmission : str or Path or None
         Zero-depth transmission table read by sim_telarray (None: none).
+    forced_readout : bool
+        Read out every event with sim_telarray's forced fake trigger.
     """
 
     streams = False
@@ -561,6 +569,7 @@ class LightSimTelArrayStage:
         calibration,
         bypass=OpticsBypass(),
         atmospheric_transmission=None,
+        forced_readout=False,
     ):
         """Initialize LightSimTelArrayStage."""
         self.name = stage_class.name
@@ -569,6 +578,7 @@ class LightSimTelArrayStage:
         self.calibration = calibration
         self.bypass = bypass
         self.atmospheric_transmission = atmospheric_transmission
+        self.forced_readout = forced_readout
         self.file_list = {}
 
     def prepare(self, run_number, input_file=None, output=None):
@@ -663,6 +673,8 @@ class LightSimTelArrayStage:
             parts.extend(["-C", f"{key}={value}"])
         # Native light-emission runs omit Bypass_Optics.
         parts.extend(replace(self.bypass, level=level or None).arguments())
+        if self.forced_readout:
+            parts.extend(["-C", "force_fake_trigger=1", "-C", "fake_trigger=0"])
 
         input_file = input_file or service.get_file_name(file_type="iact_output")
         output_file = service.get_file_name(file_type="sim_telarray_output")
