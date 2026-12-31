@@ -343,7 +343,7 @@ def _build_options_from_files(build_option_files):
             options.update(
                 _sanitize_build_options(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
             )
-    return software_versions.normalize_build_options(options)
+    return options
 
 
 def _write_manifest(manifest, output_file):

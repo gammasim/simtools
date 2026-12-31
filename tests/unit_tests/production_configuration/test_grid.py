@@ -1002,9 +1002,9 @@ def test_add_lookup_limits_to_point_uses_engine_lookup_nsb_rate():
     engine._limits_lookup = Mock(lookup_field_units=None)
     engine._limits_lookup.interpolate_point.return_value = (
         {
-            "lower_energy_threshold": 0.02,
-            "upper_scatter_radius": 120.0,
-            "viewcone_radius": 3.5,
+            "lower_energy_limit": 0.02 * u.TeV,
+            "upper_radius_limit": 120.0 * u.m,
+            "viewcone_radius": 3.5 * u.deg,
         },
         False,
     )

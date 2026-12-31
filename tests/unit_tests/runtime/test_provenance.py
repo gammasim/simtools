@@ -180,9 +180,9 @@ def test_write_development_dependency_manifest(mocker, monkeypatch, tmp_test_dir
     project_file = tmp_test_directory / "pyproject.toml"
     project_file.write_text('[project]\ndependencies = ["astropy>=7", "numpy"]\n', encoding="utf-8")
     corsika_options = tmp_test_directory / "corsika_build_opts.yml"
-    corsika_options.write_text("corsika_version: '78010'\nbuild_date: ignored\n", encoding="utf-8")
+    corsika_options.write_text("corsika_build_id: '78010'\nbuild_date: ignored\n", encoding="utf-8")
     simtel_options = tmp_test_directory / "simtel_build_opts.yml"
-    simtel_options.write_text("simtel_version: v2025-11-30-rc\n", encoding="utf-8")
+    simtel_options.write_text("simtel_tag: v2025-11-30-rc\n", encoding="utf-8")
     mocker.patch(
         "simtools.runtime.provenance._distribution_version",
         side_effect=lambda package: {"pip": "26.1.2", "astropy": "8.0.0", "numpy": "2.5.0"}.get(
