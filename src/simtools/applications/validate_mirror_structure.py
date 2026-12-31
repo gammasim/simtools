@@ -7,8 +7,7 @@ the number of mirror facets, the mirror area, the camera-body cross section and 
 or parameterised structural shadowing are calculated from the model parameters. No
 simulation software is run.
 
-Example
--------
+Run it for one telescope with:
 
 .. code-block:: console
 
