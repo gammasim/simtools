@@ -6,21 +6,41 @@ from dataclasses import replace
 from pathlib import Path
 
 import yaml
+from packaging.version import Version
 
+from simtools.production_configuration.jobs_io import read_job_grid
+from simtools.runtime.provenance import runtime_software
 from simtools.science_tests import definitions as defs
-from simtools.science_tests.execution import execute_tests, log_planned, prepare_test
+from simtools.science_tests.acceptance import UNDERPOWERED, evaluate_products, matched_files
+from simtools.science_tests.comparison_policy import (
+    apply_policy,
+    lacks_reference,
+    reference_bundles,
+    test_bundle,
+    validate_comparisons,
+)
+from simtools.science_tests.execution import (
+    PASSED,
+    execute_tests,
+    log_planned,
+    missing_reference,
+    prepare_test,
+    selected_telescopes,
+)
 from simtools.science_tests.preflight import (
-    DECLARED_AXIS_KEY,
     check_declared_axis,
+    check_scheduler_access,
+    provenance_from_release,
     run_worker_canary,
     validate_context_paths,
 )
-from simtools.science_tests.reports import REPORTS_DIRECTORY, release_summary, write_summary
+from simtools.science_tests.reports import release_summary, write_summary
 from simtools.utils.general import get_uuid
+from simtools.utils.value_conversion import replace_placeholders_recursively
 
 _ENCODING = "utf-8"
 _PRODUCES_PRODUCTION = "produces_production"
-_FAILED = {"fail", "incomplete", "blocked"}
+_FAILED = {"fail", "incomplete", "blocked", UNDERPOWERED}
 _STATUS = "status"
 _SITES_DIRECTORY = "sites"
 
@@ -40,6 +60,7 @@ def run_release(
     overwrite=False,
     recover_production=False,
     application_args=None,
+    flavour=None,
 ):
     """Validate and run the selected site/test pairs of one release.
 
@@ -66,7 +87,10 @@ def run_release(
     recover_production : bool
         Resubmit only failed jobs from finished HTCondor science-test productions.
     application_args : dict or None
-        Common runner arguments such as model-source and environment overrides.
+        Common runner arguments. Set resume_release to resolve prerequisites,
+        require reviewed production grids and wait for collection.
+    flavour : str or None
+        Release flavour to run; required if the release defines flavours.
 
     Returns
     -------
@@ -80,47 +104,40 @@ def run_release(
     RuntimeError
         A selected test failed or is incomplete.
     """
-    bundle = defs.load_release(release_dir, template_dir, context_file)
+    resume = _resume_requested(release_dir, application_args, overwrite)
+    bundle = defs.load_release(release_dir, template_dir, context_file, flavour)
+    validate_comparisons(bundle)
     selected_sites = defs.select(sites, bundle.suites, "site")
     selected_tests = None if tests is None else defs.select(tests, bundle.catalogue, "test")
     pairs = [
         (site, test_id)
         for site in selected_sites
-        for test_id in _site_tests(bundle, site, selected_tests)
+        for test_id in _site_tests(bundle, site, selected_tests, resume)
     ]
-    production = [
-        test_id for _, test_id in pairs if bundle.catalogue[test_id].get(_PRODUCES_PRODUCTION)
-    ]
-    if (
-        production
-        and not dry_run
-        and not (allow_production and set(production) <= set(selected_tests or []))
-    ):
-        raise ValueError(
-            f"Select production tests {sorted(set(production))} explicitly with --test and "
-            "--allow_production after reviewing the generated grid."
-        )
-    defs.validate_context(
-        bundle, any(defs.test_definition(bundle, test_id)["uses_baseline"] for _, test_id in pairs)
-    )
-    _check_declared_axis(bundle)
+    production = _authorize(bundle, pairs, selected_tests, dry_run, allow_production, resume)
+    _validate_contexts(bundle, {test_id for _, test_id in pairs})
+    software = {}
+    for reference in (bundle, *reference_bundles(bundle).values()):
+        _check_declared_axis(reference, software)
     preflight_bundle = bundle
     bundle = _apply_run_label(bundle, (application_args or {}).get("run_label"))
     application_args = defs.model_source_arguments(application_args, bundle)
     run_id = get_uuid()
     prepared = [
-        prepare_test(bundle, site, test_id, application_args, run_id) for site, test_id in pairs
+        prepare_test(test_bundle(bundle, test_id), site, test_id, application_args, run_id)
+        for site, test_id in pairs
     ]
+    if resume:
+        _validate_resume(bundle, prepared, preflight_bundle.context)
     if dry_run:
         for test in prepared:
             log_planned(test)
         results = [test.result for test in prepared]
     else:
         if production:
-            _preflight(preflight_bundle, prepared, preflight)
-        results = execute_tests(
-            prepared, bundle.catalogue, bundle.release_dir, run_id, overwrite, recover_production
-        )
+            check_scheduler_access()
+            _preflight(preflight_bundle, prepared, preflight or resume)
+        results = _run_prepared(bundle, prepared, run_id, overwrite, recover_production, resume)
     model_source = {
         key: str(application_args[key])
         for key in defs.MODEL_SOURCE_KEYS
@@ -130,8 +147,12 @@ def run_release(
         bundle, results, dry_run, defs.campaign_signature(bundle, model_source)
     )
     if not dry_run:
-        write_summary(bundle.release_dir / REPORTS_DIRECTORY, summary)
-    failures = [result for result in results if result[_STATUS] in _FAILED]
+        summary["software"] = _runtime_software(
+            bundle.context.get(defs.CONTAINER_IMAGE_PATH), software
+        )
+        write_summary(defs.runner_path(bundle, bundle.flavour), summary)
+    failed = _FAILED | {"pending"} if resume else _FAILED
+    failures = [result for result in results if result[_STATUS] in failed]
     if failures:
         details = "; ".join(
             f"{r['id']}: {r.get('error') or r.get('reason') or r[_STATUS]}" for r in failures
@@ -140,20 +161,223 @@ def run_release(
     return summary
 
 
-def _check_declared_axis(bundle):
+def _validate_contexts(bundle, test_ids):
+    """Check the paths of each selected test with its own reference."""
+    for test_id in sorted(test_ids):
+        definition = defs.test_definition(bundle, test_id)
+        uses_reference = definition["uses_baseline"] and not lacks_reference(definition)
+        defs.validate_context(test_bundle(bundle, test_id), uses_reference)
+
+
+def _resume_requested(release_dir, application_args, overwrite):
+    """Reject ambiguous paths and incompatible modes before resolving templates."""
+    if not str(release_dir).strip():
+        raise ValueError("--release_dir requires a non-empty path.")
+    resume = (application_args or {}).get("resume_release", False)
+    if resume and overwrite:
+        raise ValueError("--resume_release cannot be combined with --overwrite.")
+    return resume
+
+
+def _authorize(bundle, pairs, selected, dry_run, allow, resume):
+    """Require explicit approval before any production, including implicit dependencies."""
+    production = {name for _, name in pairs if bundle.catalogue[name].get(_PRODUCES_PRODUCTION)}
+    if production and not dry_run and not (allow and (resume or production <= set(selected or []))):
+        raise ValueError(
+            f"Select production tests {sorted(production)} explicitly with --test or "
+            "use --resume_release, with --allow_production after reviewing the generated grid."
+        )
+    return production
+
+
+def _run_prepared(bundle, prepared, run_id, overwrite, recover, resume):
+    """Keep reviewed grids immutable while running the rest of the dependency graph."""
+    reused = []
+    remaining = []
+    for test in prepared:
+        if resume and _reuses_products(test):
+            evaluated = evaluate_products(test.definition, test.replacements)
+            reused.append(
+                test.result
+                | apply_policy(evaluated, test.definition["comparison"])
+                | {"execution": "reused"}
+            )
+        else:
+            remaining.append(test)
+    return reused + execute_tests(remaining, bundle.catalogue, run_id, overwrite, recover)
+
+
+def _reuses_products(test):
+    """Return whether a resumed test is evaluated from its products instead of executed.
+
+    Production inputs are kept, except for a comparison without reference: it is reported
+    ``no_reference`` as in a normal run.
+    """
+    return bool(
+        test.definition.get("affects_production")
+        and not lacks_reference(test.definition)
+        and not missing_reference(test)
+    )
+
+
+def _validate_resume(bundle, prepared, context):
+    """Collect host-side errors for every site before any worker is submitted."""
+    errors = []
+    try:
+        validate_context_paths(context)
+    except ValueError as exc:
+        errors.append(str(exc))
+    for test in prepared:
+        try:
+            _validate_inputs(bundle, test)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{test.result['id']}: {exc}")
+    if errors:
+        raise ValueError("Release preflight failed:\n- " + "\n- ".join(errors))
+
+
+def _validate_inputs(bundle, test):
+    """Require baseline products, immutable reviewed grids and resolvable inputs."""
+    absent = bundle.flavour and missing_reference(test)
+    if not lacks_reference(test.definition) and not absent:
+        _check_baseline_products(bundle, test)
+    if _reuses_products(test):
+        checked = evaluate_products(test.definition, test.replacements)
+        if checked[_STATUS] not in PASSED:
+            raise ValueError(checked["reason"])
+    if not test.definition.get(_PRODUCES_PRODUCTION):
+        return
+    _validate_runtime(bundle.release, test.result)
+    for runtime in test.result.get("additional_runtimes", []):
+        _validate_runtime(bundle.release, runtime)
+    for application in test.workflow["applications"]:
+        path = application["configuration"]["job_grid_file"]
+        rows, metadata = read_job_grid(path)
+        _validate_grid(bundle.release, test.site, path, rows, metadata)
+
+
+def _check_baseline_products(bundle, test):
+    """Check site products and every telescope required by a bias scan."""
+    for pattern in test.definition.get("requires", []):
+        if "__SCIENCE_BASELINE" in pattern:
+            expanded = replace_placeholders_recursively(pattern, test.replacements)
+            telescopes = selected_telescopes(bundle.suites[test.site], test.test_id)
+            if "/bias_curves/*/" in pattern and telescopes:
+                for telescope in telescopes:
+                    matched_files(expanded.replace("/bias_curves/*/", f"/bias_curves/{telescope}/"))
+            else:
+                matched_files(expanded)
+
+
+def _validate_runtime(release, result):
+    """Check a readable image, matching runtime and resolvable model source."""
+    provenance = result["provenance"]
+    image = provenance["container_image"]
+    if not image["sha256"]:
+        raise ValueError(f"Cannot verify production image: {image['reason']}")
+    models = provenance["simulation_models"]
+    version = release.get("simtools_version")
+    runtime = result["dependency_compatibility"]["target_simtools"]
+    if version and not _matches_release_version(runtime, version, "Production image"):
+        raise ValueError(f"Production image runs simtools {runtime}, expected {version}.")
+    revision = release.get(defs.MODELS_GIT_REVISION)
+    if revision and (models["requested_revision"] != revision or not models["resolved_commit"]):
+        raise ValueError(f"Cannot verify model revision {revision}: {models['reason']}")
+
+
+def _matches_release_version(observed, expected, source):
+    """Return whether simtools ``observed`` may produce release ``expected``.
+
+    Untagged builds made before the release tag (local, development or post-release versions
+    of the previous minor release) are accepted with a warning.
+    """
+    observed_version, expected_version = Version(observed), Version(expected)
+    if observed_version.base_version == expected:
+        return True
+    untagged = observed_version.local or observed_version.is_devrelease
+    untagged = untagged or observed_version.is_postrelease
+    previous_minor = (expected_version.major, expected_version.minor - 1)
+    if untagged and (observed_version.major, observed_version.minor) == previous_minor:
+        logger.warning(
+            f"{source} runs untagged simtools {observed}; accepted for release {expected}."
+        )
+        return True
+    return False
+
+
+def _validate_grid(release, site, path, rows, metadata):
+    """Check all submitted rows and the generating software against release declarations."""
+    if not rows or metadata.get("site", "").lower() != site.lower():
+        raise ValueError(f"Expected a non-empty grid for {site} in {path}.")
+    if not release.get(defs.DECLARED_AXIS_KEY):
+        return
+    expected = provenance_from_release(release)
+    ctao = metadata.get("ctao", {})
+    software = ctao.get("activity", {}).get("software", {})
+    configuration = ctao.get("context", {}).get("application_configuration", {})
+    version = software.get("version")
+    if version and expected["simtools"]:
+        if _matches_release_version(version, expected["simtools"], f"Grid {path}"):
+            version = expected["simtools"]
+    observed = {
+        "simtools": Version(version).base_version if version else None,
+        "models_revision": configuration.get("arguments", {}).get(defs.MODELS_GIT_REVISION),
+        "simulation_software": metadata.get("simulation_software"),
+    }
+    for index, row in enumerate(rows, start=1):
+        observed["model_version"] = row.get("model_version")
+        observed["interaction_model"] = (
+            f"{row.get('corsika_he_interaction')}/{row.get('corsika_le_interaction')}"
+        )
+        for axis, value in observed.items():
+            if expected[axis] != value:
+                raise ValueError(
+                    f"{path} row {index}: {axis} is {value!r}, expected {expected[axis]!r}. "
+                    "Regenerate and review the grid before submission."
+                )
+
+
+def _runtime_software(image, cache):
+    """Return the software versions of a runtime image, reading each image once."""
+    key = str(image) if image else None
+    if key not in cache:
+        cache[key] = runtime_software(image)
+    return cache[key]
+
+
+def _check_declared_axis(bundle, software):
     """Check a release that declares ``declared_axis`` against its baseline release.
 
     The baseline ``release.yml`` is read from the sibling version directory of the release,
-    ``<versions>/<baseline>/<release directory name>/release.yml``.
+    ``<versions>/<baseline>/<release directory name>/release.yml``. Simulation-software
+    versions are read from the candidate image and the baseline image
+    (``__SCIENCE_BASELINE_IMAGE_PATH__``), or from the host installation when neither is
+    configured. They are unknown for a baseline without image when the candidate has one.
+    A reference flavour shares the image of its release.
     """
-    if bundle.release.get(DECLARED_AXIS_KEY) is None:
+    if bundle.release.get(defs.DECLARED_AXIS_KEY) is None:
+        return
+    if bundle.flavour and not bundle.context.get(defs.BASELINE_PATH):
+        return
+    candidate_image = bundle.context.get(defs.CONTAINER_IMAGE_PATH)
+    candidate = _runtime_software(candidate_image, software)
+    if bundle.reference_flavour:
+        release = defs.load_yaml(bundle.release_dir / defs.RELEASE_FILE)
+        reference = defs.merge_flavour(release, bundle.reference_flavour)
+        check_declared_axis(bundle.release, reference, candidate, candidate)
         return
     baseline_dir = defs.baseline_release_dir(bundle)
     if baseline_dir is None:
-        raise ValueError(f"A release with {DECLARED_AXIS_KEY} requires a baseline release.")
+        raise ValueError(f"A release with {defs.DECLARED_AXIS_KEY} requires a baseline release.")
     baseline = defs.load_yaml(baseline_dir / defs.RELEASE_FILE)
     defs.validate_config(baseline, "release.schema.yml")
-    check_declared_axis(bundle.release, baseline)
+    if bundle.flavour in baseline.get("flavours", {}):
+        baseline = defs.merge_flavour(baseline, bundle.flavour)
+    baseline_image = bundle.context.get(defs.BASELINE_IMAGE_PATH)
+    baseline_software = {}
+    if baseline_image or not candidate_image:
+        baseline_software = _runtime_software(baseline_image, software)
+    check_declared_axis(bundle.release, baseline, candidate, baseline_software)
 
 
 def _apply_run_label(bundle, label):
@@ -172,11 +396,13 @@ def _apply_run_label(bundle, label):
     return labeled
 
 
-def _site_tests(bundle, site, selected_tests):
+def _site_tests(bundle, site, selected_tests, resume):
     """Return the selected (or required) tests of a site in dependency order."""
     tests = bundle.suites[site]["required_tests"] if selected_tests is None else selected_tests
     return [
-        test_id for test_id in defs.dependency_order(tests, bundle.catalogue) if test_id in tests
+        test_id
+        for test_id in defs.dependency_order(tests, bundle.catalogue)
+        if resume or test_id in tests
     ]
 
 

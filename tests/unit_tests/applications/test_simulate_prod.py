@@ -579,6 +579,24 @@ def test_application_parser_registers_base_seed():
     assert parser.parse_args(["--base_seed", "42"]).base_seed == 42
 
 
+def test_resume_requires_asynchronous_grid(monkeypatch, job_grid_file, capsys):
+    with pytest.raises(SystemExit):
+        _parse_with_args(monkeypatch, _job_grid_args(job_grid_file, "--resume_submission"))
+    assert "requires an HTCondor grid" in capsys.readouterr().err
+
+
+def test_resume_empty_grid_rejected(tmp_test_directory):
+    with pytest.raises(ValueError, match="non-empty grid"):
+        app._execute_job_grid(
+            {
+                "_job_grid_rows": [],
+                "output_path": tmp_test_directory,
+                "backend": "htcondor",
+                "resume_submission": True,
+            }
+        )
+
+
 def _metadata_args(**updates):
     args = {
         "array_layout_name": "CTAO-South-Alpha",

@@ -92,7 +92,7 @@ def resolve_prepared_resource_paths(value, prepared_resources_path):
     Raises
     ------
     ValueError
-        If a prepared-resource reference escapes its preparation directory.
+        If a reference escapes its directory or a wildcard does not match exactly one file.
     """
     prepared_resources_path = Path(prepared_resources_path).resolve()
     if isinstance(value, dict):
@@ -109,6 +109,15 @@ def resolve_prepared_resource_paths(value, prepared_resources_path):
         relative_path = Path(match.group(1))
         if relative_path.is_absolute() or ".." in relative_path.parts:
             raise ValueError(f"Invalid prepared-resource path: {relative_path.as_posix()}")
+        if "*" in relative_path.name:
+            matches = [
+                path for path in prepared_resources_path.glob(str(relative_path)) if path.is_file()
+            ]
+            if len(matches) != 1:
+                raise ValueError(
+                    f"Expected one prepared file for {relative_path}, found {len(matches)}."
+                )
+            return str(matches[0])
         return str(prepared_resources_path / relative_path)
 
     return _PREPARED_RESOURCE_PATTERN.sub(_resolve, value)
@@ -288,7 +297,9 @@ def _prepare_test_options(config, output_path, model_version=None, test_resource
 def _relocate_output_paths(config, output_path):
     """Relocate configured output directories and paths beneath them together."""
     output_roots = [
-        Path(config[key]) for key in ("output_path", "grid_output_path") if key in config
+        Path(config[key])
+        for key in ("output_path", "grid_output_path", "output_dir")
+        if key in config
     ]
     for key, value in config.items():
         if not isinstance(value, str | Path):

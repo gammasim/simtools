@@ -21,6 +21,7 @@ from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.model.model_utils import export_model_files
 from simtools.model.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
+from simtools.model.telescope_model import trigger_threshold_parameter
 from simtools.runtime import provenance
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simulation_software.atmosphere import export_atmosphere_files
@@ -433,10 +434,35 @@ def _simulation_metadata(array_model, telescope_ids, context=None):
     telescopes = {}
     if len(set(telescope_ids.values())) == len(telescope_ids):
         telescopes = {
-            stream_id: {"optics_config_variant": name, "camera_config_variant": name}
+            stream_id: {
+                "optics_config_variant": name,
+                "camera_config_variant": name,
+                **_trigger_metadata(array_model.telescope_models[name].parameters),
+            }
             for name, stream_id in telescope_ids.items()
         }
     return {"global": global_values, "telescopes": telescopes}
+
+
+def _trigger_metadata(parameters):
+    """
+    Return the trigger type and its active threshold, as sim_telarray records them.
+
+    Parameters
+    ----------
+    parameters : dict
+        Model parameters of the telescope.
+
+    Returns
+    -------
+    dict
+        ``default_trigger`` and the threshold parameter of that trigger (empty if unknown).
+    """
+    trigger = parameters.get("default_trigger", {}).get("value")
+    threshold = trigger_threshold_parameter(trigger) if trigger is not None else None
+    if threshold is None or threshold not in parameters:
+        return {}
+    return {"default_trigger": trigger, threshold: parameters[threshold]["value"]}
 
 
 def _installed_version(distribution):

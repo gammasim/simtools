@@ -106,29 +106,6 @@ def test_read_non_ecsv_table_data_from_file_raises():
         plot_tables.read_table_data(config, Path(TEST_RESOURCES_GENERATED) / "model_parameters")
 
 
-@mock.patch("simtools.visualization.plot_tables.legacy_data_handler.read_legacy_data_as_table")
-def test_read_table_data_from_file(mock_read_legacy_data_as_table):
-    config = {
-        "tables": [
-            {
-                "label": "test_table",
-                "file_name": "test_file",
-                "type": "legacy_csv",
-                "column_x": "x",
-                "column_y": "y",
-            },
-        ]
-    }
-    mock_table = Table({"x": [1.0], "y": [2.0]})
-    mock_read_legacy_data_as_table.return_value = mock_table
-
-    result = plot_tables.read_table_data(config, None)
-
-    mock_read_legacy_data_as_table.assert_called_once_with("test_file", "legacy_csv")
-    assert result["test_table"].dtype.names == ("x", "y")
-    assert result["test_table"][0].tolist() == (1.0, 2.0)
-
-
 def test_read_table_data_from_model_repository(run_context):
     config = {
         "tables": [
@@ -192,13 +169,12 @@ def test_export_model_file_with_model_export_path(tmp_test_directory):
 
 
 def test_read_table_and_normalize(tmp_test_directory):
-    test_file = Path(tmp_test_directory) / "single_pe.csv"
-    test_file.write_text("amplitude,response\n0.0,1.0\n1.0,2.0\n", encoding="utf-8")
+    test_file = Path(tmp_test_directory) / "single_pe.ecsv"
+    Table({"amplitude": [0.0, 1.0], "response": [1.0, 2.0]}).write(test_file, format="ascii.ecsv")
     config = {
         "tables": [
             {
                 "file_name": test_file.name,
-                "type": "legacy_lst_single_pe",
                 "label": "test_table",
                 "column_x": "amplitude",
                 "column_y": "response",

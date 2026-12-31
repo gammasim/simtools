@@ -9,7 +9,6 @@ import yaml
 
 from simtools.io import ascii_handler
 from simtools.runtime import context as run_context
-from simtools.runtime import software_catalog
 from simtools.utils import general as gen
 from simtools.version import __version__
 
@@ -28,16 +27,6 @@ SIMTEL_METADATA_BUILD_OPTION_KEYS = {
     "iact_atmo_version",
     "simtel_tag",
     "stdtools_tag",
-}
-
-
-LEGACY_BUILD_OPTION_KEYS = {
-    "corsika_config_version": "corsika_config_tag",
-    "corsika_opt_patch_version": "corsika_opt_patch_tag",
-    "corsika_version": "corsika_build_id",
-    "hessio_version": "hessio_tag",
-    "simtel_version": "simtel_tag",
-    "stdtools_version": "stdtools_tag",
 }
 
 
@@ -227,12 +216,7 @@ def get_build_options(run_time=None, context=None):
     """
     Return CORSIKA / sim_telarray config and build options.
 
-    For CORSIKA / sim_telarray build for simtools version >0.25.0:
-    expects build_opts.yml file in each CORSIKA and sim_telarray
-    directories.
-
-    For CORSIKA / sim_telarray build for simtools version <=0.25.0:
-    expects a build_opts.yml file in the sim_telarray directory.
+    Expects a build_opts.yml file in each of the CORSIKA and sim_telarray directories.
 
     Parameters
     ----------
@@ -253,28 +237,11 @@ def get_build_options(run_time=None, context=None):
         try:
             build_opts.update(_get_build_options_from_file(path / "build_opts.yml", run_time))
         except FileNotFoundError, TypeError, ValueError:
-            # legacy fallback only for the response software (sim_telarray)
-            if package in software_catalog.response_software():
-                try:
-                    legacy_path = path.parent / "build_opts.yml"
-                    build_opts.update(_get_build_options_from_file(legacy_path, run_time))
-                except FileNotFoundError, TypeError, ValueError:
-                    _logger.debug(f"No build options found for {package}.")
+            _logger.debug(f"No build options found for {package}.")
     if not build_opts:
         raise FileNotFoundError("No build option file found.")
 
-    return normalize_build_options(build_opts)
-
-
-def normalize_build_options(build_options):
-    """Return canonical build-option names while accepting old image metadata."""
-    normalized = {
-        key: value for key, value in build_options.items() if key not in LEGACY_BUILD_OPTION_KEYS
-    }
-    for legacy_key, canonical_key in LEGACY_BUILD_OPTION_KEYS.items():
-        if canonical_key not in normalized and legacy_key in build_options:
-            normalized[canonical_key] = build_options[legacy_key]
-    return normalized
+    return build_opts
 
 
 def _get_package_path(package, context=None):

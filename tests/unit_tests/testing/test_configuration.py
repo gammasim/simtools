@@ -180,6 +180,19 @@ def test_resolve_prepared_resource_paths(tmp_test_directory):
     }
 
 
+def test_prepared_filename_pattern_requires_one_match(tmp_test_directory):
+    directory = Path(tmp_test_directory)
+    pattern = "${prepared:pedestals_*.simtel.zst}"
+    with pytest.raises(ValueError, match=r"Expected one prepared file.*found 0"):
+        configuration.resolve_prepared_resource_paths(pattern, directory)
+    first = directory / "pedestals_7.simtel.zst"
+    first.touch()
+    assert configuration.resolve_prepared_resource_paths(pattern, directory) == str(first)
+    (directory / "pedestals_8.simtel.zst").touch()
+    with pytest.raises(ValueError, match=r"Expected one prepared file.*found 2"):
+        configuration.resolve_prepared_resource_paths(pattern, directory)
+
+
 def test_resolve_prepared_resource_paths_handles_lists_and_scalars(tmp_test_directory):
     prepared_resources_path = Path(tmp_test_directory) / "prepared-resources"
     resolved = configuration.resolve_prepared_resource_paths(
@@ -203,6 +216,8 @@ def test_prepare_test_options_relocates_output_paths(tmp_test_directory):
     config = {
         "output_path": "results",
         "grid_output_path": "grid",
+        "output_dir": "review",
+        "review_figure": "review/figures/plot.png",
         "figure_file": "results/plots",
         "nsb_table_file": "results/nsb.ecsv",
         "proton_table_file": "results/proton.ecsv",

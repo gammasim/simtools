@@ -180,9 +180,9 @@ def test_write_development_dependency_manifest(mocker, monkeypatch, tmp_test_dir
     project_file = tmp_test_directory / "pyproject.toml"
     project_file.write_text('[project]\ndependencies = ["astropy>=7", "numpy"]\n', encoding="utf-8")
     corsika_options = tmp_test_directory / "corsika_build_opts.yml"
-    corsika_options.write_text("corsika_version: '78010'\nbuild_date: ignored\n", encoding="utf-8")
+    corsika_options.write_text("corsika_build_id: '78010'\nbuild_date: ignored\n", encoding="utf-8")
     simtel_options = tmp_test_directory / "simtel_build_opts.yml"
-    simtel_options.write_text("simtel_version: v2025-11-30-rc\n", encoding="utf-8")
+    simtel_options.write_text("simtel_tag: v2025-11-30-rc\n", encoding="utf-8")
     mocker.patch(
         "simtools.runtime.provenance._distribution_version",
         side_effect=lambda package: {"pip": "26.1.2", "astropy": "8.0.0", "numpy": "2.5.0"}.get(
@@ -209,3 +209,46 @@ def test_write_development_dependency_manifest(mocker, monkeypatch, tmp_test_dir
     }
     assert manifest["container"] == {"base_image": "alma:9"}
     assert Path(str(output)).with_suffix(".json.sha256").is_file()
+
+
+MANIFEST = {
+    "simtools": {"version": "0.41.0"},
+    "build_options": {"corsika_source_tag": "v7.8050", "simtel_tag": "v2025-11-30-rc"},
+    "runtime": {"direct_python_dependencies": {"obdeect": "0.20.1"}},
+}
+
+
+def test_software_versions_of_reads_each_registered_package():
+    assert provenance.software_versions_of(MANIFEST) == {
+        "corsika7": "v7.8050",
+        "corsika8": provenance.NOT_INSTALLED,
+        "sim_telarray": "v2025-11-30-rc",
+        "obdeect": "0.20.1",
+    }
+    assert set(provenance.software_versions_of({"runtime": None}).values()) == {
+        provenance.NOT_INSTALLED
+    }
+
+
+def test_runtime_software_of_image_reads_its_manifest(mocker):
+    run = mocker.patch("subprocess.run")
+    run.return_value.returncode = 0
+    run.return_value.stdout = json.dumps(MANIFEST)
+
+    software = provenance.runtime_software(Path("images") / "prod.sif")
+
+    assert run.call_args.args[0][:4] == ["apptainer", "exec", "--cleanenv", "images/prod.sif"]
+    assert software[provenance.IMAGE_KEY] == "prod.sif"
+    assert software["simtools"] == "0.41.0"
+    assert software["corsika7"] == "v7.8050"
+
+
+def test_runtime_software_of_host_reads_configured_manifest(monkeypatch, tmp_test_directory):
+    manifest_path = tmp_test_directory / "manifest.json"
+    manifest_path.write_text(json.dumps(MANIFEST), encoding="utf-8")
+    monkeypatch.setenv("SIMTOOLS_DEPENDENCY_MANIFEST", str(manifest_path))
+
+    software = provenance.runtime_software()
+
+    assert software[provenance.IMAGE_KEY] is None
+    assert software["obdeect"] == "0.20.1"

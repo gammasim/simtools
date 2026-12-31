@@ -23,6 +23,16 @@ SITES_NORTH_YML = "sites/north.yml"
 SOUTH = "south"
 
 ENCODING = "utf-8"
+
+
+def runner_dir(campaign, label=None):
+    """Return the runner output directory of the candidate release, optionally labelled."""
+    bundle = defs.load_release(campaign[RELEASE_DIR], context_file=campaign[CONTEXT_FILE])
+    if label is None:
+        return defs.runner_path(bundle)
+    return Path(bundle.context[defs.CANDIDATE_PATH]) / "variants" / label / "runner"
+
+
 TEMPLATE = defs.TEMPLATE_DIRECTORY
 CONTEXT_TEMPLATE = "context.example.yml"
 NORTH = "north"
@@ -117,7 +127,7 @@ def test_dry_run_plans_required_tests_without_writes(campaign, successful_workfl
     assert {result[STATUS] for result in summary[RESULTS]} == {"planned"}
     assert len(summary[RESULTS]) == 2
     assert not successful_workflow
-    assert not (campaign[RELEASE_DIR] / REPORTS).exists()
+    assert not runner_dir(campaign).exists()
 
 
 def test_run_writes_summary_and_keeps_subset_results(campaign, successful_workflow):
@@ -128,9 +138,12 @@ def test_run_writes_summary_and_keeps_subset_results(campaign, successful_workfl
     assert results_by_id(second)[COMPARE_NORTH][STATUS] == "warn"
     assert results_by_id(second)["compare.south"][RUN_ID] != first[RESULTS][0][RUN_ID]
     assert first["qualified"] is False
-    reports = campaign[RELEASE_DIR] / REPORTS
-    assert json.loads((reports / "release-summary.json").read_text(encoding=ENCODING))
-    assert "acceptance.md" in {path.name for path in (reports / NORTH / COMPARE).iterdir()}
+    runner = runner_dir(campaign)
+    written = json.loads((runner / "release-summary.json").read_text(encoding=ENCODING))
+    # Without a container image, the host installation is recorded.
+    assert written["software"]["container_image"] is None
+    assert written["software"]["simtools"]
+    assert "acceptance.md" in {path.name for path in (runner / NORTH / COMPARE).iterdir()}
 
 
 def test_rerunning_dependency_invalidates_dependent_result(campaign, successful_workflow):
@@ -168,6 +181,7 @@ def test_production_requires_explicit_selection_and_preflight(campaign, mocker, 
     mocker.patch("simtools.science_tests.execution.preview", return_value={})
     execute = mocker.patch.object(campaign_runner, "execute_tests", return_value=[])
     validate = mocker.patch.object(campaign_runner, "validate_context_paths")
+    scheduler = mocker.patch.object(campaign_runner, "check_scheduler_access")
     canary = mocker.patch.object(campaign_runner, "run_worker_canary")
     with caplog.at_level(logging.WARNING):
         campaign_runner.run_release(**campaign, tests=[DERIVE], allow_production=True)
@@ -175,6 +189,7 @@ def test_production_requires_explicit_selection_and_preflight(campaign, mocker, 
     campaign_runner.run_release(**campaign, tests=[DERIVE], allow_production=True, preflight=True)
 
     validate.assert_called_once()
+    scheduler.assert_called()
     assert [call.args[0].site for call in canary.call_args_list] == [NORTH, SOUTH]
     assert canary.call_args.args[2].parts[-2:] == ("preflight", SOUTH)
     assert execute.call_count == 2
@@ -213,10 +228,10 @@ def test_labeled_run_isolates_data_and_reports(campaign, successful_workflow):
     result = results_by_id(labeled)["derive.north"]
     assert "/variants/non-linear/" in result["execution_provenance"]
     assert original_result["execution_provenance"] != result["execution_provenance"]
-    report_root = campaign[RELEASE_DIR] / "variants" / "non-linear" / REPORTS
-    assert (report_root / NORTH / DERIVE / "metrics.json").is_file()
-    assert (report_root / "release-summary.json").is_file()
-    assert (campaign[RELEASE_DIR] / REPORTS / NORTH / DERIVE / "metrics.json").is_file()
+    labeled_runner = runner_dir(campaign, "non-linear")
+    assert (labeled_runner / NORTH / DERIVE / "metrics.json").is_file()
+    assert (labeled_runner / "release-summary.json").is_file()
+    assert (runner_dir(campaign) / NORTH / DERIVE / "metrics.json").is_file()
     second = campaign_runner.run_release(
         **campaign, sites=[SOUTH], tests=[DERIVE], application_args={"run_label": "non-linear"}
     )
@@ -306,6 +321,61 @@ def test_declared_axis_rejects_additional_differing_axis(campaign):
         campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
 
 
+def _with_images(campaign, mocker, corsika7):
+    """Configure candidate and baseline images whose manifests differ only in CORSIKA7."""
+    images = {}
+    for name, version in (("candidate.sif", corsika7), ("baseline.sif", "v7.8050")):
+        image = campaign[RELEASE_DIR] / name
+        image.touch()
+        images[str(image)] = {
+            "simtools": {"version": "2.0.0"},
+            "build_options": {"corsika_source_tag": version, "simtel_tag": "v2025"},
+        }
+    context = yaml.safe_load(campaign[CONTEXT_FILE].read_text(encoding=ENCODING))
+    context[defs.CONTAINER_IMAGE_PATH] = str(campaign[RELEASE_DIR] / "candidate.sif")
+    context[defs.BASELINE_IMAGE_PATH] = str(campaign[RELEASE_DIR] / "baseline.sif")
+    campaign[CONTEXT_FILE].write_text(yaml.safe_dump(context), encoding=ENCODING)
+
+    def cat_manifest(command, **_):
+        image = command[command.index("--cleanenv") + 1]
+        return mocker.Mock(returncode=0, stdout=json.dumps(images[image]))
+
+    return mocker.patch("subprocess.run", side_effect=cat_manifest)
+
+
+@pytest.mark.parametrize(("corsika7", "declared"), [("v7.8060", "corsika7"), ("v7.8050", None)])
+def test_declared_axis_compares_image_software(campaign, mocker, corsika7, declared):
+    run = _with_images(campaign, mocker, corsika7)
+    _write_baseline_release(campaign)
+    _set_candidate_release(campaign, declared_axis="simtools", simtools_version="2.0.0")
+    if declared:
+        with pytest.raises(ValueError, match="undeclared axis 'corsika7' differs"):
+            campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+        _set_candidate_release(
+            campaign, declared_axis=["simtools", declared], simtools_version="2.0.0"
+        )
+
+    summary = campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+
+    assert results_by_id(summary)["derive.north"][STATUS] == "planned"
+    assert {call.args[0][3] for call in run.call_args_list} == {
+        str(campaign[RELEASE_DIR] / "candidate.sif"),
+        str(campaign[RELEASE_DIR] / "baseline.sif"),
+    }
+
+
+def test_declared_axis_without_baseline_image_is_unknown(campaign, mocker):
+    _with_images(campaign, mocker, "v7.8050")
+    context = yaml.safe_load(campaign[CONTEXT_FILE].read_text(encoding=ENCODING))
+    context.pop(defs.BASELINE_IMAGE_PATH)
+    campaign[CONTEXT_FILE].write_text(yaml.safe_dump(context), encoding=ENCODING)
+    _write_baseline_release(campaign)
+    _set_candidate_release(campaign, declared_axis="simtools", simtools_version="2.0.0")
+
+    with pytest.raises(ValueError, match=r"'corsika7' differs \(unknown value\)"):
+        campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
+
+
 def test_declared_axis_checked_against_baseline_chain(campaign):
     chain = ["corsika", "corsika_to_stream", "obdeect_camera"]
     _write_baseline_release(campaign)
@@ -342,3 +412,176 @@ def test_release_without_declared_axis_skips_baseline_check(campaign):
 
     summary = campaign_runner.run_release(**campaign, dry_run=True, tests=[DERIVE])
     assert summary[RESULTS]
+
+
+def test_resume_resolves_dependencies_and_reuses_grid(campaign, bundle, successful_workflow):
+    for key in (defs.CANDIDATE_PATH, defs.BASELINE_PATH, defs.PRODUCTION_CONFIGURATION_PATH):
+        write_files(Path(bundle.context[key]), {"input": "configured"})
+    catalogue = bundle.template_dir / "catalogue.yml"
+    data = defs.load_yaml(catalogue)
+    data["tests"][DERIVE]["affects_production"] = True
+    catalogue.write_text(yaml.safe_dump(data), encoding=ENCODING)
+    options = campaign | {"application_args": {"resume_release": True}, "sites": [NORTH]}
+    with pytest.raises(ValueError, match="Missing or empty required product"):
+        campaign_runner.run_release(**options, dry_run=True)
+    grid = Path(bundle.context[defs.CANDIDATE_PATH]) / "work/science-tests/north/derive"
+    write_files(grid, {"metrics.json": "reviewed"})
+    plan = campaign_runner.run_release(**options, dry_run=True)
+    assert {r["test"] for r in plan[RESULTS] if r[STATUS] == "planned"} == {DERIVE, COMPARE}
+    assert not successful_workflow
+    summary = campaign_runner.run_release(**options)
+    assert results_by_id(summary)["derive.north"]["execution"] == "reused"
+    assert len(successful_workflow) == 1
+    assert (grid / "metrics.json").read_text(encoding=ENCODING) == "reviewed"
+
+
+def test_resume_requires_permission_for_implicit_production(campaign, bundle):
+    catalogue = bundle.template_dir / "catalogue.yml"
+    data = defs.load_yaml(catalogue)
+    data["tests"][DERIVE]["produces_production"] = True
+    catalogue.write_text(yaml.safe_dump(data), encoding=ENCODING)
+    with pytest.raises(ValueError, match="allow_production"):
+        campaign_runner.run_release(**campaign, application_args={"resume_release": True})
+
+
+def test_resume_rejects_missing_paths_and_overwrite(campaign):
+    with pytest.raises(ValueError, match="non-empty path"):
+        campaign_runner.run_release(" ")
+    options = campaign | {"application_args": {"resume_release": True}}
+    with pytest.raises(ValueError, match="overwrite"):
+        campaign_runner.run_release(**options, overwrite=True)
+    with pytest.raises(ValueError, match="is missing or empty"):
+        campaign_runner.run_release(**options, dry_run=True)
+
+
+def test_validate_grid_all_rows_and_provenance():
+    release = PROVENANCE | {
+        "declared_axis": "simtools",
+        "simtools_version": "1.1.0",
+        "interaction_model": "epos/urqmd",
+    }
+    metadata = {
+        "site": "North",
+        "simulation_software": ["corsika", "sim_telarray"],
+        "ctao": {
+            "activity": {"software": {"version": "1.1.0.dev0"}},
+            "context": {
+                "application_configuration": {
+                    "arguments": {defs.MODELS_GIT_REVISION: MODEL_REVISION}
+                }
+            },
+        },
+    }
+    row = {
+        "model_version": "8.0.0",
+        "corsika_he_interaction": "epos",
+        "corsika_le_interaction": "urqmd",
+    }
+    validate = campaign_runner._validate_grid
+    validate(release, NORTH, "grid", [row], metadata)
+    validate({}, NORTH, "grid", [row], metadata)
+    untagged = {"activity": {"software": {"version": "1.0.1.dev4+gabc"}}}
+    validate(release, NORTH, "grid", [row], metadata | {"ctao": metadata["ctao"] | untagged})
+    tagged = {"activity": {"software": {"version": "1.0.0"}}}
+    with pytest.raises(ValueError, match="simtools is '1\\.0\\.0'"):
+        validate(release, NORTH, "grid", [row], metadata | {"ctao": metadata["ctao"] | tagged})
+    with pytest.raises(ValueError, match="non-empty grid"):
+        validate(release, SOUTH, "grid", [row], metadata)
+    with pytest.raises(ValueError, match="row 2: interaction_model"):
+        validate(release, NORTH, "grid", [row, row | {"corsika_he_interaction": "qgs3"}], metadata)
+    with pytest.raises(ValueError, match="models_revision"):
+        validate(
+            release,
+            NORTH,
+            "grid",
+            [row],
+            metadata | {"ctao": {"activity": metadata["ctao"]["activity"]}},
+        )
+
+
+def test_validate_runtime_matches_release(caplog):
+    release = PROVENANCE | {"simtools_version": "1.1.0"}
+    image = {"sha256": "digest"}
+    models = {"requested_revision": MODEL_REVISION, "resolved_commit": "commit"}
+    result = {
+        "provenance": {"container_image": image, "simulation_models": models},
+        "dependency_compatibility": {"target_simtools": "1.1.0.dev1"},
+    }
+    campaign_runner._validate_runtime(release, result)
+    with pytest.raises(ValueError, match="image runs simtools"):
+        campaign_runner._validate_runtime(release | {"simtools_version": "2.0.0"}, result)
+    result["dependency_compatibility"]["target_simtools"] = "1.0.0+g5599188"
+    with caplog.at_level(logging.WARNING):
+        campaign_runner._validate_runtime(release, result)
+    assert "untagged simtools 1.0.0+g5599188" in caplog.text
+    for rejected in ("1.0.0", "0.9.0+g5599188", "1.2.0.dev3"):
+        result["dependency_compatibility"]["target_simtools"] = rejected
+        with pytest.raises(ValueError, match="image runs simtools"):
+            campaign_runner._validate_runtime(release, result)
+    result["dependency_compatibility"]["target_simtools"] = "1.1.0.dev1"
+    models.update(resolved_commit=None, reason="unknown revision")
+    with pytest.raises(ValueError, match="unknown revision"):
+        campaign_runner._validate_runtime(release, result)
+    image.update(sha256=None, reason="unreadable")
+    with pytest.raises(ValueError, match="unreadable"):
+        campaign_runner._validate_runtime(release, result)
+
+
+def test_resume_requires_baseline_for_each_telescope(bundle):
+    test = campaign_runner.prepare_test(bundle, NORTH, COMPARE, {}, "check")
+    bundle.suites[NORTH]["camera_telescopes"] = ["MSTN-01", "LSTN-01"]
+    root = Path(test.replacements[defs.BASELINE_SITE_PATH])
+    test.definition["requires"] = [
+        f"{defs.BASELINE_SITE_PATH}/gamma/*.yml",
+        f"{defs.BASELINE_SITE_PATH}/derived/bias_curves/*/nsb_rates.ecsv",
+    ]
+    write_files(
+        root, {"gamma/job.yml": "data", "derived/bias_curves/MSTN-01/nsb_rates.ecsv": "rates"}
+    )
+    with pytest.raises(ValueError, match="LSTN-01"):
+        campaign_runner._validate_inputs(bundle, test)
+    write_files(root, {"derived/bias_curves/LSTN-01/nsb_rates.ecsv": "rates"})
+    campaign_runner._validate_inputs(bundle, test)
+
+
+def test_resume_baseline_follows_test_telescope_selection(bundle):
+    test = campaign_runner.prepare_test(bundle, NORTH, COMPARE, {}, "check")
+    bundle.suites[NORTH]["camera_telescopes"] = ["MSTN-01", "LSTN-01"]
+    bundle.suites[NORTH].setdefault("test_telescopes", {})[COMPARE] = ["MSTN-01"]
+    root = Path(test.replacements[defs.BASELINE_SITE_PATH])
+    test.definition["requires"] = [
+        f"{defs.BASELINE_SITE_PATH}/derived/bias_curves/*/nsb_rates.ecsv",
+    ]
+    write_files(root, {"derived/bias_curves/MSTN-01/nsb_rates.ecsv": "rates"})
+    campaign_runner._validate_inputs(bundle, test)
+
+
+def test_resume_blocks_underpowered_grid(bundle):
+    test = campaign_runner.prepare_test(bundle, NORTH, DERIVE, {}, "check")
+    write_files(test.work, {"metrics.json": '{"count": 1}'})
+    metric = {
+        "file": str(test.work / "metrics.json"),
+        "key": "count",
+        "minimum": 2,
+        "violation_status": "underpowered",
+    }
+    test.definition.update(
+        affects_production=True, rule={"mode": "thresholds", "metrics": [metric]}
+    )
+    with pytest.raises(ValueError, match="Acceptance failure"):
+        campaign_runner._validate_inputs(bundle, test)
+
+
+def test_resume_checks_later_runtime_before_grids(bundle):
+    test = campaign_runner.prepare_test(bundle, NORTH, DERIVE, {}, "check")
+    test.definition["produces_production"] = True
+    test.result.update(
+        provenance={"container_image": {"sha256": "digest"}, "simulation_models": {}},
+        dependency_compatibility={"target_simtools": "1.0.0"},
+        additional_runtimes=[
+            {"provenance": {"container_image": {"sha256": None, "reason": "second image"}}}
+        ],
+    )
+    bundle.release.clear()
+    with pytest.raises(ValueError, match="second image"):
+        campaign_runner._validate_inputs(bundle, test)
