@@ -32,6 +32,7 @@ class FakeModel:
         self.model_version = "8.0.0"
         self.config_file_directory = Path(directory)
         self.parameters = {key: {"value": value} for key, value in parameters.items()}
+        self.parameters.update({name: {"value": name} for name in tables})
         self.tables = tables
         self.mirrors = SimpleNamespace(mirror_table=mirrors)
         self.model_reader = SimpleNamespace(export_model_files=lambda **_kwargs: None)
@@ -106,8 +107,7 @@ def test_evaluate_explicit_structure_and_no_camera_body(tmp_test_directory):
     assert summary["measurements"] == {}
 
 
-@pytest.mark.parametrize("segmented", [True, False])
-def test_evaluate_dual_mirror(tmp_test_directory, segmented):
+def dual_mirror_model(directory, segmented=False, secondary=None):
     segments = None
     if segmented:
         segments = [{"kind": "hex", "diameter": {"value": 100.0, "unit": "cm"}}] * 3
@@ -120,9 +120,29 @@ def test_evaluate_dual_mirror(tmp_test_directory, segmented):
     }
     tables = {
         "mirror_reflectivity": reflectivity_table(0.9, angles=[0.0, 30.0]),
-        "secondary_mirror_reflectivity": reflectivity_table(0.8, angles=[10.0, 0.0]),
     }
-    model = FakeModel("SSTS-01", tmp_test_directory, parameters, tables)
+    if secondary is not None:
+        tables["secondary_mirror_reflectivity"] = secondary
+    return FakeModel("SSTS-01", directory, parameters, tables)
+
+
+def test_dual_mirror_reuses_primary(tmp_test_directory):
+    summary, curve = mirror_structure.evaluate(dual_mirror_model(tmp_test_directory))
+
+    np.testing.assert_array_equal(curve["secondary_reflectivity"], curve["reflectivity"])
+    assert math.isclose(summary["metrics"]["secondary_reflectivity_mean"]["value"], 0.9)
+
+
+def test_dual_mirror_rejects_invalid_secondary(tmp_test_directory):
+    model = dual_mirror_model(tmp_test_directory, secondary=Table())
+    with pytest.raises(ValueError, match="misses column"):
+        mirror_structure.evaluate(model)
+
+
+@pytest.mark.parametrize("segmented", [True, False])
+def test_evaluate_dual_mirror(tmp_test_directory, segmented):
+    secondary = reflectivity_table(0.8, angles=[10.0, 0.0])
+    model = dual_mirror_model(tmp_test_directory, segmented, secondary)
 
     summary, curve = mirror_structure.evaluate(model)
 

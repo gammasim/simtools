@@ -68,6 +68,18 @@ def test_incomplete(run_comparison, comparison_paths, candidate, match):
     assert match in " ".join(result["diagnostics"])
 
 
+@pytest.mark.parametrize(
+    ("baseline", "candidate"),
+    [({"reflectivity": float("nan")}, {}), ({}, {"reflectivity": float("inf")})],
+)
+def test_nonfinite_metric(run_comparison, comparison_paths, baseline, candidate):
+    complete, result, _ = run(run_comparison, comparison_paths, candidate, baseline)
+
+    assert not complete
+    assert "reflectivity_mean: value is not finite" in " ".join(result["diagnostics"])
+    assert "reflectivity_mean" not in result["comparisons"][TELESCOPE]["changes"]
+
+
 def test_no_reference(run_comparison, comparison_paths):
     write_summary(comparison_paths[1] / TELESCOPE)
 

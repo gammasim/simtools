@@ -54,19 +54,19 @@ def evaluate(tel_model):
     wavelength = np.arange(low, high + 1, 1.0)
     curve = Table([wavelength * u.nm], names=("wavelength",))
     metrics = {}
-    surfaces = [("", "mirror_reflectivity")]
-    if dual:
-        surfaces.append(("secondary_", "secondary_mirror_reflectivity"))
-    for prefix, parameter in surfaces:
-        values = reflectivity_curve(tel_model.get_parameter_table(parameter), wavelength)
+    prefixes = ("", "secondary_") if dual else ("",)
+    for prefix in prefixes:
+        parameter = f"{prefix}mirror_reflectivity"
+        if prefix and parameter not in tel_model.parameters:
+            values = curve["reflectivity"]
+        else:
+            values = reflectivity_curve(tel_model.get_parameter_table(parameter), wavelength)
         curve[f"{prefix}reflectivity"] = values
         metrics[f"{prefix}reflectivity_mean"] = _metric(np.mean(values))
-    measurements = {}
-    if tel_model.name.startswith("MST"):
-        measurements = MEASURED_MST_REFLECTIVITY
-        for name, value in measurements.items():
-            difference = 100.0 * (metrics["reflectivity_mean"]["value"] - value)
-            metrics[f"reflectivity_minus_{name.lower()}"] = _metric(difference, "percentage points")
+    measurements = MEASURED_MST_REFLECTIVITY if tel_model.name.startswith("MST") else {}
+    for name, value in measurements.items():
+        difference = 100.0 * (metrics["reflectivity_mean"]["value"] - value)
+        metrics[f"reflectivity_minus_{name.lower()}"] = _metric(difference, "percentage points")
 
     n_facets, mirror_area = _mirror_geometry(tel_model, dual)
     metrics["n_facets"] = _metric(n_facets)
@@ -230,8 +230,7 @@ def _shadowing(tel_model, mirror_area):
     area = 0.0
     if diameter:
         area = aperture_area(tel_model.get_parameter_value("camera_body_shape"), diameter)
-    record = tel_model.parameters.get("telescope_structure", {})
-    structure_file = record.get("value")
+    structure_file = tel_model.parameters.get("telescope_structure", {}).get("value")
     elements = 0
     if structure_file:
         path = Path(tel_model.config_file_directory) / structure_file

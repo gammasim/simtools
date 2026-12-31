@@ -213,11 +213,7 @@ def plot_throughput(sources, output):
         Figure path or ``None``, and rows of key numbers.
     """
     rows = []
-    for label, paths in sources.items():
-        path = _first(paths, ".yml", "summary")
-        if path is None:
-            continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    for label, data in _summaries(sources):
         row = {"Source": label}
         for key, name in (
             ("tel_eff", "Telescope efficiency"),
@@ -230,26 +226,16 @@ def plot_throughput(sources, output):
     tables = _read_tables(sources, contains="shower")
     if not tables:
         return None, rows
-    figure, axes = _figure(1)
-    reference = next(iter(tables))
-    for index, (label, table) in enumerate(tables.items()):
-        wavelength, efficiency = np.asarray(table["wl"], float), np.asarray(table["eff"], float)
-        axes[0][0].plot(wavelength, efficiency, color=_color(index), label=label)
-        if label == reference:
-            continue
-        selected = efficiency > 0.01 * efficiency.max()
-        xr, ratio = _ratio(
-            tables[reference]["wl"],
-            tables[reference]["eff"],
-            wavelength[selected],
-            efficiency[selected],
-        )
-        axes[1][0].plot(xr, _clip(ratio), color=_color(index))
-    axes[0][0].set_ylabel("Total efficiency, no atmosphere")
-    axes[0][0].grid(alpha=0.3)
-    axes[0][0].legend(fontsize=7)
-    _ratio_axis(axes[1][0], reference, "Wavelength (nm)")
-    return _save(figure, output), rows
+    figure, axes = _draw_spectra(tables, "wl", [("eff", "-", "")], cutoff=0.01)
+    ylabel = "Total efficiency, no atmosphere"
+    return _save_spectra(figure, axes, tables, ylabel, output), rows
+
+
+def _summaries(sources):
+    for label, paths in sources.items():
+        path = _first(paths, ".yml", "summary")
+        if path is not None:
+            yield label, yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
 def plot_mirror_structure(sources, output):
@@ -273,11 +259,8 @@ def plot_mirror_structure(sources, output):
     tables = _read_tables(sources, contains="reflectivity")
     if not tables:
         return None, rows
-    figure, axes = _figure(1)
-    reference = next(iter(tables))
-    for index, (label, table) in enumerate(tables.items()):
-        compared = None if label == reference else tables[reference]
-        _draw_reflectivity(axes, table, compared, label, _color(index))
+    components = [("reflectivity", "-", ""), ("secondary_reflectivity", "--", " (secondary)")]
+    figure, axes = _draw_spectra(tables, "wavelength", components, optional=True)
     for (name, value), style in zip(measurements.items(), ("-.", ":"), strict=False):
         axes[0][0].hlines(
             value,
@@ -286,21 +269,13 @@ def plot_mirror_structure(sources, output):
             linestyle=style,
             label=f"measured {name} (mean)",
         )
-    axes[0][0].set_ylabel("Mirror reflectivity")
-    axes[0][0].grid(alpha=0.3)
-    axes[0][0].legend(fontsize=7)
-    _ratio_axis(axes[1][0], reference, "Wavelength (nm)")
-    return _save(figure, output), rows
+    return _save_spectra(figure, axes, tables, "Mirror reflectivity", output), rows
 
 
 def _mirror_numbers(sources):
-    """Return the rows of model values, and the measurements with their wavelength range."""
+    """Return model values and measurements with their wavelength range."""
     rows, measurements, limits = [], {}, None
-    for label, paths in sources.items():
-        path = _first(paths, ".yml", "summary")
-        if path is None:
-            continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    for label, data in _summaries(sources):
         row = {"Source": label}
         for name, metric in data.get("metrics", {}).items():
             unit = metric.get("unit")
@@ -312,20 +287,35 @@ def _mirror_numbers(sources):
     return rows, measurements, limits
 
 
-def _draw_reflectivity(axes, table, reference, label, color):
-    """Draw the reflectivity of one source and its ratio to the reference table."""
-    wavelength = np.asarray(table["wavelength"], float)
-    for name, style, suffix in (
-        ("reflectivity", "-", ""),
-        ("secondary_reflectivity", "--", " (secondary)"),
-    ):
-        if name not in table.colnames:
-            continue
-        axes[0][0].plot(wavelength, table[name], style, color=color, label=f"{label}{suffix}")
-        if reference is None or name not in reference.colnames:
-            continue
-        xr, ratio = _ratio(reference["wavelength"], reference[name], wavelength, table[name])
-        axes[1][0].plot(xr, _clip(ratio), style, color=color)
+def _draw_spectra(tables, x, components, *, cutoff=None, optional=False):
+    """Plot spectra and ratios above an optional fraction of each component's peak."""
+    figure, axes = _figure(1)
+    reference = next(iter(tables.values()))
+    for index, (label, table) in enumerate(tables.items()):
+        wavelength = np.asarray(table[x], float)
+        for name, style, suffix in components:
+            if optional and name not in table.colnames:
+                continue
+            values = np.asarray(table[name], float)
+            axes[0][0].plot(
+                wavelength, values, style, color=_color(index), label=f"{label}{suffix}"
+            )
+            if index == 0 or name not in reference.colnames:
+                continue
+            selected = slice(None) if cutoff is None else values > cutoff * values.max()
+            xr, ratio = _ratio(
+                reference[x], reference[name], wavelength[selected], values[selected]
+            )
+            axes[1][0].plot(xr, _clip(ratio), style, color=_color(index))
+    return figure, axes
+
+
+def _save_spectra(figure, axes, tables, ylabel, output):
+    axes[0][0].set_ylabel(ylabel)
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], next(iter(tables)), "Wavelength (nm)")
+    return _save(figure, output)
 
 
 def plot_pedestals(sources, output):

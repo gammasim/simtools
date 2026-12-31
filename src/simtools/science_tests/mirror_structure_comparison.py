@@ -4,6 +4,7 @@ A result directory holds one subdirectory per telescope, each the output path of
 ``simtools-validate-mirror-structure``.
 """
 
+import math
 from pathlib import Path
 
 import yaml
@@ -98,6 +99,9 @@ def _compare_metric(metric, tables, tolerances, changes, diagnostics):
     unit = tables["candidate"][metric]["unit"]
     if unit != tables["baseline"][metric]["unit"]:
         diagnostics.append(f"{metric}: units differ.")
+        return
+    if not (math.isfinite(before) and math.isfinite(after)):
+        diagnostics.append(f"{metric}: value is not finite.")
         return
     # Differences to measurements follow from the reflectivity mean.
     if metric.startswith("reflectivity_minus_"):
