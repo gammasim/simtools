@@ -1,4 +1,5 @@
 import logging
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -273,26 +274,26 @@ def test_convert_numeric_column_raises_on_invalid_values(mock_hdf5_file):
         reader._convert_numeric_column(values, key="nsb_level", dtype=np.float64)
 
 
-def test_get_triggered_shower_data_no_matches(mock_hdf5_file, caplog):
+def test_get_triggered_shower_data_no_matches(mock_hdf5_file):
     reader = EventDataReader(mock_hdf5_file)
-    _, shower_data, triggered_shower, _ = reader.read_event_data(mock_hdf5_file)
+    _, shower_data, _, _ = reader.read_event_data(mock_hdf5_file)
 
-    with caplog.at_level(logging.WARNING):
-        triggered_shower = reader._get_triggered_shower_data(
+    with pytest.raises(
+        ValueError,
+        match=(
+            rf"'{re.escape(str(mock_hdf5_file))}' has triggers without a unique matching shower: "
+            r"1 without match, 0 with multiple matches. First ids: shower 999 event 999 file 999"
+        ),
+    ):
+        reader._get_triggered_shower_data(
             shower_data,
             [999],  # file_id
             [999],  # event_id
             [999],  # shower_id
         )
 
-        assert len(triggered_shower.shower_id) == 0
-        assert len(triggered_shower.simulated_energy) == 0
-        assert "Found 0 matches" in caplog.text
 
-
-def test_get_triggered_shower_data_numpy_matching_preserves_order_and_duplicates(
-    mock_hdf5_file, caplog
-):
+def test_get_triggered_shower_data_multiple_matches(mock_hdf5_file):
     reader = EventDataReader(mock_hdf5_file)
     _, shower_data, _, _ = reader.read_event_data(mock_hdf5_file)
 
@@ -300,17 +301,44 @@ def test_get_triggered_shower_data_numpy_matching_preserves_order_and_duplicates
         if not attribute.endswith("_unit") and isinstance(values, np.ndarray):
             setattr(shower_data, attribute, np.concatenate([values, values[:1]]))
 
-    with caplog.at_level(logging.WARNING):
-        triggered_shower = reader._get_triggered_shower_data(
-            shower_data,
-            [0, 0, 999],
-            [2, 1, 999],
-            [2, 1, 999],
-        )
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"0 without match, 1 with multiple matches. First ids: "
+            r"shower 1 event 1 file 0\."
+        ),
+    ):
+        reader._get_triggered_shower_data(shower_data, [0], [1], [1])
 
-    np.testing.assert_array_equal(triggered_shower.shower_id, np.array([2]))
-    assert "Found multiple matches for shower 1 event 1 file 0" in caplog.text
-    assert "Found 0 matches for shower 999 event 999 file 999" in caplog.text
+
+def test_get_triggered_shower_data_reports_at_most_five_ids(mock_hdf5_file):
+    reader = EventDataReader(mock_hdf5_file)
+    _, shower_data, _, _ = reader.read_event_data(mock_hdf5_file)
+    shower_ids = list(range(100, 107))
+
+    with pytest.raises(ValueError, match=r"7 without match") as exc_info:
+        reader._get_triggered_shower_data(
+            shower_data,
+            [999] * 7,  # file_id
+            [999] * 7,  # event_id
+            shower_ids,  # shower_id
+        )
+    assert str(exc_info.value).count("shower ") == 5
+    assert "shower 104 event 999 file 999." in str(exc_info.value)
+    assert "shower 105" not in str(exc_info.value)
+
+
+def test_get_triggered_shower_data_numpy_matching_preserves_order(mock_hdf5_file):
+    reader = EventDataReader(mock_hdf5_file)
+    _, shower_data, _, _ = reader.read_event_data(mock_hdf5_file)
+
+    triggered_shower = reader._get_triggered_shower_data(
+        shower_data,
+        [0, 0],
+        [2, 1],
+        [2, 1],
+    )
+    np.testing.assert_array_equal(triggered_shower.shower_id, np.array([2, 1]))
 
 
 def test_read_event_data_rejects_string_encoded_shower_numeric_columns(

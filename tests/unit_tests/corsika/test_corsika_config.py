@@ -944,6 +944,17 @@ def test_source_offset_towards_east(mocker, run_context):
     assert phi == pytest.approx(180.0 - 1.0 / 0.342, abs=0.05)
 
 
+@pytest.mark.parametrize(("number", "valid"), [(0, False), (1, True), (100, True), (101, False)])
+def test_core_scatter_number_limits(mocker, run_context, number, valid):
+    kwargs = {"core_scatter": (number, 1000 * u.m)}
+    if valid:
+        config = _off_axis_config(mocker, run_context, **kwargs)
+        assert config.get_config_parameter("CSCAT")[0] == number
+    else:
+        with pytest.raises(ValueError, match=rf"between 1 and 100; got {number}\."):
+            _off_axis_config(mocker, run_context, **kwargs)
+
+
 def test_source_offset_with_view_cone_raises(mocker, run_context):
     with pytest.raises(ValueError, match="point-source"):
         _off_axis_config(

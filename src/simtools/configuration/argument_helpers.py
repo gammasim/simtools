@@ -568,6 +568,34 @@ def parse_integer_and_quantity(input_string):
     return (int(match.group(1)), u.Quantity(float(match.group(2)), match.group(3)))
 
 
+def core_scatter(input_string):
+    """Parse the core scatter argument: number of core positions and maximum scatter radius.
+
+    Parameters
+    ----------
+    input_string : str
+        String containing the number of core positions and a quantity (e.g., "10 500 m").
+
+    Returns
+    -------
+    tuple
+        Tuple of (integer, astropy.Quantity).
+
+    Raises
+    ------
+    ValueError
+        If string does not contain valid integer and quantity.
+    argparse.ArgumentTypeError
+        If the number of core positions is outside the allowed range.
+    """
+    number, radius = parse_integer_and_quantity(input_string)
+    try:
+        general.validate_number_of_core_positions(number)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return number, radius
+
+
 def bounded_int(min_value, max_value):
     """Create an argument parser type to check that an integer is within a given interval.
 

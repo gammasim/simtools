@@ -12,7 +12,7 @@ from astropy.tests.helper import assert_quantity_allclose
 
 import simtools.configuration.argument_helpers as helpers
 import simtools.configuration.commandline_parser as parser
-from simtools.configuration.arguments import ENERGY_RANGE, PRIMARY, ArgumentDefinition
+from simtools.configuration.arguments import CORE_SCATTER, ENERGY_RANGE, PRIMARY, ArgumentDefinition
 
 PLAIN_STRING = "plain_string"
 
@@ -32,6 +32,36 @@ def test_coerce_rejects_unknown_environment_boolean():
 
     with pytest.raises(ValueError, match="--flag from environment"):
         helpers.coerce(definition, "enabled", "environment")
+
+
+@pytest.mark.parametrize(("number", "valid"), [(0, False), (1, True), (100, True), (101, False)])
+def test_core_scatter_number_limits(number, valid):
+    if valid:
+        count, radius = helpers.core_scatter(f"{number} 500 m")
+        assert count == number
+        assert radius.to_value("m") == pytest.approx(500.0)
+    else:
+        with pytest.raises(
+            argparse.ArgumentTypeError,
+            match=rf"between 1 and 100; got {number}\.",
+        ):
+            helpers.core_scatter(f"{number} 500 m")
+
+
+def test_core_scatter_rejects_malformed_string():
+    with pytest.raises(ValueError, match="does not contain an integer and a astropy quantity"):
+        helpers.core_scatter("10 m 500")
+
+
+@pytest.mark.parametrize(("number", "valid"), [(0, False), (1, True), (100, True), (101, False)])
+def test_coerce_core_scatter_from_config_file_number_limits(number, valid):
+    if valid:
+        assert helpers.coerce(CORE_SCATTER, f"{number} 500 m", "config file")[0] == number
+    else:
+        with pytest.raises(
+            ValueError, match=r"--core_scatter from config file: .*between 1 and 100"
+        ):
+            helpers.coerce(CORE_SCATTER, f"{number} 500 m", "config file")
 
 
 def test_scientific_int():
