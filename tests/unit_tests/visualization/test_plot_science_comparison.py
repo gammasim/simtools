@@ -27,11 +27,11 @@ LABELS = ("v1", "v2")
 COMPONENT_COLUMNS = ("ref", "masts", "filt", "pixel", "qe", "atm_trans", "eff", "eff_atm")
 
 
-def write_table(path, scale=1.0, wavelength=(300.0, 400.0, 500.0), legacy=False, ecsv=True):
+def write_table(path, scale=1.0, wavelength=(300.0, 400.0, 500.0), ecsv=True):
     table = Table({"wl": np.array(wavelength) * u.nm})
     for column in COMPONENT_COLUMNS:
         table[column] = np.full(len(wavelength), 0.5 * scale)
-    table["C4" if legacy else "cherenkov_detected"] = np.array([1.0, 2.0, 0.0]) * scale
+    table["cherenkov_detected"] = np.array([1.0, 2.0, 0.0]) * scale
     table["nsb_detected"] = np.array([1.0, 1.0, 1.0]) * scale
     table.write(path, format=ASCII_ECSV if ecsv else "ascii.basic", overwrite=True)
     return path
@@ -52,7 +52,7 @@ def test_plot_metric_changes_writes_one_page(tmp_test_directory):
 def test_plot_spectra_compares_common_channels(tmp_test_directory):
     root = Path(tmp_test_directory)
     baseline = {
-        SHOWER: write_table(root / "b_shower.ecsv", legacy=True, ecsv=False),
+        SHOWER: write_table(root / "b_shower.ecsv", ecsv=False),
         "nsb": write_table(root / "b_nsb.ecsv"),
         "muon": write_table(root / "b_muon.ecsv", wavelength=(1, 2, 3)),
     }

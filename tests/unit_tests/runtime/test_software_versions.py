@@ -161,6 +161,29 @@ def test_get_corsika_version_no_build_opts(mocker, run_context):
     assert version is None
 
 
+def test_get_build_options_merges_the_files_of_both_packages(run_context, tmp_test_directory):
+    corsika_path = Path(tmp_test_directory) / "software" / "corsika"
+    sim_telarray_path = Path(tmp_test_directory) / "software" / "sim_telarray"
+    corsika_path.mkdir(parents=True)
+    sim_telarray_path.mkdir()
+    context = _dependency_context(
+        run_context, corsika_path=corsika_path, sim_telarray_path=sim_telarray_path
+    )
+    # A file outside the package directories is not read.
+    (corsika_path.parent / "build_opts.yml").write_text("simtel_tag: other\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="No build option file found"):
+        software_versions.get_build_options(context=context)
+
+    (corsika_path / "build_opts.yml").write_text("corsika_build_id: '78050'\n", encoding="utf-8")
+    assert software_versions.get_build_options(context=context) == {"corsika_build_id": "78050"}
+
+    (sim_telarray_path / "build_opts.yml").write_text("simtel_tag: v1\n", encoding="utf-8")
+    assert software_versions.get_build_options(context=context) == {
+        "corsika_build_id": "78050",
+        "simtel_tag": "v1",
+    }
+
+
 def test__get_build_options_from_file_yaml_error(mocker):
     mocker.patch("yaml.safe_load", side_effect=yaml.YAMLError("bad yaml"))
     mock_run = mocker.patch("subprocess.run")

@@ -191,7 +191,9 @@ def _component_page(wavelength, unit, groups, relative, labels):
 
 def _read_pair(baseline_path, candidate_path):
     """Read two wavelength tables and require a common wavelength grid."""
-    baseline, candidate = _read_table(baseline_path), _read_table(candidate_path)
+    baseline, candidate = (
+        Table.read(path, format="ascii") for path in (baseline_path, candidate_path)
+    )
     unit = baseline[_WAVELENGTH_COLUMN].unit or u.nm
     wavelength = np.asarray(baseline[_WAVELENGTH_COLUMN], dtype=float)
     if wavelength.ndim != 1 or not wavelength.size or not np.all(np.isfinite(wavelength)):
@@ -214,16 +216,6 @@ def _curve(table, *columns):
     if not np.all(np.isfinite(values)):
         raise ValueError(f"non-finite values in column(s) {', '.join(columns)}")
     return values
-
-
-def _read_table(path):
-    """Read an ECSV or plain whitespace-separated table, mapping legacy column names."""
-    table = Table.read(path, format="ascii")
-    # Column names written by earlier sim_telarray versions.
-    for legacy, name in {"C4": "cherenkov_detected", "N4": "nsb_detected"}.items():
-        if legacy in table.colnames and name not in table.colnames:
-            table.rename_column(legacy, name)
-    return table
 
 
 def _relative_percent(before, after):

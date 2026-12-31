@@ -78,11 +78,6 @@ Plot tabular data for all types defined in the schema file:
 
 ```{eval-rst}
 .. simtools-integration-example::
-    :file: plot_tabular_data_for_single_pe_legacy_data.yml
-```
-
-```{eval-rst}
-.. simtools-integration-example::
     :file: plot_tabular_data_for_model_parameter_atmospheric_density_all.yml
 ```
 
