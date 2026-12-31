@@ -296,9 +296,10 @@ def _reconcile_plan(plan, expected, legacy_digest, *, recorded):
         raise ValueError(f"Submission plan changed. Check the grid and backend against {plan}.")
     if "sha256" in stored:  # legacy plan without separate digests
         if stored["sha256"] != legacy_digest:
-            logger.warning(
-                "Legacy submission plan %s cannot verify that the worker commands are unchanged.",
-                plan,
+            raise ValueError(
+                f"Submission plan {plan} cannot verify that the worker commands are unchanged. "
+                "Restore the original grid and backend configuration, or use a new output "
+                "directory."
             )
         _write_plan(plan, expected)
         return

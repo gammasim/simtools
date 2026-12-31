@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -110,3 +111,32 @@ def test_flavour_excludes_tests(flavoured):
     path.write_text(yaml.safe_dump(release, sort_keys=False), encoding=UTF_8)
     assert excluded not in load(flavoured, "obdeect").suites[site]["required_tests"]
     assert excluded in load(flavoured, "sim_telarray").suites[site]["required_tests"]
+
+
+@pytest.mark.parametrize(
+    ("acceptance", "status"), [("required", "incomplete"), ("advisory", "no_reference")]
+)
+def test_missing_declared_reference_products(flavoured, successful_workflow, acceptance, status):
+    """Only an advisory comparison may go without the products of its declared reference."""
+    catalogue = flavoured["template_dir"] / "catalogue.yml"
+    content = yaml.safe_load(catalogue.read_text(encoding=UTF_8))
+    content["tests"]["compare"]["requires"] = [f"{defs.BASELINE_SITE_PATH}/data.hdf5"]
+    catalogue.write_text(yaml.safe_dump(content, sort_keys=False), encoding=UTF_8)
+    path = flavoured[RELEASE_DIR] / defs.RELEASE_FILE
+    release = yaml.safe_load(path.read_text(encoding=UTF_8))
+    release["flavours"]["obdeect"]["comparisons"] = {
+        "compare": CROSS_CHAIN | {"acceptance": acceptance}
+    }
+    path.write_text(yaml.safe_dump(release, sort_keys=False), encoding=UTF_8)
+
+    if acceptance == "required":
+        with pytest.raises(RuntimeError, match=r"sim_telarray/north/data\.hdf5"):
+            science_campaign.run_release(**flavoured, flavour="obdeect")
+        runner = defs.runner_path(load(flavoured, "obdeect"), "obdeect")
+        summary = json.loads((runner / "release-summary.json").read_text(encoding=UTF_8))
+    else:
+        summary = science_campaign.run_release(**flavoured, flavour="obdeect")
+
+    result = next(item for item in summary["results"] if item["id"] == "compare.north")
+    assert result["status"] == status
+    assert summary["qualified"] is (acceptance == "advisory")

@@ -193,9 +193,11 @@ Declared tests can have these statuses in addition to `pass`, `warn`, `fail` and
 | `underpowered` | Statistical precision is insufficient for a verdict. | Yes |
 | `advisory` | An `advisory` test deviates, has a warning or is underpowered; review it. | No |
 | `reference_created` | A `reference_only` test recorded its products. | No |
-| `no_reference` | A `reference_only` comparison was not run because it needs a reference. | No |
+| `no_reference` | A comparison was not run because its reference is absent (see below). | No |
 
-A missing product of a declared reference is always `incomplete`.
+A comparison is `no_reference` when it is `reference_only`, when its flavour has no baseline
+configured, or, in a flavoured release, when it is `advisory` and its declared reference lacks
+products. Otherwise a missing product of a declared reference is `incomplete`.
 
 ## Individual tests
 

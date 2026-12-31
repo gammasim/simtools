@@ -4,7 +4,6 @@
 
 import argparse
 import json
-import logging
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -696,24 +695,33 @@ def test_resume_updates_plan_for_changed_backend_config_only(tmp_test_directory)
     assert stored["backend_config_sha256"] == app._sha256({"container_image": "b.sif"})
 
 
-@pytest.mark.parametrize(("digest", "warns"), [("matching", False), ("other", True)])
-def test_resume_upgrades_legacy_plan(tmp_test_directory, caplog, digest, warns):
-    root = Path(tmp_test_directory) / f"legacy-{digest}"
+def _legacy_plan(root, digest):
+    """Write a plan with one combined digest of the commands and backend configuration."""
     root.mkdir()
-    options = ExecutionOptions(backend="htcondor", work_dir=root, backend_config={})
-    jobs = [JobSpec("job-0", 0, command=("simulate",))]
-    legacy_digest = app._sha256([{"job-0": ("simulate",)}, {}])
-    if digest == "other":
-        legacy_digest = "0" * 64
     (root / "submission-plan.json").write_text(
-        json.dumps({"job_ids": ["job-0"], "sha256": legacy_digest}), encoding="utf-8"
+        json.dumps({"job_ids": ["job-0"], "sha256": digest}), encoding="utf-8"
     )
-    with caplog.at_level(logging.WARNING):
-        assert app._remaining_jobs(jobs, options) == jobs
-    assert ("cannot verify that the worker commands" in caplog.text) is warns
+    options = ExecutionOptions(backend="htcondor", work_dir=root, backend_config={})
+    return [JobSpec("job-0", 0, command=("simulate",))], options
+
+
+def test_resume_upgrades_verified_legacy_plan(tmp_test_directory):
+    root = Path(tmp_test_directory) / "legacy"
+    jobs, options = _legacy_plan(root, app._sha256([{"job-0": ("simulate",)}, {}]))
+    assert app._remaining_jobs(jobs, options) == jobs
     stored = json.loads((root / "submission-plan.json").read_text(encoding="utf-8"))
     assert "commands_sha256" in stored
     assert "sha256" not in stored
+
+
+def test_resume_rejects_unverifiable_legacy_plan(tmp_test_directory):
+    """A changed grid with the same number of jobs must not mix worker commands."""
+    root = Path(tmp_test_directory) / "legacy"
+    jobs, options = _legacy_plan(root, "0" * 64)
+    plan = (root / "submission-plan.json").read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="cannot verify that the worker commands"):
+        app._remaining_jobs(jobs, options)
+    assert (root / "submission-plan.json").read_text(encoding="utf-8") == plan
 
 
 def _metadata_args(**updates):

@@ -209,6 +209,31 @@ def test_reuse_or_clear_output_removes_incomplete_sim_telarray_output(
     assert "Incomplete sim_telarray output" in caplog.text
 
 
+def test_reuse_or_clear_output_keeps_output_on_read_error(
+    light_simulation, tmp_test_directory, mocker
+):
+    """A failed read is not evidence of an incomplete run: keep the files and propagate."""
+    tmp_test_directory = Path(tmp_test_directory)
+    output = tmp_test_directory / "full_simulation.simtel.zst"
+    log = tmp_test_directory / "full_simulation.log"
+    output.touch()
+    log.touch()
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type: {
+        "sim_telarray_output": output,
+        "sim_telarray_log": log,
+    }[file_type]
+    mocker.patch.object(
+        light_emission_runner.simtel_output_validation,
+        "validate_sim_telarray",
+        side_effect=PermissionError("denied"),
+    )
+
+    with pytest.raises(PermissionError, match="denied"):
+        light_emission_runner.reuse_or_clear_output(light_simulation)
+    assert output.exists()
+    assert log.exists()
+
+
 def test_reuse_or_clear_output_removes_incomplete_chain_output(
     light_simulation, tmp_test_directory
 ):

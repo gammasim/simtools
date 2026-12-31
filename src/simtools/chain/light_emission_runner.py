@@ -197,9 +197,11 @@ def reuse_or_clear_output(calibration):
     Return whether a complete output of the chain of a run exists, so that the run is skipped.
 
     An existing output is validated like the output of a finished run (see
-    :func:`validate_simulations`). A complete output is reused. An incomplete output is removed
-    together with the sim_telarray log of the attempt, so that the run starts clean. The output
-    is identified by its file name only; its simulation settings are not compared.
+    :func:`validate_simulations`). A complete output is reused. An output that validation finds
+    incomplete or corrupt is removed together with the sim_telarray log of the attempt, so that
+    the run starts clean. Other I/O errors propagate and leave the files in place, so that a
+    transient read or permission failure does not delete valid data. The output is identified
+    by its file name only; its simulation settings are not compared.
 
     Parameters
     ----------
@@ -218,7 +220,7 @@ def reuse_or_clear_output(calibration):
         return False
     try:
         validate_simulations(calibration)
-    except (EOFError, KeyError, OSError, ValueError) as exc:
+    except (EOFError, KeyError, ValueError) as exc:
         _logger.warning(
             f"Incomplete {stage} output, removing it and rerunning the simulation: "
             f"{output_file} ({exc})"

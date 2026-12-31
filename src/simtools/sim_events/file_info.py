@@ -1,6 +1,7 @@
 """Read run information and event counts through simulation-file readers."""
 
 import collections
+import gzip
 import warnings
 
 from eventio import SimTelFile
@@ -122,7 +123,9 @@ def validate_camera_output(files):
     Raises
     ------
     ValueError
-        If no output is provided or an output has an invalid run or telescope description.
+        If no output is provided, or an output is missing, truncated, corrupt or has an
+        invalid run or telescope description. Other I/O errors, such as a denied or
+        interrupted read, propagate unchanged.
     """
     if not files:
         raise ValueError("No obdeect camera output files were produced.")
@@ -139,7 +142,15 @@ def validate_camera_output(files):
                     ):
                         raise ValueError("inconsistent telescope IDs")
                     collections.deque(output, maxlen=0)
-        except (OSError, EOFError, StopIteration, ValueError, RuntimeError, TypeError) as exc:
+        except (
+            FileNotFoundError,
+            gzip.BadGzipFile,
+            EOFError,
+            StopIteration,
+            ValueError,
+            RuntimeError,
+            TypeError,
+        ) as exc:
             raise ValueError(f"Invalid obdeect camera output {path}: {exc}") from exc
         except UserWarning as exc:
             raise ValueError(f"Invalid obdeect camera output {path}: {exc}") from exc
