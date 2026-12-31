@@ -864,3 +864,21 @@ def test_resumed_submission_recognizes_completed_production(
     execution.run_test(test, RUN_ID)
     assert test.result["execution"] == expected
     assert len(successful_workflow) == 1
+
+
+def test_prepare_test_gives_no_simulation_software_to_analysis(bundle):
+    bundle.release["configuration_overrides"] = {
+        DERIVE: {"simulation_software": ["obdeect_camera"], FIGURE_FORMAT: ["pdf"]}
+    }
+    write_workflow(
+        bundle,
+        WORKFLOW_YML,
+        {APPLICATION: "simtools-simulate-pedestals", CONFIGURATION: {}},
+        {APPLICATION: "simtools-analyze-pedestals", CONFIGURATION: {}},
+    )
+
+    simulation, analysis = prepare(bundle).workflow[APPLICATIONS]
+
+    assert simulation[CONFIGURATION]["simulation_software"] == ["obdeect_camera"]
+    assert "simulation_software" not in analysis[CONFIGURATION]
+    assert analysis[CONFIGURATION][FIGURE_FORMAT] == ["pdf"]

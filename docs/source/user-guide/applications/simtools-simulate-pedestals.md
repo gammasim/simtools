@@ -32,6 +32,21 @@ nominal value. A list of stars can be provided to simulate additional contributi
 
 ```
 
+## Simulation chain
+
+The default chain is CORSIKA and sim_telarray. Select obdeect with
+`--simulation_software obdeect_camera`. It writes the events to the same path as the
+sim_telarray chain, for `simtools-analyze-pedestals`.
+
+| Run mode | obdeect |
+| --- | --- |
+| `pedestals` | NSB and electronics noise (pedestal events) |
+| `pedestals_dark` | electronics noise (dark events) |
+| `pedestals_nsb_only` | not supported |
+
+`--nsb_scaling_factor` and the zenith scaling are applied to the NSB rates of the camera model,
+as for sim_telarray. The options `--stars` and `--write_hdata` are not supported with obdeect.
+
 ## Command line arguments
 
 ```{eval-rst}

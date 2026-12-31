@@ -1991,3 +1991,15 @@ def test_add_dc_flasher_rate_length_mismatch():
 def test_add_dc_flasher_rate_rejects_invalid_inputs(nsb, dc_rate, relative, factor, message):
     with pytest.raises(ValueError, match=message):
         add_dc_flasher_rate(nsb, dc_rate, relative, factor)
+
+
+def test_initialize_simulation_runner_of_single_stage_without_shower_configuration(
+    array_simulator, mocker
+):
+    chain_runner = mocker.patch("simtools.chain.simulator.ChainRunner")
+    array_simulator.chain = parse_chain(["obdeect_camera"])
+    array_simulator.corsika_configurations = None
+
+    array_simulator._initialize_simulation_runner()
+
+    assert chain_runner.call_args.args[1].shower_configurations == (None,)

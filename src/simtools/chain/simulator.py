@@ -334,7 +334,10 @@ class Simulator:
         inputs = StageInputs(
             array_models=tuple(self.array_models),
             simulation_parameters=tuple(self.simulation_parameters),
-            shower_configurations=tuple(value_conversion.ensure_list(self.corsika_configurations)),
+            # a single-stage chain without shower configuration has one empty entry
+            shower_configurations=tuple(
+                value_conversion.ensure_list(self.corsika_configurations) or [None]
+            ),
             args=dict(self.context.args),
             context=self.context,
             chain=self.chain,

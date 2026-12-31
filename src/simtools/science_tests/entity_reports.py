@@ -163,8 +163,7 @@ TOPICS = (
         "Pedestals",
         _TELESCOPE,
         ("pedestals", "compare.pedestals"),
-        "Pixel pedestal level and noise from pedestal events with the site's dark NSB. "
-        "sim_telarray only: simtools-simulate-pedestals has no obdeect chain yet.",
+        "Pixel pedestal level and noise from pedestal events with the site's dark NSB.",
         "products:{site}/pedestals/{entity}",
         ("pedestal_summary.ecsv",),
         plots.plot_pedestals,

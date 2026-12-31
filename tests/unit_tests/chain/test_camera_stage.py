@@ -23,6 +23,7 @@ from simtools.chain.chain_spec import parse_chain
 from simtools.chain.stages import STDIN, StageInputs, StreamTo, get_stage_class
 from simtools.model.nsb import NsbSettings, airmass_scale
 from simtools.sim_events.file_info import validate_camera_output
+from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils.run_seeds import RunSeeds, derive_seed
 from tests.unit_tests.builders.obdeect_camera import (
@@ -723,3 +724,83 @@ def test_export_camera_keeps_instrument_of_file_parameters():
     for telescope in telescopes:
         _export_camera(telescope, "7.0.0", 0.5, 0.0, exported=exported)
     assert len(exported) == 2
+
+
+def _pedestal_inputs(array_model, run_context, chain=("obdeect_camera",), **args):
+    """Inputs of a pedestal run: no CORSIKA configuration, no light source."""
+    array_model.site = "North"
+    args = {"run_mode": "pedestals", "number_of_events": 200, **args}
+    parameters = SimulationParameters.from_args(
+        {"run_mode": args["run_mode"], "zenith_angle": 20.0 * u.deg}, 1, array_model.site_model
+    )
+    return StageInputs(
+        array_models=(array_model,),
+        simulation_parameters=(parameters,),
+        shower_configurations=(None,),
+        args=args,
+        context=run_context,
+        chain=parse_chain(list(chain)),
+    )
+
+
+@pytest.mark.parametrize(("run_mode", "with_nsb"), [("pedestals", True), ("pedestals_dark", False)])
+def test_pedestal_command(array_model, run_context, run_mode, with_nsb):
+    inputs = _pedestal_inputs(array_model, run_context, run_mode=run_mode, stars="none")
+    (stage,) = CameraStage.instances(inputs, label="test")
+    (line,) = stage.prepare(1)
+
+    tokens = _command_tokens(line)
+    # no positional argument: obdeect would read it as input photons
+    assert tokens[:4] == ["camera", "run", "--seed", str(stage._seed_for_run(1))]
+    assert _option(tokens, "--run-number") == ["1"]
+    assert _option(tokens, "--telescope") == ["1", "2"]
+    assert _option(tokens, "--pedestal-events") == ["200"]
+    assert ("--nsb" in tokens) is with_nsb
+    assert not {"--nsb-scale", "--array-config", "-i", "-"} & set(tokens)
+    assert _option(tokens, "--pointing-zenith-deg") == ["20.0"]
+    assert _option(tokens, "--pointing-azimuth-deg") == ["0.0"]
+    assert [value.split("=")[0] for value in _option(tokens, "--telescope-model")] == ["1", "2"]
+    metadata = json.loads(Path(_option(tokens, "--metadata")[0]).read_text(encoding="utf-8"))
+    assert metadata["telescopes"]["1"]["optics_config_variant"] == "LSTN-01"
+
+    # the output has the path of the sim_telarray chain, which the pedestal analysis reads
+    output = stage.output_file(1)
+    assert output.parts[-3:] == (
+        "sim_telarray",
+        "run000001",
+        f"{run_mode}_run000001_za20deg_azm000deg_North_test-layout_7.0.0_test.simtel.zst",
+    )
+    assert _option(tokens, "--eventio") == [str(output.with_suffix(""))]
+    assert stage.file_list["obdeect_camera_output"] == [output]
+    assert line.endswith(shlex.join(["zstd", "-q", "-f", "--rm", str(output.with_suffix(""))]))
+
+
+def test_pedestal_run_takes_no_input_photons(array_model, run_context):
+    (stage,) = CameraStage.instances(_pedestal_inputs(array_model, run_context))
+
+    with pytest.raises(ValueError, match="take no input photons"):
+        stage.prepare(1, input_file="photons.pst")
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"run_mode": "pedestals_nsb_only"}, "cannot simulate run mode 'pedestals_nsb_only'"),
+        ({"run_mode": "pedestals_flasher_dc"}, "cannot simulate run mode"),
+        ({"run_mode": None}, "needs input photons"),
+        ({"stars": "stars.lis"}, "neither 'stars' nor 'write_hdata'"),
+        ({"write_hdata": True}, "neither 'stars' nor 'write_hdata'"),
+        ({"number_of_events": 0}, "positive integer"),
+        ({"number_of_events": None}, "positive integer"),
+    ],
+)
+def test_pedestal_run_rejects_unsupported_settings(array_model, run_context, args, message):
+    with pytest.raises(ValueError, match=message):
+        CameraStage.instances(_pedestal_inputs(array_model, run_context, **args))
+
+
+def test_pedestal_run_mode_needs_the_camera_alone(array_model, run_context):
+    inputs = _pedestal_inputs(array_model, run_context, chain=CAMERA_CHAIN)
+
+    with pytest.raises(ValueError, match="needs simulation_software 'obdeect_camera'"):
+        CameraStage.instances(inputs)

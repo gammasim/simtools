@@ -85,6 +85,8 @@ class SimulationChain:
 
     def _check_required_factors(self):
         """Raise ValueError if a chain ending in camera events misses an efficiency factor."""
+        if len(self.stages) == 1 and stage_role(self.stage_classes[0], "runs_without_photons"):
+            return  # without photons there is no efficiency factor to apply
         produces = get_stage_class(self.stages[-1]).produces
         try:
             format_ = software_catalog.product(produces)["format"]

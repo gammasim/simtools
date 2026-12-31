@@ -132,6 +132,11 @@ properties:
         single_array_model:
           description: The stage runs for one array model (one model version) per run.
           type: boolean
+        runs_without_photons:
+          description: >-
+            Alone in a chain, the stage simulates events without input photons (pedestals), so
+            that no efficiency factor is required.
+          type: boolean
         required_arguments: {$ref: '#/definitions/names'}
         production_result: {$ref: '#/definitions/name'}
         options_from_arguments:

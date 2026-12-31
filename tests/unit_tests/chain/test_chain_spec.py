@@ -562,3 +562,10 @@ def test_stage_inputs_role_of_chain():
     assert inputs.downstream_options("stream_to_simtel")["bypass_optics"] == "camera_only"
     assert not stages.StageInputs((), (), (), {}).has_role("traces_optics")
     assert stages.StageInputs((), (), (), {}).downstream_options("stream_to_simtel") == {}
+
+
+def test_parse_chain_accepts_camera_alone_for_events_without_photons():
+    assert parse_chain("obdeect_camera").stages == ("obdeect_camera",)
+
+    with pytest.raises(ValueError, match="does not apply the efficiency factors"):
+        parse_chain(["obdeect_optics", "obdeect_camera"])
