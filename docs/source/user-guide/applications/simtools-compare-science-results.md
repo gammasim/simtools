@@ -75,6 +75,15 @@ of both inputs are compared, and a telescope or result missing on one side makes
 `incomplete`. The status is `no_reference` if the baseline directory does not exist; a missing
 candidate directory makes the comparison `incomplete`.
 
+Use `--comparison_type image_parameters` for the tables of
+[simtools-write-image-parameters](simtools-write-image-parameters), one directory per telescope
+holding `image_parameters.hdf5`. Per zenith angle, the difference of the means of size, width,
+length and time gradient, relative to the mean magnitude of the reference, has a margin of 1 %:
+a value is flagged unless its 90 % interval lies inside the margin. Distance, skewness and
+trigger multiplicity are recorded. Holm-corrected Kolmogorov-Smirnov tests (family-wise level
+0.001) list differing distributions. If both productions simulate the same showers, images are
+paired by run and event number. The margins are provisional.
+
 Use `--comparison_type equivalence` to test candidate samples against reference samples per
 site and test. Supply the reference through `--baseline_path`, the candidate through
 `--candidate_path` and margins through `--tolerance TEST=MARGIN`.

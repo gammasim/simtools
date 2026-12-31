@@ -14,6 +14,9 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``pedestals``: directories with one subdirectory per telescope holding
   ``pedestal_summary.ecsv`` (pedestal level and noise per pixel). The status is
   ``no_reference`` if the baseline directory does not exist.
+- ``image_parameters``: directories with one subdirectory per telescope holding
+  ``image_parameters.hdf5`` of ``simtools-write-image-parameters`` (mean image parameters
+  per zenith angle). The status is ``no_reference`` if the baseline directory does not exist.
 - ``equivalence``: site derived directories for independent gamma and NSB runs, or YAML
   and JSON samples. Lists pair by index. Independent samples specify a method and values.
   Use an absolute margin for differences and a relative margin for ratios.
@@ -28,6 +31,7 @@ from simtools.science_tests import (
     equivalence_comparison_report,
     flasher_compare,
     flasher_comparison_report,
+    image_comparison,
     optics_comparison,
     pedestal_comparison,
     throughput_comparison,
@@ -50,6 +54,7 @@ _PATH_HELP = (
     "(telescope_throughput, bias_curves); directory of telescope flasher summaries "
     "(flasher_response); directory of telescope optics results (optics); "
     "directory of telescope pedestal summaries (pedestals); "
+    "directory of telescope image-parameter tables (image_parameters); "
     "site derived directories or YAML or JSON samples (equivalence)"
 )
 _TELESCOPE_THROUGHPUT = "telescope_throughput"
@@ -58,6 +63,7 @@ _FLASHER_RESPONSE = "flasher_response"
 _EQUIVALENCE = "equivalence"
 _OPTICS = "optics"
 _PEDESTALS = "pedestals"
+_IMAGE_PARAMETERS = "image_parameters"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
 _STATUS = "status"
@@ -82,6 +88,7 @@ APPLICATION = ApplicationDefinition.for_module(
                 _EQUIVALENCE,
                 _OPTICS,
                 _PEDESTALS,
+                _IMAGE_PARAMETERS,
             ),
             default=_TELESCOPE_THROUGHPUT,
             help="Type of science results to compare.",
@@ -168,6 +175,7 @@ _COMPARISON_HANDLERS = {
     _EQUIVALENCE: equivalence_comparison_report.compare,
     _OPTICS: optics_comparison.compare,
     _PEDESTALS: pedestal_comparison.compare,
+    _IMAGE_PARAMETERS: image_comparison.compare,
 }
 
 

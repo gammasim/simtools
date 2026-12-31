@@ -20,6 +20,7 @@ from simtools.science_tests import definitions as defs
 from simtools.science_tests.execution import selected_telescopes
 from simtools.science_tests.reports import SUMMARY_FILE
 from simtools.visualization import plot_entity_reports as plots
+from simtools.visualization import plot_image_parameters as image_plots
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +161,18 @@ TOPICS = (
         "runner:{site}/derive.bias_curves/{entity}",
         ("bias_curve.ecsv",),
         plots.plot_bias_curves,
+    ),
+    Topic(
+        "image_parameters",
+        "Image parameters",
+        _TELESCOPE,
+        ("derive.image_parameters", "compare.image_parameters"),
+        "Size, width, length and trigger multiplicity of the gamma-ray images of the "
+        "production, from true photo-electrons (no night-sky background) after tail-cut "
+        "cleaning.",
+        "products:{site}/derived/image_parameters/{entity}",
+        ("image_parameters.hdf5",),
+        image_plots.plot_image_parameters,
     ),
     Topic(
         "nsb",
