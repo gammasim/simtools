@@ -37,6 +37,9 @@ definitions:
         type: number
       warning_maximum:
         type: number
+      violation_status:
+        description: Test status if the minimum or maximum is violated.
+        enum: [fail, underpowered]
       minimum_entries:
         type: integer
         minimum: 1

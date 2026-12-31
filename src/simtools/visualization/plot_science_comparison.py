@@ -72,6 +72,43 @@ def plot_metric_changes(changes, title, pdf_pages):
     pdf_pages.add(figure)
 
 
+def plot_offset_changes(curves, tolerances, title, pdf_pages):
+    """Add a page with the relative change of each metric versus off-axis angle.
+
+    Parameters
+    ----------
+    curves : dict
+        List of (off-axis angle in deg, relative change in percent) by metric name.
+    tolerances : dict
+        Relative tolerance by metric name, drawn as dashed lines.
+    title : str
+        Page title.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    figure, axes = plt.subplots(len(curves), 1, sharex=True, figsize=(9, 3 * len(curves)))
+    for axis, (metric, points) in zip(np.atleast_1d(axes), curves.items(), strict=True):
+        if points:
+            axis.plot(*zip(*points, strict=True), marker="o", linestyle="none")
+        axis.axhline(0, **_ZERO_LINE)
+        for limit in (-100 * tolerances[metric], 100 * tolerances[metric]):
+            axis.axhline(limit, color="red", linestyle="--", linewidth=0.7)
+        axis.set_title(metric)
+        axis.set_ylabel(_RELATIVE_CHANGE_LABEL)
+    np.atleast_1d(axes)[-1].set_xlabel("Off-axis angle (deg)")
+    figure.suptitle(title)
+    figure.tight_layout()
+    pdf_pages.add(figure)
+
+
+def plot_notice(message, pdf_pages):
+    """Add a page holding only a message, for comparisons without any result to plot."""
+    figure, axis = plt.subplots(figsize=(11, 3))
+    axis.axis("off")
+    axis.text(0.5, 0.5, message, ha="center", va="center", wrap=True)
+    pdf_pages.add(figure)
+
+
 def plot_spectra(baseline_tables, candidate_tables, title, labels, pdf_pages):
     """Add a page comparing the detected spectrum of each common channel.
 
@@ -275,6 +312,14 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
         "Unpaired intensities",
     ]
     _add_table_page(title, columns, rows, pdf_pages)
+    unpaired = comparison.get("unpaired_telescopes", [])
+    if unpaired:
+        _add_table_page(
+            "Unpaired telescopes",
+            ["Telescope", "Present in"],
+            [[item["telescope"], item["present_in"]] for item in unpaired],
+            pdf_pages,
+        )
 
 
 def plot_verdict_table(comparison, labels, pdf_pages):
@@ -327,3 +372,31 @@ def _add_table_page(title, columns, rows, pdf_pages):
         axis.text(0.5, 0.5, "No comparable entries.", ha="center", va="center")
     figure.tight_layout()
     pdf_pages.add(figure)
+
+
+def plot_pedestal_summary(comparisons, labels, pdf_pages):
+    """Add a table page with the pedestal changes per telescope and metric.
+
+    Parameters
+    ----------
+    comparisons : dict
+        Comparison per telescope as filled by ``pedestal_comparison.compare``.
+    labels : tuple of str
+        Baseline and candidate labels.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    rows = [
+        [
+            telescope,
+            name,
+            _format_value(change.get("baseline")),
+            _format_value(change.get("candidate")),
+            _format_value(change.get("relative", change.get("value"))),
+            "yes" if change["advisory"] else "no",
+        ]
+        for telescope, comparison in sorted(comparisons.items())
+        for name, change in comparison["changes"].items()
+    ]
+    columns = ["Telescope", "Metric", labels[0], labels[1], "Change / fraction", "Outside"]
+    _add_table_page(f"Pedestals: {labels[0]} vs {labels[1]}", columns, rows, pdf_pages)

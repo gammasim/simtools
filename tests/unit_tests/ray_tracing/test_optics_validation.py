@@ -106,7 +106,7 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
         "test": True,
     }
     io_handler = MagicMock()
-    io_handler.get_output_file.return_value = Path(str(tmp_test_directory)) / "output.png"
+    io_handler.get_output_file.side_effect = lambda name: Path(str(tmp_test_directory)) / name
     app_context = SimpleNamespace(args=args_dict, paths=io_handler)
 
     measured = np.array(
@@ -120,7 +120,9 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
     mock_ray = MagicMock()
     mock_image = MagicMock()
     mock_image.get_psf.side_effect = [2.0, 4.0]
-    mock_image.get_cumulative_data.return_value = np.array([0.4, 0.9])
+    mock_image.get_cumulative_data.return_value = np.array(
+        [(1.0, 0.4), (2.0, 0.9)], dtype=[("Radius [cm]", "f8"), ("Cumulative PSF", "f8")]
+    )
     mock_image.get_image_data.return_value = np.array(
         [(0.1, -0.2)], dtype=[("X", "f8"), ("Y", "f8")]
     )
@@ -152,6 +154,12 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
     assert mock_plot_image.call_count == 1
     assert mock_save.call_count == 2
     assert all(call.kwargs["close"] is True for call in mock_save.call_args_list)
+    table = Table.read(
+        Path(str(tmp_test_directory)) / "validate_optics_LSTN-01_cumulative_psf.ecsv"
+    )
+    assert table["radius"].unit == u.cm
+    np.testing.assert_allclose(table["measured"], [0.2, 1.0])
+    np.testing.assert_allclose(table["simulated"], [0.4, 0.9])
 
 
 def _make_results(off_x, off_y, eff_flen):

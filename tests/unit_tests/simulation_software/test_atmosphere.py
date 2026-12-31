@@ -142,3 +142,15 @@ def test_write_obdeect_transmission_site_keeps_values(tmp_path):
 
     assert output.name == TRANSMISSION_FILE_NAME
     assert output.read_text(encoding="utf-8").splitlines() == ["200 0.5 0.25"]
+
+
+def test_atmosphere_request_rejects_unknown_curvature():
+    with pytest.raises(ValueError, match="Unsupported curvature mode 'spherical'"):
+        AtmosphereRequest(
+            site="North",
+            observation_level_m=2158.0,
+            profile_file=Path("p.dat"),
+            transmission_file=Path("t.dat"),
+            seed=1,
+            curvature="spherical",
+        )

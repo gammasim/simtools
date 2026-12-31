@@ -1,5 +1,9 @@
-import pytest
+from pathlib import Path
 
+import pytest
+import yaml
+
+from simtools.constants import SCIENCE_TEST_SCHEMA_PATH
 from simtools.science_tests import axes
 
 CHAIN = ["corsika", "corsika_to_stream", "obdeect_atmosphere", "obdeect_optics", "obdeect_camera"]
@@ -19,6 +23,10 @@ def _provenance(**overrides):
         "models_revision": "abc123",
         "model_version": "6.0.0",
         "interaction_model": "default",
+        "corsika7": "v7.8050",
+        "corsika8": "not installed",
+        "sim_telarray": "v2025-11-30-rc",
+        "obdeect": "0.20.1",
     }
     base.update(overrides)
     return base
@@ -175,3 +183,22 @@ def test_release_schema_accepts_single_and_multiple_axes(declared):
         {"release_label": "v1", "required_sites": ["north"], "declared_axis": declared},
         "release.schema.yml",
     )
+
+
+def test_software_version_difference_must_be_declared():
+    candidate = _provenance(corsika7="v7.8060")
+    assert axes.check_single_axis(_provenance(), candidate, "corsika7")["ok"] is True
+    result = axes.check_single_axis(_provenance(), candidate, "simtools")
+    assert result["ok"] is False
+    assert "undeclared axis 'corsika7' differs" in result["message"]
+
+
+def test_software_installed_in_one_runtime_only_differs():
+    candidate = _provenance(corsika8="v8.0.0")
+    assert axes.check_single_axis(_provenance(), candidate, None)["differing"] == ["corsika8"]
+
+
+def test_release_schema_lists_every_axis():
+    schema = Path(SCIENCE_TEST_SCHEMA_PATH / "release.schema.yml")
+    document = next(yaml.safe_load_all(schema.read_text(encoding="utf-8")))
+    assert document["definitions"]["ProvenanceAxis"]["enum"] == list(axes.AXES)

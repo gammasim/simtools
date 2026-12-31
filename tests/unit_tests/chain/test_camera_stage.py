@@ -1,6 +1,7 @@
 """Tests for the obdeect camera stage (``obdeect camera run``) of the obdeect chain."""
 
 import json
+import os
 import shlex
 from pathlib import Path
 from types import SimpleNamespace
@@ -80,6 +81,27 @@ def test_validate_camera_output_rejects_missing_and_invalid_files(tmp_test_direc
     output.write_bytes(b"not eventio")
     with pytest.raises(ValueError, match="camera output"):
         validate_camera_output([output])
+
+
+def test_validate_camera_output_rejects_corrupt_gzip(tmp_test_directory):
+    output = Path(tmp_test_directory) / "camera.simtel.gz"
+    output.write_bytes(b"\x1f\x8bcorrupt")
+    with pytest.raises(ValueError, match="Invalid obdeect camera output"):
+        validate_camera_output([output])
+
+
+def test_validate_camera_output_propagates_read_errors(tmp_test_directory):
+    """A denied read says nothing about the output and must not be reported as invalid."""
+    output = Path(tmp_test_directory) / "camera.simtel"
+    output.write_bytes(b"not eventio")
+    output.chmod(0)
+    try:
+        if os.access(output, os.R_OK):
+            pytest.skip("File permissions are not enforced for this user.")
+        with pytest.raises(PermissionError):
+            validate_camera_output([output])
+    finally:
+        output.chmod(0o600)
 
 
 def test_validate_camera_output_rejects_mismatched_telescope_ids(tmp_test_directory):
@@ -560,9 +582,49 @@ def test_simulation_metadata_names_array_site_and_telescopes(array_model):
     assert metadata["global"]["nsb_integrated_flux"] == pytest.approx(0.2)
     assert metadata["global"]["simtools_version"]
     assert metadata["telescopes"] == {
-        1: {"optics_config_variant": "LSTN-01", "camera_config_variant": "LSTN-01"},
-        2: {"optics_config_variant": "LSTN-02", "camera_config_variant": "LSTN-02"},
+        1: {
+            "optics_config_variant": "LSTN-01",
+            "camera_config_variant": "LSTN-01",
+            "default_trigger": "AnalogSum",
+            "asum_threshold": 200.0,
+        },
+        2: {
+            "optics_config_variant": "LSTN-02",
+            "camera_config_variant": "LSTN-02",
+            "default_trigger": "AnalogSum",
+            "asum_threshold": 200.0,
+        },
     }
+
+
+@pytest.mark.parametrize(
+    ("trigger", "threshold"),
+    [("Majority", "discriminator_threshold"), ("DigitalSum", "dsum_threshold")],
+)
+def test_trigger_metadata_records_active_threshold(trigger, threshold):
+    parameters = {
+        "default_trigger": {"value": trigger},
+        "discriminator_threshold": {"value": 4.5},
+        "dsum_threshold": {"value": 7},
+        "asum_threshold": {"value": 200.0},
+    }
+    expected = {"discriminator_threshold": 4.5, "dsum_threshold": 7}[threshold]
+    assert camera_stage._trigger_metadata(parameters) == {
+        "default_trigger": trigger,
+        threshold: expected,
+    }
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {},
+        {"default_trigger": {"value": "Pulsar"}},
+        {"default_trigger": {"value": "AnalogSum"}},
+    ],
+)
+def test_trigger_metadata_empty_without_known_trigger_threshold(parameters):
+    assert camera_stage._trigger_metadata(parameters) == {}
 
 
 def test_simulation_metadata_without_telescope_names_for_shared_ids(array_model):
@@ -575,6 +637,7 @@ def test_simulation_metadata_without_telescope_names_for_shared_ids(array_model)
 def test_simulation_metadata_of_light_array_without_layout(array_model):
     """The array model of a light-source run (LightArray) has no layout name."""
     del array_model.layout_name
+    array_model.telescope_models = {"MSTS-04": _telescope("MSTS-04")}
     metadata = camera_stage._simulation_metadata(array_model, {"MSTS-04": 1})
     assert metadata["global"]["array_config_name"] is None
     assert metadata["global"]["site_config_name"] == "North"
@@ -613,6 +676,8 @@ def test_light_source_metadata_names_the_flasher_telescope(array_model):
         camera_stage.LIGHT_SOURCE_TELESCOPE_ID: {
             "optics_config_variant": "MSTS-04",
             "camera_config_variant": "MSTS-04",
+            "default_trigger": "AnalogSum",
+            "asum_threshold": 200.0,
         }
     }
 

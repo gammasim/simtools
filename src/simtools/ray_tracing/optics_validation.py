@@ -66,6 +66,20 @@ def load_data(datafile):
     return data
 
 
+def _write_cumulative_psf(data, output_file):
+    """Write the measured and simulated cumulative PSF against radius as an ECSV table."""
+    measured, simulated = data.values()
+    table = Table(
+        {
+            "radius": np.asarray(measured["Radius [cm]"], dtype=float) * u.cm,
+            "measured": np.asarray(measured["Relative intensity"], dtype=float),
+            "simulated": np.asarray(simulated["Cumulative PSF"], dtype=float),
+        }
+    )
+    table.write(output_file, format="ascii.ecsv", overwrite=True)
+    logger.info(f"Cumulative PSF table: {output_file}")
+
+
 def validate_cumulative_psf(app_context):
     """
     Simulate PSF measurements and compare cumulative PSF with measured data.
@@ -116,6 +130,10 @@ def validate_cumulative_psf(app_context):
     data_to_plot["measured"] = load_data(data_file)
     radius = data_to_plot["measured"]["Radius [cm]"]
     data_to_plot[r"sim$\_$telarray"] = image.get_cumulative_data(radius * u.cm)
+    _write_cumulative_psf(
+        data_to_plot,
+        io_handler.get_output_file(f"{label}_{tel_model.name}_cumulative_psf.ecsv"),
+    )
 
     fig = visualize.plot_1d(data_to_plot)
     fig.gca().set_ylim(0, 1.05)

@@ -15,6 +15,8 @@ from simtools.chain.stages import (
 from simtools.runtime.context import RunContext
 from simtools.simulation_software import efficiency, light_sources
 from simtools.simulation_software.atmosphere import (
+    CURVATURE_CORSIKA,
+    CURVATURE_NONE,
     DEFAULT_SEED,
     build_atmosphere_request,
     site_directory_parts,
@@ -126,6 +128,11 @@ class ObdeectAtmosphereStage(CatalogStage):
             seed=(_simulation_seed(array_model) if explicit_seed is None else explicit_seed),
             mode=options["mode"],
             wavelength_range_nm=_wavelength_range(inputs, options),
+            curvature=(
+                CURVATURE_CORSIKA
+                if any(run.use_curved_atmosphere for run in inputs.simulation_parameters)
+                else CURVATURE_NONE
+            ),
             directory=site_tables_directory(inputs.context, array_model.site_model),
         )
         request = dataclasses.replace(

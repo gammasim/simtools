@@ -15,7 +15,6 @@ CONFIGURATION = "configuration"
 EVENTS_DAT = "events.dat"
 EXPECTED_OUTPUTS = "expected_outputs"
 FILES = "files"
-LOAD_SUBMISSION = "load_submission"
 NORTH_SITE = "north"
 PRODUCTION = "production"
 REDUCED_EVENT_DATA = "reduced_event_data"
@@ -70,6 +69,8 @@ def write_submission(site_path, state=COMPLETED, output=b"data"):
     path = Path(site_path) / "htcondor-1" / production.SUBMISSION_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
+        "backend": HTCONDOR,
+        "work_dir": str(path.parent),
         "job_ids": [JOB],
         METADATA: {STATE: state, EXPECTED_OUTPUTS: {JOB: [str(job / EVENTS_DAT)]}},
     }
@@ -194,8 +195,6 @@ def test_check_reviewed_production_rejects_missing_jobs(site, mocker):
 
 def test_collect_production_reports_pending_and_completed(site, mocker):
     path, payload = write_submission(site[defs.CANDIDATE_SITE_PATH], state=SUBMITTED)
-    submission = SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA])
-    mocker.patch.object(production, LOAD_SUBMISSION, return_value=submission)
     collect = mocker.patch.object(production, "collect_submission", return_value=None)
 
     assert production.collect_production({}, site)["status"] == "pending"
@@ -206,15 +205,14 @@ def test_collect_production_reports_pending_and_completed(site, mocker):
     assert production.collect_production({}, site) == {}
     mocker.patch.object(production, "check_reviewed_production", return_value={"jobs": 1})
     assert production.collect_production({REVIEWED_GRID: GRID}, site) == {"coverage": {"jobs": 1}}
-    submission.backend = "local"
+    payload["backend"] = "local"
+    path.write_text(json.dumps(payload), encoding=UTF_8)
     with pytest.raises(ValueError, match="not supported for backend local"):
         production.collect_production({}, site)
 
 
 def test_collect_production_recovery_submits_and_reports_pending(site, mocker):
-    _, payload = write_submission(site[defs.CANDIDATE_SITE_PATH], state="failed")
-    submission = SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA])
-    mocker.patch.object(production, LOAD_SUBMISSION, return_value=submission)
+    write_submission(site[defs.CANDIDATE_SITE_PATH], state="failed")
     recover = mocker.patch.object(production, "recover_submission", return_value=False)
 
     result = production.collect_production({}, site, recover=True)
@@ -227,9 +225,7 @@ def test_collect_production_recovery_submits_and_reports_pending(site, mocker):
 def test_archive_failed_production(site, mocker, tmp_test_directory):
     site_path = Path(site[defs.CANDIDATE_SITE_PATH])
     production.archive_failed_production({}, site, "run", [])
-    _, payload = write_submission(site_path, state="failed")
-    submission = SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA])
-    mocker.patch.object(production, LOAD_SUBMISSION, return_value=submission)
+    write_submission(site_path, state="failed")
     backend = mocker.patch.object(production, "get_backend")
     backend.return_value.is_finished.return_value = False
     with pytest.raises(ValueError, match="may still be queued"):
@@ -245,10 +241,8 @@ def test_archive_failed_production(site, mocker, tmp_test_directory):
     assert (work.parents[1] / ARCHIVE / "run" / NORTH_SITE / "test").is_dir()
 
 
-def test_archive_rejects_unfailed_production(site, mocker):
-    _, payload = write_submission(site[defs.CANDIDATE_SITE_PATH])
-    submission = SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA])
-    mocker.patch.object(production, LOAD_SUBMISSION, return_value=submission)
+def test_archive_rejects_unfailed_production(site):
+    write_submission(site[defs.CANDIDATE_SITE_PATH])
     with pytest.raises(ValueError, match="only failed production"):
         production.archive_failed_production({}, site, "run", [])
 
@@ -304,14 +298,8 @@ def test_same_production_manifest_blocks_submit(site):
 def test_collect_waits_only_on_own_production(site, mocker):
     bias_dir = Path(site[defs.CANDIDATE_SITE_PATH]) / BIAS_CURVES
     gamma_dir = Path(site[defs.CANDIDATE_SITE_PATH]) / GAMMA
-    _, bias_payload = write_submission(bias_dir, state=COMPLETED)
-    _, gamma_payload = write_submission(gamma_dir, state=SUBMITTED)
-
-    def load(path):
-        payload = bias_payload if Path(path).is_relative_to(bias_dir) else gamma_payload
-        return SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA])
-
-    mocker.patch.object(production, LOAD_SUBMISSION, side_effect=load)
+    write_submission(bias_dir, state=COMPLETED)
+    write_submission(gamma_dir, state=SUBMITTED)
     collect = mocker.patch.object(production, "collect_submission", return_value=None)
 
     assert production.collect_production(BIAS_COLLECT, site) == {}
@@ -325,12 +313,7 @@ def test_archive_moves_only_own_production(site, mocker):
     bias_dir = candidate / BIAS_CURVES
     gamma_dir = candidate / GAMMA
     write_submission(gamma_dir, state=COMPLETED)
-    _, payload = write_submission(bias_dir, state="failed")
-    mocker.patch.object(
-        production,
-        LOAD_SUBMISSION,
-        return_value=SimpleNamespace(backend=HTCONDOR, metadata=payload[METADATA]),
-    )
+    write_submission(bias_dir, state="failed")
     mocker.patch.object(production, "get_backend").return_value.is_finished.return_value = True
     bias_definition = {"production_path": f"{SITE_PATH}/{BIAS_CURVES}"}
 
@@ -339,3 +322,18 @@ def test_archive_moves_only_own_production(site, mocker):
     assert not bias_dir.exists()
     assert (candidate.parent / ARCHIVE / "run" / NORTH_SITE / BIAS_CURVES / JOB).is_dir()
     assert (gamma_dir / JOB).is_dir()
+
+
+def test_collection_checks_each_grid_plan(site):
+    root = Path(site[SITE_PATH])
+    for scan in ("nsb", "proton"):
+        write_submission(root / scan)
+        plan = root / scan / "submission-plan.json"
+        plan.write_text(json.dumps({"job_ids": [JOB]}), encoding=UTF_8)
+    assert production._check_completed_submissions(root) == [JOB, JOB]
+    plan.write_text(json.dumps({"job_ids": [JOB, "job-000002"]}), encoding=UTF_8)
+    with pytest.raises(ValueError, match=r"Incomplete planned jobs.*job-000002"):
+        production._check_completed_submissions(root)
+    plan.write_text("{}", encoding=UTF_8)
+    with pytest.raises(ValueError, match="No jobs in submission plan"):
+        production._check_completed_submissions(root)

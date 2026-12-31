@@ -527,7 +527,9 @@ jobs:
           repository: ${{ steps.test_resources.outputs.repository }}
           ref: ${{ steps.test_resources.outputs.branch }}
           path: simtools-tests
-          sparse-checkout: simtools-tests/${{ steps.test_resources.outputs.resource_version }}
+          sparse-checkout: |
+            simtools-tests/${{ steps.test_resources.outputs.resource_version }}
+            science-test-template
 
       - name: Upload test resources
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
