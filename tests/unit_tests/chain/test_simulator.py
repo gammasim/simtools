@@ -21,6 +21,12 @@ from simtools.sim_events import file_info
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.run_seeds import RunSeeds, derive_seed
+from tests.unit_tests.builders.obdeect_camera import (
+    camera_parameters,
+    camera_tables,
+    read_table_stub,
+    with_units,
+)
 
 logger = logging.getLogger()
 
@@ -1993,13 +1999,38 @@ def test_add_dc_flasher_rate_rejects_invalid_inputs(nsb, dc_rate, relative, fact
         add_dc_flasher_rate(nsb, dc_rate, relative, factor)
 
 
-def test_initialize_simulation_runner_of_single_stage_without_shower_configuration(
-    array_simulator, mocker
-):
-    chain_runner = mocker.patch("simtools.chain.simulator.ChainRunner")
-    array_simulator.chain = parse_chain(["obdeect_camera"])
-    array_simulator.corsika_configurations = None
+@pytest.fixture
+def camera_run_context(run_context):
+    reader = run_context.model_reader
+    get_parameters = reader.get_model_parameters.side_effect
 
-    array_simulator._initialize_simulation_runner()
+    def parameters_with_camera(site, array_element_name, collection, model_version, **kwargs):
+        parameters = get_parameters(site, array_element_name, collection, model_version, **kwargs)
+        if collection == "telescopes":
+            parameters.pop("camera_filter", None)
+            for name, entry in camera_parameters().items():
+                parameters[name] = {**entry, "model_parameter_schema_version": "1.0.0"}
+        return parameters
 
-    assert chain_runner.call_args.args[1].shower_configurations == (None,)
+    reader.get_model_parameters.side_effect = parameters_with_camera
+    tables = camera_tables()
+    tables["nsb_spectrum_north_dummy.dat"] = with_units(
+        {"wavelength": [350, 500], "differential_photon_rate": [1, 1]},
+        {"wavelength": "nm", "differential_photon_rate": "1 / (nm cm2 ns sr)"},
+    )
+    reader.get_parameter_table.side_effect = read_table_stub(tables)
+    return run_context
+
+
+def test_camera_pedestals_without_shower_configuration(camera_run_context, simulations_args_dict):
+    simulations_args_dict.update(
+        simulation_software=["obdeect_camera"],
+        run_mode="pedestals",
+        number_of_events=10,
+        sim_telarray_seed_file="seeds.txt",
+        simulation_seed=[1, 2],
+    )
+    simulator = Simulator(context=camera_run_context.replace(args=simulations_args_dict))
+
+    assert simulator.corsika_configurations is None
+    assert simulator._simulation_runner.stages[0][0].pedestals.events == 10
