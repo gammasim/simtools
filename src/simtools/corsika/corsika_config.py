@@ -19,7 +19,7 @@ from simtools.sim_events.simulation_parameters import (
 from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import value_conversion
 from simtools.utils.geometry import (
-    corsika_phi_range_to_geographic_azimuth,
+    corsika_phi_to_geographic_azimuth,
     geographic_to_corsika_azimuth,
     offset_source_direction,
     source_zenith_angle,
@@ -209,8 +209,8 @@ class CorsikaConfig:
         if self._corsika_file_rotation is not None:
             phip = self.config["USER_INPUT"]["PHIP"]
             thetap = self.config["USER_INPUT"]["THETAP"]
-            azimuth = corsika_phi_range_to_geographic_azimuth(
-                phip[0], phip[1], self._corsika_file_rotation
+            azimuth = corsika_phi_to_geographic_azimuth(
+                0.5 * (phip[0] + phip[1]), self._corsika_file_rotation
             )
             zenith = primary_zenith = 0.5 * (thetap[0] + thetap[1])
             file_name_zenith = thetap[0]

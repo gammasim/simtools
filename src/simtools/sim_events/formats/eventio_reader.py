@@ -21,8 +21,7 @@ from simtools.sim_events.simtel_io_metadata import (
 )
 from simtools.utils.geometry import (
     calculate_circular_mean,
-    corsika_phi_range_to_geographic_azimuth,
-    geographic_to_corsika_azimuth,
+    corsika_phi_to_geographic_azimuth,
 )
 from simtools.utils.names import get_common_identifier_from_array_element_name
 from simtools.utils.primary_particle import PrimaryParticle
@@ -130,10 +129,11 @@ def _header_mapping(header):
 
 def _iact_geographic_azimuth(event_header):
     """Convert the CORSIKA shower frame to geographic arrival azimuth in degrees."""
-    return (
-        geographic_to_corsika_azimuth(np.degrees(event_header["azimuth"]))
-        + np.degrees(event_header["angle_array_x_magnetic_north"])
-    ) % 360
+    return corsika_phi_to_geographic_azimuth(
+        np.degrees(float(event_header["azimuth"])),
+        np.degrees(float(event_header["angle_array_x_magnetic_north"])),
+        decimals=4,  # precision of the single-precision header values
+    )
 
 
 def get_simulated_events(event_io_file):
@@ -219,9 +219,8 @@ class EventioReader:
         return {
             "primary_particle": PrimaryParticle("corsika7_id", int(event["particle_id"])),
             "zenith_angle": round(float(zenith), 2),
-            "azimuth_angle": corsika_phi_range_to_geographic_azimuth(
-                event["phi_min"],
-                event["phi_max"],
+            "azimuth_angle": corsika_phi_to_geographic_azimuth(
+                0.5 * (event["phi_min"] + event["phi_max"]),
                 np.degrees(event["angle_array_x_magnetic_north"]),
             ),
             "zenith_min": float(np.float32(event["theta_min"])),

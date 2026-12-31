@@ -1,3 +1,5 @@
+import math
+
 import astropy.units as u
 import numpy as np
 import pytest
@@ -136,29 +138,29 @@ def test_geographic_to_corsika_azimuth(geographic_az, expected_corsika_az):
 
 
 @pytest.mark.parametrize(
-    ("phi_min", "phi_max", "rotation", "expected_azimuth"),
+    ("phi", "rotation", "expected_azimuth"),
     [
-        (60.0, 60.0, -4.0, 116.0),
-        (60.0, 60.0, 0.0, 120.0),
-        (10.0, 350.0, 0.0, 0.0),
-        (178.0, 178.0, -4.0, 358.0),
-        (175.0, 175.0, 6.0, 11.0),
+        (60.0, -4.0, 116.0),
+        (60.0, 0.0, 120.0),
+        (180.0, 0.0, 0.0),
+        (178.0, -4.0, 358.0),
+        (175.0, 6.0, 11.0),
     ],
 )
-def test_corsika_phi_range_to_geographic_azimuth(phi_min, phi_max, rotation, expected_azimuth):
-    azimuth = transf.corsika_phi_range_to_geographic_azimuth(phi_min, phi_max, rotation)
+def test_corsika_phi_to_geographic_azimuth(phi, rotation, expected_azimuth):
+    azimuth = transf.corsika_phi_to_geographic_azimuth(phi, rotation)
     assert azimuth == pytest.approx(expected_azimuth)
 
 
 @pytest.mark.parametrize("rotation", [-4.533, -4.26, -3.0, 0.0, 5.1])
-def test_corsika_phi_range_to_geographic_azimuth_north_in_single_precision(rotation):
+def test_corsika_phi_to_geographic_azimuth_north_in_single_precision(rotation):
     """North is 0 deg, not 360 deg, with the single-precision values of CORSIKA headers."""
     phi = np.float32((180.0 + rotation) % 360.0)
     header_rotation = np.degrees(np.float32(np.deg2rad(rotation)))
 
-    azimuth = transf.corsika_phi_range_to_geographic_azimuth(phi, phi, header_rotation)
+    azimuth = transf.corsika_phi_to_geographic_azimuth(phi, header_rotation)
 
-    assert azimuth == pytest.approx(0.0, abs=1e-9)
+    assert math.isclose(azimuth, 0.0, abs_tol=1e-9)
 
 
 def test_geographic_to_corsika_azimuth_is_self_inverse():

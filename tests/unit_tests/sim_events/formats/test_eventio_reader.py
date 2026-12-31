@@ -1,5 +1,6 @@
 """Test eventio-specific interpretation and unit conversions."""
 
+import math
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -195,6 +196,40 @@ def test_process_mc_shower_from_iact_simple(eventio_reader):
     assert eventio_reader.shower_data[1]["file_id"] == 1
     assert eventio_reader.shower_data[0]["area_weight"] == pytest.approx(1.0)
     assert eventio_reader.shower_data[1]["area_weight"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("rotation", [-4.533, -3.2, 0.0, 4.08])
+def test_iact_showers_from_north_have_zero_azimuth(eventio_reader, mocker, rotation):
+    """Showers and file info give 0 deg, not 360 deg, for single-precision header values."""
+    event_header = {
+        "particle_id": 1,
+        "energy_spectrum_slope": -2.0,
+        "energy_min": 10.0,
+        "energy_max": 10.0,
+        "zenith": np.float32(0.3),
+        "azimuth": np.float32(np.deg2rad(180.0 + rotation)),
+        "angle_array_x_magnetic_north": np.float32(np.deg2rad(rotation)),
+        "viewcone_inner_angle": 0.0,
+        "viewcone_outer_angle": 0.0,
+        "n_reuse": 1,
+        "event_number": 1,
+        "total_energy": 10.0,
+        "reuse_x": [0.0],
+        "reuse_y": [0.0],
+    }
+    mocker.patch(
+        "simtools.sim_events.formats.eventio_reader.get_corsika_run_and_event_headers",
+        return_value=({"x_scatter": 0.0}, event_header),
+    )
+    shower_object = mocker.Mock()
+    shower_object.parse.return_value = event_header
+
+    eventio_reader._process_mc_shower_from_iact(shower_object, 0)
+    eventio_reader._process_file_info(0, "showers.iact")
+
+    shower_azimuth = eventio_reader.shower_data[0]["shower_azimuth"]
+    assert math.isclose(shower_azimuth, 0.0, abs_tol=1e-9)
+    assert math.isclose(eventio_reader.file_info[0]["azimuth"], 0.0, abs_tol=1e-9)
 
 
 def test_process_file_info_else(monkeypatch, tmp_test_directory):
