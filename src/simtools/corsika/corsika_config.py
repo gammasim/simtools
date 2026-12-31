@@ -19,10 +19,11 @@ from simtools.sim_events.simulation_parameters import (
 from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import general, value_conversion
 from simtools.utils.geometry import (
-    corsika_phi_to_geographic_azimuth,
     geographic_to_corsika_azimuth,
     offset_source_direction,
+    pointing_from_corsika_header,
     source_zenith_angle,
+    uses_curved_atmosphere,
 )
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.random import seeds
@@ -62,12 +63,11 @@ class CorsikaConfig:
         self.shower_events = self.mc_events = None
         self.zenith_angle = self.azimuth_angle = None
         self.file_name_zenith_angle = None
-        self._corsika_file_rotation = None  # ARRANG (deg) of an existing CORSIKA file
-        self.curved_atmosphere_min_zenith_angle = None
+        self._corsika_file_pointing = None  # zenith, azimuth (deg) of an existing CORSIKA file
         self.run_number = run_number
         self.context = context or array_model.context
         self.primary_particle = self.context.args  # see setter for primary_particle
-        self.use_curved_atmosphere = self.context.args  # see setter for use_curved_atmosphere
+        self.use_curved_atmosphere = False
         self.run_mode = self.context.args.get("run_mode")
 
         self.io_handler = self.context.paths
@@ -123,26 +123,6 @@ class CorsikaConfig:
             )
         else:
             self._primary_particle = PrimaryParticle()
-
-    @property
-    def use_curved_atmosphere(self):
-        """Check if zenith angle condition for curved atmosphere usage for CORSIKA is met."""
-        return self._use_curved_atmosphere
-
-    @use_curved_atmosphere.setter
-    def use_curved_atmosphere(self, args):
-        """Check if zenith angle condition for curved atmosphere usage for CORSIKA is met."""
-        self._use_curved_atmosphere = False
-        if isinstance(args, bool):
-            self._use_curved_atmosphere = args
-        elif isinstance(args, Mapping):  # dict-like (includes mappingproxy)
-            try:
-                self._use_curved_atmosphere = (
-                    args.get("zenith_angle", 0.0 * u.deg).to("deg").value
-                    >= args["curved_atmosphere_min_zenith_angle"].to("deg").value
-                )
-            except KeyError:
-                self._use_curved_atmosphere = False
 
     def _fill_corsika_configuration(self, args):
         """Fill CORSIKA configuration (dictionary keys are CORSIKA parameter names)."""
@@ -206,14 +186,10 @@ class CorsikaConfig:
         self.shower_events = int(user_input.get("NSHOW", [0])[0])
         self.mc_events = int(self.shower_events * user_input.get("CSCAT", [1])[0])
 
-        if self._corsika_file_rotation is not None:
-            phip = self.config["USER_INPUT"]["PHIP"]
-            thetap = self.config["USER_INPUT"]["THETAP"]
-            azimuth = corsika_phi_to_geographic_azimuth(
-                0.5 * (phip[0] + phip[1]), self._corsika_file_rotation
-            )
-            zenith = primary_zenith = 0.5 * (thetap[0] + thetap[1])
-            file_name_zenith = thetap[0]
+        if self._corsika_file_pointing is not None:
+            zenith, azimuth = self._corsika_file_pointing
+            primary_zenith = zenith
+            file_name_zenith = self.config["USER_INPUT"]["THETAP"][0]
         else:
             azimuth = args.get("azimuth_angle", 0.0 * u.deg).to("deg").value
             zenith = args.get("zenith_angle", 20.0 * u.deg).to("deg").value
@@ -225,14 +201,10 @@ class CorsikaConfig:
         self.zenith_angle = round(zenith, 2)
         self.file_name_zenith_angle = file_name_zenith
 
-        self.curved_atmosphere_min_zenith_angle = (
-            args.get("curved_atmosphere_min_zenith_angle", 90.0 * u.deg).to("deg").value
-        )
         # the atmosphere follows the primary direction, not the telescope pointing
-        self.use_curved_atmosphere = {
-            "zenith_angle": primary_zenith * u.deg,
-            "curved_atmosphere_min_zenith_angle": self.curved_atmosphere_min_zenith_angle * u.deg,
-        }
+        self.use_curved_atmosphere = uses_curved_atmosphere(
+            primary_zenith, args.get("curved_atmosphere_min_zenith_angle")
+        )
 
     def assert_corsika_configurations_match(self, model_versions):
         """
@@ -311,7 +283,7 @@ class CorsikaConfig:
         if run_header["n_observation_levels"] > 0:
             self._check_altitude_and_site(run_header["observation_height"][0])
 
-        self._corsika_file_rotation = np.degrees(event_header["angle_array_x_magnetic_north"])
+        self._corsika_file_pointing = pointing_from_corsika_header(event_header)
 
         return {
             "EVTNR": [to_int32(event_header["event_number"])],

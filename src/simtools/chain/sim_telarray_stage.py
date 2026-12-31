@@ -377,16 +377,13 @@ class SimTelArrayStage(CatalogStage):
 
         run_mode = cfg.get("run_mode")
         if run_mode in ("pedestals", "pedestals_nsb_only", "pedestals_flasher_dc"):
-            n_events = cfg.get("number_of_pedestal_events", cfg["number_of_events"])
-            options["pedestal_events"] = n_events
+            options["pedestal_events"] = cfg["number_of_events"]
         if run_mode == "pedestals_nsb_only":
             options.update(self._pedestals_nsb_only_options())
         if run_mode == "pedestals_dark":
-            n_events = cfg.get("number_of_dark_events", cfg["number_of_events"])
-            options["dark_events"] = n_events
+            options["dark_events"] = cfg["number_of_events"]
         if run_mode == "direct_injection":
-            n_events = cfg.get("number_of_flasher_events", cfg["number_of_events"])
-            options["laser_events"] = n_events
+            options["laser_events"] = cfg["number_of_events"]
 
         cmd = []
         for key, value in options.items():

@@ -12,19 +12,6 @@ from simtools.model.site_model import SiteModel
 logger = logging.getLogger()
 
 
-def test_get_corsika_site_parameters(model_version, run_context):
-    _north = SiteModel(
-        context=run_context,
-        site="North",
-        label="testing-sitemodel",
-        model_version=model_version,
-    )
-
-    assert "corsika_observation_level" in _north.get_corsika_site_parameters()
-
-    assert "ARRANG" in get_site_config_parameters(_north)
-
-
 def test_get_corsika_site_parameters_with_model_directory(array_model_north, run_context):
     model_directory = array_model_north.get_config_directory()
     corsika_site_parameters = get_site_config_parameters(

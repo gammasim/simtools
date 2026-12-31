@@ -90,24 +90,6 @@ class SiteModel(ModelParameter):
             "epsg_code": self.get_parameter_value("epsg_code"),
         }
 
-    def get_corsika_site_parameters(self):
-        """
-        Get site-related CORSIKA parameters.
-
-        Returns
-        -------
-        dict
-            Site-related CORSIKA parameters.
-        """
-        return {
-            "corsika_observation_level": self.get_parameter_value_with_unit(
-                "corsika_observation_level"
-            ),
-            "geomag_horizontal": self.get_parameter_value_with_unit("geomag_horizontal"),
-            "geomag_vertical": self.get_parameter_value_with_unit("geomag_vertical"),
-            "geomag_rotation": self.get_parameter_value_with_unit("geomag_rotation"),
-        }
-
     def get_array_elements_for_layout(self, layout_name):
         """
         Return list of array elements for a given array layout.

@@ -6,7 +6,7 @@ import astropy.units as u
 import numpy as np
 
 from simtools.sim_events.formats.readers import get_reader
-from simtools.utils.geometry import source_zenith_angle
+from simtools.utils.geometry import source_zenith_angle, uses_curved_atmosphere
 from simtools.utils.primary_particle import PrimaryParticle
 
 CALIBRATION_RUN_MODES = frozenset(
@@ -117,9 +117,8 @@ class SimulationParameters:
                 mc_events=int(showers * reuse),
                 viewcone_max=args.get("view_cone", [0 * u.deg, 0 * u.deg])[1].to_value(u.deg),
             )
-        curved_threshold = args.get("curved_atmosphere_min_zenith_angle")
-        curved = curved_threshold is not None and primary_zenith >= (
-            curved_threshold.to_value(u.deg)
+        curved = uses_curved_atmosphere(
+            primary_zenith, args.get("curved_atmosphere_min_zenith_angle")
         )
         return cls(run_number=run_number, run_mode=run_mode, use_curved_atmosphere=curved, **values)
 

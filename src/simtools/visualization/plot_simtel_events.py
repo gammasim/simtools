@@ -107,7 +107,6 @@ class PlotSimtelEvent:
         self.telescope = telescope
         self.event_ids = event_ids
         self.max_events = max_events
-        self.figures = []
         self.camera = None
 
         if prepared_events is None:
@@ -127,35 +126,6 @@ class PlotSimtelEvent:
         pdf_path = Path(f"{pdf_path}.pdf") if Path(pdf_path).suffix != ".pdf" else Path(pdf_path)
 
         return out_dir / pdf_path.name
-
-    def plot(self, plots, args, output_file, save_png=False, dpi=300):
-        """
-        Generate all requested plots for the event.
-
-        Parameters
-        ----------
-        plots : list of str
-            List of plot names to generate.
-        args : dict
-            Additional arguments for plot functions.
-        output_file : Path
-            Base output file path for saving plots.
-        save_png : bool
-            Whether to save individual PNG files per plot.
-        dpi : int
-            DPI for saved PNG files.
-        """
-        output_file = Path(output_file)
-        plots = self._plots_to_run(plots, flat_fielding=args.get("flat_fielding", False))
-
-        for plot_name in plots:
-            for event_index in self.event_data:
-                fig = self._generate_single_plot(plot_name, event_index, args)
-                if fig is not None:
-                    self.figures.append(fig)
-                    if save_png:
-                        png_path = output_file.with_name(f"{plot_name}_{event_index}.png")
-                        save_figure(fig, png_path, figure_format=["png"], dpi=int(dpi))
 
     def _generate_single_plot(self, plot_name, event_index, args):
         """
@@ -184,17 +154,6 @@ class PlotSimtelEvent:
         kwargs = {k: args.get(k, v) for k, v in defaults.items()}
         kwargs["event_index"] = event_index
         return func(**kwargs)
-
-    def save(self, args, output_file):
-        """Save generated plots to files."""
-        if not self.figures:
-            _logger.warning(NO_FIGURES_MESSAGE, self.file_name)
-            return
-        with pdf_report(output_file) as report:
-            for figure in self.figures:
-                report.add(figure)
-        _logger.info(SAVED_PDF_MESSAGE, output_file)
-        MetadataCollector.dump(args, output_file, add_activity_name=True)
 
     def _plots_to_run(self, plots, flat_fielding=False):
         """Generate list of plots to run based on user input."""

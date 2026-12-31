@@ -23,6 +23,7 @@ from simtools.utils.general import validate_number_of_core_positions
 from simtools.utils.geometry import (
     calculate_circular_mean,
     corsika_phi_to_geographic_azimuth,
+    pointing_from_corsika_header,
 )
 from simtools.utils.names import get_common_identifier_from_array_element_name
 from simtools.utils.primary_particle import PrimaryParticle
@@ -234,15 +235,12 @@ class EventioReader:
         run, event = self.read_run_headers()
         if run is None or event is None:
             raise ValueError(f"Missing IACT run or event header in '{self.file_name}'.")
-        zenith = 0.5 * (np.float32(event["theta_min"]) + np.float32(event["theta_max"]))
+        zenith, azimuth = pointing_from_corsika_header(event)
         showers = int(run["n_showers"])
         return {
             "primary_particle": PrimaryParticle("corsika7_id", int(event["particle_id"])),
-            "zenith_angle": round(float(zenith), 2),
-            "azimuth_angle": corsika_phi_to_geographic_azimuth(
-                0.5 * (event["phi_min"] + event["phi_max"]),
-                np.degrees(event["angle_array_x_magnetic_north"]),
-            ),
+            "zenith_angle": zenith,
+            "azimuth_angle": azimuth,
             "zenith_min": float(np.float32(event["theta_min"])),
             "viewcone_max": float(np.float32(event["viewcone_outer_angle"])),
             "shower_events": showers,
@@ -380,9 +378,8 @@ class EventioReader:
             corsika7_id = int(event_header["particle_id"])
             e_min = event_header["energy_min"] / 1.0e3
             e_max = event_header["energy_max"] / 1.0e3
-            zenith = np.degrees(event_header["zenith"])
-            # Rotate to geographic north
-            azimuth = _iact_geographic_azimuth(event_header)
+            # precision of the single-precision header values
+            zenith, azimuth = pointing_from_corsika_header(event_header, decimals=4)
             view_cone_min = event_header["viewcone_inner_angle"]
             view_cone_max = event_header["viewcone_outer_angle"]
             core_min = 0.0
