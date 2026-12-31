@@ -306,7 +306,7 @@ def test_noise_cut_uses_candidate_noise_on_both_sides():
     # 1e4 photons: baseline 100 ct, candidate 200 ct; the cut at 5 x 30 ct = 150 ct
     # removes the baseline point only.
     candidate = _curve(LEVELS, scale=2.0)
-    candidate["adc_sum_noise"] = 30.0
+    candidate["adc_sum_noise"][0] = 30.0
     baseline = _curve(LEVELS)
     result = compare_flasher_response({"T": candidate}, {"T": baseline})
     telescope = result["telescopes"]["T"]
@@ -318,6 +318,28 @@ def test_noise_cut_uses_candidate_noise_on_both_sides():
         }
     ]
     assert telescope["channels"]["HG"]["saturation_reference_baseline"] == pytest.approx(LEVELS[1])
+
+
+def test_missing_noise_skips_only_affected_intensity():
+    candidate = _curve(LEVELS)
+    candidate["adc_sum_noise"][0] = np.nan
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    telescope = result["telescopes"]["T"]
+    assert telescope["skipped_points"] == [
+        {"gain": "HG", "illumination": LEVELS[0], "reason": "no pedestal noise in candidate"}
+    ]
+    channel = telescope["channels"]["HG"]
+    assert channel["saturation_reference_candidate"] == pytest.approx(LEVELS[1])
+    assert channel["saturation_reference_baseline"] == pytest.approx(LEVELS[1])
+
+
+def test_single_event_drop_does_not_set_saturation_onset():
+    candidate = _curve(LEVELS)
+    candidate["event_count"][1] = 1
+    candidate["adc_sum"][1] = 10.0
+    candidate["adc_sum_std"][1] = 0.0
+    result = compare_flasher_response({"T": candidate}, {"T": _curve(LEVELS)})
+    assert result["telescopes"]["T"]["channels"]["HG"]["saturation_onset_candidate"] is None
 
 
 def test_clipped_peak_is_skipped_and_marks_saturation_onset():

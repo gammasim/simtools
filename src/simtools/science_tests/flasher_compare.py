@@ -129,17 +129,15 @@ def _above_noise(sample, noise):
     return sample.mean > NOISE_SIGMA * noise
 
 
-def _channel_noise(channel):
-    """Return the median pedestal noise of the charge of one channel (NaN if unknown)."""
-    noises = [sample.noise for sample in channel.values() if np.isfinite(sample.noise)]
-    return float(np.median(noises)) if noises else float("nan")
-
-
 def _reference_level(channel, noise):
     """Return the lowest unclipped intensity with a mean above the noise cut, or None."""
-    for level in sorted(channel):
+    for level in sorted(channel.keys() & noise.keys()):
         sample = channel[level]
-        if sample.count >= MIN_EVENTS and _above_noise(sample, noise) and not _is_clipped(sample):
+        if (
+            sample.count >= MIN_EVENTS
+            and _above_noise(sample, noise[level])
+            and not _is_clipped(sample)
+        ):
             return level
     return None
 
@@ -157,9 +155,11 @@ def _onset_for(channel, fraction, noise):
     if reference is None:
         return None, None
     for level in sorted(channel):
-        if level > reference and (
-            _is_clipped(channel[level])
-            or _below_threshold(channel[level], level, channel[reference], reference, fraction)
+        sample = channel[level]
+        if level <= reference or sample.count < MIN_EVENTS:
+            continue
+        if _is_clipped(sample) or _below_threshold(
+            sample, level, channel[reference], reference, fraction
         ):
             return level, reference
     return None, reference
@@ -191,14 +191,14 @@ def _sides(condition, cand_sample, base_sample):
     ]
 
 
-def _point_skip_reason(cand_sample, base_sample, noise):
+def _point_skip_reason(cand_sample, base_sample):
     """Return why a paired intensity is not compared, or None when it is compared."""
-    if not np.isfinite(noise):
+    if not np.isfinite(cand_sample.noise):
         return "no pedestal noise in candidate"
     checks = (
         (lambda sample: sample.count < MIN_EVENTS, f"fewer than {MIN_EVENTS} events"),
         (
-            lambda sample: not _above_noise(sample, noise),
+            lambda sample: not _above_noise(sample, cand_sample.noise),
             f"mean charge below {NOISE_SIGMA:g} x pedestal noise",
         ),
         (_is_clipped, "clipped peak (saturated)"),
@@ -235,14 +235,14 @@ def _skip_reason(cand_reference, base_reference):
 
 def _compare_channel(cand, base, fraction):
     """Compare one gain channel of one pixel over the intensities paired in both."""
-    noise = _channel_noise(cand)
+    noise = {level: sample.noise for level, sample in cand.items() if np.isfinite(sample.noise)}
     mean_differences = []
     rms_differences = []
     skipped_points = []
     for level in sorted(set(cand) & set(base)):
         cand_sample = cand[level]
         base_sample = base[level]
-        reason = _point_skip_reason(cand_sample, base_sample, noise)
+        reason = _point_skip_reason(cand_sample, base_sample)
         if reason is not None:
             skipped_points.append({ILLUMINATION: level, "reason": reason})
             continue
