@@ -61,6 +61,16 @@ class _RemoteBackend:
         self.cancelled.append(submission)
 
 
+def _recovery_backend(mocker):
+    """Return a scheduler mock that finds and configures submissions like HTCondor."""
+    backend = mocker.Mock(name="backend")
+    backend.name = HTCondorBackend.name
+    backend.supports_recovery = True
+    backend.submission_directories = HTCondorBackend.submission_directories
+    backend.retry_options = HTCondorBackend.retry_options
+    return backend
+
+
 def test_run_command_returns_captured_output_and_runtime():
     result = execution.run_command([sys.executable, "-c", "print('captured')"])
     assert result.return_code == 0
@@ -85,7 +95,7 @@ def test_recover_submission_retries_only_failed_jobs_and_persists_handle(
             "working_directory": str(work_dir),
         },
     )
-    backend = mocker.Mock()
+    backend = _recovery_backend(mocker)
     backend.is_finished.return_value = True
     backend.failed_job_ids.return_value = {"job-2"}
     mocker.patch("simtools.job_execution.execution.get_backend", return_value=backend)
@@ -109,6 +119,12 @@ def test_recover_submission_retries_only_failed_jobs_and_persists_handle(
     assert submission.metadata["recovery"]["handle"]["job_ids"] == ["job-2"]
 
 
+def test_recover_submission_rejects_backend_without_recovery(tmp_test_directory):
+    submission = SubmissionHandle("local", Path(tmp_test_directory), ("job",))
+    with pytest.raises(ValueError, match="Recovery is not supported for backend local"):
+        recover_submission(submission, Path(tmp_test_directory) / "recovery")
+
+
 def test_recover_submission_does_not_resubmit_active_retry(tmp_test_directory, mocker):
     retry = SubmissionHandle("htcondor", Path(tmp_test_directory) / "retry", ("job-2",))
     submission = SubmissionHandle(
@@ -117,7 +133,7 @@ def test_recover_submission_does_not_resubmit_active_retry(tmp_test_directory, m
         ("job-2",),
         metadata={"recovery": {"attempt": 1, "handle": retry.as_dict()}},
     )
-    backend = mocker.Mock()
+    backend = _recovery_backend(mocker)
     backend.is_finished.side_effect = [True, False]
     mocker.patch("simtools.job_execution.execution.get_backend", return_value=backend)
     submit = mocker.patch("simtools.job_execution.execution.submit_jobs")
@@ -141,7 +157,7 @@ def test_recover_submission_finished_retry_promotes_results_and_exhausts(
     result_dir = retry.work_dir / "results"
     result_dir.mkdir(parents=True)
     (result_dir / "job.json").write_bytes(b"result")
-    backend = mocker.Mock()
+    backend = _recovery_backend(mocker)
     backend.is_finished.return_value = True
     backend.failed_job_ids.return_value = {"job"} if failed else set()
     if failed:
@@ -180,7 +196,7 @@ def test_recover_submission_resumes_from_latest_failed_jobs(tmp_test_directory, 
             return {"job-2"}
         return {"job-1", "job-2"}
 
-    backend = mocker.Mock()
+    backend = _recovery_backend(mocker)
     backend.is_finished.return_value = True
     backend.failed_job_ids.side_effect = failed_job_ids
     backend.collect.side_effect = BackendExecutionError("job-2 failed")
@@ -223,7 +239,7 @@ def _interrupted_retry(root, mocker):
         ("job-1", "job-2"),
         metadata={"expected_outputs": {}, "working_directory": str(original_dir)},
     )
-    backend = mocker.Mock()
+    backend = _recovery_backend(mocker)
     backend.is_finished.return_value = True
     backend.failed_job_ids.return_value = {"job-2"}
     mocker.patch("simtools.job_execution.execution.get_backend", return_value=backend)
@@ -790,7 +806,7 @@ def test_resume_accepts_changed_backend_and_image_contents(grid):
 
 def test_resume_rejects_invalid_grid(grid):
     jobs, options = grid
-    with pytest.raises(ValueError, match="requires HTCondor"):
+    with pytest.raises(ValueError, match="backend from: htcondor"):
         _resume(jobs, ExecutionOptions())
     with pytest.raises(ValueError, match="non-empty grid"):
         _resume([], options)

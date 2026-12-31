@@ -845,3 +845,47 @@ def test_held_process_diagnostic():
     }
     with pytest.raises(BackendExecutionError, match=r"17\.2 held \(7/2\): Missing executable"):
         HTCondorBackend._check_held_processes([{"JobStatus": 1}, record], 17)
+
+
+def test_htcondor_declares_scheduler_capabilities():
+    backend = HTCondorBackend()
+    assert backend.name == "htcondor"
+    assert backend.supports_submit_only
+    assert backend.supports_resume
+    assert backend.supports_recovery
+    assert not backend.runs_on_submit_host
+
+
+def test_htcondor_submission_directories_lists_only_clusters(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    for name in ("htcondor-b", "htcondor-a", "results"):
+        (root / name).mkdir()
+    assert HTCondorBackend.submission_directories(root) == [
+        root / "htcondor-a",
+        root / "htcondor-b",
+    ]
+    assert HTCondorBackend.submission_directories(root / "missing") == []
+
+
+def test_htcondor_retry_options_restore_configuration_without_event_log(tmp_test_directory):
+    submission = SubmissionHandle(
+        "htcondor",
+        Path(tmp_test_directory),
+        ("job",),
+        metadata={
+            "working_directory": "/data",
+            "request_cpus": 2,
+            "request_memory": None,
+            "extra_submit_attributes": {},
+            "log_path": "scheduler.log",
+            "indices": {"job": 0},
+        },
+    )
+    options = HTCondorBackend.retry_options(submission, Path(tmp_test_directory) / "retry")
+    assert options.backend == "htcondor"
+    assert options.work_dir == Path(tmp_test_directory) / "retry"
+    assert options.backend_config == {
+        "working_directory": "/data",
+        "request_cpus": 2,
+        "extra_submit_attributes": {},
+    }
