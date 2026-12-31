@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from simtools.camera import flasher_dc_photons as photons
+from simtools.camera import flasher_dc_pixel_map as photons
 
 
 def _pixels(x, y, shape=1, diameter=2.0, orientation=0.0, enabled=None):

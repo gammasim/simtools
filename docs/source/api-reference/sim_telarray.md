@@ -150,15 +150,6 @@ run by `chain.light_emission_runner.simulate()`.
    :members:
 ```
 
-## pulse_shapes
-
-(pulse_shapes-1)=
-
-```{eval-rst}
-.. automodule:: simtel.pulse_shapes
-   :members:
-```
-
 ## Native configuration and file formats
 
 ```{eval-rst}

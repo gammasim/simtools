@@ -50,6 +50,27 @@ The array of imaging atmospheric Cherenkov telescopes is abstracted in the simul
    :members:
 ```
 
+## light_source_profiles
+
+```{eval-rst}
+.. automodule:: model.light_source_profiles
+   :members:
+```
+
+## pulse_shapes
+
+```{eval-rst}
+.. automodule:: model.pulse_shapes
+   :members:
+```
+
+## nsb
+
+```{eval-rst}
+.. automodule:: model.nsb
+   :members:
+```
+
 ## camera
 
 (camera-1)=

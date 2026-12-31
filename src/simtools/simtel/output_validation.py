@@ -9,6 +9,7 @@ from eventio.simtel.simtelfile import SimTelFile
 
 from simtools.io.log_inspector import check_plain_logs
 from simtools.model.mirrors import uses_segmented_dual_mirror_geometry
+from simtools.model.nsb import scale_nsb_parameters, site_nsb_factor
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.sim_events import file_info
 from simtools.sim_events.file_info import get_corsika_run_number
@@ -18,7 +19,6 @@ from simtools.sim_events.simtel_io_metadata import (
 )
 from simtools.simtel import sim_telarray_metadata
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
-from simtools.simulation.nsb import scale_nsb_parameters, site_nsb_factor
 from simtools.utils import random, value_conversion
 
 _logger = logging.getLogger(__name__)
@@ -173,7 +173,7 @@ def _recorded_nsb_expectation(array_model):
     Return the NSB settings and site factor used when the array configuration was exported.
 
     The NSB rates are scaled when the configuration is written (see
-    ``simtools.simulation.nsb.scale_nsb_parameters``). The validation requires the export to
+    ``simtools.model.nsb.scale_nsb_parameters``). The validation requires the export to
     have happened in this process; the recorded values are then taken from the writer.
 
     Parameters

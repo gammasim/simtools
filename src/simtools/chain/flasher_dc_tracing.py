@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-from simtools.camera.flasher_dc_photons import (
+from simtools.camera.flasher_dc_pixel_map import (
     PhotonCounts,
     count_photons_per_pixel,
     count_pulses_with_total,
@@ -178,7 +178,7 @@ def count_flasher_photons(
     -------
     PhotonCounts
         Weighted counts and weight-squared sums per pixel (see
-        :func:`simtools.camera.flasher_dc_photons.count_photons_per_pixel`). The result does not
+        :func:`simtools.camera.flasher_dc_pixel_map.count_photons_per_pixel`). The result does not
         depend on ``max_workers``.
 
     Raises

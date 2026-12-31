@@ -22,12 +22,12 @@ from obdeect.ray_tracing import (  # pylint: disable=no-name-in-module
     optical_model_from_records,
 )
 
+from simtools.model.light_source_profiles import angular_profile, pulse_profile
 from simtools.model.model_utils import export_model_files
 from simtools.ray_tracing.backends.interface import LightSourceRequest, image_file_name
 from simtools.ray_tracing.parameter_changes import TELESCOPE_STRUCTURE
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
-from simtools.simulation.light_source_profiles import angular_profile, pulse_profile
 from simtools.utils import geometry
 from simtools.utils.geometry import telescope_pointing
 

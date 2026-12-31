@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from simtools.simtel.pulse_shapes import generate_gauss_expconv_pulse
+from simtools.model.pulse_shapes import generate_gauss_expconv_pulse
 
 logger = logging.getLogger(__name__)
 

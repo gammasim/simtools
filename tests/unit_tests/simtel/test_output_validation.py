@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
+from simtools.model.nsb import NsbSettings, airmass_scale
 from simtools.simtel.output_validation import (
     _read_sim_telarray_items,
     assert_events_of_type,
@@ -19,7 +20,6 @@ from simtools.simtel.output_validation import (
     validate_sim_telarray_logs,
     validate_sim_telarray_metadata,
 )
-from simtools.simulation.nsb import NsbSettings, airmass_scale
 
 
 def _sim_telarray_writer(settings=None, written_nsb=None, exported=True):
