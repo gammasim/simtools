@@ -236,7 +236,7 @@ def telescope_transmission(parameters, off_axis_angle, camera_half_angle=0.0):
     if int(method + 0.001) != 1 or not amplitude:
         return np.full(angle.shape, t0)
     scale = np.radians(scale) if scale else camera_half_angle
-    if not scale > 0.0:
+    if scale <= 0.0:
         raise ValueError("The angular telescope transmission needs a positive angular scale.")
     term = 1.0 + amplitude * (np.sin(angle) / scale) ** (power or 2.0)
     return t0 / term ** (outer or 1.0)
