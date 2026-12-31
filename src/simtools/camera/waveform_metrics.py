@@ -2,6 +2,11 @@
 
 import numpy as np
 
+TIMING_QUANTITIES = ("rise_time_ns", "fall_time_ns", "mean_time_ns", "fwhm_ns")
+# Peak fractions bounding the rise and fall times; the lower one also bounds the mean time.
+_LOW_FRACTION = 0.1
+_HIGH_FRACTION = 0.9
+
 
 def measure_waveform(samples, dt_ns, width_fraction=0.95, threshold_adc=None):
     """Return peak, sample sum, time integral, and width of the main pulse.
@@ -51,6 +56,73 @@ def measure_waveform(samples, dt_ns, width_fraction=0.95, threshold_adc=None):
         "width_ns": width,
         "truncated": truncated,
     }
+
+
+def measure_pulse_timing(samples, dt_ns):
+    """Return rise time, fall time, mean time and FWHM of the main pulse.
+
+    All quantities refer to the contiguous component containing the first maximum, with
+    linear interpolation between samples at threshold crossings. Times count from the
+    first sample.
+
+    Parameters
+    ----------
+    samples : array-like
+        One baseline-subtracted waveform in ADC counts.
+    dt_ns : float
+        Uniform sample interval in ns.
+
+    Returns
+    -------
+    dict
+        ``rise_time_ns`` (10 to 90 % of the peak), ``fall_time_ns`` (90 to 10 %),
+        ``mean_time_ns`` (signal-weighted mean time between the 10 % crossings) and
+        ``fwhm_ns``. A quantity is NaN if the peak is not positive or a crossing it needs
+        lies outside the readout window.
+    """
+    wave = np.asarray(samples, dtype=float)
+    timing = dict.fromkeys(TIMING_QUANTITIES, float("nan"))
+    if wave.ndim != 1 or wave.size < 2 or not np.all(np.isfinite(wave)):
+        return timing
+    peak_index = int(np.argmax(wave))
+    peak = float(wave[peak_index])
+    if peak <= 0:
+        return timing
+    low, high = _LOW_FRACTION * peak, _HIGH_FRACTION * peak
+    # Crossing positions in samples; the trailing edge is measured on the reversed waveform.
+    last = wave.size - 1
+    start_low = _leading_crossing(wave, peak_index, low)
+    start_high = _leading_crossing(wave, peak_index, high)
+    stop_low = last - _leading_crossing(wave[::-1], last - peak_index, low)
+    stop_high = last - _leading_crossing(wave[::-1], last - peak_index, high)
+    fwhm, _ = _pulse_width(wave, peak_index, 0.5 * peak, dt_ns)
+    timing["rise_time_ns"] = (start_high - start_low) * dt_ns
+    timing["fall_time_ns"] = (stop_low - stop_high) * dt_ns
+    timing["mean_time_ns"] = _mean_position(wave, start_low, stop_low, low) * dt_ns
+    timing["fwhm_ns"] = fwhm
+    return timing
+
+
+def _leading_crossing(wave, peak_index, threshold):
+    """Return the position (in samples) of the threshold crossing preceding the peak, or NaN."""
+    below = np.flatnonzero(wave[:peak_index] < threshold)
+    if not below.size:
+        return float("nan")
+    index = int(below[-1])
+    return float(index + (threshold - wave[index]) / (wave[index + 1] - wave[index]))
+
+
+def _mean_position(wave, start, stop, threshold):
+    """Return the mean position of the piecewise-linear pulse between two crossings."""
+    if not np.isfinite(start) or not np.isfinite(stop):
+        return float("nan")
+    inside = np.arange(int(np.floor(start)) + 1, int(np.ceil(stop)))
+    x = np.concatenate(([start], inside, [stop]))
+    y = np.concatenate(([threshold], wave[inside], [threshold]))
+    step = np.diff(x)
+    area = np.sum(step * (y[:-1] + y[1:]))
+    moment = np.sum(step * (x[:-1] * (2 * y[:-1] + y[1:]) + x[1:] * (y[:-1] + 2 * y[1:])))
+    return float(moment / (3 * area))
 
 
 def _validate_width_fraction(fraction):
