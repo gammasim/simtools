@@ -158,9 +158,9 @@ def _is_unbiased(row, gain):
 
 def _relative(candidate, baseline, name):
     """Return ``candidate / baseline - 1`` (NaN for a non-positive baseline)."""
-    if not baseline[name] > 0:
-        return float("nan")
-    return candidate[name] / baseline[name] - 1.0
+    if baseline[name] > 0:
+        return candidate[name] / baseline[name] - 1.0
+    return float("nan")
 
 
 def _fraction_difference(name, candidate, baseline):
