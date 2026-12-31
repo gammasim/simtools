@@ -76,6 +76,26 @@ class HTCondorBackend:
             ) from exc
         return htcondor
 
+    def check_access(self):
+        """Confirm that the schedd accepts an authenticated query.
+
+        Credentials are only verified on the first query, so this cheap query (at most one
+        job record) reveals expired tickets before any cluster is submitted.
+
+        Raises
+        ------
+        BackendConfigurationError
+            The schedd cannot be reached or rejects every authentication method.
+        """
+        self._load_htcondor()
+        try:
+            list(self._schedd.query(limit=1, projection=["ClusterId"]))
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            raise BackendConfigurationError(
+                "Cannot access the HTCondor schedd with the current credentials. Renew them "
+                f"(for example with kinit) and retry: {exc}"
+            ) from exc
+
     @staticmethod
     def _validate_config(config):
         unknown = set(config) - _CONFIG_KEYS
@@ -891,6 +911,18 @@ class HTCondorBackend:
             or any(not Path(path).exists() for path in outputs.get(job_id, ()))
         }
 
+    @staticmethod
+    def _check_held_processes(queued, cluster):
+        """Stop collection on held jobs without cancelling or releasing them."""
+        for record in queued:
+            if record.get("JobStatus") == 5:
+                code = record.get("HoldReasonCode")
+                subcode = record.get("HoldReasonSubCode")
+                raise BackendExecutionError(
+                    f"HTCondor job {cluster}.{record.get('ProcId')} held ({code}/{subcode}): "
+                    f"{record.get('HoldReason')}. Resolve the hold before collecting again."
+                )
+
     def is_finished(self, submission):
         """Confirm every submitted process has left the queue and reached a terminal state.
 
@@ -921,13 +953,28 @@ class HTCondorBackend:
         self._load_htcondor()
         constraint = f"ClusterId == {int(submission.scheduler_id)}"
         try:
-            if list(self._schedd.query(constraint=constraint, projection=["ProcId"])):
+            queued = list(
+                self._schedd.query(
+                    constraint=constraint,
+                    projection=[
+                        "ProcId",
+                        "JobStatus",
+                        "HoldReason",
+                        "HoldReasonCode",
+                        "HoldReasonSubCode",
+                    ],
+                )
+            )
+            if queued:
+                self._check_held_processes(queued, submission.scheduler_id)
                 return False
             history = list(
                 self._schedd.history(
                     constraint=constraint, projection=["ProcId", "JobStatus"], match=len(processes)
                 )
             )
+        except BackendExecutionError:
+            raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
             raise BackendExecutionError(f"Cannot confirm finished HTCondor jobs: {exc}") from exc
         finished = {record.get("ProcId") for record in history if record.get("JobStatus") in {3, 4}}

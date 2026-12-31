@@ -1,5 +1,8 @@
 """Build calibration run scripts from explicitly ordered simulation stages."""
 
+import gzip
+import logging
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +28,8 @@ from simtools.utils.run_seeds import RunSeeds
 #: Telescope ID of the one telescope of a light-source output.
 LIGHT_SOURCE_OUTPUT_TELESCOPE_ID = 1
 
+_logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class LightArray:
@@ -48,6 +53,7 @@ class LightPointing:
 
     zenith_angle: float
     azimuth_angle: float
+    use_curved_atmosphere: bool = False
 
 
 def check_light_chain(chain):
@@ -182,25 +188,63 @@ def chain_items(calibration):
     return items or list(software_catalog.default_chain(LIGHT_SOURCE))
 
 
-def run_script_file(calibration):
-    """
-    Return the path of the run script, after checking that the output does not exist.
+def _is_sim_telarray_chain(items):
+    """Return True if the chain is validated by its sim_telarray output and logs."""
+    last_stage = items[-1].partition(":")[0].strip()
+    return items == software_catalog.default_chain(LIGHT_SOURCE) or last_stage == "sim_telarray"
 
-    Raises
-    ------
-    FileExistsError
-        If the output file of the simulation chain exists.
+
+def reuse_or_clear_output(calibration):
     """
-    stage, output_type = software_catalog.output_stage_and_type(chain_items(calibration))
-    output_file = calibration.runner_service.get_file_name(file_type=output_type)
-    if output_file.exists():
-        raise FileExistsError(f"{stage} output file exists, cancelling simulation: {output_file}")
-    return calibration.submission_files.get_file_name(file_type="sub_script")
+    Return whether a complete output of the chain of a run exists, so that the run is skipped.
+
+    An existing output is validated like the output of a finished run (see
+    :func:`validate_simulations`). A complete output is reused. An output that validation finds
+    incomplete or corrupt, or whose gzipped log cannot be decompressed, is removed together with
+    the sim_telarray log of the attempt, so that the run starts clean. Other I/O errors propagate
+    and leave the files in place, so that a transient read or permission failure does not delete
+    valid data. The output is identified
+    by its file name only; its simulation settings are not compared.
+
+    Parameters
+    ----------
+    calibration : SimulatorLightEmission
+        Light-emission simulation of one telescope and one light source.
+
+    Returns
+    -------
+    bool
+        True if the run is complete and can be skipped; False if the run has to be simulated.
+    """
+    items = tuple(chain_items(calibration))
+    stage, output_type = software_catalog.output_stage_and_type(items)
+    output_file = Path(calibration.runner_service.get_file_name(file_type=output_type))
+    if not output_file.exists():
+        return False
+    try:
+        validate_simulations(calibration)
+    except (EOFError, KeyError, ValueError, gzip.BadGzipFile, zlib.error) as exc:
+        _logger.warning(
+            f"Incomplete {stage} output, removing it and rerunning the simulation: "
+            f"{output_file} ({exc})"
+        )
+        _remove_incomplete_output(calibration, items, output_file)
+        return False
+    _logger.info(f"Reusing complete {stage} output: {output_file}")
+    return True
+
+
+def _remove_incomplete_output(calibration, items, output_file):
+    """Remove the output of an incomplete run and, for sim_telarray chains, its log."""
+    output_file.unlink(missing_ok=True)
+    if _is_sim_telarray_chain(items):
+        log_file = calibration.runner_service.get_file_name(file_type="sim_telarray_log")
+        Path(log_file).unlink(missing_ok=True)
 
 
 def prepare_run(calibration):
     """Write the run script of the chain of a light-emission simulation and return its path."""
-    script_file = run_script_file(calibration)
+    script_file = calibration.submission_files.get_file_name(file_type="sub_script")
     write_chain_script(calibration, chain_items(calibration), script_file)
     return script_file
 
@@ -231,18 +275,21 @@ def validate_simulations(calibration):
     """
     Validate that the simulations were successful.
 
-    A chain that ends in sim_telarray is validated by its output and logs. Other chains end in
-    their own stage: its output file must exist and not be empty.
+    A chain that ends in sim_telarray is validated by its log and by reading the run header,
+    telescope descriptions and event stream of its output. Other chains end in their own stage:
+    its output file must exist and not be empty.
     """
     items = tuple(chain_items(calibration))
     last_stage = items[-1].partition(":")[0].strip()
     service = calibration.runner_service
-    if items == software_catalog.default_chain(LIGHT_SOURCE) or last_stage == "sim_telarray":
+    if _is_sim_telarray_chain(items):
+        data_file = Path(service.get_file_name(file_type="sim_telarray_output"))
         simtel_output_validation.validate_sim_telarray(
-            data_files=Path(service.get_file_name(file_type="sim_telarray_output")),
+            data_files=data_file,
             log_files=Path(service.get_file_name(file_type="sim_telarray_log")),
             array_models=None,
         )
+        validate_camera_output([data_file])
         return
     _, output_type = software_catalog.output_stage_and_type(items)
     output = Path(service.get_file_name(file_type=output_type))

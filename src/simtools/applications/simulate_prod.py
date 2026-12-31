@@ -5,6 +5,7 @@
 import argparse
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
@@ -18,6 +19,7 @@ from simtools.job_execution.backends.registry import get_backend
 from simtools.job_execution.execution import (
     execute_jobs,
     options_from_args,
+    resumable_jobs,
     submit_jobs,
     wait_for_submission,
 )
@@ -137,6 +139,12 @@ _ARGUMENTS = (
         help="Wait for submitted backend jobs to finish before exiting.",
     ),
     cli.ArgumentDefinition(
+        "resume_submission",
+        action="store_true",
+        default=False,
+        help="Record a resumable HTCondor grid plan and submit only unrecorded jobs.",
+    ),
+    cli.ArgumentDefinition(
         "submission_burst_size",
         help="Maximum number of job-grid jobs submitted per burst.",
         type=bounded_int(1, 1000000),
@@ -173,6 +181,12 @@ def _post_parse(args_dict, config_sources, parser):
     if args_dict["list_available_corsika_models"]:
         _list_available_corsika_models(args_dict, parser)
     resolve_job_grid_arguments(args_dict, config_sources, parser)
+    if args_dict.get("resume_submission") and (
+        args_dict.get("backend") != "htcondor"
+        or not args_dict.get("_job_grid_rows")
+        or args_dict.get("wait")
+    ):
+        parser.error("--resume_submission requires an HTCondor grid without --wait.")
     _validate_single_interaction_models(args_dict, parser)
     args_dict["_defer_simulation_dependency_validation"] = bool(
         args_dict.get("backend", "local") != "local" and args_dict.get("_job_grid_rows")
@@ -196,10 +210,20 @@ def _execute_job_grid(args_dict):
     delay = args_dict.get("submission_burst_delay_seconds", _DEFAULT_SUBMISSION_BURST_DELAY)
     if burst_size < 1 or delay < 0:
         raise ValueError("Submission burst size must be positive and delay must be non-negative.")
+    submission = (
+        resumable_jobs(job_specs, options)
+        if args_dict.get("resume_submission")
+        else nullcontext(job_specs)
+    )
+    with submission as jobs:
+        _submit_bursts(jobs, options, burst_size, delay, wait=args_dict.get("wait", False))
+
+
+def _submit_bursts(job_specs, options, burst_size, delay, *, wait):
+    """Submit jobs in paced bursts and optionally wait for scheduler completion."""
     bursts = [
         job_specs[index : index + burst_size] for index in range(0, len(job_specs), burst_size)
     ]
-    wait = args_dict.get("wait", False)
     scheduler = getattr(get_backend(options.backend), "supports_submit_only", False)
     submissions = []
     for index, burst in enumerate(bursts):
