@@ -219,7 +219,12 @@ class EventDataReader:
         return triggered_data
 
     def _get_triggered_shower_data(
-        self, shower_data, triggered_file_id, triggered_event_id, triggered_shower_id
+        self,
+        shower_data,
+        triggered_file_id,
+        triggered_event_id,
+        triggered_shower_id,
+        event_data_file=None,
     ):
         """
         Get shower data corresponding to triggered events.
@@ -236,6 +241,8 @@ class EventDataReader:
             List of event IDs for triggered events.
         triggered_shower_id : list
             List of shower IDs for triggered events.
+        event_data_file : str or Path, optional
+            File the events were read from (for error messages).
 
         Returns
         -------
@@ -289,19 +296,15 @@ class EventDataReader:
             found_indices = np.flatnonzero(found)
             duplicate_match[found_indices] = duplicate_sorted[positions[found_indices]]
 
-        for trigger_index in np.flatnonzero(~found | duplicate_match):
-            if duplicate_match[trigger_index]:
-                self._logger.warning(
-                    f"Found multiple matches for shower {triggered_shower_id[trigger_index]}"
-                    f" event {triggered_event_id[trigger_index]}"
-                    f" file {triggered_file_id[trigger_index]}"
-                )
-            else:
-                self._logger.warning(
-                    f"Found 0 matches for shower {triggered_shower_id[trigger_index]}"
-                    f" event {triggered_event_id[trigger_index]}"
-                    f" file {triggered_file_id[trigger_index]}"
-                )
+        invalid_triggers = np.flatnonzero(~found | duplicate_match)
+        if invalid_triggers.size > 0:
+            self._raise_invalid_trigger_matches(
+                invalid_triggers,
+                n_unmatched=int(np.count_nonzero(~found)),
+                n_multiple=int(np.count_nonzero(duplicate_match)),
+                trigger_ids=(triggered_shower_id, triggered_event_id, triggered_file_id),
+                event_data_file=event_data_file,
+            )
 
         valid_matches = found & ~duplicate_match
         matched_indices = order[positions[valid_matches]]
@@ -313,6 +316,43 @@ class EventDataReader:
                     setattr(triggered_shower, attr, np.asarray(value)[matched_indices])
 
         return triggered_shower
+
+    @staticmethod
+    def _raise_invalid_trigger_matches(
+        invalid_triggers, n_unmatched, n_multiple, trigger_ids, event_data_file
+    ):
+        """Raise ValueError for triggers without a unique matching shower.
+
+        Parameters
+        ----------
+        invalid_triggers : numpy.ndarray
+            Indices of triggers with no match or with multiple matches.
+        n_unmatched : int
+            Number of triggers without a matching shower.
+        n_multiple : int
+            Number of triggers with multiple matching showers.
+        trigger_ids : tuple
+            Triggered shower ids, event ids and file ids (in this order).
+        event_data_file : str, Path, or None
+            File the events were read from.
+
+        Raises
+        ------
+        ValueError
+            Always, naming the event data file (if known) and up to 5 offending
+            shower/event/file ids.
+        """
+        shower_ids, event_ids, file_ids = trigger_ids
+        examples = ", ".join(
+            f"shower {shower_ids[i]} event {event_ids[i]} file {file_ids[i]}"
+            for i in invalid_triggers[:5]
+        )
+        source = f" file '{event_data_file}'" if event_data_file is not None else ""
+        raise ValueError(
+            f"Reduced event data{source} has triggers without a unique "
+            f"matching shower: {n_unmatched} without match, {n_multiple} with multiple matches. "
+            f"First ids: {examples}."
+        )
 
     def read_event_data(self, event_data_file, table_name_map=None):
         """
@@ -378,6 +418,7 @@ class EventDataReader:
             tables[get_name("TRIGGERS")]["file_id"],
             tables[get_name("TRIGGERS")]["event_id"],
             tables[get_name("TRIGGERS")]["shower_id"],
+            event_data_file=event_data_file,
         )
 
         triggered_data.angular_distance = (

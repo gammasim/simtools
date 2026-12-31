@@ -17,7 +17,7 @@ from simtools.sim_events.simulation_parameters import (
     reject_source_offset_with_input_file,
 )
 from simtools.simtel.model_writer import get_model_writer
-from simtools.utils import value_conversion
+from simtools.utils import general, value_conversion
 from simtools.utils.geometry import (
     corsika_phi_to_geographic_azimuth,
     geographic_to_corsika_azimuth,
@@ -345,6 +345,7 @@ class CorsikaConfig:
                 "A non-zero source_offset requires a point-source run (view cone of 0 deg); "
                 f"got view_cone {args_dict['view_cone']}."
             )
+        general.validate_number_of_core_positions(args_dict["core_scatter"][0])
         theta, phi = self._get_corsika_theta_phi(args_dict)
         return {
             "EVTNR": [args_dict["event_number_first_shower"]],

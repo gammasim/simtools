@@ -850,8 +850,8 @@ VIEW_CONE = _argument(
 CORE_SCATTER = _argument(
     "core_scatter",
     _SHOWER_PARAMETERS_GROUP,
-    help="Core positions per shower and maximum scatter radius, e.g. '10 500 m'.",
-    type=helpers.parse_integer_and_quantity,
+    help="Core positions per shower (1 to 100) and maximum scatter radius, e.g. '10 500 m'.",
+    type=helpers.core_scatter,
     default=["10 10000 m"],
 )
 

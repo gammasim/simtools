@@ -104,6 +104,8 @@ RAY_TRACING_INSTRUMENT_INSTANCES = 20
 SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH = 77
 # Maximum value allowed for random seeds in CORSIKA
 CORSIKA_MAX_SEED = 900000000
+# Maximum number of core positions per shower: event ids are 100 * shower + core position.
+MAX_CORE_POSITIONS_PER_SHOWER = 100
 
 # Default repository URLs for simulations and computing resources
 DEFAULT_SIMULATIONS_REPO = "https://gitlab.cta-observatory.org/cta-science/simulations"
