@@ -17,8 +17,8 @@ science-test-template/
 ```
 
 Each release has a `science_tests` directory containing `release.yml`, `context.yml`,
-optional `sites/*.yml` overrides, and generated `reports/`. The release selects required sites;
-shared site templates supply defaults. The context provides the candidate and production-configuration
+optional `sites/*.yml` overrides, and the generated entity reports in `reports/`.
+The release selects required sites; shared site templates supply defaults. The context provides the candidate and production-configuration
 paths; a baseline path is required only for comparison tests.
 
 ## Setup and run
@@ -92,7 +92,15 @@ simtools-run-science-tests --release_dir /path/to/release/science_tests \
 one high-priority worker-side Apptainer canary per selected site using the production container
 setup. If omitted, production still proceeds with a warning.
 
-Repeat `--site` or `--test` to narrow execution. Only named tests run; prerequisites must be selected
+With `--resume_release`, the runner resolves dependencies, reuses reviewed grids and checks
+baseline files before submitting worker canaries. For releases declaring provenance axes, it
+checks grid metadata and rows against the model revision, software chain, simtools base version,
+model version and interaction models. A development build can match its target base version.
+The job seed depends on both interaction models, the other grid coordinates, base seed and run
+index. Changing either interaction model gives independent seeds. Comparisons with randomly
+seeded production require independent samples.
+
+Repeat `--site` or `--test` to narrow execution. By default only named tests run; prerequisites must be selected
 explicitly or their required products must already exist. Selected prerequisites run in dependency
 order, and missing or incomplete inputs block dependents. Production submission returns `submitted`.
 `production.gamma.collect` checks submitted jobs, collects finished jobs, validates the required
@@ -111,7 +119,8 @@ simtools-run-science-tests --release_dir /path/to/release/science_tests \
   --test production.gamma.collect --recover_production
 ```
 
-Use `--run_label non-linear` to isolate candidate products and reports under `variants/non-linear/`.
+Use `--run_label non-linear` to isolate candidate products and runner outputs under
+`variants/non-linear/`.
 Use the same label for dependent tests and collection; explicitly configured paths are not redirected.
 
 Workflows reference release and site values through placeholders such as
@@ -147,6 +156,61 @@ configuration_overrides:
     compare_by: []
 ```
 
+## Comparison modes and references
+
+By default, comparisons read the products of the `baseline` release. A release can declare the
+mode, reference and acceptance of each test instead, for example when the baseline lacks products:
+
+```yaml
+baseline: vA.B.C
+references:
+  other_chain:
+    release: vX.Y.Z-reference
+    declared_axis: simulation_software
+comparisons:
+  compare.bias_curves: {mode: regression, acceptance: advisory}
+  compare.trigger_histograms: {mode: cross_chain, reference: other_chain, acceptance: required}
+  flasher_dc.scan: {mode: absolute, acceptance: required}
+  flasher_response.scan: {mode: reference_only, acceptance: required}
+```
+
+| Mode | Use |
+| --- | --- |
+| `regression` | Compare with the baseline, or with the named reference release. |
+| `cross_chain` | Compare with a named reference made with another simulation chain. |
+| `absolute` | Apply an acceptance rule that needs no reference products. |
+| `reference_only` | Record products for later releases. |
+
+A reference is a release of its own. Its `science_tests` directory and its data directory lie
+beside those of the baseline, so run its production and derivation with the same commands.
+Its provenance must differ from the candidate only in `declared_axis`. If a release declares
+`comparisons`, every required test that reads baseline products needs an entry.
+
+The provenance axes are `simtools`, `simulation_software` (the stages of the simulation
+chain), `models_revision`, `model_version` and `interaction_model`, read from `release.yml`,
+and the versions `corsika7`, `corsika8`, `sim_telarray` and `obdeect`, read from the
+dependency manifest of the candidate image and of the baseline image
+(`__SCIENCE_BASELINE_IMAGE_PATH__`). A package missing from a manifest is `not installed`.
+A flavour reference shares the image of its release. If the candidate has an image and the
+baseline has none, the baseline versions are unknown and the check fails. A further package
+is added to `SOFTWARE_VERSIONS` in `simtools.runtime.provenance` and to the `ProvenanceAxis`
+enumeration of `release.schema.yml`.
+
+Declared tests can have these statuses in addition to `pass`, `warn`, `fail` and `incomplete`:
+
+| Status | Meaning | Blocks qualification |
+| --- | --- | --- |
+| `underpowered` | Statistical precision is insufficient for a verdict. | Yes |
+| `advisory` | An `advisory` test deviates, has a warning or is underpowered; review it. | No |
+| `reference_created` | A `reference_only` test recorded its products. | No |
+| `no_reference` | A comparison was not run because its reference is absent (see below). | No |
+
+A comparison is `no_reference` when it is `reference_only`, when its flavour has no baseline
+configured, or, in a flavoured release, when it is `advisory` and its declared reference lacks
+products. Otherwise a missing product of a declared reference is `incomplete`.
+
+## Individual tests
+
 Run `telescope_throughput` separately for each release, using that release's science-test directory,
 context, container image, and model source. Each run writes one result directory per telescope
 under its configured release data directory. For example, select a site and run:
@@ -160,7 +224,7 @@ simtools-run-science-tests --release_dir /path/to/release/science_tests \
 Once both releases have results, configure the baseline and candidate paths in the candidate
 release context and run `--test compare.telescope_throughput`. The comparison reads the existing
 results and publishes `report.pdf` and `science-comparison.json` to
-`reports/<site>/compare.telescope_throughput/` in that release directory. Its analysis image must
+`runner/<site>/compare.telescope_throughput/` beside the candidate products. Its analysis image must
 contain `simtools-compare-science-results`. Execution logs and effective workflows remain below
 `$SIMTOOLS_SCIENCE_TESTS_ROOT/<release>/work/science-tests/`.
 
@@ -183,12 +247,13 @@ simtools-run-science-tests --release_dir /path/to/release/science_tests \
 
 Expected products and acceptance rules are declared in the template. Missing products are
 `incomplete`; numerical acceptance breaches and advisory rules are `warn` and require review.
-Warnings do not qualify a release; every required test must pass.
+Warnings do not qualify a release. Every required test must pass, or have a non-blocking status
+declared by its [comparison mode](#comparison-modes-and-references).
 Missing configured comparison metrics produce warnings; duplicate measurements are errors.
 All acceptance deviations are collected in a small `acceptance.md` report linked from the
 release summary, with PDF page links where available. Complete scalar results remain in CSV.
-The release summary and small acceptance reports are written under `reports/`; production data and
-science-test artifacts remain under the external candidate or baseline paths.
+The release summary, per-test outputs and acceptance reports are written to
+`<candidate>/<flavour>/runner/`, beside the products and outside Git.
 Summary generation does not scan candidate or baseline data. If those files change outside the
 runner, rerun the affected tests to refresh their results.
 

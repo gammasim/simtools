@@ -5,6 +5,8 @@ Each run is described by a mapping with the keys listed in ``AXES``. A missing k
 unverifiable axis can never be mistaken for an unchanged one.
 """
 
+from simtools.runtime.provenance import SOFTWARE_VERSIONS
+
 # Release fields for provenance axes; the software chain is resolved separately.
 RELEASE_FIELDS = {
     "simtools": "simtools_version",
@@ -13,7 +15,9 @@ RELEASE_FIELDS = {
     "model_version": "model_version",
     "interaction_model": "interaction_model",
 }
-AXES = tuple(RELEASE_FIELDS)
+# Versions of the simulation software, read from the runtime image of each release.
+SOFTWARE_AXES = tuple(SOFTWARE_VERSIONS)
+AXES = (*RELEASE_FIELDS, *SOFTWARE_AXES)
 
 
 def _value(provenance, axis):
