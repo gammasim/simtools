@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 from packaging.version import Version
 
+from simtools.production_configuration.compatibility import runtime_software
 from simtools.production_configuration.jobs_io import read_job_grid
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.acceptance import UNDERPOWERED, evaluate_products, matched_files
@@ -145,6 +146,7 @@ def run_release(
         bundle, results, dry_run, defs.campaign_signature(bundle, model_source)
     )
     if not dry_run:
+        summary["software"] = runtime_software(bundle.context.get(defs.CONTAINER_IMAGE_PATH))
         write_summary(defs.runner_path(bundle, bundle.flavour), summary)
     failed = _FAILED | {"pending"} if resume else _FAILED
     failures = [result for result in results if result[_STATUS] in failed]

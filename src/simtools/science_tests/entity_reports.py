@@ -27,6 +27,12 @@ ROOT_VARIABLE = "SIMTOOLS_SCIENCE_TESTS_ROOT"
 _COMPARISON_FILE = "science-comparison.json"
 _ERROR = re.compile(r"\b\w+Error: .*?(?=\s{2,}|$)")
 _DETAIL_LENGTH = 300
+_SOFTWARE = {
+    "simtools": "simtools",
+    "corsika": "CORSIKA",
+    "sim_telarray": "sim_telarray",
+    "obdeect": "obdeect",
+}
 _TELESCOPE, _SITE, _COMPUTING = "telescope", "site", "computing"
 
 # Runner status -> report status; SEVERITY orders report statuses from most to least severe.
@@ -66,6 +72,8 @@ class Topic:
     location: str = ""
     patterns: tuple[str, ...] = ()
     plot: object = None
+    chain_independent: bool = False
+    page: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,7 @@ class Source:
     runner: Path
     summary: dict | None = None
     suites: dict = field(default_factory=dict)
+    release: str = ""
 
 
 TOPICS = (
@@ -107,17 +116,20 @@ TOPICS = (
         _TELESCOPE,
         ("telescope_throughput", "compare.telescope_throughput"),
         "On-axis efficiency of mirrors, shadowing, window and photodetectors for the "
-        "Cherenkov spectrum of showers.",
+        "Cherenkov spectrum of showers. Calculated by simtools from the model parameters, "
+        "without a simulation chain; run once per release.",
         "products:{site}/telescope_throughput/{entity}",
         ("telescope_throughput_summary_*.yml", "*_shower.ecsv"),
         plots.plot_throughput,
+        chain_independent=True,
     ),
     Topic(
         "pedestals",
         "Pedestals",
         _TELESCOPE,
         ("pedestals", "compare.pedestals"),
-        "Pixel pedestal level and noise from pedestal events with the site's dark NSB.",
+        "Pixel pedestal level and noise from pedestal events with the site's dark NSB. "
+        "sim_telarray only: simtools-simulate-pedestals has no obdeect chain yet.",
         "products:{site}/pedestals/{entity}",
         ("pedestal_summary.ecsv",),
         plots.plot_pedestals,
@@ -166,6 +178,8 @@ TOPICS = (
         "runner:{site}/compare.atmospheres",
         ("atmosphere_summary.json",),
         plots.atmosphere_numbers,
+        chain_independent=True,
+        page="environment",
     ),
     Topic(
         "gamma",
@@ -174,6 +188,7 @@ TOPICS = (
         ("derive.trigger_histograms", "compare.trigger_histograms", "compare.equivalence"),
         "Trigger distributions and trigger probabilities of gamma showers for the site's "
         "array layout.",
+        page="showers",
     ),
     Topic(
         "compute_resources",
@@ -227,7 +242,14 @@ def load_sources(release_dir):
 
 def _source(label, bundle, flavour):
     runner = defs.runner_path(bundle, flavour)
-    return Source(label, defs.candidate_path(bundle), runner, _read_summary(runner), bundle.suites)
+    return Source(
+        label,
+        defs.candidate_path(bundle),
+        runner,
+        _read_summary(runner),
+        bundle.suites,
+        bundle.release["release_label"],
+    )
 
 
 def _baseline_sources(label, path, flavours):
@@ -291,22 +313,37 @@ def _checks(topic, sources, site, name, kind):
     for source in sources:
         if source.summary is None and not source.suites:
             continue
-        for each in (site,) if site else tuple(source.suites):
+        for each in _sites(source, site):
             rows.extend(
-                _check(source, test, each, name, kind)
+                _check(source, _label(topic, source), test, each, name, kind)
                 for test in _applies(topic, source, each, name, kind)
             )
     return rows
 
 
-def _check(source, test, site, name, kind):
+def _sites(source, site):
+    """Return the site of a site or telescope entity, or every site of a source."""
+    return (site,) if site else tuple(source.suites)
+
+
+def _runs(topic, source, site, name, kind):
+    """Return whether a source runs any test of a topic for this entity."""
+    return any(_applies(topic, source, each, name, kind) for each in _sites(source, site))
+
+
+def _label(topic, source):
+    """Return the release label without flavour for tests that do not run a simulation chain."""
+    return source.release if topic.chain_independent and source.release else source.label
+
+
+def _check(source, label, test, site, name, kind):
     record = _row(source.summary, site, test)
     status = report_status(record.get("status", "not_run"))
     detail = _detail(record.get("error") or record.get("reason") or "")
     if kind == _TELESCOPE and status in ("fail", "review", "pass"):
         status, detail = _entity_result(source, site, test, name, status, detail)
     return {
-        "source": source.label,
+        "source": label,
         "test": test if kind != _COMPUTING else f"{test} ({site})",
         "comparison": _comparison(record),
         "status": status,
@@ -373,11 +410,10 @@ def _section(topic, sources, entity, directory):
         f"**Status: {status}**",
         topic.description,
     ]
-    checked = {check["source"] for check in checks}
     inputs = {
-        source.label: _products(topic, source, site, name)
+        _label(topic, source): _products(topic, source, site, name)
         for source in sources
-        if source.label in checked or not source.suites
+        if _runs(topic, source, site, name, kind) or not source.suites
     }
     lines.extend(_figure(topic, inputs, directory))
     lines.append(_table(["Source", "Check", "Comparison", "Status", "Detail"], _check_rows(checks)))
@@ -441,37 +477,77 @@ def _table(columns, rows):
 
 
 def _write_entity(entity, sources, output, header):
-    """Write one entity page; return its status and the status of each topic."""
+    """Write the pages of one entity; return its status and the status of each topic.
+
+    Topics with a ``page`` go to ``<entity>/<page>/README.md``, the others to the entity page,
+    which lists the status of all topics.
+    """
     kind, name, site = entity
     directory = output / name
-    directory.mkdir(parents=True, exist_ok=True)
-    sections, statuses = [], {}
+    pages, statuses = {}, {}
     for topic in _topics(kind):
-        text, status = _section(topic, sources, entity, directory)
+        page_directory = directory / topic.page
+        page_directory.mkdir(parents=True, exist_ok=True)
+        text, status = _section(topic, sources, entity, page_directory)
         if text:
-            sections.append(text)
+            pages.setdefault(topic.page, []).append(text)
             statuses[topic.key] = status
+        elif topic.page and not any(page_directory.iterdir()):
+            page_directory.rmdir()
     status = worst(list(statuses.values())) or "no tests"
     suites = next((source.suites for source in sources if source.suites), {})
     label = suites.get(site, {}).get("site_label", site)
-    where = f" &middot; site {label}" if site else ""
+    where = f"{header} &middot; site {label}" if site else header
     summary = _table(
         ["Test", "Status"],
-        [[f"[{_title(key)}](#{_anchor(_title(key))})", value] for key, value in statuses.items()],
+        [[_topic_link(_topic(key)), value] for key, value in statuses.items()],
     )
+    software = software_table(sources)
     lines = [
-        f"[All reports](../{INDEX}) &middot; {header}{where}",
+        f"[All reports](../{INDEX}) &middot; {where}",
         f"# {name}",
+        software,
         f"**Status: {status}** (most severe test status)",
         summary,
-        *sections,
+        *pages.pop("", []),
     ]
     (directory / INDEX).write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+    for page, sections in pages.items():
+        lines = [
+            f"[{name}](../{INDEX}) &middot; [All reports](../../{INDEX}) &middot; {where}",
+            f"# {name}: {page}",
+            software,
+            *sections,
+        ]
+        (directory / page / INDEX).write_text("\n\n".join(lines) + "\n", encoding="utf-8")
     return status, statuses
 
 
-def _title(key):
-    return next(topic.title for topic in TOPICS if topic.key == key)
+def _topic(key):
+    return next(topic for topic in TOPICS if topic.key == key)
+
+
+def _topic_link(topic):
+    """Return a Markdown link to a topic section, on the entity page or its subpage."""
+    target = f"{topic.page}/{INDEX}" if topic.page else ""
+    return f"[{topic.title}]({target}#{_anchor(topic.title)})"
+
+
+def software_table(sources):
+    """Return the table of the software versions each source ran with.
+
+    The versions are those the runner recorded in the release summary: the simtools version of
+    the image and the CORSIKA, sim_telarray and obdeect versions of its dependency catalog.
+    """
+    rows = []
+    for source in sources:
+        software = (source.summary or {}).get("software") or {}
+        rows.append(
+            [source.label]
+            + [_cell(software.get(key)) for key in _SOFTWARE]
+            + [f"`{software['container_image']}`" if software.get("container_image") else "-"]
+        )
+    return _table(["Source", *_SOFTWARE.values(), "Image"], rows)
 
 
 def _anchor(title):
@@ -489,7 +565,7 @@ def _display_path(path):
 def _index(bundle, sources, results, header):
     """Return the overview page: one table per entity kind, sources and legend."""
     label = bundle.release["release_label"]
-    lines = [f"# Science tests &middot; {label}", header]
+    lines = [f"# Science tests &middot; {label}", header, software_table(sources)]
     for kind, title in ((_TELESCOPE, "Array elements"), (_SITE, "Sites"), (_COMPUTING, "Other")):
         topics = _topics(kind)
         rows = [

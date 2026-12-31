@@ -97,3 +97,47 @@ def test_development_build_allows_nonrelease_model_branch(monkeypatch, tmp_test_
         == TARGET_VERSION
     )
     validate.assert_called_once_with(str(tmp_test_directory), CATALOG, None, True)
+
+
+def test_runtime_software_reads_component_image_tags(monkeypatch):
+    target = TARGET | {
+        production.CATALOG_KEY: CATALOG | {"obdeect": {"version": "0.20.1"}},
+        production.COMPONENTS_KEY: {
+            "SIMTOOLS_CORSIKA_IMAGE": "ghcr.io/gammasim/corsika7:v78050-avx2-gl1",
+            "SIMTOOLS_SIMTEL_IMAGE": "registry:5000/sim_telarray:v2025-11-30-rc-gl1",
+        },
+    }
+    run = Mock(return_value=SimpleNamespace(stdout=json.dumps(target)))
+    monkeypatch.setattr(production.subprocess, "run", run)
+    assert production.runtime_software(Path("images") / IMAGE) == {
+        production.IMAGE_KEY: IMAGE,
+        "simtools": TARGET_VERSION,
+        "corsika": "v78050-avx2-gl1",
+        "sim_telarray": "v2025-11-30-rc-gl1",
+        "obdeect": "0.20.1",
+    }
+
+
+def test_runtime_software_without_components_or_obdeect(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(stdout=json.dumps(TARGET)))
+    monkeypatch.setattr(production.subprocess, "run", run)
+    software = production.runtime_software(IMAGE)
+    assert software["corsika"] is None
+    assert software["sim_telarray"] is None
+    assert software["obdeect"] is None
+
+
+def test_runtime_software_of_host_reads_environment(monkeypatch):
+    monkeypatch.setenv("SIMTOOLS_CORSIKA_IMAGE", "corsika7:v1")
+    monkeypatch.delenv("SIMTOOLS_SIMTEL_IMAGE", raising=False)
+    software = production.runtime_software()
+    assert software[production.IMAGE_KEY] is None
+    assert software["simtools"] == production.__version__
+    assert software["corsika"] == "v1"
+    assert software["sim_telarray"] is None
+
+
+def test_image_tag_without_tag_is_none():
+    assert production._image_tag("ghcr.io/gammasim/corsika7") is None
+    assert production._image_tag("localhost:5000/corsika7") is None
+    assert production._image_tag(None) is None

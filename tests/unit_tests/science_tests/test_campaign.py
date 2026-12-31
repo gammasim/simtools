@@ -139,7 +139,10 @@ def test_run_writes_summary_and_keeps_subset_results(campaign, successful_workfl
     assert results_by_id(second)["compare.south"][RUN_ID] != first[RESULTS][0][RUN_ID]
     assert first["qualified"] is False
     runner = runner_dir(campaign)
-    assert json.loads((runner / "release-summary.json").read_text(encoding=ENCODING))
+    written = json.loads((runner / "release-summary.json").read_text(encoding=ENCODING))
+    # Without a container image, the host installation is recorded.
+    assert written["software"]["container_image"] is None
+    assert written["software"]["simtools"]
     assert "acceptance.md" in {path.name for path in (runner / NORTH / COMPARE).iterdir()}
 
 

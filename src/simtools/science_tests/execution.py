@@ -669,7 +669,7 @@ def _production_runtime(application, args, replacements, image):
     return {
         "provenance": _provenance(selected, image),
         "dependency_compatibility": preview(
-            selected, image or replacements.get("__SCIENCE_CONTAINER_IMAGE_PATH__")
+            selected, image or replacements.get(defs.CONTAINER_IMAGE_PATH)
         ),
     }
 

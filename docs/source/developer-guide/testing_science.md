@@ -256,7 +256,9 @@ directory, which is kept in Git:
 reports/
   README.md            overview: one row per entity, one column per test, legend, sources
   LSTN-01/README.md    one section per test, with figures (optics.png, pedestals.png, ...)
-  OBS-North/README.md  atmosphere and gamma-shower tests of the site and its array layout
+  OBS-North/README.md  status of the site tests, with links to:
+    environment/README.md  atmospheric profiles and transmission
+    showers/README.md      gamma-shower tests of the site's array layout
   computing/README.md  computing resources of the productions
 ```
 
@@ -265,7 +267,13 @@ flavour of the release: every flavour of the release, every flavour of the basel
 and, where available, measurements. A table lists key numbers per source, and a second
 table lists the runner checks (measurement and comparisons) of each flavour. A test has one
 status, the most severe of its checks; a test with one passing and one missing reference is a
-pass. The overview defines the statuses.
+pass. The overview defines the statuses. Tests that do not run a simulation chain, such as
+the telescope throughput calculated by simtools, show the release once, without flavour.
+
+Each page starts with the software of each source: the simtools version of the image, the
+tags of the CORSIKA and sim_telarray images built into it, the obdeect version of its
+dependency catalog and the image file. The runner records them in `release-summary.json`
+(`software`) each time it writes the summary.
 
 ```bash
 export SIMTOOLS_SCIENCE_TESTS_ROOT=/path/to/science_tests

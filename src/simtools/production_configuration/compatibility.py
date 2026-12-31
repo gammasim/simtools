@@ -13,6 +13,9 @@ from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import validate_release
 
 IMAGE_KEY = "container_image"
+COMPONENTS_KEY = "component_images"
+# Environment variables of a production image naming the CORSIKA and sim_telarray images built in.
+COMPONENT_IMAGES = {"corsika": "SIMTOOLS_CORSIKA_IMAGE", "sim_telarray": "SIMTOOLS_SIMTEL_IMAGE"}
 CATALOG_KEY = "catalog"
 TARGET_KEY = "target_simtools"
 PATH_KEY = "simulation_models_path"
@@ -35,7 +38,7 @@ def _bundled_catalog_path():
     raise RuntimeError("Target installation has no bundled dependency catalog.")
 
 
-# Runs inside the target image: read its own catalog and report simtools version and catalog.
+# Runs inside the target image: report its simtools version, catalog and component images.
 INFO_CODE = (
     "import os, sys\nfrom pathlib import Path\n"
     "try:\n    from simtools.model_repository import dependency_versions\n"
@@ -45,7 +48,9 @@ INFO_CODE = (
     + "os.environ['SIMTOOLS_DEPENDENCY_VERSIONS'] = str(catalog_path)\n"
     + "import json\nfrom simtools import __version__\n"
     + "print(json.dumps({'target_simtools': __version__, 'catalog': "
-    + "dependency_versions.load_dependency_catalog(catalog_path, validate=False)}))\n"
+    + "dependency_versions.load_dependency_catalog(catalog_path, validate=False), "
+    + f"'{COMPONENTS_KEY}': {{key: os.environ.get(key) "
+    + f"for key in {sorted(COMPONENT_IMAGES.values())}}}}}))\n"
 )
 
 
@@ -55,6 +60,7 @@ def _target_runtime(image):
         return {
             TARGET_KEY: __version__,
             CATALOG_KEY: dependency_versions.load_dependency_catalog(_bundled_catalog_path()),
+            COMPONENTS_KEY: {key: os.environ.get(key) for key in COMPONENT_IMAGES.values()},
         }
     env = {
         key: value
@@ -69,6 +75,42 @@ def _target_runtime(image):
         env=env,
     )
     return json.loads(result.stdout)
+
+
+def runtime_software(image=None):
+    """Return the simulation software of a runtime image (or of the host without image).
+
+    Parameters
+    ----------
+    image : str or pathlib.Path or None
+        Apptainer image; the host installation when ``None``.
+
+    Returns
+    -------
+    dict
+        Image file name, the simtools version of the runtime, the tags of the CORSIKA and
+        sim_telarray images built into it and the obdeect version of its dependency catalog
+        (``None`` where the runtime has none).
+    """
+    target = _target_runtime(image)
+    components = target.get(COMPONENTS_KEY) or {}
+    obdeect = target[CATALOG_KEY].get("obdeect")
+    return {
+        IMAGE_KEY: Path(image).name if image else None,
+        "simtools": target[TARGET_KEY],
+        **{
+            name: _image_tag(components.get(variable))
+            for name, variable in COMPONENT_IMAGES.items()
+        },
+        "obdeect": obdeect.get("version") if isinstance(obdeect, dict) else None,
+    }
+
+
+def _image_tag(reference):
+    """Return the tag of an image reference such as ``registry/name:tag``."""
+    if not reference:
+        return None
+    return reference.rsplit("/", 1)[-1].partition(":")[2] or None
 
 
 def preview(args, image=None):

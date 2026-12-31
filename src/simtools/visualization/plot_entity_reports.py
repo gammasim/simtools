@@ -2,8 +2,10 @@
 
 Every function takes ``sources``, an ordered mapping of source label to product paths (a
 missing source maps to an empty tuple), and the output PNG path. The first available source
-is the reference of the ratio panels. Each function returns the written figure (or ``None``
-when no source has data) and a table of key numbers, one row per source.
+is the reference of the ratio panels; its own ratio of one is not drawn. Ratio panels scale
+to the ratios shown (at least +-1 %) and clip ratios outside 0.8-1.2 to the panel edge. Each
+function returns the written figure (or ``None`` when no source has data) and a table of key
+numbers, one row per source.
 """
 
 import json
@@ -18,6 +20,7 @@ from simtools.visualization.matplotlib_backend import pyplot as plt
 _COLORS = ("#1f77b4", "#ff7f0e", "#7f7f7f", "#2ca02c", "#9467bd")
 _MEASURED_COLOR = "black"
 _RATIO_LIMITS = (0.8, 1.2)
+_MIN_RATIO_SPREAD = 0.01
 _DPI = 110
 
 
@@ -52,8 +55,14 @@ def _figure(rows, ratio=True):
 
 
 def _ratio_axis(axis, reference, label):
+    """Label a ratio panel and scale it to its ratios: at least +-1 %, at most the clip limits."""
+    values = [np.asarray(line.get_ydata(), float) for line in axis.get_lines()]
+    values = np.concatenate(values) if values else np.ones(1)
+    values = values[np.isfinite(values)]
+    deviation = float(np.max(np.abs(values - 1.0))) if values.size else 0.0
+    spread = min(max(1.2 * deviation, _MIN_RATIO_SPREAD), _RATIO_LIMITS[1] - 1.0)
+    axis.set_ylim(1.0 - spread, 1.0 + spread)
     axis.axhline(1.0, color=_MEASURED_COLOR, linewidth=0.8)
-    axis.set_ylim(*_RATIO_LIMITS)
     axis.set_ylabel(f"ratio to\n{reference}" if reference else "ratio")
     axis.set_xlabel(label)
     axis.grid(alpha=0.3)
@@ -118,7 +127,7 @@ def plot_optics(sources, output):
     figure, axes = _figure(len(panels))
     reference = next(iter(tables))
     for index, (label, table) in enumerate(tables.items()):
-        for column, (key, unit) in enumerate(panels):
+        for column, (key, _) in enumerate(panels):
             for direction, style in (("off_x", "-"), ("off_y", "--")):
                 x, y = _direction(table, direction, key)
                 axes[0][column].plot(
@@ -129,12 +138,15 @@ def plot_optics(sources, output):
                     color=_color(index),
                     label=f"{label} ({_name(direction)})",
                 )
+                if label == reference:
+                    continue
                 rx, ry = _direction(tables[reference], direction, key)
                 xr, ratio = _ratio(rx, ry, x, y)
                 axes[1][column].plot(xr, _clip(ratio), style, marker="o", color=_color(index))
-            axes[0][column].set_ylabel(unit)
-            axes[0][column].grid(alpha=0.3)
-            _ratio_axis(axes[1][column], reference, "Off-axis angle (deg)")
+    for column, (_, unit) in enumerate(panels):
+        axes[0][column].set_ylabel(unit)
+        axes[0][column].grid(alpha=0.3)
+        _ratio_axis(axes[1][column], reference, "Off-axis angle (deg)")
     axes[0][0].legend(fontsize=7)
     rows = [_optics_numbers(label, table) for label, table in tables.items()]
     return _save(figure, output), rows
@@ -206,6 +218,8 @@ def plot_throughput(sources, output):
     for index, (label, table) in enumerate(tables.items()):
         wavelength, efficiency = np.asarray(table["wl"], float), np.asarray(table["eff"], float)
         axes[0][0].plot(wavelength, efficiency, color=_color(index), label=label)
+        if label == reference:
+            continue
         selected = efficiency > 0.01 * efficiency.max()
         xr, ratio = _ratio(
             tables[reference]["wl"],
@@ -295,7 +309,8 @@ def plot_flasher_response(sources, output):
             )
             rx, ry, _ = _charges(tables[reference], gain)
             xr, ratio = _ratio(rx, ry, x, y)
-            axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
+            if label != reference:
+                axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
             row[f"{gain} charge at {x[-1]:.0e} ph"] = _finite(y[-1])
             if label != reference and ratio.size:
                 row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
@@ -355,6 +370,8 @@ def plot_bias_curves(sources, output):
                 color=_color(index),
                 label=f"{label}, {column.split()[0]}",
             )
+            if label == reference:
+                continue
             xr, ratio = _ratio(
                 tables[reference]["threshold"], tables[reference][column], threshold, table[column]
             )

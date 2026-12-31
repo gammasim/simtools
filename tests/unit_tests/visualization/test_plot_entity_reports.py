@@ -307,3 +307,15 @@ def test_atmosphere_numbers_two_sources(tmp_test_directory):
 
 def test_atmosphere_numbers_without_data():
     assert plots.atmosphere_numbers({"release": (), "baseline": ()}) == (None, [])
+
+
+@pytest.mark.parametrize(
+    ("ratios", "limits"),
+    [((1.0, 1.001), (0.99, 1.01)), ((0.95, 1.0), (0.94, 1.06)), ((0.8, 1.2), (0.8, 1.2))],
+)
+def test_ratio_axis_scales_to_ratios(ratios, limits):
+    figure, axes = plots._figure(1)
+    axes[1][0].plot([1, 2], ratios)
+    plots._ratio_axis(axes[1][0], "ref", "x")
+    assert axes[1][0].get_ylim() == pytest.approx(limits)
+    plots.plt.close(figure)

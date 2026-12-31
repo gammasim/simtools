@@ -537,3 +537,81 @@ def test_generate_reports_again_removes_listed_stale_files_only(tmp_test_directo
     assert not stale.exists()
     assert user_file.read_text(encoding="utf-8") == "keep"
     assert (output / "LSTN-01" / "README.md").is_file()
+
+
+def test_chain_independent_topic_shows_release_label_of_flavour_that_runs_it(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    test = "telescope_throughput"
+    summary = {"results": [{"site": "north", "test": test, "status": "pass"}]}
+    runs = {"north": {"required_tests": [test], "camera_telescopes": ["LSTN-01"]}}
+    skips = {"north": {"required_tests": [], "camera_telescopes": ["LSTN-01"]}}
+    products = tmp / "products" / "north" / "throughput" / "LSTN-01"
+    products.mkdir(parents=True)
+    (products / "summary.yml").write_text("tel_eff: {value: 0.25}\n", encoding="utf-8")
+    first = Source("v2 chain_a", tmp / "products", tmp / "runner", summary, runs, "v2")
+    second = Source("v2 chain_b", tmp / "none", tmp / "runner", None, skips, "v2")
+    baseline = Source("v1", tmp / "none", tmp / "runner")
+    topic = Topic(
+        "throughput",
+        "Throughput",
+        "telescope",
+        (test,),
+        "Throughput test.",
+        "products:{site}/throughput/{entity}",
+        ("*.yml",),
+        reports.plots.plot_throughput,
+        chain_independent=True,
+    )
+    text, status = reports._section(
+        topic, [first, second, baseline], ("telescope", "LSTN-01", "north"), tmp
+    )
+    assert status == "pass"
+    assert "| v2 | 0.25 |" in text
+    assert "chain_a" not in text
+    assert "No products: v1." in text
+
+
+def test_software_table_lists_recorded_versions():
+    software = {
+        "container_image": "image.sif",
+        "simtools": "0.41.0",
+        "corsika": "v78050",
+        "sim_telarray": "v2025",
+        "obdeect": None,
+    }
+    table = reports.software_table(
+        [
+            Source("v2", Path("p"), Path("r"), {"software": software}),
+            Source("v1", Path("p"), Path("r")),
+        ]
+    )
+    assert "| Source | simtools | CORSIKA | sim_telarray | obdeect | Image |" in table
+    assert "| v2 | 0.41.0 | v78050 | v2025 | - | `image.sif` |" in table
+    assert "| v1 | - | - | - | - | - |" in table
+
+
+def test_write_entity_puts_paged_topics_on_subpages(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    tests = ["compare.atmospheres", "derive.trigger_histograms"]
+    summary = {"results": [{"site": "north", "test": test, "status": "pass"} for test in tests]}
+    suites = {"north": {"site_label": "North", "required_tests": tests}}
+    source = Source("v2", tmp / "none", tmp / "runner", summary, suites, "v2")
+
+    status, statuses = reports._write_entity(
+        ("site", "OBS-North", "north"), [source], tmp / "out", "header"
+    )
+
+    assert status == "pass"
+    assert set(statuses) == {"atmospheres", "gamma"}
+    entity = tmp / "out" / "OBS-North"
+    page = (entity / "README.md").read_text(encoding="utf-8")
+    assert "[Atmosphere](environment/README.md#atmosphere) | pass" in page
+    assert "[Gamma showers](showers/README.md#gamma-showers) | pass" in page
+    assert "## Atmosphere" not in page
+    environment = (entity / "environment" / "README.md").read_text(encoding="utf-8")
+    assert environment.startswith(
+        "[OBS-North](../README.md) &middot; [All reports](../../README.md)"
+    )
+    assert "# OBS-North: environment" in environment
+    assert "## Atmosphere" in environment
+    assert "## Gamma showers" in (entity / "showers" / "README.md").read_text(encoding="utf-8")
