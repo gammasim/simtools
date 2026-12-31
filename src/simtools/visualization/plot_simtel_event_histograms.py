@@ -68,7 +68,11 @@ _HISTOGRAM_STYLES = {
     "*": {"title": "Triggered Events"},
 }
 
-_REUSE_VALUE_LABELS = {"mean": "Mean Reuse", "max": "Max Reuse", "std": "Reuse Std Dev"}
+_REUSE_VALUE_LABELS = {
+    "mean": "Mean Triggers per Shower (trigger-weighted)",
+    "max": "Max Reuse",
+    "std": "Reuse Std Dev",
+}
 
 _HIST_1D_PARAMS = {"color": "tab:green", "edgecolor": "tab:green", "lw": 1}
 _HIST_2D_PARAMS = {"norm": "log", "cmap": "viridis"}

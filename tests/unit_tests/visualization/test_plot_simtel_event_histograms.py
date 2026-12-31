@@ -347,7 +347,9 @@ def test_histogram_style_table_preserves_plot_configuration():
     assert plots["energy_mc"]["labels"]["title"] == "Simulated Events: energy mc"
     assert plots["energy_eff"]["labels"]["y"] == "Efficiency"
     assert plots["energy_cumulative"]["labels"]["y"] == "Fraction of Events"
-    assert plots["reuse_mean_vs_energy"]["labels"]["y"] == "Mean Reuse"
+    assert plots["reuse_mean_vs_energy"]["labels"]["y"] == (
+        "Mean Triggers per Shower (trigger-weighted)"
+    )
     assert plots["reuse_mean_vs_energy"]["scales"] == {"x": "log", "y": "linear"}
     assert plots["reuse_mean_vs_core_distance_vs_energy"]["scales"] == {
         "x": "linear",
