@@ -260,3 +260,42 @@ Summary generation does not scan candidate or baseline data. If those files chan
 runner, rerun the affected tests to refresh their results.
 
 The runner records effective execution settings with each external workflow.
+
+## Reports
+
+`simtools-report-science-tests` writes one report per entity to the release's `reports/`
+directory, which is kept in Git:
+
+```text
+reports/
+  README.md            overview: one row per entity, one column per test, legend, sources
+  LSTN-01/README.md    one section per test, with figures (optics.png, pedestals.png, ...)
+  OBS-North/README.md  status of the site tests, with links to:
+    environment/README.md  atmospheric profiles and transmission
+    showers/README.md      gamma-shower tests of the site's array layout
+  computing/README.md  computing resources of the productions
+```
+
+Each test section overlays all sources in one figure, with a ratio panel against the first
+flavour of the release: every flavour of the release, every flavour of the baseline release
+and, where available, measurements. A table lists key numbers per source, and a second
+table lists the runner checks (measurement and comparisons) of each flavour. A test has one
+status, the most severe of its checks; a test with one passing and one missing reference is a
+pass. Telescope metrics provide detail while the runner determines the verdict.
+The overview defines the statuses. Tests that do not run a simulation chain, such as
+the telescope throughput calculated by simtools, show the release once, without flavour.
+
+Each page starts with the software of each source: the simtools, CORSIKA7, CORSIKA8,
+sim_telarray and obdeect versions from the dependency manifest of the image, and the image
+file. The runner records them in `release-summary.json` (`software`) each time it writes the
+summary.
+
+```bash
+export SIMTOOLS_SCIENCE_TESTS_ROOT=/path/to/science_tests
+simtools-report-science-tests --release_dir "$release/science_tests"
+```
+
+The command reads products and runner outputs only; it submits no jobs. It replaces the
+files of its previous run, listed in `reports/.generated.json`, and keeps any other file.
+If an unlisted file occupies a report destination, generation stops before replacing files.
+Paths below `SIMTOOLS_SCIENCE_TESTS_ROOT` are shown relative to it.

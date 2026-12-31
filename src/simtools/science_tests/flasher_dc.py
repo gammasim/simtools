@@ -10,6 +10,7 @@ import numpy as np
 from astropy.table import Table, vstack
 from eventio import SimTelFile
 
+from simtools.science_tests.pedestals import PEDESTAL_CALIBRATION_TYPE
 from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
 )
@@ -58,7 +59,7 @@ def _read_sample(path, telescope):
         for event in source:
             if (
                 event.get("type") != "calibration"
-                or event.get("calibration_type") != 1
+                or event.get("calibration_type") != PEDESTAL_CALIBRATION_TYPE
                 or tel_id not in event["telescope_events"]
             ):
                 continue

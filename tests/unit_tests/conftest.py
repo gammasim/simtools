@@ -20,8 +20,10 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 from astropy import units as u
+from astropy.table import QTable
 
 from simtools.chain.corsika_stage import CorsikaStage
 from simtools.configuration.arguments import (
@@ -856,3 +858,29 @@ def make_git_repository():
         return root, commit.strip()
 
     return _make
+
+
+@pytest.fixture
+def write_optics():
+    """Write east and north ray-tracing scans using convertible units."""
+
+    def write(path, offsets, scale=1.0, *, on_axis=True):
+        points = [(0.0, 0.0)] if on_axis else []
+        points.extend((x, 0.0) for x in offsets)
+        points.extend((0.0, y) for y in offsets)
+        x, y = np.array(points).reshape(-1, 2).T
+        angle = np.hypot(x, y)
+        table = QTable(
+            {
+                "off_x": (x * u.deg).to(u.arcmin),
+                "off_y": y * u.deg,
+                "psf_cm": (scale * (10.0 + 2.0 * angle) * u.cm).to(u.mm),
+                "eff_area": (100.0 - 10.0 * angle) * u.m**2,
+                "eff_flen": ((1000.0 + angle) * u.cm).to(u.m),
+            }
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        table.write(path, format="ascii.ecsv", overwrite=True)
+        return path
+
+    return write

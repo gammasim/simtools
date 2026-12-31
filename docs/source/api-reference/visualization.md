@@ -212,3 +212,10 @@ the visualization module.
 .. automodule:: simtools.visualization.camera_window_plots
    :members:
 ```
+
+## plot_entity_reports
+
+```{eval-rst}
+.. automodule:: visualization.plot_entity_reports
+   :members:
+```

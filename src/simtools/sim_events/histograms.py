@@ -862,6 +862,8 @@ class EventDataHistograms:
 
         Use logarithmically spaced interior edges with the configured bins per decade.
         Bound the first and last bins by the energies recorded in the simulation metadata.
+        A mono-energetic simulation (equal bounds) gets one bin of the configured
+        logarithmic width centred on its energy.
 
         Returns
         -------
@@ -872,6 +874,9 @@ class EventDataHistograms:
 
         energy_min = self.file_info.get("energy_min", 1.0e-3 * u.TeV).to("TeV").value
         energy_max = self.file_info.get("energy_max", 1.0e3 * u.TeV).to("TeV").value
+        if 0 < energy_min == energy_max < np.inf:
+            half_width = 0.5 / self.energy_bins_per_decade
+            return energy_min * np.array([10.0**-half_width, 10.0**half_width])
         if not 0 < energy_min < energy_max < np.inf:
             raise ValueError("Simulation energy bounds must be finite, positive and increasing.")
 
