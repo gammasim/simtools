@@ -50,6 +50,12 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.RUN_NUMBER,
         cli.AZIMUTH_ANGLE,
         cli.ZENITH_ANGLE,
+        cli.SIMULATION_SOFTWARE(
+            help=(
+                "Stages of the simulation chain: corsika sim_telarray (default) or "
+                "obdeect_camera (run modes pedestals and pedestals_dark)."
+            ),
+        ),
         *cli.SIM_TELARRAY_ARGUMENTS,
         *cli.OUTPUT_PATH_ARGUMENTS,
         *cli.SIM_TELARRAY_PATH_ARGUMENTS,

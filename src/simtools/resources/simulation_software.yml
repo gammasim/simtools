@@ -388,6 +388,7 @@ stages:
     implementation: simtools.chain.camera_stage:ObdeectCameraStage
     single_array_model: true
     consumes: [photons_camera]
+    runs_without_photons: true
     produces: camera_events
     applies: [quantum_efficiency]
     production_result: production_eventio

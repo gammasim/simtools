@@ -148,7 +148,8 @@ must lie below the simulation output path and include
 `/run__FLASHER_RUN__/sim_telarray/`.
 
 `configuration_overrides` in `release.yml` sets application configuration values for all
-applications of one test, for example:
+applications of one test; `simulation_software` is not passed to the `simtools-analyze-*`
+applications, which run no simulation chain. For example:
 
 ```yaml
 configuration_overrides:

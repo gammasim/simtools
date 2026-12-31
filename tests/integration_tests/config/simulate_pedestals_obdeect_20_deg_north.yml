@@ -1,0 +1,32 @@
+---
+applications:
+- application: simtools-simulate-pedestals
+  docs:
+    title: Simulate LST pedestals with obdeect
+    summary: Generate North-LST pedestal events with electronics noise and dark-sky NSB.
+  configuration:
+    run_mode: pedestals
+    array_layout_name: LSTN-01
+    label: test-obdeect-pedestal-production-North
+    log_level: DEBUG
+    model_version: 7.0.0
+    number_of_events: 3
+    output_path: simtools-output
+    run_number: 10
+    site: North
+    azimuth_angle: 0.0
+    zenith_angle: 20
+    stars: null
+    simulation_software:
+    - obdeect_camera
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: pedestals_run000010_za20deg_azm000deg_North_LSTN-01_7.0.0_test-obdeect-pedestal-production-North.simtel.zst
+      output_sub_path: sim_telarray/run000010
+      validations:
+      - type: simtel
+        event_type: pedestal
+  test_name: pedestals_obdeect_20_deg_north
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

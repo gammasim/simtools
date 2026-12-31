@@ -447,6 +447,18 @@ def _takes_overrides(definition, application):
     )
 
 
+def _overrides_of(definition, application):
+    """
+    Return the configuration overrides of one application of a test.
+
+    Analysis applications have no simulation chain, so they get no ``simulation_software``.
+    """
+    overrides = dict(definition["configuration_overrides"])
+    if application.get("application", "").startswith("simtools-analyze-"):
+        overrides.pop("simulation_software", None)
+    return overrides
+
+
 def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
     """Expand, resolve, override, and validate one test workflow."""
     workflow = defs.load_yaml(definition[_WORKFLOW_PATH])
@@ -464,7 +476,7 @@ def _resolve_workflow(bundle, site, test_id, definition, replacements, args):
     for application in workflow[_APPLICATIONS]:
         configuration = application.setdefault(_CONFIGURATION, {})
         if _takes_overrides(definition, application):
-            configuration.update(definition["configuration_overrides"])
+            configuration.update(_overrides_of(definition, application))
         if application.get("application") == "simtools-simulate-flasher" and args.get(
             "max_workers"
         ):
