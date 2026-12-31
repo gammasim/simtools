@@ -48,14 +48,19 @@ def test_pulse_profile():
     mean = np.trapezoid(times * rates, times) / np.trapezoid(rates, times)
     assert math.isclose(mean, 2.0, rel_tol=1e-2, abs_tol=1e-12)
     assert pulse_profile("Exponential", 0.0, 0.0) is None
-    times, rates = pulse_profile("Gauss-Exponential", 1.59, 0.4)
+    times, rates = pulse_profile("Gauss-Exponential", 0.4, 1.59)
     assert math.isclose(times[np.argmax(rates)], 0.0, rel_tol=1e-6, abs_tol=1e-12)
     assert math.isclose(rates.max(), 1.0, rel_tol=1e-6, abs_tol=1e-12)
     assert np.all(rates >= 0.0)
     assert np.all(np.diff(times) > 0.0)
     above = times[rates >= 0.1]
     assert above[0] < 0.0 < above[-1]
-    with pytest.raises(ValueError, match="rise and fall"):
+    # Gaussian rms 0.4 ns convolved with a 1.59 ns exponential: 2.0 ns full width at half maximum.
+    peak = int(np.argmax(rates))
+    rising = np.interp(0.5, rates[: peak + 1], times[: peak + 1])
+    falling = np.interp(0.5, rates[peak:][::-1], times[peak:][::-1])
+    assert math.isclose(falling - rising, 2.0, rel_tol=0.05)
+    with pytest.raises(ValueError, match="positive width and decay time"):
         pulse_profile("Gauss-Exponential", 1.0, 0.0)
     with pytest.raises(ValueError, match="no tabulated profile"):
         pulse_profile("Lorentz", 1.0, 0.0)

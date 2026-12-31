@@ -1,9 +1,11 @@
 #!/usr/bin/python3
 
+import math
 from copy import deepcopy
 from pathlib import Path
 
 import astropy.units as u
+import numpy as np
 import pytest
 from astropy.table import QTable
 
@@ -581,6 +583,30 @@ def test_write_light_pulse_table_gauss_exp_conv(tmp_test_directory):
         .read_text(encoding="utf-8")
         .startswith("# time[ns] amplitude\n")
     )
+
+
+def test_write_light_pulse_table_gauss_exp_conv_uses_rms_width_and_decay_time(
+    tmp_test_directory,
+):
+    output = simtel_file_writer.write_light_pulse_table_gauss_exp_conv(
+        tmp_test_directory / "pulse.dat",
+        width_ns=0.4,
+        exp_decay_ns=1.59,
+        fadc_sum_bins=10,
+        dt_ns=0.01,
+    )
+
+    times, rates = np.loadtxt(output, unpack=True)
+    peak = int(np.argmax(rates))
+    # Gaussian rms 0.4 ns convolved with a 1.59 ns exponential: rise 0.84 ns, fall 3.53 ns.
+    rise = np.interp(0.9, rates[: peak + 1], times[: peak + 1]) - np.interp(
+        0.1, rates[: peak + 1], times[: peak + 1]
+    )
+    fall = np.interp(0.1, rates[peak:][::-1], times[peak:][::-1]) - np.interp(
+        0.9, rates[peak:][::-1], times[peak:][::-1]
+    )
+    assert math.isclose(rise, 0.84, abs_tol=0.03)
+    assert math.isclose(fall, 3.53, abs_tol=0.03)
 
 
 @pytest.mark.parametrize("missing", ["width", "decay"])
