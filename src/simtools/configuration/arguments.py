@@ -270,6 +270,22 @@ SELECT = _argument(
     default=[],
 )
 
+PRODUCTION_JOB_GRID_FILE = _argument(
+    "job_grid_file",
+    "application",
+    help="Job grid (ECSV) of the production. Used to find all missing runs.",
+    type=str,
+    default=None,
+)
+
+REQUIRE_COMPLETE_RUNS = _argument(
+    "require_complete_runs",
+    "application",
+    help="Fail when selected runs of the job grid are missing (requires '--job_grid_file').",
+    action="store_true",
+    default=False,
+)
+
 RUNTIME_ENVIRONMENT_FILE = _argument(
     "runtime_environment_file",
     _RUN_TIME_GROUP,

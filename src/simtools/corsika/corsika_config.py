@@ -19,6 +19,7 @@ from simtools.sim_events.simulation_parameters import (
 from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import general, value_conversion
 from simtools.utils.geometry import (
+    corsika_phi_to_geographic_azimuth,
     geographic_to_corsika_azimuth,
     offset_source_direction,
     source_zenith_angle,
@@ -61,6 +62,7 @@ class CorsikaConfig:
         self.shower_events = self.mc_events = None
         self.zenith_angle = self.azimuth_angle = None
         self.file_name_zenith_angle = None
+        self._corsika_file_rotation = None  # ARRANG (deg) of an existing CORSIKA file
         self.curved_atmosphere_min_zenith_angle = None
         self.run_number = run_number
         self.context = context or array_model.context
@@ -204,10 +206,12 @@ class CorsikaConfig:
         self.shower_events = int(user_input.get("NSHOW", [0])[0])
         self.mc_events = int(self.shower_events * user_input.get("CSCAT", [1])[0])
 
-        if args.get("corsika_file", None) is not None:
+        if self._corsika_file_rotation is not None:
             phip = self.config["USER_INPUT"]["PHIP"]
             thetap = self.config["USER_INPUT"]["THETAP"]
-            azimuth = self._to_corsika_phi(0.5 * (phip[0] + phip[1]))
+            azimuth = corsika_phi_to_geographic_azimuth(
+                0.5 * (phip[0] + phip[1]), self._corsika_file_rotation
+            )
             zenith = primary_zenith = 0.5 * (thetap[0] + thetap[1])
             file_name_zenith = thetap[0]
         else:
@@ -306,6 +310,8 @@ class CorsikaConfig:
 
         if run_header["n_observation_levels"] > 0:
             self._check_altitude_and_site(run_header["observation_height"][0])
+
+        self._corsika_file_rotation = np.degrees(event_header["angle_array_x_magnetic_north"])
 
         return {
             "EVTNR": [to_int32(event_header["event_number"])],

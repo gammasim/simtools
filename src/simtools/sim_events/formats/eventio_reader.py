@@ -20,7 +20,10 @@ from simtools.sim_events.simtel_io_metadata import (
     read_sim_telarray_metadata,
 )
 from simtools.utils.general import validate_number_of_core_positions
-from simtools.utils.geometry import calculate_circular_mean, geographic_to_corsika_azimuth
+from simtools.utils.geometry import (
+    calculate_circular_mean,
+    corsika_phi_to_geographic_azimuth,
+)
 from simtools.utils.names import get_common_identifier_from_array_element_name
 from simtools.utils.primary_particle import PrimaryParticle
 
@@ -146,10 +149,11 @@ def _header_mapping(header):
 
 def _iact_geographic_azimuth(event_header):
     """Convert the CORSIKA shower frame to geographic arrival azimuth in degrees."""
-    return (
-        geographic_to_corsika_azimuth(np.degrees(event_header["azimuth"]))
-        + np.degrees(event_header["angle_array_x_magnetic_north"])
-    ) % 360
+    return corsika_phi_to_geographic_azimuth(
+        np.degrees(float(event_header["azimuth"])),
+        np.degrees(float(event_header["angle_array_x_magnetic_north"])),
+        decimals=4,  # precision of the single-precision header values
+    )
 
 
 def get_simulated_events(event_io_file):
@@ -231,13 +235,14 @@ class EventioReader:
         if run is None or event is None:
             raise ValueError(f"Missing IACT run or event header in '{self.file_name}'.")
         zenith = 0.5 * (np.float32(event["theta_min"]) + np.float32(event["theta_max"]))
-        phi = 0.5 * (np.float32(event["phi_min"]) + np.float32(event["phi_max"]))
-        rotation = np.degrees(event["angle_array_x_magnetic_north"])
         showers = int(run["n_showers"])
         return {
             "primary_particle": PrimaryParticle("corsika7_id", int(event["particle_id"])),
             "zenith_angle": round(float(zenith), 2),
-            "azimuth_angle": round(float((geographic_to_corsika_azimuth(phi) + rotation) % 360), 2),
+            "azimuth_angle": corsika_phi_to_geographic_azimuth(
+                0.5 * (event["phi_min"] + event["phi_max"]),
+                np.degrees(event["angle_array_x_magnetic_north"]),
+            ),
             "zenith_min": float(np.float32(event["theta_min"])),
             "viewcone_max": float(np.float32(event["viewcone_outer_angle"])),
             "shower_events": showers,

@@ -509,6 +509,7 @@ def test_corsika_configuration_from_corsika_file(corsika_config_mock_array_model
         "theta_max": 20.0,
         "phi_min": 180.0,
         "phi_max": 180.0,
+        "angle_array_x_magnetic_north": 0.0,
         "viewcone_inner_angle": 0.0,
         "viewcone_outer_angle": 10.0,
         "n_reuse": 10,
@@ -636,6 +637,7 @@ def test_corsika_file_initialization(mocker, tmp_path, run_context):
                 "theta_max": 30.0,
                 "phi_min": 90.0,
                 "phi_max": 90.0,
+                "angle_array_x_magnetic_north": 0.0,
                 "viewcone_inner_angle": None,
                 "viewcone_outer_angle": None,
                 "n_reuse": None,
@@ -974,6 +976,8 @@ def _corsika_file_config(
     curved_min_angle=60 * u.deg,
     repository_parameters=None,
     theta_max=None,
+    file_rotation=0.0,
+    site_rotation=0.0,
 ):
     """Create CorsikaConfig from a CORSIKA file with given event header angles.
 
@@ -997,13 +1001,14 @@ def _corsika_file_config(
         "theta_max": theta if theta_max is None else theta_max,
         "phi_min": phi_min,
         "phi_max": phi_max,
+        "angle_array_x_magnetic_north": math.radians(file_rotation),
         "viewcone_inner_angle": None,
         "viewcone_outer_angle": None,
         "n_reuse": None,
         "reuse_x": None,
         "reuse_y": None,
     }
-    array_model = create_mock_array_model(mocker)
+    array_model = create_mock_array_model(mocker, geomag_rotation=site_rotation)
     args = {
         "corsika_file": "test.corsika",
         "correct_for_b_field_alignment": False,
@@ -1057,6 +1062,27 @@ def test_corsika_file_azimuth_is_midpoint_of_ordered_range(mocker, run_context):
     centre = _corsika_file_config(mocker, run_context, theta=20.0, phi_min=180.0, phi_max=180.0)
 
     assert wide.azimuth_angle == pytest.approx(centre.azimuth_angle)
+
+
+@pytest.mark.parametrize(
+    ("file_rotation", "site_rotation", "expected_azimuth"),
+    [(-4.0, -4.0, 116.0), (-4.0, -5.0, 116.0), (0.0, -5.0, 120.0)],
+)
+def test_corsika_file_azimuth_uses_rotation_of_file(
+    mocker, run_context, file_rotation, site_rotation, expected_azimuth
+):
+    """The azimuth follows from the rotation stored in the file, not from the site model."""
+    config = _corsika_file_config(
+        mocker,
+        run_context,
+        theta=20.0,
+        phi_min=60.0,
+        phi_max=60.0,
+        file_rotation=file_rotation,
+        site_rotation=site_rotation,
+    )
+
+    assert config.azimuth_angle == pytest.approx(expected_azimuth)
 
 
 def test_corsika_file_tstart_follows_file_zenith(
