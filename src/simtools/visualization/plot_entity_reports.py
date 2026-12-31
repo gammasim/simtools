@@ -11,6 +11,7 @@ numbers, one row per source.
 import json
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 import yaml
 from astropy.table import Table
@@ -30,8 +31,8 @@ _TIMING_LABELS = {
     "mean_time_ns": "Mean time",
     "fwhm_ns": "FWHM",
 }
-# Timing is shown only where the mean charge exceeds this many times the pedestal noise of the
-# charge (``adc_sum_noise``); the flasher response comparison uses the same cut.
+# Timing is shown only where the mean charge exceeds this many times the median pedestal noise of
+# the charge (``adc_sum_noise``) of the channel; the flasher response comparison uses the same cut.
 NOISE_SIGMA = 5.0
 
 
@@ -371,12 +372,19 @@ def _flasher_figure(columns, timing_rows):
 
 
 def _above_noise(table):
-    """Return the rows whose mean charge exceeds NOISE_SIGMA times ``adc_sum_noise``."""
+    """Return the rows of one channel whose mean charge passes the noise cut.
+
+    The cut is NOISE_SIGMA times the median finite ``adc_sum_noise`` of the channel; without
+    finite noise no row passes.
+    """
     if "adc_sum_noise" not in table.colnames:
         return table
-    charge = np.asarray(table["adc_sum"], float)
-    noise = np.asarray(table["adc_sum_noise"], float)
-    return table[charge > NOISE_SIGMA * noise]
+    charge = u.Quantity(table["adc_sum"], u.ct).value
+    noise = u.Quantity(table["adc_sum_noise"], u.ct).value
+    finite = noise[np.isfinite(noise)]
+    if not finite.size:
+        return table[:0]
+    return table[charge > NOISE_SIGMA * np.median(finite)]
 
 
 def _plot_timing(axes, tables, gain, quantities):
@@ -392,7 +400,7 @@ def _plot_timing(axes, tables, gain, quantities):
             order = np.argsort(np.asarray(selected["illumination"], float))
             axis.plot(
                 np.asarray(selected["illumination"], float)[order],
-                np.asarray(selected[name], float)[order],
+                u.Quantity(selected[name], u.ns).value[order],
                 marker="o",
                 color=_color(index),
                 label=label,

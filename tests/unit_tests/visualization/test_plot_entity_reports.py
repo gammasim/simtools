@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 import pytest
 import yaml
@@ -357,3 +358,55 @@ def test_plot_flasher_timing_hides_points_below_noise_cut(tmp_test_directory):
 
 def test_timing_noise_cut_matches_flasher_comparison():
     assert plots.NOISE_SIGMA == flasher_compare.NOISE_SIGMA
+
+
+def _timing_axes(path, tmp):
+    """Return the axes of the flasher figure of one source."""
+    with plt.rc_context({"figure.hooks": [f"{__name__}:_capture_figure"]}):
+        _CAPTURED_FIGURES.clear()
+        plots.plot_flasher_response({"release": (path,)}, tmp / "flasher.png")
+        axes = _CAPTURED_FIGURES[0].axes
+        _CAPTURED_FIGURES.clear()
+    return axes
+
+
+def test_plot_flasher_timing_noise_cut_uses_channel_median_noise(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 0.02, 0.1)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.ones(len(table))
+    # HG pixel 0: charges 0.2, 2 and 20 ct with noise 1, 1 and 10 ct. The channel median noise
+    # is 1 ct, so the cut is 5 ct and the 20 ct point is shown although its own noise is 10 ct.
+    table["adc_sum_noise"] = np.where(table["illumination"] > 500.0, 10.0, 1.0)
+    table.write(path, overwrite=True)
+
+    axes = _timing_axes(path, tmp)
+    assert axes[10].get_ylabel() == "FWHM HG (ns)"
+    assert axes[10].get_lines()[0].get_xdata().tolist() == [1000.0]
+
+
+def test_plot_flasher_timing_without_finite_noise_shows_no_points(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 1.0, 1.0)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.ones(len(table))
+    table["adc_sum_noise"] = np.full(len(table), np.nan)
+    table.write(path, overwrite=True)
+
+    axes = _timing_axes(path, tmp)
+    assert axes[10].get_lines()[0].get_xdata().tolist() == []
+
+
+def test_plot_flasher_timing_converts_units_to_ns(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 1.0, 1.0)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.full(len(table), 0.004) * u.us
+    table.write(path, overwrite=True)
+
+    axes = _timing_axes(path, tmp)
+    assert axes[10].get_ylabel() == "FWHM HG (ns)"
+    assert axes[10].get_lines()[0].get_ydata() == pytest.approx([4.0, 4.0, 4.0])

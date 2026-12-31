@@ -37,7 +37,8 @@ samples at threshold crossings:
 A quantity is `NaN` without recorded events, with a non-positive peak, or if a crossing it needs
 lies outside the readout window. At intensities where the signal does not exceed the noise,
 the values describe noise fluctuations; the science-test entity reports omit timing at
-intensities with a mean charge below 5 times `adc_sum_noise`.
+intensities with a mean charge not above 5 times the median `adc_sum_noise` of the channel,
+the cut of the flasher response comparison.
 
 `adc_sum_noise` is the pedestal noise of the ADC sum: the monitoring noise per sample
 times the square root of the number of samples (samples taken as uncorrelated);
