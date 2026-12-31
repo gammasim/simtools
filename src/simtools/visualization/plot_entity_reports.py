@@ -186,6 +186,106 @@ def _optics_numbers(label, table):
     }
 
 
+_EXTRAS_PREFIX = "optics_extras_"
+_EXTRAS_PANELS = (
+    ("d68", "D68 (cm)"),
+    ("time_rms", "Arrival-time RMS (ns)"),
+    ("time_delay", "Arrival-time delay to on-axis (ns)"),
+    ("incidence_focal_mean", "Mean focal incidence angle (deg)"),
+)
+
+
+def plot_optics_with_extras(sources, output):
+    """Plot the optics scan, with D68, arrival times and incidence angles if available.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ray-tracing and ``optics_extras_*.ecsv`` tables.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    scans = {
+        label: [path for path in paths if not Path(path).name.startswith(_EXTRAS_PREFIX)]
+        for label, paths in sources.items()
+    }
+    extras = _read_tables(
+        sources, contains=_EXTRAS_PREFIX, reader=science_products.read_optics_extras_file
+    )
+    tables = _read_tables(scans, reader=science_products.read_optics_file)
+    if not extras or not tables:
+        return plot_optics(scans, output)
+
+    panels = (("d80", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"), *_EXTRAS_PANELS)
+    figure, axes = plt.subplots(
+        4, 3, figsize=(16, 10), sharex="col", gridspec_kw={"height_ratios": (3, 1.3, 3, 1.3)}
+    )
+    labels = list(sources)
+    for column, (key, title) in enumerate(panels):
+        row, column = 2 * (column // 3), column % 3
+        data = tables if key in ("d80", "eff_area") else extras
+        _plot_offset_panel(axes[row][column], axes[row + 1][column], data, key, labels)
+        axes[row][column].set_ylabel(title)
+        axes[row][column].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    rows = [_optics_numbers(label, table) for label, table in tables.items()]
+    for row in rows:
+        row.update(_extras_numbers(extras.get(row["Source"], {})))
+    return _save(figure, output), rows
+
+
+def _plot_offset_panel(values, comparison, tables, key, labels):
+    """Plot one quantity per source and its ratio (delay: difference) to the first source."""
+    tables = {
+        label: table for label, table in tables.items() if all(key in row for row in table.values())
+    }
+    reference = next(iter(tables), None)
+    difference = key == "time_delay"
+    for label, table in tables.items():
+        color = _color(labels.index(label))
+        for direction, (name, style) in enumerate((("east", "-"), ("north", "--"))):
+            x, y = _direction(table, direction, key)
+            values.plot(x, y, style, marker="o", color=color, label=f"{label} ({name})")
+            if label == reference:
+                continue
+            rx, ry = _direction(tables[reference], direction, key)
+            if difference:
+                common = np.isin(x, rx)
+                comparison.plot(
+                    x[common], y[common] - np.interp(x[common], rx, ry), style, color=color
+                )
+            else:
+                xr, ratio = _ratio(rx, ry, x, y)
+                comparison.plot(xr, _clip(ratio), style, marker="o", color=color)
+    if difference:
+        comparison.set_ylabel(f"minus\n{reference} (ns)")
+        comparison.set_xlabel("Off-axis angle (deg)")
+        comparison.grid(alpha=0.3)
+    else:
+        _ratio_axis(comparison, reference, "Off-axis angle (deg)")
+
+
+def _extras_numbers(table):
+    on_axis = table.get((0, 0), {})
+    edge = max((np.hypot(*offset) for offset in table), default=0.0)
+    numbers = {
+        "D68 on-axis (cm)": _finite(on_axis.get("d68", np.nan)),
+        "Time RMS on-axis (ns)": _finite(on_axis.get("time_rms", np.nan)),
+    }
+    if table and all("time_delay" in row for row in table.values()):
+        numbers[f"Delay at {edge:g} deg (ns)"] = _mean_at(table, "time_delay", edge)
+    for surface in ("focal", "primary", "secondary"):
+        key = f"incidence_{surface}_mean"
+        if key in on_axis:
+            numbers[f"Incidence on {surface} on-axis (deg)"] = _finite(on_axis[key])
+    return numbers
+
+
 def plot_throughput(sources, output):
     """Plot the total telescope efficiency against wavelength and list the summary values.
 

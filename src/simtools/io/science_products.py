@@ -74,6 +74,38 @@ def _values(table, column, unit, default_unit=None):
         raise ValueError(f"Column {column}: {exc}") from exc
 
 
+def read_optics_extras_file(path):
+    """Read one table of D68, arrival times and incidence angles of an optics scan.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        ``optics_extras_*.ecsv`` file.
+
+    Returns
+    -------
+    dict
+        Values in cm, ns and deg by column name, keyed by offset pair in degrees.
+
+    Raises
+    ------
+    ValueError
+        Empty table or missing offset columns.
+    """
+    table = QTable.read(path, format="ascii.ecsv")
+    if len(table) == 0 or not {"off_x", "off_y"} <= set(table.colnames):
+        raise ValueError(f"Invalid optics extras table {path}.")
+    columns = [name for name in table.colnames if name not in ("off_x", "off_y")]
+    offsets = zip(*(_values(table, name, u.deg) for name in ("off_x", "off_y")), strict=True)
+    return {
+        tuple(float(np.round(angle, _OFFSET_DECIMALS)) + 0.0 for angle in offset): {
+            name: float(getattr(table[name][index], "value", table[name][index]))
+            for name in columns
+        }
+        for index, offset in enumerate(offsets)
+    }
+
+
 def read_summary(path):
     """Read per-pixel pedestal statistics sorted by pixel.
 

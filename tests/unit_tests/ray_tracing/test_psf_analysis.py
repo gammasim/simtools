@@ -422,3 +422,22 @@ def test_plot_image_writes_file(monkeypatch, tmp_test_directory):
     out_file = tmp_test_directory / "img.png"
     image.plot_image(centralized=False, file_name=str(out_file))
     assert out_file.exists()
+
+
+def test_read_photon_list_times_and_angles(tmp_test_directory):
+    columns = [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    lines = ["# Telescope 1 with 4 photons from 1 star(s) falling on an area of 10.0 m^2"]
+    for x, time, angle in ((1.0, 20.0, 15.0), (2.0, 22.0, 17.0)):
+        row = list(columns)
+        row[2], row[7], row[13] = x, time, angle
+        lines.append(" ".join(str(value) for value in row))
+    photons_file = Path(tmp_test_directory) / "photons.lis"
+    photons_file.write_text("\n".join(lines), encoding="utf-8")
+    image = PSFImage()
+
+    image.read_photon_list_from_simtel_file(photons_file)
+
+    assert image.photon_time_ns == pytest.approx([20.0, 22.0])
+    assert image.photon_incidence_deg == pytest.approx([15.0, 17.0])
+    image.set_photon_positions([1.0], [0.0], 2, 10.0)
+    assert image.photon_time_ns is None

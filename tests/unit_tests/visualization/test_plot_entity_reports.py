@@ -3,10 +3,11 @@
 import json
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 import pytest
 import yaml
-from astropy.table import Table
+from astropy.table import QTable, Table
 
 from simtools.visualization import plot_entity_reports as plots
 
@@ -283,3 +284,51 @@ def test_ratio_axis_scales_to_ratios(ratios, limits):
     plots._ratio_axis(axes[1][0], "ref", "x")
     assert axes[1][0].get_ylim() == pytest.approx(limits)
     plots.plt.close(figure)
+
+
+def test_plot_optics_with_extras(tmp_test_directory, write_optics):
+    tmp = Path(tmp_test_directory)
+    sources = {}
+    for label, delay in (("release", 0.1), ("baseline", 0.2)):
+        scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0, 2.0])
+        rows = [
+            (0.0, 0.0, 2.0, 0.5, 0.0, 16.0, 9.0),
+            (1.0, 0.0, 3.0, 0.6, delay, 17.0, 10.0),
+            (0.0, 1.0, 3.0, 0.6, delay, 17.0, 10.0),
+        ]
+        names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
+        names += ["incidence_focal_mean", "incidence_primary_mean"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns, u.deg, u.deg]
+        table = QTable(rows=rows, names=names, units=units)
+        extras = scan.with_name("optics_extras_x.ecsv")
+        table.write(extras, format="ascii.ecsv", overwrite=True)
+        sources[label] = (scan, extras)
+
+    figure, rows = plots.plot_optics_with_extras(sources, tmp / "optics.png")
+
+    assert figure.is_file()
+    release = rows[0]
+    assert release["D68 on-axis (cm)"] == pytest.approx(2.0)
+    assert release["Delay at 1 deg (ns)"] == pytest.approx(0.1)
+    assert release["Incidence on primary on-axis (deg)"] == pytest.approx(9.0)
+    assert "Incidence on secondary on-axis (deg)" not in release
+
+
+def test_plot_optics_with_extras_partly_missing(tmp_test_directory, write_optics):
+    tmp = Path(tmp_test_directory)
+    scan = write_optics(tmp / "a" / "ray_tracing_a.ecsv", [1.0])
+    extras = scan.with_name("optics_extras_a.ecsv")
+    table = QTable({"off_x": [0.0] * u.deg, "off_y": [0.0] * u.deg, "d68": [2.0] * u.cm})
+    table.write(extras, format="ascii.ecsv")
+    other = write_optics(tmp / "b" / "ray_tracing_b.ecsv", [1.0])
+
+    figure, rows = plots.plot_optics_with_extras(
+        {"release": (scan, extras), "baseline": (other,)}, tmp / "optics.png"
+    )
+    assert figure.is_file()
+    assert "D68 on-axis (cm)" not in rows[1] or rows[1]["D68 on-axis (cm)"] is None
+
+    figure, rows = plots.plot_optics_with_extras({"baseline": (other,)}, tmp / "plain.png")
+    assert figure.is_file()
+    assert "D68 on-axis (cm)" not in rows[0]
+    assert plots.plot_optics_with_extras({"release": ()}, tmp / "none.png") == (None, [])

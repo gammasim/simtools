@@ -314,6 +314,13 @@ class ObdeectBackend:
                 "total_area_m2": arrivals["total_area_m2"],
                 "has_structure": arrivals["has_structure"],
             }
+            if "time_ns" in arrivals:
+                direction_z = np.abs(arrivals["direction"][:, 2])
+                self._images[request.key] |= {
+                    "time_ns": arrivals["time_ns"],
+                    # Angle to the optical axis, as in the sim_telarray photon list.
+                    "incidence_deg": np.degrees(np.arccos(np.minimum(direction_z, 1.0))),
+                }
 
     def psf_image(
         self, request, focal_length, containment_fraction, use_rx=False, save_photons=False
@@ -343,6 +350,8 @@ class ObdeectBackend:
         image.set_photon_positions(
             position_cm[:, 0], position_cm[:, 1], traced["total_photons"], traced["total_area_m2"]
         )
+        image.photon_time_ns = traced.get("time_ns")
+        image.photon_incidence_deg = traced.get("incidence_deg")
         if save_photons:
             self._write_photons(request, traced, position_cm)
         del self._images[request.key]

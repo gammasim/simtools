@@ -95,10 +95,11 @@ TOPICS = (
         _TELESCOPE,
         ("optics", "compare.optics"),
         "D80 and effective area from ray tracing at 20 deg zenith, off-axis towards east "
-        "(solid) and north (dashed).",
+        "(solid) and north (dashed). D68, photon arrival time at the camera entrance and "
+        "incidence angle on the focal surface where recorded.",
         "products:{site}/optics/{entity}/results",
-        ("ray_tracing_*.ecsv",),
-        plots.plot_optics,
+        ("ray_tracing_*.ecsv", "optics_extras_*.ecsv"),
+        plots.plot_optics_with_extras,
     ),
     Topic(
         "psf",

@@ -237,6 +237,8 @@ def test_backend_psf_image(backend, run_context, save_photons):
 
     assert traced_structure is False
     assert request.key not in backend._images
+    assert len(image.photon_time_ns) == len(image.photon_pos_x)
+    assert np.all((image.photon_incidence_deg >= 0) & (image.photon_incidence_deg < 90))
     area = image.get_effective_area()
     assert area == pytest.approx(7 * math.pi / 4 - 0.36, rel=0.05)
     files = list(run_context.paths.get_output_directory().glob("ray_tracing_photons*.ecsv"))

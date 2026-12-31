@@ -64,6 +64,9 @@ class PSFImage:
         self.centroid_y = None
         self.centroid_x_error = 0.0
         self.centroid_y_error = 0.0
+        # Per-photon values, if the photon source provides them (see set_photon_positions).
+        self.photon_time_ns = None
+        self.photon_incidence_deg = None
         self._total_area = total_scattered_area
         self.cos_camera_rotation = 1.0
         self.sin_camera_rotation = 0.0
@@ -178,6 +181,7 @@ class PSFImage:
         sin_camera_rotation = self.sin_camera_rotation
         photon_pos_x = []
         photon_pos_y = []
+        photon_time_angle = []
 
         with file_open_function(photons_file, "rb") as f:
             for line in f:
@@ -210,6 +214,8 @@ class PSFImage:
                 x, y = float(words[2]), float(words[3])
                 photon_pos_x.append(x * cos_camera_rotation - y * sin_camera_rotation)
                 photon_pos_y.append(y * cos_camera_rotation + x * sin_camera_rotation)
+                # Col 8: arrival time [ns]; col 14: angle to the telescope axis [deg].
+                photon_time_angle.append(words[7:14:6])
 
         self.cos_camera_rotation = cos_camera_rotation
         self.sin_camera_rotation = sin_camera_rotation
@@ -219,6 +225,12 @@ class PSFImage:
             raise RuntimeError(
                 f"Problems reading sim_telarray photon file {photons_file} - invalid data"
             ) from error
+        self._set_photon_times_and_angles(photon_time_angle)
+
+    def _set_photon_times_and_angles(self, values):
+        """Set arrival times and incidence angles if every photon line provides both."""
+        if all(len(value) == 2 for value in values):
+            self.photon_time_ns, self.photon_incidence_deg = np.asarray(values, dtype=float).T
 
     def set_photon_positions(self, x, y, total_photons, total_area):
         """
@@ -234,6 +246,8 @@ class PSFImage:
             Area the photons were sampled on [m^2].
         """
         self._stored_psf.clear()
+        self.photon_time_ns = None
+        self.photon_incidence_deg = None
         self.photon_pos_x = np.asarray(x, dtype=float)
         self.photon_pos_y = np.asarray(y, dtype=float)
         if not self._is_photon_positions_ok():
