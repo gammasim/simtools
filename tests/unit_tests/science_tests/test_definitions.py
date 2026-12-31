@@ -24,6 +24,7 @@ OVERRIDE = "override"
 RELEASE_DIR = "release_dir"
 REPLACEMENTS = "replacements"
 REQUIRED_TESTS = "required_tests"
+RUNNER = "runner"
 SOUTH = "south"
 TEMPLATE_DIR = "template_dir"
 UNSET = "unset"
@@ -46,6 +47,13 @@ def test_site_schema_preserves_version_02_and_adds_overrides_in_new_version():
     assert "telescope_configuration_overrides" not in old_fields
     assert latest["schema_version"] == "0.3.0"
     assert "telescope_configuration_overrides" in new_fields
+
+
+def test_site_schema_accepts_test_telescopes_in_latest_version():
+    latest = schema.load_schema("science_tests/site.schema.yml", "latest")
+    fields = latest["definitions"]["ScienceTestSite"]["properties"]
+    assert fields["test_telescopes"]["type"] == "object"
+    assert fields["test_telescopes"]["additionalProperties"]["type"] == "array"
 
 
 def write_yaml(path, data):
@@ -155,6 +163,19 @@ def test_test_definition_adds_contracts_and_baseline_usage(bundle):
     assert derive["workflow_path"] == bundle.template_dir / WORKFLOW_YML
 
 
+def test_test_definition_uses_comparison_acceptance_rule(bundle):
+    bundle.rules["strict"] = {"mode": "thresholds", "metrics": []}
+    bundle.release["comparisons"] = {
+        COMPARE: {"mode": "regression", "acceptance": "required", "acceptance_rule": "strict"}
+    }
+    definition = defs.test_definition(bundle, COMPARE)
+    assert definition["acceptance_rule"] == "strict"
+    assert definition["rule"]["mode"] == "thresholds"
+    bundle.release["comparisons"][COMPARE]["acceptance_rule"] = "unknown"
+    with pytest.raises(ValueError, match="Missing acceptance rule unknown"):
+        defs.test_definition(bundle, COMPARE)
+
+
 def test_test_definition_requires_products_and_rules(bundle):
     del bundle.products[DERIVE]
     with pytest.raises(ValueError, match="expected-product contract"):
@@ -197,21 +218,35 @@ def test_site_replacements_include_release_and_model_source(bundle):
 
 def test_report_directories_of_candidate_and_baseline(bundle):
     replacements = defs.site_replacements(bundle, NORTH, Path(WORK))
+    candidate = Path(bundle.context[defs.CANDIDATE_PATH]) / RUNNER / NORTH
 
-    assert replacements[defs.CANDIDATE_REPORTS_PATH] == str(bundle.release_dir / "reports" / NORTH)
-    expected = bundle.release_dir.parent.parent / "v1" / bundle.release_dir.name / "reports" / NORTH
+    assert replacements[defs.CANDIDATE_REPORTS_PATH] == str(candidate)
+    expected = Path(bundle.context[defs.BASELINE_PATH]) / RUNNER / NORTH
     assert replacements[defs.BASELINE_REPORTS_PATH] == str(expected)
-    assert defs.baseline_release_dir(bundle) == expected.parent.parent
 
     bundle.workflow_release_dir = bundle.release_dir
     bundle.release_dir = bundle.release_dir / "variants" / "scan"
     labeled = defs.site_replacements(bundle, NORTH, Path(WORK))
     assert labeled[defs.BASELINE_REPORTS_PATH] == str(expected)
-    assert labeled[defs.CANDIDATE_REPORTS_PATH] == str(bundle.release_dir / "reports" / NORTH)
+    assert labeled[defs.CANDIDATE_REPORTS_PATH] == str(candidate)
+
+
+def test_baseline_runner_path(bundle):
+    baseline = Path(bundle.context[defs.BASELINE_PATH])
+    assert defs.baseline_runner_path(bundle) == baseline / RUNNER
+
+    bundle.flavour = SOUTH
+    assert defs.baseline_runner_path(bundle) == baseline / RUNNER
+    (baseline / SOUTH).mkdir(parents=True)
+    assert defs.baseline_runner_path(bundle) == baseline / SOUTH / RUNNER
+
+    bundle.context[defs.BASELINE_PATH] = None
+    assert defs.baseline_runner_path(bundle) is None
 
 
 def test_baseline_report_directory_absent_without_baseline(bundle):
     del bundle.release["baseline"]
+    bundle.context[defs.BASELINE_PATH] = None
     replacements = defs.site_replacements(bundle, NORTH, Path(WORK))
 
     assert defs.baseline_release_dir(bundle) is None

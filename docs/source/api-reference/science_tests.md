@@ -33,6 +33,13 @@ their reports.
    :members:
 ```
 
+## comparison_policy
+
+```{eval-rst}
+.. automodule:: science_tests.comparison_policy
+   :members:
+```
+
 ## definitions
 
 ```{eval-rst}

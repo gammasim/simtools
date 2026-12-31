@@ -34,6 +34,17 @@ DEPENDENCY_METADATA_KEYS = (
     "simtools_python_version",
 )
 
+# Simulation software whose version is recorded and compared: name -> (label, keys of the
+# version in the dependency manifest). Add an entry to record a further package.
+SOFTWARE_VERSIONS = {
+    "corsika7": ("CORSIKA7", ("build_options", "corsika_source_tag")),
+    "corsika8": ("CORSIKA8", ("build_options", "corsika8_source_tag")),
+    "sim_telarray": ("sim_telarray", ("build_options", "simtel_tag")),
+    "obdeect": ("obdeect", ("runtime", "direct_python_dependencies", "obdeect")),
+}
+NOT_INSTALLED = "not installed"
+IMAGE_KEY = "container_image"
+
 
 def get_dependency_manifest(run_time=None, context=None):
     """Return the installed dependency manifest or a discovered fallback.
@@ -63,6 +74,56 @@ def get_dependency_manifest(run_time=None, context=None):
         if run_time is not None:
             raise
     return build_dependency_manifest(context)
+
+
+def software_versions_of(manifest):
+    """Return the version of each package of ``SOFTWARE_VERSIONS`` in a dependency manifest.
+
+    Parameters
+    ----------
+    manifest : dict
+        Dependency manifest.
+
+    Returns
+    -------
+    dict
+        Version by package name; ``NOT_INSTALLED`` for a package the manifest does not list.
+    """
+    versions = {}
+    for name, (_, keys) in SOFTWARE_VERSIONS.items():
+        value = manifest
+        for key in keys:
+            value = value.get(key) if isinstance(value, dict) else None
+        versions[name] = str(value) if value else NOT_INSTALLED
+    return versions
+
+
+def runtime_software(image=None):
+    """Return the simtools and simulation-software versions of a runtime.
+
+    Parameters
+    ----------
+    image : str or pathlib.Path or None
+        Apptainer image; the host installation when ``None``.
+
+    Returns
+    -------
+    dict
+        Image file name (``None`` for the host), simtools version and the version of each
+        package of ``SOFTWARE_VERSIONS``, read from the dependency manifest of the runtime.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the image has no dependency manifest.
+    """
+    run_time = ["apptainer", "exec", "--cleanenv", str(image)] if image else None
+    manifest = get_dependency_manifest(run_time)
+    return {
+        IMAGE_KEY: Path(image).name if image else None,
+        "simtools": manifest.get("simtools", {}).get("version"),
+        **software_versions_of(manifest),
+    }
 
 
 def _read_dependency_manifest(manifest_path, run_time=None):

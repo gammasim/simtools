@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from simtools.science_tests import reports
+from simtools.science_tests.definitions import runner_path
 
 ACCEPTANCE_MD = "acceptance.md"
 COMPARE = "compare"
@@ -19,8 +20,8 @@ QUALIFIED = "qualified"
 RELEASE = "release"
 RELEASE_SUMMARY_JSON = "release-summary.json"
 REPORT_PDF = "report.pdf"
-REPORTS = "reports"
-REPORTS_NORTH_TEST = "reports/north/test"
+RUNNER = "runner"
+REPORTS_NORTH_TEST = "north/test"
 RESULTS = "results"
 SUBMITTED = "submitted"
 
@@ -39,8 +40,7 @@ def report_dirs(tmp_test_directory):
     (work / "execution.log").write_text("log", encoding=ENCODING)
     (work / NESTED).mkdir()
     (work / NESTED / DATA_JSON).write_text("{}", encoding=ENCODING)
-    release = root / RELEASE
-    return work, release / REPORTS / NORTH / "test", release
+    return work, root / RELEASE / RUNNER / NORTH / "test"
 
 
 def result(status="pass", **extra):
@@ -48,10 +48,10 @@ def result(status="pass", **extra):
 
 
 def test_write_test_report_publishes_products_and_deviations(report_dirs):
-    work, report_root, release = report_dirs
+    work, report_root = report_dirs
     record = result("warn", acceptance_warnings=["value high (PDF page 3)"])
 
-    reports.write_test_report(work, report_root, release, record)
+    reports.write_test_report(work, report_root, record)
 
     assert record[REPORT] == REPORTS_NORTH_TEST
     assert sorted(path.name for path in report_root.rglob("*")) == [
@@ -67,31 +67,31 @@ def test_write_test_report_publishes_products_and_deviations(report_dirs):
     assert "acceptance_warnings" not in record
 
     (work / REPORT_PDF).unlink()
-    reports.write_test_report(work, report_root, release, result())
+    reports.write_test_report(work, report_root, result())
     assert not (report_root / REPORT_PDF).exists()
     assert not (report_root / ACCEPTANCE_MD).exists()
 
 
 def test_submitted_report_replaces_previous_products(report_dirs):
-    work, report_root, release = report_dirs
-    reports.write_test_report(work, report_root, release, result())
+    work, report_root = report_dirs
+    reports.write_test_report(work, report_root, result())
     (work / REPORT_PDF).unlink()
     record = result("submitted")
-    reports.write_test_report(work, report_root, release, record)
+    reports.write_test_report(work, report_root, record)
     assert record[REPORT] == REPORTS_NORTH_TEST
     assert (report_root / NESTED / DATA_JSON).is_file()
     assert not (report_root / REPORT_PDF).exists()
 
 
 def test_write_test_report_publishes_failures_with_deviations(report_dirs):
-    work, report_root, release = report_dirs
+    work, report_root = report_dirs
     record = result(
         "fail",
         acceptance_failures=["a=5 outside [0, 4] (PDF page 2)"],
         acceptance_warnings=["b high (PDF page 3)"],
     )
 
-    reports.write_test_report(work, report_root, release, record)
+    reports.write_test_report(work, report_root, record)
 
     assert record[STATUS] == "fail"
     assert record[REPORT] == REPORTS_NORTH_TEST
@@ -108,10 +108,10 @@ def test_write_test_report_publishes_failures_with_deviations(report_dirs):
 
 
 def test_write_test_report_without_warnings_or_failures_has_no_deviation_report(report_dirs):
-    work, report_root, release = report_dirs
+    work, report_root = report_dirs
     record = result("fail")
 
-    reports.write_test_report(work, report_root, release, record)
+    reports.write_test_report(work, report_root, record)
 
     assert record[REPORT] == REPORTS_NORTH_TEST
     assert "acceptance_report" not in record
@@ -119,11 +119,11 @@ def test_write_test_report_without_warnings_or_failures_has_no_deviation_report(
 
 
 def test_write_test_report_keeps_previous_report_on_failure(report_dirs):
-    work, report_root, release = report_dirs
-    reports.write_test_report(work, report_root, release, result())
+    work, report_root = report_dirs
+    reports.write_test_report(work, report_root, result())
     failed = result(INCOMPLETE)
 
-    reports.write_test_report(work, report_root, release, failed)
+    reports.write_test_report(work, report_root, failed)
 
     assert failed[REPORT] is None
     assert failed[PREVIOUS_REPORT] == REPORTS_NORTH_TEST
@@ -131,21 +131,21 @@ def test_write_test_report_keeps_previous_report_on_failure(report_dirs):
 
 
 def test_write_test_report_without_products_or_publication(report_dirs):
-    work, report_root, release = report_dirs
-    reports.write_test_report(work, report_root, release, result())
+    work, report_root = report_dirs
+    reports.write_test_report(work, report_root, result())
     unpublished = result()
-    reports.write_test_report(work, report_root, release, unpublished, publish=False)
+    reports.write_test_report(work, report_root, unpublished, publish=False)
     assert unpublished[REPORT] is None
     assert not report_root.exists()
 
     empty = result()
-    reports.write_test_report(work.parent / "missing", report_root, release, empty)
+    reports.write_test_report(work.parent / "missing", report_root, empty)
     assert empty[REPORT] is None
     assert not report_root.exists()
 
     only_directories = work.parent / "only-directories"
     (only_directories / NESTED).mkdir(parents=True)
-    reports.write_test_report(only_directories, report_root, release, empty)
+    reports.write_test_report(only_directories, report_root, empty)
     assert empty[REPORT] is None
     assert not report_root.exists()
 
@@ -162,7 +162,7 @@ def test_publication_size_warns_for_large_reports(tmp_test_directory, caplog, mo
 
 
 def test_release_summary_merges_results_of_same_campaign(bundle):
-    summary_path = bundle.release_dir / REPORTS / RELEASE_SUMMARY_JSON
+    summary_path = runner_path(bundle, bundle.flavour) / RELEASE_SUMMARY_JSON
     first = reports.release_summary(
         bundle, [result_for(DERIVE, "pass"), result_for(COMPARE, "pass")], False, "a"
     )
@@ -182,7 +182,7 @@ def test_release_summary_merges_results_of_same_campaign(bundle):
 
 def test_release_summary_keeps_production_history(bundle):
     bundle.catalogue[DERIVE]["produces_production"] = True
-    summary_path = bundle.release_dir / REPORTS / RELEASE_SUMMARY_JSON
+    summary_path = runner_path(bundle, bundle.flavour) / RELEASE_SUMMARY_JSON
     summary_path.parent.mkdir(parents=True)
     first = reports.release_summary(bundle, [result_for(DERIVE, SUBMITTED)], False, "a")
     summary_path.write_text(json.dumps(first), encoding=ENCODING)
@@ -200,13 +200,12 @@ def test_write_summary_writes_json_and_markdown(tmp_test_directory):
         RESULTS: [
             result_for(COMPARE, "warn")
             | {
-                REPORT: "reports/north/compare",
-                "acceptance_report": "reports/north/compare/acceptance.md",
+                REPORT: "north/compare",
+                "acceptance_report": "north/compare/acceptance.md",
                 "execution_log": "/work/execution.log",
                 "execution_provenance": "/work",
             },
-            result_for(DERIVE, INCOMPLETE)
-            | {"error": "boom", PREVIOUS_REPORT: "reports/north/derive"},
+            result_for(DERIVE, INCOMPLETE) | {"error": "boom", PREVIOUS_REPORT: "north/derive"},
         ],
     }
     directory = Path(tmp_test_directory) / "summary"
@@ -234,3 +233,15 @@ def result_for(test, status):
 
 def by_id(summary):
     return {record["id"]: record for record in summary[RESULTS]}
+
+
+@pytest.mark.parametrize("flag", ["affects_production", "produces_production"])
+def test_resume_keeps_evidence_for_reused_production(bundle, flag):
+    bundle.catalogue[DERIVE][flag] = True
+    path = runner_path(bundle, bundle.flavour) / RELEASE_SUMMARY_JSON
+    path.parent.mkdir(parents=True)
+    first = reports.release_summary(bundle, [result_for(COMPARE, "pass")], False, "a")
+    path.write_text(json.dumps(first), encoding=ENCODING)
+    reused = result_for(DERIVE, "pass") | {"execution": "reused"}
+    summary = reports.release_summary(bundle, [reused], False, "a")
+    assert by_id(summary)[COMPARE_NORTH][STATUS] == "pass"
