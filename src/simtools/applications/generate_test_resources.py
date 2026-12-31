@@ -43,7 +43,7 @@ _ARGUMENTS = (
         "n_workers",
         type=bounded_int(1, os.cpu_count() or 1),
         default=1,
-        help="Number of workflows to run in parallel.",
+        help="Number of workflows to run in parallel locally.",
     ),
     cli.ArgumentDefinition(
         "config_file",
@@ -56,7 +56,7 @@ _ARGUMENTS = (
 APPLICATION = ApplicationDefinition.for_module(
     __name__,
     model_repository=True,
-    arguments=(*_ARGUMENTS,),
+    arguments=(*_ARGUMENTS, *cli.BACKEND_ARGUMENTS),
     needs=("corsika",),
 )
 
