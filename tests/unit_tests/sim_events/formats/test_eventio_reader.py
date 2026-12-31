@@ -1,5 +1,6 @@
 """Test eventio-specific interpretation and unit conversions."""
 
+import math
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -195,6 +196,26 @@ def test_process_mc_shower_from_iact_simple(eventio_reader):
     assert eventio_reader.shower_data[1]["file_id"] == 1
     assert eventio_reader.shower_data[0]["area_weight"] == pytest.approx(1.0)
     assert eventio_reader.shower_data[1]["area_weight"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("rotation", [-4.533, -3.2, 0.0, 4.08])
+def test_iact_shower_from_north_has_zero_azimuth(eventio_reader, rotation):
+    """North is 0 deg, not 360 deg, with the single-precision values of CORSIKA headers."""
+    event_header = MagicMock(spec=iact.EventHeader)
+    event_header.parse.return_value = {
+        "n_reuse": 1,
+        "event_number": 1,
+        "total_energy": 10.0,
+        "reuse_x": [0.0],
+        "reuse_y": [0.0],
+        "zenith": np.float32(0.3),
+        "azimuth": np.float32(np.deg2rad(180.0 + rotation)),
+        "angle_array_x_magnetic_north": np.float32(np.deg2rad(rotation)),
+    }
+
+    eventio_reader._process_mc_shower_from_iact(event_header, 0)
+
+    assert math.isclose(eventio_reader.shower_data[0]["shower_azimuth"], 0.0, abs_tol=1e-9)
 
 
 def test_process_file_info_else(monkeypatch, tmp_test_directory):

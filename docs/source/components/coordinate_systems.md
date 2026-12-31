@@ -35,6 +35,7 @@ The CORSIKA observation level must be below all telescopes (positive `position_z
 
 `ARRANG` is the simtools model parameter `geomag_rotation`: positive if geomagnetic North lies **east** of geographic North
 (negative at both CTAO sites). simtools: `geographic_to_corsika_azimuth` and `CorsikaConfig._to_corsika_phi`.
+For existing CORSIKA files, the azimuth is calculated with the `ARRANG` value stored in the file, not with the site model.
 
 ## Telescope and camera
 
