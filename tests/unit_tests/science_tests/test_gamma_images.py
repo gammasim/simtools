@@ -64,12 +64,12 @@ def test_analyse_file(camera_file):
     result = gi.analyse_file(("run.simtel.zst", 20.0, 180.0, 4), set(), 8.0, 4.0)
 
     lst = result["LSTN-01"]
-    assert lst["event_id"] == [100, 200, 300]
-    assert lst["multiplicity"] == [2, 1, 1]
+    assert lst["event_id"].tolist() == [100, 200, 300]
+    assert lst["multiplicity"].tolist() == [2, 1, 1]
     assert lst["size"][0] == 30
-    assert lst["n_pixels"] == [3, 0, 0]
+    assert lst["n_pixels"].tolist() == [3, 0, 0]
     assert np.isnan(lst["size"][1])
-    assert result["MSTN-01"]["zenith"] == [20.0]
+    assert result["MSTN-01"]["zenith"].tolist() == [20.0]
 
 
 def test_analyse_file_telescope_selection(camera_file):

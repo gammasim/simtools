@@ -143,7 +143,7 @@ def analyse_file(job, telescopes, picture, boundary):
     Returns
     -------
     dict
-        Column lists by telescope name. Images removed by the cleaning have nan parameters.
+        Column arrays by telescope name. Images removed by the cleaning have nan parameters.
     """
     path, zenith, azimuth, run_number = job
     names = get_sim_telarray_telescope_id_to_telescope_name_mapping(path)
@@ -180,7 +180,15 @@ def analyse_file(job, telescopes, picture, boundary):
                         **(parameters or {}),
                     },
                 )
-    return result
+    return {name: _as_arrays(columns) for name, columns in result.items()}
+
+
+def _as_arrays(columns):
+    """Return the columns of one telescope as compact arrays."""
+    return {
+        key: np.asarray(column, dtype=np.int64 if key in _INTEGER_COLUMNS else np.float32)
+        for key, column in columns.items()
+    }
 
 
 def _append(result, telescope, values):
@@ -222,9 +230,8 @@ def _analyse_image(photoelectrons, camera, picture, boundary):
 def _write_table(path, parts, meta):
     """Write the concatenated columns of one telescope."""
     table = Table(meta=meta)
-    for keys, dtype in ((_INTEGER_COLUMNS, np.int64), (_FLOAT_COLUMNS, np.float32)):
-        for key in keys:
-            table[key] = np.concatenate([np.asarray(part[key], dtype=dtype) for part in parts])
+    for key in (*_INTEGER_COLUMNS, *_FLOAT_COLUMNS):
+        table[key] = np.concatenate([part[key] for part in parts])
     path.parent.mkdir(parents=True, exist_ok=True)
     table.write(
         path,
