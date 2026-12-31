@@ -140,7 +140,8 @@ TOPICS = (
         "Flasher response",
         _TELESCOPE,
         ("flasher_response.scan", "compare.flasher_response"),
-        "Mean charge of pixel 0 against flasher intensity, high and low gain.",
+        "Mean charge and pulse timing (mean waveform) of pixel 0 against flasher intensity, "
+        "high and low gain.",
         "runner:{site}/flasher_response.scan/{entity}",
         ("flasher_response_summary.ecsv",),
         plots.plot_flasher_response,
