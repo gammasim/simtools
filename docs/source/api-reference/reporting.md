@@ -61,13 +61,6 @@ The reporting modules read model parameter values and descriptions from the mode
 ```
 
 
-## figure_cache
-
-```{eval-rst}
-.. automodule:: reporting.figure_cache
-   :members:
-```
-
 
 ## model_figures
 

@@ -261,16 +261,12 @@ def test_telescope_fiducial_sphere_fixed_pointing(zenith, expected):
     assert result.to_value(u.m) == pytest.approx(expected)
 
 
-def test_ground_to_telescope_frame():
+def test_ground_direction_to_telescope_frame():
     zenith = np.radians(20.0)
     towards_star = np.array([np.sin(zenith), 0.0, np.cos(zenith)])
     # A telescope pointing at the star sees it along its optical axis.
     direction = transf.ground_direction_to_telescope_frame(towards_star, 20.0, 0.0)
     assert direction == pytest.approx([0.0, 0.0, 1.0], abs=1e-15)
-    # Points rotate like directions; the axes offsets shift the frame.
-    assert transf.ground_to_telescope_frame(towards_star, 20.0, 0.0) == pytest.approx(direction)
-    vertical = transf.ground_to_telescope_frame([0.0, 0.0, 5.0], 0.0, 0.0, [1.0, 0.25])
-    assert vertical == pytest.approx([-0.75, 0.0, 5.0])
     turned = transf.ground_direction_to_telescope_frame([1.0, 0.0, 0.0], 0.0, 90.0)
     assert np.linalg.norm(turned) == pytest.approx(1.0)
     assert turned[2] == pytest.approx(0.0)
@@ -317,6 +313,36 @@ def test_offset_source_direction_separation():
         np.radians(40.0)
     ) * np.sin(np.radians(zenith)) * np.cos(np.radians(azimuth - 200.0))
     assert np.degrees(np.arccos(cos_sep)) == pytest.approx(5.0)
+
+
+def test_pointing_from_corsika_header():
+    header = {
+        "theta_min": np.float32(20.0),
+        "theta_max": np.float32(40.0),
+        "phi_min": np.float32(176.123),
+        "phi_max": np.float32(176.123),
+        "angle_array_x_magnetic_north": np.float32(np.deg2rad(-4.0)),
+        "zenith": 0.1,
+        "azimuth": 0.2,
+    }
+    zenith, azimuth = transf.pointing_from_corsika_header(header)
+    assert zenith == pytest.approx(30.0)
+    assert azimuth == pytest.approx(359.88)
+    _, azimuth = transf.pointing_from_corsika_header(header, decimals=4)
+    assert azimuth == pytest.approx(359.877)
+
+
+@pytest.mark.parametrize(
+    ("zenith", "threshold", "expected"),
+    [
+        (64.9, 65 * u.deg, False),
+        (65.0, 65 * u.deg, True),
+        (70.0, np.deg2rad(65) * u.rad, True),
+        (89.0, None, False),
+    ],
+)
+def test_uses_curved_atmosphere(zenith, threshold, expected):
+    assert transf.uses_curved_atmosphere(zenith, threshold) is expected
 
 
 def test_source_zenith_angle():

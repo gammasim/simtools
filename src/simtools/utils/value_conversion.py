@@ -490,104 +490,7 @@ def remove_substring_recursively_from_dict(data_dict, substring="\n"):
     return data_dict
 
 
-def _get_value_dtype(value):
-    """
-    Get the data type of the given value.
-
-    Parameters
-    ----------
-        Value to determine the data type.
-
-    Returns
-    -------
-    type:
-        Data type of the value.
-    """
-    if isinstance(value, (list | np.ndarray)):
-        value = np.array(value)
-        return value.dtype
-
-    return type(value)
-
-
-def validate_data_type(reference_dtype, value=None, dtype=None, allow_subtypes=True):
-    """
-    Validate data type of value or type object against a reference data type.
-
-    Allow to check for exact data type or allow subtypes (e.g. uint is accepted for int).
-    Take into account 'file' type as used in the model parameter repository.
-
-    Parameters
-    ----------
-    reference_dtype: str
-        Reference data type to be checked against.
-    value: any, optional
-        Value to be checked (if dtype is None).
-    dtype: type, optional
-        Type object to be checked (if value is None).
-    allow_subtypes: bool, optional
-        If True, allow subtypes to be accepted.
-
-    Returns
-    -------
-    bool:
-        True if the data type is valid.
-    """
-    if value is None and dtype is None:
-        raise ValueError("Either value or dtype must be given.")
-
-    if value is not None and dtype is None:
-        dtype = _get_value_dtype(value)
-
-    # Strict comparison
-    if not allow_subtypes:
-        return np.issubdtype(dtype, reference_dtype)
-
-    # Allow any sub-type of integer or float for success
-    if (np.issubdtype(dtype, np.str_) or np.issubdtype(dtype, "object")) and reference_dtype in (
-        "string",
-        "str",
-        "file",
-    ):
-        return True
-
-    if reference_dtype in ("boolean", "bool"):
-        return _is_valid_boolean_type(dtype, value)
-
-    if reference_dtype == "dict":
-        return isinstance(value, dict)
-
-    if reference_dtype == "list":
-        return isinstance(value, list)
-
-    return _is_valid_numeric_type(dtype, reference_dtype)
-
-
-def _is_valid_boolean_type(dtype, value):
-    """Check if dtype or value is a valid boolean type."""
-    if value in {0, 1}:
-        return True
-    return np.issubdtype(dtype, np.bool_)
-
-
-def _is_valid_numeric_type(dtype, reference_dtype):
-    """Check if dtype is a valid numeric type compared to reference_dtype."""
-    # Handle string reference_dtype (not numeric types)
-    if reference_dtype in ("string", "str", "file"):
-        return False
-
-    if np.issubdtype(dtype, np.integer):
-        return np.issubdtype(reference_dtype, np.integer) or np.issubdtype(
-            reference_dtype, np.floating
-        )
-
-    if np.issubdtype(dtype, np.floating):
-        return np.issubdtype(reference_dtype, np.floating)
-
-    return False
-
-
-def convert_list_to_string(data, comma_separated=False, shorten_list=False, collapse_list=False):
+def convert_list_to_string(data, comma_separated=False, shorten_list=False):
     """
     Convert arrays to string (if required).
 
@@ -600,9 +503,6 @@ def convert_list_to_string(data, comma_separated=False, shorten_list=False, coll
     shorten_list: bool
         If True and all elements in the list are identical, returns a summary string
         like "all: value".  This is useful to make the configuration files more readable.
-    collapse_list: bool
-        If True and all elements in the list are identical, returns a single value
-        instead of the entire list.
 
     Returns
     -------
@@ -614,8 +514,6 @@ def convert_list_to_string(data, comma_separated=False, shorten_list=False, coll
         return data
     if shorten_list and len(data) > 10 and all(np.isclose(item, data[0]) for item in data):
         return f"all: {data[0]}"
-    if collapse_list and len(sorted(set(data))) == 1:
-        data = [data[0]]
     if comma_separated:
         return ", ".join(str(item) for item in data)
     return " ".join(str(item) for item in data)
@@ -655,27 +553,6 @@ def convert_string_to_list(data_string, is_float=True, force_comma_separation=Fa
     if " " in data_string and not force_comma_separation:
         return data_string.split()
     return data_string
-
-
-def convert_keys_in_dict_to_lowercase(data):
-    """
-    Recursively convert all dictionary keys to lowercase.
-
-    Parameters
-    ----------
-    data: dict
-        Dictionary to be converted.
-
-    Returns
-    -------
-    dict
-        Dictionary with all keys converted to lowercase.
-    """
-    if isinstance(data, dict):
-        return {k.lower(): convert_keys_in_dict_to_lowercase(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [convert_keys_in_dict_to_lowercase(i) for i in data]
-    return data
 
 
 def remove_key_from_dict(data, key_to_remove):

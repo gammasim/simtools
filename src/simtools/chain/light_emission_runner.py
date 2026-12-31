@@ -231,20 +231,19 @@ def validate_simulations(calibration):
     """
     Validate that the simulations were successful.
 
-    A chain that ends in sim_telarray is validated by its output and logs. Other chains end in
+    A chain that writes sim_telarray output is validated by its output and logs. Other chains end in
     their own stage: its output file must exist and not be empty.
     """
     items = tuple(chain_items(calibration))
-    last_stage = items[-1].partition(":")[0].strip()
+    last_stage, output_type = software_catalog.output_stage_and_type(items)
     service = calibration.runner_service
-    if items == software_catalog.default_chain(LIGHT_SOURCE) or last_stage == "sim_telarray":
+    if output_type == "sim_telarray_output":
         simtel_output_validation.validate_sim_telarray(
             data_files=Path(service.get_file_name(file_type="sim_telarray_output")),
             log_files=Path(service.get_file_name(file_type="sim_telarray_log")),
             array_models=None,
         )
         return
-    _, output_type = software_catalog.output_stage_and_type(items)
     output = Path(service.get_file_name(file_type=output_type))
     if not output.is_file() or output.stat().st_size == 0:
         raise ValueError(f"Chain {list(items)} produced no output file {output}.")

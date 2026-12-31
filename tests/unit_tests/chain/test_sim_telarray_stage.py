@@ -879,8 +879,7 @@ def test_calibration_run_options_pedestals(sim_telarray_stage, mocker):
     mock_config = mocker.Mock()
     mock_config.args = {
         "run_mode": "pedestals",
-        "number_of_events": 1000,
-        "number_of_pedestal_events": 500,
+        "number_of_events": 500,
     }
     _set_context_config(sim_telarray_stage, mock_config)
 
@@ -902,8 +901,7 @@ def test_calibration_run_options_pedestals_nsb_only(sim_telarray_stage, mocker):
     mock_config = mocker.Mock()
     mock_config.args = {
         "run_mode": "pedestals_nsb_only",
-        "number_of_events": 1000,
-        "number_of_pedestal_events": 800,
+        "number_of_events": 800,
     }
     _set_context_config(sim_telarray_stage, mock_config)
 
@@ -925,8 +923,7 @@ def test_calibration_run_options_pedestals_flasher_dc(sim_telarray_stage, mocker
     mock_config = mocker.Mock()
     mock_config.args = {
         "run_mode": "pedestals_flasher_dc",
-        "number_of_events": 1000,
-        "number_of_pedestal_events": 700,
+        "number_of_events": 700,
     }
     _set_context_config(sim_telarray_stage, mock_config)
 
@@ -946,8 +943,7 @@ def test_calibration_run_options_pedestals_dark(sim_telarray_stage, mocker):
     mock_config = mocker.Mock()
     mock_config.args = {
         "run_mode": "pedestals_dark",
-        "number_of_events": 1000,
-        "number_of_dark_events": 600,
+        "number_of_events": 600,
     }
     _set_context_config(sim_telarray_stage, mock_config)
 

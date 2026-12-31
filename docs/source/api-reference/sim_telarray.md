@@ -76,13 +76,6 @@ FITS keywords; the module also validates sim_telarray metadata against the meta-
    :members:
 ```
 
-## shower_transmission
-
-```{eval-rst}
-.. automodule:: simtel.shower_transmission
-   :members:
-```
-
 ## simtel_file_writer
 
 (simtel-file-writer-1)=

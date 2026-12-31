@@ -5,7 +5,7 @@ import logging
 
 from simtools.runtime import context as run_context
 from simtools.runtime import corsika_interaction_tables, software_catalog
-from simtools.utils.geometry import source_zenith_angle
+from simtools.utils.geometry import source_zenith_angle, uses_curved_atmosphere
 
 _logger = logging.getLogger(__name__)
 
@@ -91,14 +91,10 @@ def _collect_dependency_error(errors, name, getter):
 
 def _uses_curved_atmosphere(context=None):
     """Return whether the primary zenith (pointing and source offset) selects curved CORSIKA."""
-    try:
-        context = context or run_context.RunContext.from_environment()
-        args = context.args
-        return source_zenith_angle(args, default_zenith=None) >= args[
-            "curved_atmosphere_min_zenith_angle"
-        ].to_value("deg")
-    except AttributeError, KeyError, TypeError:
-        return False
+    args = (context or run_context.RunContext.from_environment()).args
+    return uses_curved_atmosphere(
+        source_zenith_angle(args), args.get("curved_atmosphere_min_zenith_angle")
+    )
 
 
 def _corsika_executable(geometry, context=None):
