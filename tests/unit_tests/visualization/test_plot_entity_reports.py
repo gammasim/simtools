@@ -8,7 +8,10 @@ import pytest
 import yaml
 from astropy.table import Table
 
+from simtools.camera.waveform_metrics import TIMING_QUANTITIES
+from simtools.science_tests import flasher_compare
 from simtools.visualization import plot_entity_reports as plots
+from simtools.visualization.matplotlib_backend import pyplot as plt
 
 
 def _write_throughput(directory, name, summary, efficiency):
@@ -283,3 +286,74 @@ def test_ratio_axis_scales_to_ratios(ratios, limits):
     plots._ratio_axis(axes[1][0], "ref", "x")
     assert axes[1][0].get_ylim() == pytest.approx(limits)
     plots.plt.close(figure)
+
+
+def test_plot_flasher_timing_omits_sources_without_timing(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    old = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 0.5, 0.1)
+    new = _flasher_table(tmp / "b" / "flasher_response_summary.ecsv", 1.0, 0.1)
+    table = Table.read(new)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.arange(len(table), dtype=float)
+    table.write(new, overwrite=True)
+    saved = []
+    with plt.rc_context({"figure.hooks": [f"{__name__}:_capture_figure"]}):
+        _CAPTURED_FIGURES.clear()
+        figure, rows = plots.plot_flasher_response(
+            {"release": (old,), "new": (new,)}, tmp / "flasher.png"
+        )
+        saved.extend(_CAPTURED_FIGURES)
+        _CAPTURED_FIGURES.clear()
+
+    assert figure.is_file()
+    assert len(rows) == 2
+    axes = saved[0].axes
+    assert len(axes) == 12
+    fwhm = axes[10]
+    assert fwhm.get_ylabel() == "FWHM HG (ns)"
+    assert [line.get_label() for line in fwhm.get_lines()] == ["new"]
+    assert fwhm.get_lines()[0].get_xdata().tolist() == [10.0, 100.0, 1000.0]
+
+
+def test_plot_flasher_response_single_gain(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 0.5, 0.1)
+    table = Table.read(path)
+    table[table["gain"] == "HG"].write(path, overwrite=True)
+
+    _, rows = plots.plot_flasher_response({"release": (path,)}, tmp / "flasher.png")
+
+    assert "HG charge at 1e+03 ph" in rows[0]
+    assert "LG charge at 1e+03 ph" not in rows[0]
+
+
+_CAPTURED_FIGURES = []
+
+
+def _capture_figure(figure):
+    _CAPTURED_FIGURES.append(figure)
+
+
+def test_plot_flasher_timing_hides_points_below_noise_cut(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 1.0, 0.1)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.ones(len(table))
+    # Cut at 5 x 3 ct = 15 ct: HG keeps 100 and 1000 photons (100, 1000 ct), LG only 1000.
+    table["adc_sum_noise"] = np.full(len(table), 3.0)
+    table.write(path, overwrite=True)
+    with plt.rc_context({"figure.hooks": [f"{__name__}:_capture_figure"]}):
+        _CAPTURED_FIGURES.clear()
+        plots.plot_flasher_response({"release": (path,)}, tmp / "flasher.png")
+        axes = _CAPTURED_FIGURES[0].axes
+        _CAPTURED_FIGURES.clear()
+
+    assert axes[10].get_ylabel() == "FWHM HG (ns)"
+    assert axes[10].get_lines()[0].get_xdata().tolist() == [100.0, 1000.0]
+    assert axes[11].get_ylabel() == "FWHM LG (ns)"
+    assert axes[11].get_lines()[0].get_xdata().tolist() == [1000.0]
+
+
+def test_timing_noise_cut_matches_flasher_comparison():
+    assert plots.NOISE_SIGMA == flasher_compare.NOISE_SIGMA

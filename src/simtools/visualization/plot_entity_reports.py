@@ -23,6 +23,16 @@ _MEASURED_COLOR = "black"
 _RATIO_LIMITS = (0.8, 1.2)
 _MIN_RATIO_SPREAD = 0.01
 _DPI = 110
+# Pulse-timing columns of the flasher response summary and their axis labels.
+_TIMING_LABELS = {
+    "rise_time_ns": "Rise time",
+    "fall_time_ns": "Fall time",
+    "mean_time_ns": "Mean time",
+    "fwhm_ns": "FWHM",
+}
+# Timing is shown only where the mean charge exceeds this many times the pedestal noise of the
+# charge (``adc_sum_noise``); the flasher response comparison uses the same cut.
+NOISE_SIGMA = 5.0
 
 
 def _color(index):
@@ -284,7 +294,10 @@ def plot_pedestals(sources, output):
 
 
 def plot_flasher_response(sources, output):
-    """Plot the mean pixel charge against flasher intensity for high and low gain.
+    """Plot the mean pixel charge and pulse timing against flasher intensity per gain.
+
+    The timing panels are drawn if a source has pulse-timing columns; sources without them
+    are not shown there.
 
     Parameters
     ----------
@@ -302,45 +315,108 @@ def plot_flasher_response(sources, output):
     if not tables:
         return None, []
     gains = ("HG", "LG")
-    figure, axes = _figure(len(gains))
+    timing = any(set(_TIMING_LABELS) <= set(table.colnames) for table in tables.values())
+    quantities = tuple(_TIMING_LABELS) if timing else ()
+    figure, axes = _flasher_figure(len(gains), len(quantities))
     reference = next(iter(tables))
     rows = []
-    for index, (label, table) in enumerate(tables.items()):
-        row = {"Source": label}
-        for column, gain in enumerate(gains):
-            x, y, error = _charges(table, gain)
-            if not x.size:
-                continue
-            axes[0][column].errorbar(
-                x, y, yerr=error, marker="o", color=_color(index), label=label, capsize=2
-            )
-            rx, ry, _ = _charges(tables[reference], gain)
-            xr, ratio = _ratio(rx, ry, x, y)
-            if label != reference:
-                axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
-            row[f"{gain} charge at {x[-1]:.0e} ph"] = _finite(y[-1])
-            if label != reference and ratio.size:
-                row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
-        rows.append(row)
+    for index, label in enumerate(tables):
+        rows.append(_plot_charges(axes, tables, label, index, gains))
     for column, gain in enumerate(gains):
         axes[0][column].set_xscale("log")
         axes[0][column].set_yscale("log")
         axes[0][column].set_ylabel(f"Mean charge {gain} (counts)")
         axes[0][column].grid(alpha=0.3)
         _ratio_axis(axes[1][column], reference, "Flasher photons per pixel")
+        _plot_timing(axes[2:, column], tables, gain, quantities)
     axes[0][0].legend(fontsize=7)
     return _save(figure, output), rows
 
 
-def _charges(table, gain):
-    """Return intensities, mean charge and its error of pixel 0 for one gain."""
+def _plot_charges(axes, tables, label, index, gains):
+    """Plot the charge and ratio of one source and return its row of key numbers."""
+    table = tables[label]
+    reference = next(iter(tables))
+    row = {"Source": label}
+    for column, gain in enumerate(gains):
+        x, y, error = _charges(table, gain)
+        if not x.size:
+            continue
+        axes[0][column].errorbar(
+            x, y, yerr=error, marker="o", color=_color(index), label=label, capsize=2
+        )
+        rx, ry, _ = _charges(tables[reference], gain)
+        xr, ratio = _ratio(rx, ry, x, y)
+        if label != reference:
+            axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
+        row[f"{gain} charge at {x[-1]:.0e} ph"] = _finite(y[-1])
+        if label != reference and ratio.size:
+            row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
+    return row
+
+
+def _flasher_figure(columns, timing_rows):
+    """Return a figure with charge, ratio and ``timing_rows`` panels per gain column."""
+    if not timing_rows:
+        return _figure(columns)
+    height = (3.0, 1.3, *(2.0,) * timing_rows)
+    return plt.subplots(
+        len(height),
+        columns,
+        figsize=(5.2 * columns, sum(height) + 0.6),
+        squeeze=False,
+        sharex="col",
+        gridspec_kw={"height_ratios": height},
+    )
+
+
+def _above_noise(table):
+    """Return the rows whose mean charge exceeds NOISE_SIGMA times ``adc_sum_noise``."""
+    if "adc_sum_noise" not in table.colnames:
+        return table
+    charge = np.asarray(table["adc_sum"], float)
+    noise = np.asarray(table["adc_sum_noise"], float)
+    return table[charge > NOISE_SIGMA * noise]
+
+
+def _plot_timing(axes, tables, gain, quantities):
+    """Plot the pulse timing of pixel 0 against intensity, one panel per quantity.
+
+    Intensities with a mean charge below the noise cut (see ``NOISE_SIGMA``) are not shown.
+    """
+    for axis, name in zip(axes, quantities, strict=True):
+        for index, (label, table) in enumerate(tables.items()):
+            if name not in table.colnames:
+                continue
+            selected = _above_noise(_pixel_rows(table, gain))
+            order = np.argsort(np.asarray(selected["illumination"], float))
+            axis.plot(
+                np.asarray(selected["illumination"], float)[order],
+                np.asarray(selected[name], float)[order],
+                marker="o",
+                color=_color(index),
+                label=label,
+            )
+        axis.set_ylabel(f"{_TIMING_LABELS[name]} {gain} (ns)")
+        axis.set_xlabel("Flasher photons per pixel")
+        axis.grid(alpha=0.3)
+
+
+def _pixel_rows(table, gain):
+    """Return the rows of pixel 0 (the lowest pixel ID) for one gain."""
     selected = (np.asarray(table["gain"]).astype(str) == gain) & (
         np.asarray(table["pixel"]) == np.min(table["pixel"])
     )
-    x = np.asarray(table["illumination"], float)[selected]
-    y = np.asarray(table["adc_sum"], float)[selected]
-    counts = np.maximum(np.asarray(table["event_count"], float)[selected], 1)
-    error = np.asarray(table["adc_sum_std"], float)[selected] / np.sqrt(counts)
+    return table[selected]
+
+
+def _charges(table, gain):
+    """Return intensities, mean charge and its error of pixel 0 for one gain."""
+    selected = _pixel_rows(table, gain)
+    x = np.asarray(selected["illumination"], float)
+    y = np.asarray(selected["adc_sum"], float)
+    counts = np.maximum(np.asarray(selected["event_count"], float), 1)
+    error = np.asarray(selected["adc_sum_std"], float) / np.sqrt(counts)
     order = np.argsort(x)
     return x[order], y[order], error[order]
 

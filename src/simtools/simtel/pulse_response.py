@@ -9,7 +9,11 @@ from astropy.table import Table
 from eventio import SimTelFile
 from scipy.ndimage import gaussian_filter1d
 
-from simtools.camera.waveform_metrics import measure_waveform
+from simtools.camera.waveform_metrics import (
+    TIMING_QUANTITIES,
+    measure_pulse_timing,
+    measure_waveform,
+)
 from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
 )
@@ -492,9 +496,31 @@ def write_response(table, waves, output_directory, name):
     path = directory / f"{name}.ecsv"
     table.write(path, overwrite=True)
     summary = summarize_response(table)
+    _add_pulse_timing(summary, waves)
     summary.write(directory / f"{name}_summary.ecsv", overwrite=True)
     plot_response(summary, waves, directory / f"{name}.pdf")
     return path
+
+
+def _add_pulse_timing(summary, waves):
+    """Add the pulse timing of the mean waveform of each step, pixel and gain to the summary.
+
+    Rows without a mean waveform (unrecorded levels) are NaN. Summaries without scan steps
+    and pixels are left unchanged.
+    """
+    keys = ("step", PIXEL, "gain")
+    if not set(keys) <= set(summary.colnames):
+        return
+    timing = {
+        tuple(wave[key] for key in keys): measure_pulse_timing(
+            wave[WAVEFORM], wave[TIME][1] - wave[TIME][0]
+        )
+        for wave in waves
+    }
+    undefined = dict.fromkeys(TIMING_QUANTITIES, float("nan"))
+    rows = [timing.get(tuple(row[key] for key in keys), undefined) for row in summary]
+    for name in TIMING_QUANTITIES:
+        summary[name] = [row[name] for row in rows] * u.ns
 
 
 def _summarize_group(group, keys, metadata):

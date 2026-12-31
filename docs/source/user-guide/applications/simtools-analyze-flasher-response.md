@@ -24,6 +24,21 @@ not detected p.e.
 Monitoring pedestals are converted to per-sample values separately for both
 gains. If monitoring is unavailable, provide an explicit per-sample pedestal.
 There is no automatic baseline estimate from possibly saturated pulse tails.
+The summary table also gives the pulse timing of the mean waveform of each step, pixel and gain,
+measured on the contiguous pulse containing the maximum, with linear interpolation between
+samples at threshold crossings:
+
+- `rise_time_ns`: 10 to 90 % of the peak;
+- `fall_time_ns`: 90 to 10 % of the peak;
+- `mean_time_ns`: signal-weighted mean time between the 10 % crossings, counted from the first
+  sample;
+- `fwhm_ns`: full width at half maximum.
+
+A quantity is `NaN` without recorded events, with a non-positive peak, or if a crossing it needs
+lies outside the readout window. At intensities where the signal does not exceed the noise,
+the values describe noise fluctuations; the science-test entity reports omit timing at
+intensities with a mean charge below 5 times `adc_sum_noise`.
+
 `adc_sum_noise` is the pedestal noise of the ADC sum: the monitoring noise per sample
 times the square root of the number of samples (samples taken as uncorrelated);
 it is `NaN` without monitoring noise.
