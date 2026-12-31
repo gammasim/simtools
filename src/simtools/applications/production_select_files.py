@@ -26,12 +26,8 @@ _ARGUMENTS = (
         type=str,
         default="reduced_event_data",
     ),
-    cli.ArgumentDefinition(
-        "require_complete_runs",
-        help="Fail when selected run numbers are not contiguous within each group.",
-        action="store_true",
-        default=False,
-    ),
+    cli.PRODUCTION_JOB_GRID_FILE,
+    cli.REQUIRE_COMPLETE_RUNS,
 )
 
 
@@ -50,6 +46,7 @@ def main():
         selections=app_context.args.get("select"),
         file_type=app_context.args["file_type"],
         require_complete_runs=app_context.args.get("require_complete_runs", False),
+        job_grid_file=app_context.args.get("job_grid_file"),
     )
     sys.stdout.write(selection_summary(result) + "\n")
     if app_context.args.get("output_file") and not app_context.args.get("output_file_from_default"):
