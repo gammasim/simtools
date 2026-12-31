@@ -1,0 +1,27 @@
+---
+applications:
+- application: simtools-validate-calibration-devices
+  docs:
+    title: Record the LSTN-01 flasher properties
+    summary: >-
+      Calculate illumination, pulse shape and blocked fraction of the LSTN-01 flat-fielding
+      flasher.
+  configuration:
+    log_level: info
+    model_version: 7.0.0
+    number_of_photons: 100000
+    output_path: simtools-output
+    site: North
+    telescope: LSTN-01
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: calibration_device.yml
+    - path_descriptor: output_path
+      file: flasher_illumination.ecsv
+    - path_descriptor: output_path
+      file: flasher_pulse_shape.ecsv
+  model_version_use_current: true
+  test_name: LSTN
+schema_name: application_workflow.metaschema
+schema_version: 0.6.0

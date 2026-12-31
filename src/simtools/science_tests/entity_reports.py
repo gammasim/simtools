@@ -1,6 +1,7 @@
 """Write one science-test report per entity from all flavours of a release and its baseline.
 
-An entity is an array element (``LSTN-01``), a site (``OBS-North``) or ``computing``. Each
+An entity is an array element (``LSTN-01``), a site (``OBS-North``), ``calibration`` (the
+calibration devices of all telescopes) or ``computing``. Each
 entity has one page, ``reports/<entity>/README.md``, with one section per test: a figure
 overlaying every source (each flavour of the release, the baseline release, measurements),
 a table of key numbers, and the runner checks with one status per test.
@@ -19,6 +20,7 @@ from simtools.runtime.provenance import IMAGE_KEY, SOFTWARE_VERSIONS
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.execution import selected_telescopes
 from simtools.science_tests.reports import SUMMARY_FILE
+from simtools.visualization import plot_calibration_devices as calibration_plots
 from simtools.visualization import plot_entity_reports as plots
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,9 @@ _SOFTWARE = {"simtools": "simtools"} | {
     name: label for name, (label, _) in SOFTWARE_VERSIONS.items()
 }
 _TELESCOPE, _SITE, _COMPUTING = "telescope", "site", "computing"
+_CALIBRATION = "calibration"
+_CALIBRATION_TEST = "calibration_devices"
+_CALIBRATION_PRODUCTS = "*/calibration_devices/*/"
 
 # Runner status -> report status; SEVERITY orders report statuses from most to least severe.
 STATUS = {
@@ -191,6 +196,37 @@ TOPICS = (
         page="showers",
     ),
     Topic(
+        "flasher_illumination",
+        "Flasher illumination",
+        _CALIBRATION,
+        (_CALIBRATION_TEST,),
+        "Camera illumination by the flat-fielding flasher of each telescope, calculated from "
+        "the model parameters (flat camera, no pixel response), and the fraction of the light "
+        "blocked by the telescope (obdeect optical model). Recorded without a verdict.",
+        "products:",
+        (
+            f"{_CALIBRATION_PRODUCTS}calibration_device.yml",
+            f"{_CALIBRATION_PRODUCTS}flasher_illumination.ecsv",
+        ),
+        calibration_plots.plot_flasher_illumination,
+        chain_independent=True,
+    ),
+    Topic(
+        "flasher_pulse",
+        "Flasher pulse shape",
+        _CALIBRATION,
+        (_CALIBRATION_TEST,),
+        "Emission time profile of each flasher, as the light-emission programs interpret the "
+        "model parameter. Recorded without a verdict.",
+        "products:",
+        (
+            f"{_CALIBRATION_PRODUCTS}calibration_device.yml",
+            f"{_CALIBRATION_PRODUCTS}flasher_pulse_shape.ecsv",
+        ),
+        calibration_plots.plot_flasher_pulse,
+        chain_independent=True,
+    ),
+    Topic(
         "compute_resources",
         "Computing resources",
         _COMPUTING,
@@ -284,7 +320,12 @@ def entities(bundle):
     for site, suite in bundle.suites.items():
         telescopes.extend((_TELESCOPE, name, site) for name in suite.get("camera_telescopes", []))
         sites.append((_SITE, f"OBS-{suite.get('site_label', site.title())}", site))
-    return [*telescopes, *sites, (_COMPUTING, "computing", None)]
+    calibration = [
+        (_CALIBRATION, _CALIBRATION, None)
+        for suite in bundle.suites.values()
+        if _CALIBRATION_TEST in suite.get("required_tests", [])
+    ]
+    return [*telescopes, *sites, *calibration[:1], (_COMPUTING, "computing", None)]
 
 
 def _topics(kind):
@@ -340,7 +381,7 @@ def _check(source, label, test, site, name, kind):
         detail = " ".join(filter(None, (detail, metrics)))
     return {
         "source": label,
-        "test": test if kind != _COMPUTING else f"{test} ({site})",
+        "test": f"{test} ({site})" if kind in (_COMPUTING, _CALIBRATION) else test,
         "comparison": _comparison(record),
         "status": status,
         "detail": detail,
@@ -550,7 +591,12 @@ def _index(bundle, sources, results, header):
     """Return the overview page: one table per entity kind, sources and legend."""
     label = bundle.release["release_label"]
     lines = [f"# Science tests &middot; {label}", header, software_table(sources)]
-    for kind, title in ((_TELESCOPE, "Array elements"), (_SITE, "Sites"), (_COMPUTING, "Other")):
+    for kind, title in (
+        (_TELESCOPE, "Array elements"),
+        (_SITE, "Sites"),
+        (_CALIBRATION, "Calibration devices"),
+        (_COMPUTING, "Other"),
+    ):
         topics = _topics(kind)
         rows = [
             [f"[{name}]({name}/{INDEX})", f"**{status}**"]
@@ -558,9 +604,9 @@ def _index(bundle, sources, results, header):
             for (each_kind, name, _), (status, statuses) in results.items()
             if each_kind == kind
         ]
-        lines.extend(
-            [f"## {title}", _table(["Entity", "Status", *[t.title for t in topics]], rows)]
-        )
+        if rows:
+            columns = ["Entity", "Status", *[t.title for t in topics]]
+            lines.extend([f"## {title}", _table(columns, rows)])
     lines.append("## Sources")
     lines.append(
         _table(
