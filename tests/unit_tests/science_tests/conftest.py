@@ -5,6 +5,7 @@ import yaml
 
 from simtools.science_tests import definitions as defs
 from simtools.science_tests import execution
+from simtools.visualization.visualize import pdf_report
 
 ACCEPTANCE = "acceptance"
 APPLICATION = "application"
@@ -137,3 +138,30 @@ def successful_workflow(monkeypatch):
 
     monkeypatch.setattr(execution, "run_applications", run)
     return calls
+
+
+@pytest.fixture
+def comparison_paths(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    return root / "baseline", root / "candidate"
+
+
+@pytest.fixture
+def run_comparison(comparison_paths):
+    """Run a telescope comparison with a real report and count its pages."""
+    baseline, candidate = comparison_paths
+
+    def run(handler, tolerances=None, telescopes=()):
+        args = {
+            "baseline_path": baseline,
+            "candidate_path": candidate,
+            "baseline_label": "v1",
+            "candidate_label": "v2",
+            "telescopes": list(telescopes),
+        }
+        result = {"status": "incomplete", "comparisons": {}, "diagnostics": []}
+        with pdf_report(baseline.parent / "comparison.pdf") as report:
+            complete = handler(args, tolerances or {}, result, report)
+            return complete, result, len(report)
+
+    return run
