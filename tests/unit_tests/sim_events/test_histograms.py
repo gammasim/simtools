@@ -695,7 +695,7 @@ def _point_source_events(reduced_file_info, offset):
     return file_info, shower_data, shower_data, triggered_data
 
 
-@pytest.mark.parametrize("bin_width", [None, 0.5 * u.deg])
+@pytest.mark.parametrize("bin_width", [None, 0.1 * u.deg])
 @pytest.mark.parametrize("offset", [0.0, 0.1, 0.5, 1.5])
 def test_point_source_events_are_in_angular_distance_bins(reduced_file_info, offset, bin_width):
     """Events of a source displaced from the pointing are counted, in one angular bin."""
@@ -716,12 +716,40 @@ def test_point_source_events_are_in_angular_distance_bins(reduced_file_info, off
     assert np.count_nonzero(histograms.histograms["angular_distance"].values) == 1
 
 
-def test_view_cone_bins_centred_on_source_offset(reduced_file_info):
+@pytest.mark.parametrize(
+    ("offset", "bin_width", "expected"),
+    [
+        (1.50001, None, [1.25, 1.75]),
+        (1.5, 0.1 * u.deg, [1.45, 1.55]),
+        (1.5, 6.0 * u.arcmin, [1.45, 1.55]),
+        (0.1, None, [0.0, 0.5]),
+    ],
+)
+def test_view_cone_bins_of_off_axis_source(reduced_file_info, offset, bin_width, expected):
+    """The bin contains the source offset and has the configured width."""
+    histograms = EventDataHistograms.create_accumulator(angular_distance_bin_width=bin_width)
+
+    histograms.accumulate(*_point_source_events(reduced_file_info, offset))
+
+    np.testing.assert_allclose(histograms.view_cone_bins, expected)
+    assert np.sum(histograms.histograms["angular_distance"].values) == 4
+
+
+def test_view_cone_bins_reject_too_narrow_bin_for_off_axis_source(reduced_file_info):
+    histograms = EventDataHistograms.create_accumulator(angular_distance_bin_width=0.01 * u.deg)
+
+    with pytest.raises(ValueError, match=r"must be at least 0\.04 deg for off-axis"):
+        histograms.accumulate(*_point_source_events(reduced_file_info, 1.5))
+
+
+def test_accumulate_rejects_different_source_offsets_in_one_dataset(reduced_file_info):
+    """One dataset can contain the showers of several input files."""
     histograms = EventDataHistograms.create_accumulator()
+    events = _point_source_events(reduced_file_info, 0.0)
+    events[1].angular_distance = np.array([0.0, 0.0, 1.5, 1.5])
 
-    histograms.accumulate(*_point_source_events(reduced_file_info, 1.50001))
-
-    np.testing.assert_array_equal(histograms.view_cone_bins, [1.25, 1.75])
+    with pytest.raises(ValueError, match=r"source offsets in mixed\.h5: 0\.000 deg to 1\.500 deg"):
+        histograms.accumulate(*events, source_file="mixed.h5")
 
 
 def test_accumulate_rejects_different_source_offsets(reduced_file_info):

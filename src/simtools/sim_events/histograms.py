@@ -24,6 +24,8 @@ _REUSE_STAT_LABELS = {
 # Largest difference (deg) between angular distances of the same source offset; covers the
 # rounding of the telescope pointing to 0.01 deg.
 _SOURCE_OFFSET_TOLERANCE = 0.01
+# Default width (deg) of the angular-distance bin of an off-axis point source.
+_SOURCE_OFFSET_BIN_WIDTH = 0.5
 _AXIS_NAMES_AND_UNITS = {
     _ENERGY: ("energy", "TeV"),
     _CORE_DISTANCE: ("core_distance", "m"),
@@ -356,8 +358,13 @@ class EventDataHistograms:
         if viewcone_min is None or viewcone_min != self.file_info.get("viewcone_max"):
             return
         angular_distance = np.asarray(shower_data.angular_distance, dtype=float)
-        if angular_distance.size == 0 or np.ptp(angular_distance) > _SOURCE_OFFSET_TOLERANCE:
+        if angular_distance.size == 0:
             return
+        if np.ptp(angular_distance) > _SOURCE_OFFSET_TOLERANCE:
+            raise ValueError(
+                f"Different source offsets in {source_file or 'current input'}: "
+                f"{np.min(angular_distance):.3f} deg to {np.max(angular_distance):.3f} deg"
+            )
         offset = float(np.median(angular_distance))
         previous = self._fill_state.source_offset
         if previous is None:
@@ -942,15 +949,15 @@ class EventDataHistograms:
         """
         Return bins for the viewcone histogram.
 
-        Off-axis point sources have a single bin centred on the source offset.
+        Off-axis point sources have a single bin of the configured width (default 0.5 deg)
+        centred on the source offset, or starting at 0 deg for offsets below half the width.
         """
         if "viewcone" in self.loaded_bin_edges:
             return self.loaded_bin_edges["viewcone"]
 
         source_offset = self._fill_state.source_offset
         if source_offset is not None and source_offset > _SOURCE_OFFSET_TOLERANCE:
-            centre = round(source_offset, 2)  # same edges for all productions with this offset
-            return np.array([max(centre - 0.25, 0.0), centre + 0.25])
+            return self._source_offset_bin(source_offset)
 
         viewcone_min = self.file_info.get("viewcone_min", 0.0 * u.deg).to("deg").value
         viewcone_max = self.file_info.get("viewcone_max", 20.0 * u.deg).to("deg").value
@@ -967,6 +974,21 @@ class EventDataHistograms:
             )
 
         return np.linspace(viewcone_min, viewcone_max, self.angular_distance_bin_count)
+
+    def _source_offset_bin(self, source_offset):
+        """Return the edges (deg) of the angular-distance bin of an off-axis point source."""
+        width = _SOURCE_OFFSET_BIN_WIDTH
+        if self.angular_distance_bin_width is not None:
+            width = self.angular_distance_bin_width.to_value(u.deg)
+        # room on both sides for the spread of the values and the rounding of the bin centre
+        if width < 4.0 * _SOURCE_OFFSET_TOLERANCE:
+            raise ValueError(
+                "angular_distance_bin_width must be at least "
+                f"{4.0 * _SOURCE_OFFSET_TOLERANCE} deg for off-axis point sources, got {width} deg"
+            )
+        centre = round(source_offset, 2)  # same edges for all productions with this offset
+        lower = max(centre - 0.5 * width, 0.0)
+        return np.array([lower, lower + width])
 
     @staticmethod
     def _fixed_width_bins(lower_edge, upper_edge, bin_width):
