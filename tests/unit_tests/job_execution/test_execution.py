@@ -18,7 +18,9 @@ from simtools.job_execution.execution import (
     load_submission,
     map_ordered,
     options_from_args,
+    read_submission_plan,
     recover_submission,
+    resumable_jobs,
     submit_jobs,
     wait_for_submission,
 )
@@ -154,6 +156,54 @@ def test_recover_submission_finished_retry_promotes_results_and_exhausts(
         assert (submission.work_dir / "results" / "job.json").read_bytes() == b"result"
     submit.assert_not_called()
     backend.collect.assert_called_once()
+
+
+def test_recover_submission_resumes_from_latest_failed_jobs(tmp_test_directory, mocker):
+    """A crash after a retry must not resubmit jobs that an earlier attempt recovered."""
+    root = Path(tmp_test_directory)
+    original_dir = root / "original"
+    retry_dir = root / "retry"
+    retry = SubmissionHandle("htcondor", retry_dir, ("job-1", "job-2"))
+    submission = SubmissionHandle(
+        "htcondor",
+        original_dir,
+        ("job-1", "job-2"),
+        metadata={
+            "expected_outputs": {},
+            "working_directory": str(original_dir),
+            "recovery": {"attempt": 1, "handle": retry.as_dict()},
+        },
+    )
+
+    def failed_job_ids(handle):
+        if handle.work_dir == retry_dir:
+            return {"job-2"}
+        return {"job-1", "job-2"}
+
+    backend = mocker.Mock()
+    backend.is_finished.return_value = True
+    backend.failed_job_ids.side_effect = failed_job_ids
+    backend.collect.side_effect = BackendExecutionError("job-2 failed")
+    mocker.patch("simtools.job_execution.execution.get_backend", return_value=backend)
+    mocker.patch(
+        "simtools.job_execution.execution.load_job_payload",
+        side_effect=lambda path: JobSpec(path.stem, 0, command=("true",)),
+    )
+    submit = mocker.patch(
+        "simtools.job_execution.execution.submit_jobs",
+        side_effect=[
+            RuntimeError("interrupted"),
+            SubmissionHandle("htcondor", root / "r2", ("job-2",)),
+        ],
+    )
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        recover_submission(submission, root / "recovery")
+    assert submission.metadata["recovery"]["handle"] is None
+    assert submission.metadata["recovery"]["failed_job_ids"] == ["job-2"]
+
+    assert not recover_submission(submission, root / "recovery")
+    assert [job.job_id for job in submit.call_args.args[0]] == ["job-2"]
 
 
 def test_retry_result_replaces_read_only_original(tmp_test_directory):
@@ -532,3 +582,122 @@ def test_collect_submission_never_waits(tmp_test_directory, mocker, finished, fa
     assert submission.metadata["state"] == expected
     assert backend.collect.call_count == int(finished)
     backend.wait.assert_not_called()
+
+
+@pytest.fixture
+def grid(tmp_test_directory):
+    root = Path(tmp_test_directory) / "resume"
+    jobs = [
+        JobSpec(f"job-{i}", i, command=("simulate", str(i)), output_paths=(root / f"job-{i}",))
+        for i in range(3)
+    ]
+    return jobs, ExecutionOptions(backend="htcondor", work_dir=root)
+
+
+def _resume(jobs, options):
+    with resumable_jobs(jobs, options) as remaining:
+        return remaining
+
+
+def test_resume_preserves_identity_and_holds_lock(grid):
+    jobs, options = grid
+    with resumable_jobs(jobs, options) as remaining:
+        assert remaining == jobs
+        with pytest.raises(RuntimeError, match="already running"):
+            _resume(jobs, options)
+    directory = options.work_dir / "htcondor-1"
+    directory.mkdir()
+    with pytest.raises(ValueError, match="Missing manifest"):
+        _resume(jobs, options)
+    handle = SubmissionHandle("htcondor", directory, ("job-1",), 12, {"job-1": 0})
+    execution._write_manifest(handle)
+    assert _resume(jobs, options) == [jobs[0], jobs[2]]
+    jobs[0].output_paths[0].mkdir()
+    with pytest.raises(ValueError, match="Unrecorded job outputs"):
+        _resume(jobs, options)
+
+
+def test_resume_completed_grid(grid):
+    jobs, options = grid
+    handle = SubmissionHandle(
+        "htcondor", options.work_dir / "htcondor-1", ("job-0",), 42, {"job-0": 0}
+    )
+    execution._write_manifest(handle)
+    with pytest.raises(ValueError, match="no matching plan"):
+        _resume(jobs, options)
+    fresh = ExecutionOptions(backend="htcondor", work_dir=options.work_dir / "fresh")
+    assert _resume(jobs[:1], fresh) == jobs[:1]
+    handle.work_dir = fresh.work_dir / "htcondor-1"
+    execution._write_manifest(handle)
+    assert _resume(jobs[:1], fresh) == []
+
+
+@pytest.mark.parametrize(
+    ("scheduler", "processes", "message"),
+    [
+        (None, {"job-0": 0}, "Unrecognized"),
+        (42, {}, "Ambiguous"),
+        (42, {"other": 0}, "Unexpected jobs"),
+    ],
+)
+def test_resume_invalid_submission(grid, scheduler, processes, message):
+    jobs, options = grid
+    _resume(jobs, options)
+    handle = SubmissionHandle(
+        "htcondor", options.work_dir / "htcondor-1", tuple(processes), scheduler, processes
+    )
+    execution._write_manifest(handle)
+    with pytest.raises(ValueError, match=message):
+        _resume(jobs, options)
+
+
+def test_resume_rejects_grid_changes(grid):
+    jobs, options = grid
+    _resume(jobs, options)
+    plan = options.work_dir / execution.SUBMISSION_PLAN
+    stored = plan.read_bytes()
+    with pytest.raises(ValueError, match="Submission plan changed"):
+        _resume(jobs[:-1], options)
+    jobs[0] = JobSpec("job-0", 0, command=("simulate", "changed"))
+    with pytest.raises(ValueError, match="worker commands differ"):
+        _resume(jobs, options)
+    assert plan.read_bytes() == stored
+
+
+def test_resume_accepts_changed_backend_and_image_contents(grid):
+    jobs, options = grid
+    image = options.work_dir.parent / "container.sif"
+    image.write_bytes(b"first")
+    options.backend_config = {"container_image": str(image)}
+    _resume(jobs, options)
+    plan = options.work_dir / execution.SUBMISSION_PLAN
+    stored = read_submission_plan(plan)
+    image.write_bytes(b"second")
+    assert _resume(jobs, options) == jobs
+    assert read_submission_plan(plan) == stored
+    options.backend_config = {"container_image": "other.sif"}
+    assert _resume(jobs, options) == jobs
+    updated = read_submission_plan(plan)
+    assert updated["commands_sha256"] == stored["commands_sha256"]
+    assert updated["backend_config_sha256"] != stored["backend_config_sha256"]
+
+
+def test_resume_rejects_invalid_grid(grid):
+    jobs, options = grid
+    with pytest.raises(ValueError, match="requires HTCondor"):
+        _resume(jobs, ExecutionOptions())
+    with pytest.raises(ValueError, match="non-empty grid"):
+        _resume([], options)
+    with pytest.raises(ValueError, match="unique job IDs"):
+        _resume([jobs[0], jobs[0]], options)
+
+
+@pytest.mark.parametrize(
+    ("ids", "message"),
+    [([], "No jobs"), (["a", "a"], "duplicate job IDs"), ([{}], "Invalid"), ("a", "Invalid")],
+)
+def test_read_invalid_submission_plan(tmp_test_directory, ids, message):
+    plan = Path(tmp_test_directory) / execution.SUBMISSION_PLAN
+    plan.write_text(json.dumps({"job_ids": ids}), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        read_submission_plan(plan)

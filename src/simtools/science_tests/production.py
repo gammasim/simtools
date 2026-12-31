@@ -7,14 +7,19 @@ their outputs with the reviewed job grid before downstream tests use them.
 
 import hashlib
 import itertools
-import json
 import logging
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from simtools.io.file_type import product_filename
 from simtools.job_execution.backends.registry import get_backend
-from simtools.job_execution.execution import collect_submission, load_submission, recover_submission
+from simtools.job_execution.execution import (
+    SUBMISSION_PLAN,
+    collect_submission,
+    load_submission,
+    read_submission_plan,
+    recover_submission,
+)
 from simtools.production_configuration.jobs_io import read_job_grid
 from simtools.production_configuration.production_file_selection import (
     discover_manifests,
@@ -31,7 +36,6 @@ from simtools.utils.value_conversion import replace_placeholders_recursively
 
 SUBMISSION_FILE = product_filename("submission_manifest")
 _ENCODING = "utf-8"
-_JOB_IDS = "job_ids"
 _STATE = "state"
 _HTCONDOR = "htcondor"
 _REQUIRES = "requires"
@@ -160,9 +164,9 @@ def collect_production(definition, replacements, *, recover=False):
             "execution": _PENDING,
             "reason": "Production jobs are still queued; rerun collection after they finish.",
         }
-    _check_completed_submissions(directory)
     if definition.get(_REVIEWED_GRID):
         return {"coverage": check_reviewed_production(definition, replacements)}
+    _check_completed_submissions(directory)
     return {}
 
 
@@ -254,10 +258,13 @@ def check_reviewed_production(definition, replacements):
 
 def _check_completed_submissions(directory):
     """Require completed submissions below a production directory; return their job ids."""
-    submitted = []
+    by_grid = defaultdict(list)
     for path in matched_files(str(Path(directory) / "**" / SUBMISSION_FILE)):
-        submitted.extend(_check_completed_submission(path))
-    return submitted
+        by_grid[path.parent.parent].extend(_check_completed_submission(path))
+    for plan in Path(directory).rglob(SUBMISSION_PLAN):
+        expected = read_submission_plan(plan)["job_ids"]
+        _require_same_ids(set(expected), by_grid[plan.parent], f"planned jobs in {plan}")
+    return list(itertools.chain.from_iterable(by_grid.values()))
 
 
 def _check_job_outputs(manifest):
@@ -274,12 +281,11 @@ def _check_job_outputs(manifest):
 
 def _check_completed_submission(path):
     """Require a completed submission whose jobs all produced their declared outputs."""
-    payload = json.loads(path.read_text(encoding=_ENCODING))
-    metadata = payload.get("metadata", {})
-    if metadata.get(_STATE) != _COMPLETED:
+    submission = load_submission(path)
+    if submission.metadata.get(_STATE) != _COMPLETED:
         raise ValueError(f"Production is not completed: {path}")
-    jobs = payload.get(_JOB_IDS, [])
-    outputs = metadata.get("expected_outputs", {})
+    jobs = submission.job_ids
+    outputs = submission.metadata.get("expected_outputs", {})
     if (
         not jobs
         or set(jobs) != set(outputs)

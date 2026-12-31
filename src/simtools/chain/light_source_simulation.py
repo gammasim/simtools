@@ -115,6 +115,8 @@ def _run_full_simulation(context):
 def _run_light_sources(simulations):
     """Run and validate the light-source chains for one intensity."""
     for simulation in simulations:
+        if light_emission_runner.reuse_or_clear_output(simulation):
+            continue
         light_emission_runner.simulate(simulation)
         light_emission_runner.validate_simulations(simulation)
 

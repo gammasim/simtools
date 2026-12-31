@@ -154,26 +154,107 @@ def test_prepare_run_writes_chain_script(light_simulation, tmp_test_directory):
     assert "-C Bypass_Optics=1" in lines[5]
 
 
-def test_run_script_file_checks_output_of_the_chain(light_simulation, tmp_test_directory):
+def test_reuse_or_clear_output_without_output_simulates(light_simulation, mocker):
+    validate = mocker.patch.object(light_emission_runner, "validate_simulations")
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type: (
+        Path("missing") / f"{file_type}.simtel.zst"
+    )
+    assert light_emission_runner.reuse_or_clear_output(light_simulation) is False
+    validate.assert_not_called()
+
+
+def test_reuse_or_clear_output_reuses_complete_output(light_simulation, tmp_test_directory, mocker):
     tmp_test_directory = Path(tmp_test_directory)
-    simtel_output = tmp_test_directory / "reference.simtel"
-    camera_output = tmp_test_directory / "camera.simtel"
-    simtel_output.touch()
+    output = tmp_test_directory / "full_simulation.simtel.zst"
+    log = tmp_test_directory / "full_simulation.log"
+    output.touch()
+    log.touch()
     light_simulation.runner_service.get_file_name.side_effect = lambda file_type: {
-        "sim_telarray_output": simtel_output,
-        "obdeect_camera_events": camera_output,
+        "sim_telarray_output": output,
+        "sim_telarray_log": log,
     }[file_type]
-    with pytest.raises(FileExistsError, match="sim_telarray output file exists"):
-        light_emission_runner.run_script_file(light_simulation)
+    validate = mocker.patch.object(
+        light_emission_runner.simtel_output_validation, "validate_sim_telarray"
+    )
+
+    assert light_emission_runner.reuse_or_clear_output(light_simulation) is True
+    validate.assert_called_once_with(data_files=output, log_files=log, array_models=None)
+    assert output.exists()
+    assert log.exists()
+
+
+def test_reuse_or_clear_output_removes_incomplete_sim_telarray_output(
+    light_simulation, tmp_test_directory, mocker, caplog
+):
+    """Stale output of a failed or interrupted attempt must not block a rerun."""
+    tmp_test_directory = Path(tmp_test_directory)
+    output = tmp_test_directory / "full_simulation.simtel.zst"
+    log = tmp_test_directory / "full_simulation.log"
+    output.touch()
+    log.touch()
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type: {
+        "sim_telarray_output": output,
+        "sim_telarray_log": log,
+    }[file_type]
+    mocker.patch.object(
+        light_emission_runner.simtel_output_validation,
+        "validate_sim_telarray",
+        side_effect=ValueError("truncated"),
+    )
+
+    with caplog.at_level("WARNING"):
+        assert light_emission_runner.reuse_or_clear_output(light_simulation) is False
+    assert not output.exists()
+    assert not log.exists()
+    assert "Incomplete sim_telarray output" in caplog.text
+
+
+def test_reuse_or_clear_output_keeps_output_on_read_error(
+    light_simulation, tmp_test_directory, mocker
+):
+    """A failed read is not evidence of an incomplete run: keep the files and propagate."""
+    tmp_test_directory = Path(tmp_test_directory)
+    output = tmp_test_directory / "full_simulation.simtel.zst"
+    log = tmp_test_directory / "full_simulation.log"
+    output.touch()
+    log.touch()
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type: {
+        "sim_telarray_output": output,
+        "sim_telarray_log": log,
+    }[file_type]
+    mocker.patch.object(
+        light_emission_runner.simtel_output_validation,
+        "validate_sim_telarray",
+        side_effect=PermissionError("denied"),
+    )
+
+    with pytest.raises(PermissionError, match="denied"):
+        light_emission_runner.reuse_or_clear_output(light_simulation)
+    assert output.exists()
+    assert log.exists()
+
+
+def test_reuse_or_clear_output_removes_incomplete_chain_output(
+    light_simulation, tmp_test_directory
+):
+    tmp_test_directory = Path(tmp_test_directory)
+    camera_output = tmp_test_directory / "camera.simtel"
+    sim_telarray_log = tmp_test_directory / "sim_telarray.log"
+    camera_output.touch()  # empty output of an interrupted chain
+    sim_telarray_log.touch()
     light_simulation.light_emission_config["simulation_software"] = [
         "obdeect_flasher",
         "obdeect_optics",
         "obdeect_camera",
     ]
-    light_emission_runner.run_script_file(light_simulation)
-    camera_output.touch()
-    with pytest.raises(FileExistsError, match="obdeect_camera output file exists"):
-        light_emission_runner.run_script_file(light_simulation)
+    light_simulation.runner_service.get_file_name.side_effect = lambda file_type: {
+        "obdeect_camera_events": camera_output,
+        "sim_telarray_log": sim_telarray_log,
+    }[file_type]
+
+    assert light_emission_runner.reuse_or_clear_output(light_simulation) is False
+    assert not camera_output.exists()
+    assert sim_telarray_log.exists()  # the log belongs to sim_telarray chains only
 
 
 def test_simulate_runs_the_script_of_the_chain(light_simulation, tmp_test_directory, mocker):
