@@ -108,6 +108,12 @@ def _changes_at(offset, baseline, candidate, limits):
     return changes, invalid
 
 
+def _unit(column):
+    if column == "d68":
+        return "cm"
+    return "ns" if column.startswith("time_") else "deg"
+
+
 def _change(column, offset, before, after, limits):
     limit_name = _limit_name(column)
     tolerance = limits.get(limit_name)
@@ -118,7 +124,7 @@ def _change(column, offset, before, after, limits):
         "offset_deg": list(offset),
         "baseline": before,
         "candidate": after,
-        "unit": "cm" if column == "d68" else "ns" if column.startswith("time_") else "deg",
+        "unit": _unit(column),
         "absolute": after - before,
         "relative": relative,
         "tolerance": tolerance,
