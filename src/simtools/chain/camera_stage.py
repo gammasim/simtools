@@ -20,9 +20,9 @@ from simtools.chain.stages import (
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
 from simtools.model.model_utils import export_model_files
+from simtools.model.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
 from simtools.runtime import provenance
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
-from simtools.simulation.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
 from simtools.simulation_software.atmosphere import export_atmosphere_files
 from simtools.simulation_software.obdeect.streams import SOFTWARE, STREAM_TELESCOPE_ID_OFFSET
 from simtools.simulation_software.programs import STDIO, program_command

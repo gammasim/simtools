@@ -25,6 +25,7 @@ from simtools.job_execution.execution import execute_jobs, options_from_args, su
 from simtools.job_execution.job import JobSpec
 from simtools.model.array_model import ArrayModel
 from simtools.model.model_parameter import InvalidModelParameterError
+from simtools.model.nsb import NsbSettings, nsb_rate_factor, site_nsb_factor
 from simtools.model_repository.reader import with_resolved_model_reader
 from simtools.runtime import software_catalog
 from simtools.runtime.context import RunContext
@@ -35,7 +36,6 @@ from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.simtel import output_validation as simtel_output_validation
 from simtools.simtel.simtel_config_writer import get_simtel_site_parameters
 from simtools.simulation.configuration import get_model_writer, get_shower_configuration
-from simtools.simulation.nsb import NsbSettings, nsb_rate_factor, site_nsb_factor
 from simtools.simulation_software.obdeect.streams import STREAM_TELESCOPE_ID_OFFSET
 from simtools.utils import general, value_conversion
 from simtools.utils.run_seeds import record_derived_seeds, run_seed_record

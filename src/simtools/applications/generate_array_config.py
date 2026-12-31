@@ -6,8 +6,8 @@ import astropy.units as u
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
 from simtools.model.array_model import ArrayModel
+from simtools.model.nsb import NsbSettings
 from simtools.simulation.configuration import get_model_writer
-from simtools.simulation.nsb import NsbSettings
 
 _ARGUMENTS = (
     cli.ZENITH_ANGLE(

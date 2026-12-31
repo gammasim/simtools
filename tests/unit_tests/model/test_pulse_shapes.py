@@ -1,6 +1,6 @@
 import numpy as np
 
-from simtools.simtel.pulse_shapes import (
+from simtools.model.pulse_shapes import (
     generate_gauss_expconv_pulse,
     solve_sigma_tau_from_rise_fall,
 )

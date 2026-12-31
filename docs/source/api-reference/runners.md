@@ -178,9 +178,9 @@ Summaries of executed setting workflows for review and generation of production 
    :members:
 ```
 
-### flasher_dc_photons
+### flasher_dc_tracing
 
 ```{eval-rst}
-.. automodule:: simtools.chain.flasher_dc_photons
+.. automodule:: simtools.chain.flasher_dc_tracing
    :members:
 ```

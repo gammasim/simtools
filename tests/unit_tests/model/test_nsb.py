@@ -1,6 +1,6 @@
 import pytest
 
-from simtools.simulation.nsb import (
+from simtools.model.nsb import (
     NsbSettings,
     airmass_scale,
     nsb_rate_factor,

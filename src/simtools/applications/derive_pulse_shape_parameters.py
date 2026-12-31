@@ -8,7 +8,7 @@ import simtools.data_model.model_data_writer as writer
 from simtools.application.definition import ApplicationDefinition
 from simtools.configuration import arguments as cli
 from simtools.model.model_utils import initialize_simulation_models
-from simtools.simtel.pulse_shapes import solve_sigma_tau_from_rise_fall
+from simtools.model.pulse_shapes import solve_sigma_tau_from_rise_fall
 
 _ARGUMENTS = (
     cli.ArgumentDefinition(

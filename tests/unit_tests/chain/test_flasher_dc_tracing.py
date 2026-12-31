@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from simtools.chain import flasher_dc_photons as photons
+from simtools.chain import flasher_dc_tracing as photons
 from simtools.ray_tracing.backends.interface import LightSourceRequest
 
 

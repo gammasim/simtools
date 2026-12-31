@@ -4,7 +4,7 @@ import astropy.units as u
 import pytest
 
 from simtools.applications import generate_array_config
-from simtools.simulation.nsb import NsbSettings
+from simtools.model.nsb import NsbSettings
 
 
 def test_main_passes_registered_array_element_list(mocker):

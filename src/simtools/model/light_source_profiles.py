@@ -8,7 +8,7 @@ the light.
 
 import numpy as np
 
-from simtools.simtel.pulse_shapes import generate_gauss_expconv_pulse
+from simtools.model.pulse_shapes import generate_gauss_expconv_pulse
 
 SAMPLES = 201  # Nodes of a tabulated smooth profile.
 N_SIGMA = 5.0  # Range of a Gaussian profile in standard deviations.
