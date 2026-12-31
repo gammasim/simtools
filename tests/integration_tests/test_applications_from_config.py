@@ -488,6 +488,10 @@ def test_applications_from_config(
     logger.info(f"Running application: {cmd}")
     env = os.environ.copy()
     env["SIMTOOLS_OFFLINE_IERS"] = "1"
+    # Science-test applications resolve release contexts against an empty data root.
+    science_tests_root = Path(tmp_test_directory) / "science-tests-root"
+    science_tests_root.mkdir(parents=True, exist_ok=True)
+    env["SIMTOOLS_SCIENCE_TESTS_ROOT"] = str(science_tests_root)
     result = subprocess.run(
         cmd,
         shell=True,
