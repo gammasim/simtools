@@ -176,6 +176,20 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
+## illuminator
+
+```{eval-rst}
+.. automodule:: science_tests.illuminator
+   :members:
+```
+
+## illuminator_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.illuminator_comparison
+   :members:
+```
+
 ## optics_comparison
 
 ```{eval-rst}

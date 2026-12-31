@@ -1,0 +1,35 @@
+---
+applications:
+- application: simtools-simulate-illuminator
+  docs:
+    title: Summarize the camera images of a North illuminator simulated with obdeect
+    summary: >-
+      Ray-trace ILLN-01 light to MSTN-02 with obdeect, simulate the camera with sim_telarray
+      and write the image summary and pixel table.
+  configuration:
+    light_source: ILLN-01
+    model_version: 7.0.0
+    output_path: simtools-output
+    site: North
+    telescope: MSTN-02
+    number_of_events: 3
+    flasher_photons: 1e9
+    image_summary: true
+    log_level: DEBUG
+    simulation_software:
+    - obdeect_illuminator
+    - obdeect_atmosphere
+    - obdeect_optics
+    - sim_telarray:bypass_optics=camera_entrance
+    instrument_seed: 1
+    simulation_seed: 1
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      file: illuminator_summary.ecsv
+    - path_descriptor: output_path
+      file: illuminator_pixels.ecsv
+  model_version_use_current: true
+  test_name: image_summary
+schema_name: application_workflow.metaschema
+schema_version: 0.5.0
