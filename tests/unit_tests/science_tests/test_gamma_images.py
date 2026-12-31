@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from simtools.io import science_products
 from simtools.production_configuration.production_file_selection import ProductionFileGroup
 from simtools.science_tests import gamma_images as gi
 
@@ -111,14 +112,16 @@ def test_write_and_read_image_parameters(mocker, camera_file, tmp_test_directory
         written = gi.write_image_parameters(_args(tmp_test_directory))
 
     assert select.call_args.kwargs["file_type"] == "eventio"
-    assert written == [Path(tmp_test_directory) / "LSTN-01" / gi.PRODUCT_FILE]
+    assert written == [
+        Path(tmp_test_directory) / "LSTN-01" / science_products.IMAGE_PARAMETERS_FILE
+    ]
     assert "SSTS-01" in caplog.text
-    table = gi.read_image_parameters(written[0].parent)
+    table = science_products.read_image_parameters(written[0].parent)
     assert len(table) == 3
     assert table["run"].tolist() == [4, 4, 4]
     assert table["azimuth"].tolist() == [180, 180, 180]
     assert table.meta["picture_threshold_pe"] == pytest.approx(8.0)
-    assert len(gi.read_image_parameters(written[0])) == 3
+    assert len(science_products.read_image_parameters(written[0])) == 3
 
 
 def test_write_image_parameters_errors(mocker, camera_file, tmp_test_directory):

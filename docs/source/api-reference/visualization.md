@@ -219,3 +219,10 @@ the visualization module.
 .. automodule:: visualization.plot_entity_reports
    :members:
 ```
+
+## plot_image_parameters
+
+```{eval-rst}
+.. automodule:: visualization.plot_image_parameters
+   :members:
+```

@@ -15,6 +15,7 @@ from astropy.table import Table
 from eventio import SimTelFile
 
 from simtools.camera import image_parameters as ip
+from simtools.io.science_products import IMAGE_PARAMETERS_FILE, IMAGE_PARAMETERS_PATH
 from simtools.production_configuration.production_file_selection import (
     discover_manifests,
     filter_manifests,
@@ -26,8 +27,6 @@ from simtools.sim_events.simtel_io_metadata import (
 
 _logger = logging.getLogger(__name__)
 
-PRODUCT_FILE = "image_parameters.hdf5"
-TABLE_PATH = "image_parameters"
 #: Manifest file types of the camera events (sim_telarray and obdeect chain).
 EVENT_FILE_TYPES = ("sim_telarray", "eventio")
 _INTEGER_COLUMNS = ("run", "event_id", "multiplicity", "n_pixels")
@@ -89,7 +88,7 @@ def write_image_parameters(args):
         "time_gradient: ns/deg",
     }
     return [
-        _write_table(Path(args["output_path"]) / telescope / PRODUCT_FILE, parts, meta)
+        _write_table(Path(args["output_path"]) / telescope / IMAGE_PARAMETERS_FILE, parts, meta)
         for telescope, parts in sorted(rows.items())
     ]
 
@@ -236,28 +235,9 @@ def _write_table(path, parts, meta):
     table.write(
         path,
         format="hdf5",
-        path=TABLE_PATH,
+        path=IMAGE_PARAMETERS_PATH,
         overwrite=True,
         serialize_meta=True,
         compression=True,
     )
     return path
-
-
-def read_image_parameters(path):
-    """Read the image-parameter table of one telescope.
-
-    Parameters
-    ----------
-    path : str or pathlib.Path
-        Table file, or the telescope directory holding it.
-
-    Returns
-    -------
-    astropy.table.Table
-        Image parameters, one row per triggered telescope image.
-    """
-    path = Path(path)
-    if path.is_dir():
-        path = path / PRODUCT_FILE
-    return Table.read(path, format="hdf5", path=TABLE_PATH)

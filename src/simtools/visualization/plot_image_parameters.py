@@ -5,7 +5,7 @@
 
 import numpy as np
 
-from simtools.science_tests.gamma_images import read_image_parameters
+from simtools.io.science_products import read_image_parameters
 from simtools.visualization import plot_entity_reports as entity_plots
 from simtools.visualization.matplotlib_backend import pyplot as plt
 

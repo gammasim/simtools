@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from astropy.table import Table
 
-from simtools.science_tests import gamma_images
+from simtools.io import science_products
 from simtools.visualization import plot_image_parameters as plots
 from simtools.visualization.visualize import pdf_report
 
@@ -14,7 +14,7 @@ def _write(path, events=20, size=100.0):
     table["multiplicity"] = np.arange(events) % 3 + 1
     for name in ("size", "width", "length"):
         table[name] = np.linspace(1.0, 2.0, events) * size
-    table.write(path, format="hdf5", path=gamma_images.TABLE_PATH)
+    table.write(path, format="hdf5", path=science_products.IMAGE_PARAMETERS_PATH)
     return [path]
 
 

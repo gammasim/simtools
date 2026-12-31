@@ -1,5 +1,7 @@
 """Read science-test products in the units used for comparison and plotting."""
 
+from pathlib import Path
+
 import astropy.units as u
 import numpy as np
 from astropy.table import QTable, Table
@@ -10,6 +12,9 @@ OPTICS_METRICS = {
     "eff_area": ("eff_area", u.m**2),
     "eff_flen": ("eff_flen", u.cm),
 }
+#: File name and HDF5 path of the image-parameter table of one telescope.
+IMAGE_PARAMETERS_FILE = "image_parameters.hdf5"
+IMAGE_PARAMETERS_PATH = "image_parameters"
 _OFFSET_DECIMALS = 5
 _REQUIRED_COLUMNS = ("gain", "pixel", "pedestal_mean", "pedestal_std")
 
@@ -107,3 +112,22 @@ def read_summary(path):
     if not channels:
         raise ValueError(f"Empty pedestal summary {path}.")
     return channels
+
+
+def read_image_parameters(path):
+    """Read the image-parameter table of one telescope.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Table file, or the telescope directory holding it.
+
+    Returns
+    -------
+    astropy.table.Table
+        Image parameters, one row per triggered telescope image.
+    """
+    path = Path(path)
+    if path.is_dir():
+        path = path / IMAGE_PARAMETERS_FILE
+    return Table.read(path, format="hdf5", path=IMAGE_PARAMETERS_PATH)

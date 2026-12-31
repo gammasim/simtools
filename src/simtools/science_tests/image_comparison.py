@@ -9,7 +9,8 @@ import numpy as np
 from scipy import stats
 
 from simtools.camera.image_parameters import PARAMETERS
-from simtools.science_tests import comparison_io, gamma_images
+from simtools.io import science_products
+from simtools.science_tests import comparison_io
 from simtools.visualization import plot_image_parameters as plots
 
 #: Relative equivalence margins of the mean image parameters.
@@ -73,7 +74,7 @@ def compare(args, tolerances, result, pdf_pages):
 
 def read_by_zenith(directory):
     """Return the image-parameter table of one telescope split by zenith angle (deg)."""
-    table = gamma_images.read_image_parameters(directory)
+    table = science_products.read_image_parameters(directory)
     zenith = np.round(np.asarray(table["zenith"], dtype=float), 3)
     return {float(value): table[zenith == value] for value in np.unique(zenith)}
 

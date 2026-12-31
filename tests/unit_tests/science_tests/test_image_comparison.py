@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 from astropy.table import Table
 
-from simtools.science_tests import comparison_io, gamma_images, image_comparison
+from simtools.io import science_products
+from simtools.science_tests import comparison_io, image_comparison
 from simtools.visualization.visualize import pdf_report
 
 NAME = "zenith=20 deg"
@@ -25,9 +26,9 @@ def _table(scale=1.0, events=50, first_event=0, zenith=20.0, energy=1.0):
 
 
 def _write(directory, table):
-    path = Path(directory) / "LSTN-01" / gamma_images.PRODUCT_FILE
+    path = Path(directory) / "LSTN-01" / science_products.IMAGE_PARAMETERS_FILE
     path.parent.mkdir(parents=True)
-    table.write(path, format="hdf5", path=gamma_images.TABLE_PATH)
+    table.write(path, format="hdf5", path=science_products.IMAGE_PARAMETERS_PATH)
     return str(directory)
 
 
