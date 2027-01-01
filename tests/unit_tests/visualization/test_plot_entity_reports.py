@@ -38,6 +38,7 @@ def _write_table(path, names, rows):
     [
         plots.plot_optics,
         plots.plot_throughput,
+        plots.plot_mirror_structure,
         plots.plot_pedestals,
         plots.plot_flasher_response,
         plots.plot_bias_curves,
@@ -127,6 +128,51 @@ def test_plot_throughput_summary_without_spectra(tmp_test_directory, release_thr
     assert len(rows) == 1
     assert rows[0]["Source"] == "release"
     assert rows[0]["Camera efficiency"] == pytest.approx(0.8)
+
+
+def _write_mirrors(directory, reflectivity, measurements, secondary=False):
+    directory.mkdir(parents=True, exist_ok=True)
+    data = {
+        "wavelength_range_nm": [300, 550],
+        "measurements": measurements,
+        "metrics": {
+            "reflectivity_mean": {"value": reflectivity, "unit": ""},
+            "mirror_area": {"value": 100.0, "unit": "m2"},
+        },
+    }
+    summary = directory / "mirror_structure_summary_x.yml"
+    summary.write_text(yaml.safe_dump(data), encoding="utf-8")
+    columns = {"wavelength": [300, 550], "reflectivity": [reflectivity] * 2}
+    if secondary:
+        columns["secondary_reflectivity"] = [reflectivity] * 2
+    curve = directory / "mirror_reflectivity_x.ecsv"
+    Table(columns).write(curve, format="ascii.ecsv", overwrite=True)
+    return summary, curve
+
+
+@pytest.mark.parametrize("secondary", [True, False])
+def test_plot_mirror_structure_two_sources(tmp_test_directory, secondary):
+    tmp = Path(tmp_test_directory)
+    measured = {} if secondary else {"MLT": 0.886, "KPS1": 0.914}
+    sources = {
+        "release": _write_mirrors(tmp / "a", 0.9, measured, secondary),
+        "baseline": _write_mirrors(tmp / "b", 0.8, measured, secondary),
+    }
+    figure, rows = plots.plot_mirror_structure(sources, tmp / "mirrors.png")
+
+    assert figure.is_file()
+    assert [row["Source"] for row in rows] == ["release", "baseline"]
+    assert rows[1]["reflectivity_mean"] == pytest.approx(0.8)
+    assert rows[0]["mirror_area (m2)"] == pytest.approx(100.0)
+
+
+def test_plot_mirror_structure_without_curve(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    summary, _ = _write_mirrors(tmp / "a", 0.9, {})
+    figure, rows = plots.plot_mirror_structure({"release": (summary,)}, tmp / "mirrors.png")
+
+    assert figure is None
+    assert len(rows) == 1
 
 
 def test_plot_pedestals_two_sources(tmp_test_directory):

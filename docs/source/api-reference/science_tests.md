@@ -176,6 +176,20 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
+## mirror_structure
+
+```{eval-rst}
+.. automodule:: science_tests.mirror_structure
+   :members:
+```
+
+## mirror_structure_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.mirror_structure_comparison
+   :members:
+```
+
 ## optics_comparison
 
 ```{eval-rst}
