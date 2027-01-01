@@ -160,6 +160,14 @@ def _configure_worker_logging(log_file):
     return file_handler
 
 
+def determine_max_workers(max_workers=None, default_fraction=0.6):
+    """Determine the local worker count."""
+    cpu_count = os.cpu_count() or 1
+    if max_workers is None:
+        return max(1, int(cpu_count * default_fraction))
+    return max_workers if max_workers > 0 else cpu_count
+
+
 def execute_job_spec(job_spec):
     """Execute one Python or command job specification."""
     context = _initialize_runtime(job_spec)

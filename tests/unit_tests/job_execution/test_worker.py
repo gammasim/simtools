@@ -12,7 +12,13 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.job_execution import worker
 from simtools.job_execution.job import CommandOptions, JobSpec
-from simtools.job_execution.worker import execute_command, execute_job_spec, run, write_job_payload
+from simtools.job_execution.worker import (
+    determine_max_workers,
+    execute_command,
+    execute_job_spec,
+    run,
+    write_job_payload,
+)
 from simtools.ray_tracing import mirror_panel_psf
 
 
@@ -402,3 +408,20 @@ def test_corsika_tables_follow_the_stages_of_the_chain(command, configuration, e
     )
     stages, _, _ = worker._corsika_job_settings(job)
     assert worker._runs_air_showers(stages) is expected
+
+
+def test_determine_max_workers_handles_defaults_and_explicit_values(monkeypatch):
+    """Worker-count selection handles CPU discovery and explicit limits."""
+    monkeypatch.setattr("simtools.job_execution.worker.os.cpu_count", lambda: 10)
+
+    assert determine_max_workers() == 6
+    assert determine_max_workers(3) == 3
+    assert determine_max_workers(0) == 10
+
+
+def test_determine_max_workers_handles_missing_cpu_count(monkeypatch):
+    """CPU discovery always leaves at least one usable worker."""
+    monkeypatch.setattr("simtools.job_execution.worker.os.cpu_count", lambda: None)
+
+    assert determine_max_workers() == 1
+    assert determine_max_workers(-1) == 1

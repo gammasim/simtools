@@ -434,44 +434,12 @@ layers = [
 
 [[tool.importlinter.contracts]]
 name = "execution backends are selected through the registry"
-type = "forbidden"
-source_modules = [
-  "simtools.application",
-  "simtools.applications",
-  "simtools.atmosphere",
-  "simtools.build_catalog",
-  "simtools.camera",
-  "simtools.chain",
-  "simtools.configuration",
-  "simtools.corsika",
-  "simtools.data_model",
-  "simtools.io",
-  "simtools.histogram",
-  "simtools.layout",
-  "simtools.model",
-  "simtools.model_repository",
-  "simtools.simulation_software",
-  "simtools.parameter_setting",
-  "simtools.production_configuration",
-  "simtools.ray_tracing",
-  "simtools.reporting",
-  "simtools.runtime",
-  "simtools.science_tests",
-  "simtools.sim_events",
-  "simtools.simtel",
-  "simtools.testing",
-  "simtools.utils",
-  "simtools.visualization",
-  "simtools.workflows",
-  "simtools.job_execution.execution",
-  "simtools.job_execution.job",
-  "simtools.job_execution.process_accounting",
-  "simtools.job_execution.runner_services",
-  "simtools.job_execution.worker",
-  "simtools.job_execution.backends.base",
+type = "protected"
+protected_modules = [
+  "simtools.job_execution.backends.htcondor",
+  "simtools.job_execution.backends.local",
 ]
-forbidden_modules = [ "simtools.job_execution.backends.htcondor", "simtools.job_execution.backends.local" ]
-allow_indirect_imports = true
+allowed_importers = [ "simtools.job_execution.backends.registry" ]
 
 [[tool.importlinter.contracts]]
 name = "visualization receives model and engine data"

@@ -14,7 +14,6 @@ from simtools.job_execution.backends.htcondor import HTCondorBackend
 from simtools.job_execution.execution import (
     JobExecutionError,
     collect_submission,
-    determine_max_workers,
     execute_jobs,
     load_submission,
     map_ordered,
@@ -70,23 +69,6 @@ def _recovery_backend(mocker):
     backend.submission_directories = HTCondorBackend.submission_directories
     backend.retry_options = HTCondorBackend.retry_options
     return backend
-
-
-def test_determine_max_workers_handles_defaults_and_explicit_values(monkeypatch):
-    """Worker-count selection handles CPU discovery and explicit limits."""
-    monkeypatch.setattr("simtools.job_execution.execution.os.cpu_count", lambda: 10)
-
-    assert determine_max_workers() == 6
-    assert determine_max_workers(3) == 3
-    assert determine_max_workers(0) == 10
-
-
-def test_determine_max_workers_handles_missing_cpu_count(monkeypatch):
-    """CPU discovery always leaves at least one usable worker."""
-    monkeypatch.setattr("simtools.job_execution.execution.os.cpu_count", lambda: None)
-
-    assert determine_max_workers() == 1
-    assert determine_max_workers(-1) == 1
 
 
 def test_run_command_returns_captured_output_and_runtime():

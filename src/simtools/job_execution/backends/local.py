@@ -8,9 +8,8 @@ from pathlib import Path
 from simtools.constants import EXECUTION_BACKEND_SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.job_execution.backends.base import BackendConfigurationError, BackendExecutionError
-from simtools.job_execution.execution import determine_max_workers
 from simtools.job_execution.job import JobResult, JobRuntime, SubmissionHandle
-from simtools.job_execution.worker import execute_job_spec
+from simtools.job_execution.worker import determine_max_workers, execute_job_spec
 
 logger = logging.getLogger(__name__)
 

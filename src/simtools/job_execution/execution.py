@@ -4,7 +4,6 @@ import fcntl
 import hashlib
 import json
 import logging
-import os
 import shutil
 import subprocess
 import tempfile
@@ -32,14 +31,6 @@ from simtools.runtime.context import RunContext
 logger = logging.getLogger(__name__)
 
 SUBMISSION_PLAN = "submission-plan.json"
-
-
-def determine_max_workers(max_workers=None, default_fraction=0.6):
-    """Determine the local worker count."""
-    cpu_count = os.cpu_count() or 1
-    if max_workers is None:
-        return max(1, int(cpu_count * default_fraction))
-    return max_workers if max_workers > 0 else cpu_count
 
 
 class JobExecutionError(RuntimeError):
