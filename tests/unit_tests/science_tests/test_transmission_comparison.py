@@ -77,6 +77,33 @@ def test_grid_mismatch_and_non_finite(run_comparison, comparison_paths):
     assert any("Non-finite telescope" in text for text in result["diagnostics"])
 
 
+def test_empty_grids_are_diagnosed_and_do_not_stop_other_telescopes(
+    run_comparison, comparison_paths
+):
+    other = "LSTN-02"
+    for path in comparison_paths:
+        write_tables(path / other)
+        write_tables(path / TELESCOPE)
+        for name in (transmission.ATMOSPHERE_FILE, transmission.TELESCOPE_FILE):
+            table = Table.read(path / TELESCOPE / name)
+            table[:0].write(path / TELESCOPE / name, format="ascii.ecsv", overwrite=True)
+    complete, result, _, _ = compare(run_comparison, comparison_paths)
+    assert not complete
+    assert any("grids are empty" in text for text in result["diagnostics"])
+    assert result["comparisons"][other]["changes"]
+
+
+def test_missing_curvature_rows_are_diagnosed(run_comparison, comparison_paths):
+    for path in comparison_paths:
+        write_tables(path / TELESCOPE)
+        file = path / TELESCOPE / transmission.ATMOSPHERE_FILE
+        table = Table.read(file)
+        table[table["curvature"] == "flat"].write(file, format="ascii.ecsv", overwrite=True)
+    complete, result, _, _ = compare(run_comparison, comparison_paths)
+    assert not complete
+    assert any("no curved rows" in text for text in result["diagnostics"])
+
+
 def test_missing_column(run_comparison, comparison_paths):
     for path in comparison_paths:
         write_tables(path / TELESCOPE)

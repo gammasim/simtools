@@ -88,7 +88,9 @@ def test_curved_transmission_errors(table, emission, cosine):
         transmission.curved_atmospheric_transmission(table, 300, emission, cosine, 2000.0, 0.0)
 
 
-@pytest.mark.parametrize("parameters", [[0.9, 0, 0.1, 4.0, 2.0, 0], [0.9, 1, 0.0, 0, 0, 0]])
+@pytest.mark.parametrize(
+    "parameters", [[0.9, 0, 0.1, 4.0, 2.0, 0], [0.9, 1, 0.0, 0, 0, 0], 0.9, [0.9]]
+)
 def test_telescope_transmission_constant(parameters):
     np.testing.assert_allclose(transmission.telescope_transmission(parameters, [0.0, 3.0]), 0.9)
 

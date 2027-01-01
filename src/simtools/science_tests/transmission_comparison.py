@@ -106,6 +106,9 @@ def _compare_product(name, tables, limits, changes, diagnostics):
     ):
         diagnostics.append(f"The {name} grids differ.")
         return
+    if len(candidate) == 0:
+        diagnostics.append(f"The {name} grids are empty.")
+        return
     difference = np.abs(
         np.asarray(candidate["transmission"]) - np.asarray(baseline["transmission"])
     )
@@ -124,6 +127,9 @@ def _compare_product(name, tables, limits, changes, diagnostics):
         (transmission.CURVED, "atmosphere_curved"),
     ):
         rows = np.asarray(candidate["curvature"]) == curvature
+        if not np.any(rows):
+            diagnostics.append(f"The {name} grids have no {curvature} rows.")
+            continue
         limit = limits[limit_name]
         changes[f"atmosphere_reference ({curvature})"] = _change(deviation[rows], limit)
         if curvature == transmission.FLAT:

@@ -211,7 +211,7 @@ def telescope_transmission(parameters, off_axis_angle, camera_half_angle=0.0):
 
     Parameters
     ----------
-    parameters : list
+    parameters : float or list
         Model parameter ``telescope_transmission`` (t0, method, t2, t3, t4, t5). The result is
         constant t0 unless the method is 1 and t2 is not zero. A zero angular scale t3 means
         the camera half angle, a zero t4 means 2 and a zero t5 means 1.
@@ -230,7 +230,7 @@ def telescope_transmission(parameters, off_axis_angle, camera_half_angle=0.0):
     ValueError
         Angular term without an angular scale.
     """
-    values = [float(value) for value in parameters]
+    values = [float(value) for value in np.atleast_1d(parameters)]
     t0, method, amplitude, scale, power, outer = (values + [0.0] * 6)[:6]
     angle = np.radians(np.asarray(off_axis_angle, dtype=float))
     if int(method + 0.001) != 1 or not amplitude:
