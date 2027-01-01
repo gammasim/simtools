@@ -25,6 +25,7 @@ import yaml
 from simtools.constants import SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.io.ascii_handler import to_builtin
+from simtools.job_execution.backends.registry import backends_with, get_backend
 from simtools.model_repository import dependency_versions
 from simtools.production_configuration.comparison import validate_comparison_inputs
 from simtools.production_configuration.compatibility import preview
@@ -89,7 +90,6 @@ _COLLECT_PRODUCTION = "collect_production"
 _PENDING = "pending"
 _SUBMITTED = "submitted"
 _IMAGE = "image"
-_CONTAINER_IMAGE = "container_image"
 # Settings that change on every execution and do not invalidate derived products.
 _PER_EXECUTION_SETTINGS = {"activity_id", "disable_log_file", "label"}
 _DIGEST_CHUNK_BYTES = 1024 * 1024
@@ -378,11 +378,15 @@ def _prepare_resumption(test):
         config = application[_CONFIGURATION]
         if (
             application["application"] != "simtools-simulate-prod"
-            or config.get("backend") != "htcondor"
+            or not get_backend(config.get("backend", "local")).supports_resume
             or not config.get("job_grid_file")
             or config.get("wait")
         ):
-            raise ValueError("Resumption requires asynchronous HTCondor production grids.")
+            resumable = ", ".join(backends_with("supports_resume"))
+            raise ValueError(
+                "Resumption requires asynchronous production grids with a backend from: "
+                f"{resumable}."
+            )
         config["resume_submission"] = True
 
 
@@ -663,9 +667,10 @@ def _production_inputs(application, args, replacements, image):
     application = copy.deepcopy(application)
     resolve_nested_configuration_files([application], replacements)
     selected = args | application.get(_CONFIGURATION, {})
-    backend = selected.get("backend_config")
-    if isinstance(backend, dict) and backend.get(_CONTAINER_IMAGE):
-        image = backend[_CONTAINER_IMAGE]
+    config = selected.get("backend_config")
+    if isinstance(config, dict):
+        runtime = get_backend(selected.get("backend", "local")).job_runtime(config)
+        image = runtime.container_image or image
     return selected, image
 
 

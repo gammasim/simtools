@@ -9,7 +9,7 @@ from pathlib import Path
 from simtools.constants import SCIENCE_TEST_SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.job_execution.backends.base import BackendConfigurationError, BackendExecutionError
-from simtools.job_execution.job import JobResult, SubmissionHandle
+from simtools.job_execution.job import JobResult, JobRuntime, SubmissionHandle
 from simtools.job_execution.worker import execute_job_spec
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,14 @@ class LocalBackend:
 
     def check_access(self):
         """Accept every submission: local jobs need no scheduler access."""
+
+    def job_runtime(self, _config, _resources=None):
+        """Return the host runtime: local jobs use the submitting process environment."""
+        return JobRuntime()
+
+    def high_priority_config(self, config):
+        """Return a copy of the configuration: local jobs start immediately."""
+        return dict(config)
 
     def submission_directories(self, _root):
         """Return no directories: local submissions are not persisted."""

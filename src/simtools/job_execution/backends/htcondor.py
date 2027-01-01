@@ -20,7 +20,7 @@ from simtools.job_execution.backends.base import (
     BackendExecutionError,
     BackendSubmissionError,
 )
-from simtools.job_execution.job import ExecutionOptions, JobResult, SubmissionHandle
+from simtools.job_execution.job import ExecutionOptions, JobResult, JobRuntime, SubmissionHandle
 from simtools.job_execution.worker import decode_worker_value, validate_job_id, write_job_payload
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,8 @@ _CONFIG_KEYS = {
 # Configuration restored for retries; a retry writes its own scheduler event log.
 _RETRY_CONFIG_KEYS = ("working_directory", *sorted(_CONFIG_KEYS - {"log_path"}))
 _SUBMISSION_PREFIX = "htcondor-"
+# Scheduler priority of jobs that must start before queued production jobs.
+_HIGH_PRIORITY = 1_000_000
 _REQUEST_CPUS_ERROR = "request_cpus must be a positive integer."
 _PRIORITY_ERROR = "priority must be an integer."
 _DEFAULT_CONTAINER_PYTHON = "python"
@@ -102,6 +104,33 @@ class HTCondorBackend:
                 "Cannot access the HTCondor schedd with the current credentials. Renew them "
                 f"(for example with kinit) and retry: {exc}"
             ) from exc
+
+    @staticmethod
+    def job_runtime(config, resources=None):
+        """Return the container image and environment file of HTCondor jobs.
+
+        Parameters
+        ----------
+        config : dict
+            HTCondor backend configuration.
+        resources : dict or None
+            Resources of one job; its ``container_image`` overrides the configured image.
+
+        Returns
+        -------
+        JobRuntime
+            Container image and environment file, or None for those not configured.
+        """
+        image = (resources or {}).get("container_image", config.get("container_image"))
+        return JobRuntime(
+            container_image=image or None,
+            environment_file=config.get("environment_file") or None,
+        )
+
+    @staticmethod
+    def high_priority_config(config):
+        """Return a copy of a configuration with the highest scheduler job priority."""
+        return dict(config) | {"priority": _HIGH_PRIORITY}
 
     @staticmethod
     def submission_directories(root):
