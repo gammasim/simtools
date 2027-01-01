@@ -85,7 +85,7 @@ def run_release(
     overwrite : bool
         Rebuild derived products and archive failed, finished productions for a retry.
     recover_production : bool
-        Resubmit only failed jobs from finished HTCondor science-test productions.
+        Resubmit only failed jobs from finished science-test productions.
     application_args : dict or None
         Common runner arguments. Set resume_release to resolve prerequisites,
         require reviewed production grids and wait for collection.
@@ -135,7 +135,9 @@ def run_release(
         results = [test.result for test in prepared]
     else:
         if production:
-            check_scheduler_access()
+            check_scheduler_access(
+                test for test in prepared if test.definition.get(_PRODUCES_PRODUCTION)
+            )
             _preflight(preflight_bundle, prepared, preflight or resume)
         results = _run_prepared(bundle, prepared, run_id, overwrite, recover_production, resume)
     model_source = {

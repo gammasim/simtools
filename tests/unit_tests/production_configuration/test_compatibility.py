@@ -64,9 +64,21 @@ def test_submission_checks_before_returning_jobs(monkeypatch):
 
 
 def test_mixed_images_rejected():
-    jobs = [JobSpec("job", 0, command=(PYTHON,), resources={"container_image": IMAGE})]
+    jobs = [
+        JobSpec("job", 0, command=(PYTHON,), resources={"container_image": IMAGE}),
+        JobSpec("other", 1, command=(PYTHON,)),
+    ]
     with pytest.raises(ValueError, match="different target images"):
-        production.prepare_jobs(jobs, {}, ExecutionOptions())
+        production.prepare_jobs(jobs, {}, ExecutionOptions(backend="htcondor"))
+
+
+def test_backend_image_is_previewed(monkeypatch):
+    preview = Mock()
+    monkeypatch.setattr(production, "preview", preview)
+    jobs = [JobSpec("job", 0, command=(PYTHON,), resources={"container_image": IMAGE})]
+    options = ExecutionOptions(backend="htcondor", backend_config={"container_image": "base.sif"})
+    production.prepare_jobs(jobs, {}, options)
+    preview.assert_called_once_with({}, IMAGE)
 
 
 @pytest.mark.parametrize("installed", [False, True])
