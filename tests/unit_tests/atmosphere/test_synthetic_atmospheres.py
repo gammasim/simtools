@@ -59,3 +59,11 @@ def test_layer_needs_sample_wavelength(transmission, tmp_test_directory):
     table = transmission[~np.isclose(transmission["wavelength"], 500.0)]
     with pytest.raises(ValueError, match="no wavelength"):
         synthetic.characterize_synthetic_atmospheres(table, tmp_test_directory)
+
+
+def test_layer_needs_sample_altitudes(transmission, tmp_test_directory):
+    table = transmission[
+        ~(np.isclose(transmission["wavelength"], 500.0) & (transmission["altitude"] > 5.0))
+    ]
+    with pytest.raises(ValueError, match="covers"):
+        synthetic.characterize_synthetic_atmospheres(table, tmp_test_directory)

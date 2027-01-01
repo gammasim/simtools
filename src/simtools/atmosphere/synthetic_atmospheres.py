@@ -122,6 +122,11 @@ def _depth_at(table, wavelength, altitude):
         raise ValueError(f"Transmission table has no wavelength {wavelength}.")
     heights = _values(table, _ALTITUDE, u.km)[selected]
     order = np.argsort(heights)
+    if not heights.min() <= altitude.to_value(u.km) <= heights.max():
+        raise ValueError(
+            f"Transmission table at {wavelength} covers {heights.min():g}-{heights.max():g} km, "
+            f"not {altitude}."
+        )
     return float(
         np.interp(
             altitude.to_value(u.km), heights[order], _values(table, _EXTINCTION)[selected][order]

@@ -106,6 +106,18 @@ def test_dark_sky_checks():
     assert rows[1]["within"] is True
 
 
+def test_dark_sky_checks_partial_coverage():
+    table = Table({"wavelength": [400.0, 500.0], "differential_photon_rate": [5.0, 5.0]})
+    table["wavelength"].unit = u.nm
+    table["differential_photon_rate"].unit = 1e9 / (u.nm * u.s * u.sr * u.m**2)
+
+    rows = site_checks.dark_sky_checks(table)
+
+    assert len(rows) == 1
+    assert "unavailable" in rows[0]["quantity"]
+    assert rows[0]["check"] == "nsb"
+
+
 def test_write_site_checks(tmp_test_directory):
     path = site_checks.write_site_checks("North", "8.0.0", [], [], tmp_test_directory)
     assert path.name == site_checks.SUMMARY_FILE

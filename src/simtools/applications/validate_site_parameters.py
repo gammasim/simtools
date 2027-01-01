@@ -50,6 +50,8 @@ def main():
     site = args["site"]
     model_version = args["model_version"]
     if isinstance(model_version, list):
+        if len(model_version) != 1:
+            raise ValueError("Exactly one --model_version value is required.")
         model_version = model_version[0]
     site_model = SiteModel(
         site=site,

@@ -346,6 +346,12 @@ def dark_sky_checks(spectrum):
     wavelength = u.Quantity(spectrum["wavelength"], u.nm).to_value(u.nm)
     rate = u.Quantity(spectrum["differential_photon_rate"]).to_value(_PHOTON_RATE_UNIT)
     order = np.argsort(wavelength)
+    if wavelength.min() > DARK_BAND[0] or wavelength.max() < DARK_BAND[1]:
+        reason = (
+            f"dark-sky photon rate unavailable (spectrum covers {wavelength.min():g}-"
+            f"{wavelength.max():g} nm, need {DARK_BAND[0]:g}-{DARK_BAND[1]:g} nm)"
+        )
+        return [_row("nsb", reason, 0)]
     grid = np.linspace(*DARK_BAND, 3001)
     photon_rate = np.trapezoid(np.interp(grid, wavelength[order], rate[order]), grid)
     return [

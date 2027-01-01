@@ -74,3 +74,27 @@ def test_main(monkeypatch, tmp_test_directory, mock_model_reader, model_version,
     telescope = "LSTN-01" if site == "North" else "LSTS-01"
     assert any(f"1 telescopes (max, {telescope})" in row["quantity"] for row in summary["checks"])
     assert len(summary["extinction"]) == (5 if site == "South" and pressure else 0)
+
+
+def test_main_rejects_multiple_model_versions(monkeypatch, tmp_test_directory, mock_model_reader):
+    monkeypatch.setattr(
+        "simtools.application.model_reader.create_model_reader",
+        lambda **kwargs: mock_model_reader,
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "simtools-validate-site-parameters",
+            "--site",
+            "North",
+            "--model_version",
+            "7.0.0",
+            "8.0.0",
+            "--output_path",
+            str(tmp_test_directory),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="Exactly one --model_version"):
+        app.main()
