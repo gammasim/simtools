@@ -240,6 +240,12 @@ The science-test report includes `atmosphere_profiles.pdf`, `atmosphere_transmis
 acceptance check requires common transmission wavelengths. Review the figures and values for
 scientific suitability; a passing structural check does not set physical difference limits.
 
+With `synthetic_tables` set in the workflow, the report also shows aerosol, volcanic and
+cloud-layer variants of the site table. `site.checks` records the height convention, UTM
+reference point, extinction and dark-sky NSB of each site
+([simtools-validate-site-parameters](../user-guide/applications/simtools-validate-site-parameters.md));
+declare it `reference_only` so that the reports show it as recorded.
+
 For example, run both sites with:
 
 ```console

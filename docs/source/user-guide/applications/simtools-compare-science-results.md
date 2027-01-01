@@ -83,6 +83,12 @@ candidate against its CURVED reference) and `telescope_transmission` (1e-6). The
 atmosphere differs between sim_telarray (plane-parallel) and obdeect (slant path); if the two
 inputs use different models, their difference is recorded without a tolerance.
 
+Use `--comparison_type mirror_structure` for mirror and structure summaries. Each input is a
+directory with one subdirectory per telescope holding the summary of
+`simtools-validate-mirror-structure`. The advisory relative tolerances are `reflectivity`
+(default 0.05) for the reflectivity means and `structure` (default 0) for all other values. The
+differences to measured reflectivities are not compared.
+
 For these types, `--telescopes` restricts the comparison. Without it, all telescope directories
 of both inputs are compared, and a telescope or result missing on one side makes the comparison
 `incomplete`. The status is `no_reference` if the baseline directory does not exist; a missing

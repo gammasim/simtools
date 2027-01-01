@@ -16,6 +16,7 @@ from simtools.constants import SCHEMA_PATH, SCHEMA_URL
 from simtools.data_model import product_checksum, validate_data
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, normalize_observatory_key
 from simtools.io.ascii_handler import collect_data_from_file
+from simtools.job_execution.backends.registry import get_backend
 from simtools.job_execution.job import JobSpec
 from simtools.layout.array_layout_utils import resolve_array_layout_name
 from simtools.production_configuration import source_offset
@@ -471,7 +472,7 @@ def _job_arguments_to_cli(job_args, parser):
 
 def _normalize_simulate_prod_paths(job_args, args_dict):
     """Normalize forwarded paths in place and return the input paths to mount in jobs."""
-    is_local = args_dict.get("backend", "local") == "local"
+    is_local = get_backend(args_dict.get("backend", "local")).runs_on_submit_host
     sources = args_dict.get("_metadata_configuration_sources", {})
     mount_paths = []
     for key in _SIMULATE_PROD_PATH_FIELDS:
@@ -534,7 +535,7 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
     _validate_source_offsets(rows, parser)
     is_parameter_scan = any(row.get("model_parameter_set") for row in rows)
 
-    is_local = args_dict.get("backend", "local") == "local"
+    is_local = get_backend(args_dict.get("backend", "local")).runs_on_submit_host
     selected_row = None
     if is_local or job_grid_row_is_explicit:
         selected_row, rows = _select_rows(

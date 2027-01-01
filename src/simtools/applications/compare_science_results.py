@@ -14,6 +14,9 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``pedestals``: directories with one subdirectory per telescope holding
   ``pedestal_summary.ecsv`` (pedestal level and noise per pixel). The status is
   ``no_reference`` if the baseline directory does not exist.
+- ``mirror_structure``: directories with one subdirectory per telescope holding the summary of
+  ``simtools-validate-mirror-structure``. The status is ``no_reference`` if the baseline
+  directory does not exist.
 - ``transmission``: directories with one subdirectory per telescope holding the tables of
   ``simtools-validate-transmission``. The status is ``no_reference`` if the baseline
   directory does not exist.
@@ -31,6 +34,7 @@ from simtools.science_tests import (
     equivalence_comparison_report,
     flasher_compare,
     flasher_comparison_report,
+    mirror_structure_comparison,
     optics_comparison,
     pedestal_comparison,
     throughput_comparison,
@@ -54,6 +58,7 @@ _PATH_HELP = (
     "(telescope_throughput, bias_curves); directory of telescope flasher summaries "
     "(flasher_response); directory of telescope optics results (optics); "
     "directory of telescope pedestal summaries (pedestals); "
+    "directory of telescope mirror and structure results (mirror_structure); "
     "directory of telescope transmission tables (transmission); "
     "site derived directories or YAML or JSON samples (equivalence)"
 )
@@ -64,6 +69,7 @@ _EQUIVALENCE = "equivalence"
 _OPTICS = "optics"
 _PEDESTALS = "pedestals"
 _TRANSMISSION = "transmission"
+_MIRROR_STRUCTURE = "mirror_structure"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
 _STATUS = "status"
@@ -89,6 +95,7 @@ APPLICATION = ApplicationDefinition.for_module(
                 _OPTICS,
                 _PEDESTALS,
                 _TRANSMISSION,
+                _MIRROR_STRUCTURE,
             ),
             default=_TELESCOPE_THROUGHPUT,
             help="Type of science results to compare.",
@@ -112,8 +119,9 @@ APPLICATION = ApplicationDefinition.for_module(
             nargs="+",
             default=[],
             help=(
-                "Advisory relative tolerances as METRIC=VALUE; for equivalence the "
-                "margin of each test as TEST=MARGIN."
+                "Advisory tolerances as METRIC=VALUE, relative unless stated otherwise; the "
+                "optics metrics time_delay [ns] and incidence_mean [deg] are absolute; for "
+                "equivalence the margin of each test as TEST=MARGIN."
             ),
         ),
         cli.ArgumentDefinition(
@@ -176,6 +184,7 @@ _COMPARISON_HANDLERS = {
     _OPTICS: optics_comparison.compare,
     _PEDESTALS: pedestal_comparison.compare,
     _TRANSMISSION: transmission_comparison.compare,
+    _MIRROR_STRUCTURE: mirror_structure_comparison.compare,
 }
 
 

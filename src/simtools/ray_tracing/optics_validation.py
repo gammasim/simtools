@@ -11,6 +11,7 @@ from astropy.table import Table
 import simtools.utils.general as gen
 from simtools.data_model import model_data_writer
 from simtools.model.model_utils import initialize_simulation_models
+from simtools.ray_tracing import optics_extras
 from simtools.ray_tracing.ray_tracing import RayTracing, off_axis_grid
 from simtools.visualization import plot_ray_tracing_psf, visualize
 
@@ -196,12 +197,16 @@ def validate_optics(app_context):
         off_axis_angle=_off_axis_angles(args_dict),
         offset_file=args_dict.get("offset_file"),
         offset_directions=offset_directions,
+        photon_extras=bool(args_dict.get("optics_extras")),
         context=app_context,
     )
     ray.simulate(test=args_dict["test"], force=False, max_workers=args_dict.get("max_workers"))
     ray.analyze(force=True, save_photons=args_dict.get("save_photons", False))
 
     _plot_psf_summary(ray, label, tel_model.name, io_handler)
+
+    if args_dict.get("optics_extras"):
+        optics_extras.export(ray, tel_model, site_model, label, app_context)
 
     _export_effective_focal_length_model_parameter(
         ray=ray,

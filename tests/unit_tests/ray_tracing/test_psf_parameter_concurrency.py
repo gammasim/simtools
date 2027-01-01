@@ -225,7 +225,7 @@ def test_sample_deviation_with_insufficient_data(values):
 
 @pytest.mark.parametrize(("workers", "expected"), [(None, 4), (1, 1), (7, 7), (0, 8), (-1, 8)])
 def test_optimizer_uses_shared_worker_limits(mocker, tmp_test_directory, workers, expected):
-    mocker.patch("simtools.job_execution.backends.local.os.cpu_count", return_value=8)
+    mocker.patch("simtools.job_execution.worker.os.cpu_count", return_value=8)
     optimizer = psf.PSFParameterOptimizer(
         object(), object(), {"max_workers": workers}, {}, np.array([]), Path(tmp_test_directory)
     )
