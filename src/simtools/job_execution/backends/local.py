@@ -1,34 +1,52 @@
 """Local process execution backend."""
 
 import logging
-import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from multiprocessing import get_all_start_methods, get_context
 from pathlib import Path
 
-from simtools.constants import SCIENCE_TEST_SCHEMA_PATH
+from simtools.constants import EXECUTION_BACKEND_SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.job_execution.backends.base import BackendConfigurationError, BackendExecutionError
-from simtools.job_execution.job import JobResult, SubmissionHandle
-from simtools.job_execution.worker import execute_job_spec
+from simtools.job_execution.job import JobResult, JobRuntime, SubmissionHandle
+from simtools.job_execution.worker import determine_max_workers, execute_job_spec
 
 logger = logging.getLogger(__name__)
 
 _CONFIG_KEYS = {"mp_start_method"}
 
 
-def determine_max_workers(max_workers=None, default_fraction=0.6):
-    """Determine the local worker count."""
-    cpu_count = os.cpu_count() or 1
-    if max_workers is None:
-        return max(1, int(cpu_count * default_fraction))
-    return max_workers if max_workers > 0 else cpu_count
-
-
 class LocalBackend:
     """Execute job specifications with local worker processes."""
 
+    name = "local"
     supports_submit_only = False
+    supports_resume = False
+    supports_recovery = False
+    runs_on_submit_host = True
+
+    def check_access(self):
+        """Accept every submission: local jobs need no scheduler access."""
+
+    def job_runtime(self, _config, _resources=None):
+        """Return the host runtime: local jobs use the submitting process environment."""
+        return JobRuntime()
+
+    def high_priority_config(self, config):
+        """Return a copy of the configuration: local jobs start immediately."""
+        return dict(config)
+
+    def submission_directories(self, _root):
+        """Return no directories: local submissions are not persisted."""
+        return []
+
+    def failed_job_ids(self, _submission):
+        """Reject failed-job lookup: local failures raise during execution."""
+        raise BackendConfigurationError("The local backend does not support recovery.")
+
+    def retry_options(self, _submission, _work_dir):
+        """Reject retries: local failures raise during execution."""
+        raise BackendConfigurationError("The local backend does not support recovery.")
 
     def submit(self, job_specs, options):
         """Submit jobs to a local process pool."""
@@ -56,7 +74,7 @@ class LocalBackend:
         if failures:
             raise BackendExecutionError("Local job failure(s): " + "; ".join(failures))
         return SubmissionHandle(
-            backend="local",
+            backend=LocalBackend.name,
             work_dir=Path(options.work_dir or Path.cwd()),
             job_ids=tuple(job.job_id for job in item_list),
             metadata={"direct_results": results},
@@ -77,7 +95,7 @@ class LocalBackend:
         executor = ProcessPoolExecutor(**executor_kwargs)
         futures = {executor.submit(execute_job_spec, job_spec): job_spec for job_spec in item_list}
         return SubmissionHandle(
-            backend="local",
+            backend=LocalBackend.name,
             work_dir=Path(options.work_dir or Path.cwd()),
             job_ids=tuple(job.job_id for job in item_list),
             metadata={"executor": executor, "futures": futures},
@@ -100,7 +118,7 @@ class LocalBackend:
                 )
         schema.validate_dict_using_schema(
             config,
-            schema_file=SCIENCE_TEST_SCHEMA_PATH / "local_backend.schema.yml",
+            schema_file=EXECUTION_BACKEND_SCHEMA_PATH / "local_backend.schema.yml",
             offline=True,
         )
 

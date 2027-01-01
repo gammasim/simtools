@@ -1,5 +1,7 @@
 """Compare and report optics ray-tracing results (PSF, effective area and focal length).
 
+D68, arrival times and incidence angles are added by ``optics_extras_comparison``.
+
 A result directory holds one subdirectory per telescope, each the output path of
 ``simtools-validate-optics`` with the field-angle table ``results/ray_tracing_*.ecsv``.
 """
@@ -9,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from simtools.io import science_products
-from simtools.science_tests import comparison_io
+from simtools.science_tests import comparison_io, optics_extras_comparison
 from simtools.visualization import plot_science_comparison as plots
 
 TABLE_PATTERN = "results/ray_tracing_*.ecsv"
@@ -27,7 +29,8 @@ def compare(args, tolerances, result, pdf_pages):
     args : dict
         Application arguments.
     tolerances : dict
-        Advisory relative tolerances overriding ``DEFAULT_TOLERANCES``.
+        Advisory tolerances overriding ``DEFAULT_TOLERANCES`` and
+        ``optics_extras_comparison.DEFAULT_TOLERANCES``.
     result : dict
         Comparison result to be filled. The status is set to ``no_reference`` if the
         baseline directory does not exist.
@@ -44,9 +47,10 @@ def compare(args, tolerances, result, pdf_pages):
     ValueError
         Unknown tolerance name or no telescope directories.
     """
+    extras = optics_extras_comparison.DEFAULT_TOLERANCES
     limits = comparison_io.compare_telescopes(
         args,
-        tolerances,
+        {name: value for name, value in tolerances.items() if name not in extras},
         result,
         pdf_pages,
         defaults=DEFAULT_TOLERANCES,
@@ -59,6 +63,9 @@ def compare(args, tolerances, result, pdf_pages):
         if comparison["changes"]:
             title = f"{telescope}: {args['baseline_label']} vs {args['candidate_label']}"
             _plot(comparison["changes"], limits, title, pdf_pages)
+    optics_extras_comparison.add(
+        args, {k: v for k, v in tolerances.items() if k in extras}, result, pdf_pages
+    )
     return not result["diagnostics"]
 
 

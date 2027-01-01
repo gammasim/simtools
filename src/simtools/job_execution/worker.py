@@ -160,6 +160,29 @@ def _configure_worker_logging(log_file):
     return file_handler
 
 
+def determine_max_workers(max_workers=None, default_fraction=0.6):
+    """Determine the local worker count.
+
+    Parameters
+    ----------
+    max_workers : int or None, optional
+        Positive values are returned unchanged. If None, use ``default_fraction`` of the
+        available CPUs; nonpositive values use all available CPUs.
+    default_fraction : float, optional
+        Fraction of available CPUs used when ``max_workers`` is None. Defaults to 0.6.
+
+    Returns
+    -------
+    int
+        Worker count. The default calculation is truncated to an integer and clamped to one.
+        If the CPU count is unavailable, one CPU is assumed.
+    """
+    cpu_count = os.cpu_count() or 1
+    if max_workers is None:
+        return max(1, int(cpu_count * default_fraction))
+    return max_workers if max_workers > 0 else cpu_count
+
+
 def execute_job_spec(job_spec):
     """Execute one Python or command job specification."""
     context = _initialize_runtime(job_spec)
@@ -276,12 +299,7 @@ def _stage_tables_for_job(job_spec, scratch_directory=None):
     source_path = Path(source_path)
     if (source_path / "interaction-tables").is_dir():
         source_path /= "interaction-tables"
-    scratch_path = (
-        scratch_directory
-        or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY")
-        or os.environ.get("_CONDOR_SCRATCH_DIR")
-        or None
-    )
+    scratch_path = scratch_directory or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY") or None
     with tempfile.TemporaryDirectory(prefix="simtools-corsika-tables-", dir=scratch_path) as temp:
         destination = Path(temp) / "interaction-tables"
         corsika_interaction_tables.stage_corsika_interaction_tables(
@@ -421,7 +439,7 @@ def write_job_payload(job_spec, path):
     if function is not None and _resolve_worker_function(function) is not job_spec.function:
         raise ValueError(f"Worker function is not importable by name: {function}.")
     if job_spec.initializer is not None:
-        raise ValueError("Worker initializers are not supported by HTCondor.")
+        raise ValueError("Worker initializers cannot be serialized into a worker payload.")
     values = {field.name: getattr(job_spec, field.name) for field in fields(JobSpec)}
     values["function"] = function
     values["options"] = {
@@ -450,7 +468,7 @@ def load_job_payload(path):
         values["function"] = _resolve_worker_function(function)
     values["options"] = CommandOptions(**values["options"])
     if values.get("initializer") is not None:
-        raise ValueError("Worker initializers are not supported by HTCondor.")
+        raise ValueError("Worker initializers cannot be serialized into a worker payload.")
     return JobSpec(**values)
 
 

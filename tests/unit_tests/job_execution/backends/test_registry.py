@@ -23,3 +23,9 @@ def test_get_backend_reports_available_names():
     """Unknown backend names produce an actionable configuration error."""
     with pytest.raises(BackendConfigurationError, match="Available backends"):
         registry.get_backend("missing")
+
+
+def test_backends_with_selects_by_capability():
+    """Capabilities, not names, select backends."""
+    assert registry.backends_with("supports_resume") == ("htcondor",)
+    assert registry.backends_with("runs_on_submit_host") == ("local",)

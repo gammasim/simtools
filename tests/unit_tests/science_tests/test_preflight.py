@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from simtools.job_execution.backends.htcondor import HTCondorBackend
 from simtools.science_tests import preflight
 
 DATA = "__DATA__"
@@ -11,7 +12,7 @@ IMAGE = "__IMAGE__"
 MISSING = "__MISSING__"
 BACKEND_YML = "backend.yml"
 BACKEND_CONFIG = "backend_config"
-BACKEND_CONFIG_WITH_CONTAINER_IMAGE = "backend_config with container_image"
+CONTAINER_BACKEND = "backend running jobs in a container image"
 EMPTY = "empty"
 PRIORITY = "priority"
 
@@ -42,6 +43,7 @@ def test_validate_context_paths_checks_absolute_paths(paths):
 def prepared_test(root, backend_config):
     return SimpleNamespace(
         result={"id": "production.north"},
+        args={"backend": "htcondor"},
         replacements={"__CONFIG_DIRECTORY__": str(root)},
         workflow={
             "applications": [
@@ -73,7 +75,8 @@ def test_worker_canary_checks_context_and_environment_paths(paths, mocker):
 
     job, options = submit.call_args.args[0][0], submit.call_args.args[1]
     script = job.command[2]
-    assert options.backend_config[PRIORITY] == preflight.PREFLIGHT_PRIORITY
+    assert options.backend == "htcondor"
+    assert options.backend_config[PRIORITY] == HTCondorBackend.high_priority_config({})[PRIORITY]
     assert f"check_path __DATA__ {context[DATA]}" in script
     assert "check_path SIMTOOLS_CORSIKA_PATH /workdir/corsika" in script
     assert "check_path SIMTOOLS_SIM_TELARRAY_PATH /workdir/sim_telarray" in script
@@ -84,12 +87,29 @@ def test_worker_canary_checks_context_and_environment_paths(paths, mocker):
 
 def test_worker_canary_requires_container_backend(paths):
     root, context = paths
-    with pytest.raises(ValueError, match=BACKEND_CONFIG_WITH_CONTAINER_IMAGE):
+    with pytest.raises(ValueError, match=CONTAINER_BACKEND):
         preflight.run_worker_canary(prepared_test(root, {}), context, root)
-    with pytest.raises(ValueError, match=BACKEND_CONFIG_WITH_CONTAINER_IMAGE):
+    with pytest.raises(ValueError, match=CONTAINER_BACKEND):
         preflight.run_worker_canary(
             prepared_test(root, {BACKEND_CONFIG: {PRIORITY: 1}}), context, root
         )
+    local = prepared_test(
+        root, {"backend": "local", BACKEND_CONFIG: {"container_image": context[IMAGE]}}
+    )
+    with pytest.raises(ValueError, match=CONTAINER_BACKEND):
+        preflight.run_worker_canary(local, context, root)
+
+
+def test_scheduler_access_is_checked_once_per_production_backend(paths, mocker):
+    root, _ = paths
+    backends = {"local": mocker.Mock(), "htcondor": mocker.Mock()}
+    mocker.patch.object(preflight, "get_backend", side_effect=backends.__getitem__)
+    tests = [prepared_test(root, {}), prepared_test(root, {"backend": "local"})]
+
+    preflight.check_scheduler_access(tests)
+
+    backends["htcondor"].check_access.assert_called_once_with()
+    backends["local"].check_access.assert_called_once_with()
 
 
 CHAIN = ["corsika", "corsika_to_stream", "obdeect_camera"]
