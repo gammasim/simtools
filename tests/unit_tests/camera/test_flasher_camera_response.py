@@ -69,16 +69,16 @@ def _row(summary, illumination, gain):
     return row
 
 
-def test_gain_switching_and_trigger_fraction(monkeypatch):
-    monkeypatch.setattr(camera, "MINIMUM_RATIO_PIXEL_EVENTS", 1)
+def test_gain_switching_and_trigger_fraction():
+    events = camera.MINIMUM_RATIO_PIXEL_EVENTS // PIXELS
     ratio = 10.0
     low_level = [_event(np.array([200.0, 210, 190, 200]), np.array([20.0, 21, 19, 20]), pe=20)]
     # The high gain clips at 1000 counts, the low gain does not.
     high_level = [_event(np.full(PIXELS, 900.0), np.full(PIXELS, 200.0), pe=200)] * 2
     summary, spectra = _measure(
-        {"low": low_level, "high": high_level},
+        {"low": low_level * events, "high": high_level},
         [1e4, 1e6],
-        [4, 2],
+        [4 * events, 2],
         saturation_adc=(PEDESTAL + 900, 4095.0),
     )
 

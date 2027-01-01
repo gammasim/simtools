@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 from astropy.table import Table
 
-from simtools.camera.flasher_camera_response import SUMMARY_FILE
+from simtools.io.science_products import FLASHER_CAMERA_SUMMARY as SUMMARY_FILE
 
 SINGLE_PE_DIRECTORY = "flasher_response.single_pe"
 NOISE_SIGMA = 5.0
@@ -55,7 +55,7 @@ def compare_camera_directories(candidate_path, baseline_path, telescopes=None):
     candidate = _read_summaries(candidate_path, telescopes)
     baseline = _read_summaries(baseline_path, telescopes)
     result = {}
-    for name in sorted(set(candidate) | set(baseline)):
+    for name in sorted(candidate.keys() | baseline.keys()):
         metrics = {}
         if name in candidate and name in baseline:
             metrics = compare_camera_response(candidate[name], baseline[name])
@@ -76,8 +76,7 @@ def _read_summaries(path, telescopes):
             table = Table.read(file, format="ascii.ecsv")
             rows = summaries.setdefault(name, {})
             for row in table:
-                values = {column: row[column] for column in table.colnames}
-                rows.setdefault((float(row["illumination"]), str(row["gain"])), values)
+                rows.setdefault((float(row["illumination"]), str(row["gain"])), dict(row))
     return summaries
 
 
@@ -97,7 +96,7 @@ def compare_camera_response(candidate, baseline):
         ``gain``, ``exceeds_limit`` and ``n_exceeding``.
     """
     points = {}
-    for key in sorted(set(candidate) & set(baseline)):
+    for key in sorted(candidate.keys() & baseline.keys()):
         for quantity, value, error in _differences(candidate[key], baseline[key], key[1]):
             if np.isfinite(value):
                 points.setdefault(quantity, []).append((abs(value), error, key))
@@ -109,20 +108,18 @@ def _worst(quantity, entries):
     limit = LIMITS[quantity]
     # A point without a statistical error cannot be classified as significant.
     flagged = [
-        value > limit and np.isfinite(error) and value > SIGMA * error
-        for value, error, _key in entries
+        (value, error, key)
+        for value, error, key in entries
+        if value > limit and np.isfinite(error) and value > SIGMA * error
     ]
-    value, _error, key = max(
-        (entry for entry, flag in zip(entries, flagged) if flag or not any(flagged)),
-        key=lambda entry: entry[0],
-    )
+    value, _error, key = max(flagged or entries, key=lambda entry: entry[0])
     return {
         "value": float(value),
         "limit": limit,
         "illumination": key[0],
         "gain": key[1],
-        "exceeds_limit": any(flagged),
-        "n_exceeding": int(sum(flagged)),
+        "exceeds_limit": bool(flagged),
+        "n_exceeding": len(flagged),
     }
 
 
@@ -177,11 +174,9 @@ def _spread_error(rows):
 
 
 def _is_unbiased(row):
-    """Return True if the charge is above noise and not clipped (all events triggered)."""
+    """Return True if the charge is above noise and not clipped."""
     return bool(
-        row["trigger_fraction"] == 1
-        and row["charge"] > NOISE_SIGMA * row["charge_noise"]
-        and not row["saturated_fraction"] > 0
+        row["charge"] > NOISE_SIGMA * row["charge_noise"] and not row["saturated_fraction"] > 0
     )
 
 

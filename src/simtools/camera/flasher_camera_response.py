@@ -18,14 +18,15 @@ import numpy as np
 from astropy.table import Table
 from eventio import SimTelFile
 
+from simtools.io import science_products
 from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
 )
 from simtools.simtel.pulse_response import GAINS, TELESCOPE_EVENTS, event_traces
 
-SUMMARY_FILE = "flasher_camera_summary.ecsv"
-SPECTRUM_FILE = "flasher_spe_spectrum.ecsv"
-SWITCHED = "switched"
+SUMMARY_FILE = science_products.FLASHER_CAMERA_SUMMARY
+SPECTRUM_FILE = science_products.FLASHER_SPE_SPECTRUM
+SWITCHED = science_products.SWITCHED_GAIN
 # Intensities with a lower mean number of photoelectrons per pixel give a single-pe spectrum.
 SPE_MAXIMUM_PE = 0.5
 # Pixel events used for the HG/LG ratio: high-gain charge above this many times its pedestal
@@ -123,18 +124,17 @@ def measure_camera_response(
         counts *= len(illuminations)
     if not len(files) == len(illuminations) == len(counts):
         raise ValueError("The camera response needs one file and event count per intensity")
-    levels = []
-    for file, expected in zip(files, counts, strict=True):
-        levels.append(
-            _read_level(file, telescope, expected, pedestal, stream_factory, mapping_reader)
-        )
+    levels = [
+        _read_level(file, telescope, expected, pedestal, stream_factory, mapping_reader)
+        for file, expected in zip(files, counts, strict=True)
+    ]
     ratio = _gain_ratio(levels, saturation_adc)
     gains = _recorded_gains(levels, saturation_adc)
     rows, spectra = [], []
     for level, expected, data in zip(illuminations, counts, levels, strict=True):
         charges = _charges(data, ratio, saturation_adc)
         for gain in gains:
-            row, spectrum = _level_row(data, charges.get(gain), expected, saturation_adc, gain)
+            row, spectrum = _level_row(data, charges.get(gain), expected, gain)
             rows.append({"illumination": float(level), "gain": gain, **row})
             spectra.extend(
                 {"illumination": float(level), "gain": gain, **entry} for entry in spectrum
@@ -221,30 +221,34 @@ def _gain_ratio(levels, saturation_adc):
 
 
 def _charges(data, ratio, saturation_adc):
-    """Return ``{gain: (charge, noise)}`` of one level, both (events, pixels)."""
+    """Return charge, noise and optional clipping mask per gain, indexed by event and pixel."""
     if data is None:
         return {}
     charge, noise = data["charge"], data["noise"]
+    clipped = None
+    if saturation_adc is not None:
+        ceilings = np.reshape(saturation_adc[: charge.shape[1]], (1, -1, 1))
+        clipped = data["peak"] >= ceilings
     result = {
-        gain: (charge[:, index], noise[:, index])
+        gain: (charge[:, index], noise[:, index], None if clipped is None else clipped[:, index])
         for index, gain in enumerate(GAINS[: charge.shape[1]])
     }
-    if saturation_adc is None:
+    if clipped is None:
         return result
-    high, high_noise = result[GAINS[0]]
-    if charge.shape[1] < len(GAINS):
-        result[SWITCHED] = (high, high_noise)
+    if charge.shape[1] == 1:
+        result[SWITCHED] = result[GAINS[0]]
         return result
-    saturated = data["peak"][:, 0] >= saturation_adc[0]
-    low, low_noise = result[GAINS[1]]
+    high, high_noise, saturated = result[GAINS[0]]
+    low, low_noise, low_saturated = result[GAINS[1]]
     result[SWITCHED] = (
         np.where(saturated, ratio * low, high),
         np.where(saturated, ratio * low_noise, high_noise),
+        saturated & low_saturated,
     )
     return result
 
 
-def _level_row(data, charges, expected, saturation_adc, gain):
+def _level_row(data, charges, expected, gain):
     """Return the summary row and spectrum entries of one level and gain."""
     triggered = 0 if data is None else len(data["charge"])
     row = dict.fromkeys(_COLUMNS[2:], float("nan"))
@@ -255,19 +259,15 @@ def _level_row(data, charges, expected, saturation_adc, gain):
     )
     if charges is None:
         return row, []
-    charge, noise = charges
+    charge, noise, clipped = charges
     row["pixels"] = charge.shape[1]
     row["photoelectrons"] = float(np.mean(data["pe"]))
     row["charge"] = float(np.mean(charge))
     row["charge_noise"] = float(np.median(noise))
-    event_means = np.mean(charge, axis=1)
-    if triggered > 1 and event_means.mean() > 0:
-        row["resolution"] = float(np.std(event_means, ddof=1) / event_means.mean())
-    pixel_means = np.mean(charge, axis=0)
-    if pixel_means.size > 1 and pixel_means.mean() > 0:
-        row["pixel_spread"] = float(np.std(pixel_means, ddof=1) / pixel_means.mean())
-    if saturation_adc is not None:
-        row["saturated_fraction"] = float(np.mean(_clipped(data["peak"], saturation_adc, gain)))
+    row["resolution"] = _relative_spread(charge.mean(axis=1))
+    row["pixel_spread"] = _relative_spread(charge.mean(axis=0))
+    if clipped is not None:
+        row["saturated_fraction"] = float(clipped.mean())
     if not 0 < row["photoelectrons"] < SPE_MAXIMUM_PE:
         return row, []
     row["charge_per_pe"] = row["charge"] / row["photoelectrons"]
@@ -276,16 +276,10 @@ def _level_row(data, charges, expected, saturation_adc, gain):
     return row, _spectrum(np.asarray(charge, dtype=float).ravel())
 
 
-def _clipped(peak, saturation_adc, gain):
-    """
-    Return the pixel events (events, pixels) whose charge in this gain clips at the ADC ceiling.
-
-    For the gain-switched charge this is the channel in use: the low gain, clipped only where
-    the high gain also clips (for a single-gain camera, the high gain).
-    """
-    ceilings = np.reshape(saturation_adc[: peak.shape[1]], (1, -1, 1))
-    clipped = peak >= ceilings
-    return clipped.all(axis=1) if gain == SWITCHED else clipped[:, GAINS.index(gain)]
+def _relative_spread(values):
+    """Return the sample standard deviation relative to a positive mean."""
+    mean = values.mean()
+    return float(values.std(ddof=1) / mean) if values.size > 1 and mean > 0 else np.nan
 
 
 def _spectrum(values):

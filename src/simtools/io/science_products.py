@@ -4,6 +4,10 @@ import astropy.units as u
 import numpy as np
 from astropy.table import QTable, Table
 
+FLASHER_CAMERA_SUMMARY = "flasher_camera_summary.ecsv"
+FLASHER_SPE_SPECTRUM = "flasher_spe_spectrum.ecsv"
+SWITCHED_GAIN = "switched"
+
 # Metric name: table column, unit of the compared values.
 OPTICS_METRICS = {
     "d80": ("psf_cm", u.cm),

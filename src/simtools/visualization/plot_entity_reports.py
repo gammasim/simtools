@@ -24,6 +24,8 @@ _MEASURED_COLOR = "black"
 _RATIO_LIMITS = (0.8, 1.2)
 _MIN_RATIO_SPREAD = 0.01
 _DPI = 110
+_FLASHER_PHOTONS = "Flasher photons per pixel"
+_PANEL_HEIGHTS = (3.0, 1.3)
 # Pulse-timing columns of the flasher response summary and their axis labels.
 _TIMING_LABELS = {
     "rise_time_ns": "Rise time",
@@ -52,18 +54,17 @@ def _first(paths, suffix=None, contains=None):
     return None
 
 
-def _figure(rows, ratio=True):
-    """Return a figure with value panels and, optionally, one ratio panel per column."""
-    height = (3.0, 1.3) if ratio else (3.0,)
-    figure, axes = plt.subplots(
-        len(height),
-        rows,
-        figsize=(5.2 * rows, sum(height) + 0.6),
+def _figure(columns, ratio=True, *, groups=1, timing_rows=0):
+    """Stack value and optional ratio panels above any timing rows."""
+    heights = (_PANEL_HEIGHTS if ratio else (3.0,)) * groups + (2.0,) * timing_rows
+    return plt.subplots(
+        len(heights),
+        columns,
+        figsize=(5.2 * columns, sum(heights) + 0.6),
         squeeze=False,
-        sharex="col",
-        gridspec_kw={"height_ratios": height},
+        sharex="col" if groups == 1 else False,
+        gridspec_kw={"height_ratios": heights},
     )
-    return figure, axes
 
 
 def _ratio_axis(axis, reference, label):
@@ -478,7 +479,7 @@ def plot_flasher_response(sources, output):
     gains = ("HG", "LG")
     timing = any(set(_TIMING_LABELS) <= set(table.colnames) for table in tables.values())
     quantities = tuple(_TIMING_LABELS) if timing else ()
-    figure, axes = _flasher_figure(len(gains), len(quantities))
+    figure, axes = _figure(len(gains), timing_rows=len(quantities))
     reference = next(iter(tables))
     rows = []
     for index, label in enumerate(tables):
@@ -488,7 +489,7 @@ def plot_flasher_response(sources, output):
         axes[0][column].set_yscale("log")
         axes[0][column].set_ylabel(f"Mean charge {gain} (counts)")
         axes[0][column].grid(alpha=0.3)
-        _ratio_axis(axes[1][column], reference, "Flasher photons per pixel")
+        _ratio_axis(axes[1][column], reference, _FLASHER_PHOTONS)
         _plot_timing(axes[2:, column], tables, gain, quantities)
     axes[0][0].legend(fontsize=7)
     return _save(figure, output), rows
@@ -514,21 +515,6 @@ def _plot_charges(axes, tables, label, index, gains):
         if label != reference and ratio.size:
             row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
     return row
-
-
-def _flasher_figure(columns, timing_rows):
-    """Return a figure with charge, ratio and ``timing_rows`` panels per gain column."""
-    if not timing_rows:
-        return _figure(columns)
-    height = (3.0, 1.3, *(2.0,) * timing_rows)
-    return plt.subplots(
-        len(height),
-        columns,
-        figsize=(5.2 * columns, sum(height) + 0.6),
-        squeeze=False,
-        sharex="col",
-        gridspec_kw={"height_ratios": height},
-    )
 
 
 def _above_noise(table):
@@ -566,7 +552,7 @@ def _plot_timing(axes, tables, gain, quantities):
                 label=label,
             )
         axis.set_ylabel(f"{_TIMING_LABELS[name]} {gain} (ns)")
-        axis.set_xlabel("Flasher photons per pixel")
+        axis.set_xlabel(_FLASHER_PHOTONS)
         axis.grid(alpha=0.3)
 
 
@@ -824,8 +810,6 @@ def _plot_extinction(spectra):
     return figure
 
 
-_FLASHER_PHOTONS = "Flasher photons per pixel"
-_SWITCHED_GAIN = "switched"
 # Panel title, table column, gain (None: gain-switched if present, else high gain), y scale.
 _CAMERA_PANELS = (
     ("Trigger fraction", "trigger_fraction", "HG", "linear"),
@@ -836,8 +820,6 @@ _CAMERA_PANELS = (
     ("Camera charge resolution", "resolution", None, "log"),
 )
 _CAMERA_COLUMNS = 3
-_CAMERA_SUMMARY = "flasher_camera_summary"
-_SPE_SPECTRUM = "flasher_spe_spectrum"
 
 
 def plot_flasher_camera(sources, output):
@@ -856,18 +838,11 @@ def plot_flasher_camera(sources, output):
     tuple
         Figure path or ``None``, and rows of key numbers.
     """
-    tables = _read_tables(sources, contains=_CAMERA_SUMMARY)
+    tables = _read_tables(sources, contains=science_products.FLASHER_CAMERA_SUMMARY)
     if not tables:
         return None, []
-    lines = 2 * ((len(_CAMERA_PANELS) + _CAMERA_COLUMNS - 1) // _CAMERA_COLUMNS)
-    heights = (3.0, 1.3) * (lines // 2)
-    figure, axes = plt.subplots(
-        lines,
-        _CAMERA_COLUMNS,
-        figsize=(5.2 * _CAMERA_COLUMNS, sum(heights) + 0.6),
-        squeeze=False,
-        gridspec_kw={"height_ratios": heights},
-    )
+    groups = (len(_CAMERA_PANELS) + _CAMERA_COLUMNS - 1) // _CAMERA_COLUMNS
+    figure, axes = _figure(_CAMERA_COLUMNS, groups=groups)
     reference = next(iter(tables))
     for number, (title, column, gain, scale) in enumerate(_CAMERA_PANELS):
         line, position = divmod(number, _CAMERA_COLUMNS)
@@ -887,13 +862,14 @@ def plot_flasher_camera(sources, output):
 
 def _plot_quantity(value, ratio, tables, column, gain):
     """Plot one quantity of every source and its ratio to the first source."""
-    reference = next(iter(tables))
+    reference = None
     for index, (label, table) in enumerate(tables.items()):
         x, y = _series(table, column, gain)
         value.plot(x, y, marker="o", color=_color(index), label=label)
-        if label == reference:
+        if reference is None:
+            reference = (x, y)
             continue
-        xr, values = _ratio(*_series(tables[reference], column, gain), x, y)
+        xr, values = _ratio(*reference, x, y)
         ratio.plot(xr, _clip(values), marker="o", color=_color(index))
 
 
@@ -901,7 +877,7 @@ def _series(table, column, gain):
     """Return intensities and finite values of one column and gain, ordered by intensity."""
     gains = np.asarray(table["gain"]).astype(str)
     if gain is None:
-        gain = _SWITCHED_GAIN if _SWITCHED_GAIN in gains else "HG"
+        gain = science_products.SWITCHED_GAIN if science_products.SWITCHED_GAIN in gains else "HG"
     selected = table[gains == gain]
     x = np.asarray(selected["illumination"], float)
     y = np.asarray(selected[column], float)
@@ -945,8 +921,8 @@ def plot_single_pe(sources, output):
     tuple
         Figure path or ``None``, and rows of key numbers.
     """
-    summaries = _read_tables(sources, contains=_CAMERA_SUMMARY)
-    spectra = _read_tables(sources, contains=_SPE_SPECTRUM, reader=Table.read)
+    summaries = _read_tables(sources, contains=science_products.FLASHER_CAMERA_SUMMARY)
+    spectra = _read_tables(sources, contains=science_products.FLASHER_SPE_SPECTRUM)
     selected = {}
     rows = []
     for label, table in summaries.items():
@@ -964,7 +940,7 @@ def plot_single_pe(sources, output):
         rows.append(
             {
                 "Source": label,
-                "Flasher photons per pixel": _finite(row["illumination"]),
+                _FLASHER_PHOTONS: _finite(row["illumination"]),
                 "Photoelectrons per pixel": _finite(row["photoelectrons"], 3),
                 "Charge per photoelectron (ct)": _finite(row["charge_per_pe"]),
                 "Pedestal noise (ct)": _finite(row["charge_noise"], 3),
@@ -997,6 +973,4 @@ def plot_single_pe(sources, output):
 def _single_pe_row(table):
     """Return the HG row closest to 0.1 pe per pixel that has a single-pe charge (or None)."""
     rows = [row for row in table if str(row["gain"]) == "HG" and np.isfinite(row["charge_per_pe"])]
-    if not rows:
-        return None
-    return min(rows, key=lambda row: abs(np.log(row["photoelectrons"] / 0.1)))
+    return min(rows, key=lambda row: abs(np.log(row["photoelectrons"] / 0.1)), default=None)
