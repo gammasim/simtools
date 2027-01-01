@@ -442,3 +442,29 @@ def plot_pedestal_summary(comparisons, labels, pdf_pages):
     ]
     columns = ["Telescope", "Metric", labels[0], labels[1], "Change / fraction", "Outside"]
     _add_table_page(f"Pedestals: {labels[0]} vs {labels[1]}", columns, rows, pdf_pages)
+
+
+def plot_offset_differences(curves, title, pdf_pages):
+    """Add a page with the difference of each quantity versus off-axis angle and its limits.
+
+    Parameters
+    ----------
+    curves : dict
+        Limit and list of (off-axis angle in deg, difference) by panel title.
+    title : str
+        Page title.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    figure, axes = plt.subplots(len(curves), 1, sharex=True, figsize=(9, 2.5 * len(curves)))
+    for axis, (name, (limit, points)) in zip(np.atleast_1d(axes), curves.items(), strict=True):
+        axis.plot(*zip(*points, strict=True), marker="o", linestyle="none")
+        axis.axhline(0, **_ZERO_LINE)
+        for value in (-limit, limit):
+            axis.axhline(value, color="red", linestyle="--", linewidth=0.7)
+        axis.set_title(name)
+        axis.set_ylabel("candidate - baseline")
+    np.atleast_1d(axes)[-1].set_xlabel("Off-axis angle (deg)")
+    figure.suptitle(title)
+    figure.tight_layout()
+    pdf_pages.add(figure)

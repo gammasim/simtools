@@ -7,7 +7,7 @@ import astropy.units as u
 import numpy as np
 import pytest
 import yaml
-from astropy.table import Table
+from astropy.table import QTable, Table
 
 from simtools.camera.waveform_metrics import TIMING_QUANTITIES
 from simtools.science_tests import flasher_compare
@@ -334,6 +334,76 @@ def test_ratio_axis_scales_to_ratios(ratios, limits):
     plots._ratio_axis(axes[1][0], "ref", "x")
     assert axes[1][0].get_ylim() == pytest.approx(limits)
     plots.plt.close(figure)
+
+
+def test_plot_optics_with_extras(tmp_test_directory, write_optics):
+    tmp = Path(tmp_test_directory)
+    sources = {}
+    for label, delay in (("release", 0.1), ("baseline", 0.2)):
+        scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0, 2.0])
+        rows = [
+            (0.0, 0.0, 2.0, 0.5, 0.0, 16.0, 1.5, 9.0, 0.5),
+            (1.0, 0.0, 3.0, 0.6, delay, 17.0, 1.5, 10.0, 0.5),
+            (0.0, 1.0, 3.0, 0.6, delay, 17.0, 1.5, 10.0, 0.5),
+        ]
+        names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
+        names += ["incidence_focal_mean", "incidence_focal_rms"]
+        names += ["incidence_primary_mean", "incidence_primary_rms"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns, u.deg, u.deg, u.deg, u.deg]
+        table = QTable(rows=rows, names=names, units=units)
+        extras = scan.with_name("optics_extras_x.ecsv")
+        table.write(extras, format="ascii.ecsv", overwrite=True)
+        sources[label] = (scan, extras)
+
+    figure, rows = plots.plot_optics_with_extras(sources, tmp / "optics.png")
+
+    assert figure.is_file()
+    release = rows[0]
+    assert np.isclose(release["D68 on-axis (cm)"], 2.0)
+    assert np.isclose(release["Delay at 1 deg (ns)"], 0.1)
+    assert np.isclose(release["Incidence on primary on-axis (deg)"], 9.0)
+    assert np.isclose(release["Incidence RMS on focal on-axis (deg)"], 1.5)
+    assert np.isclose(release["Incidence RMS on primary on-axis (deg)"], 0.5)
+    assert "Incidence on secondary on-axis (deg)" not in release
+
+
+def test_plot_optics_with_extras_reference_without_delays(tmp_test_directory, write_optics):
+    """A reference scan without on-axis image has no delays; the report is still made."""
+    tmp = Path(tmp_test_directory)
+    sources = {}
+    for label, delay in (("release", np.nan), ("baseline", 0.2)):
+        scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0])
+        rows = [(1.0, 0.0, 3.0, 0.6, delay), (0.0, 1.0, 3.0, 0.6, delay)]
+        names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns]
+        extras = scan.with_name("optics_extras_x.ecsv")
+        QTable(rows=rows, names=names, units=units).write(extras, format="ascii.ecsv")
+        sources[label] = (scan, extras)
+
+    figure, rows = plots.plot_optics_with_extras(sources, tmp / "optics.png")
+
+    assert figure.is_file()
+    assert len(rows) == 2
+
+
+def test_plot_optics_with_extras_partly_missing(tmp_test_directory, write_optics):
+    tmp = Path(tmp_test_directory)
+    scan = write_optics(tmp / "a" / "ray_tracing_a.ecsv", [1.0])
+    extras = scan.with_name("optics_extras_a.ecsv")
+    table = QTable({"off_x": [0.0] * u.deg, "off_y": [0.0] * u.deg, "d68": [2.0] * u.cm})
+    table.write(extras, format="ascii.ecsv")
+    other = write_optics(tmp / "b" / "ray_tracing_b.ecsv", [1.0])
+
+    figure, rows = plots.plot_optics_with_extras(
+        {"release": (scan, extras), "baseline": (other,)}, tmp / "optics.png"
+    )
+    assert figure.is_file()
+    assert "D68 on-axis (cm)" not in rows[1] or rows[1]["D68 on-axis (cm)"] is None
+
+    figure, rows = plots.plot_optics_with_extras({"baseline": (other,)}, tmp / "plain.png")
+    assert figure.is_file()
+    assert "D68 on-axis (cm)" not in rows[0]
+    assert plots.plot_optics_with_extras({"release": ()}, tmp / "none.png") == (None, [])
 
 
 def test_atmosphere_synthetic_variants(tmp_test_directory):

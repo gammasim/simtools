@@ -3,8 +3,9 @@
 """Validate the optical model through ray tracing simulations of the whole telescope.
 
 Validation type ``optics`` (default) scans field angles and derives the PSF (D80), effective mirror
-area and effective focal length. Validation type ``cumulative_psf`` compares the simulated
-cumulative PSF with measured PSF data (``--data``).
+area and effective focal length; ``--optics_extras`` adds D68, photon arrival times and
+incidence angles. Validation type ``cumulative_psf`` compares the simulated cumulative PSF with
+measured PSF data (``--data``).
 """
 
 from simtools.application.definition import ApplicationDefinition
@@ -72,6 +73,15 @@ _ARGUMENTS = (
         help=(
             "When plotting PSF images, convert X/Y positions from cm to degrees "
             "using the effective focal length. Requires --plot_images."
+        ),
+        action="store_true",
+    ),
+    cli.ArgumentDefinition(
+        "optics_extras",
+        help=(
+            "Also write D68, photon arrival-time spread and delay, and incidence angles per "
+            "offset (type optics). Dual-mirror telescopes need one additional ray-tracing run "
+            "per offset for the mirror incidence angles."
         ),
         action="store_true",
     ),

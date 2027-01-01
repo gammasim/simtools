@@ -166,7 +166,7 @@ class SimtelBackend:
             containment_fraction=containment_fraction,
             context=self.context,
         )
-        image.process_photon_list(photons_file, use_rx)
+        image.process_photon_list(photons_file, use_rx, request.photon_extras)
         if not save_photons:
             for file in (photons_file_lis, photons_file_gz, stars_file):
                 file.unlink(missing_ok=True)

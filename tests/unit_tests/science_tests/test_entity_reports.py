@@ -174,6 +174,33 @@ def test_entities_lists_telescopes_sites_then_computing():
     ]
 
 
+def test_calibration_entity_collects_both_sites(tmp_test_directory):
+    suites = {
+        "north": {"required_tests": ["calibration_devices"]},
+        "south": {"required_tests": ["calibration_devices"]},
+    }
+    bundle = types.SimpleNamespace(suites=suites)
+    entity = ("calibration", "calibration", None)
+    assert reports.entities(bundle) == [
+        ("site", "OBS-North", "north"),
+        ("site", "OBS-South", "south"),
+        entity,
+        ("computing", "computing", None),
+    ]
+    products = Path(tmp_test_directory) / "products"
+    product = products / "north" / "calibration_devices" / "LSTN-01" / "calibration_device.yml"
+    product.parent.mkdir(parents=True)
+    product.write_text("{}", encoding="utf-8")
+    source = Source("v1", products, products, suites=suites, release="v1")
+    topic = next(topic for topic in reports.TOPICS if topic.key == "flasher_illumination")
+    checks, inputs = reports._section_data(topic, [source], None, "calibration", "calibration")
+    assert inputs == {"v1": (product,)}
+    assert [check["test"] for check in checks] == [
+        "calibration_devices (north)",
+        "calibration_devices (south)",
+    ]
+
+
 def test_clean_removes_only_files_listed_in_manifest(tmp_test_directory):
     output = Path(tmp_test_directory) / "reports"
     listed = ["LSTN-01/README.md", "LSTN-01/optics.png", "LSTN-02/README.md"]
