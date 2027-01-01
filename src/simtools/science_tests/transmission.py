@@ -14,7 +14,6 @@ sim_telarray expressions in simtools (no sim_telarray run), so both columns are 
 """
 
 import dataclasses
-import itertools
 import logging
 from pathlib import Path
 
@@ -109,61 +108,57 @@ def atmosphere_table(backend, request, meta, directory):
     astropy.table.Table
         One row per curvature, wavelength, emission altitude and zenith angle.
     """
-    wavelength, emission, zenith = (
-        np.asarray(column)
-        for column in zip(
-            *itertools.product(WAVELENGTHS_NM, EMISSION_ALTITUDES_M, ZENITH_ANGLES_DEG),
-            strict=True,
-        )
-    )
+    grid = np.meshgrid(EMISSION_ALTITUDES_M, ZENITH_ANGLES_DEG, indexing="ij")
+    emission, zenith = (column.ravel() for column in grid)
+    wavelength = np.repeat(WAVELENGTHS_NM, emission.size)
     table = simtel.read_transmission_table(request.transmission_file)
     altitude, path_length = meta["telescope_altitude_m"], meta["path_length_m"]
-    # float32 direction cosines as in the photon stream
+    # Match the float32 direction cosines in the photon stream.
     sine = np.sin(np.radians(zenith)).astype(np.float32)
     cosine = np.sqrt(1.0 - sine.astype(float) ** 2)
     flat = simtel.atmospheric_transmission(
-        table, wavelength, emission, cosine, altitude, path_length
+        table, WAVELENGTHS_NM[:, None], emission, cosine, altitude, path_length
     )
-    values = {FLAT: (flat, flat), CURVED: (flat, flat)}
+    curved = flat
+    values = [flat, flat]
     if backend == OBDEECT:
-        curved = _curved_reference(table, wavelength, emission, cosine, altitude, path_length)
+        curved = _curved_reference(table, emission, cosine, altitude, path_length)
         obdeect_table = write_obdeect_transmission(request.transmission_file, directory / "obdeect")
-        for curvature, mode, reference in (
-            (FLAT, CURVATURE_NONE, flat),
-            (CURVED, CURVATURE_CORSIKA, curved),
-        ):
-            result = obdeect.atmospheric_transmission(
+        values = [
+            obdeect.atmospheric_transmission(
                 dataclasses.replace(request, transmission_file=obdeect_table, curvature=mode),
                 wavelength,
-                emission,
-                sine,
+                np.tile(emission, WAVELENGTHS_NM.size),
+                np.tile(sine, WAVELENGTHS_NM.size),
                 altitude,
                 directory,
             )
-            values[curvature] = (result, reference)
-    rows = wavelength.size
+            for mode in (CURVATURE_NONE, CURVATURE_CORSIKA)
+        ]
     return Table(
         {
-            "curvature": np.repeat([FLAT, CURVED], rows),
+            "curvature": np.repeat([FLAT, CURVED], flat.size),
             "wavelength": np.tile(wavelength, 2) * u.nm,
-            "emission_altitude": np.tile(emission, 2) * u.m,
-            "zenith_angle": np.tile(zenith, 2) * u.deg,
-            "transmission": np.concatenate([values[FLAT][0], values[CURVED][0]]),
-            "reference": np.concatenate([values[FLAT][1], values[CURVED][1]]),
+            "emission_altitude": np.tile(emission, 2 * WAVELENGTHS_NM.size) * u.m,
+            "zenith_angle": np.tile(zenith, 2 * WAVELENGTHS_NM.size) * u.deg,
+            "transmission": np.concatenate(values, axis=None),
+            "reference": np.concatenate([flat, curved], axis=None),
         },
         meta=meta,
     )
 
 
-def _curved_reference(table, wavelength, emission, cosine, altitude, path_length):
-    """Return the CURVED slant-path expectation, one path per emission altitude and direction."""
-    result = np.empty(wavelength.size)
-    for emission_altitude, cos_zenith in set(zip(emission, cosine, strict=True)):
-        selected = (emission == emission_altitude) & (cosine == cos_zenith)
-        result[selected] = simtel.curved_atmospheric_transmission(
-            table, wavelength[selected], emission_altitude, cos_zenith, altitude, path_length
-        )
-    return result
+def _curved_reference(table, emissions, cosines, altitude, path_length):
+    # Each column is one path, with wavelength as the outer grid dimension.
+    paths = zip(emissions, cosines, strict=True)
+    return np.column_stack(
+        [
+            simtel.curved_atmospheric_transmission(
+                table, WAVELENGTHS_NM, emission, cosine, altitude, path_length
+            )
+            for emission, cosine in paths
+        ]
+    )
 
 
 def telescope_table(backend, telescope_model, meta):

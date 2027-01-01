@@ -14,9 +14,11 @@ Altitudes are in m above sea level, wavelengths in integer nm.
 """
 
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
+from scipy.integrate import simpson
 
 #: Earth radius of the CORSIKA CURVED option [m].
 EARTH_RADIUS_M = 6371315.0
@@ -99,9 +101,8 @@ def read_transmission_table(path):
     wavelength = data[:, 0].astype(int)
     if np.any(np.diff(wavelength) != 1):
         raise ValueError(f"Wavelengths in {path} are not at 1 nm intervals.")
-    depth = data.copy()
-    depth[:, 0] = 0.0
-    return TransmissionTable(wavelength, 1000.0 * np.asarray(altitude), depth)
+    data[:, 0] = 0.0
+    return TransmissionTable(wavelength, 1000.0 * np.asarray(altitude), data)
 
 
 def _transmission(depth):
@@ -150,18 +151,15 @@ def _curved_slant_depth(table, wavelength, emission_altitude, cos_zenith, telesc
     Between two table levels d(depth) = slope * dh / (h ln 10).
     """
     impact = (EARTH_RADIUS_M + telescope_altitude) ** 2 * (1.0 - cos_zenith**2)
-    weights = np.ones(_SIMPSON_INTERVALS + 1)
-    weights[1:-1:2] = 4.0
-    weights[2:-1:2] = 2.0
     total = np.zeros(np.shape(wavelength))
-    for lower, upper in zip(table.altitude[:-1], table.altitude[1:], strict=True):
+    for lower, upper in pairwise(table.altitude):
         low = max(lower, telescope_altitude)
         high = min(upper, emission_altitude)
         if high <= low:
             continue
         height = np.linspace(low, high, _SIMPSON_INTERVALS + 1)
         integrand = 1.0 / (height * np.sqrt(1.0 - impact / (EARTH_RADIUS_M + height) ** 2))
-        geometry = (high - low) / _SIMPSON_INTERVALS / 3.0 * np.dot(weights, integrand)
+        geometry = simpson(integrand, dx=(high - low) / _SIMPSON_INTERVALS)
         step = table.optical_depth(wavelength, upper) - table.optical_depth(wavelength, lower)
         total = total + step / np.log(upper / lower) * geometry
     return total

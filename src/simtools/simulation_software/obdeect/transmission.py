@@ -56,8 +56,10 @@ def _read_weights(path, count):
     """
     reader = import_module("obdeect.stream").Reader(str(path))
     blocks = [record["columns"] for record in reader if record["type"] == "photons"]
-    rows = np.concatenate([np.zeros(0), *[block["t"] for block in blocks]])
-    weights = np.concatenate([np.zeros(0), *[block["w"] for block in blocks]])
+    result = np.zeros(count)
+    if not blocks:
+        return result
+    rows = np.concatenate([block["t"] for block in blocks])
     index = rows.astype(int)
     if (
         not np.array_equal(index, rows)
@@ -65,8 +67,7 @@ def _read_weights(path, count):
         or np.any((index < 0) | (index >= count))
     ):
         raise RuntimeError(f"Cannot identify the photons of {path}.")
-    result = np.zeros(count)
-    result[index] = weights
+    result[index] = np.concatenate([block["w"] for block in blocks])
     return result
 
 
@@ -156,6 +157,5 @@ def telescope_transmission(telescope_model, off_axis_angle):
     result = []
     for angle in np.asarray(off_axis_angle, dtype=float):
         reference = _traced_weight(tracer, angle, unity)
-        weight = _traced_weight(tracer, angle, None)
-        result.append(weight / reference if reference > 0 else np.nan)
+        result.append(_traced_weight(tracer, angle, None) / reference if reference > 0 else np.nan)
     return np.asarray(result)

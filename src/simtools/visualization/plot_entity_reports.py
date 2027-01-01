@@ -412,6 +412,13 @@ def _save_spectra(axis, ylabel, output):
     return _save(axis.figure, output)
 
 
+def _max_transmission_deviation(table):
+    deviation = np.abs(
+        np.asarray(table["transmission"], float) - np.asarray(table["reference"], float)
+    )
+    return _finite(np.max(deviation), 2)
+
+
 def plot_telescope_transmission(sources, output):
     """Plot the telescope transmission against off-axis angle.
 
@@ -447,9 +454,7 @@ def plot_telescope_transmission(sources, output):
                 "Source": label,
                 "On axis": _finite(y[0]),
                 f"At {x[-1]:g} deg": _finite(y[-1]),
-                "Max. deviation from expectation": _finite(
-                    np.max(np.abs(y - np.asarray(table["reference"], float))), 2
-                ),
+                "Max. deviation from expectation": _max_transmission_deviation(table),
             }
         )
     axes[0][0].set_ylabel("Telescope transmission")
@@ -459,31 +464,21 @@ def plot_telescope_transmission(sources, output):
     return _save(figure, output), rows
 
 
-#: Panels of the atmospheric transmission figure: curvature, variable, fixed values, axis label.
 _ATMOSPHERE_PANELS = (
-    ("flat", "wavelength", {"emission_altitude": 10000, "zenith_angle": 20}, "Wavelength (nm)"),
-    (
-        "flat",
-        "emission_altitude",
-        {"wavelength": 400, "zenith_angle": 20},
-        "Emission altitude (m a.s.l.)",
-    ),
-    ("flat", "zenith_angle", {"wavelength": 400, "emission_altitude": 10000}, "Zenith (deg)"),
-    (
-        "curved",
-        "zenith_angle",
-        {"wavelength": 400, "emission_altitude": 10000},
-        "Zenith (deg), CURVED",
-    ),
+    ("flat", "wavelength", "Wavelength (nm)"),
+    ("flat", "emission_altitude", "Emission altitude (m a.s.l.)"),
+    ("flat", "zenith_angle", "Zenith (deg)"),
+    ("curved", "zenith_angle", "Zenith (deg), CURVED"),
 )
 _LINE_STYLES = ("-", "--", ":", "-.")
 
 
-def _atmosphere_slice(table, curvature, variable, fixed):
-    """Return the transmission against one variable with the others fixed."""
-    selected = np.asarray(table["curvature"]).astype(str) == curvature
-    for column, value in fixed.items():
-        selected &= np.isclose(np.asarray(table[column], float), value)
+def _atmosphere_slice(table, curvature, variable):
+    """Vary one coordinate around the same reference point in every panel."""
+    selected = np.asarray(table["curvature"], str) == curvature
+    for column, value in (("wavelength", 400), ("emission_altitude", 10000), ("zenith_angle", 20)):
+        if column != variable:
+            selected &= np.isclose(np.asarray(table[column], float), value)
     return (
         np.asarray(table[variable], float)[selected],
         np.asarray(table["transmission"], float)[selected],
@@ -520,14 +515,14 @@ def plot_atmospheric_transmission(sources, output):
     for index, (label, by_name) in enumerate(tables.items()):
         for telescope, table in by_name.items():
             style = _LINE_STYLES[telescopes.index(telescope) % len(_LINE_STYLES)]
-            for column, (curvature, variable, fixed, _) in enumerate(_ATMOSPHERE_PANELS):
-                x, y = _atmosphere_slice(table, curvature, variable, fixed)
+            for column, (curvature, variable, _) in enumerate(_ATMOSPHERE_PANELS):
+                x, y = _atmosphere_slice(table, curvature, variable)
                 axes[0][column].plot(
                     x, y, style, color=_color(index), label=f"{label}, {telescope}"
                 )
                 if label == reference or telescope not in tables[reference]:
                     continue
-                rx, ry = _atmosphere_slice(tables[reference][telescope], curvature, variable, fixed)
+                rx, ry = _atmosphere_slice(tables[reference][telescope], curvature, variable)
                 xr, ratio = _ratio(rx, ry, x, y)
                 axes[1][column].plot(xr, _clip(ratio), style, color=_color(index))
             rows.append(_atmosphere_numbers_row(label, telescope, table))
@@ -542,17 +537,10 @@ def plot_atmospheric_transmission(sources, output):
 def _atmosphere_numbers_row(label, telescope, table):
     row = {"Source": label, "Telescope": telescope}
     for curvature in ("flat", "curved"):
-        _, value = _atmosphere_slice(
-            table,
-            curvature,
-            "zenith_angle",
-            {"wavelength": 400, "emission_altitude": 10000, "zenith_angle": 65},
-        )
+        zenith, values = _atmosphere_slice(table, curvature, "zenith_angle")
+        value = values[np.isclose(zenith, 65)]
         row[f"400 nm, 10 km, 65 deg, {curvature}"] = _finite(value[0]) if value.size else None
-    deviation = np.abs(
-        np.asarray(table["transmission"], float) - np.asarray(table["reference"], float)
-    )
-    row["Max. deviation from expectation"] = _finite(np.max(deviation), 2)
+    row["Max. deviation from expectation"] = _max_transmission_deviation(table)
     return row
 
 

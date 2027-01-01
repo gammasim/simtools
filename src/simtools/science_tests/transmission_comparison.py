@@ -101,18 +101,15 @@ def read_tables(directory):
 
 def _compare_product(name, tables, limits, changes, diagnostics):
     baseline, candidate = tables["baseline"][name], tables["candidate"][name]
-    if len(baseline) != len(candidate) or not all(
-        np.array_equal(baseline[column], candidate[column]) for column in _GRID[name]
-    ):
+    if not all(np.array_equal(baseline[column], candidate[column]) for column in _GRID[name]):
         diagnostics.append(f"The {name} grids differ.")
         return
     if len(candidate) == 0:
         diagnostics.append(f"The {name} grids are empty.")
         return
-    difference = np.abs(
-        np.asarray(candidate["transmission"]) - np.asarray(baseline["transmission"])
-    )
-    deviation = np.abs(np.asarray(candidate["transmission"]) - np.asarray(candidate["reference"]))
+    values = np.asarray(candidate["transmission"])
+    difference = np.abs(values - np.asarray(baseline["transmission"]))
+    deviation = np.abs(values - np.asarray(candidate["reference"]))
     if not np.all(np.isfinite(difference) & np.isfinite(deviation)):
         diagnostics.append(f"Non-finite {name} transmission.")
         return
@@ -132,9 +129,7 @@ def _compare_product(name, tables, limits, changes, diagnostics):
             continue
         limit = limits[limit_name]
         changes[f"atmosphere_reference ({curvature})"] = _change(deviation[rows], limit)
-        if curvature == transmission.FLAT:
-            changes[f"atmosphere ({curvature})"] = _change(difference[rows], limit)
-        elif same_model:
+        if curvature == transmission.FLAT or same_model:
             changes[f"atmosphere ({curvature})"] = _change(difference[rows], limits["atmosphere"])
         else:
             # Different curvature models: the difference is recorded, not judged.

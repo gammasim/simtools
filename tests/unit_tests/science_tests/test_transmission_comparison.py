@@ -29,7 +29,7 @@ def write_tables(directory, value=0.5, curved=None, model="plane_parallel", scal
         table.write(directory / name, format="ascii.ecsv", overwrite=True)
 
 
-def compare(run_comparison, comparison_paths):
+def compare(run_comparison):
     complete, result, pages = run_comparison(transmission_comparison.compare)
     return complete, result, result["comparisons"].get(TELESCOPE, {}).get("changes", {}), pages
 
@@ -37,7 +37,7 @@ def compare(run_comparison, comparison_paths):
 def test_agreement(run_comparison, comparison_paths):
     for path in comparison_paths:
         write_tables(path / TELESCOPE)
-    complete, _, changes, pages = compare(run_comparison, comparison_paths)
+    complete, _, changes, pages = compare(run_comparison)
     assert complete
     assert pages == 1
     assert len(changes) == 6
@@ -47,7 +47,7 @@ def test_agreement(run_comparison, comparison_paths):
 def test_different_curved_models_are_recorded(run_comparison, comparison_paths):
     write_tables(comparison_paths[0] / TELESCOPE)
     write_tables(comparison_paths[1] / TELESCOPE, curved=0.51, model="slant")
-    complete, _, changes, _ = compare(run_comparison, comparison_paths)
+    complete, _, changes, _ = compare(run_comparison)
     assert complete
     difference = changes["atmosphere_model_difference (curved)"]
     assert difference["value"] == pytest.approx(0.01)
@@ -58,7 +58,7 @@ def test_different_curved_models_are_recorded(run_comparison, comparison_paths):
 def test_out_of_tolerance(run_comparison, comparison_paths):
     write_tables(comparison_paths[0] / TELESCOPE)
     write_tables(comparison_paths[1] / TELESCOPE, value=0.51, scale=1.05)
-    complete, _, changes, _ = compare(run_comparison, comparison_paths)
+    complete, _, changes, _ = compare(run_comparison)
     assert complete
     assert {name for name, change in changes.items() if change["advisory"]} == {
         "atmosphere (flat)",
@@ -71,7 +71,7 @@ def test_out_of_tolerance(run_comparison, comparison_paths):
 def test_grid_mismatch_and_non_finite(run_comparison, comparison_paths):
     write_tables(comparison_paths[0] / TELESCOPE)
     write_tables(comparison_paths[1] / TELESCOPE, grid=1, scale=np.nan)
-    complete, result, _, _ = compare(run_comparison, comparison_paths)
+    complete, result, _, _ = compare(run_comparison)
     assert not complete
     assert any("grids differ" in text for text in result["diagnostics"])
     assert any("Non-finite telescope" in text for text in result["diagnostics"])
@@ -87,7 +87,7 @@ def test_empty_grids_are_diagnosed_and_do_not_stop_other_telescopes(
         for name in (transmission.ATMOSPHERE_FILE, transmission.TELESCOPE_FILE):
             table = Table.read(path / TELESCOPE / name)
             table[:0].write(path / TELESCOPE / name, format="ascii.ecsv", overwrite=True)
-    complete, result, _, _ = compare(run_comparison, comparison_paths)
+    complete, result, _, _ = compare(run_comparison)
     assert not complete
     assert any("grids are empty" in text for text in result["diagnostics"])
     assert result["comparisons"][other]["changes"]
@@ -99,7 +99,7 @@ def test_missing_curvature_rows_are_diagnosed(run_comparison, comparison_paths):
         file = path / TELESCOPE / transmission.ATMOSPHERE_FILE
         table = Table.read(file)
         table[table["curvature"] == "flat"].write(file, format="ascii.ecsv", overwrite=True)
-    complete, result, _, _ = compare(run_comparison, comparison_paths)
+    complete, result, _, _ = compare(run_comparison)
     assert not complete
     assert any("no curved rows" in text for text in result["diagnostics"])
 
@@ -112,14 +112,14 @@ def test_missing_column(run_comparison, comparison_paths):
         format="ascii.ecsv",
         overwrite=True,
     )
-    complete, result, _, _ = compare(run_comparison, comparison_paths)
+    complete, result, _, _ = compare(run_comparison)
     assert not complete
     assert any("Missing column(s)" in text for text in result["diagnostics"])
 
 
 def test_no_reference(run_comparison, comparison_paths):
     write_tables(comparison_paths[1] / TELESCOPE)
-    complete, result, _, pages = compare(run_comparison, comparison_paths)
+    complete, result, _, pages = compare(run_comparison)
     assert not complete
     assert result["status"] == "no_reference"
     assert pages == 1
