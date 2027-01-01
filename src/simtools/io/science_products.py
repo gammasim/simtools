@@ -15,6 +15,25 @@ OPTICS_METRICS = {
 #: File name and HDF5 path of the image-parameter table of one telescope.
 IMAGE_PARAMETERS_FILE = "image_parameters.hdf5"
 IMAGE_PARAMETERS_PATH = "image_parameters"
+#: Integer columns of the image-parameter tables.
+IMAGE_INTEGER_COLUMNS = ("run", "event_id", "multiplicity", "n_pixels")
+#: Per-shower quantities identifying the simulated shower (energy, height of first interaction
+#: and core position); productions with the same seeds agree in all of them.
+IMAGE_SHOWER_COLUMNS = ("energy", "h_first_int", "xcore", "ycore")
+#: Units of the image-parameter columns (columns not listed are dimensionless).
+IMAGE_UNITS = {
+    "size": "p.e.",
+    "width": "deg",
+    "length": "deg",
+    "distance": "deg",
+    "time_gradient": "ns/deg",
+    "zenith": "deg",
+    "azimuth": "deg",
+    "energy": "TeV",
+    "h_first_int": "m",
+    "xcore": "m",
+    "ycore": "m",
+}
 _OFFSET_DECIMALS = 5
 _REQUIRED_COLUMNS = ("gain", "pixel", "pedestal_mean", "pedestal_std")
 

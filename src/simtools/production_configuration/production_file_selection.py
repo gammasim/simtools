@@ -156,8 +156,9 @@ def select_file_groups(
         Directory containing the job output directories.
     selections : list[str], optional
         Selection expressions (KEY=VALUE).
-    file_type : str, optional
-        Manifest file type to select.
+    file_type : str or tuple of str, optional
+        Manifest file type to select. For several acceptable types, the first type listed by
+        all selected jobs is used.
     require_complete_runs : bool, optional
         Raise if runs of the job grid are missing. Requires ``job_grid_file``.
     manifest_name : str, optional
@@ -347,8 +348,22 @@ def filter_manifests(manifests, selections):
     ]
 
 
+def _resolve_file_type(manifests, file_type):
+    """Return the first acceptable file type listed by all manifests (the first if none)."""
+    if isinstance(file_type, str):
+        return file_type
+    for candidate in file_type:
+        if all(manifest.data.get("files", {}).get(candidate) for manifest in manifests):
+            return candidate
+    return file_type[0]
+
+
 def group_selected_files(manifests, file_type="reduced_event_data"):
-    """Group selected files by all configuration fields except the run number."""
+    """Group selected files by configuration fields except the run number.
+
+    ``file_type`` is a manifest file type or a tuple of acceptable types.
+    """
+    file_type = _resolve_file_type(manifests, file_type)
     groups = {}
     for manifest in manifests:
         check_manifest(manifest)

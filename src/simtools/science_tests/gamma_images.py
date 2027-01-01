@@ -15,12 +15,14 @@ from astropy.table import Table
 from eventio import SimTelFile
 
 from simtools.camera import image_parameters as ip
-from simtools.io.science_products import IMAGE_PARAMETERS_FILE, IMAGE_PARAMETERS_PATH
-from simtools.production_configuration.production_file_selection import (
-    discover_manifests,
-    filter_manifests,
-    select_file_groups,
+from simtools.io.science_products import (
+    IMAGE_INTEGER_COLUMNS,
+    IMAGE_PARAMETERS_FILE,
+    IMAGE_PARAMETERS_PATH,
+    IMAGE_SHOWER_COLUMNS,
+    IMAGE_UNITS,
 )
+from simtools.production_configuration.production_file_selection import select_file_groups
 from simtools.sim_events.simtel_io_metadata import (
     get_sim_telarray_telescope_id_to_telescope_name_mapping,
 )
@@ -29,11 +31,8 @@ _logger = logging.getLogger(__name__)
 
 #: Manifest file types of the camera events (sim_telarray and obdeect chain).
 EVENT_FILE_TYPES = ("sim_telarray", "eventio")
-_INTEGER_COLUMNS = ("run", "event_id", "multiplicity", "n_pixels")
-#: Per-shower quantities identifying the simulated shower (energy, height of first interaction
-#: and core position); productions with the same seeds agree in all of them.
-SHOWER_COLUMNS = ("energy", "h_first_int", "xcore", "ycore")
-_FLOAT_COLUMNS = ("zenith", "azimuth", *SHOWER_COLUMNS, *ip.PARAMETERS)
+_FLOAT_COLUMNS = ("zenith", "azimuth", *IMAGE_SHOWER_COLUMNS, *ip.PARAMETERS)
+_COLUMNS = (*IMAGE_INTEGER_COLUMNS, *_FLOAT_COLUMNS)
 
 
 def write_image_parameters(args):
@@ -87,8 +86,7 @@ def write_image_parameters(args):
         "picture_threshold_pe": args["picture_threshold"],
         "boundary_threshold_pe": args["boundary_threshold"],
         "neighbour_factor": ip.NEIGHBOUR_FACTOR,
-        "units": "size: p.e.; width, length, distance, zenith, azimuth: deg; energy: TeV; "
-        "h_first_int, xcore, ycore: m; time_gradient: ns/deg",
+        "units": _units_text(),
     }
     return [
         _write_table(Path(args["output_path"]) / telescope / IMAGE_PARAMETERS_FILE, parts, meta)
@@ -96,24 +94,28 @@ def write_image_parameters(args):
     ]
 
 
+def _units_text():
+    """Return the column units as text, grouped by unit."""
+    columns = {}
+    for column, unit in IMAGE_UNITS.items():
+        columns.setdefault(unit, []).append(column)
+    return "; ".join(f"{', '.join(names)}: {unit}" for unit, names in columns.items())
+
+
 def _input_files(args):
     """Return (file, zenith, azimuth, run number) of each selected camera-event file."""
     if args.get("input_files"):
         return [_file_job(path) for path in args["input_files"]]
     production_path = args["production_path"]
-    selections = args.get("select")
-    manifests = filter_manifests(discover_manifests(production_path), selections or [])
-    if not manifests:
-        raise ValueError(f"No matching production jobs in {production_path}.")
-    listed = manifests[0].data.get("files", {})
-    file_type = next((name for name in EVENT_FILE_TYPES if listed.get(name)), EVENT_FILE_TYPES[0])
     selection = select_file_groups(
         production_path,
-        selections=selections,
-        file_type=file_type,
+        selections=args.get("select"),
+        file_type=EVENT_FILE_TYPES,
         require_complete_runs=args.get("require_complete_runs", False),
         job_grid_file=args.get("job_grid_file"),
     )
+    if not selection["groups"]:
+        raise ValueError(f"No matching production jobs in {production_path}.")
     return [
         (
             file,
@@ -162,46 +164,51 @@ def analyse_file(job, telescopes, picture, boundary):
     dict
         Column arrays by telescope name. Images removed by the cleaning have nan parameters.
     """
-    path, zenith, azimuth, run_number = job
+    path = job[0]
     names = get_sim_telarray_telescope_id_to_telescope_name_mapping(path)
     cameras, result = {}, {}
     with SimTelFile(str(path)) as stream:
-        telescope_ids = [int(value) for value in stream.header["tel_id"]]
+        indices = {int(value): index for index, value in enumerate(stream.header["tel_id"])}
         for event in stream:
-            # telescope_events also holds telescopes read out without having triggered
-            triggered = [
-                int(value) for value in event["trigger_information"]["triggered_telescopes"]
-            ]
-            shower = _shower(event)
-            for telescope_id in triggered:
-                name = names.get(telescope_id)
-                if name is None or (telescopes and name not in telescopes):
-                    continue
-                if telescope_id not in cameras:
-                    cameras[telescope_id] = _camera(stream.telescope_descriptions[telescope_id])
-                # no list for NSB-only triggers with a handful of photo-electrons
-                photoelectrons = (event.get("photoelectrons") or {}).get(
-                    telescope_ids.index(telescope_id)
-                )
-                parameters = _analyse_image(
-                    photoelectrons, cameras[telescope_id], picture, boundary
-                )
-                _append(
-                    result,
-                    name,
-                    {
-                        "run": run_number,
-                        "event_id": event["event_id"],
-                        "multiplicity": len(triggered),
-                        "n_pixels": 0,
-                        "zenith": zenith,
-                        "azimuth": azimuth,
-                        **shower,
-                        **dict.fromkeys(ip.PARAMETERS, np.nan),
-                        **(parameters or {}),
-                    },
-                )
+            for name, row in _event_rows(
+                event, stream, (names, indices, cameras), (job, telescopes, picture, boundary)
+            ):
+                if name not in result:
+                    result[name] = {key: [] for key in _COLUMNS}
+                for key, column in result[name].items():
+                    column.append(row[key])
     return {name: _as_arrays(columns) for name, columns in result.items()}
+
+
+def _event_rows(event, stream, lookups, settings):
+    """Yield (telescope name, row) for each selected triggered telescope of an event."""
+    names, indices, cameras = lookups
+    (_, zenith, azimuth, run_number), telescopes, picture, boundary = settings
+    # telescope_events also holds telescopes read out without having triggered
+    triggered = [int(value) for value in event["trigger_information"]["triggered_telescopes"]]
+    shower = _shower(event)
+    for telescope_id in triggered:
+        name = names.get(telescope_id)
+        if name is None or (telescopes and name not in telescopes):
+            continue
+        if telescope_id not in cameras:
+            cameras[telescope_id] = _camera(stream.telescope_descriptions[telescope_id])
+        # no list for NSB-only triggers with a handful of photo-electrons
+        photoelectrons = (event.get("photoelectrons") or {}).get(indices[telescope_id])
+        yield (
+            name,
+            {
+                "run": run_number,
+                "event_id": event["event_id"],
+                "multiplicity": len(triggered),
+                "n_pixels": 0,
+                "zenith": zenith,
+                "azimuth": azimuth,
+                **shower,
+                **dict.fromkeys(ip.PARAMETERS, np.nan),
+                **_analyse_image(photoelectrons, cameras[telescope_id], picture, boundary),
+            },
+        )
 
 
 def _shower(event):
@@ -218,18 +225,9 @@ def _shower(event):
 def _as_arrays(columns):
     """Return the columns of one telescope as compact arrays."""
     return {
-        key: np.asarray(column, dtype=np.int64 if key in _INTEGER_COLUMNS else np.float32)
+        key: np.asarray(column, dtype=np.int64 if key in IMAGE_INTEGER_COLUMNS else np.float32)
         for key, column in columns.items()
     }
-
-
-def _append(result, telescope, values):
-    """Append the values of one image to the columns of its telescope."""
-    columns = result.setdefault(
-        telescope, {key: [] for key in (*_INTEGER_COLUMNS, *_FLOAT_COLUMNS)}
-    )
-    for key, column in columns.items():
-        column.append(values[key])
 
 
 def _camera(description):
@@ -244,9 +242,9 @@ def _camera(description):
 
 
 def _analyse_image(photoelectrons, camera, picture, boundary):
-    """Return the parameters of one photo-electron list, None if nothing survives cleaning."""
+    """Return the parameters of one photo-electron list, empty if nothing survives cleaning."""
     if photoelectrons is None:
-        return None
+        return {}
     x, y, neighbours = camera
     pixels = np.asarray(photoelectrons["pixel_id"], dtype=np.int64)
     valid = (pixels >= 0) & (pixels < x.size)
@@ -256,13 +254,13 @@ def _analyse_image(photoelectrons, camera, picture, boundary):
         pixels, weights=np.asarray(photoelectrons["time"], dtype=float)[valid], minlength=x.size
     )
     times = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
-    return ip.image_parameters(counts, times, x, y, neighbours, picture, boundary)
+    return ip.image_parameters(counts, times, x, y, neighbours, picture, boundary) or {}
 
 
 def _write_table(path, parts, meta):
     """Write the concatenated columns of one telescope."""
     table = Table(meta=meta)
-    for key in (*_INTEGER_COLUMNS, *_FLOAT_COLUMNS):
+    for key in _COLUMNS:
         table[key] = np.concatenate([part[key] for part in parts])
     path.parent.mkdir(parents=True, exist_ok=True)
     table.write(

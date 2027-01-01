@@ -76,12 +76,20 @@ def test_scaled_candidate_is_flagged(tmp_test_directory):
     assert not changes[f"distance ({NAME})"]["advisory"]
 
 
+def _without_size():
+    table = _table()
+    table.remove_column("size")
+    return table
+
+
 @pytest.mark.parametrize(
     ("candidate", "message"),
     [
         (_table(zenith=40.0), "missing in"),
         (_table(events=1), "fewer than two images"),
         (_table(first_event=49), "no comparable images"),
+        (_table()[:0], "contain no images"),
+        (_without_size(), "lack column(s): size"),
     ],
 )
 def test_incomplete_comparisons(tmp_test_directory, candidate, message):
@@ -89,23 +97,6 @@ def test_incomplete_comparisons(tmp_test_directory, candidate, message):
 
     assert not complete
     assert message in result["diagnostics"][-1]
-
-
-def test_table_without_images_is_incomplete(tmp_test_directory):
-    complete, result = _compare(tmp_test_directory, _table(), _table()[:0])
-
-    assert not complete
-    assert "contain no images" in result["diagnostics"][-1]
-
-
-def test_table_without_metric_is_incomplete(tmp_test_directory):
-    candidate = _table()
-    candidate.remove_column("size")
-
-    complete, result = _compare(tmp_test_directory, _table(), candidate)
-
-    assert not complete
-    assert "lack column(s): size" in result["diagnostics"][-1]
 
 
 def test_empty_baseline_is_incomplete(tmp_test_directory):

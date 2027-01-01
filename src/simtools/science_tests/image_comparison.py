@@ -13,7 +13,7 @@ from scipy import stats
 
 from simtools.camera.image_parameters import PARAMETERS
 from simtools.io import science_products
-from simtools.science_tests import comparison_io
+from simtools.science_tests import comparison_io, equivalence
 from simtools.visualization import plot_image_parameters as plots
 
 _logger = logging.getLogger(__name__)
@@ -22,17 +22,6 @@ _logger = logging.getLogger(__name__)
 DEFAULT_TOLERANCES = {"size": 0.01, "width": 0.01, "length": 0.01, "time_gradient": 0.01}
 #: Family-wise significance level of the Holm-corrected Kolmogorov-Smirnov tests.
 DISTRIBUTION_ALPHA = 0.001
-#: Quantities recorded without a margin.
-RECORDED = ("distance", "skewness", "multiplicity")
-_SHOWER = ("energy", "h_first_int", "xcore", "ycore")
-_Z90 = 1.6448536269514722
-_UNITS = {
-    "size": "p.e.",
-    "width": "deg",
-    "length": "deg",
-    "distance": "deg",
-    "time_gradient": "ns/deg",
-}
 
 
 def compare(args, tolerances, result, pdf_pages):
@@ -151,7 +140,7 @@ def matched_rows(reference, candidate):
         Row indices of the reference and the candidate, or None if the images cannot be
         paired (no common event, repeated keys or different showers).
     """
-    required = (*_SHOWER, "azimuth", "run", "event_id")
+    required = (*science_products.IMAGE_SHOWER_COLUMNS, "azimuth", "run", "event_id")
     if any(name not in table.colnames for table in (reference, candidate) for name in required):
         _logger.warning("Images not paired: tables do not identify the showers.")
         return None
@@ -164,7 +153,7 @@ def matched_rows(reference, candidate):
         return None
     if not all(
         np.allclose(reference[name][first], candidate[name][second], rtol=1e-5, atol=0)
-        for name in _SHOWER
+        for name in science_products.IMAGE_SHOWER_COLUMNS
     ):
         _logger.warning("Images not paired: common events are different showers.")
         return None
@@ -230,14 +219,16 @@ def _judge(change, metric, zenith, tolerance):
     change |= {
         "metric": metric,
         "zenith_deg": zenith,
-        "unit": _UNITS.get(metric, ""),
+        "unit": science_products.IMAGE_UNITS.get(metric, ""),
         "tolerance": tolerance,
         "advisory": False,
     }
     if tolerance is None:
         return change
     relative, error = change["relative"], change["relative_standard_error"]
-    change["advisory"] = relative is None or bool(abs(relative) + _Z90 * error > tolerance)
+    change["advisory"] = relative is None or bool(
+        abs(relative) + equivalence.Z90 * error > tolerance
+    )
     return change
 
 

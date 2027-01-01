@@ -128,6 +128,12 @@ def _args(tmp_test_directory, **kwargs):
     } | kwargs
 
 
+@pytest.fixture
+def in_process(mocker):
+    """Run the file analysis in threads, which can see the fake camera file."""
+    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+
+
 def _production(tmp_test_directory, runs=((4, 180.0),), file_type="sim_telarray"):
     """Write job manifests (run number, azimuth angle in deg) of a production."""
     production = Path(tmp_test_directory) / "production"
@@ -141,8 +147,7 @@ def _production(tmp_test_directory, runs=((4, 180.0),), file_type="sim_telarray"
     return str(production)
 
 
-def test_write_and_read_image_parameters(mocker, camera_file, tmp_test_directory, caplog):
-    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+def test_write_and_read_image_parameters(in_process, camera_file, tmp_test_directory, caplog):
     output = Path(tmp_test_directory) / "images"
     args = _args(
         tmp_test_directory,
@@ -165,8 +170,7 @@ def test_write_and_read_image_parameters(mocker, camera_file, tmp_test_directory
     assert len(science_products.read_image_parameters(written[0])) == 3
 
 
-def test_write_image_parameters_from_files(mocker, camera_file, tmp_test_directory):
-    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+def test_write_image_parameters_from_files(in_process, camera_file, tmp_test_directory):
     args = _args(tmp_test_directory, production_path=None, input_files=["a.simtel.zst"])
 
     written = gi.write_image_parameters(args)
@@ -177,8 +181,7 @@ def test_write_image_parameters_from_files(mocker, camera_file, tmp_test_directo
     assert table["azimuth"].tolist() == [180.0] * 3
 
 
-def test_write_image_parameters_keeps_configurations(mocker, camera_file, tmp_test_directory):
-    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+def test_write_image_parameters_keeps_configurations(in_process, camera_file, tmp_test_directory):
     production = _production(tmp_test_directory, runs=((4, 180.0), (4, 0.0)))
 
     written = gi.write_image_parameters(
@@ -190,8 +193,7 @@ def test_write_image_parameters_keeps_configurations(mocker, camera_file, tmp_te
     assert table["run"].tolist() == [4] * 6
 
 
-def test_write_image_parameters_errors(mocker, camera_file, tmp_test_directory):
-    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+def test_write_image_parameters_errors(in_process, camera_file, tmp_test_directory):
     production = _production(tmp_test_directory)
     args = _args(tmp_test_directory, production_path=production)
     with pytest.raises(ValueError, match="No triggered telescope images"):
