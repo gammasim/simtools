@@ -191,8 +191,21 @@ TOPICS = (
         "Atmospheric profiles and transmission of the site models; independent of the "
         "simulation chain.",
         "runner:{site}/compare.atmospheres",
-        ("atmosphere_summary.json",),
+        ("atmosphere_summary.json", "atmosphere_variants.ecsv"),
         plots.atmosphere_numbers,
+        chain_independent=True,
+        page="environment",
+    ),
+    Topic(
+        "site_checks",
+        "Site checks",
+        _SITE,
+        ("site.checks",),
+        "Height convention, UTM reference points, extinction and dark-sky NSB of the site "
+        "model. Recorded values; limits are advisory.",
+        "runner:{site}/site.checks",
+        ("site_checks.json",),
+        plots.plot_site_checks,
         chain_independent=True,
         page="environment",
     ),
@@ -498,7 +511,7 @@ def _write_entity(entity, sources, output, header):
             pages.setdefault(topic.page, []).append(text)
             statuses[topic.key] = status
             rows.append([_topic_link(topic), status])
-        elif topic.page and not any(page_directory.iterdir()):
+        elif topic.page and topic.page not in pages and not any(page_directory.iterdir()):
             page_directory.rmdir()
     status = worst(list(statuses.values())) or "no tests"
     suites = next((source.suites for source in sources if source.suites), {})
