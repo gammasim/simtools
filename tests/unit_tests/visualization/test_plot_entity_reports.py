@@ -311,6 +311,21 @@ def test_atmosphere_synthetic_variants(tmp_test_directory):
 
     assert figure.is_file()
     assert [row["Atmosphere"] for row in rows] == ["aerosol and volcanic"] * 2
+    assert plots.atmosphere_numbers({"release": (summary, variants)}) == (None, rows[:1])
+
+
+def test_extinction_source_references(tmp_test_directory):
+    figure = plots._plot_extinction(
+        {
+            "first": [{"wavelength": 350, "model": 0.55, "patat": 0.5}],
+            "second": [{"wavelength": 350, "model": 0.54, "patat": 0.6}],
+        }
+    )
+    upper, lower = figure.axes
+    assert "Patat et al. 2011 (second)" in upper.get_legend_handles_labels()[1]
+    np.testing.assert_allclose(lower.lines[0].get_ydata(), [1.1])
+    np.testing.assert_allclose(lower.lines[1].get_ydata(), [0.9])
+    plots._save(figure, Path(tmp_test_directory) / "ratios.png")
 
 
 @pytest.mark.parametrize("with_extinction", [True, False])

@@ -1,48 +1,76 @@
 """Tests for the site-parameter check application."""
 
-from types import SimpleNamespace
-from unittest.mock import Mock
+import json
+import sys
+from pathlib import Path
 
 import astropy.units as u
 import pytest
+from astropy.table import Table
 
 from simtools.applications import validate_site_parameters as app
 
 
-@pytest.mark.parametrize(
-    ("site", "model_version", "has_extinction"),
-    [("North", "8.0.0", False), ("South", ["8.0.0"], True)],
-)
-def test_main(mocker, tmp_test_directory, site, model_version, has_extinction):
-    reader = Mock()
+@pytest.mark.parametrize(("site", "pressure"), [("North", True), ("South", True), ("South", False)])
+def test_main(monkeypatch, tmp_test_directory, mock_model_reader, model_version, site, pressure):
+    output = Path(tmp_test_directory)
+    reader = mock_model_reader
+    parameters = reader.get_model_parameters(site, None, "sites", model_version)
+    for name, value in [("latitude", -24.0), ("longitude", -70.0)]:
+        parameters[f"reference_point_{name}"] = dict(
+            parameters["reference_point_altitude"], value=value, unit="deg"
+        )
     reader.get_array_elements.return_value = ["LSTN-01", "LSTN-02", "LSTS-01"]
-    position = {"value": [1.0, 2.0, 3.0]}
-    reader.get_model_parameters.side_effect = lambda _site, name, *_args, **_kwargs: (
-        {}
-        if name == "LSTN-02"
-        else {"array_element_position_ground": position, "array_element_position_utm": position}
+    reader.get_model_parameters.side_effect = lambda site, name, *args, **kwargs: (
+        {} if name == "LSTN-02" else parameters
     )
-    context = SimpleNamespace(
-        args={"site": site, "model_version": model_version},
-        model_reader=reader,
-        paths=Mock(),
+    profile = Table({"altitude": [0, 3, 100] * u.km})
+    if pressure:
+        profile["pressure"] = [1013, 700, 1] * u.mbar
+    tables = {
+        "atmospheric_profile": profile,
+        "atmospheric_transmission": Table(
+            {
+                "wavelength": [300, 600] * u.nm,
+                "altitude": [100, 100] * u.km,
+                "extinction": [0.8, 0.1],
+            }
+        ),
+        "nsb_reference_spectrum": Table(
+            {
+                "wavelength": [300, 600] * u.nm,
+                "differential_photon_rate": [5, 5] / (u.nm * u.s * u.sr * u.m**2),
+            }
+        ),
+    }
+    by_file = {parameters[name]["value"]: table for name, table in tables.items()}
+    reader.get_parameter_table.side_effect = lambda parameter: by_file[parameter["value"]]
+    monkeypatch.setattr(
+        "simtools.application.model_reader.create_model_reader", lambda **kwargs: reader
     )
-    context.paths.get_output_directory.return_value = tmp_test_directory
-    mocker.patch.object(app.APPLICATION.__class__, "start", return_value=context)
-    site_model = mocker.patch.object(app, "SiteModel").return_value
-    site_model.get_parameter_value_with_unit.return_value = 28.0 * u.deg
-    checks = mocker.patch.object(app, "site_checks")
-    checks.geopotential_checks.return_value = [1]
-    checks.reference_point_checks.return_value = [2]
-    checks.extinction_checks.return_value = ([3], ["spectrum"])
-    checks.dark_sky_checks.return_value = [4]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "simtools-validate-site-parameters",
+            "--site",
+            site,
+            "--model_version",
+            model_version,
+            "--output_path",
+            str(output),
+        ],
+    )
 
     app.main()
 
-    positions = checks.reference_point_checks.call_args.args[-1]
-    expected_name = "LSTN-01" if site == "North" else "LSTS-01"
-    assert list(positions) == [expected_name]
-    expected = [1, 2, 3, 4] if has_extinction else [1, 2, 4]
-    checks.write_site_checks.assert_called_once_with(
-        site, "8.0.0", expected, ["spectrum"] if has_extinction else [], tmp_test_directory
-    )
+    summary = json.loads(next(output.rglob("site_checks.json")).read_text(encoding="utf-8"))
+    assert summary["site"] == site
+    assert summary["model_version"] == model_version
+    expected = {"geopotential", "reference_point", "nsb"}
+    if site == "South":
+        expected.add("extinction")
+    assert {row["check"] for row in summary["checks"]} == expected
+    telescope = "LSTN-01" if site == "North" else "LSTS-01"
+    assert any(f"1 telescopes (max, {telescope})" in row["quantity"] for row in summary["checks"])
+    assert len(summary["extinction"]) == (5 if site == "South" and pressure else 0)

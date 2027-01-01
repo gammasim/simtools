@@ -253,9 +253,18 @@ def _rayleigh_optical_depth(wavelength):
 
 def patat_at_south_site(profile):
     """Return the Patat extinction (mag) moved from 2635 m to 2150 m by the Rayleigh term."""
+    if "pressure" not in profile.colnames or len(profile) == 0:
+        return np.full(len(PATAT_WAVELENGTH), np.nan)
     altitude = u.Quantity(profile["altitude"], u.km).to_value(u.km)
     pressure = u.Quantity(profile["pressure"], u.mbar).to_value(u.mbar)
-    high, low = np.interp([PATAT_ALTITUDE, SOUTH_ALTITUDE], altitude, pressure)
+    order = np.argsort(altitude)
+    high, low = np.interp(
+        [PATAT_ALTITUDE, SOUTH_ALTITUDE],
+        altitude[order],
+        pressure[order],
+        left=np.nan,
+        right=np.nan,
+    )
     rayleigh = _rayleigh_optical_depth(PATAT_WAVELENGTH) / RAYLEIGH_PRESSURE * (low - high)
     return np.asarray(PATAT_EXTINCTION) + rayleigh * MAG_PER_NEPER
 
@@ -276,18 +285,32 @@ def extinction_checks(transmission, profile):
     tuple
         Check rows, and one row per wavelength with model and Patat extinction.
     """
+    patat = patat_at_south_site(profile)
+    if not np.all(np.isfinite(patat)):
+        reason = "Patat comparisons unavailable (need pressure at 2150 m and 2635 m)"
+        return [_row("extinction", reason, len(patat))], []
     altitude = u.Quantity(transmission["altitude"], u.km).to_value(u.km)
     top = np.isclose(altitude, altitude.max(), rtol=0, atol=1e-9)
     wavelength = u.Quantity(transmission["wavelength"], u.nm).to_value(u.nm)[top]
     depth = np.asarray(transmission["extinction"], dtype=float)[top]
     order = np.argsort(wavelength)
-    model = np.interp(PATAT_WAVELENGTH, wavelength[order], depth[order]) * MAG_PER_NEPER
-    patat = patat_at_south_site(profile)
+    model = MAG_PER_NEPER * np.interp(
+        PATAT_WAVELENGTH, wavelength[order], depth[order], left=np.nan, right=np.nan
+    )
     difference = model - patat
     spectrum = [
         {"wavelength": nm, "model": float(m), "patat": float(p), "difference": float(d)}
         for nm, m, p, d in zip(PATAT_WAVELENGTH, model, patat, difference)
+        if np.isfinite(d)
     ]
+    missing = [str(nm) for nm, d in zip(PATAT_WAVELENGTH, difference) if not np.isfinite(d)]
+    unavailable = []
+    if missing:
+        reason = f"Patat comparisons unavailable at {', '.join(missing)} nm"
+        unavailable.append(_row("extinction", reason, len(missing)))
+    if not spectrum:
+        return unavailable, []
+    difference = difference[np.isfinite(difference)]
     rows = [
         _row(
             "extinction",
@@ -303,7 +326,7 @@ def extinction_checks(transmission, profile):
             np.sum(np.abs(difference) <= PATAT_UNCERTAINTY),
         ),
     ]
-    return rows, spectrum
+    return rows + unavailable, spectrum
 
 
 def dark_sky_checks(spectrum):

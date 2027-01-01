@@ -573,6 +573,8 @@ def atmosphere_numbers(sources, output=None):
                     "Max. transmission difference": _finite(values["max_transmission_difference"]),
                 }
             )
+    if output is None:
+        return None, rows
     return _plot_atmosphere_variants(sources, output), rows
 
 
@@ -625,7 +627,9 @@ def plot_site_checks(sources, output):
         if content.get("extinction"):
             spectra[label] = content["extinction"]
         rows.extend(_site_check_row(label, check) for check in content["checks"])
-    return _plot_extinction(spectra, output), rows
+    if not spectra:
+        return None, rows
+    return _save(_plot_extinction(spectra), output), rows
 
 
 def _site_check_row(label, check):
@@ -642,23 +646,19 @@ def _site_check_row(label, check):
     }
 
 
-def _plot_extinction(spectra, output):
+def _plot_extinction(spectra):
     """Plot the model extinction of each source against the Patat measurement."""
-    if not spectra:
-        return None
     figure, axes = _figure(1)
-    measured = next(iter(spectra.values()))
-    wavelength = [row["wavelength"] for row in measured]
-    patat = [row["patat"] for row in measured]
-    axes[0][0].plot(wavelength, patat, "o", color=_MEASURED_COLOR, label="Patat et al. 2011")
     for index, (label, spectrum) in enumerate(spectra.items()):
         x = [row["wavelength"] for row in spectrum]
         y = [row["model"] for row in spectrum]
         axes[0][0].plot(x, y, marker="o", color=_color(index), label=label)
-        xr, ratio = _ratio(wavelength, patat, x, y)
+        patat = [row["patat"] for row in spectrum]
+        axes[0][0].plot(x, patat, "x", color=_color(index), label=f"Patat et al. 2011 ({label})")
+        xr, ratio = _ratio(x, patat, x, y)
         axes[1][0].plot(xr, _clip(ratio), marker="o", color=_color(index))
     axes[0][0].set_ylabel("Vertical extinction (mag)")
     axes[0][0].grid(alpha=0.3)
     axes[0][0].legend(fontsize=7)
     _ratio_axis(axes[1][0], "Patat", "Wavelength (nm)")
-    return _save(figure, output)
+    return figure

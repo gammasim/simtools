@@ -115,3 +115,40 @@ def test_write_site_checks(tmp_test_directory):
         "checks": [],
         "extinction": [],
     }
+
+
+def test_descending_profile(profile):
+    np.testing.assert_allclose(
+        site_checks.patat_at_south_site(profile[::-1]), site_checks.patat_at_south_site(profile)
+    )
+
+
+@pytest.mark.parametrize("indices", [[0, 1], [2, 3]])
+def test_missing_pressure_height(profile, indices):
+    rows, spectrum = site_checks.extinction_checks(Table(), profile[indices])
+    assert not spectrum
+    assert "unavailable" in rows[0]["quantity"]
+    assert rows[0]["within"] is None
+
+
+@pytest.mark.parametrize("start", [350, 610])
+def test_limited_extinction_coverage(profile, start):
+    table = Table(
+        {
+            "wavelength": [300, start, start + 160, 700] * u.nm,
+            "altitude": [2, 100, 100, 2] * u.km,
+            "extinction": [0, 0, 0, 0],
+        }
+    )
+    rows, spectrum = site_checks.extinction_checks(table, profile)
+    assert "332.5" in rows[-1]["quantity"]
+    assert "597.5" in rows[-1]["quantity"]
+    if start == 610:
+        assert not spectrum
+        assert len(rows) == 1
+        assert np.isclose(rows[0]["value"], 5)
+    else:
+        assert [row["wavelength"] for row in spectrum] == list(site_checks.PATAT_WAVELENGTH[1:4])
+        assert np.isclose(rows[0]["value"], site_checks.patat_at_south_site(profile)[1])
+        assert "(of 3)" in rows[1]["quantity"]
+        assert np.isclose(rows[-1]["value"], 2)
