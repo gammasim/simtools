@@ -193,7 +193,8 @@ def _event_rows(event, stream, lookups, settings):
             continue
         if telescope_id not in cameras:
             cameras[telescope_id] = _camera(stream.telescope_descriptions[telescope_id])
-        # no list for NSB-only triggers with a handful of photo-electrons
+        # sim_telarray keys the photo-electron lists by telescope index (position in the file
+        # header), not by telescope ID; no list for NSB-only triggers
         photoelectrons = (event.get("photoelectrons") or {}).get(indices[telescope_id])
         yield (
             name,

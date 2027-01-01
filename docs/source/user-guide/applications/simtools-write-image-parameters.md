@@ -36,3 +36,10 @@ The tables are compared with `simtools-compare-science-results --comparison_type
    :application: write_image_parameters
    :no-heading:
 ```
+
+## Example
+
+```{eval-rst}
+.. simtools-integration-example::
+   :file: write_image_parameters.yml
+```

@@ -91,8 +91,8 @@ def hillas(x, y, weights, times=None):
     -------
     dict or None
         ``size`` (sum of weights), ``distance`` of the centre of gravity from the origin,
-        ``width``, ``length``, ``skewness`` (third moment along the major axis, which points away
-        from the origin, in units of length cubed), ``time_gradient`` (weighted least-squares slope
+        ``width``, ``length``, ``skewness`` (standardized third moment along the major axis, which
+        points away from the origin; dimensionless), ``time_gradient`` (weighted least-squares slope
         of the time along the major axis, nan without two timed positions) and ``n_pixels``.
         None for fewer than ``MIN_PIXELS`` pixels or an image without spread.
     """

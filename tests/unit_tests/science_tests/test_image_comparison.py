@@ -87,7 +87,6 @@ def _without_size():
     [
         (_table(zenith=40.0), "missing in"),
         (_table(events=1), "fewer than two images"),
-        (_table(first_event=49), "no comparable images"),
         (_table()[:0], "contain no images"),
         (_without_size(), "lack column(s): size"),
     ],
@@ -97,6 +96,14 @@ def test_incomplete_comparisons(tmp_test_directory, candidate, message):
 
     assert not complete
     assert message in result["diagnostics"][-1]
+
+
+def test_single_common_event_gives_unpaired_comparison(tmp_test_directory):
+    complete, result = _compare(tmp_test_directory, _table(), _table(first_event=49))
+
+    changes = result["comparisons"]["LSTN-01"]["changes"]
+    assert complete
+    assert not changes[f"size ({NAME})"]["paired"]
 
 
 def test_empty_baseline_is_incomplete(tmp_test_directory):
@@ -168,6 +175,27 @@ def test_mean_change_of_zero_reference():
 
     assert change["relative"] is None
     assert image_comparison._judge(change, "size", 20.0, 0.01)["advisory"]
+
+
+def test_mean_change_keeps_unmatched_images_in_means():
+    reference = np.array([1.0, 2.0, 3.0, 10.0])
+    candidate = np.array([2.0, 3.0, 4.0, 20.0])
+    change = image_comparison.mean_change(reference, candidate, (np.arange(3), np.arange(3)))
+
+    assert change["paired"]
+    assert np.isclose(change["baseline"], 4.0)
+    assert np.isclose(change["candidate"], 7.25)
+    assert change["count"] == 4
+    assert np.isclose(change["standard_error"], 0.0)
+
+
+def test_mean_change_falls_back_to_independent_error():
+    reference = np.array([1.0, 2.0, 3.0])
+    candidate = np.array([2.0, 3.0, 5.0])
+    change = image_comparison.mean_change(reference, candidate, (np.array([0]), np.array([0])))
+
+    assert not change["paired"]
+    assert change["standard_error"] > 0
 
 
 def test_holm_rejected():

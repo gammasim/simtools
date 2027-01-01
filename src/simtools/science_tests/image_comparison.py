@@ -103,11 +103,9 @@ def _compare_zenith(zenith, tables, tolerances, changes, diagnostics):
         if min(values.size for values in finite) < 2:
             diagnostics.append(f"{metric} ({name}): fewer than two images.")
             continue
-        change = mean_change(before, after, pairs)
-        if change is None:
-            diagnostics.append(f"{metric} ({name}): no comparable images.")
-            continue
-        changes[f"{metric} ({name})"] = _judge(change, metric, zenith, tolerances.get(metric))
+        changes[f"{metric} ({name})"] = _judge(
+            mean_change(before, after, pairs), metric, zenith, tolerances.get(metric)
+        )
         if metric in PARAMETERS:
             pvalues[metric] = float(stats.ks_2samp(*finite).pvalue)
     if pvalues:
@@ -175,29 +173,29 @@ def mean_change(reference, candidate, pairs):
     Parameters
     ----------
     reference, candidate : numpy.ndarray
-        Values of all images; non-finite values are ignored.
+        Values of all images; non-finite values are ignored in the means.
     pairs : tuple or None
-        Matched row indices for the paired standard error, None for independent samples.
+        Matched row indices for the paired standard error of the difference, None for
+        independent samples. Fewer than two finite matched pairs also give the independent error.
 
     Returns
     -------
     dict or None
         Means, absolute and relative differences and standard errors; None without two values.
     """
+    matched = None
     if pairs is not None:
-        reference, candidate = reference[pairs[0]], candidate[pairs[1]]
-        finite = np.isfinite(reference) & np.isfinite(candidate)
-        reference, candidate = reference[finite], candidate[finite]
-    else:
-        reference = reference[np.isfinite(reference)]
-        candidate = candidate[np.isfinite(candidate)]
+        matched = candidate[pairs[1]] - reference[pairs[0]]
+        matched = matched[np.isfinite(matched)]
+    reference = reference[np.isfinite(reference)]
+    candidate = candidate[np.isfinite(candidate)]
     if min(reference.size, candidate.size) < 2:
         return None
     before, after = float(reference.mean()), float(candidate.mean())
     scale = float(np.abs(reference).mean())
-    if pairs is not None:
-        difference = candidate - reference
-        error = float(difference.std(ddof=1) / np.sqrt(difference.size))
+    paired = matched is not None and matched.size >= 2
+    if paired:
+        error = float(matched.std(ddof=1) / np.sqrt(matched.size))
     else:
         error = float(
             np.sqrt(reference.var(ddof=1) / reference.size + candidate.var(ddof=1) / candidate.size)
@@ -209,7 +207,7 @@ def mean_change(reference, candidate, pairs):
         "standard_error": error,
         "relative": (after - before) / scale if scale else None,
         "relative_standard_error": error / scale if scale else None,
-        "paired": pairs is not None,
+        "paired": paired,
         "count": int(min(reference.size, candidate.size)),
     }
 
