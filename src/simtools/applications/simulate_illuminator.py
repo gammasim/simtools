@@ -7,6 +7,7 @@ from simtools.chain.light_source_simulation import simulate_illuminators
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import positive_quantity, scientific_int
 from simtools.runtime import software_catalog
+from simtools.science_tests import illuminator
 
 _LIGHT_SOURCE_GEOMETRY_GROUP = (
     "Configurable light source position and pointing (override simulation model values)"
@@ -16,6 +17,15 @@ _ARGUMENTS = (
     cli.ArgumentDefinition(
         "write_hdata",
         help="Write sim_telarray hdata histogram files.",
+        action="store_true",
+        default=False,
+    ),
+    cli.ArgumentDefinition(
+        "image_summary",
+        help=(
+            "Write photoelectrons, centroid, length and width of the camera images and the "
+            "photoelectrons per pixel to the output path (single-pair mode, one wavelength)."
+        ),
         action="store_true",
         default=False,
     ),
@@ -78,6 +88,10 @@ _ARGUMENTS = (
 
 def _validate_pair_selection(args_dict, _config_sources, parser):
     """Require one illuminator and one telescope unless all pairs are simulated."""
+    if args_dict.get("image_summary") and args_dict.get("simulate_all"):
+        parser.error("--image_summary requires single-pair mode.")
+    elif args_dict.get("image_summary") and len(args_dict.get("wavelength") or []) != 1:
+        parser.error("--image_summary requires exactly one --wavelength.")
     if args_dict.get("simulate_all"):
         return
     if not args_dict.get("light_source") or not args_dict.get("telescope"):
@@ -118,7 +132,10 @@ APPLICATION = ApplicationDefinition.for_module(
 
 def main():
     """See CLI description."""
-    simulate_illuminators(APPLICATION.start())
+    context = APPLICATION.start()
+    simulate_illuminators(context)
+    if context.args.get("image_summary"):
+        illuminator.write_image_summary(context)
 
 
 if __name__ == "__main__":

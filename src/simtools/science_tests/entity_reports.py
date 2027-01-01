@@ -18,11 +18,13 @@ from tempfile import TemporaryDirectory
 
 from simtools.runtime.provenance import IMAGE_KEY, SOFTWARE_VERSIONS
 from simtools.science_tests import definitions as defs
+from simtools.science_tests import illuminator
 from simtools.science_tests.execution import selected_telescopes
 from simtools.science_tests.mirror_structure import CURVE_PATTERN, SUMMARY_PATTERN
 from simtools.science_tests.reports import SUMMARY_FILE
 from simtools.visualization import plot_calibration_devices as calibration_plots
 from simtools.visualization import plot_entity_reports as plots
+from simtools.visualization import plot_illuminator
 from simtools.visualization import plot_image_parameters as image_plots
 
 logger = logging.getLogger(__name__)
@@ -176,6 +178,17 @@ TOPICS = (
         "runner:{site}/flasher_response.scan/{entity}",
         ("flasher_response_summary.ecsv",),
         plots.plot_flasher_response,
+    ),
+    Topic(
+        "illuminator",
+        "Illuminator",
+        _TELESCOPE,
+        ("illuminator", "compare.illuminator"),
+        "Camera image of a distant illuminator. The obdeect flavour uses obdeect for the light "
+        "source, atmosphere and optics, and sim_telarray for the camera.",
+        "products:{site}/illuminator/{entity}",
+        (illuminator.SUMMARY_FILE, illuminator.PIXEL_FILE),
+        plot_illuminator.plot_report,
     ),
     Topic(
         "flasher_dc",

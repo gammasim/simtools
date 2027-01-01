@@ -83,6 +83,13 @@ candidate against its CURVED reference) and `telescope_transmission` (1e-6). The
 atmosphere differs between sim_telarray (plane-parallel) and obdeect (slant path); if the two
 inputs use different models, their difference is recorded without a tolerance.
 
+Use `--comparison_type illuminator` for illuminator camera images. Each input is a directory with
+one subdirectory per telescope holding the products of
+`simtools-simulate-illuminator --image_summary`. The advisory tolerances are the relative
+differences of `pe_total` (default 0.01, at least 5 standard errors), `length` and `width` (0.01),
+and the `centroid` difference in pixel pitches (0.1, and at most 5 standard errors). The reduced
+chi2 of the per-pixel image shares is recorded without a limit.
+
 Use `--comparison_type mirror_structure` for mirror and structure summaries. Each input is a
 directory with one subdirectory per telescope holding the summary of
 `simtools-validate-mirror-structure`. The advisory relative tolerances are `reflectivity`
