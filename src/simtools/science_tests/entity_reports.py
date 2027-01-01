@@ -377,10 +377,11 @@ def _products(topic, source, site, name):
         return ()
     where, relative = topic.location.split(":", 1)
     root = source.products if where == "products" else source.runner
-    directory = root / relative.format(site=site, entity=name)
+    directory = relative.format(site=site, entity=name).rstrip("/")
     paths = []
     for pattern in topic.patterns:
-        paths.extend(sorted(directory.glob(pattern)))
+        # The wildcard of a directory is expanded by the glob, not by a path join.
+        paths.extend(sorted(root.glob(f"{directory}/{pattern}" if directory else pattern)))
     return tuple(path for path in paths if path.is_file() and not path.name.endswith(".meta.yml"))
 
 

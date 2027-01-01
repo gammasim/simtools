@@ -217,7 +217,8 @@ def calculate(telescope_model, calibration_model, site_model, number_of_photons)
     distance_m = abs(request.camera_z_m - request.position_m[2])
     flasher_xy = request.position_m[:2]
     pixels = telescope_model.camera.pixels
-    x_m, y_m = (np.asarray(pixels[axis], dtype=float) / 100.0 for axis in ("x", "y"))
+    active = np.asarray(pixels["pix_on"], dtype=bool)
+    x_m, y_m = (np.asarray(pixels[axis], dtype=float)[active] / 100.0 for axis in ("x", "y"))
     values = illumination(x_m, y_m, flasher_xy, distance_m, light.angular_profile)
     radius, relative = radial_profile(
         np.hypot(x_m, y_m).max(), flasher_xy, distance_m, light.angular_profile

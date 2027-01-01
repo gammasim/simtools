@@ -221,3 +221,26 @@ def test_validate_calibration_device_without_device(run_context, tmp_test_direct
         calibration.validate_calibration_device(
             _arguments(model_version, "SSTS-01"), tmp_test_directory, context=run_context
         )
+
+
+def test_calculate_excludes_disabled_pixels(monkeypatch):
+    request = SimpleNamespace(
+        camera_z_m=10.0,
+        position_m=(0.0, 0.0, 0.0),
+        angular=SimpleNamespace(shape="isotropic", width_deg=0.0),
+        pulse=SimpleNamespace(shape="instantaneous", width_ns=0.0, decay_ns=0.0),
+        wavelength_nm=400.0,
+    )
+    light = SimpleNamespace(angular_profile=_PROFILE)
+    monkeypatch.setattr(calibration, "flasher_request", lambda *args: request)
+    monkeypatch.setattr(calibration, "light_source_request", lambda _: light)
+    monkeypatch.setattr(calibration, "blocked_fraction", lambda *args: 0.0)
+
+    # the disabled slot is far outside the flasher cone and would give zero illumination
+    pixels = Table({"x": [0.0, 100.0, 5000.0], "y": [0.0, 0.0, 0.0], "pix_on": [1, 1, 0]})
+    telescope = SimpleNamespace(
+        name="LSTN-01", model_version="6.0.0", camera=SimpleNamespace(pixels=pixels)
+    )
+    device = SimpleNamespace(name=_FLASHER)
+    summary, _, _ = calibration.calculate(telescope, device, None, 1)
+    assert summary["results"]["illumination_min_over_max"]["value"] > 0.9
