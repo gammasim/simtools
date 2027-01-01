@@ -89,15 +89,21 @@ def _save(figure, output):
     return output
 
 
+def _common_points(x_ref, y_ref, x, y):
+    """Return the points of ``x`` that the reference also covers, with the reference there."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    x_ref = np.asarray(x_ref, float)
+    common = np.isin(x, x_ref)
+    if not common.any():
+        return x[common], y[common], y[common]
+    return x[common], y[common], np.interp(x[common], x_ref, np.asarray(y_ref, float))
+
+
 def _ratio(x_ref, y_ref, x, y):
     """Return ``y / y_ref`` at the points of ``x`` that the reference also covers."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    common = np.isin(x, np.asarray(x_ref, float))
-    if not common.any():
-        return x[common], y[common]
-    reference = np.interp(x[common], np.asarray(x_ref, float), np.asarray(y_ref, float))
+    x, y, reference = _common_points(x_ref, y_ref, x, y)
     with np.errstate(divide="ignore", invalid="ignore"):
-        return x[common], np.where(reference != 0, y[common] / reference, np.nan)
+        return x, np.where(reference != 0, y / reference, np.nan)
 
 
 def _clip(values):
@@ -119,6 +125,9 @@ def _finite(value, digits=4):
     return None if not np.isfinite(value) else float(f"{value:.{digits}g}")
 
 
+_OPTICS_PANELS = (("d80", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"))
+
+
 def plot_optics(sources, output):
     """Plot D80 and effective area against off-axis angle (east and north directions).
 
@@ -137,30 +146,11 @@ def plot_optics(sources, output):
     tables = _read_tables(sources, reader=science_products.read_optics_file)
     if not tables:
         return None, []
-    panels = (("d80", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"))
-    figure, axes = _figure(len(panels))
-    reference = next(iter(tables))
-    for index, (label, table) in enumerate(tables.items()):
-        for column, (key, _) in enumerate(panels):
-            for direction, (name, style) in enumerate((("east", "-"), ("north", "--"))):
-                x, y = _direction(table, direction, key)
-                axes[0][column].plot(
-                    x,
-                    y,
-                    style,
-                    marker="o",
-                    color=_color(index),
-                    label=f"{label} ({name})",
-                )
-                if label == reference:
-                    continue
-                rx, ry = _direction(tables[reference], direction, key)
-                xr, ratio = _ratio(rx, ry, x, y)
-                axes[1][column].plot(xr, _clip(ratio), style, marker="o", color=_color(index))
-    for column, (_, unit) in enumerate(panels):
+    figure, axes = _figure(len(_OPTICS_PANELS))
+    for column, (key, unit) in enumerate(_OPTICS_PANELS):
+        _plot_offset_panel(axes[0][column], axes[1][column], tables, key, list(tables))
         axes[0][column].set_ylabel(unit)
         axes[0][column].grid(alpha=0.3)
-        _ratio_axis(axes[1][column], reference, "Off-axis angle (deg)")
     axes[0][0].legend(fontsize=7)
     rows = [_optics_numbers(label, table) for label, table in tables.items()]
     return _save(figure, output), rows
@@ -232,14 +222,14 @@ def plot_optics_with_extras(sources, output):
     if not extras or not tables:
         return plot_optics(scans, output)
 
-    panels = (("d80", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"), *_EXTRAS_PANELS)
+    panels = (*_OPTICS_PANELS, *_EXTRAS_PANELS)
     figure, axes = plt.subplots(
         4, 3, figsize=(16, 10), sharex="col", gridspec_kw={"height_ratios": (3, 1.3, 3, 1.3)}
     )
     labels = list(sources)
-    for column, (key, title) in enumerate(panels):
-        row, column = 2 * (column // 3), column % 3
-        data = tables if key in ("d80", "eff_area") else extras
+    for index, (key, title) in enumerate(panels):
+        row, column = 2 * (index // 3), index % 3
+        data = tables if index < len(_OPTICS_PANELS) else extras
         _plot_offset_panel(axes[row][column], axes[row + 1][column], data, key, labels)
         axes[row][column].set_ylabel(title)
         axes[row][column].grid(alpha=0.3)
@@ -279,10 +269,9 @@ def _plot_offset_panel(values, comparison, tables, key, labels):
 
 
 def _plot_delay_difference(axis, rx, ry, x, y, style, color):
-    common = np.isin(x, rx)
-    if common.any():
-        offsets = x[common]
-        axis.plot(offsets, y[common] - np.interp(offsets, rx, ry), style, color=color)
+    offsets, delay, reference = _common_points(rx, ry, x, y)
+    if offsets.size:
+        axis.plot(offsets, delay - reference, style, color=color)
 
 
 def _extras_numbers(table):
