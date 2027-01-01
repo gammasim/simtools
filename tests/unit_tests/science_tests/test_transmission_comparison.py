@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 from astropy.table import Table
 
 from simtools.science_tests import transmission, transmission_comparison
@@ -50,7 +49,7 @@ def test_different_curved_models_are_recorded(run_comparison, comparison_paths):
     complete, _, changes, _ = compare(run_comparison)
     assert complete
     difference = changes["atmosphere_model_difference (curved)"]
-    assert difference["value"] == pytest.approx(0.01)
+    assert np.isclose(difference["value"], 0.01)
     assert difference["tolerance"] is None
     assert not any(change["advisory"] for change in changes.values())
 

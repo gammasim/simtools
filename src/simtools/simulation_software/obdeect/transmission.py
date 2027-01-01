@@ -22,7 +22,7 @@ _PARAMETER = "telescope_transmission"
 
 
 def _write_stream(path, request, columns, telescope_altitude):
-    """Write one event with the photons of one telescope."""
+    """Write the photons as one event each; the event number is the input row plus one."""
     stream = import_module("obdeect.stream")
     run = {
         "run_number": 1,
@@ -39,35 +39,37 @@ def _write_stream(path, request, columns, telescope_altitude):
     telescope = {"telescope_id": _TELESCOPE_ID, "frame": stream.FRAMES["ground"]}
     with stream.Writer(str(path), "simtools-validate-transmission") as writer:
         writer.write("run", run)
-        writer.write("event", {"event_number": 1})
-        writer.write("telescope", telescope)
-        writer.write_photons(_TELESCOPE_ID, "ground", 0, columns)
-        photons = float(len(columns["wavelength"]))
-        writer.write("telescope_end", {"telescope_id": _TELESCOPE_ID, "photons": photons})
-        writer.write("event_end", {})
+        for row in range(len(columns["wavelength"])):
+            writer.write("event", {"event_number": row + 1})
+            writer.write("telescope", telescope)
+            writer.write_photons(
+                _TELESCOPE_ID,
+                "ground",
+                0,
+                {name: value[row : row + 1] for name, value in columns.items()},
+            )
+            writer.write("telescope_end", {"telescope_id": _TELESCOPE_ID, "photons": 1.0})
+            writer.write("event_end", {})
         writer.write("run_end", {})
 
 
 def _read_weights(path, count):
     """Return the weight of each of the ``count`` input photons of a propagated stream.
 
-    Photons are identified by their time column (the input row); obdeect removes photons
-    without any transmission, which get weight zero.
+    Photons are identified by the number of their event, which propagation preserves (the
+    photon time is shifted by the light-travel delay). Photons without any transmission are
+    removed by obdeect and get weight zero.
     """
     reader = import_module("obdeect.stream").Reader(str(path))
-    blocks = [record["columns"] for record in reader if record["type"] == "photons"]
     result = np.zeros(count)
-    if not blocks:
-        return result
-    rows = np.concatenate([block["t"] for block in blocks])
-    index = rows.astype(int)
-    if (
-        not np.array_equal(index, rows)
-        or np.unique(index).size != index.size
-        or np.any((index < 0) | (index >= count))
-    ):
-        raise RuntimeError(f"Cannot identify the photons of {path}.")
-    result[index] = np.concatenate([block["w"] for block in blocks])
+    row = None
+    for record in reader:
+        if record["type"] == "event":
+            row = int(record["metadata"]["event_number"]) - 1
+        elif record["type"] == "photons":
+            if row is None or not 0 <= row < count:
+                raise RuntimeError(f"Cannot identify the photons of {path}.")
+            result[row] += float(np.sum(record["columns"]["w"], dtype=np.float64))
     return result
 
 
@@ -103,7 +105,7 @@ def atmospheric_transmission(
         "y": zeros,
         "cx": np.asarray(sin_zenith, dtype=np.float32),
         "cy": zeros,
-        "t": np.arange(len(wavelength), dtype=np.float32),
+        "t": zeros,
         "zem": np.asarray(emission_altitude, dtype=np.float32),
         "w": np.ones(len(wavelength), dtype=np.float32),
         "wavelength": np.asarray(wavelength, dtype=np.float32),

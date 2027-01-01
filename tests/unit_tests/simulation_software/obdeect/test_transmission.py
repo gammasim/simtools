@@ -83,19 +83,18 @@ def test_atmospheric_transmission_failure(request_data):
         )
 
 
-@pytest.mark.parametrize("times", [[0.5], [0.0, 0.0], [3.0]])
-def test_read_weights_unidentified_photons(tmp_test_directory, times):
+@pytest.mark.parametrize("event_numbers", [[3], [0]])
+def test_read_weights_unidentified_photons(tmp_test_directory, event_numbers):
     stream = pytest.importorskip("obdeect.stream")
     path = tmp_test_directory / "bad.pst"
-    columns = {name: np.zeros(len(times), np.float32) for name in ("x", "y", "cx", "cy", "zem")}
-    columns["t"] = np.array(times, np.float32)
-    columns["w"] = np.ones(len(times), np.float32)
+    columns = {name: np.zeros(1, np.float32) for name in ("x", "y", "cx", "cy", "zem", "t")}
+    columns["w"] = np.ones(1, np.float32)
     with stream.Writer(str(path), "test") as writer:
         writer.write("run", {"run_number": 1})
-        writer.write("event", {"event_number": 1})
+        writer.write("event", {"event_number": event_numbers[0]})
         writer.write("telescope", {"telescope_id": 1, "frame": stream.FRAMES["ground"]})
         writer.write_photons(1, "ground", 0, columns)
-        writer.write("telescope_end", {"telescope_id": 1, "photons": float(len(times))})
+        writer.write("telescope_end", {"telescope_id": 1, "photons": 1.0})
         writer.write("event_end", {})
         writer.write("run_end", {})
 

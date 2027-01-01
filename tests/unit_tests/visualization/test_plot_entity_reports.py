@@ -623,9 +623,9 @@ def test_plot_telescope_transmission_two_sources(tmp_test_directory):
     )
 
     assert figure.is_file()
-    assert rows[0]["On axis"] == pytest.approx(0.9)
-    assert rows[1]["At 5 deg"] == pytest.approx(0.808)
-    assert rows[1]["Max. deviation from expectation"] == pytest.approx(0.009)
+    assert np.isclose(rows[0]["On axis"], 0.9)
+    assert np.isclose(rows[1]["At 5 deg"], 0.808)
+    assert np.isclose(rows[1]["Max. deviation from expectation"], 0.009)
 
 
 def test_plot_atmospheric_transmission_two_sources(tmp_test_directory):

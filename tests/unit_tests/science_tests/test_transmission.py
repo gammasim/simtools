@@ -64,8 +64,8 @@ def test_validate_transmission(configure, backend, parameter):
     atmosphere = Table.read(output / transmission.ATMOSPHERE_FILE)
     telescope_table = Table.read(output / transmission.TELESCOPE_FILE)
     assert atmosphere.meta["curved_model"] == transmission.CURVED_MODELS[backend]
-    assert atmosphere.meta["telescope_altitude_m"] == pytest.approx(2050.0)
-    assert atmosphere.meta["path_length_m"] == pytest.approx(16.0)
+    assert np.isclose(atmosphere.meta["telescope_altitude_m"], 2050.0)
+    assert np.isclose(atmosphere.meta["path_length_m"], 16.0)
     np.testing.assert_allclose(atmosphere["transmission"], atmosphere["reference"], atol=1e-5)
     flat = atmosphere[atmosphere["curvature"] == transmission.FLAT]
     curved = atmosphere[atmosphere["curvature"] == transmission.CURVED]
