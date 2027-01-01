@@ -129,3 +129,10 @@ same reference interpretation; its common-multiplicity requirement applies to th
 .. automodule:: simtools.camera.backends.obdeect.array_trigger
    :members:
 ```
+
+## image_parameters
+
+```{eval-rst}
+.. automodule:: simtools.camera.image_parameters
+   :members:
+```

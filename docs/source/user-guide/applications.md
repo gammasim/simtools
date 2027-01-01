@@ -140,6 +140,7 @@ simtools-validate-site-parameters <applications/simtools-validate-site-parameter
 simtools-validate-telescope-throughput <applications/simtools-validate-telescope-throughput>
 simtools-validate-transmission <applications/simtools-validate-transmission>
 simtools-validate-repository-consistency <applications/simtools-validate-repository-consistency>
+simtools-write-image-parameters <applications/simtools-write-image-parameters>
 simtools-write-production-metadata <applications/simtools-write-production-metadata>
 simtools-write-reduced-event-lists <applications/simtools-write-reduced-event-lists>
 simtools-write-trigger-histograms <applications/simtools-write-trigger-histograms>
