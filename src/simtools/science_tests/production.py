@@ -37,7 +37,6 @@ from simtools.utils.value_conversion import replace_placeholders_recursively
 SUBMISSION_FILE = product_filename("submission_manifest")
 _ENCODING = "utf-8"
 _STATE = "state"
-_HTCONDOR = "htcondor"
 _REQUIRES = "requires"
 _REQUIRES_COMPLETED_PRODUCTION = "requires_completed_production"
 _REVIEWED_GRID = "reviewed_grid"
@@ -147,7 +146,7 @@ def collect_production(definition, replacements, *, recover=False):
     pending = False
     for manifest in matched_files(str(directory / "**" / SUBMISSION_FILE)):
         submission = load_submission(manifest)
-        if submission.backend != _HTCONDOR:
+        if not get_backend(submission.backend).supports_submit_only:
             raise ValueError(f"Collection is not supported for backend {submission.backend}.")
         if submission.metadata.get(_STATE) != _COMPLETED and recover:
             recovery_id = hashlib.sha256(str(manifest.resolve()).encode(_ENCODING)).hexdigest()[:16]
@@ -168,6 +167,12 @@ def collect_production(definition, replacements, *, recover=False):
         return {"coverage": check_reviewed_production(definition, replacements)}
     _check_completed_submissions(directory)
     return {}
+
+
+def _finished_scheduler_submission(submission):
+    """Return whether a detached submission has left the scheduler queue."""
+    backend = get_backend(submission.backend)
+    return backend.supports_submit_only and backend.is_finished(submission)
 
 
 def archive_failed_production(definition, replacements, run_id, paths):
@@ -198,9 +203,7 @@ def archive_failed_production(definition, replacements, run_id, paths):
         submission = load_submission(manifest)
         if submission.metadata.get(_STATE) != "failed":
             reason = "only failed production can be retried"
-        elif submission.backend != _HTCONDOR or not get_backend(submission.backend).is_finished(
-            submission
-        ):
+        elif not _finished_scheduler_submission(submission):
             reason = "jobs may still be queued"
         else:
             continue

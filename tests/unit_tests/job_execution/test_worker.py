@@ -197,6 +197,16 @@ def test_worker_rejects_unresolvable_function(tmp_test_directory, name):
         worker.load_job_payload(path)
 
 
+def test_worker_rejects_payload_with_initializer(tmp_test_directory):
+    path = Path(tmp_test_directory) / "job.json"
+    write_job_payload(JobSpec("job", 0, command=("echo", "ok")), path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["job_spec"]["value"]["initializer"] = "json:dumps"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="initializers cannot be serialized"):
+        worker.load_job_payload(path)
+
+
 def test_worker_rejects_pickle_payload(tmp_test_directory):
     path = Path(tmp_test_directory) / "job.json"
     path.write_bytes(b"cos\nsystem\n(S'echo unsafe'\ntR.")
@@ -242,7 +252,7 @@ def test_worker_rejects_unsupported_values(tmp_test_directory, value):
 
 def test_worker_rejects_initializer(tmp_test_directory):
     path = Path(tmp_test_directory) / "job.json"
-    with pytest.raises(ValueError, match="initializers are not supported"):
+    with pytest.raises(ValueError, match="initializers cannot be serialized"):
         write_job_payload(JobSpec("job", 0, command=("echo",), initializer=_square), path)
 
 

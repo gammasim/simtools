@@ -276,12 +276,7 @@ def _stage_tables_for_job(job_spec, scratch_directory=None):
     source_path = Path(source_path)
     if (source_path / "interaction-tables").is_dir():
         source_path /= "interaction-tables"
-    scratch_path = (
-        scratch_directory
-        or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY")
-        or os.environ.get("_CONDOR_SCRATCH_DIR")
-        or None
-    )
+    scratch_path = scratch_directory or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY") or None
     with tempfile.TemporaryDirectory(prefix="simtools-corsika-tables-", dir=scratch_path) as temp:
         destination = Path(temp) / "interaction-tables"
         corsika_interaction_tables.stage_corsika_interaction_tables(
@@ -421,7 +416,7 @@ def write_job_payload(job_spec, path):
     if function is not None and _resolve_worker_function(function) is not job_spec.function:
         raise ValueError(f"Worker function is not importable by name: {function}.")
     if job_spec.initializer is not None:
-        raise ValueError("Worker initializers are not supported by HTCondor.")
+        raise ValueError("Worker initializers cannot be serialized into a worker payload.")
     values = {field.name: getattr(job_spec, field.name) for field in fields(JobSpec)}
     values["function"] = function
     values["options"] = {
@@ -450,7 +445,7 @@ def load_job_payload(path):
         values["function"] = _resolve_worker_function(function)
     values["options"] = CommandOptions(**values["options"])
     if values.get("initializer") is not None:
-        raise ValueError("Worker initializers are not supported by HTCondor.")
+        raise ValueError("Worker initializers cannot be serialized into a worker payload.")
     return JobSpec(**values)
 
 

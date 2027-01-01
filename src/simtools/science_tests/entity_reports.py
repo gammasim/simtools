@@ -51,7 +51,7 @@ LEGEND = (
     ("fail", "Ran; a result is outside a required limit."),
     ("incomplete", "Started, but products are missing or a step failed."),
     ("review", "Ran; outside an advisory limit, or too few events for a verdict."),
-    ("not run", "Not executed yet (for example, waits for an HTCondor production)."),
+    ("not run", "Not executed yet (for example, waits for a scheduled production)."),
     ("pass", "Ran; results within the acceptance limits."),
     ("no reference", "Ran; the reference has no products to compare with."),
     ("recorded", "Ran; products recorded, the test has no comparison."),
