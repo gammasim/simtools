@@ -25,7 +25,7 @@ def transmission():
 
 def test_aerosol_optical_depth():
     depth = synthetic.aerosol_optical_depth(np.array([550.0, 275.0]) * u.nm, 0.02)
-    assert depth == pytest.approx([0.02, 0.02 * 2**1.39])
+    assert np.allclose(depth, [0.02, 0.02 * 2**1.39], rtol=1e-9, atol=1e-12)
 
 
 def test_transmission_to_top_skips_incomplete_wavelengths(transmission):
