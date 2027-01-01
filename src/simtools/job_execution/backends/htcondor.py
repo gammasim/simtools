@@ -13,7 +13,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from simtools.constants import SCIENCE_TEST_SCHEMA_PATH
+from simtools.constants import EXECUTION_BACKEND_SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.job_execution.backends.base import (
     BackendConfigurationError,
@@ -189,7 +189,7 @@ class HTCondorBackend:
         HTCondorBackend._validate_paths(config)
         schema.validate_dict_using_schema(
             config,
-            schema_file=SCIENCE_TEST_SCHEMA_PATH / "htcondor_backend.schema.yml",
+            schema_file=EXECUTION_BACKEND_SCHEMA_PATH / "htcondor_backend.schema.yml",
             offline=True,
         )
 

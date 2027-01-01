@@ -172,6 +172,7 @@ package-data.simtools = [
   "resources/*.json",
   "resources/*.yml",
   "schemas/*.yml",
+  "schemas/execution_backends/*.yml",
   "schemas/input/*.yml",
   "schemas/model_parameters/*.yml",
   "schemas/science_tests/*.yml",
@@ -432,6 +433,15 @@ layers = [
   "simtools.histogram",
   "simtools.utils",
 ]
+
+[[tool.importlinter.contracts]]
+name = "execution backends are selected through the registry"
+type = "protected"
+protected_modules = [
+  "simtools.job_execution.backends.htcondor",
+  "simtools.job_execution.backends.local",
+]
+allowed_importers = [ "simtools.job_execution.backends.registry" ]
 
 [[tool.importlinter.contracts]]
 name = "visualization receives model and engine data"
