@@ -29,6 +29,14 @@ def _post_parse(args_dict, config_sources, parser):
     """Require one input source, a job grid for completeness checks and an output path."""
     if bool(args_dict.get("production_path")) == bool(args_dict.get("input_files")):
         parser.error("Give either '--production_path' or '--input_files'.")
+    if args_dict.get("input_files"):
+        ignored = [
+            f"--{name}"
+            for name in ("select", "job_grid_file", "require_complete_runs")
+            if args_dict.get(name)
+        ]
+        if ignored:
+            parser.error(f"{', '.join(ignored)} require '--production_path', not '--input_files'.")
     if args_dict.get("require_complete_runs") and not args_dict.get("job_grid_file"):
         parser.error("'--require_complete_runs' requires '--job_grid_file'.")
     if config_sources.get("output_path") not in {"environment", "yaml", "cli"}:

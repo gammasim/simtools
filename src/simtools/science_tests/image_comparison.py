@@ -79,8 +79,21 @@ def compare(args, tolerances, result, pdf_pages):
 
 
 def read_by_zenith(directory):
-    """Return the image-parameter table of one telescope split by zenith angle (deg)."""
+    """Return the image-parameter table of one telescope split by zenith angle (deg).
+
+    Raises
+    ------
+    ValueError
+        Table without images or without the zenith angle and the compared quantities.
+    """
     table = science_products.read_image_parameters(directory)
+    missing = [
+        name for name in ("zenith", *PARAMETERS, "multiplicity") if name not in table.colnames
+    ]
+    if missing:
+        raise ValueError(f"Image parameters in {directory} lack column(s): {', '.join(missing)}.")
+    if len(table) == 0:
+        raise ValueError(f"Image parameters in {directory} contain no images.")
     zenith = np.round(np.asarray(table["zenith"], dtype=float), 3)
     return {float(value): table[zenith == value] for value in np.unique(zenith)}
 
@@ -138,7 +151,8 @@ def matched_rows(reference, candidate):
         Row indices of the reference and the candidate, or None if the images cannot be
         paired (no common event, repeated keys or different showers).
     """
-    if any(name not in table.colnames for table in (reference, candidate) for name in _SHOWER):
+    required = (*_SHOWER, "azimuth", "run", "event_id")
+    if any(name not in table.colnames for table in (reference, candidate) for name in required):
         _logger.warning("Images not paired: tables do not identify the showers.")
         return None
     keys = [_event_keys(table) for table in (reference, candidate)]

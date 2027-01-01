@@ -91,6 +91,30 @@ def test_incomplete_comparisons(tmp_test_directory, candidate, message):
     assert message in result["diagnostics"][-1]
 
 
+def test_table_without_images_is_incomplete(tmp_test_directory):
+    complete, result = _compare(tmp_test_directory, _table(), _table()[:0])
+
+    assert not complete
+    assert "contain no images" in result["diagnostics"][-1]
+
+
+def test_table_without_metric_is_incomplete(tmp_test_directory):
+    candidate = _table()
+    candidate.remove_column("size")
+
+    complete, result = _compare(tmp_test_directory, _table(), candidate)
+
+    assert not complete
+    assert "lack column(s): size" in result["diagnostics"][-1]
+
+
+def test_empty_baseline_is_incomplete(tmp_test_directory):
+    complete, result = _compare(tmp_test_directory, _table()[:0], _table()[:0])
+
+    assert not complete
+    assert len(result["comparisons"]["LSTN-01"]["diagnostics"]) == 2
+
+
 def test_missing_baseline_is_no_reference(tmp_test_directory):
     args = {"baseline_path": str(Path(tmp_test_directory) / "none"), "candidate_path": "b"}
     result = {"comparisons": {}, "diagnostics": []}

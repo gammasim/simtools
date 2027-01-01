@@ -1,6 +1,7 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -9,9 +10,21 @@ from simtools.io import science_products
 from simtools.io.ascii_handler import collect_data_from_file, write_data_to_file
 from simtools.production_configuration.production_file_selection import SIMULATE_PROD_JOB_METADATA
 from simtools.science_tests import gamma_images as gi
+from simtools.sim_events import simtel_io_metadata
 from tests.unit_tests.builders.production import write_job_manifest
 
 MODULE = "simtools.science_tests.gamma_images"
+
+
+class FakeHistoryMeta:
+    """Metadata block of a sim_telarray file (telescope id -1: global)."""
+
+    def __init__(self, metadata, telescope_id):
+        self.header = SimpleNamespace(id=telescope_id)
+        self._metadata = metadata
+
+    def parse(self):
+        return self._metadata
 
 
 class FakeStream:
@@ -63,10 +76,19 @@ def camera_file(mocker):
         {**_event(300, [3], {}), "photoelectrons": None},
     ]
     mocker.patch(f"{MODULE}.SimTelFile", return_value=FakeStream(events))
-    mocker.patch(
-        f"{MODULE}.get_sim_telarray_telescope_id_to_telescope_name_mapping",
-        return_value={3: "LSTN-01", 7: "MSTN-01"},
-    )
+    simtel_io_metadata.read_sim_telarray_metadata.cache_clear()
+    mocker.patch.object(simtel_io_metadata, "HistoryMeta", FakeHistoryMeta)
+    eventio_file = mocker.patch.object(simtel_io_metadata, "EventIOFile")
+    eventio_file.return_value.__enter__.return_value = [
+        FakeHistoryMeta({b"Array_Config_Name": b"CTAO-North-Alpha"}, -1),
+        *(
+            FakeHistoryMeta(
+                {b"Optics_Config_Variant": name, b"Camera_Config_Variant": name}, tel_id
+            )
+            for tel_id, name in ((3, b"LSTN-01"), (7, b"MSTN-01"))
+        ),
+        object(),
+    ]
 
 
 def test_analyse_file(camera_file):
