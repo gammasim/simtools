@@ -60,24 +60,17 @@ def _ranked_pe(pixels):
 
 def _profiles(pixels):
     """Return the p.e. summed in bins of camera x over the range of the illuminated pixels."""
-    selected = []
-    for table in pixels.values():
-        pe = np.asarray(table["pe"])
-        selected.append(np.asarray(table["x"].to_value("cm"))[pe >= 0.01 * pe.max()])
-    selected = np.concatenate(selected)
+    profiles = {
+        label: (table["x"].to_value("cm"), np.asarray(table["pe"]))
+        for label, table in pixels.items()
+    }
+    selected = np.concatenate([x[pe >= 0.01 * pe.max()] for x, pe in profiles.values()])
     # one bin per pixel pitch, to avoid aliasing with the pixel columns
     pitch = next(iter(pixels.values())).meta["pixel_pitch"].to_value("cm")
     edges = np.arange(selected.min() - 1.5 * pitch, selected.max() + 2.5 * pitch, pitch)
     return {
-        label: (
-            edges,
-            np.histogram(
-                np.asarray(table["x"].to_value("cm")),
-                bins=edges,
-                weights=np.asarray(table["pe"]),
-            )[0],
-        )
-        for label, table in pixels.items()
+        label: (edges, np.histogram(x, bins=edges, weights=pe)[0])
+        for label, (x, pe) in profiles.items()
     }
 
 
@@ -132,19 +125,18 @@ def plot_comparison(comparisons, pdf_pages):
         Open PDF report.
     """
     figure, axis = plt.subplots(figsize=(8.3, 5.0))
-    names = []
+    positions = {}
     for index, (telescope, comparison) in enumerate(comparisons.items()):
-        changes = {
-            key: change
-            for key, change in comparison["changes"].items()
-            if "limit_fraction" in change
-        }
-        names.extend(key for key in changes if key not in names)
         color = _COLORS[index % len(_COLORS)]
-        for key, change in changes.items():
-            if change["limit_fraction"] is None:
+        points = {}
+        for key, change in comparison["changes"].items():
+            if "limit_fraction" not in change:
+                continue
+            x = positions.setdefault(key, len(positions))
+            points[x] = change["limit_fraction"]
+            if points[x] is None:
                 axis.text(
-                    names.index(key),
+                    x,
                     0.95 - index * 0.05,
                     "Zero limit exceeded",
                     transform=axis.get_xaxis_transform(),
@@ -152,18 +144,12 @@ def plot_comparison(comparisons, pdf_pages):
                     color=color,
                     fontsize=7,
                 )
-        axis.plot(
-            [names.index(key) for key in changes],
-            [change["limit_fraction"] for change in changes.values()],
-            "o",
-            color=color,
-            label=telescope,
-        )
+        axis.plot(list(points), list(points.values()), "o", color=color, label=telescope)
     axis.axhline(1.0, color="black", linewidth=0.8)
-    axis.set_xticks(range(len(names)), names)
+    axis.set_xticks(list(positions.values()), list(positions))
     axis.set_ylabel("|difference| / advisory limit")
     axis.set_title("Illuminator images")
-    if names:
+    if positions:
         axis.legend(fontsize=7)
     axis.grid(alpha=0.3)
     pdf_pages.add(figure)

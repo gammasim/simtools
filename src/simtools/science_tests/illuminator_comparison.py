@@ -99,9 +99,8 @@ def read_images(directory):
 
 def _compare_quantity(key, tables, tolerances, changes, diagnostics):
     """Add the change of one quantity, or the reason why it is missing."""
-    missing = [side for side, rows in tables.items() if key not in rows]
-    if missing:
-        diagnostics.append(f"{key} missing in {missing[0]}.")
+    if key != _PIXELS and key not in QUANTITIES:
+        diagnostics.append(f"Unexpected summary quantity: {key}.")
         return
     baseline, candidate = tables["baseline"][key], tables["candidate"][key]
     if key == _PIXELS:
@@ -109,7 +108,7 @@ def _compare_quantity(key, tables, tolerances, changes, diagnostics):
         return
     before, after = baseline["mean"], candidate["mean"]
     error = float(np.hypot(baseline["error"], candidate["error"]))
-    if key not in QUANTITIES or not np.all(np.isfinite([before, after, error])):
+    if not np.all(np.isfinite([before, after, error])):
         diagnostics.append(f"{key}: values are not comparable.")
         return
     difference = after - before
@@ -151,12 +150,13 @@ def _record_pixels(baseline, candidate, changes, diagnostics):
         & (np.asarray(candidate["pe"]) >= MIN_PIXEL_PE)
         & (np.asarray(error) > 0)
     )
-    if not selected.any():
+    count = np.count_nonzero(selected)
+    if not count:
         return
-    significance = np.abs(candidate["share"] - baseline["share"])[selected] / error[selected]
+    significance = (candidate["share"] - baseline["share"])[selected] / error[selected]
     changes["pixel_share_reduced_chi2"] = {
         "metric": "pixel_share_reduced_chi2",
-        "value": float(np.sum(np.asarray(significance) ** 2) / max(selected.sum() - 1, 1)),
-        "n_pixels": int(selected.sum()),
+        "value": float(np.sum(np.asarray(significance) ** 2) / max(count - 1, 1)),
+        "n_pixels": count,
         "advisory": False,
     }

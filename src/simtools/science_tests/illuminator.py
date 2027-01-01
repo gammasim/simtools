@@ -70,17 +70,18 @@ def read_images(simtel_file):
     ValueError
         The file has fewer than two events with photoelectrons.
     """
-    images, camera = [], None
+    images = []
     with SimTelFile(str(simtel_file), skip_non_triggered=False) as stream:
         for event in stream:
-            photoelectrons = list(event.get("photoelectrons", {}).values())
-            if photoelectrons:
-                images.append(np.asarray(photoelectrons[0]["photoelectrons"], dtype=float))
-                if camera is None:
-                    camera = next(iter(stream.telescope_descriptions.values()))["camera_settings"]
-    images = [image for image in images if image.sum() > 0]
-    if len(images) < 2:
-        raise ValueError(f"Fewer than two events with photoelectrons in {simtel_file}.")
+            data = next(iter(event.get("photoelectrons", {}).values()), None)
+            if data is None:
+                continue
+            image = np.asarray(data["photoelectrons"], dtype=float)
+            if image.sum() > 0:
+                images.append(image)
+        if len(images) < 2:
+            raise ValueError(f"Fewer than two events with photoelectrons in {simtel_file}.")
+        camera = next(iter(stream.telescope_descriptions.values()))["camera_settings"]
     return (
         np.asarray(camera["pixel_x"], dtype=float),
         np.asarray(camera["pixel_y"], dtype=float),
@@ -135,19 +136,21 @@ def image_tables(x, y, images, meta):
         photoelectrons and the mean share of the image of each pixel.
     """
     meta = dict(meta, events=len(images), pixel_pitch=pixel_pitch(x, y) * u.m)
-    mean, error = _mean_and_error(image_moments(x, y, images))
-    scale = np.array([1.0, 100.0, 100.0, 100.0, 100.0])
+    moments = image_moments(x, y, images)
+    mean, error = _mean_and_error(moments)
+    mean[1:] *= u.m.to(u.cm)
+    error[1:] *= u.m.to(u.cm)
     summary = QTable(
         {
             "quantity": list(QUANTITIES),
-            "mean": mean * scale,
-            "error": error * scale,
+            "mean": mean,
+            "error": error,
             "unit": ["pe", "cm", "cm", "cm", "cm"],
         },
         meta=meta,
     )
     pe, pe_error = _mean_and_error(images)
-    share, share_error = _mean_and_error(images / images.sum(axis=1, keepdims=True))
+    share, share_error = _mean_and_error(images / moments[:, :1])
     pixels = QTable(
         {
             "pixel_id": np.arange(len(x)),
