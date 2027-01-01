@@ -7,6 +7,7 @@ from pathlib import Path
 
 from simtools.application.definition import ApplicationDefinition
 from simtools.atmosphere.atmosphere_characterization import characterize_atmospheres
+from simtools.atmosphere.synthetic_atmospheres import characterize_synthetic_atmospheres
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import site as validate_site
 from simtools.data_model import schema
@@ -25,6 +26,7 @@ _WARNINGS = "warnings"
 _ATMOSPHERES = "atmospheres"
 _TRANSMISSION_DIFFERENCE = "transmission_difference"
 _COMMON_WAVELENGTH_COUNT = "common_wavelength_count"
+_SYNTHETIC_TABLES = "synthetic_tables"
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,15 @@ APPLICATION = ApplicationDefinition.for_module(
             help=(
                 "Plot candidate atmospheres when the reference ECSV is missing, and record "
                 "the fallback in the summary."
+            ),
+        ),
+        cli.ArgumentDefinition(
+            _SYNTHETIC_TABLES,
+            action="store_true",
+            default=False,
+            help=(
+                "Also derive aerosol, volcanic and cloud-layer variants of the first "
+                "transmission table and record their differences."
             ),
         ),
         *cli.OUTPUT_PATH_ARGUMENTS,
@@ -168,6 +179,10 @@ def main():
     summary[_CANDIDATE_COMMON_WAVELENGTH_COUNT] = _candidate_common_wavelength_count(summary)
     if fallback_warnings:
         summary[_WARNINGS] = fallback_warnings
+    if context.args.get(_SYNTHETIC_TABLES):
+        summary[_SYNTHETIC_TABLES] = characterize_synthetic_atmospheres(
+            atmospheres[0]["transmission"], output_path
+        )
     (Path(output_path) / _SUMMARY_FILE).write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )

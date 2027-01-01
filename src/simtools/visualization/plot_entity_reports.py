@@ -11,6 +11,7 @@ numbers, one row per source.
 import json
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 import yaml
 from astropy.table import Table
@@ -23,6 +24,16 @@ _MEASURED_COLOR = "black"
 _RATIO_LIMITS = (0.8, 1.2)
 _MIN_RATIO_SPREAD = 0.01
 _DPI = 110
+# Pulse-timing columns of the flasher response summary and their axis labels.
+_TIMING_LABELS = {
+    "rise_time_ns": "Rise time",
+    "fall_time_ns": "Fall time",
+    "mean_time_ns": "Mean time",
+    "fwhm_ns": "FWHM",
+}
+# Timing is shown only where the mean charge exceeds this many times the median pedestal noise of
+# the charge (``adc_sum_noise``) of the channel; the flasher response comparison uses the same cut.
+NOISE_SIGMA = 5.0
 
 
 def _color(index):
@@ -202,11 +213,7 @@ def plot_throughput(sources, output):
         Figure path or ``None``, and rows of key numbers.
     """
     rows = []
-    for label, paths in sources.items():
-        path = _first(paths, ".yml", "summary")
-        if path is None:
-            continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    for label, data in _summaries(sources):
         row = {"Source": label}
         for key, name in (
             ("tel_eff", "Telescope efficiency"),
@@ -219,26 +226,96 @@ def plot_throughput(sources, output):
     tables = _read_tables(sources, contains="shower")
     if not tables:
         return None, rows
-    figure, axes = _figure(1)
-    reference = next(iter(tables))
-    for index, (label, table) in enumerate(tables.items()):
-        wavelength, efficiency = np.asarray(table["wl"], float), np.asarray(table["eff"], float)
-        axes[0][0].plot(wavelength, efficiency, color=_color(index), label=label)
-        if label == reference:
-            continue
-        selected = efficiency > 0.01 * efficiency.max()
-        xr, ratio = _ratio(
-            tables[reference]["wl"],
-            tables[reference]["eff"],
-            wavelength[selected],
-            efficiency[selected],
+    axis = _draw_spectra(tables, "wl", [("eff", "-", "")], cutoff=0.01)
+    ylabel = "Total efficiency, no atmosphere"
+    return _save_spectra(axis, ylabel, output), rows
+
+
+def _summaries(sources):
+    for label, paths in sources.items():
+        path = _first(paths, ".yml", "summary")
+        if path is not None:
+            yield label, yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def plot_mirror_structure(sources, output):
+    """Plot the mirror reflectivity against wavelength and list the model values.
+
+    Measured mean reflectivities are drawn as horizontal lines over their wavelength range.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to the summary (``.yml``) and reflectivity table (``.ecsv``).
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    rows, measurements, limits = _mirror_numbers(sources)
+    tables = _read_tables(sources, contains="reflectivity")
+    if not tables:
+        return None, rows
+    components = [("reflectivity", "-", ""), ("secondary_reflectivity", "--", " (secondary)")]
+    axis = _draw_spectra(tables, "wavelength", components, optional=True)
+    for (name, value), style in zip(measurements.items(), ("-.", ":"), strict=False):
+        axis.hlines(
+            value,
+            *limits,
+            color=_MEASURED_COLOR,
+            linestyle=style,
+            label=f"measured {name} (mean)",
         )
-        axes[1][0].plot(xr, _clip(ratio), color=_color(index))
-    axes[0][0].set_ylabel("Total efficiency, no atmosphere")
-    axes[0][0].grid(alpha=0.3)
-    axes[0][0].legend(fontsize=7)
-    _ratio_axis(axes[1][0], reference, "Wavelength (nm)")
-    return _save(figure, output), rows
+    return _save_spectra(axis, "Mirror reflectivity", output), rows
+
+
+def _mirror_numbers(sources):
+    """Return model values and measurements with their wavelength range."""
+    rows, measurements, limits = [], {}, None
+    for label, data in _summaries(sources):
+        row = {"Source": label}
+        for name, metric in data.get("metrics", {}).items():
+            unit = metric.get("unit")
+            column = f"{name} ({unit})" if unit not in ("", "1", None) else name
+            row[column] = _finite(metric["value"])
+        rows.append(row)
+        if data.get("measurements"):
+            measurements, limits = data["measurements"], data["wavelength_range_nm"]
+    return rows, measurements, limits
+
+
+def _draw_spectra(tables, x, components, *, cutoff=None, optional=False):
+    """Plot spectra and ratios above an optional fraction of each component's peak."""
+    _, axes = _figure(1)
+    axis, ratio_axis = axes[:, 0]
+    reference_label, reference = next(iter(tables.items()))
+    for index, (label, table) in enumerate(tables.items()):
+        color = _color(index)
+        wavelength = np.asarray(table[x], float)
+        for name, style, suffix in components:
+            if optional and name not in table.colnames:
+                continue
+            values = np.asarray(table[name], float)
+            axis.plot(wavelength, values, style, color=color, label=f"{label}{suffix}")
+            if index == 0 or name not in reference.colnames:
+                continue
+            selected = slice(None) if cutoff is None else values > cutoff * values.max()
+            xr, ratio = _ratio(
+                reference[x], reference[name], wavelength[selected], values[selected]
+            )
+            ratio_axis.plot(xr, _clip(ratio), style, color=color)
+    _ratio_axis(ratio_axis, reference_label, "Wavelength (nm)")
+    return axis
+
+
+def _save_spectra(axis, ylabel, output):
+    axis.set_ylabel(ylabel)
+    axis.grid(alpha=0.3)
+    axis.legend(fontsize=7)
+    return _save(axis.figure, output)
 
 
 def plot_pedestals(sources, output):
@@ -284,7 +361,10 @@ def plot_pedestals(sources, output):
 
 
 def plot_flasher_response(sources, output):
-    """Plot the mean pixel charge against flasher intensity for high and low gain.
+    """Plot the mean pixel charge and pulse timing against flasher intensity per gain.
+
+    The timing panels are drawn if a source has pulse-timing columns; sources without them
+    are not shown there.
 
     Parameters
     ----------
@@ -302,45 +382,115 @@ def plot_flasher_response(sources, output):
     if not tables:
         return None, []
     gains = ("HG", "LG")
-    figure, axes = _figure(len(gains))
+    timing = any(set(_TIMING_LABELS) <= set(table.colnames) for table in tables.values())
+    quantities = tuple(_TIMING_LABELS) if timing else ()
+    figure, axes = _flasher_figure(len(gains), len(quantities))
     reference = next(iter(tables))
     rows = []
-    for index, (label, table) in enumerate(tables.items()):
-        row = {"Source": label}
-        for column, gain in enumerate(gains):
-            x, y, error = _charges(table, gain)
-            if not x.size:
-                continue
-            axes[0][column].errorbar(
-                x, y, yerr=error, marker="o", color=_color(index), label=label, capsize=2
-            )
-            rx, ry, _ = _charges(tables[reference], gain)
-            xr, ratio = _ratio(rx, ry, x, y)
-            if label != reference:
-                axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
-            row[f"{gain} charge at {x[-1]:.0e} ph"] = _finite(y[-1])
-            if label != reference and ratio.size:
-                row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
-        rows.append(row)
+    for index, label in enumerate(tables):
+        rows.append(_plot_charges(axes, tables, label, index, gains))
     for column, gain in enumerate(gains):
         axes[0][column].set_xscale("log")
         axes[0][column].set_yscale("log")
         axes[0][column].set_ylabel(f"Mean charge {gain} (counts)")
         axes[0][column].grid(alpha=0.3)
         _ratio_axis(axes[1][column], reference, "Flasher photons per pixel")
+        _plot_timing(axes[2:, column], tables, gain, quantities)
     axes[0][0].legend(fontsize=7)
     return _save(figure, output), rows
 
 
-def _charges(table, gain):
-    """Return intensities, mean charge and its error of pixel 0 for one gain."""
+def _plot_charges(axes, tables, label, index, gains):
+    """Plot the charge and ratio of one source and return its row of key numbers."""
+    table = tables[label]
+    reference = next(iter(tables))
+    row = {"Source": label}
+    for column, gain in enumerate(gains):
+        x, y, error = _charges(table, gain)
+        if not x.size:
+            continue
+        axes[0][column].errorbar(
+            x, y, yerr=error, marker="o", color=_color(index), label=label, capsize=2
+        )
+        rx, ry, _ = _charges(tables[reference], gain)
+        xr, ratio = _ratio(rx, ry, x, y)
+        if label != reference:
+            axes[1][column].plot(xr, _clip(ratio), marker="o", color=_color(index))
+        row[f"{gain} charge at {x[-1]:.0e} ph"] = _finite(y[-1])
+        if label != reference and ratio.size:
+            row[f"{gain} ratio at {xr[-1]:.0e} ph"] = _finite(ratio[-1], 3)
+    return row
+
+
+def _flasher_figure(columns, timing_rows):
+    """Return a figure with charge, ratio and ``timing_rows`` panels per gain column."""
+    if not timing_rows:
+        return _figure(columns)
+    height = (3.0, 1.3, *(2.0,) * timing_rows)
+    return plt.subplots(
+        len(height),
+        columns,
+        figsize=(5.2 * columns, sum(height) + 0.6),
+        squeeze=False,
+        sharex="col",
+        gridspec_kw={"height_ratios": height},
+    )
+
+
+def _above_noise(table):
+    """Return the rows of one channel whose mean charge passes the noise cut.
+
+    The cut is NOISE_SIGMA times the median finite ``adc_sum_noise`` of the channel; without
+    finite noise no row passes.
+    """
+    if "adc_sum_noise" not in table.colnames:
+        return table
+    charge = u.Quantity(table["adc_sum"], u.ct).value
+    noise = u.Quantity(table["adc_sum_noise"], u.ct).value
+    finite = noise[np.isfinite(noise)]
+    if not finite.size:
+        return table[:0]
+    return table[charge > NOISE_SIGMA * np.median(finite)]
+
+
+def _plot_timing(axes, tables, gain, quantities):
+    """Plot the pulse timing of pixel 0 against intensity, one panel per quantity.
+
+    Intensities with a mean charge below the noise cut (see ``NOISE_SIGMA``) are not shown.
+    """
+    for axis, name in zip(axes, quantities, strict=True):
+        for index, (label, table) in enumerate(tables.items()):
+            if name not in table.colnames:
+                continue
+            selected = _above_noise(_pixel_rows(table, gain))
+            order = np.argsort(np.asarray(selected["illumination"], float))
+            axis.plot(
+                np.asarray(selected["illumination"], float)[order],
+                u.Quantity(selected[name], u.ns).value[order],
+                marker="o",
+                color=_color(index),
+                label=label,
+            )
+        axis.set_ylabel(f"{_TIMING_LABELS[name]} {gain} (ns)")
+        axis.set_xlabel("Flasher photons per pixel")
+        axis.grid(alpha=0.3)
+
+
+def _pixel_rows(table, gain):
+    """Return the rows of pixel 0 (the lowest pixel ID) for one gain."""
     selected = (np.asarray(table["gain"]).astype(str) == gain) & (
         np.asarray(table["pixel"]) == np.min(table["pixel"])
     )
-    x = np.asarray(table["illumination"], float)[selected]
-    y = np.asarray(table["adc_sum"], float)[selected]
-    counts = np.maximum(np.asarray(table["event_count"], float)[selected], 1)
-    error = np.asarray(table["adc_sum_std"], float)[selected] / np.sqrt(counts)
+    return table[selected]
+
+
+def _charges(table, gain):
+    """Return intensities, mean charge and its error of pixel 0 for one gain."""
+    selected = _pixel_rows(table, gain)
+    x = np.asarray(selected["illumination"], float)
+    y = np.asarray(selected["adc_sum"], float)
+    counts = np.maximum(np.asarray(selected["event_count"], float), 1)
+    error = np.asarray(selected["adc_sum_std"], float) / np.sqrt(counts)
     order = np.argsort(x)
     return x[order], y[order], error[order]
 
@@ -446,25 +596,30 @@ def _containment(radius, cumulative, fraction=0.8):
     return _finite(np.interp(fraction * cumulative.max(), cumulative, np.asarray(radius, float)))
 
 
-def atmosphere_numbers(sources, _output=None):
-    """Return the atmosphere comparison of each source as rows; no figure.
+def atmosphere_numbers(sources, output=None):
+    """Return the atmosphere comparison of each source and plot its synthetic variants.
 
     Parameters
     ----------
     sources : dict
-        Source label mapped to ``atmosphere_summary.json``.
+        Source label mapped to ``atmosphere_summary.json`` and, if written,
+        ``atmosphere_variants.ecsv``.
+    output : pathlib.Path or None
+        Figure file of the synthetic variants.
 
     Returns
     -------
     tuple
-        ``None`` and rows of key numbers, one per compared atmosphere.
+        Figure path or ``None``, and rows of key numbers, one per compared atmosphere and
+        synthetic variant.
     """
     rows = []
     for label, paths in sources.items():
         path = _first(paths, ".json")
         if path is None:
             continue
-        for item in json.loads(path.read_text(encoding="utf-8")).get("atmospheres", []):
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        for item in summary.get("atmospheres", []):
             difference = item.get("transmission_difference", {})
             rows.append(
                 {
@@ -476,4 +631,100 @@ def atmosphere_numbers(sources, _output=None):
                     "Max. transmission difference": difference.get("max_absolute_difference"),
                 }
             )
-    return None, rows
+        for name, values in summary.get("synthetic_tables", {}).items():
+            rows.append(
+                {
+                    "Source": label,
+                    "Atmosphere": name.replace("_", " and "),
+                    "Max. transmission difference": _finite(values["max_transmission_difference"]),
+                }
+            )
+    if output is None:
+        return None, rows
+    return _plot_atmosphere_variants(sources, output), rows
+
+
+def _plot_atmosphere_variants(sources, output):
+    """Plot the transmission of the synthetic variants and their ratio to the model table."""
+    tables = _read_tables(sources, contains="atmosphere_variants")
+    if not tables:
+        return None
+    figure, axes = _figure(1)
+    reference_label, reference = next(iter(tables.items()))
+    styles = {"reference": "-", "aerosol_volcanic": "--", "layer": ":"}
+    for index, (label, table) in enumerate(tables.items()):
+        wavelength = np.asarray(table["wavelength"], float)
+        for name, style in styles.items():
+            values = np.asarray(table[name], float)
+            axes[0][0].plot(wavelength, values, style, color=_color(index), label=f"{label} {name}")
+            if name != "reference" or index:
+                x, ratio = _ratio(
+                    reference["wavelength"], reference["reference"], wavelength, values
+                )
+                axes[1][0].plot(x, _clip(ratio), style, color=_color(index))
+    axes[0][0].set_ylabel("Transmission to top of atmosphere")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], f"{reference_label} model", "Wavelength (nm)")
+    return _save(figure, output)
+
+
+def plot_site_checks(sources, output):
+    """Return the recorded site checks and plot the extinction comparison with Patat et al.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``site_checks.json``.
+    output : pathlib.Path
+        Figure file (written only for sites with an extinction measurement).
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and one row per source and check.
+    """
+    rows, spectra = [], {}
+    for label, paths in sources.items():
+        path = _first(paths, ".json")
+        if path is None:
+            continue
+        content = json.loads(path.read_text(encoding="utf-8"))
+        if content.get("extinction"):
+            spectra[label] = content["extinction"]
+        rows.extend(_site_check_row(label, check) for check in content["checks"])
+    if not spectra:
+        return None, rows
+    return _save(_plot_extinction(spectra), output), rows
+
+
+def _site_check_row(label, check):
+    limit = None
+    if check["tolerance"] is not None:
+        limit = f"{check['expected']:g} +- {check['tolerance']:g}"
+    return {
+        "Source": label,
+        "Check": check["check"].replace("_", " "),
+        "Quantity": check["quantity"],
+        "Value": f"{check['value']:.5g} {check['unit']}".strip(),
+        "Limit": limit,
+        "Within": {True: "yes", False: "no", None: None}[check["within"]],
+    }
+
+
+def _plot_extinction(spectra):
+    """Plot the model extinction of each source against the Patat measurement."""
+    figure, axes = _figure(1)
+    for index, (label, spectrum) in enumerate(spectra.items()):
+        x = [row["wavelength"] for row in spectrum]
+        y = [row["model"] for row in spectrum]
+        axes[0][0].plot(x, y, marker="o", color=_color(index), label=label)
+        patat = [row["patat"] for row in spectrum]
+        axes[0][0].plot(x, patat, "x", color=_color(index), label=f"Patat et al. 2011 ({label})")
+        xr, ratio = _ratio(x, patat, x, y)
+        axes[1][0].plot(xr, _clip(ratio), marker="o", color=_color(index))
+    axes[0][0].set_ylabel("Vertical extinction (mag)")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], "Patat", "Wavelength (nm)")
+    return figure

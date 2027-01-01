@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from simtools.runtime.provenance import IMAGE_KEY, SOFTWARE_VERSIONS
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.execution import selected_telescopes
+from simtools.science_tests.mirror_structure import CURVE_PATTERN, SUMMARY_PATTERN
 from simtools.science_tests.reports import SUMMARY_FILE
 from simtools.visualization import plot_entity_reports as plots
 from simtools.visualization import plot_illuminator
@@ -52,7 +53,7 @@ LEGEND = (
     ("fail", "Ran; a result is outside a required limit."),
     ("incomplete", "Started, but products are missing or a step failed."),
     ("review", "Ran; outside an advisory limit, or too few events for a verdict."),
-    ("not run", "Not executed yet (for example, waits for an HTCondor production)."),
+    ("not run", "Not executed yet (for example, waits for a scheduled production)."),
     ("pass", "Ran; results within the acceptance limits."),
     ("no reference", "Ran; the reference has no products to compare with."),
     ("recorded", "Ran; products recorded, the test has no comparison."),
@@ -125,6 +126,19 @@ TOPICS = (
         chain_independent=True,
     ),
     Topic(
+        "mirror_structure",
+        "Mirrors and structure",
+        _TELESCOPE,
+        ("mirror_structure", "compare.mirror_structure"),
+        "Mirror reflectivity (mean over 300-550 nm), facets, mirror area and shadowing of the "
+        "model; values of model inputs, run once per release. Measured MST reflectivities "
+        "are of two facet types whose site is not confirmed.",
+        "products:{site}/mirror_structure/{entity}",
+        (SUMMARY_PATTERN, CURVE_PATTERN),
+        plots.plot_mirror_structure,
+        chain_independent=True,
+    ),
+    Topic(
         "pedestals",
         "Pedestals",
         _TELESCOPE,
@@ -140,7 +154,8 @@ TOPICS = (
         "Flasher response",
         _TELESCOPE,
         ("flasher_response.scan", "compare.flasher_response"),
-        "Mean charge of pixel 0 against flasher intensity, high and low gain.",
+        "Mean charge and pulse timing (mean waveform) of pixel 0 against flasher intensity, "
+        "high and low gain.",
         "runner:{site}/flasher_response.scan/{entity}",
         ("flasher_response_summary.ecsv",),
         plots.plot_flasher_response,
@@ -188,8 +203,21 @@ TOPICS = (
         "Atmospheric profiles and transmission of the site models; independent of the "
         "simulation chain.",
         "runner:{site}/compare.atmospheres",
-        ("atmosphere_summary.json",),
+        ("atmosphere_summary.json", "atmosphere_variants.ecsv"),
         plots.atmosphere_numbers,
+        chain_independent=True,
+        page="environment",
+    ),
+    Topic(
+        "site_checks",
+        "Site checks",
+        _SITE,
+        ("site.checks",),
+        "Height convention, UTM reference points, extinction and dark-sky NSB of the site "
+        "model. Recorded values; limits are advisory.",
+        "runner:{site}/site.checks",
+        ("site_checks.json",),
+        plots.plot_site_checks,
         chain_independent=True,
         page="environment",
     ),
@@ -495,7 +523,7 @@ def _write_entity(entity, sources, output, header):
             pages.setdefault(topic.page, []).append(text)
             statuses[topic.key] = status
             rows.append([_topic_link(topic), status])
-        elif topic.page and not any(page_directory.iterdir()):
+        elif topic.page and topic.page not in pages and not any(page_directory.iterdir()):
             page_directory.rmdir()
     status = worst(list(statuses.values())) or "no tests"
     suites = next((source.suites for source in sources if source.suites), {})

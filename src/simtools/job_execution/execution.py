@@ -16,7 +16,7 @@ import yaml
 
 from simtools.io.file_type import product_filename
 from simtools.io.log_inspector import get_log_excerpt
-from simtools.job_execution.backends.registry import get_backend
+from simtools.job_execution.backends.registry import backends_with, get_backend
 from simtools.job_execution.job import (
     CommandOptions,
     ExecutionOptions,
@@ -163,11 +163,10 @@ def submit_jobs(job_specs, options=None):
         )
     backend = get_backend(options.backend)
     submission = _submit_validated(jobs, options, backend)
-    supports_submit_only = getattr(backend, "supports_submit_only", False)
-    if not supports_submit_only:
+    if not backend.supports_submit_only:
         wait_for_submission(submission, options=options, backend=backend)
     if jobs:
-        if supports_submit_only:
+        if backend.supports_submit_only:
             logger.info(
                 "Submitted %d job(s) with backend %s; manifest: %s",
                 len(jobs),
@@ -229,26 +228,26 @@ def collect_submission(submission, *, backend=None):
 
 
 def recover_submission(submission, recovery_root, *, max_attempts=3):
-    """Retry failed jobs of a finished HTCondor submission and persist retry progress.
+    """Retry failed jobs of a finished scheduler submission and persist retry progress.
 
     Successful jobs are retained. Failed job specifications are loaded from the original
     trusted worker payloads and submitted with their original commands and output paths.
     A retry is recorded as pending before it is submitted: a later call adopts the retry
-    cluster of an interrupted submission instead of submitting the jobs again.
+    submission of an interrupted call instead of submitting the jobs again.
 
-    Returns ``False`` while an original or retry cluster is active, and ``True`` when every
-    job has a successful result and its declared outputs exist.
+    Returns ``False`` while an original or retry submission is active, and ``True`` when
+    every job has a successful result and its declared outputs exist.
     """
     if max_attempts < 1:
         raise ValueError("max_attempts must be at least 1.")
-    if submission.backend != "htcondor":
-        raise ValueError(f"Recovery is not supported for backend {submission.backend}.")
     backend = get_backend(submission.backend)
+    if not backend.supports_recovery:
+        raise ValueError(f"Recovery is not supported for backend {submission.backend}.")
     if not backend.is_finished(submission):
         return False
     state = submission.metadata.get("recovery", {"attempt": 0})
     if state.get("pending_attempt") is not None:
-        retry = _pending_retry(state, recovery_root)
+        retry = _pending_retry(state, recovery_root, backend)
         if retry is not None:
             _record_retry(submission, state, retry, recovery_root)
     if state.get("handle"):
@@ -275,13 +274,14 @@ def recover_submission(submission, recovery_root, *, max_attempts=3):
     state["pending_attempt"] = attempt
     submission.metadata["recovery"] = state
     _write_manifest(submission)
-    retry = submit_jobs(job_specs, _retry_options(submission, recovery_root, attempt))
+    retry_options = backend.retry_options(submission, _retry_submissions(recovery_root, attempt))
+    retry = submit_jobs(job_specs, retry_options)
     _record_retry(submission, state, retry, recovery_root)
     return False
 
 
 def _collect_retry(submission, state):
-    """Promote the results of a finished retry cluster; return False while it is active."""
+    """Promote the results of a finished retry submission; return False while it is active."""
     retry = SubmissionHandle.from_dict(state["handle"])
     retry_backend = get_backend(retry.backend)
     if not retry_backend.is_finished(retry):
@@ -301,7 +301,7 @@ def _collect_retry(submission, state):
 
 
 def _retry_submissions(recovery_root, attempt):
-    """Return the directory holding the HTCondor submission of a retry attempt."""
+    """Return the directory holding the scheduler submission of a retry attempt."""
     return Path(recovery_root) / "submissions" / str(attempt)
 
 
@@ -310,27 +310,29 @@ def _retry_archive(recovery_root, attempt):
     return Path(recovery_root) / "attempts" / str(attempt)
 
 
-def _pending_retry(state, recovery_root):
-    """Return the retry cluster of a pending attempt, or None if it never reached HTCondor.
+def _pending_retry(state, recovery_root, backend):
+    """Return the retry submission of a pending attempt, or None if it never reached the scheduler.
 
     Refuse a retry submission without a complete manifest, several retry submissions, or
     a retry of other jobs than the recorded failed jobs.
     """
     directory = _retry_submissions(recovery_root, state["pending_attempt"])
-    clusters = list(directory.glob("htcondor-*"))
-    if not clusters:
+    submissions = backend.submission_directories(directory)
+    if not submissions:
         return None
-    if len(clusters) > 1:
+    if len(submissions) > 1:
         raise ValueError(
-            f"Check HTCondor before recovering. Several retry submissions: {directory}"
+            f"Check the scheduler before recovering. Several retry submissions: {directory}"
         )
-    if _recorded_jobs(directory) != set(state["failed_job_ids"]):
-        raise ValueError(f"Check HTCondor before recovering. Unexpected retry jobs: {directory}")
-    return load_submission(clusters[0] / product_filename("submission_manifest"))
+    if _recorded_jobs(directory, backend) != set(state["failed_job_ids"]):
+        raise ValueError(
+            f"Check the scheduler before recovering. Unexpected retry jobs: {directory}"
+        )
+    return load_submission(submissions[0] / product_filename("submission_manifest"))
 
 
 def _record_retry(submission, state, retry, recovery_root):
-    """Persist a submitted retry cluster and clear the pending attempt."""
+    """Persist a submitted retry and clear the pending attempt."""
     attempt = state.pop("pending_attempt")
     state.setdefault("history", []).append(
         {
@@ -361,36 +363,6 @@ def _retry_job_specs(submission, failed_job_ids):
         )
         for job in job_specs
     ]
-
-
-def _retry_options(submission, recovery_root, attempt):
-    """Return HTCondor options of a retry attempt with the original backend configuration."""
-    config_keys = (
-        "working_directory",
-        "request_cpus",
-        "request_memory",
-        "request_disk",
-        "priority",
-        "container_image",
-        "container_target_dir",
-        "python_executable",
-        "environment_file",
-        "poll_interval",
-        "timeout",
-        "cancel_on_interrupt",
-        "keep_successful_artifacts",
-        "extra_submit_attributes",
-    )
-    backend_config = {
-        key: submission.metadata[key]
-        for key in config_keys
-        if submission.metadata.get(key) is not None
-    }
-    return ExecutionOptions(
-        backend="htcondor",
-        work_dir=_retry_submissions(recovery_root, attempt),
-        backend_config=backend_config,
-    )
 
 
 def _copy_successful_retry_results(original, retry, failed_job_ids):
@@ -468,15 +440,16 @@ def resumable_jobs(jobs, options):
     jobs : list[JobSpec]
         All command jobs in the original order.
     options : ExecutionOptions
-        HTCondor execution options with the grid output directory.
+        Execution options of a backend supporting resumption, with the grid output directory.
 
     Yields
     ------
     list[JobSpec]
         Jobs without a recorded submission, retaining their original identifiers.
     """
-    if options.backend != "htcondor" or not options.work_dir:
-        raise ValueError("Resuming requires HTCondor and a submission directory.")
+    if not get_backend(options.backend).supports_resume or not options.work_dir:
+        names = ", ".join(backends_with("supports_resume"))
+        raise ValueError(f"Resuming requires a submission directory and a backend from: {names}.")
     if not jobs or any(job.command is None for job in jobs):
         raise ValueError("Resuming requires a non-empty grid of command jobs.")
     _validate_jobs(jobs)
@@ -489,21 +462,21 @@ def resumable_jobs(jobs, options):
         yield _remaining_jobs(jobs, options)
 
 
-def _recorded_jobs(directory):
+def _recorded_jobs(directory, backend):
     """Refuse ambiguous scheduler state, including interrupted manifest writes."""
     recorded = set()
-    for path in directory.glob("htcondor-*"):
+    for path in backend.submission_directories(directory):
         manifest = path / product_filename("submission_manifest")
         if not manifest.is_file():
-            raise ValueError(f"Check HTCondor before resuming. Missing manifest: {manifest}")
+            raise ValueError(f"Check the scheduler before resuming. Missing manifest: {manifest}")
         submission = load_submission(manifest)
         jobs = set(submission.job_ids)
         if (
-            submission.backend != "htcondor"
+            submission.backend != backend.name
             or submission.work_dir.resolve() != path.resolve()
             or submission.scheduler_id is None
         ):
-            raise ValueError(f"Unrecognized HTCondor submission: {manifest}")
+            raise ValueError(f"Unrecognized {backend.name} submission: {manifest}")
         if (
             not jobs
             or len(jobs) != len(submission.job_ids)
@@ -511,7 +484,7 @@ def _recorded_jobs(directory):
             or len(set(submission.process_ids.values())) != len(jobs)
             or recorded.intersection(jobs)
         ):
-            raise ValueError(f"Ambiguous HTCondor submission: {manifest}")
+            raise ValueError(f"Ambiguous {backend.name} submission: {manifest}")
         recorded.update(jobs)
     return recorded
 
@@ -524,7 +497,7 @@ def _sha256(data):
 def _remaining_jobs(jobs, options):
     """Verify worker commands before resuming, allowing changes to the backend configuration."""
     directory = options.work_dir
-    recorded = _recorded_jobs(directory)
+    recorded = _recorded_jobs(directory, get_backend(options.backend))
     plan = directory / SUBMISSION_PLAN
     commands = {job.job_id: job.command for job in jobs}
     expected = {
@@ -548,7 +521,9 @@ def _remaining_jobs(jobs, options):
         raise ValueError(f"Unexpected jobs outside submission plan: {plan}")
     remaining = [job for job in jobs if job.job_id not in recorded]
     if any(path.exists() for job in remaining for path in job.output_paths):
-        raise ValueError(f"Unrecorded job outputs in {directory}. Check HTCondor before resuming.")
+        raise ValueError(
+            f"Unrecorded job outputs in {directory}. Check the scheduler before resuming."
+        )
     if stored != expected:
         _write_json(plan, expected)
     return remaining

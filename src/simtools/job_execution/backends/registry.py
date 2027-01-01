@@ -40,3 +40,19 @@ def get_backend(name):
         raise BackendConfigurationError(
             f"Unknown execution backend '{name}'. Available backends: {available}."
         ) from exc
+
+
+def backends_with(capability):
+    """Return the registered backend names that declare a capability.
+
+    Parameters
+    ----------
+    capability : str
+        Capability attribute of ``ExecutionBackend``, for example ``supports_resume``.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Sorted backend names.
+    """
+    return tuple(name for name in available_backends() if getattr(get_backend(name), capability))

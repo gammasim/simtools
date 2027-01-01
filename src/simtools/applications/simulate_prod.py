@@ -15,7 +15,7 @@ from simtools.configuration.argument_helpers import bounded_int
 from simtools.constants import CORSIKA_MAX_SEED
 from simtools.corsika.build_options import get_corsika_build_report
 from simtools.io.ascii_handler import write_data_to_file
-from simtools.job_execution.backends.registry import get_backend
+from simtools.job_execution.backends.registry import backends_with, get_backend
 from simtools.job_execution.execution import (
     execute_jobs,
     options_from_args,
@@ -126,8 +126,8 @@ _ARGUMENTS = (
         "job_grid_row",
         help=(
             "1-based index of the row to read from the file given by '--job_grid_file'. "
-            "When omitted with '--backend htcondor', all rows are submitted; "
-            "otherwise row 1 is used."
+            "When omitted with a backend that does not run jobs on the submitting host, "
+            "all rows are submitted; otherwise row 1 is used."
         ),
         type=int,
         default=1,
@@ -142,7 +142,10 @@ _ARGUMENTS = (
         "resume_submission",
         action="store_true",
         default=False,
-        help="Record a resumable HTCondor grid plan and submit only unrecorded jobs.",
+        help=(
+            "Record a resumable grid plan and submit only unrecorded jobs "
+            "(requires a backend supporting resumption)."
+        ),
     ),
     cli.ArgumentDefinition(
         "submission_burst_size",
@@ -181,15 +184,17 @@ def _post_parse(args_dict, config_sources, parser):
     if args_dict["list_available_corsika_models"]:
         _list_available_corsika_models(args_dict, parser)
     resolve_job_grid_arguments(args_dict, config_sources, parser)
+    backend = get_backend(args_dict.get("backend", "local"))
     if args_dict.get("resume_submission") and (
-        args_dict.get("backend") != "htcondor"
-        or not args_dict.get("_job_grid_rows")
-        or args_dict.get("wait")
+        not backend.supports_resume or not args_dict.get("_job_grid_rows") or args_dict.get("wait")
     ):
-        parser.error("--resume_submission requires an HTCondor grid without --wait.")
+        names = ", ".join(backends_with("supports_resume"))
+        parser.error(
+            f"--resume_submission requires a job grid without --wait and a backend from: {names}."
+        )
     _validate_single_interaction_models(args_dict, parser)
     args_dict["_defer_simulation_dependency_validation"] = bool(
-        args_dict.get("backend", "local") != "local" and args_dict.get("_job_grid_rows")
+        not backend.runs_on_submit_host and args_dict.get("_job_grid_rows")
     )
 
 
@@ -224,7 +229,7 @@ def _submit_bursts(job_specs, options, burst_size, delay, *, wait):
     bursts = [
         job_specs[index : index + burst_size] for index in range(0, len(job_specs), burst_size)
     ]
-    scheduler = getattr(get_backend(options.backend), "supports_submit_only", False)
+    scheduler = get_backend(options.backend).supports_submit_only
     submissions = []
     for index, burst in enumerate(bursts):
         if wait and not scheduler:

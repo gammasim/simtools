@@ -25,6 +25,7 @@ APPLICATIONS = "applications"
 C_ATMOSPHERE = "c.atmosphere"
 COLLECT_PRODUCTION = "collect_production"
 CONFIGURATION = "configuration"
+HTCONDOR = "htcondor"
 COVERAGE = "coverage"
 FIGURE_FORMAT = "figure_format"
 INCOMPLETE = "incomplete"
@@ -210,7 +211,7 @@ def test_prepare_test_adds_shared_runtime_and_production_preview(bundle, mocker)
         WORKFLOW_YML,
         {
             APPLICATION: "simtools-simulate-prod",
-            CONFIGURATION: {"backend_config": str(backend)},
+            CONFIGURATION: {"backend": HTCONDOR, "backend_config": str(backend)},
         },
     )
     test = prepare(bundle)
@@ -226,7 +227,10 @@ def test_prepare_test_adds_shared_runtime_and_production_preview(bundle, mocker)
         bundle,
         WORKFLOW_YML,
         *[
-            {APPLICATION: "simtools-simulate-prod", CONFIGURATION: {"backend_config": str(path)}}
+            {
+                APPLICATION: "simtools-simulate-prod",
+                CONFIGURATION: {"backend": HTCONDOR, "backend_config": str(path)},
+            }
             for path in (backend, second)
         ],
     )
@@ -562,7 +566,10 @@ def test_collection_records_backend_image(bundle, tmp_test_directory):
         WORKFLOW_YML,
         {
             APPLICATION: "simtools-simulate-prod",
-            CONFIGURATION: {"backend_config": {"container_image": str(image)}},
+            CONFIGURATION: {
+                "backend": HTCONDOR,
+                "backend_config": {"container_image": str(image)},
+            },
         },
     )
     record = prepare(bundle).result["provenance"]["container_image"]
@@ -802,11 +809,11 @@ def test_simtools_commit_ignores_git_repository_without_simtools_project(tmp_pat
 def test_resume_release_restricts_submission(bundle, successful_workflow):
     test = prepare(bundle, args={"resume_release": True})
     test.definition[PRODUCES_PRODUCTION] = True
-    with pytest.raises(ValueError, match="asynchronous HTCondor"):
+    with pytest.raises(ValueError, match="asynchronous production grids with a backend from"):
         execution._prepare_resumption(test)
     application = test.workflow[APPLICATIONS][0]
     application[APPLICATION] = "simtools-simulate-prod"
-    application[CONFIGURATION].update(backend="htcondor", job_grid_file="grid.ecsv")
+    application[CONFIGURATION].update(backend=HTCONDOR, job_grid_file="grid.ecsv")
     execution.run_test(test, "run")
     assert application[CONFIGURATION]["resume_submission"]
     assert test.result[STATUS] == "pass"

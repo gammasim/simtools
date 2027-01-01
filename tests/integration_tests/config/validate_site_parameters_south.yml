@@ -1,0 +1,20 @@
+---
+applications:
+- application: simtools-validate-site-parameters
+  docs:
+    title: Check site model parameters
+    summary: Record height convention, reference point, extinction and dark-sky NSB checks.
+  configuration:
+    model_version: 8.0.0
+    site: South
+    output_path: simtools-output
+  integration_tests:
+  - test_outputs:
+    - file: site_checks.json
+      path_descriptor: output_path
+      validations:
+      - type: format
+        format: json
+  test_name: south
+schema_name: application_workflow.metaschema
+schema_version: 0.6.0

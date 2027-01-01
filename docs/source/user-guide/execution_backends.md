@@ -9,6 +9,15 @@ Available backends:
 - `local` (default) uses `--max_workers` processes on the controller host.
 - `htcondor` submits one scheduler process per job; `max_workers` is not a queue limit.
 
+Some options require a backend capability:
+
+| Capability | `local` | `htcondor` | Required by |
+| --- | --- | --- | --- |
+| Return before the jobs finish | no | yes | submission without `--wait`, production collection |
+| Resume a grid submission | no | yes | `--resume_submission`, `--resume_release` |
+| Resubmit failed jobs | no | yes | `--recover_production` |
+| Run jobs on the submitting host | yes | no | `simtools-simulate-prod` runs one job-grid row (`--job_grid_row`) instead of submitting all rows |
+
 
 ## HTCondor installation and runtime
 

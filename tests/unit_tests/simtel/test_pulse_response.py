@@ -508,3 +508,53 @@ def test_summary_distinguishes_zero_and_partial_recorded_levels():
     assert summary["expected_event_count"].tolist() == [20, 20]
     assert np.isnan(summary["peak_adc"][0])
     assert summary["peak_adc"][1] == pytest.approx(1.0)
+
+
+def test_written_summary_has_pulse_timing_of_the_mean_waveform(tmp_test_directory):
+    row = {
+        "illumination": 100.0,
+        "gain": "HG",
+        RESPONSE: "flasher",
+        "step": 0,
+        "pixel": 0,
+        "truncated": False,
+        PEAK: 10.0,
+        ADC_SUM: 30.0,
+        "integral_adc_ns": 30.0,
+        "width_ns": 1.0,
+    }
+    metadata = {
+        "scan_levels": [100.0, 200.0],
+        "scan_pixels": [0],
+        "scan_expected_events": [1, 1],
+        "illumination_unit": "photons",
+        "width_fraction": 0.95,
+        "threshold_adc": None,
+    }
+    table = Table(rows=[row], meta=metadata)
+    for name in (PEAK, ADC_SUM):
+        table[name].unit = u.ct
+    table["integral_adc_ns"].unit = u.ct * u.ns
+    table["width_ns"].unit = u.ns
+    waves = [
+        {
+            "step": 0,
+            "pixel": 0,
+            "gain": "HG",
+            "illumination": 100.0,
+            RESPONSE: "flasher",
+            "time": np.arange(9) * 2.0,
+            "waveform": np.asarray([0.0, 0, 5, 10, 7.5, 5, 2.5, 0, 0]),
+        }
+    ]
+
+    pulse_response.write_response(table, waves, tmp_test_directory, RESPONSE)
+
+    summary = Table.read(tmp_test_directory / "response_summary.ecsv")
+    assert summary["fwhm_ns"].unit == u.ns
+    assert summary["rise_time_ns"][0] == pytest.approx(3.2)
+    assert summary["fall_time_ns"][0] == pytest.approx(6.4)
+    assert summary["fwhm_ns"][0] == pytest.approx(6.0)
+    assert summary["mean_time_ns"][0] > 6.0
+    # The unrecorded second level has no waveform.
+    assert np.isnan(summary["fwhm_ns"][1])

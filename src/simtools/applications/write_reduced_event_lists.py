@@ -37,7 +37,7 @@ _ARGUMENTS = (
         "wait",
         action="store_true",
         default=False,
-        help="Wait for HTCondor jobs and validate outputs before exiting.",
+        help="Wait for scheduler jobs and validate outputs before exiting.",
     ),
 )
 
