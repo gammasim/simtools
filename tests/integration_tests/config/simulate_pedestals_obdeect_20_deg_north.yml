@@ -27,6 +27,7 @@ applications:
       validations:
       - type: simtel
         event_type: pedestal
+  model_version_use_current: true
   test_name: pedestals_obdeect_20_deg_north
 schema_name: application_workflow.metaschema
 schema_version: 0.7.0

@@ -42,6 +42,7 @@ from simtools.utils.run_seeds import record_derived_seeds, run_seed_record
 
 _REDUCED_EVENT_DATA_SUFFIX = product_value("sim_telarray_event_data", "default_suffix")
 _COMPRESSION_SUFFIXES = {".gz", ".zst", ".bz2", ".xz"}
+_PEDESTAL_CALIBRATION_TYPES = {"pedestals": 1, "pedestals_dark": 0}
 
 
 def add_dc_flasher_rate(nsb_pixel_rate, dc_rate_ghz, relative_rate, nsb_factor=1.0):
@@ -138,8 +139,21 @@ def _gzip_file(source, destination):
         shutil.copyfileobj(file_in, file_out)
 
 
-def _validate_camera_output_telescope_mapping(files, array_models):
-    """Require output IDs to match a configured shower-array stream mapping."""
+def _validate_pedestal_events(events, path, expected, calibration_type):
+    """Check the calibration type and event count in one pedestal file."""
+    count = 0
+    for event in events:
+        if event.get("type") != "calibration" or event.get("calibration_type") != calibration_type:
+            raise ValueError(f"Expected pedestal calibration type {calibration_type} in {path}.")
+        count += 1
+    if count != expected:
+        raise ValueError(f"Expected {expected} pedestal events in {path}, found {count}.")
+
+
+def _validate_camera_output(files, array_models, args):
+    """Check camera file structure, telescope mapping and requested pedestal events."""
+    file_info.validate_camera_output(files)
+    calibration_type = _PEDESTAL_CALIBRATION_TYPES.get(args.get("run_mode"))
     expected_mappings = [
         {
             telescope_id + STREAM_TELESCOPE_ID_OFFSET
@@ -153,6 +167,8 @@ def _validate_camera_output_telescope_mapping(files, array_models):
     for path in files:
         with SimTelFile(path, skip_non_triggered=False) as output:
             telescope_ids = {int(telescope_id) for telescope_id in output.header["tel_id"]}
+            if calibration_type is not None:
+                _validate_pedestal_events(output, path, args["number_of_events"], calibration_type)
         if telescope_ids not in expected_mappings:
             raise ValueError(
                 f"Invalid obdeect camera output {path}: telescope IDs "
@@ -1007,8 +1023,7 @@ class Simulator:
             )
         if self.chain.runs(ObdeectCameraStage):
             camera_files = self.get_files(file_type="obdeect_camera_output")
-            file_info.validate_camera_output(camera_files)
-            _validate_camera_output_telescope_mapping(camera_files, self.array_models)
+            _validate_camera_output(camera_files, self.array_models, self.context.args)
         if self.chain.runs(CorsikaStage):
             corsika_output_validation.validate_corsika_output(
                 data_files=self.get_files(file_type="corsika_output")

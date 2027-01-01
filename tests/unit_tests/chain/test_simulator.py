@@ -1757,6 +1757,10 @@ def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
 
     if valid:
         array_simulator.validate_simulations()
+        array_simulator.chain = parse_chain(["obdeect_camera"])
+        array_simulator.context.args.update(run_mode="pedestals", number_of_events=2)
+        with pytest.raises(ValueError, match=r"Expected 2 pedestal events.*found 0"):
+            array_simulator.validate_simulations()
     else:
         with pytest.raises(ValueError, match=r"telescope IDs \[2\].*array mappings \[\[1\]\]"):
             array_simulator.validate_simulations()
@@ -2034,3 +2038,18 @@ def test_camera_pedestals_without_shower_configuration(camera_run_context, simul
 
     assert simulator.corsika_configurations is None
     assert simulator._simulation_runner.stages[0][0].pedestals.events == 10
+
+
+@pytest.mark.parametrize(("event_type", "calibration_type"), [("calibration", 0), ("data", 1)])
+def test_validate_pedestal_events_rejects_wrong_type(event_type, calibration_type):
+    event = {"type": event_type, "calibration_type": calibration_type}
+    with pytest.raises(ValueError, match="Expected pedestal calibration type 1"):
+        simulator_module._validate_pedestal_events([event], "camera.simtel", 1, 1)
+
+
+@pytest.mark.parametrize("calibration_type", [0, 1])
+def test_validate_pedestal_events_requires_exact_count(calibration_type):
+    events = [{"type": "calibration", "calibration_type": calibration_type}] * 2
+    simulator_module._validate_pedestal_events(events, "camera.simtel", 2, calibration_type)
+    with pytest.raises(ValueError, match=r"Expected 3 pedestal events.*found 2"):
+        simulator_module._validate_pedestal_events(events, "camera.simtel", 3, calibration_type)
