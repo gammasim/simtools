@@ -66,7 +66,7 @@ def _profiles(pixels):
         selected.append(np.asarray(table["x"].to_value("cm"))[pe >= 0.01 * pe.max()])
     selected = np.concatenate(selected)
     # one bin per pixel pitch, to avoid aliasing with the pixel columns
-    pitch = next(iter(pixels.values())).meta["pixel_pitch_cm"]
+    pitch = next(iter(pixels.values())).meta["pixel_pitch"].to_value("cm")
     edges = np.arange(selected.min() - 1.5 * pitch, selected.max() + 2.5 * pitch, pitch)
     return {
         label: (
@@ -140,11 +140,23 @@ def plot_comparison(comparisons, pdf_pages):
             if "limit_fraction" in change
         }
         names.extend(key for key in changes if key not in names)
+        color = _COLORS[index % len(_COLORS)]
+        for key, change in changes.items():
+            if change["limit_fraction"] is None:
+                axis.text(
+                    names.index(key),
+                    0.95 - index * 0.05,
+                    "Zero limit exceeded",
+                    transform=axis.get_xaxis_transform(),
+                    ha="center",
+                    color=color,
+                    fontsize=7,
+                )
         axis.plot(
             [names.index(key) for key in changes],
             [change["limit_fraction"] for change in changes.values()],
             "o",
-            color=_COLORS[index % len(_COLORS)],
+            color=color,
             label=telescope,
         )
     axis.axhline(1.0, color="black", linewidth=0.8)

@@ -134,7 +134,7 @@ def image_tables(x, y, images, meta):
         Summary (one row per quantity; positions and sizes in cm) and pixel table with the mean
         photoelectrons and the mean share of the image of each pixel.
     """
-    meta = dict(meta, events=len(images), pixel_pitch_cm=100.0 * pixel_pitch(x, y))
+    meta = dict(meta, events=len(images), pixel_pitch=pixel_pitch(x, y) * u.m)
     mean, error = _mean_and_error(image_moments(x, y, images))
     scale = np.array([1.0, 100.0, 100.0, 100.0, 100.0])
     summary = QTable(

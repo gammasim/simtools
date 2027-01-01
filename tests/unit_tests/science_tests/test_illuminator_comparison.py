@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+from astropy.table import QTable
 
 from simtools.science_tests import illuminator, illuminator_comparison
 
@@ -27,7 +28,7 @@ def _images(scale=1.0, shift=0.0):
     return images * scale
 
 
-def _compare(tmp_test_directory, baseline, candidate, tolerances=None, mocker=None):
+def _compare(tmp_test_directory, baseline, candidate, tolerances=None):
     args = {
         "baseline_path": str(Path(tmp_test_directory) / "baseline"),
         "candidate_path": str(Path(tmp_test_directory) / "candidate"),
@@ -109,3 +110,45 @@ def test_record_pixels_without_signal_or_matching_ids():
         table, table | {"pixel_id": np.arange(3)}, changes, diagnostics
     )
     assert diagnostics == ["Pixel lists differ between baseline and candidate."]
+
+
+@pytest.mark.parametrize("shift", [0, 1])
+def test_zero_limits(tmp_test_directory, shift):
+    limits = dict.fromkeys(illuminator_comparison.DEFAULT_TOLERANCES, 0.0)
+    baseline = np.repeat(_images()[:1], 2, axis=0)
+    candidate = np.repeat(_images(shift=shift)[:1], 2, axis=0)
+    complete, result = _compare(tmp_test_directory, baseline, candidate, limits)
+    assert complete
+    for change in result["comparisons"]["LSTN-01"]["changes"].values():
+        assert change["advisory"] is bool(shift)
+        if shift:
+            assert change["limit_fraction"] is None
+        else:
+            assert np.isclose(change["limit_fraction"], 0.0)
+
+
+def test_centroid_zero_error(tmp_test_directory):
+    baseline = np.repeat(_images()[:1], 2, axis=0)
+    candidate = np.repeat(_images(shift=1)[:1], 2, axis=0)
+    complete, result = _compare(tmp_test_directory, baseline, candidate)
+    assert complete
+    change = result["comparisons"]["LSTN-01"]["changes"]["centroid_x"]
+    assert 0 < change["pixel_pitches"] < change["tolerance"]
+    assert change["advisory"]
+
+
+def test_missing_width_in_both_summaries(tmp_test_directory):
+    args = {"telescopes": []}
+    for side in ("baseline", "candidate"):
+        root = Path(tmp_test_directory) / side
+        args[f"{side}_path"] = str(root)
+        directory = root / "LSTN-01"
+        _write(directory, _images())
+        path = directory / illuminator.SUMMARY_FILE
+        summary = QTable.read(path, format="ascii.ecsv")
+        summary[summary["quantity"] != "width"].write(path, format="ascii.ecsv", overwrite=True)
+    result = {"status": "incomplete", "comparisons": {}, "diagnostics": []}
+    assert not illuminator_comparison.compare(args, {}, result, MagicMock())
+    assert result["comparisons"]["LSTN-01"]["status"] == "incomplete"
+    assert len(result["diagnostics"]) == 2
+    assert all("Missing summary quantities: width" in text for text in result["diagnostics"])

@@ -80,12 +80,16 @@ def read_images(directory):
         Mean, error and pixel pitch by quantity; the pixel table under ``pixels``.
     """
     summary = QTable.read(directory / SUMMARY_FILE, format="ascii.ecsv")
+    missing = set(QUANTITIES).difference(summary["quantity"])
+    if missing:
+        raise ValueError(f"Missing summary quantities: {', '.join(sorted(missing))}")
+    pitch = float(summary.meta["pixel_pitch"].to_value("cm"))
     rows = {
         str(row["quantity"]): {
             "mean": float(row["mean"]),
             "error": float(row["error"]),
             "unit": str(row["unit"]),
-            "pitch": float(summary.meta["pixel_pitch_cm"]),
+            "pitch": pitch,
         }
         for row in summary
     }
@@ -119,11 +123,8 @@ def _compare_quantity(key, tables, tolerances, changes, diagnostics):
     }
     if key.startswith("centroid"):
         tolerance = tolerances["centroid"]
-        pitches = difference / baseline["pitch"]
-        significance = abs(difference) / (SIGMA * error) if error > 0 else 0.0
-        fraction = max(abs(pitches) / tolerance, significance)
-        change.update(pixel_pitches=pitches, limit_fraction=fraction)
-        advisory = fraction > 1.0
+        limit = min(tolerance * baseline["pitch"], SIGMA * error)
+        change["pixel_pitches"] = difference / baseline["pitch"]
     else:
         if before == 0:
             diagnostics.append(f"{key}: baseline is zero.")
@@ -132,9 +133,11 @@ def _compare_quantity(key, tables, tolerances, changes, diagnostics):
         limit = tolerance * abs(before)
         if key == "pe_total":
             limit = max(limit, SIGMA * error)
-        change.update(relative=difference / before, limit_fraction=abs(difference) / limit)
-        advisory = abs(difference) > limit
-    changes[key] = change | {"tolerance": tolerance, "advisory": bool(advisory)}
+        change["relative"] = difference / before
+    # A nonzero difference against a zero limit has no finite ratio.
+    fraction = abs(difference) / limit if limit else None
+    change["limit_fraction"] = fraction if difference else 0.0
+    changes[key] = change | {"tolerance": tolerance, "advisory": bool(abs(difference) > limit)}
 
 
 def _record_pixels(baseline, candidate, changes, diagnostics):

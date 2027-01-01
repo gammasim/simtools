@@ -1,11 +1,14 @@
 """Tests of the illuminator image summary."""
 
+from hashlib import sha256
 from pathlib import Path
-from types import SimpleNamespace
 
+import astropy.units as u
 import numpy as np
 import pytest
+import yaml
 from astropy.table import QTable
+from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.science_tests import illuminator
 
@@ -55,7 +58,7 @@ def test_image_tables():
     assert rows["pe_total"]["mean"] == pytest.approx(51.0)
     assert rows["pe_total"]["error"] == pytest.approx(1.0)
     assert summary.meta["events"] == 2
-    assert summary.meta["pixel_pitch_cm"] == pytest.approx(5.0)
+    assert_quantity_allclose(summary.meta["pixel_pitch"], 5 * u.cm)
     assert pixels["pe"][1] == pytest.approx(29.0)
     assert pixels["share"].sum() == pytest.approx(1.0)
     assert pixels["x"][0].to_value("cm") == pytest.approx(-5.0)
@@ -89,17 +92,24 @@ def test_find_output(tmp_test_directory):
         illuminator.find_output(output_path, "ILLN-02", "LSTN-01")
 
 
-def test_write_image_summary(mocker, tmp_test_directory):
-    find = mocker.patch.object(illuminator, "find_output", return_value="file")
-    mocker.patch.object(illuminator, "read_images", return_value=(_X, _Y, _images()))
-    sidecar = mocker.patch.object(illuminator, "write_sidecar_metadata")
-    context = SimpleNamespace(
-        args={"light_source": "ILLN-02", "telescope": "LSTN-01", "simulation_software": None},
-        paths=SimpleNamespace(get_output_directory=lambda: Path(tmp_test_directory)),
+def test_write_image_summary(mocker, run_context):
+    context = run_context.replace(args={"light_source": "ILLN-02", "telescope": "LSTN-01"})
+    output = context.paths.get_output_directory()
+    directory = output / "sim_telarray"
+    directory.mkdir()
+    path = directory / "illuminator_North_ILLN-02_8.0.0_label_LSTN-01_300nm.simtel.zst"
+    path.touch()
+    stream = mocker.patch.object(
+        illuminator, "SimTelFile", return_value=_Stream(_events(_images()))
     )
     illuminator.write_image_summary(context)
-    find.assert_called_once_with(Path(tmp_test_directory), "ILLN-02", "LSTN-01")
-    summary = QTable.read(Path(tmp_test_directory) / illuminator.SUMMARY_FILE, format="ascii.ecsv")
-    assert summary.meta["light_source"] == "ILLN-02"
-    assert (Path(tmp_test_directory) / illuminator.PIXEL_FILE).is_file()
-    assert sidecar.call_count == 2
+    stream.assert_called_once_with(str(path), skip_non_triggered=False)
+    for name in (illuminator.SUMMARY_FILE, illuminator.PIXEL_FILE):
+        product = output / name
+        table = QTable.read(product, format="ascii.ecsv")
+        assert table.meta["light_source"] == "ILLN-02"
+        assert_quantity_allclose(table.meta["pixel_pitch"], 5 * u.cm)
+        sidecar = yaml.safe_load(product.with_suffix(".meta.yml").read_text(encoding="utf-8"))
+        metadata = sidecar["ctao"]["product"]
+        assert metadata["filename"] == name
+        assert metadata["sha256"] == sha256(product.read_bytes()).hexdigest()
