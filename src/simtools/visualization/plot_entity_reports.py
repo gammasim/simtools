@@ -284,9 +284,10 @@ def _extras_numbers(table):
     if table and all("time_delay" in row for row in table.values()):
         numbers[f"Delay at {edge:g} deg (ns)"] = _mean_at(table, "time_delay", edge)
     for surface in ("focal", "primary", "secondary"):
-        key = f"incidence_{surface}_mean"
-        if key in on_axis:
-            numbers[f"Incidence on {surface} on-axis (deg)"] = _finite(on_axis[key])
+        for statistic, name in (("mean", "Incidence"), ("rms", "Incidence RMS")):
+            key = f"incidence_{surface}_{statistic}"
+            if key in on_axis:
+                numbers[f"{name} on {surface} on-axis (deg)"] = _finite(on_axis[key])
     return numbers
 
 

@@ -314,7 +314,7 @@ class ObdeectBackend:
                 "total_area_m2": arrivals["total_area_m2"],
                 "has_structure": arrivals["has_structure"],
             }
-            if "time_ns" in arrivals:
+            if request.photon_extras and "time_ns" in arrivals:
                 direction_z = np.abs(arrivals["direction"][:, 2])
                 self._images[request.key] |= {
                     "time_ns": arrivals["time_ns"],

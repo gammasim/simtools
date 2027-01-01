@@ -108,12 +108,14 @@ def _add_mirror_angles(rows, telescope_model, site_model, label, app_context):
         False,
         context=app_context,
     )
+    # One instrument realization for all field angles.
+    seeds = tuple(simtel_seeds.instance_seed_pairs(context=app_context))
     for index, row in enumerate(rows):
         request = StarImageRequest(
             off_axis_x=row["off_x"],
             off_axis_y=row["off_y"],
             source_distance_km=args["source_distance"].to_value(u.km),
-            seeds=tuple(simtel_seeds.instance_seed_pairs(context=app_context)),
+            seeds=seeds,
             photons_per_instance=TEST_PHOTONS if args.get("test") else MIRROR_PHOTONS,
         )
         with TemporaryDirectory(dir=app_context.paths.get_output_directory()) as directory:

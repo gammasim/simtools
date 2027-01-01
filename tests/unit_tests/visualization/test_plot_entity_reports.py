@@ -342,13 +342,14 @@ def test_plot_optics_with_extras(tmp_test_directory, write_optics):
     for label, delay in (("release", 0.1), ("baseline", 0.2)):
         scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0, 2.0])
         rows = [
-            (0.0, 0.0, 2.0, 0.5, 0.0, 16.0, 9.0),
-            (1.0, 0.0, 3.0, 0.6, delay, 17.0, 10.0),
-            (0.0, 1.0, 3.0, 0.6, delay, 17.0, 10.0),
+            (0.0, 0.0, 2.0, 0.5, 0.0, 16.0, 1.5, 9.0, 0.5),
+            (1.0, 0.0, 3.0, 0.6, delay, 17.0, 1.5, 10.0, 0.5),
+            (0.0, 1.0, 3.0, 0.6, delay, 17.0, 1.5, 10.0, 0.5),
         ]
         names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
-        names += ["incidence_focal_mean", "incidence_primary_mean"]
-        units = [u.deg, u.deg, u.cm, u.ns, u.ns, u.deg, u.deg]
+        names += ["incidence_focal_mean", "incidence_focal_rms"]
+        names += ["incidence_primary_mean", "incidence_primary_rms"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns, u.deg, u.deg, u.deg, u.deg]
         table = QTable(rows=rows, names=names, units=units)
         extras = scan.with_name("optics_extras_x.ecsv")
         table.write(extras, format="ascii.ecsv", overwrite=True)
@@ -358,9 +359,11 @@ def test_plot_optics_with_extras(tmp_test_directory, write_optics):
 
     assert figure.is_file()
     release = rows[0]
-    assert release["D68 on-axis (cm)"] == pytest.approx(2.0)
-    assert release["Delay at 1 deg (ns)"] == pytest.approx(0.1)
-    assert release["Incidence on primary on-axis (deg)"] == pytest.approx(9.0)
+    assert np.isclose(release["D68 on-axis (cm)"], 2.0)
+    assert np.isclose(release["Delay at 1 deg (ns)"], 0.1)
+    assert np.isclose(release["Incidence on primary on-axis (deg)"], 9.0)
+    assert np.isclose(release["Incidence RMS on focal on-axis (deg)"], 1.5)
+    assert np.isclose(release["Incidence RMS on primary on-axis (deg)"], 0.5)
     assert "Incidence on secondary on-axis (deg)" not in release
 
 

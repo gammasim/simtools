@@ -58,7 +58,7 @@ def test_export_single_mirror(ray, tmp_test_directory):
             "incidence_focal_rms": 2.0,
         }
     )
-    assert table[(0.0, 0.0)]["time_delay"] == pytest.approx(0.0)
+    assert np.isclose(table[(0.0, 0.0)]["time_delay"], 0.0, atol=1e-12)
 
 
 def test_export_without_on_axis_image(ray, tmp_test_directory):
@@ -107,7 +107,9 @@ def _imaging_list(rows):
     [(False, optics_extras.MIRROR_PHOTONS), (True, optics_extras.TEST_PHOTONS)],
 )
 @pytest.mark.usefixtures("_mock_settings_env_vars")
-def test_export_dual_mirror(ray, tmp_test_directory, run_context, command_runner, test, photons):
+def test_export_dual_mirror(
+    ray, tmp_test_directory, run_context, command_runner, test, photons, mocker
+):
     """Real sim_telarray backend; only the external sim_telarray run is replaced."""
     debug_executable = run_context.software.sim_telarray_path / "bin" / "sim_telarray_debug_trace"
     debug_executable.touch()
@@ -135,16 +137,19 @@ def test_export_dual_mirror(ray, tmp_test_directory, run_context, command_runner
     run.scripts = []
     command_runner.side_effect = run
 
+    seed_pairs = mocker.spy(optics_extras.simtel_seeds, "instance_seed_pairs")
     path = optics_extras.export(ray, telescope, site, "label", context)
 
     row = science_products.read_optics_extras_file(path)[(1.0, 0.0)]
-    assert row["incidence_primary_mean"] == pytest.approx(10.0)
-    assert row["incidence_primary_rms"] == pytest.approx(1.0)
-    assert row["incidence_secondary_mean"] == pytest.approx(33.0)
+    assert np.isclose(row["incidence_primary_mean"], 10.0)
+    assert np.isclose(row["incidence_primary_rms"], 1.0)
+    assert np.isclose(row["incidence_secondary_mean"], 33.0)
     # One additional run per offset, pointed by the field angle and with the photon number.
     assert len(run.scripts) == len(ray.psf_images)
     assert f"telescope_theta={20.0 - 1.0}" in run.scripts[1].replace("'", "")
     assert f"{photons}" in run.scripts[1]
+    # All field angles use the same instrument realization.
+    seed_pairs.assert_called_once()
     # The intermediate files of the additional runs are removed.
     assert not list(Path(run_context.paths.get_output_directory()).glob("tmp*"))
 

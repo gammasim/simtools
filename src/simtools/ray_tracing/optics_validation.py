@@ -197,6 +197,7 @@ def validate_optics(app_context):
         off_axis_angle=_off_axis_angles(args_dict),
         offset_file=args_dict.get("offset_file"),
         offset_directions=offset_directions,
+        photon_extras=bool(args_dict.get("optics_extras")),
         context=app_context,
     )
     ray.simulate(test=args_dict["test"], force=False, max_workers=args_dict.get("max_workers"))

@@ -1,4 +1,5 @@
 import astropy.units as u
+import numpy as np
 import pytest
 from astropy.table import QTable
 
@@ -165,7 +166,7 @@ def test_units_are_converted(run_comparison, comparison_paths):
 
     assert complete
     assert not any(change["advisory"] for change in comparison["changes"].values())
-    assert comparison["changes"][f"time_rms ({OFF_AXIS})"]["candidate"] == pytest.approx(0.5)
+    assert np.isclose(comparison["changes"][f"time_rms ({OFF_AXIS})"]["candidate"], 0.5)
 
 
 @pytest.mark.parametrize(

@@ -405,7 +405,7 @@ def test_psf_image_reads_and_removes_photon_lists(backend, mocker, save_photons)
     psf_image.assert_called_once_with(
         focal_length=2800.0, containment_fraction=0.8, context=mock.ANY
     )
-    psf_image.return_value.process_photon_list.assert_called_once_with(files[0], False)
+    psf_image.return_value.process_photon_list.assert_called_once_with(files[0], False, False)
     assert image is psf_image.return_value
     assert traced_structure is False
     assert all(file.exists() is save_photons for file in files)
@@ -420,7 +420,7 @@ def test_psf_image_with_rx_prefers_the_compressed_list(backend, mocker):
 
     backend.psf_image(request, 2800.0, 0.8, use_rx=True)
 
-    psf_image.return_value.process_photon_list.assert_called_once_with(files[1], True)
+    psf_image.return_value.process_photon_list.assert_called_once_with(files[1], True, False)
 
 
 def test_file_names_of_single_mirrors(models, run_context):

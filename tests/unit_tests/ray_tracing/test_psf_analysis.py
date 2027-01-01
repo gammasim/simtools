@@ -437,6 +437,11 @@ def test_read_photon_list_times_and_angles(tmp_test_directory):
 
     image.read_photon_list_from_simtel_file(photons_file)
 
+    assert image.photon_time_ns is None
+    assert image.photon_incidence_deg is None
+
+    image.read_photon_list_from_simtel_file(photons_file, with_extras=True)
+
     assert image.photon_time_ns == pytest.approx([20.0, 22.0])
     assert image.photon_incidence_deg == pytest.approx([15.0, 17.0])
     image.set_photon_positions([1.0], [0.0], 2, 10.0)

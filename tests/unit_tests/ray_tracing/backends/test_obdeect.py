@@ -210,13 +210,14 @@ def test_perfect_and_single_mirror(toy_telescope, has_structure):
     assert np.max(np.hypot(image[:, 0], image[:, 1])) < 1.0e-3
 
 
-def _request(off_axis_x=0.0):
+def _request(off_axis_x=0.0, photon_extras=False):
     return StarImageRequest(
         off_axis_x=off_axis_x,
         off_axis_y=0.0,
         source_distance_km=10.0,
         seeds=((3, 4),),
         photons_per_instance=5000,
+        photon_extras=photon_extras,
     )
 
 
@@ -226,9 +227,25 @@ def backend(toy_telescope, run_context):
     return ObdeectBackend(toy_telescope, None, "test", 20.0, False, context=run_context)
 
 
+def test_backend_psf_image_without_photon_extras(backend):
+    request = _request()
+    backend.simulate([request], test=True, force=True, compress_photons=False, max_workers=1)
+
+    assert set(backend._images[request.key]) == {
+        "position_cm",
+        "total_photons",
+        "total_area_m2",
+        "has_structure",
+    }
+    image, _ = backend.psf_image(request, 800.0, 0.8)
+
+    assert image.photon_time_ns is None
+    assert image.photon_incidence_deg is None
+
+
 @pytest.mark.parametrize("save_photons", [False, True])
 def test_backend_psf_image(backend, run_context, save_photons):
-    request = _request()
+    request = _request(photon_extras=True)
     with pytest.raises(RuntimeError, match="simulate first"):
         backend.psf_image(request, 800.0, 0.8)
     backend.simulate([request], test=True, force=True, compress_photons=False, max_workers=1)

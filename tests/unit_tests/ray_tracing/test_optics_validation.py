@@ -410,6 +410,7 @@ def test_validate_optics_extras(tmp_test_directory, requested):
     ):
         optics_validation.validate_optics(app_context)
 
+    assert ray_class.call_args.kwargs["photon_extras"] is requested
     if requested:
         export.assert_called_once_with(
             ray_class.return_value, telescope, site, "validate_optics", app_context
