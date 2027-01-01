@@ -138,7 +138,7 @@ def test_missing_offset_and_value(run_comparison, comparison_paths):
 
 
 def test_zero_baseline_and_recorded_only():
-    baseline = {(0.0, 1.0): {"time_rms": 0.0, "d68": 1.0}}
+    baseline = {(0.0, 1.0): VALUES | {"time_rms": 0.0}}
 
     changes, missing = optics_extras_comparison._changes(
         baseline, baseline, optics_extras_comparison.DEFAULT_TOLERANCES
@@ -148,5 +148,67 @@ def test_zero_baseline_and_recorded_only():
     assert changes[f"time_rms ({OFF_AXIS})"]["relative"] is None
     assert not changes[f"time_rms ({OFF_AXIS})"]["advisory"]
     pages = []
-    optics_extras_comparison._plot(changes, "title", pages)
+    relative_only = {key: change for key, change in changes.items() if "time_rms" in key}
+    optics_extras_comparison._plot(relative_only, "title", pages)
     assert pages == []
+
+
+def test_units_are_converted(run_comparison, comparison_paths):
+    write_tables(comparison_paths[0] / TELESCOPE)
+    path = write_tables(comparison_paths[1] / TELESCOPE)
+    table = QTable.read(path, format="ascii.ecsv")
+    table["time_rms"] = table["time_rms"].to(u.ps)
+    table["d68"] = table["d68"].to(u.mm)
+    table.write(path, format="ascii.ecsv", overwrite=True)
+
+    complete, _, comparison, _ = compare(run_comparison)
+
+    assert complete
+    assert not any(change["advisory"] for change in comparison["changes"].values())
+    assert comparison["changes"][f"time_rms ({OFF_AXIS})"]["candidate"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize(
+    ("dropped", "sides"),
+    [
+        ("time_rms", ("candidate",)),
+        ("time_rms", ("baseline",)),
+        ("time_rms", ("baseline", "candidate")),
+        ("incidence_focal_rms", ("baseline", "candidate")),
+    ],
+)
+def test_missing_metric_is_incomplete(run_comparison, comparison_paths, dropped, sides):
+    for side, path in zip(("baseline", "candidate"), comparison_paths, strict=True):
+        path = write_tables(path / TELESCOPE)
+        if side in sides:
+            table = QTable.read(path, format="ascii.ecsv")
+            table.remove_column(dropped)
+            table.write(path, format="ascii.ecsv", overwrite=True)
+
+    complete, _, comparison, _ = compare(run_comparison)
+
+    assert not complete
+    assert comparison["extras_status"] == "incomplete"
+    assert f"column {dropped} missing in {' and '.join(sides)}" in " ".join(
+        comparison["diagnostics"]
+    )
+
+
+def test_mirror_metric_on_one_side_only(run_comparison, comparison_paths):
+    write_tables(comparison_paths[0] / TELESCOPE)
+    write_tables(comparison_paths[1] / TELESCOPE, incidence_primary_mean=9.0)
+
+    complete, _, comparison, _ = compare(run_comparison)
+
+    assert not complete
+    assert "column incidence_primary_mean missing in baseline" in comparison["diagnostics"][0]
+
+
+def test_duplicate_offsets_are_reported(run_comparison, comparison_paths):
+    for path in comparison_paths:
+        write_tables(path / TELESCOPE, offsets=(1.0, 1.0))
+
+    complete, result, _, _ = compare(run_comparison)
+
+    assert not complete
+    assert any("Duplicate off-axis angle" in text for text in result["diagnostics"])

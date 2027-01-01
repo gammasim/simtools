@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -9,6 +10,7 @@ from astropy.table import Table
 
 from simtools.io import science_products
 from simtools.ray_tracing import optics_extras
+from simtools.runtime.context import RunContext
 
 
 def _image(time, incidence, d68=2.0):
@@ -74,35 +76,77 @@ def test_export_without_arrival_times(ray, tmp_test_directory):
         optics_extras.export(ray, *_models(1), "label", _context(tmp_test_directory))
 
 
+_IMAGING_HEADER = "".join(
+    f"# Column {number}: {text}\n"
+    for number, text in (
+        (2, "Pixel number hit"),
+        (22, "Angle to pixel normal (if pixel hit) or focal surface normal [deg.]"),
+        (26, "Angle of incidence at focal surface, w.r.t. optical axis [deg.]"),
+        (29, "X reflection point on primary mirror [cm]"),
+        (30, "Y reflection point on primary mirror [cm]"),
+        (32, "Angle of incidence on primary mirror, w.r.t. normal [deg.]"),
+        (33, "X reflection point on secondary mirror [cm]"),
+        (34, "Y reflection point on secondary mirror [cm]"),
+        (36, "Angle of incidence on secondary mirror, w.r.t. normal [deg.]"),
+    )
+)
+
+
+def _imaging_list(rows):
+    """Imaging list with (focal, primary, secondary) incidence angles in the right columns."""
+    lines = [_IMAGING_HEADER]
+    for focal, primary, secondary in rows:
+        parts = ["0"] * 25 + [str(focal), "0", "0", "0", "0", "0", str(primary)]
+        parts += ["0", "0", "0", str(secondary)]
+        lines.append(" ".join(parts) + "\n")
+    return "".join(lines)
+
+
 @pytest.mark.parametrize(
     ("test", "photons"),
     [(False, optics_extras.MIRROR_PHOTONS), (True, optics_extras.TEST_PHOTONS)],
 )
-def test_export_dual_mirror(ray, tmp_test_directory, mocker, test, photons):
-    backend = MagicMock()
-    backend.incidence_angles.return_value = (
-        {
-            "angle_incidence_primary": [9.0, 11.0, np.nan],
-            "angle_incidence_secondary": [33.0, 33.0],
-        },
-        [],
+@pytest.mark.usefixtures("_mock_settings_env_vars")
+def test_export_dual_mirror(ray, tmp_test_directory, run_context, command_runner, test, photons):
+    """Real sim_telarray backend; only the external sim_telarray run is replaced."""
+    debug_executable = run_context.software.sim_telarray_path / "bin" / "sim_telarray_debug_trace"
+    debug_executable.touch()
+    debug_executable.chmod(0o755)
+    args = {
+        "zenith_angle": 20 * u.deg,
+        "source_distance": 10 * u.km,
+        "test": test,
+        "instrument_seed": 1,
+        "simulation_seed": 2,
+    }
+    context = RunContext.from_arguments(
+        args, model_reader=run_context.model_reader, paths=run_context.paths
     )
-    backend_class = MagicMock(return_value=backend)
-    mocker.patch.object(optics_extras.interface, "get_backend", return_value=backend_class)
-    mocker.patch.object(optics_extras.simtel_seeds, "instance_seed_pairs", return_value=[(1, 2)])
+    telescope, site = _models(2)
+    telescope.configuration_writers = {"sim_telarray": MagicMock()}
 
-    path = optics_extras.export(ray, *_models(2), "label", _context(tmp_test_directory, test))
+    def run(script):
+        text = Path(script).read_text()
+        photons_file = Path(re.search(r"IMAGING_LIST=(\S+)", text).group(1))
+        rows = [(15.0, 9.0, 33.0), (15.0, 11.0, 33.0), (15.0, np.nan, 33.0)]
+        photons_file.write_text(_imaging_list(rows), encoding="utf-8")
+        run.scripts.append(text)
+
+    run.scripts = []
+    command_runner.side_effect = run
+
+    path = optics_extras.export(ray, telescope, site, "label", context)
 
     row = science_products.read_optics_extras_file(path)[(1.0, 0.0)]
     assert row["incidence_primary_mean"] == pytest.approx(10.0)
     assert row["incidence_primary_rms"] == pytest.approx(1.0)
     assert row["incidence_secondary_mean"] == pytest.approx(33.0)
-    assert backend_class.call_args.args[3] == pytest.approx(20.0)
-    request = backend.incidence_angles.call_args.args[0]
-    assert (request.off_axis_x, request.source_distance_km) == (1.0, 10.0)
-    assert request.photons_per_instance == photons
+    # One additional run per offset, pointed by the field angle and with the photon number.
+    assert len(run.scripts) == len(ray.psf_images)
+    assert f"telescope_theta={20.0 - 1.0}" in run.scripts[1].replace("'", "")
+    assert f"{photons}" in run.scripts[1]
     # The intermediate files of the additional runs are removed.
-    assert not list(Path(tmp_test_directory).glob("tmp*"))
+    assert not list(Path(run_context.paths.get_output_directory()).glob("tmp*"))
 
 
 def test_read_extras_without_offsets(tmp_test_directory):

@@ -17,6 +17,14 @@ TABLE_PATTERN = "results/optics_extras_*.ecsv"
 # incidence angles [deg] (obdeect-validation arrival-time and optics-psf-angles cases).
 DEFAULT_TOLERANCES = {"time_rms": 0.03, "time_delay": 0.05, "incidence_mean": 0.05}
 _RELATIVE = ("time_rms",)
+# Written for every telescope; the mirror incidence angles only for dual-mirror telescopes.
+REQUIRED_METRICS = (
+    "d68",
+    "time_rms",
+    "time_delay",
+    "incidence_focal_mean",
+    "incidence_focal_rms",
+)
 
 
 def add(args, tolerances, result, pdf_pages):
@@ -79,7 +87,7 @@ def _limit_name(column):
 
 def _changes(baseline, candidate, limits):
     """Return the changes per quantity and offset, and messages on missing values."""
-    changes, missing = {}, []
+    changes, missing = {}, _missing_columns(baseline, candidate)
     for offset in sorted(baseline.keys() | candidate.keys()):
         name = f"off_x={offset[0]:g} deg, off_y={offset[1]:g} deg"
         if offset not in baseline or offset not in candidate:
@@ -90,6 +98,21 @@ def _changes(baseline, candidate, limits):
         changes.update(found)
         missing.extend(f"{column} ({name}): value is not finite." for column in invalid)
     return changes, missing
+
+
+def _missing_columns(baseline, candidate):
+    """Return messages on required metrics missing on either side and on asymmetric metrics."""
+    columns = {
+        "baseline": set().union(*baseline.values()),
+        "candidate": set().union(*candidate.values()),
+    }
+    messages = []
+    for column in sorted(columns["baseline"] | columns["candidate"] | set(REQUIRED_METRICS)):
+        absent = [side for side, found in columns.items() if column not in found]
+        required = column in REQUIRED_METRICS
+        if absent and (required or len(absent) == 1):
+            messages.append(f"Optics extras: column {column} missing in {' and '.join(absent)}.")
+    return messages
 
 
 def _changes_at(offset, baseline, candidate, limits):
@@ -108,12 +131,6 @@ def _changes_at(offset, baseline, candidate, limits):
     return changes, invalid
 
 
-def _unit(column):
-    if column == "d68":
-        return "cm"
-    return "ns" if column.startswith("time_") else "deg"
-
-
 def _change(column, offset, before, after, limits):
     limit_name = _limit_name(column)
     tolerance = limits.get(limit_name)
@@ -124,7 +141,7 @@ def _change(column, offset, before, after, limits):
         "offset_deg": list(offset),
         "baseline": before,
         "candidate": after,
-        "unit": _unit(column),
+        "unit": science_products.optics_extras_unit(column).to_string(),
         "absolute": after - before,
         "relative": relative,
         "tolerance": tolerance,

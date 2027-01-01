@@ -364,6 +364,25 @@ def test_plot_optics_with_extras(tmp_test_directory, write_optics):
     assert "Incidence on secondary on-axis (deg)" not in release
 
 
+def test_plot_optics_with_extras_reference_without_delays(tmp_test_directory, write_optics):
+    """A reference scan without on-axis image has no delays; the report is still made."""
+    tmp = Path(tmp_test_directory)
+    sources = {}
+    for label, delay in (("release", np.nan), ("baseline", 0.2)):
+        scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0])
+        rows = [(1.0, 0.0, 3.0, 0.6, delay), (0.0, 1.0, 3.0, 0.6, delay)]
+        names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns]
+        extras = scan.with_name("optics_extras_x.ecsv")
+        QTable(rows=rows, names=names, units=units).write(extras, format="ascii.ecsv")
+        sources[label] = (scan, extras)
+
+    figure, rows = plots.plot_optics_with_extras(sources, tmp / "optics.png")
+
+    assert figure.is_file()
+    assert len(rows) == 2
+
+
 def test_plot_optics_with_extras_partly_missing(tmp_test_directory, write_optics):
     tmp = Path(tmp_test_directory)
     scan = write_optics(tmp / "a" / "ray_tracing_a.ecsv", [1.0])

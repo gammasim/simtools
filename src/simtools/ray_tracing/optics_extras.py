@@ -15,6 +15,7 @@ import astropy.units as u
 import numpy as np
 from astropy.table import QTable
 
+from simtools.io import science_products
 from simtools.ray_tracing.backends import interface
 from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.simtel import simtel_seeds
@@ -59,7 +60,7 @@ def export(ray, telescope_model, site_model, label, app_context):
 
     table = QTable(rows=rows)
     for name in table.colnames:
-        table[name].unit = _unit(name)
+        table[name].unit = science_products.optics_extras_unit(name)
     output_file = (
         Path(app_context.paths.get_output_directory())
         / "results"
@@ -69,12 +70,6 @@ def export(ray, telescope_model, site_model, label, app_context):
     table.write(output_file, format="ascii.ecsv", overwrite=True)
     logger.info(f"Optics arrival times, D68 and incidence angles: {output_file}")
     return output_file
-
-
-def _unit(column):
-    if column == "d68":
-        return u.cm
-    return u.ns if column.startswith("time_") else u.deg
 
 
 def _image_rows(images):

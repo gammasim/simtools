@@ -266,10 +266,7 @@ def _plot_offset_panel(values, comparison, tables, key, labels):
                 continue
             rx, ry = _direction(tables[reference], direction, key)
             if difference:
-                common = np.isin(x, rx)
-                comparison.plot(
-                    x[common], y[common] - np.interp(x[common], rx, ry), style, color=color
-                )
+                _plot_delay_difference(comparison, rx, ry, x, y, style, color)
             else:
                 xr, ratio = _ratio(rx, ry, x, y)
                 comparison.plot(xr, _clip(ratio), style, marker="o", color=color)
@@ -279,6 +276,13 @@ def _plot_offset_panel(values, comparison, tables, key, labels):
         comparison.grid(alpha=0.3)
     else:
         _ratio_axis(comparison, reference, "Off-axis angle (deg)")
+
+
+def _plot_delay_difference(axis, rx, ry, x, y, style, color):
+    common = np.isin(x, rx)
+    if common.any():
+        offsets = x[common]
+        axis.plot(offsets, y[common] - np.interp(offsets, rx, ry), style, color=color)
 
 
 def _extras_numbers(table):
