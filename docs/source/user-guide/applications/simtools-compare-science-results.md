@@ -75,13 +75,20 @@ default 0.01) and RMS (`pedestal_rms`, default 0.05) are compared. `rms_outlier_
 `pedestal_rms` tolerance. The report tables, per telescope and gain channel, the changes of the
 medians and the outlier fraction.
 
+Use `--comparison_type illuminator` for illuminator camera images. Each input is a directory with
+one subdirectory per telescope holding the products of
+`simtools-simulate-illuminator --image_summary`. The advisory tolerances are the relative
+differences of `pe_total` (default 0.01, at least 5 standard errors), `length` and `width` (0.01),
+and the `centroid` difference in pixel pitches (0.1, and at most 5 standard errors). The reduced
+chi2 of the per-pixel image shares is recorded without a limit.
+
 Use `--comparison_type mirror_structure` for mirror and structure summaries. Each input is a
 directory with one subdirectory per telescope holding the summary of
 `simtools-validate-mirror-structure`. The advisory relative tolerances are `reflectivity`
 (default 0.05) for the reflectivity means and `structure` (default 0) for all other values. The
 differences to measured reflectivities are not compared.
 
-For these three types, `--telescopes` restricts the comparison. Without it, all telescope directories
+For these four types, `--telescopes` restricts the comparison. Without it, all telescope directories
 of both inputs are compared, and a telescope or result missing on one side makes the comparison
 `incomplete`. The status is `no_reference` if the baseline directory does not exist; a missing
 candidate directory makes the comparison `incomplete`.

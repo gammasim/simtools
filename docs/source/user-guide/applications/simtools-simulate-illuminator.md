@@ -113,6 +113,22 @@ See :doc:`/components/obdeect` for the stages.
 
         simtools-simulate-illuminator --config illuminator_config.yml
 
+10. Summarize the camera images of one illuminator-telescope pair:
+
+    .. code-block:: console
+
+        simtools-simulate-illuminator --light_source ILLN-02 \
+        --telescope LSTN-01 --site North --model_version 8.0.0 \
+        --number_of_events 20 --wavelength 355 --image_summary
+
+    ``illuminator_summary.ecsv`` holds the photoelectrons per event, the image centroid,
+    length and width in camera coordinates (mean over events and standard error);
+    ``illuminator_pixels.ecsv`` holds the photoelectrons per pixel. The summary needs
+    photoelectrons in the output, so the chain must end in sim_telarray (not
+    ``obdeect_camera``), exactly one ``--wavelength``, and at least two recorded events.
+    ``simtools-compare-science-results --comparison_type illuminator`` compares these
+    products.
+
 **Command Line Arguments**
 
 light_source (str, optional)
@@ -144,6 +160,8 @@ max_workers (int, optional)
 light_source_position (float, float, float, optional)
     Light source position (x,y,z) relative to the array center (ground coordinates) in
     m. If not set, the position from the simulation model is used.
+image_summary (flag, optional)
+    Write the image summary and pixel table (single-pair mode only).
 light_source_pointing (float, float, float, optional)
     Light source pointing direction. If not set, the pointing from the simulation model is used.
 ```
