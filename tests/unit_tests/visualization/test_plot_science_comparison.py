@@ -186,15 +186,36 @@ def test_flasher_report_lists_skipped_points():
                 "skipped_channels": [],
                 "skipped_points": [{"gain": "HG", "illumination": 3.0e6, "reason": reason}],
                 "unpaired_intensities": [],
+                "channels": {
+                    "HG": {
+                        "timing": {
+                            "rise_time_ns": {"difference": 0.3, "exceeds_limit": False},
+                            "fall_time_ns": {"difference": -2.5, "exceeds_limit": True},
+                            "mean_time_ns": None,
+                            "fwhm_ns": {"difference": 0.0, "exceeds_limit": False},
+                        }
+                    },
+                    "LG": {"timing": None},
+                },
             }
         },
     }
     plots.plot_flasher_summary(comparison, ("v1", "v2"), report)
-    assert len(report.figures) == 2
+    assert len(report.figures) == 3
+    timing = report.figures[1].axes[0].tables[0]
+    assert [timing[(1, column)].get_text().get_text() for column in range(6)] == [
+        "LSTN-01",
+        "HG",
+        "+0.30",
+        "-2.50 (above limit)",
+        "n/a",
+        "+0.00",
+    ]
+    assert timing[(2, 2)].get_text().get_text() == "n/a"
     summary = report.figures[0].axes[0].tables[0]
     assert summary[(1, 4)].get_text().get_text() == "0"
     assert summary[(1, 5)].get_text().get_text() == "1"
-    table = report.figures[1].axes[0].tables[0]
+    table = report.figures[2].axes[0].tables[0]
     assert [table[(1, column)].get_text().get_text() for column in range(5)] == [
         "LSTN-01",
         "HG",

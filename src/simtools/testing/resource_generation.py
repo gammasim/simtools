@@ -14,6 +14,7 @@ from pathlib import Path
 
 from simtools.io import ascii_handler
 from simtools.job_execution import execution
+from simtools.job_execution.backends.registry import get_backend
 from simtools.job_execution.job import JobSpec
 from simtools.workflows import simtools_runner
 
@@ -147,7 +148,7 @@ def run_configured_applications(
 
     n_workers_requested = args_dict.get("n_workers") or 1
 
-    remote = args_dict.get("backend", "local") != "local"
+    remote = not get_backend(args_dict.get("backend", "local")).runs_on_submit_host
 
     def workflow_input(workflow_config):
         return _workflow_input(

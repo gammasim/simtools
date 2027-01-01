@@ -52,7 +52,7 @@ LEGEND = (
     ("fail", "Ran; a result is outside a required limit."),
     ("incomplete", "Started, but products are missing or a step failed."),
     ("review", "Ran; outside an advisory limit, or too few events for a verdict."),
-    ("not run", "Not executed yet (for example, waits for an HTCondor production)."),
+    ("not run", "Not executed yet (for example, waits for a scheduled production)."),
     ("pass", "Ran; results within the acceptance limits."),
     ("no reference", "Ran; the reference has no products to compare with."),
     ("recorded", "Ran; products recorded, the test has no comparison."),
@@ -140,7 +140,8 @@ TOPICS = (
         "Flasher response",
         _TELESCOPE,
         ("flasher_response.scan", "compare.flasher_response"),
-        "Mean charge of pixel 0 against flasher intensity, high and low gain.",
+        "Mean charge and pulse timing (mean waveform) of pixel 0 against flasher intensity, "
+        "high and low gain.",
         "runner:{site}/flasher_response.scan/{entity}",
         ("flasher_response_summary.ecsv",),
         plots.plot_flasher_response,

@@ -9,10 +9,10 @@ import sys
 from pathlib import Path
 
 from simtools import __version__, version
+from simtools.job_execution.backends.registry import get_backend
 from simtools.model_repository import dependency_versions
 from simtools.model_repository.compatibility import validate_release
 
-IMAGE_KEY = "container_image"
 CATALOG_KEY = "catalog"
 TARGET_KEY = "target_simtools"
 PATH_KEY = "simulation_models_path"
@@ -97,8 +97,12 @@ def preview(args, image=None):
 def prepare_jobs(jobs, args, options):
     """Reject incompatible models before submitting a production grid."""
     if jobs:
-        image = options.backend_config.get(IMAGE_KEY)
-        if any(job.resources.get(IMAGE_KEY, image) != image for job in jobs):
+        backend = get_backend(options.backend)
+        images = {
+            backend.job_runtime(options.backend_config, job.resources).container_image
+            for job in jobs
+        }
+        if len(images) > 1:
             raise ValueError("Submit separate production grids for different target images.")
-        preview(args, image)
+        preview(args, images.pop())
     return jobs
