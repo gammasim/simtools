@@ -188,9 +188,50 @@ def test_segment_geometry_ring():
     assert area == pytest.approx(3 * math.pi)
 
 
+def test_segment_geometry_polygon():
+    # Unit square in cm (counter-clockwise) and a right triangle in m (clockwise).
+    square = {
+        "kind": "polygon",
+        "count": 1,
+        "rotation": {"value": 30.0, "unit": "deg"},
+        "vertices": [
+            {"x": {"value": x, "unit": "cm"}, "y": {"value": y, "unit": "cm"}}
+            for x, y in [(0, 0), (100, 0), (100, 100), (0, 100)]
+        ],
+    }
+    triangle = {
+        "kind": "polygon",
+        "vertices": [
+            {"x": {"value": x, "unit": "m"}, "y": {"value": y, "unit": "m"}}
+            for x, y in [(0, 0), (0, 2), (3, 0)]
+        ],
+    }
+    count, area = mirror_structure.segment_geometry([square, triangle])
+    assert count == 2
+    assert area == pytest.approx(1.0 + 3.0)
+
+
 def test_segment_geometry_unsupported_kind():
-    with pytest.raises(ValueError, match="kind polygon"):
-        mirror_structure.segment_geometry([{"kind": "polygon"}])
+    with pytest.raises(ValueError, match="kind star"):
+        mirror_structure.segment_geometry([{"kind": "star"}])
+
+
+def test_dual_mirror_rejects_file_backed_segmentation(tmp_test_directory):
+    model = dual_mirror_model(tmp_test_directory)
+    model.parameters["primary_mirror_segmentation"] = {"value": "segmentation.dat"}
+    with pytest.raises(ValueError, match="File-backed primary_mirror_segmentation"):
+        mirror_structure.evaluate(model)
+
+
+def test_scalar_transmission_and_default_camera_shape(tmp_test_directory):
+    model = single_mirror_model(tmp_test_directory, telescope_transmission=0.95)
+    del model.parameters["camera_body_shape"]
+
+    metrics = mirror_structure.evaluate(model)[0]["metrics"]
+
+    facet = math.sqrt(3) / 2 * 1.2**2
+    assert metrics["parameterised_shadowed_fraction"]["value"] == pytest.approx(0.05)
+    assert metrics["camera_body_area_fraction"]["value"] == pytest.approx(math.pi / 4 / (2 * facet))
 
 
 def test_write_results(tmp_test_directory):

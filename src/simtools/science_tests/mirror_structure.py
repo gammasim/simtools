@@ -171,6 +171,11 @@ def _mirror_geometry(tel_model, dual):
     """
     if dual:
         segments = tel_model.parameters.get("primary_mirror_segmentation", {}).get("value")
+        if isinstance(segments, str):
+            raise ValueError(
+                "File-backed primary_mirror_segmentation (parameter schema 0.1.0) is not "
+                f"supported: {segments}."
+            )
         if segments:
             return segment_geometry(segments)
         outer = _length(tel_model, "primary_mirror_diameter")
@@ -192,7 +197,8 @@ def segment_geometry(segments):
     Parameters
     ----------
     segments : list of dict
-        Value of a mirror-segmentation parameter. Gaps between ring segments are ignored.
+        Value of a mirror-segmentation parameter (records of parameter schema 0.2.0). Gaps
+        between ring segments are ignored; rotations do not change the areas.
 
     Returns
     -------
@@ -213,11 +219,31 @@ def segment_geometry(segments):
             one = 0.5 * (r_max**2 - r_min**2) * _quantity(segment["dphi"], u.rad)
         elif kind in _SEGMENT_SHAPES:
             one = aperture_area(_SEGMENT_SHAPES[kind], _quantity(segment["diameter"], u.m))
+        elif kind == "polygon":
+            one = polygon_area(segment["vertices"])
         else:
             raise ValueError(f"Unsupported mirror segment kind {kind}.")
         count += number
         area += number * one
     return count, area
+
+
+def polygon_area(vertices):
+    """Return the area (m2) of a polygon from its vertices (shoelace formula).
+
+    Parameters
+    ----------
+    vertices : list of dict
+        Vertices with ``x`` and ``y`` length quantities, in order around the polygon.
+
+    Returns
+    -------
+    float
+        Area in m2.
+    """
+    x = np.array([_quantity(vertex["x"], u.m) for vertex in vertices])
+    y = np.array([_quantity(vertex["y"], u.m) for vertex in vertices])
+    return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
 
 def _quantity(entry, unit):
@@ -229,7 +255,9 @@ def _shadowing(tel_model, mirror_area):
     diameter = _length(tel_model, "camera_body_diameter")
     area = 0.0
     if diameter:
-        area = aperture_area(tel_model.get_parameter_value("camera_body_shape"), diameter)
+        # camera_body_shape defaults to 0 (circular), as in telescope_geometry.
+        shape = tel_model.parameters.get("camera_body_shape", {}).get("value", 0)
+        area = aperture_area(int(shape), diameter)
     explicit = bool(tel_model.parameters.get("telescope_structure", {}).get("value"))
     elements = len(tel_model.get_parameter_table("telescope_structure")) if explicit else 0
     metrics = {
@@ -239,7 +267,10 @@ def _shadowing(tel_model, mirror_area):
         "n_structure_elements": _metric(elements),
     }
     if not explicit:
-        transmission = float(tel_model.get_parameter_value("telescope_transmission")[0])
+        # A single coefficient may be returned as a scalar.
+        transmission = float(
+            np.atleast_1d(tel_model.get_parameter_value("telescope_transmission"))[0]
+        )
         metrics["parameterised_shadowed_fraction"] = _metric(1.0 - transmission, "1")
     return metrics
 
