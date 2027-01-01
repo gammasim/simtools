@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from simtools.runtime.provenance import IMAGE_KEY, SOFTWARE_VERSIONS
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.execution import selected_telescopes
+from simtools.science_tests.mirror_structure import CURVE_PATTERN, SUMMARY_PATTERN
 from simtools.science_tests.reports import SUMMARY_FILE
 from simtools.visualization import plot_entity_reports as plots
 from simtools.visualization import plot_image_parameters as image_plots
@@ -122,6 +123,19 @@ TOPICS = (
         "products:{site}/telescope_throughput/{entity}",
         ("telescope_throughput_summary_*.yml", "*_shower.ecsv"),
         plots.plot_throughput,
+        chain_independent=True,
+    ),
+    Topic(
+        "mirror_structure",
+        "Mirrors and structure",
+        _TELESCOPE,
+        ("mirror_structure", "compare.mirror_structure"),
+        "Mirror reflectivity (mean over 300-550 nm), facets, mirror area and shadowing of the "
+        "model; values of model inputs, run once per release. Measured MST reflectivities "
+        "are of two facet types whose site is not confirmed.",
+        "products:{site}/mirror_structure/{entity}",
+        (SUMMARY_PATTERN, CURVE_PATTERN),
+        plots.plot_mirror_structure,
         chain_independent=True,
     ),
     Topic(
