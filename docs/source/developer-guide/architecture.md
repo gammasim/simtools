@@ -81,12 +81,12 @@ sim_telarray option names) stays inside the engine's package; other code uses
 physics terms.
 
 Scheduler-specific vocabulary and configuration keys stay inside the execution
-backend module. Other code obtains a backend with `get_backend` and selects
-behavior through its capability attributes and hooks (for example
-`supports_resume` or `job_runtime`), never through its name. Import-linter
-forbids importing a concrete backend module outside the registry, and the
-`scheduler-vocabulary` pre-commit hook rejects HTCondor terms elsewhere in
-`src/simtools`.
+backend implementations and their schemas. Other code obtains a backend with
+`get_backend` and selects behavior through its capability attributes and hooks
+(for example `supports_resume` or `job_runtime`), never through its name.
+Import-linter forbids importing a concrete backend module outside the registry,
+and the `scheduler-vocabulary` pre-commit hook rejects HTCondor terms in
+`src/simtools` outside the backend, registry and HTCondor schemas.
 
 ### Adding a simple plot
 
