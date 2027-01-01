@@ -44,6 +44,7 @@ def _write_table(path, names, rows):
         plots.plot_bias_curves,
         plots.plot_cumulative_psf,
         plots.atmosphere_numbers,
+        plots.plot_site_checks,
     ],
 )
 def test_without_data(tmp_test_directory, plot):
@@ -381,6 +382,84 @@ def test_plot_optics_with_extras_partly_missing(tmp_test_directory, write_optics
     assert figure.is_file()
     assert "D68 on-axis (cm)" not in rows[0]
     assert plots.plot_optics_with_extras({"release": ()}, tmp / "none.png") == (None, [])
+
+
+def test_atmosphere_synthetic_variants(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    summary = tmp / "atmosphere_summary.json"
+    summary.write_text(
+        json.dumps(
+            {"synthetic_tables": {"aerosol_volcanic": {"max_transmission_difference": 0.1}}}
+        ),
+        encoding="utf-8",
+    )
+    variants = _write_table(
+        tmp / "atmosphere_variants.ecsv",
+        ("wavelength", "reference", "aerosol_volcanic", "layer"),
+        [(300.0, 0.5, 0.4, 0.3), (500.0, 0.8, 0.7, 0.6)],
+    )
+
+    figure, rows = plots.atmosphere_numbers(
+        {"release": (summary, variants), "baseline": (summary, variants)}, tmp / "atm.png"
+    )
+
+    assert figure.is_file()
+    assert [row["Atmosphere"] for row in rows] == ["aerosol and volcanic"] * 2
+    assert plots.atmosphere_numbers({"release": (summary, variants)}) == (None, rows[:1])
+
+
+def test_extinction_source_references(tmp_test_directory):
+    figure = plots._plot_extinction(
+        {
+            "first": [{"wavelength": 350, "model": 0.55, "patat": 0.5}],
+            "second": [{"wavelength": 350, "model": 0.54, "patat": 0.6}],
+        }
+    )
+    upper, lower = figure.axes
+    assert "Patat et al. 2011 (second)" in upper.get_legend_handles_labels()[1]
+    np.testing.assert_allclose(lower.lines[0].get_ydata(), [1.1])
+    np.testing.assert_allclose(lower.lines[1].get_ydata(), [0.9])
+    plots._save(figure, Path(tmp_test_directory) / "ratios.png")
+
+
+@pytest.mark.parametrize("with_extinction", [True, False])
+def test_site_checks(tmp_test_directory, with_extinction):
+    tmp = Path(tmp_test_directory)
+    check = {
+        "check": "reference_point",
+        "quantity": "distance",
+        "value": 2.5,
+        "unit": "m",
+        "expected": 0.0,
+        "tolerance": 10.0,
+        "within": True,
+    }
+    record = check | {"expected": None, "tolerance": None, "within": None, "unit": ""}
+    extinction = [
+        {"wavelength": 350.0, "model": 0.55, "patat": 0.5},
+        {"wavelength": 500.0, "model": 0.2, "patat": 0.18},
+    ]
+    path = tmp / "site_checks.json"
+    path.write_text(
+        json.dumps(
+            {"checks": [check, record], "extinction": extinction if with_extinction else []}
+        ),
+        encoding="utf-8",
+    )
+
+    figure, rows = plots.plot_site_checks({"release": (path,), "baseline": ()}, tmp / "s.png")
+
+    assert (figure is not None) == with_extinction
+    assert rows[0] == {
+        "Source": "release",
+        "Check": "reference point",
+        "Quantity": "distance",
+        "Value": "2.5 m",
+        "Limit": "0 +- 10",
+        "Within": "yes",
+    }
+    assert rows[1]["Limit"] is None
+    assert rows[1]["Value"] == "2.5"
 
 
 def test_plot_flasher_timing_omits_sources_without_timing(tmp_test_directory):

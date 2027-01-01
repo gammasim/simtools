@@ -190,3 +190,24 @@ def test_candidate_common_wavelength_count_uses_minimum_comparison_count():
 
     summary[_ATMOSPHERES][-1][_TRANSMISSION_DIFFERENCE] = None
     assert compare_atmospheres._candidate_common_wavelength_count(summary) == 0
+
+
+def test_main_records_synthetic_tables_of_first_atmosphere(mocker, tmp_test_directory):
+    context = _start_context(
+        mocker, tmp_test_directory, [_NORTH, _PROFILE_VERSION, _TRANSMISSION_VERSION], Mock()
+    )
+    context.args["synthetic_tables"] = True
+    _patch_characterize(mocker)
+    synthetic = mocker.patch.object(
+        compare_atmospheres,
+        "characterize_synthetic_atmospheres",
+        return_value={"layer": {"optical_depth": 0.3}},
+    )
+
+    compare_atmospheres.main()
+
+    synthetic.assert_called_once_with(
+        context.model_reader.export_model_file.return_value, tmp_test_directory
+    )
+    summary = json.loads((Path(tmp_test_directory) / _SUMMARY_FILE).read_text(encoding="utf-8"))
+    assert summary["synthetic_tables"] == {"layer": {"optical_depth": 0.3}}
