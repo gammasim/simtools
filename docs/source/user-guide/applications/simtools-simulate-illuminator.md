@@ -119,13 +119,13 @@ See :doc:`/components/obdeect` for the stages.
 
         simtools-simulate-illuminator --light_source ILLN-02 \
         --telescope LSTN-01 --site North --model_version 8.0.0 \
-        --number_of_events 20 --image_summary
+        --number_of_events 20 --wavelength 355 --image_summary
 
     ``illuminator_summary.ecsv`` holds the photoelectrons per event, the image centroid,
     length and width in camera coordinates (mean over events and standard error);
     ``illuminator_pixels.ecsv`` holds the photoelectrons per pixel. The summary needs
     photoelectrons in the output, so the chain must end in sim_telarray (not
-    ``obdeect_camera``), one wavelength, and at least two recorded events.
+    ``obdeect_camera``), exactly one ``--wavelength``, and at least two recorded events.
     ``simtools-compare-science-results --comparison_type illuminator`` compares these
     products.
 

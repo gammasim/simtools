@@ -90,6 +90,8 @@ def _validate_pair_selection(args_dict, _config_sources, parser):
     """Require one illuminator and one telescope unless all pairs are simulated."""
     if args_dict.get("image_summary") and args_dict.get("simulate_all"):
         parser.error("--image_summary requires single-pair mode.")
+    elif args_dict.get("image_summary") and len(args_dict.get("wavelength") or []) != 1:
+        parser.error("--image_summary requires exactly one --wavelength.")
     if args_dict.get("simulate_all"):
         return
     if not args_dict.get("light_source") or not args_dict.get("telescope"):
