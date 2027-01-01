@@ -3,12 +3,14 @@
 Inputs are the ``flasher_camera_summary.ecsv`` tables of the flasher scan and, if present, of
 the single-pe scan (see ``simtools.camera.flasher_camera_response``), paired by illumination
 and gain. A difference is flagged if it exceeds its limit and ``SIGMA`` times its statistical
-error. The limits are provisional and never fail a test.
+error; a difference without an estimable error is reported but never flagged. The limits are
+provisional and never fail a test.
 
 Charges, their resolution and the pixel spread are conditional on the trigger and are compared
-only where all events of both sides triggered and the mean charge exceeds ``NOISE_SIGMA``
-times the pedestal noise. High-gain charges per photoelectron are compared at the single-pe
-intensities.
+only where all events of both sides triggered, the mean charge exceeds ``NOISE_SIGMA`` times the
+pedestal noise and the charge is not clipped (for the gain-switched charge: in the channel in
+use). High-gain charges per photoelectron are compared at the single-pe intensities, also only
+where all events triggered, but without the noise cut.
 """
 
 from pathlib import Path
@@ -16,7 +18,7 @@ from pathlib import Path
 import numpy as np
 from astropy.table import Table
 
-from simtools.camera.flasher_camera_response import SUMMARY_FILE, SWITCHED
+from simtools.camera.flasher_camera_response import SUMMARY_FILE
 
 SINGLE_PE_DIRECTORY = "flasher_response.single_pe"
 NOISE_SIGMA = 5.0
@@ -74,7 +76,8 @@ def _read_summaries(path, telescopes):
             table = Table.read(file, format="ascii.ecsv")
             rows = summaries.setdefault(name, {})
             for row in table:
-                rows.setdefault((float(row["illumination"]), str(row["gain"])), row)
+                values = {column: row[column] for column in table.colnames}
+                rows.setdefault((float(row["illumination"]), str(row["gain"])), values)
     return summaries
 
 
@@ -104,7 +107,11 @@ def compare_camera_response(candidate, baseline):
 def _worst(quantity, entries):
     """Return the metric entry of the worst point; flagged points come first."""
     limit = LIMITS[quantity]
-    flagged = [value > max(limit, SIGMA * error) for value, error, _key in entries]
+    # A point without a statistical error cannot be classified as significant.
+    flagged = [
+        value > limit and np.isfinite(error) and value > SIGMA * error
+        for value, error, _key in entries
+    ]
     value, _error, key = max(
         (entry for entry, flag in zip(entries, flagged) if flag or not any(flagged)),
         key=lambda entry: entry[0],
@@ -121,38 +128,60 @@ def _worst(quantity, entries):
 
 def _differences(candidate, baseline, gain):
     """Yield ``(quantity, difference, statistical error)`` of one paired row."""
+    sides = (candidate, baseline)
     if gain == "HG":
         # The trigger does not depend on the gain; saturation is that of the high gain.
-        yield _fraction_difference("trigger_fraction", candidate, baseline)
-        yield (
-            "saturated_fraction",
-            candidate["saturated_fraction"] - baseline["saturated_fraction"],
-            0.0,
-        )
-    sides = (candidate, baseline)
-    error = np.sqrt(sum(row["resolution"] ** 2 / row["triggered_events"] for row in sides))
-    error = float(np.nan_to_num(error))
+        yield _fraction_difference("trigger_fraction", *sides, "expected_events")
+        # Pixels of an event are correlated: the events are the independent samples.
+        yield _fraction_difference("saturated_fraction", *sides, "triggered_events")
+    if not all(row["trigger_fraction"] == 1 for row in sides):
+        # The recorded events are trigger-selected; their charges are biased.
+        return
+    error = _charge_error(sides)
     if all(np.isfinite(row["charge_per_pe"]) for row in sides):
         # At the single-pe intensities the low-gain signal is far below its noise.
         if gain == "HG":
             yield "charge_per_pe", _relative(candidate, baseline, "charge_per_pe"), error
         return
-    if not all(_is_unbiased(row, gain) for row in sides):
+    if not all(_is_unbiased(row) for row in sides):
         return
     yield "charge", _relative(candidate, baseline, "charge"), error
-    degrees = [max(row["triggered_events"] - 1, 1) for row in sides]
-    resolution_error = float(np.sqrt(sum(0.5 / value for value in degrees)))
-    yield "resolution", _relative(candidate, baseline, "resolution"), resolution_error
-    yield "pixel_spread", _relative(candidate, baseline, "pixel_spread"), 0.0
+    yield "resolution", _relative(candidate, baseline, "resolution"), _resolution_error(sides)
+    yield "pixel_spread", _relative(candidate, baseline, "pixel_spread"), _spread_error(sides)
 
 
-def _is_unbiased(row, gain):
-    """Return True if all events triggered and the charge is above noise and not clipped."""
-    clipped = gain != SWITCHED and row["saturated_fraction"] > 0
+def _charge_error(rows):
+    """Return the statistical error of the relative charge difference (NaN if undefined)."""
+    if not all(row["triggered_events"] > 1 and np.isfinite(row["resolution"]) for row in rows):
+        return float("nan")
+    return float(np.sqrt(sum(row["resolution"] ** 2 / row["triggered_events"] for row in rows)))
+
+
+def _resolution_error(rows):
+    """Return the error of the relative resolution difference (Gaussian sampling of the events)."""
+    degrees = [max(row["triggered_events"] - 1, 1) for row in rows]
+    return float(np.sqrt(sum(0.5 / value for value in degrees)))
+
+
+def _spread_error(rows):
+    """
+    Return the error of the relative pixel-spread difference (NaN if undefined).
+
+    The spread is the standard deviation of the pixel means, sampled from the pixels of each
+    side (Gaussian approximation, independent simulated pixel responses).
+    """
+    pixels = [row.get("pixels", float("nan")) for row in rows]
+    if not all(np.isfinite(value) and value > 1 for value in pixels):
+        return float("nan")
+    return float(np.sqrt(sum(0.5 / (value - 1) for value in pixels)))
+
+
+def _is_unbiased(row):
+    """Return True if the charge is above noise and not clipped (all events triggered)."""
     return bool(
         row["trigger_fraction"] == 1
         and row["charge"] > NOISE_SIGMA * row["charge_noise"]
-        and not clipped
+        and not row["saturated_fraction"] > 0
     )
 
 
@@ -163,9 +192,10 @@ def _relative(candidate, baseline, name):
     return float("nan")
 
 
-def _fraction_difference(name, candidate, baseline):
-    """Return the difference of two fractions with its binomial error."""
-    error = np.sqrt(
-        sum(row[name] * (1 - row[name]) / row["expected_events"] for row in (candidate, baseline))
-    )
+def _fraction_difference(name, candidate, baseline, events):
+    """Return the difference of two fractions with its binomial error (NaN if undefined)."""
+    rows = (candidate, baseline)
+    if not all(row[events] > 0 for row in rows):
+        return name, float("nan"), float("nan")
+    error = np.sqrt(sum(row[name] * (1 - row[name]) / row[events] for row in rows))
     return name, candidate[name] - baseline[name], float(error)

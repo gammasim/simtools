@@ -16,6 +16,7 @@ def _row(**kwargs):
         "gain": "HG",
         "expected_events": 100,
         "triggered_events": 100,
+        "pixels": 1000,
         "trigger_fraction": 1.0,
         "charge": 1000.0,
         "charge_noise": 10.0,
@@ -37,7 +38,7 @@ def test_flags_differences_beyond_limit_and_error():
         _keyed(_row(charge=1100.0, pixel_spread=0.101)), _keyed(_row())
     )
     saturated = compare.compare_camera_response(
-        _keyed(_row(saturated_fraction=0.03)), _keyed(_row())
+        _keyed(_row(saturated_fraction=0.2)), _keyed(_row())
     )
 
     assert metrics["charge"]["value"] == pytest.approx(0.1)
@@ -69,7 +70,8 @@ def test_trigger_fraction_uses_binomial_error_and_skips_biased_charges():
     ("gain", "changes", "compared"),
     [
         ("HG", {"saturated_fraction": 0.5}, False),
-        ("switched", {"saturated_fraction": 0.5}, True),
+        ("switched", {"saturated_fraction": 0.5}, False),
+        ("switched", {}, True),
         ("LG", {"charge": 20.0}, False),
         ("LG", {}, True),
     ],
@@ -84,8 +86,8 @@ def test_charge_point_selection(gain, changes, compared):
 
 def test_single_pe_points_and_zero_baseline():
     metrics = compare.compare_camera_response(
-        _keyed(_row(charge_per_pe=102.0, resolution=NAN)),
-        _keyed(_row(charge_per_pe=100.0, resolution=NAN)),
+        _keyed(_row(charge_per_pe=102.0, charge=10.0)),
+        _keyed(_row(charge_per_pe=100.0, charge=10.0)),
     )
     low_gain = compare.compare_camera_response(
         _keyed(_row(gain="LG", charge_per_pe=2.0)), _keyed(_row(gain="LG", charge_per_pe=1.0))
@@ -97,6 +99,60 @@ def test_single_pe_points_and_zero_baseline():
     assert metrics["charge_per_pe"]["exceeds_limit"] is True
     assert "charge" not in metrics
     assert "pixel_spread" not in zero
+
+
+def test_single_pe_requires_complete_readout():
+    partial = {"trigger_fraction": 0.5, "triggered_events": 50}
+    metrics = compare.compare_camera_response(
+        _keyed(_row(charge_per_pe=102.0, **partial)),
+        _keyed(_row(charge_per_pe=100.0, trigger_fraction=1.0)),
+    )
+
+    assert "charge_per_pe" not in metrics
+    assert "trigger_fraction" in metrics
+
+
+def test_missing_errors_are_not_significant():
+    candidate = _row(charge=1100.0, triggered_events=1, resolution=NAN, pixels=NAN)
+    metrics = compare.compare_camera_response(
+        _keyed(candidate), _keyed(_row(triggered_events=1, resolution=NAN, pixels=NAN))
+    )
+    spread = compare.compare_camera_response(
+        _keyed(_row(pixel_spread=0.2)), _keyed(_row(pixels=NAN))
+    )
+
+    assert metrics["charge"]["value"] == pytest.approx(0.1)
+    assert metrics["charge"]["exceeds_limit"] is False
+    assert spread["pixel_spread"]["value"] == pytest.approx(1.0)
+    assert spread["pixel_spread"]["exceeds_limit"] is False
+
+
+def test_saturation_and_spread_need_significance():
+    # The same difference is significant only with enough events or pixels.
+    short = {"triggered_events": 2, "trigger_fraction": 1.0}
+    small = compare.compare_camera_response(
+        _keyed(_row(saturated_fraction=0.5, **short)), _keyed(_row(**short))
+    )
+    many = {"triggered_events": 10000, "expected_events": 10000}
+    few = {"triggered_events": 100, "expected_events": 100}
+    large = compare.compare_camera_response(
+        _keyed(_row(saturated_fraction=0.05, **many)), _keyed(_row(**many))
+    )
+    medium = compare.compare_camera_response(
+        _keyed(_row(saturated_fraction=0.05, **few)), _keyed(_row(**few))
+    )
+    few_pixels = compare.compare_camera_response(
+        _keyed(_row(pixel_spread=0.108, pixels=10)), _keyed(_row(pixels=10))
+    )
+    many_pixels = compare.compare_camera_response(
+        _keyed(_row(pixel_spread=0.108, pixels=10000)), _keyed(_row(pixels=10000))
+    )
+
+    assert small["saturated_fraction"]["exceeds_limit"] is False
+    assert medium["saturated_fraction"]["exceeds_limit"] is False
+    assert large["saturated_fraction"]["exceeds_limit"] is True
+    assert few_pixels["pixel_spread"]["exceeds_limit"] is False
+    assert many_pixels["pixel_spread"]["exceeds_limit"] is True
 
 
 def _write(path, rows):

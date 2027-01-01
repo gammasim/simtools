@@ -46,9 +46,11 @@ The comparison also reads the `flasher_camera_summary.ecsv` files of both direct
 their sibling `flasher_response.single_pe` directories and reports the largest differences under
 `camera_response`. These are advisory: a quantity is flagged if it differs by more than its limit
 (charge and charge per photoelectron 1 %, resolution 3 %, pixel spread 5 %, trigger and saturated
-fraction 0.02) and by more than three times its statistical error. Charges, resolution and pixel
-spread are compared only where all events triggered. A telescope without camera results on one
-side is `no_reference`.
+fraction 0.02) and by more than three times its statistical error; a difference without an
+estimable error is reported but not flagged. Charges, resolution, pixel spread and charge per
+photoelectron are compared only where all events triggered. Charges, resolution and pixel spread
+also require a charge above the noise cut and not clipped (for the gain-switched charge: in the
+channel in use). A telescope without camera results on one side is `no_reference`.
 
 The saturation reference of a channel is the lowest unclipped intensity that passes the noise
 cut; the onset is the lowest intensity above it with a clipped peak or a charge more than 3

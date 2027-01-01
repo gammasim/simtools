@@ -31,7 +31,8 @@ def _event(high, low=None, pe=None, noise=1.0):
         },
     }
     if pe is not None:
-        event["photoelectron_sums"] = {"n_pe": np.full(PIXELS, pe)}
+        # One value per telescope of the file, in the order of the header: telescope 1 is index 1.
+        event["photoelectron_sums"] = {"n_pe": np.array([1000 * PIXELS, pe * PIXELS, 5])}
     return event
 
 
@@ -41,8 +42,12 @@ def _measure(files, levels, counts, **kwargs):
     class Stream:
         def __init__(self, file, **_kwargs):
             self.events = files[file]
+            self.header = {"tel_id": [3, 1, 2]}
 
         def __enter__(self):
+            return self
+
+        def __iter__(self):
             return iter(self.events)
 
         def __exit__(self, *_args):
@@ -124,6 +129,21 @@ def test_single_gain_switched_charge_and_missing_photoelectrons(tmp_test_directo
     assert np.isnan(_row(summary, 100, "HG")["photoelectrons"])
     camera.write_camera_response(summary, spectra, Path(tmp_test_directory) / "single")
     assert not (Path(tmp_test_directory) / "single" / camera.SPECTRUM_FILE).exists()
+
+
+def test_saturated_fraction_of_switched_charge():
+    # Pixels 0-1: high gain clips, low gain does not; pixel 2: both clip; pixel 3: neither.
+    high = np.array([900.0, 900, 900, 100])
+    low = np.array([200.0, 200, 4000, 10])
+    kwargs = {"saturation_adc": (PEDESTAL + 900, PEDESTAL + 4000)}
+    summary, _ = _measure({"file": [_event(high, low)]}, [1e6], [1], **kwargs)
+    single, _ = _measure({"file": [_event(high)]}, [1e6], [1], **kwargs)
+
+    assert _row(summary, 1e6, "HG")["saturated_fraction"] == pytest.approx(0.75)
+    assert _row(summary, 1e6, "LG")["saturated_fraction"] == pytest.approx(0.25)
+    assert _row(summary, 1e6, "switched")["saturated_fraction"] == pytest.approx(0.25)
+    assert _row(single, 1e6, "switched")["saturated_fraction"] == pytest.approx(0.75)
+    assert _row(summary, 1e6, "HG")["pixels"] == PIXELS
 
 
 def test_invalid_inputs():

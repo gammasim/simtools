@@ -3,7 +3,8 @@
 For each intensity all pixels of one telescope are measured in the high gain, the low gain and,
 for a known ADC ceiling, the gain-switched charge (high gain unless its trace reaches the ceiling,
 else low gain times the measured HG/LG charge ratio). The charge is the sum of the
-pedestal-subtracted samples over the full readout window.
+pedestal-subtracted samples over the full readout window. The saturated fraction of the
+gain-switched charge is that of the channel in use (both gains clipped).
 
 sim_telarray and obdeect write triggered events only, so the fraction of simulated events found
 in the output is the trigger fraction. All charges are conditional on the trigger.
@@ -37,6 +38,7 @@ _COLUMNS = (
     "gain",
     "expected_events",
     "triggered_events",
+    "pixels",
     "trigger_fraction",
     "photoelectrons",
     "charge",
@@ -154,6 +156,7 @@ def _read_level(file, telescope, expected, pedestal, stream_factory, mapping_rea
         raise ValueError(f"Telescope {telescope} is missing from {file}")
     data = {"charge": [], "peak": [], "noise": [], "pe": []}
     with stream_factory(file, skip_calibration=False) as stream:
+        index = _telescope_index(stream, tel_id)
         for event in stream:
             if event.get(TELESCOPE_EVENTS, {}).get(tel_id) is None:
                 continue
@@ -161,7 +164,7 @@ def _read_level(file, telescope, expected, pedestal, stream_factory, mapping_rea
             data["charge"].append((adc.sum(axis=2) - baselines * adc.shape[2]).astype(np.float32))
             data["peak"].append(adc.max(axis=2).astype(np.float32))
             data["noise"].append(noise.astype(np.float32))
-            data["pe"].append(_photoelectrons(event, adc.shape[1]))
+            data["pe"].append(_photoelectrons(event, index, adc.shape[1]))
     if len(data["charge"]) > expected:
         raise ValueError(f"Event count exceeds the {expected} simulated events in {file}")
     if not data["charge"]:
@@ -170,11 +173,23 @@ def _read_level(file, telescope, expected, pedestal, stream_factory, mapping_rea
     return {key: np.stack(values) for key, values in data.items()}
 
 
-def _photoelectrons(event, pixels):
-    """Return the mean number of photoelectrons per pixel of an event (NaN if not stored)."""
-    sums = event.get("photoelectron_sums") or {}
-    values = sums.get("n_pe")
-    return np.float64(np.sum(values) / pixels) if values is not None else np.float64("nan")
+def _telescope_index(stream, tel_id):
+    """Return the position of a telescope in the file's telescope order (None if unknown)."""
+    order = getattr(stream, "header", None)
+    order = [] if order is None else [int(value) for value in order.get("tel_id", [])]
+    return order.index(tel_id) if tel_id in order else None
+
+
+def _photoelectrons(event, index, pixels):
+    """
+    Return the mean number of photoelectrons per pixel of one telescope (NaN if not stored).
+
+    The photoelectron sums hold one value per telescope of the file, in the file's order.
+    """
+    values = (event.get("photoelectron_sums") or {}).get("n_pe")
+    if values is None or index is None or index >= len(values):
+        return np.float64("nan")
+    return np.float64(values[index] / pixels)
 
 
 def _recorded_gains(levels, saturation_adc):
@@ -241,6 +256,7 @@ def _level_row(data, charges, expected, saturation_adc, gain):
     if charges is None:
         return row, []
     charge, noise = charges
+    row["pixels"] = charge.shape[1]
     row["photoelectrons"] = float(np.mean(data["pe"]))
     row["charge"] = float(np.mean(charge))
     row["charge_noise"] = float(np.median(noise))
@@ -251,14 +267,25 @@ def _level_row(data, charges, expected, saturation_adc, gain):
     if pixel_means.size > 1 and pixel_means.mean() > 0:
         row["pixel_spread"] = float(np.std(pixel_means, ddof=1) / pixel_means.mean())
     if saturation_adc is not None:
-        index = 1 if gain == GAINS[1] else 0
-        row["saturated_fraction"] = float(np.mean(data["peak"][:, index] >= saturation_adc[index]))
+        row["saturated_fraction"] = float(np.mean(_clipped(data["peak"], saturation_adc, gain)))
     if not 0 < row["photoelectrons"] < SPE_MAXIMUM_PE:
         return row, []
     row["charge_per_pe"] = row["charge"] / row["photoelectrons"]
     if gain != GAINS[0]:
         return row, []
     return row, _spectrum(np.asarray(charge, dtype=float).ravel())
+
+
+def _clipped(peak, saturation_adc, gain):
+    """
+    Return the pixel events (events, pixels) whose charge in this gain clips at the ADC ceiling.
+
+    For the gain-switched charge this is the channel in use: the low gain, clipped only where
+    the high gain also clips (for a single-gain camera, the high gain).
+    """
+    ceilings = np.reshape(saturation_adc[: peak.shape[1]], (1, -1, 1))
+    clipped = peak >= ceilings
+    return clipped.all(axis=1) if gain == SWITCHED else clipped[:, GAINS.index(gain)]
 
 
 def _spectrum(values):
