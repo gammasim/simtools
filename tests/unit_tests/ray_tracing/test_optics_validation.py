@@ -382,6 +382,43 @@ def test_validate_optics_no_images(tmp_test_directory, max_workers):
         assert mock_ray.plot.call_args_list[-1].kwargs["error_type"] == "errorbar"
 
 
+@pytest.mark.parametrize("requested", [False, True])
+def test_validate_optics_extras(tmp_test_directory, requested):
+    args_dict = {
+        "site": "North",
+        "telescope": "LSTN-01",
+        "model_version": "8.0.0",
+        "zenith_angle": 20.0 * u.deg,
+        "source_distance": 10.0 * u.km,
+        "offset_file": "offsets.ecsv",
+        "plot_images": False,
+        "test": True,
+        "max_workers": 1,
+        "optics_extras": requested,
+    }
+    app_context = SimpleNamespace(args=args_dict, paths=MagicMock())
+    app_context.paths.get_output_directory.return_value = tmp_test_directory
+    telescope, site = MagicMock(), MagicMock()
+
+    module = "simtools.ray_tracing.optics_validation"
+    with (
+        patch(f"{module}.initialize_simulation_models", return_value=(telescope, site, None)),
+        patch(f"{module}.RayTracing") as ray_class,
+        patch(f"{module}._plot_psf_summary"),
+        patch(f"{module}._export_effective_focal_length_model_parameter"),
+        patch(f"{module}.optics_extras.export") as export,
+    ):
+        optics_validation.validate_optics(app_context)
+
+    assert ray_class.call_args.kwargs["photon_extras"] is requested
+    if requested:
+        export.assert_called_once_with(
+            ray_class.return_value, telescope, site, "validate_optics", app_context
+        )
+    else:
+        export.assert_not_called()
+
+
 def test_validate_optics_exports_effective_focal_length_model_parameter(tmp_test_directory):
     args_dict = {
         "site": "North",

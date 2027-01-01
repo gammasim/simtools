@@ -89,15 +89,21 @@ def _save(figure, output):
     return output
 
 
+def _common_points(x_ref, y_ref, x, y):
+    """Return the points of ``x`` that the reference also covers, with the reference there."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    x_ref = np.asarray(x_ref, float)
+    common = np.isin(x, x_ref)
+    if not common.any():
+        return x[common], y[common], y[common]
+    return x[common], y[common], np.interp(x[common], x_ref, np.asarray(y_ref, float))
+
+
 def _ratio(x_ref, y_ref, x, y):
     """Return ``y / y_ref`` at the points of ``x`` that the reference also covers."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    common = np.isin(x, np.asarray(x_ref, float))
-    if not common.any():
-        return x[common], y[common]
-    reference = np.interp(x[common], np.asarray(x_ref, float), np.asarray(y_ref, float))
+    x, y, reference = _common_points(x_ref, y_ref, x, y)
     with np.errstate(divide="ignore", invalid="ignore"):
-        return x[common], np.where(reference != 0, y[common] / reference, np.nan)
+        return x, np.where(reference != 0, y / reference, np.nan)
 
 
 def _clip(values):
@@ -119,6 +125,9 @@ def _finite(value, digits=4):
     return None if not np.isfinite(value) else float(f"{value:.{digits}g}")
 
 
+_OPTICS_PANELS = (("d80", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"))
+
+
 def plot_optics(sources, output):
     """Plot D80 and effective area against off-axis angle (east and north directions).
 
@@ -137,30 +146,11 @@ def plot_optics(sources, output):
     tables = _read_tables(sources, reader=science_products.read_optics_file)
     if not tables:
         return None, []
-    panels = (("d80", "D80 (cm)"), ("eff_area", "Effective area (m$^2$)"))
-    figure, axes = _figure(len(panels))
-    reference = next(iter(tables))
-    for index, (label, table) in enumerate(tables.items()):
-        for column, (key, _) in enumerate(panels):
-            for direction, (name, style) in enumerate((("east", "-"), ("north", "--"))):
-                x, y = _direction(table, direction, key)
-                axes[0][column].plot(
-                    x,
-                    y,
-                    style,
-                    marker="o",
-                    color=_color(index),
-                    label=f"{label} ({name})",
-                )
-                if label == reference:
-                    continue
-                rx, ry = _direction(tables[reference], direction, key)
-                xr, ratio = _ratio(rx, ry, x, y)
-                axes[1][column].plot(xr, _clip(ratio), style, marker="o", color=_color(index))
-    for column, (_, unit) in enumerate(panels):
+    figure, axes = _figure(len(_OPTICS_PANELS))
+    for column, (key, unit) in enumerate(_OPTICS_PANELS):
+        _plot_offset_panel(axes[0][column], axes[1][column], tables, key, list(tables))
         axes[0][column].set_ylabel(unit)
         axes[0][column].grid(alpha=0.3)
-        _ratio_axis(axes[1][column], reference, "Off-axis angle (deg)")
     axes[0][0].legend(fontsize=7)
     rows = [_optics_numbers(label, table) for label, table in tables.items()]
     return _save(figure, output), rows
@@ -195,6 +185,110 @@ def _optics_numbers(label, table):
         "Eff. area on-axis (m2)": _finite(on_axis.get("eff_area", np.nan)),
         "Eff. focal length at 1 deg (cm)": _mean_at(table, "eff_flen", 1.0),
     }
+
+
+_EXTRAS_PREFIX = "optics_extras_"
+_EXTRAS_PANELS = (
+    ("d68", "D68 (cm)"),
+    ("time_rms", "Arrival-time RMS (ns)"),
+    ("time_delay", "Arrival-time delay to on-axis (ns)"),
+    ("incidence_focal_mean", "Mean focal incidence angle (deg)"),
+)
+
+
+def plot_optics_with_extras(sources, output):
+    """Plot the optics scan, with D68, arrival times and incidence angles if available.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ray-tracing and ``optics_extras_*.ecsv`` tables.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    scans = {
+        label: [path for path in paths if not Path(path).name.startswith(_EXTRAS_PREFIX)]
+        for label, paths in sources.items()
+    }
+    extras = _read_tables(
+        sources, contains=_EXTRAS_PREFIX, reader=science_products.read_optics_extras_file
+    )
+    tables = _read_tables(scans, reader=science_products.read_optics_file)
+    if not extras or not tables:
+        return plot_optics(scans, output)
+
+    panels = (*_OPTICS_PANELS, *_EXTRAS_PANELS)
+    figure, axes = plt.subplots(
+        4, 3, figsize=(16, 10), sharex="col", gridspec_kw={"height_ratios": (3, 1.3, 3, 1.3)}
+    )
+    labels = list(sources)
+    for index, (key, title) in enumerate(panels):
+        row, column = 2 * (index // 3), index % 3
+        data = tables if index < len(_OPTICS_PANELS) else extras
+        _plot_offset_panel(axes[row][column], axes[row + 1][column], data, key, labels)
+        axes[row][column].set_ylabel(title)
+        axes[row][column].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    rows = [_optics_numbers(label, table) for label, table in tables.items()]
+    for row in rows:
+        row.update(_extras_numbers(extras.get(row["Source"], {})))
+    return _save(figure, output), rows
+
+
+def _plot_offset_panel(values, comparison, tables, key, labels):
+    """Plot one quantity per source and its ratio (delay: difference) to the first source."""
+    tables = {
+        label: table for label, table in tables.items() if all(key in row for row in table.values())
+    }
+    reference = next(iter(tables), None)
+    difference = key == "time_delay"
+    for label, table in tables.items():
+        color = _color(labels.index(label))
+        for direction, (name, style) in enumerate((("east", "-"), ("north", "--"))):
+            x, y = _direction(table, direction, key)
+            values.plot(x, y, style, marker="o", color=color, label=f"{label} ({name})")
+            if label == reference:
+                continue
+            rx, ry = _direction(tables[reference], direction, key)
+            if difference:
+                _plot_delay_difference(comparison, rx, ry, x, y, style, color)
+            else:
+                xr, ratio = _ratio(rx, ry, x, y)
+                comparison.plot(xr, _clip(ratio), style, marker="o", color=color)
+    if difference:
+        comparison.set_ylabel(f"minus\n{reference} (ns)")
+        comparison.set_xlabel("Off-axis angle (deg)")
+        comparison.grid(alpha=0.3)
+    else:
+        _ratio_axis(comparison, reference, "Off-axis angle (deg)")
+
+
+def _plot_delay_difference(axis, rx, ry, x, y, style, color):
+    offsets, delay, reference = _common_points(rx, ry, x, y)
+    if offsets.size:
+        axis.plot(offsets, delay - reference, style, color=color)
+
+
+def _extras_numbers(table):
+    on_axis = table.get((0, 0), {})
+    edge = max((np.hypot(*offset) for offset in table), default=0.0)
+    numbers = {
+        "D68 on-axis (cm)": _finite(on_axis.get("d68", np.nan)),
+        "Time RMS on-axis (ns)": _finite(on_axis.get("time_rms", np.nan)),
+    }
+    if table and all("time_delay" in row for row in table.values()):
+        numbers[f"Delay at {edge:g} deg (ns)"] = _mean_at(table, "time_delay", edge)
+    for surface in ("focal", "primary", "secondary"):
+        for statistic, name in (("mean", "Incidence"), ("rms", "Incidence RMS")):
+            key = f"incidence_{surface}_{statistic}"
+            if key in on_axis:
+                numbers[f"{name} on {surface} on-axis (deg)"] = _finite(on_axis[key])
+    return numbers
 
 
 def plot_throughput(sources, output):

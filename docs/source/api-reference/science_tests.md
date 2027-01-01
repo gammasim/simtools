@@ -204,6 +204,13 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
+## optics_extras_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.optics_extras_comparison
+   :members:
+```
+
 ## pedestal_comparison
 
 ```{eval-rst}

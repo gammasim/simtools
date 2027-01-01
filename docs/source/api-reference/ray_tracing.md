@@ -94,6 +94,13 @@ The ray-tracing modules handle ray tracing simulations, incident angle calculati
    :members:
 ```
 
+## optics_extras
+
+```{eval-rst}
+.. automodule:: ray_tracing.optics_extras
+   :members:
+```
+
 (opticsvalidationmodule)=
 
 ## optics_validation
