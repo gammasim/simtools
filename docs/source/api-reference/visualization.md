@@ -226,3 +226,10 @@ the visualization module.
 .. automodule:: visualization.plot_image_parameters
    :members:
 ```
+
+## plot_calibration_devices
+
+```{eval-rst}
+.. automodule:: visualization.plot_calibration_devices
+   :members:
+```

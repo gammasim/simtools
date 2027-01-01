@@ -96,6 +96,13 @@ their reports.
    :members:
 ```
 
+## site_checks
+
+```{eval-rst}
+.. automodule:: science_tests.site_checks
+   :members:
+```
+
 ## telescope_throughput
 
 Read and compare validation results for overall telescope throughput, including optical
@@ -197,6 +204,13 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
+## optics_extras_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.optics_extras_comparison
+   :members:
+```
+
 ## pedestal_comparison
 
 ```{eval-rst}
@@ -222,5 +236,12 @@ components, camera response, and night-sky-background rates.
 
 ```{eval-rst}
 .. automodule:: science_tests.image_comparison
+   :members:
+```
+
+## calibration_devices
+
+```{eval-rst}
+.. automodule:: science_tests.calibration_devices
    :members:
 ```

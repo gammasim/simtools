@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from simtools.job_execution.backends.base import BackendConfigurationError, BackendExecutionError
-from simtools.job_execution.backends.local import LocalBackend, determine_max_workers
+from simtools.job_execution.backends.local import LocalBackend
 from simtools.job_execution.job import ExecutionOptions, JobRuntime, JobSpec, SubmissionHandle
 
 
@@ -17,23 +17,6 @@ def _square(value):
 def _fail(_value):
     """Raise an error for failure-path testing."""
     raise RuntimeError("expected failure")
-
-
-def test_determine_max_workers_handles_defaults_and_explicit_values(monkeypatch):
-    """Worker-count selection handles CPU discovery and explicit limits."""
-    monkeypatch.setattr("simtools.job_execution.backends.local.os.cpu_count", lambda: 10)
-
-    assert determine_max_workers() == 6
-    assert determine_max_workers(3) == 3
-    assert determine_max_workers(0) == 10
-
-
-def test_determine_max_workers_handles_missing_cpu_count(monkeypatch):
-    """CPU discovery always leaves at least one usable worker."""
-    monkeypatch.setattr("simtools.job_execution.backends.local.os.cpu_count", lambda: None)
-
-    assert determine_max_workers() == 1
-    assert determine_max_workers(-1) == 1
 
 
 @pytest.mark.parametrize(

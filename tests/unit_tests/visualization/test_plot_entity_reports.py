@@ -7,7 +7,7 @@ import astropy.units as u
 import numpy as np
 import pytest
 import yaml
-from astropy.table import Table
+from astropy.table import QTable, Table
 
 from simtools.camera.waveform_metrics import TIMING_QUANTITIES
 from simtools.science_tests import flasher_compare
@@ -44,6 +44,7 @@ def _write_table(path, names, rows):
         plots.plot_bias_curves,
         plots.plot_cumulative_psf,
         plots.atmosphere_numbers,
+        plots.plot_site_checks,
     ],
 )
 def test_without_data(tmp_test_directory, plot):
@@ -333,6 +334,154 @@ def test_ratio_axis_scales_to_ratios(ratios, limits):
     plots._ratio_axis(axes[1][0], "ref", "x")
     assert axes[1][0].get_ylim() == pytest.approx(limits)
     plots.plt.close(figure)
+
+
+def test_plot_optics_with_extras(tmp_test_directory, write_optics):
+    tmp = Path(tmp_test_directory)
+    sources = {}
+    for label, delay in (("release", 0.1), ("baseline", 0.2)):
+        scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0, 2.0])
+        rows = [
+            (0.0, 0.0, 2.0, 0.5, 0.0, 16.0, 1.5, 9.0, 0.5),
+            (1.0, 0.0, 3.0, 0.6, delay, 17.0, 1.5, 10.0, 0.5),
+            (0.0, 1.0, 3.0, 0.6, delay, 17.0, 1.5, 10.0, 0.5),
+        ]
+        names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
+        names += ["incidence_focal_mean", "incidence_focal_rms"]
+        names += ["incidence_primary_mean", "incidence_primary_rms"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns, u.deg, u.deg, u.deg, u.deg]
+        table = QTable(rows=rows, names=names, units=units)
+        extras = scan.with_name("optics_extras_x.ecsv")
+        table.write(extras, format="ascii.ecsv", overwrite=True)
+        sources[label] = (scan, extras)
+
+    figure, rows = plots.plot_optics_with_extras(sources, tmp / "optics.png")
+
+    assert figure.is_file()
+    release = rows[0]
+    assert np.isclose(release["D68 on-axis (cm)"], 2.0)
+    assert np.isclose(release["Delay at 1 deg (ns)"], 0.1)
+    assert np.isclose(release["Incidence on primary on-axis (deg)"], 9.0)
+    assert np.isclose(release["Incidence RMS on focal on-axis (deg)"], 1.5)
+    assert np.isclose(release["Incidence RMS on primary on-axis (deg)"], 0.5)
+    assert "Incidence on secondary on-axis (deg)" not in release
+
+
+def test_plot_optics_with_extras_reference_without_delays(tmp_test_directory, write_optics):
+    """A reference scan without on-axis image has no delays; the report is still made."""
+    tmp = Path(tmp_test_directory)
+    sources = {}
+    for label, delay in (("release", np.nan), ("baseline", 0.2)):
+        scan = write_optics(tmp / label / "ray_tracing_x.ecsv", [1.0])
+        rows = [(1.0, 0.0, 3.0, 0.6, delay), (0.0, 1.0, 3.0, 0.6, delay)]
+        names = ["off_x", "off_y", "d68", "time_rms", "time_delay"]
+        units = [u.deg, u.deg, u.cm, u.ns, u.ns]
+        extras = scan.with_name("optics_extras_x.ecsv")
+        QTable(rows=rows, names=names, units=units).write(extras, format="ascii.ecsv")
+        sources[label] = (scan, extras)
+
+    figure, rows = plots.plot_optics_with_extras(sources, tmp / "optics.png")
+
+    assert figure.is_file()
+    assert len(rows) == 2
+
+
+def test_plot_optics_with_extras_partly_missing(tmp_test_directory, write_optics):
+    tmp = Path(tmp_test_directory)
+    scan = write_optics(tmp / "a" / "ray_tracing_a.ecsv", [1.0])
+    extras = scan.with_name("optics_extras_a.ecsv")
+    table = QTable({"off_x": [0.0] * u.deg, "off_y": [0.0] * u.deg, "d68": [2.0] * u.cm})
+    table.write(extras, format="ascii.ecsv")
+    other = write_optics(tmp / "b" / "ray_tracing_b.ecsv", [1.0])
+
+    figure, rows = plots.plot_optics_with_extras(
+        {"release": (scan, extras), "baseline": (other,)}, tmp / "optics.png"
+    )
+    assert figure.is_file()
+    assert "D68 on-axis (cm)" not in rows[1] or rows[1]["D68 on-axis (cm)"] is None
+
+    figure, rows = plots.plot_optics_with_extras({"baseline": (other,)}, tmp / "plain.png")
+    assert figure.is_file()
+    assert "D68 on-axis (cm)" not in rows[0]
+    assert plots.plot_optics_with_extras({"release": ()}, tmp / "none.png") == (None, [])
+
+
+def test_atmosphere_synthetic_variants(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    summary = tmp / "atmosphere_summary.json"
+    summary.write_text(
+        json.dumps(
+            {"synthetic_tables": {"aerosol_volcanic": {"max_transmission_difference": 0.1}}}
+        ),
+        encoding="utf-8",
+    )
+    variants = _write_table(
+        tmp / "atmosphere_variants.ecsv",
+        ("wavelength", "reference", "aerosol_volcanic", "layer"),
+        [(300.0, 0.5, 0.4, 0.3), (500.0, 0.8, 0.7, 0.6)],
+    )
+
+    figure, rows = plots.atmosphere_numbers(
+        {"release": (summary, variants), "baseline": (summary, variants)}, tmp / "atm.png"
+    )
+
+    assert figure.is_file()
+    assert [row["Atmosphere"] for row in rows] == ["aerosol and volcanic"] * 2
+    assert plots.atmosphere_numbers({"release": (summary, variants)}) == (None, rows[:1])
+
+
+def test_extinction_source_references(tmp_test_directory):
+    figure = plots._plot_extinction(
+        {
+            "first": [{"wavelength": 350, "model": 0.55, "patat": 0.5}],
+            "second": [{"wavelength": 350, "model": 0.54, "patat": 0.6}],
+        }
+    )
+    upper, lower = figure.axes
+    assert "Patat et al. 2011 (second)" in upper.get_legend_handles_labels()[1]
+    np.testing.assert_allclose(lower.lines[0].get_ydata(), [1.1])
+    np.testing.assert_allclose(lower.lines[1].get_ydata(), [0.9])
+    plots._save(figure, Path(tmp_test_directory) / "ratios.png")
+
+
+@pytest.mark.parametrize("with_extinction", [True, False])
+def test_site_checks(tmp_test_directory, with_extinction):
+    tmp = Path(tmp_test_directory)
+    check = {
+        "check": "reference_point",
+        "quantity": "distance",
+        "value": 2.5,
+        "unit": "m",
+        "expected": 0.0,
+        "tolerance": 10.0,
+        "within": True,
+    }
+    record = check | {"expected": None, "tolerance": None, "within": None, "unit": ""}
+    extinction = [
+        {"wavelength": 350.0, "model": 0.55, "patat": 0.5},
+        {"wavelength": 500.0, "model": 0.2, "patat": 0.18},
+    ]
+    path = tmp / "site_checks.json"
+    path.write_text(
+        json.dumps(
+            {"checks": [check, record], "extinction": extinction if with_extinction else []}
+        ),
+        encoding="utf-8",
+    )
+
+    figure, rows = plots.plot_site_checks({"release": (path,), "baseline": ()}, tmp / "s.png")
+
+    assert (figure is not None) == with_extinction
+    assert rows[0] == {
+        "Source": "release",
+        "Check": "reference point",
+        "Quantity": "distance",
+        "Value": "2.5 m",
+        "Limit": "0 +- 10",
+        "Within": "yes",
+    }
+    assert rows[1]["Limit"] is None
+    assert rows[1]["Value"] == "2.5"
 
 
 def test_plot_flasher_timing_omits_sources_without_timing(tmp_test_directory):

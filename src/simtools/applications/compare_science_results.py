@@ -119,8 +119,9 @@ APPLICATION = ApplicationDefinition.for_module(
             nargs="+",
             default=[],
             help=(
-                "Advisory relative tolerances as METRIC=VALUE; for equivalence the "
-                "margin of each test as TEST=MARGIN."
+                "Advisory tolerances as METRIC=VALUE, relative unless stated otherwise; the "
+                "optics metrics time_delay [ns] and incidence_mean [deg] are absolute; for "
+                "equivalence the margin of each test as TEST=MARGIN."
             ),
         ),
         cli.ArgumentDefinition(

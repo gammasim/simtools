@@ -96,7 +96,7 @@ APPLICATION = ApplicationDefinition.for_module(
             "recover_production",
             action="store_true",
             help=(
-                "Retry failed jobs of finished HTCondor productions during collection; "
+                "Retry failed jobs of finished scheduler productions during collection; "
                 "successful jobs are retained."
             ),
         ),

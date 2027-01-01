@@ -19,7 +19,7 @@ from simtools.data_model import model_data_writer as writer
 from simtools.data_model import parameter_catalog as catalog
 from simtools.io.output_paths import OutputPaths
 from simtools.job_execution.backends.base import BackendError
-from simtools.job_execution.backends.local import determine_max_workers
+from simtools.job_execution.worker import determine_max_workers
 from simtools.model.model_utils import initialize_simulation_models
 from simtools.ray_tracing.psf_evaluation import dispatch_evaluations
 from simtools.ray_tracing.psf_parameter_reports import (

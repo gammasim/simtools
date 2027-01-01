@@ -94,6 +94,8 @@ class RayTracing:
         ECSV file with x, y offset columns (in degrees).
     offset_directions : list, optional
         Cardinal directions ['N', 'S', 'E', 'W'] for scalar offsets.
+    photon_extras : bool, optional
+        Keep per-photon arrival times and incidence angles in the images.
     context : RunContext, optional
         Run context.
     """
@@ -119,6 +121,7 @@ class RayTracing:
         mirror_numbers="all",
         offset_file=None,
         offset_directions=None,
+        photon_extras=False,
         context=None,
     ):
         """Initialize RayTracing class."""
@@ -143,6 +146,7 @@ class RayTracing:
             self.off_axis_angle = self._process_offset_angles(off_axis_angle, offset_directions)
 
         self.single_mirror_mode = single_mirror_mode
+        self.photon_extras = photon_extras
         self.use_random_focal_length = use_random_focal_length
         self.random_focal_length_seed = random_focal_length_seed
         self.mirrors = self._initialize_mirror_configuration(source_distance, mirror_numbers)
@@ -339,6 +343,7 @@ class RayTracing:
             photons_per_instance=photons,
             mirror_number=mirror_number if self.single_mirror_mode else None,
             parameter_changes=changes,
+            photon_extras=self.photon_extras,
         )
 
     def _instance_seeds(self, single_instance=False):

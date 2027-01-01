@@ -1,6 +1,7 @@
 """Write one science-test report per entity from all flavours of a release and its baseline.
 
-An entity is an array element (``LSTN-01``), a site (``OBS-North``) or ``computing``. Each
+An entity is an array element (``LSTN-01``), a site (``OBS-North``), ``calibration`` (the
+calibration devices of all telescopes) or ``computing``. Each
 entity has one page, ``reports/<entity>/README.md``, with one section per test: a figure
 overlaying every source (each flavour of the release, the baseline release, measurements),
 a table of key numbers, and the runner checks with one status per test.
@@ -20,6 +21,7 @@ from simtools.science_tests import definitions as defs
 from simtools.science_tests.execution import selected_telescopes
 from simtools.science_tests.mirror_structure import CURVE_PATTERN, SUMMARY_PATTERN
 from simtools.science_tests.reports import SUMMARY_FILE
+from simtools.visualization import plot_calibration_devices as calibration_plots
 from simtools.visualization import plot_entity_reports as plots
 from simtools.visualization import plot_image_parameters as image_plots
 
@@ -35,6 +37,9 @@ _SOFTWARE = {"simtools": "simtools"} | {
     name: label for name, (label, _) in SOFTWARE_VERSIONS.items()
 }
 _TELESCOPE, _SITE, _COMPUTING = "telescope", "site", "computing"
+_CALIBRATION = "calibration"
+_CALIBRATION_TEST = "calibration_devices"
+_CALIBRATION_PRODUCTS = "*/calibration_devices/*/"
 
 # Runner status -> report status; SEVERITY orders report statuses from most to least severe.
 STATUS = {
@@ -97,10 +102,11 @@ TOPICS = (
         _TELESCOPE,
         ("optics", "compare.optics"),
         "D80 and effective area from ray tracing at 20 deg zenith, off-axis towards east "
-        "(solid) and north (dashed).",
+        "(solid) and north (dashed). D68, photon arrival time at the camera entrance and "
+        "incidence angle on the focal surface where recorded.",
         "products:{site}/optics/{entity}/results",
-        ("ray_tracing_*.ecsv",),
-        plots.plot_optics,
+        ("ray_tracing_*.ecsv", "optics_extras_*.ecsv"),
+        plots.plot_optics_with_extras,
     ),
     Topic(
         "psf",
@@ -204,8 +210,21 @@ TOPICS = (
         "Atmospheric profiles and transmission of the site models; independent of the "
         "simulation chain.",
         "runner:{site}/compare.atmospheres",
-        ("atmosphere_summary.json",),
+        ("atmosphere_summary.json", "atmosphere_variants.ecsv"),
         plots.atmosphere_numbers,
+        chain_independent=True,
+        page="environment",
+    ),
+    Topic(
+        "site_checks",
+        "Site checks",
+        _SITE,
+        ("site.checks",),
+        "Height convention, UTM reference points, extinction and dark-sky NSB of the site "
+        "model. Recorded values; limits are advisory.",
+        "runner:{site}/site.checks",
+        ("site_checks.json",),
+        plots.plot_site_checks,
         chain_independent=True,
         page="environment",
     ),
@@ -217,6 +236,37 @@ TOPICS = (
         "Trigger distributions and trigger probabilities of gamma showers for the site's "
         "array layout.",
         page="showers",
+    ),
+    Topic(
+        "flasher_illumination",
+        "Flasher illumination",
+        _CALIBRATION,
+        (_CALIBRATION_TEST,),
+        "Camera illumination by the flat-fielding flasher of each telescope, calculated from "
+        "the model parameters (flat camera, no pixel response), and the fraction of the light "
+        "blocked by the telescope (obdeect optical model). Recorded without a verdict.",
+        "products:",
+        (
+            f"{_CALIBRATION_PRODUCTS}calibration_device.yml",
+            f"{_CALIBRATION_PRODUCTS}flasher_illumination.ecsv",
+        ),
+        calibration_plots.plot_flasher_illumination,
+        chain_independent=True,
+    ),
+    Topic(
+        "flasher_pulse",
+        "Flasher pulse shape",
+        _CALIBRATION,
+        (_CALIBRATION_TEST,),
+        "Emission time profile of each flasher, as the light-emission programs interpret the "
+        "model parameter. Recorded without a verdict.",
+        "products:",
+        (
+            f"{_CALIBRATION_PRODUCTS}calibration_device.yml",
+            f"{_CALIBRATION_PRODUCTS}flasher_pulse_shape.ecsv",
+        ),
+        calibration_plots.plot_flasher_pulse,
+        chain_independent=True,
     ),
     Topic(
         "compute_resources",
@@ -312,7 +362,12 @@ def entities(bundle):
     for site, suite in bundle.suites.items():
         telescopes.extend((_TELESCOPE, name, site) for name in suite.get("camera_telescopes", []))
         sites.append((_SITE, f"OBS-{suite.get('site_label', site.title())}", site))
-    return [*telescopes, *sites, (_COMPUTING, "computing", None)]
+    calibration = [
+        (_CALIBRATION, _CALIBRATION, None)
+        for suite in bundle.suites.values()
+        if _CALIBRATION_TEST in suite.get("required_tests", [])
+    ]
+    return [*telescopes, *sites, *calibration[:1], (_COMPUTING, "computing", None)]
 
 
 def _topics(kind):
@@ -336,10 +391,11 @@ def _products(topic, source, site, name):
         return ()
     where, relative = topic.location.split(":", 1)
     root = source.products if where == "products" else source.runner
-    directory = root / relative.format(site=site, entity=name)
+    directory = relative.format(site=site, entity=name).rstrip("/")
     paths = []
     for pattern in topic.patterns:
-        paths.extend(sorted(directory.glob(pattern)))
+        # The wildcard of a directory is expanded by the glob, not by a path join.
+        paths.extend(sorted(root.glob(f"{directory}/{pattern}" if directory else pattern)))
     return tuple(path for path in paths if path.is_file() and not path.name.endswith(".meta.yml"))
 
 
@@ -368,7 +424,7 @@ def _check(source, label, test, site, name, kind):
         detail = " ".join(filter(None, (detail, metrics)))
     return {
         "source": label,
-        "test": test if kind != _COMPUTING else f"{test} ({site})",
+        "test": f"{test} ({site})" if kind in (_COMPUTING, _CALIBRATION) else test,
         "comparison": _comparison(record),
         "status": status,
         "detail": detail,
@@ -511,7 +567,7 @@ def _write_entity(entity, sources, output, header):
             pages.setdefault(topic.page, []).append(text)
             statuses[topic.key] = status
             rows.append([_topic_link(topic), status])
-        elif topic.page and not any(page_directory.iterdir()):
+        elif topic.page and topic.page not in pages and not any(page_directory.iterdir()):
             page_directory.rmdir()
     status = worst(list(statuses.values())) or "no tests"
     suites = next((source.suites for source in sources if source.suites), {})
@@ -578,7 +634,12 @@ def _index(bundle, sources, results, header):
     """Return the overview page: one table per entity kind, sources and legend."""
     label = bundle.release["release_label"]
     lines = [f"# Science tests &middot; {label}", header, software_table(sources)]
-    for kind, title in ((_TELESCOPE, "Array elements"), (_SITE, "Sites"), (_COMPUTING, "Other")):
+    for kind, title in (
+        (_TELESCOPE, "Array elements"),
+        (_SITE, "Sites"),
+        (_CALIBRATION, "Calibration devices"),
+        (_COMPUTING, "Other"),
+    ):
         topics = _topics(kind)
         rows = [
             [f"[{name}]({name}/{INDEX})", f"**{status}**"]
@@ -586,9 +647,9 @@ def _index(bundle, sources, results, header):
             for (each_kind, name, _), (status, statuses) in results.items()
             if each_kind == kind
         ]
-        lines.extend(
-            [f"## {title}", _table(["Entity", "Status", *[t.title for t in topics]], rows)]
-        )
+        if rows:
+            columns = ["Entity", "Status", *[t.title for t in topics]]
+            lines.extend([f"## {title}", _table(columns, rows)])
     lines.append("## Sources")
     lines.append(
         _table(

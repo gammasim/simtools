@@ -9,12 +9,15 @@ applications:
     - [North, 1.0.0, 1.0.0]
     - [South, 1.0.0, 1.0.0]
     figure_format: [png]
+    synthetic_tables: true
     output_path: simtools-output
   integration_tests:
   - test_outputs:
     - file: atmosphere_profiles.png
       path_descriptor: output_path
     - file: atmosphere_transmission.png
+      path_descriptor: output_path
+    - file: atmosphere_variants.ecsv
       path_descriptor: output_path
     - file: atmosphere_summary.json
       path_descriptor: output_path
