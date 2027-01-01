@@ -217,3 +217,10 @@ components, camera response, and night-sky-background rates.
 .. automodule:: science_tests.pedestals
    :members:
 ```
+
+## calibration_devices
+
+```{eval-rst}
+.. automodule:: science_tests.calibration_devices
+   :members:
+```
