@@ -14,7 +14,7 @@ applications:
     telescope: MSTN-02
     number_of_events: 3
     flasher_photons: 1e9
-    wavelength: 355
+    wavelength: 300
     image_summary: true
     log_level: DEBUG
     simulation_software:

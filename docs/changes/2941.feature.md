@@ -1,0 +1,1 @@
+Add `simtools-write-image-parameters` (tail-cut cleaning and Hillas parameters of the triggered telescope images of a production), the `image_parameters` comparison type of `simtools-compare-science-results`, and an image-parameter section in the science-test entity reports.
