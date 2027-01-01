@@ -1,0 +1,42 @@
+---
+applications:
+- application: simtools-write-image-parameters
+  docs:
+    title: Write image parameters of a gamma-ray production
+    summary: >-
+      Select the camera-event file of a production job from its manifest and write size, width,
+      length, distance, skewness, time gradient and shower identity of the triggered LST images.
+  configuration:
+    production_path: ${static:science_tests/gamma_images}
+    select:
+    - configuration.primary=gamma
+    telescopes:
+    - LSTS-01
+    - LSTS-02
+    picture_threshold: 8.0
+    boundary_threshold: 4.0
+    max_workers: 1
+    output_path: simtools-output
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      output_sub_path: LSTS-01
+      file: image_parameters.hdf5
+      validations:
+      - type: hdf5_datasets
+        required:
+        - image_parameters
+        minimum_rows:
+          image_parameters: 1
+    - path_descriptor: output_path
+      output_sub_path: LSTS-02
+      file: image_parameters.hdf5
+      validations:
+      - type: hdf5_datasets
+        required:
+        - image_parameters
+        minimum_rows:
+          image_parameters: 1
+  test_name: gamma_images_lst_south
+schema_name: application_workflow.metaschema
+schema_version: 0.7.0

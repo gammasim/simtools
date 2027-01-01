@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 
 from simtools.io import science_products
-from simtools.production_configuration.production_file_selection import ProductionFileGroup
+from simtools.io.ascii_handler import collect_data_from_file, write_data_to_file
+from simtools.production_configuration.production_file_selection import SIMULATE_PROD_JOB_METADATA
 from simtools.science_tests import gamma_images as gi
+from tests.unit_tests.builders.production import write_job_manifest
 
 MODULE = "simtools.science_tests.gamma_images"
 
@@ -33,11 +35,13 @@ class FakeStream:
         return iter(self.events)
 
 
-def _event(event_id, triggered, lists):
+def _event(event_id, triggered, lists, read_out=()):
     return {
         "event_id": event_id,
-        "mc_shower": {"energy": 0.5},
-        "telescope_events": {telescope: {} for telescope in triggered},
+        "mc_shower": {"energy": 0.5, "h_first_int": 20000.0 + event_id},
+        "mc_event": {"xcore": 10.0, "ycore": -20.0},
+        "trigger_information": {"triggered_telescopes": np.array(triggered)},
+        "telescope_events": {telescope: {} for telescope in (*triggered, *read_out)},
         "photoelectrons": lists,
     }
 
@@ -51,7 +55,7 @@ def _pe_list():
 def camera_file(mocker):
     events = [
         _event(100, [3, 7], {0: _pe_list(), 1: _pe_list()}),
-        _event(200, [3], {}),
+        _event(200, [3], {}, read_out=[7]),
         {**_event(300, [3], {}), "photoelectrons": None},
     ]
     mocker.patch(f"{MODULE}.SimTelFile", return_value=FakeStream(events))
@@ -70,6 +74,11 @@ def test_analyse_file(camera_file):
     assert lst["size"][0] == 30
     assert lst["n_pixels"].tolist() == [3, 0, 0]
     assert np.isnan(lst["size"][1])
+    assert lst["h_first_int"].tolist() == [20100.0, 20200.0, 20300.0]
+    assert lst["xcore"].tolist() == [10.0] * 3
+    assert lst["ycore"].tolist() == [-20.0] * 3
+    # MSTN-01 is read out in event 200, but did not trigger
+    assert result["MSTN-01"]["event_id"].tolist() == [100]
     assert result["MSTN-01"]["zenith"].tolist() == [20.0]
 
 
@@ -93,43 +102,66 @@ def _args(tmp_test_directory, **kwargs):
     } | kwargs
 
 
-def _mock_selection(mocker, file_type="eventio"):
-    manifest = mocker.Mock(data={"files": {file_type: ["a.simtel.zst"]}})
-    mocker.patch(f"{MODULE}.discover_manifests", return_value=[manifest])
-    group = ProductionFileGroup(
-        configuration={"zenith_angle": {"value": 20.0, "unit": "deg"}, "azimuth_angle": 180},
-        files_by_run_number={4: [Path("a.simtel.zst")]},
-    )
-    select = mocker.patch(f"{MODULE}.select_file_groups", return_value={"groups": [group]})
-    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
-    return select
+def _production(tmp_test_directory, runs=((4, 180.0),), file_type="sim_telarray"):
+    """Write job manifests (run number, azimuth angle in deg) of a production."""
+    production = Path(tmp_test_directory) / "production"
+    production.mkdir(exist_ok=True)
+    for index, (run, azimuth) in enumerate(runs):
+        manifest = write_job_manifest(production, f"job-{index:06d}", run)
+        data = collect_data_from_file(manifest)
+        data["configuration"]["azimuth_angle"]["value"] = azimuth
+        data["files"][file_type] = data["files"].pop("sim_telarray")
+        write_data_to_file(data, manifest)
+    return str(production)
 
 
 def test_write_and_read_image_parameters(mocker, camera_file, tmp_test_directory, caplog):
-    select = _mock_selection(mocker)
+    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+    output = Path(tmp_test_directory) / "images"
+    args = _args(
+        tmp_test_directory,
+        production_path=_production(tmp_test_directory, file_type="eventio"),
+        output_path=str(output),
+    )
 
     with caplog.at_level(logging.WARNING):
-        written = gi.write_image_parameters(_args(tmp_test_directory))
+        written = gi.write_image_parameters(args)
 
-    assert select.call_args.kwargs["file_type"] == "eventio"
-    assert written == [
-        Path(tmp_test_directory) / "LSTN-01" / science_products.IMAGE_PARAMETERS_FILE
-    ]
+    assert written == [output / "LSTN-01" / science_products.IMAGE_PARAMETERS_FILE]
     assert "SSTS-01" in caplog.text
     table = science_products.read_image_parameters(written[0].parent)
     assert len(table) == 3
     assert table["run"].tolist() == [4, 4, 4]
     assert table["azimuth"].tolist() == [180, 180, 180]
+    assert table["multiplicity"].tolist() == [2, 1, 1]
+    assert table["h_first_int"].tolist() == [20100.0, 20200.0, 20300.0]
     assert table.meta["picture_threshold_pe"] == pytest.approx(8.0)
     assert len(science_products.read_image_parameters(written[0])) == 3
 
 
+def test_write_image_parameters_keeps_configurations(mocker, camera_file, tmp_test_directory):
+    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+    production = _production(tmp_test_directory, runs=((4, 180.0), (4, 0.0)))
+
+    written = gi.write_image_parameters(
+        _args(tmp_test_directory, production_path=production, output_path=str(tmp_test_directory))
+    )
+
+    table = science_products.read_image_parameters(written[0])
+    assert sorted(set(table["azimuth"].tolist())) == [0.0, 180.0]
+    assert table["run"].tolist() == [4] * 6
+
+
 def test_write_image_parameters_errors(mocker, camera_file, tmp_test_directory):
-    _mock_selection(mocker, file_type="sim_telarray")
+    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+    production = _production(tmp_test_directory)
+    args = _args(tmp_test_directory, production_path=production)
     with pytest.raises(ValueError, match="No triggered telescope images"):
-        gi.write_image_parameters(_args(tmp_test_directory, telescopes=["SSTS-01"]))
+        gi.write_image_parameters(args | {"telescopes": ["SSTS-01"]})
     with pytest.raises(ValueError, match="No image survives"):
-        gi.write_image_parameters(_args(tmp_test_directory, picture_threshold=1000.0))
-    mocker.patch(f"{MODULE}.discover_manifests", return_value=[])
+        gi.write_image_parameters(args | {"picture_threshold": 1000.0})
     with pytest.raises(ValueError, match="No matching production jobs"):
-        gi.write_image_parameters(_args(tmp_test_directory))
+        gi.write_image_parameters(args | {"select": ["configuration.primary=proton"]})
+    (Path(production) / "job-000000" / SIMULATE_PROD_JOB_METADATA).unlink()
+    with pytest.raises(ValueError, match="No matching production jobs"):
+        gi.write_image_parameters(args)

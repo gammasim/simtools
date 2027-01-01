@@ -9,9 +9,11 @@
 ## Overview
 
 Reads the camera events of a `simtools-simulate-prod` production (sim_telarray or obdeect
-chain) and writes the image parameters of every triggered telescope. The images are the true
-Cherenkov photo-electrons of each pixel: night-sky background, electronic noise and gains do not
-enter. Pixels survive the tail-cut cleaning with at least `picture_threshold` photo-electrons, or
+chain) and writes the image parameters of every telescope listed in the array trigger information
+(telescopes read out without triggering are skipped). Each row also holds the shower energy,
+height of the first interaction and core position, which identify the simulated shower. The
+images are the true Cherenkov photo-electrons of each pixel: night-sky background, electronic
+noise and gains do not enter. Pixels survive the tail-cut cleaning with at least `picture_threshold` photo-electrons, or
 with at least `boundary_threshold` and a neighbouring picture pixel. Images with fewer than three
 surviving pixels keep nan parameters.
 

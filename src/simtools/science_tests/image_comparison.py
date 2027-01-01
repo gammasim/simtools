@@ -1,9 +1,12 @@
 """Compare image parameters of two productions, telescope by telescope and zenith angle.
 
 Margins and the distribution test are those of the obdeect-validation Hillas cases
-(``cases/*/hillas*-8.0.0.json``). If both productions simulate the same showers (same seeds),
-images are paired by run and event number; otherwise the samples are independent.
+(``cases/*/hillas*-8.0.0.json``). If both productions simulate the same showers (same seeds:
+equal energy, height of the first interaction and core position), images are paired by azimuth,
+run and event number; otherwise the samples are independent.
 """
+
+import logging
 
 import numpy as np
 from scipy import stats
@@ -13,12 +16,15 @@ from simtools.io import science_products
 from simtools.science_tests import comparison_io
 from simtools.visualization import plot_image_parameters as plots
 
+_logger = logging.getLogger(__name__)
+
 #: Relative equivalence margins of the mean image parameters.
 DEFAULT_TOLERANCES = {"size": 0.01, "width": 0.01, "length": 0.01, "time_gradient": 0.01}
 #: Family-wise significance level of the Holm-corrected Kolmogorov-Smirnov tests.
 DISTRIBUTION_ALPHA = 0.001
 #: Quantities recorded without a margin.
 RECORDED = ("distance", "skewness", "multiplicity")
+_SHOWER = ("energy", "h_first_int", "xcore", "ycore")
 _Z90 = 1.6448536269514722
 _UNITS = {
     "size": "p.e.",
@@ -117,28 +123,47 @@ def _compare_zenith(zenith, tables, tolerances, changes, diagnostics):
 def matched_rows(reference, candidate):
     """Return the rows of images of the same telescope event in both tables.
 
+    Images are matched by azimuth, run and event number. They are paired only if the common
+    events are the same showers: energy, height of the first interaction and core position
+    agree. Tables without these columns, or with a repeated key, are not paired.
+
     Parameters
     ----------
     reference, candidate : astropy.table.Table
-        Image parameters of one telescope.
+        Image parameters of one telescope and zenith angle.
 
     Returns
     -------
     tuple or None
-        Row indices of the reference and the candidate, or None if the productions do not
-        simulate the same showers (no common event, or different shower energies).
+        Row indices of the reference and the candidate, or None if the images cannot be
+        paired (no common event, repeated keys or different showers).
     """
-    keys = [
-        np.asarray(table["run"], dtype=np.int64) * 10**10
-        + np.asarray(table["event_id"], dtype=np.int64)
-        for table in (reference, candidate)
-    ]
+    if any(name not in table.colnames for table in (reference, candidate) for name in _SHOWER):
+        _logger.warning("Images not paired: tables do not identify the showers.")
+        return None
+    keys = [_event_keys(table) for table in (reference, candidate)]
+    if any(np.unique(key).size != key.size for key in keys):
+        _logger.warning("Images not paired: repeated azimuth, run and event number.")
+        return None
     _, first, second = np.intersect1d(*keys, return_indices=True)
-    if first.size == 0 or not np.allclose(
-        reference["energy"][first], candidate["energy"][second], rtol=1e-5, atol=0
+    if first.size == 0:
+        return None
+    if not all(
+        np.allclose(reference[name][first], candidate[name][second], rtol=1e-5, atol=0)
+        for name in _SHOWER
     ):
+        _logger.warning("Images not paired: common events are different showers.")
         return None
     return first, second
+
+
+def _event_keys(table):
+    """Return the identity of each image: azimuth (mdeg), run and event number."""
+    keys = np.empty(len(table), dtype=[("azimuth", "i8"), ("run", "i8"), ("event_id", "i8")])
+    keys["azimuth"] = np.round(np.asarray(table["azimuth"], dtype=float) * 1000)
+    keys["run"] = np.asarray(table["run"], dtype=np.int64)
+    keys["event_id"] = np.asarray(table["event_id"], dtype=np.int64)
+    return keys
 
 
 def mean_change(reference, candidate, pairs):

@@ -1,9 +1,10 @@
 import json
+import logging
 from pathlib import Path
 
 import numpy as np
 import pytest
-from astropy.table import Table
+from astropy.table import Table, vstack
 
 from simtools.io import science_products
 from simtools.science_tests import comparison_io, image_comparison
@@ -12,13 +13,18 @@ from simtools.visualization.visualize import pdf_report
 NAME = "zenith=20 deg"
 
 
-def _table(scale=1.0, events=50, first_event=0, zenith=20.0, energy=1.0):
+def _table(scale=1.0, events=50, first_event=0, zenith=20.0, energy=1.0, azimuth=180.0, seed=7):
     rng = np.random.default_rng(1)
+    shower = np.random.default_rng(seed).uniform(size=(3, 2000))[:, np.arange(events) + first_event]
     table = Table()
     table["run"] = np.ones(events, dtype=int)
     table["event_id"] = np.arange(events) + first_event
     table["zenith"] = np.full(events, zenith)
+    table["azimuth"] = np.full(events, azimuth)
     table["energy"] = np.full(events, energy)
+    table["h_first_int"] = 1e4 + 2e4 * shower[0]
+    table["xcore"] = 600 * shower[1] - 300
+    table["ycore"] = 600 * shower[2] - 300
     table["multiplicity"] = np.ones(events, dtype=int)
     for name in image_comparison.PARAMETERS:
         table[name] = rng.uniform(1.0, 2.0, events) * scale
@@ -100,6 +106,46 @@ def test_matched_rows_requires_the_same_showers():
     assert image_comparison.matched_rows(reference, _table(energy=2.0)) is None
     assert image_comparison.matched_rows(reference, _table(first_event=100)) is None
     assert image_comparison.matched_rows(reference, _table(first_event=40))[0].size == 10
+
+
+def test_matched_rows_requires_identical_showers_of_fixed_energy():
+    reference = _table()
+
+    assert image_comparison.matched_rows(reference, _table(seed=8)) is None
+    assert image_comparison.matched_rows(reference, _table())[0].size == 50
+    assert image_comparison.matched_rows(reference, _table().copy()[:0]) is None
+    no_core = _table()
+    no_core.remove_column("xcore")
+    assert image_comparison.matched_rows(reference, no_core) is None
+
+
+def test_matched_rows_separates_azimuth_configurations():
+    both = vstack([_table(azimuth=0.0), _table(azimuth=180.0, seed=9)])
+
+    pairs = image_comparison.matched_rows(both, both)
+
+    assert pairs[0].size == 100
+    assert (both["azimuth"][pairs[0]] == both["azimuth"][pairs[1]]).all()
+    assert image_comparison.matched_rows(both, _table(azimuth=0.0)) is not None
+    assert image_comparison.matched_rows(both, _table(azimuth=90.0)) is None
+
+
+def test_matched_rows_rejects_repeated_keys(caplog):
+    repeated = vstack([_table(), _table()])
+
+    with caplog.at_level(logging.WARNING):
+        assert image_comparison.matched_rows(repeated, _table()) is None
+        assert image_comparison.matched_rows(_table(), repeated) is None
+
+    assert "repeated" in caplog.text
+
+
+def test_independent_showers_are_not_paired(tmp_test_directory):
+    complete, result = _compare(tmp_test_directory, _table(), _table(seed=8))
+
+    changes = result["comparisons"]["LSTN-01"]["changes"]
+    assert complete
+    assert not changes[f"size ({NAME})"]["paired"]
 
 
 def test_mean_change_of_zero_reference():

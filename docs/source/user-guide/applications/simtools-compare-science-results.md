@@ -86,8 +86,9 @@ holding `image_parameters.hdf5`. Per zenith angle, the difference of the means o
 length and time gradient, relative to the mean magnitude of the reference, has a margin of 1 %:
 a value is flagged unless its 90 % interval lies inside the margin. Distance, skewness and
 trigger multiplicity are recorded. Holm-corrected Kolmogorov-Smirnov tests (family-wise level
-0.001) list differing distributions. If both productions simulate the same showers, images are
-paired by run and event number. The margins are provisional.
+0.001) list differing distributions. Images are paired by azimuth, run and event number only if the
+common events are the same showers (equal energy, height of the first interaction and core
+position); otherwise, or if keys repeat, the samples are independent. The margins are provisional.
 
 Use `--comparison_type equivalence` to test candidate samples against reference samples per
 site and test. Supply the reference through `--baseline_path`, the candidate through

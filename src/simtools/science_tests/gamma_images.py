@@ -30,7 +30,10 @@ _logger = logging.getLogger(__name__)
 #: Manifest file types of the camera events (sim_telarray and obdeect chain).
 EVENT_FILE_TYPES = ("sim_telarray", "eventio")
 _INTEGER_COLUMNS = ("run", "event_id", "multiplicity", "n_pixels")
-_FLOAT_COLUMNS = ("zenith", "azimuth", "energy", *ip.PARAMETERS)
+#: Per-shower quantities identifying the simulated shower (energy, height of first interaction
+#: and core position); productions with the same seeds agree in all of them.
+SHOWER_COLUMNS = ("energy", "h_first_int", "xcore", "ycore")
+_FLOAT_COLUMNS = ("zenith", "azimuth", *SHOWER_COLUMNS, *ip.PARAMETERS)
 
 
 def write_image_parameters(args):
@@ -85,7 +88,7 @@ def write_image_parameters(args):
         "boundary_threshold_pe": args["boundary_threshold"],
         "neighbour_factor": ip.NEIGHBOUR_FACTOR,
         "units": "size: p.e.; width, length, distance, zenith, azimuth: deg; energy: TeV; "
-        "time_gradient: ns/deg",
+        "h_first_int, xcore, ycore: m; time_gradient: ns/deg",
     }
     return [
         _write_table(Path(args["output_path"]) / telescope / IMAGE_PARAMETERS_FILE, parts, meta)
@@ -150,7 +153,11 @@ def analyse_file(job, telescopes, picture, boundary):
     with SimTelFile(str(path)) as stream:
         telescope_ids = [int(value) for value in stream.header["tel_id"]]
         for event in stream:
-            triggered = event.get("telescope_events", {})
+            # telescope_events also holds telescopes read out without having triggered
+            triggered = [
+                int(value) for value in event["trigger_information"]["triggered_telescopes"]
+            ]
+            shower = _shower(event)
             for telescope_id in triggered:
                 name = names.get(telescope_id)
                 if name is None or (telescopes and name not in telescopes):
@@ -174,12 +181,23 @@ def analyse_file(job, telescopes, picture, boundary):
                         "n_pixels": 0,
                         "zenith": zenith,
                         "azimuth": azimuth,
-                        "energy": event["mc_shower"]["energy"],
+                        **shower,
                         **dict.fromkeys(ip.PARAMETERS, np.nan),
                         **(parameters or {}),
                     },
                 )
     return {name: _as_arrays(columns) for name, columns in result.items()}
+
+
+def _shower(event):
+    """Return the quantities identifying the simulated shower of an event."""
+    shower, array_event = event["mc_shower"], event.get("mc_event") or {}
+    return {
+        "energy": shower["energy"],
+        "h_first_int": shower.get("h_first_int", np.nan),
+        "xcore": array_event.get("xcore", np.nan),
+        "ycore": array_event.get("ycore", np.nan),
+    }
 
 
 def _as_arrays(columns):
