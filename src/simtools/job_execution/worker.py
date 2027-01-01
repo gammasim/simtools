@@ -161,7 +161,22 @@ def _configure_worker_logging(log_file):
 
 
 def determine_max_workers(max_workers=None, default_fraction=0.6):
-    """Determine the local worker count."""
+    """Determine the local worker count.
+
+    Parameters
+    ----------
+    max_workers : int or None, optional
+        Positive values are returned unchanged. If None, use ``default_fraction`` of the
+        available CPUs; nonpositive values use all available CPUs.
+    default_fraction : float, optional
+        Fraction of available CPUs used when ``max_workers`` is None. Defaults to 0.6.
+
+    Returns
+    -------
+    int
+        Worker count. The default calculation is truncated to an integer and clamped to one.
+        If the CPU count is unavailable, one CPU is assumed.
+    """
     cpu_count = os.cpu_count() or 1
     if max_workers is None:
         return max(1, int(cpu_count * default_fraction))
