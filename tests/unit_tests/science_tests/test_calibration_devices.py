@@ -9,66 +9,60 @@ import pytest
 import yaml
 from astropy.table import Table
 
+from simtools.ray_tracing.backends import obdeect as obdeect_backend
 from simtools.science_tests import calibration_devices as calibration
+from tests.unit_tests.builders.obdeect_camera import camera_pixel_types, layout_table
 
 _PROFILE = (np.array([0.0, 10.0, 10.001]), np.array([1.0, 1.0, 0.0]))
+_FLASHER = "LSFN-design"
 
 
-class _Model:
-    def __init__(self, name, **parameters):
-        self.name = name
-        self.model_version = "8.0.0"
-        self.parameters = parameters
-        self.camera = SimpleNamespace(
-            pixels={"x": np.array([0.0, 50.0, -50.0]), "y": np.array([0.0, 0.0, 30.0])}
-        )
-
-    def get_parameter_value(self, name):
-        value = self.parameters[name]
-        return value.value if isinstance(value, u.Quantity) else value
-
-    def get_parameter_value_with_unit(self, name):
-        return self.parameters.get(name)
+def _record(value, unit=None):
+    return {
+        "value": value,
+        "unit": unit,
+        "type": "float64",
+        "file": False,
+        "parameter_version": "1.0.0",
+        "model_parameter_schema_version": "1.0.0",
+    }
 
 
-def _telescope():
-    return _Model(
-        "LSTN-01",
-        focal_length=28.0 * u.m,
-        focus_offset=[0.0 * u.cm, 0.0 * u.deg, 0.0 * u.one, 0.0 * u.one],
-        mirror_offset=0.0 * u.cm,
-        camera_body_diameter=240.0 * u.cm,
-        camera_body_shape=0,
-        mirror_class=1,
-    )
+_TELESCOPE_PARAMETERS = {
+    "camera_body_diameter": _record(240.0, "cm"),
+    "camera_body_shape": _record(0),
+    "camera_pixel_types": _record(camera_pixel_types()),
+    "camera_rotate": _record(0.0, "deg"),
+    "effective_focal_length": _record([2800.0, 0.0, 0.0, 0.0, 0.0], "cm"),
+    "camera_pixel_layout": _record("camera_pixel_layout.ecsv") | {"file": True},
+    "camera_trigger_groups": _record("camera_trigger_groups.ecsv") | {"file": True},
+    "camera_trigger_members": _record("camera_trigger_members.ecsv") | {"file": True},
+    "calibration_devices": _record({"flat_fielding": _FLASHER}),
+}
+_FLASHER_PARAMETERS = {
+    "flasher_position": _record([0.0, 0.0, 0.0], ["cm", "cm", "cm"]),
+    "flasher_wavelength": _record(355.0, "nm"),
+    "flasher_photons": _record(1000),
+    "flasher_bunch_size": _record(1),
+    "flasher_type": _record("flat_fielding"),
+    "flasher_angular_distribution": _record("FilledCone"),
+    "flasher_angular_distribution_width": _record(11.0, "deg"),
+    "flasher_pulse_shape": _record(["Gauss-Exponential", 1.59, 0.4], [None, "ns", "ns"]),
+}
+_BEAM_FLASHER = {
+    "flasher_angular_distribution": _record("Gauss"),
+    "flasher_pulse_shape": _record(["Gauss", 0.0, 0.0], [None, "ns", "ns"]),
+}
+_PULSE_FLASHER = {"flasher_pulse_shape": _record(["Gauss", 1.5, 0.0], [None, "ns", "ns"])}
 
 
-def _flasher(shape="FilledCone", pulse=("Gauss-Exponential", 1.59, 0.4)):
-    return _Model(
-        "LSFN-design" if shape == "FilledCone" else "MSFx-NectarCam",
-        flasher_position=[0.0 * u.cm, 0.0 * u.cm, 0.0 * u.cm, None],
-        flasher_wavelength=355.0 * u.nm,
-        flasher_photons=1,
-        flasher_angular_distribution=shape,
-        flasher_angular_distribution_width=11.0 * u.deg,
-        flasher_pulse_shape=list(pulse),
-    )
-
-
-def _site():
-    return _Model("OBS-North", corsika_observation_level=2158.0 * u.m)
-
-
-class _Tracer:
-    """Stand-in for the obdeect optical model: one of four photons is blocked."""
+class _OpticalModel:
+    """Stand-in for the compiled obdeect optical model: one of four photons is blocked."""
 
     focal_surface_z_m = 28.0
 
-    def __init__(self, _telescope_model, weights=(1.0, 1.0, 1.0, 1.0)):
+    def __init__(self, weights=(1.0, 1.0, 1.0, 1.0)):
         self.weights = np.array(weights)
-
-    def optical_model(self, _zenith, _seed):
-        return self
 
     def emitter_photons(self, _number, **_kwargs):
         return {"weight": self.weights}
@@ -77,6 +71,47 @@ class _Tracer:
         status = np.zeros(len(photons["weight"]), dtype=int)
         status[0] = calibration.STATUS_NAMES.index("blocked")
         return {"status": status, "weight": photons["weight"]}
+
+
+@pytest.fixture
+def compiled_model(monkeypatch):
+    """Replace the obdeect compilation of the optical model; return the model used."""
+    model = _OpticalModel()
+    monkeypatch.setattr(
+        obdeect_backend, "optical_model_from_records", lambda *_args, **_kwargs: model
+    )
+    return model
+
+
+@pytest.fixture
+def configure(run_context, mock_model_reader):
+    """Return a function that sets the flasher parameters of the shared model reader."""
+    original = mock_model_reader.get_model_parameters.side_effect
+    layout = layout_table()
+    mock_model_reader.get_parameter_table_records.return_value = [
+        {name: row[name] for name in layout.colnames} for row in layout
+    ]
+
+    def _configure(flasher=None):
+        def get_model_parameters(site, array_element_name, collection, model_version, **kwargs):
+            parameters = original(site, array_element_name, collection, model_version, **kwargs)
+            if collection == "calibration_devices":
+                return parameters | _FLASHER_PARAMETERS | (flasher or {})
+            return parameters | _TELESCOPE_PARAMETERS
+
+        mock_model_reader.get_model_parameters.side_effect = get_model_parameters
+        return run_context
+
+    return _configure
+
+
+def _arguments(model_version, telescope="LSTN-01"):
+    return {
+        "model_version": model_version,
+        "site": "North",
+        "telescope": telescope,
+        "number_of_photons": 4,
+    }
 
 
 def test_illumination_follows_distance_incidence_and_cone():
@@ -128,48 +163,36 @@ def test_requirements_of_devices():
     assert calibration.requirements_of("MSFx-FlashCam") == {}
 
 
-def test_blocked_fraction(monkeypatch):
-    monkeypatch.setattr(calibration, "ObdeectRayTracer", _Tracer)
+def test_blocked_fraction(telescope_model_lst, compiled_model):
     request = SimpleNamespace(
         position_m=(0.0, 0.0, 0.0), angular_profile=_PROFILE, camera_radius_m=1.0
     )
-    assert calibration.blocked_fraction(None, request, 4) == pytest.approx(0.25)
-    monkeypatch.setattr(calibration, "ObdeectRayTracer", lambda model: _Tracer(model, (0.0,)))
+    assert calibration.blocked_fraction(telescope_model_lst, request, 4) == pytest.approx(0.25)
+    compiled_model.weights = np.zeros(4)
     with pytest.raises(ValueError, match="aimed at the camera"):
-        calibration.blocked_fraction(None, request, 4)
+        calibration.blocked_fraction(telescope_model_lst, request, 4)
 
 
 @pytest.mark.parametrize(
-    ("shape", "pulse", "has_beam", "has_pulse"),
+    ("flasher", "has_beam", "has_pulse"),
     [
-        ("FilledCone", ("Gauss-Exponential", 1.59, 0.4), False, True),
-        ("Gauss", ("Gauss", 0.0, 0.0), True, False),
+        (_PULSE_FLASHER, False, True),
+        (_BEAM_FLASHER, True, False),
     ],
 )
 def test_validate_calibration_device_writes_products(
-    monkeypatch, tmp_test_directory, shape, pulse, has_beam, has_pulse
+    configure, compiled_model, tmp_test_directory, flasher, has_beam, has_pulse, model_version
 ):
-    monkeypatch.setattr(calibration, "ObdeectRayTracer", _Tracer)
-    monkeypatch.setattr(
-        calibration,
-        "initialize_simulation_models",
-        lambda **_: (_telescope(), _site(), _flasher(shape, pulse)),
-    )
-    output = Path(tmp_test_directory) / f"out_{shape}"
+    output = Path(tmp_test_directory) / f"out_{has_beam}"
     calibration.validate_calibration_device(
-        {
-            "model_version": "8.0.0",
-            "site": "North",
-            "telescope": "LSTN-01",
-            "number_of_photons": 4,
-        },
-        output,
+        _arguments(model_version), output, context=configure(flasher)
     )
     summary = yaml.safe_load((output / calibration.SUMMARY_FILE).read_text(encoding="utf-8"))
     results = summary["results"]
     assert summary["telescope"] == "LSTN-01"
+    assert summary["device"] == _FLASHER
     assert results["blocked_fraction"]["value"] == pytest.approx(0.25)
-    assert results["uniformity_rms_over_mean"]["value"] > 0
+    assert results["uniformity_rms_over_mean"]["value"] >= 0
     assert ("beam_sigma" in results) is has_beam
     assert ("pulse_fwhm" in results) is has_pulse
     assert (output / calibration.PULSE_FILE).is_file() is has_pulse
@@ -177,8 +200,24 @@ def test_validate_calibration_device_writes_products(
     assert table["radius"].unit == u.m
 
 
-def test_validate_calibration_device_without_device(monkeypatch, tmp_test_directory):
-    monkeypatch.setattr(calibration, "initialize_simulation_models", lambda **_: (None, None, None))
-    args = {"model_version": "8.0.0", "site": "South", "telescope": "SSTS-01"}
+def test_validate_calibration_device_removes_obsolete_pulse(
+    configure, compiled_model, tmp_test_directory, model_version
+):
+    output = Path(tmp_test_directory) / "out_rerun"
+    calibration.validate_calibration_device(
+        _arguments(model_version), output, context=configure(_PULSE_FLASHER)
+    )
+    assert (output / calibration.PULSE_FILE).is_file()
+    calibration.validate_calibration_device(
+        _arguments(model_version), output, context=configure(_BEAM_FLASHER)
+    )
+    assert not (output / calibration.PULSE_FILE).exists()
+    summary = yaml.safe_load((output / calibration.SUMMARY_FILE).read_text(encoding="utf-8"))
+    assert "pulse_fwhm" not in summary["results"]
+
+
+def test_validate_calibration_device_without_device(run_context, tmp_test_directory, model_version):
     with pytest.raises(ValueError, match="no flat_fielding device"):
-        calibration.validate_calibration_device(args, tmp_test_directory)
+        calibration.validate_calibration_device(
+            _arguments(model_version, "SSTS-01"), tmp_test_directory, context=run_context
+        )

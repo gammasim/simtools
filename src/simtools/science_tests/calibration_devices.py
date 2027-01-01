@@ -291,5 +291,7 @@ def validate_calibration_device(args, output_directory, label=None, context=None
     illumination_table.write(
         output_directory / ILLUMINATION_FILE, format="ascii.ecsv", overwrite=True
     )
-    if pulse_table is not None:
+    if pulse_table is None:
+        (output_directory / PULSE_FILE).unlink(missing_ok=True)
+    else:
         pulse_table.write(output_directory / PULSE_FILE, format="ascii.ecsv", overwrite=True)

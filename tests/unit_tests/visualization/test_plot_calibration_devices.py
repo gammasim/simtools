@@ -62,7 +62,20 @@ def test_plots_overlay_sources_and_report_missing_ones(tmp_test_directory, funct
 
 
 def test_plots_without_products(tmp_test_directory):
-    assert plots.plot_flasher_pulse({"new": ()}, Path(tmp_test_directory) / "x.png") == (
-        None,
-        [],
-    )
+    figure, rows = plots.plot_flasher_pulse({"new": ()}, Path(tmp_test_directory) / "x.png")
+    assert figure is None
+    assert [(row["Source"], row["Telescope"]) for row in rows] == [("new", plots.NO_REFERENCE)]
+
+
+def test_pulse_summaries_without_pulse_figure(tmp_test_directory):
+    """Instantaneous pulses leave no pulse table; the summaries are still reported."""
+    directory = Path(tmp_test_directory) / "instantaneous"
+    paths = _products(directory, "LSTN-01")
+    sources = {"new": tuple(path for path in paths if path.suffix == ".yml")}
+    figure, rows = plots.plot_flasher_pulse(sources, directory / "figure.png")
+    assert figure is None
+    assert len(rows) == 1
+    assert rows[0]["Device"] == "LSFN-design"
+    assert rows[0]["Pulse shape"] == "Gauss"
+    assert rows[0]["FWHM (ns)"] == pytest.approx(3.0)
+    assert rows[0]["Measurement"] == "measured 2.8 ns"

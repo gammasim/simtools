@@ -136,7 +136,7 @@ def plot_flasher_illumination(sources, output):
         ),
         ("Beam measurement", lambda s: s["requirements"].get("beam_sigma")),
     )
-    return figure, _rows(sources, columns) if figure else []
+    return figure, _rows(sources, columns)
 
 
 def plot_flasher_pulse(sources, output):
@@ -170,4 +170,4 @@ def plot_flasher_pulse(sources, output):
         ("Fall 90-10 % (ns)", lambda s: _value(s, "pulse_fall")),
         ("Measurement", lambda s: s["requirements"].get("pulse_fwhm")),
     )
-    return figure, _rows(sources, columns) if figure else []
+    return figure, _rows(sources, columns)
