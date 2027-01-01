@@ -14,6 +14,12 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``pedestals``: directories with one subdirectory per telescope holding
   ``pedestal_summary.ecsv`` (pedestal level and noise per pixel). The status is
   ``no_reference`` if the baseline directory does not exist.
+- ``illuminator``: directories with one subdirectory per telescope holding the image summary
+  and pixel table of ``simtools-simulate-illuminator --image_summary``. The status is
+  ``no_reference`` if the baseline directory does not exist.
+- ``image_parameters``: directories with one subdirectory per telescope holding
+  ``image_parameters.hdf5`` of ``simtools-write-image-parameters`` (mean image parameters
+  per zenith angle). The status is ``no_reference`` if the baseline directory does not exist.
 - ``mirror_structure``: directories with one subdirectory per telescope holding the summary of
   ``simtools-validate-mirror-structure``. The status is ``no_reference`` if the baseline
   directory does not exist.
@@ -31,6 +37,8 @@ from simtools.science_tests import (
     equivalence_comparison_report,
     flasher_compare,
     flasher_comparison_report,
+    illuminator_comparison,
+    image_comparison,
     mirror_structure_comparison,
     optics_comparison,
     pedestal_comparison,
@@ -54,6 +62,8 @@ _PATH_HELP = (
     "(telescope_throughput, bias_curves); directory of telescope flasher summaries "
     "(flasher_response); directory of telescope optics results (optics); "
     "directory of telescope pedestal summaries (pedestals); "
+    "directory of telescope illuminator images (illuminator); "
+    "directory of telescope image-parameter tables (image_parameters); "
     "directory of telescope mirror and structure results (mirror_structure); "
     "site derived directories or YAML or JSON samples (equivalence)"
 )
@@ -63,6 +73,8 @@ _FLASHER_RESPONSE = "flasher_response"
 _EQUIVALENCE = "equivalence"
 _OPTICS = "optics"
 _PEDESTALS = "pedestals"
+_ILLUMINATOR = "illuminator"
+_IMAGE_PARAMETERS = "image_parameters"
 _MIRROR_STRUCTURE = "mirror_structure"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
@@ -88,6 +100,8 @@ APPLICATION = ApplicationDefinition.for_module(
                 _EQUIVALENCE,
                 _OPTICS,
                 _PEDESTALS,
+                _ILLUMINATOR,
+                _IMAGE_PARAMETERS,
                 _MIRROR_STRUCTURE,
             ),
             default=_TELESCOPE_THROUGHPUT,
@@ -176,6 +190,8 @@ _COMPARISON_HANDLERS = {
     _EQUIVALENCE: equivalence_comparison_report.compare,
     _OPTICS: optics_comparison.compare,
     _PEDESTALS: pedestal_comparison.compare,
+    _ILLUMINATOR: illuminator_comparison.compare,
+    _IMAGE_PARAMETERS: image_comparison.compare,
     _MIRROR_STRUCTURE: mirror_structure_comparison.compare,
 }
 

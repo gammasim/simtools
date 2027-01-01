@@ -75,16 +75,33 @@ default 0.01) and RMS (`pedestal_rms`, default 0.05) are compared. `rms_outlier_
 `pedestal_rms` tolerance. The report tables, per telescope and gain channel, the changes of the
 medians and the outlier fraction.
 
+Use `--comparison_type illuminator` for illuminator camera images. Each input is a directory with
+one subdirectory per telescope holding the products of
+`simtools-simulate-illuminator --image_summary`. The advisory tolerances are the relative
+differences of `pe_total` (default 0.01, at least 5 standard errors), `length` and `width` (0.01),
+and the `centroid` difference in pixel pitches (0.1, and at most 5 standard errors). The reduced
+chi2 of the per-pixel image shares is recorded without a limit.
+
 Use `--comparison_type mirror_structure` for mirror and structure summaries. Each input is a
 directory with one subdirectory per telescope holding the summary of
 `simtools-validate-mirror-structure`. The advisory relative tolerances are `reflectivity`
 (default 0.05) for the reflectivity means and `structure` (default 0) for all other values. The
 differences to measured reflectivities are not compared.
 
-For these three types, `--telescopes` restricts the comparison. Without it, all telescope directories
+For these four types, `--telescopes` restricts the comparison. Without it, all telescope directories
 of both inputs are compared, and a telescope or result missing on one side makes the comparison
 `incomplete`. The status is `no_reference` if the baseline directory does not exist; a missing
 candidate directory makes the comparison `incomplete`.
+
+Use `--comparison_type image_parameters` for the tables of
+[simtools-write-image-parameters](simtools-write-image-parameters), one directory per telescope
+holding `image_parameters.hdf5`. Per zenith angle, the difference of the means of size, width,
+length and time gradient, relative to the mean magnitude of the reference, has a margin of 1 %:
+a value is flagged unless its 90 % interval lies inside the margin. Distance, skewness and
+trigger multiplicity are recorded. Holm-corrected Kolmogorov-Smirnov tests (family-wise level
+0.001) list differing distributions. Images are paired by azimuth, run and event number only if the
+common events are the same showers (equal energy, height of the first interaction and core
+position); otherwise, or if keys repeat, the samples are independent. The margins are provisional.
 
 Use `--comparison_type equivalence` to test candidate samples against reference samples per
 site and test. Supply the reference through `--baseline_path`, the candidate through

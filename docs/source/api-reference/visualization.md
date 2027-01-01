@@ -213,10 +213,24 @@ the visualization module.
    :members:
 ```
 
+## plot_illuminator
+
+```{eval-rst}
+.. automodule:: visualization.plot_illuminator
+   :members:
+```
+
 ## plot_entity_reports
 
 ```{eval-rst}
 .. automodule:: visualization.plot_entity_reports
+   :members:
+```
+
+## plot_image_parameters
+
+```{eval-rst}
+.. automodule:: visualization.plot_image_parameters
    :members:
 ```
 
