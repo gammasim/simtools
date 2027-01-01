@@ -4,12 +4,10 @@ applications:
   docs:
     title: Write image parameters of a gamma-ray production
     summary: >-
-      Select the camera-event file of a production job from its manifest and write size, width,
-      length, distance, skewness, time gradient and shower identity of the triggered LST images.
+      Read a camera-event file and write size, width, length, distance, skewness, time gradient and shower identity of the triggered LST images.
   configuration:
-    production_path: ${static:science_tests/gamma_images}
-    select:
-    - configuration.primary=gamma
+    input_files:
+    - ${generated:gamma_run000007_za40deg_azm180deg_South_subsystem_lsts_7.0.0_test.simtel.zst}
     telescopes:
     - LSTS-02
     picture_threshold: 8.0

@@ -6,10 +6,18 @@ from simtools.applications import write_image_parameters as application
 def test_post_parse(mocker):
     parser = mocker.Mock()
 
-    application._post_parse({}, {"output_path": "cli"}, parser)
+    application._post_parse({"production_path": "p"}, {"output_path": "cli"}, parser)
+    application._post_parse({"input_files": ["f"]}, {"output_path": "cli"}, parser)
     parser.error.assert_not_called()
 
-    application._post_parse({"require_complete_runs": True}, {}, parser)
+    application._post_parse({"production_path": "p", "require_complete_runs": True}, {}, parser)
+    assert parser.error.call_count == 2
+
+    parser.reset_mock()
+    application._post_parse({}, {"output_path": "cli"}, parser)
+    application._post_parse(
+        {"production_path": "p", "input_files": ["f"]}, {"output_path": "cli"}, parser
+    )
     assert parser.error.call_count == 2
 
 

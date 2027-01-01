@@ -26,7 +26,9 @@ from simtools.science_tests import gamma_images
 
 
 def _post_parse(args_dict, config_sources, parser):
-    """Require a job grid for completeness checks and an explicit output path."""
+    """Require one input source, a job grid for completeness checks and an output path."""
+    if bool(args_dict.get("production_path")) == bool(args_dict.get("input_files")):
+        parser.error("Give either '--production_path' or '--input_files'.")
     if args_dict.get("require_complete_runs") and not args_dict.get("job_grid_file"):
         parser.error("'--require_complete_runs' requires '--job_grid_file'.")
     if config_sources.get("output_path") not in {"environment", "yaml", "cli"}:
@@ -40,7 +42,12 @@ APPLICATION = ApplicationDefinition.for_module(
             "production_path",
             help="Directory containing production job metadata manifests.",
             type=str,
-            required=True,
+        ),
+        cli.ArgumentDefinition(
+            "input_files",
+            help="Camera-event files (run and pointing are read from their headers).",
+            type=str,
+            nargs="+",
         ),
         cli.SELECT,
         cli.PRODUCTION_JOB_GRID_FILE,

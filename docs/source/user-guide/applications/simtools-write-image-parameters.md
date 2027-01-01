@@ -23,9 +23,10 @@ The tables are compared with `simtools-compare-science-results --comparison_type
 
 | Role | Argument | Format | Description |
 | --- | --- | --- | --- |
-| Input | `production_path` | Directory | Production job manifests and camera-event files. |
-| Input | `select` | `KEY=VALUE` | Optional repeated metadata selection. |
-| Input | `job_grid_file` | ECSV | Optional job grid listing the planned runs. |
+| Input | `production_path` | Directory | Production job manifests and camera-event files (or `input_files`). |
+| Input | `input_files` | Files | Camera-event files instead of a production; run and pointing come from the file headers. |
+| Input | `select` | `KEY=VALUE` | Optional repeated metadata selection (with `production_path`). |
+| Input | `job_grid_file` | ECSV | Optional job grid listing the planned runs (with `production_path`). |
 | Output | `output_path` | Directory | `<telescope>/image_parameters.hdf5`, one row per image. |
 
 ## Command line arguments

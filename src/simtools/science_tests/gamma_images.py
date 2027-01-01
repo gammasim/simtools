@@ -42,8 +42,8 @@ def write_image_parameters(args):
     Parameters
     ----------
     args : dict
-        Application arguments ``production_path``, ``select``, ``job_grid_file``,
-        ``require_complete_runs``, ``telescopes``, ``picture_threshold``,
+        Application arguments ``input_files`` or ``production_path`` (with ``select``,
+        ``job_grid_file``, ``require_complete_runs``), ``telescopes``, ``picture_threshold``,
         ``boundary_threshold``, ``max_workers`` and ``output_path``.
 
     Returns
@@ -98,6 +98,8 @@ def write_image_parameters(args):
 
 def _input_files(args):
     """Return (file, zenith, azimuth, run number) of each selected camera-event file."""
+    if args.get("input_files"):
+        return [_file_job(path) for path in args["input_files"]]
     production_path = args["production_path"]
     selections = args.get("select")
     manifests = filter_manifests(discover_manifests(production_path), selections or [])
@@ -123,6 +125,19 @@ def _input_files(args):
         for run_number, files in sorted(group.files_by_run_number.items())
         for file in files
     ]
+
+
+def _file_job(path):
+    """Return (file, zenith, azimuth, run number) from the header of a camera-event file."""
+    with SimTelFile(str(path)) as stream:
+        azimuth, altitude = (float(value) for value in stream.header["direction"])
+        run_number = int(stream.header["run"])
+    return (
+        Path(path),
+        round(90.0 - np.degrees(altitude), 3),
+        round(np.degrees(azimuth) % 360, 3),
+        run_number,
+    )
 
 
 def _value(quantity):

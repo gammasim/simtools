@@ -21,7 +21,11 @@ class FakeStream:
         axis = np.arange(5) - 2.0
         x, y = np.meshgrid(axis * 0.01, axis * 0.01)
         settings = {"focal_length": 1.0, "pixel_x": x.ravel(), "pixel_y": y.ravel()}
-        self.header = {"tel_id": np.array([3, 7])}
+        self.header = {
+            "tel_id": np.array([3, 7]),
+            "run": np.int32(4),
+            "direction": np.array([np.pi, np.radians(50.0)], dtype=np.float32),
+        }
         self.telescope_descriptions = {i: {"camera_settings": settings} for i in (3, 7)}
         self.events = events
 
@@ -137,6 +141,18 @@ def test_write_and_read_image_parameters(mocker, camera_file, tmp_test_directory
     assert table["h_first_int"].tolist() == [20100.0, 20200.0, 20300.0]
     assert table.meta["picture_threshold_pe"] == pytest.approx(8.0)
     assert len(science_products.read_image_parameters(written[0])) == 3
+
+
+def test_write_image_parameters_from_files(mocker, camera_file, tmp_test_directory):
+    mocker.patch(f"{MODULE}.ProcessPoolExecutor", ThreadPoolExecutor)
+    args = _args(tmp_test_directory, production_path=None, input_files=["a.simtel.zst"])
+
+    written = gi.write_image_parameters(args)
+
+    table = science_products.read_image_parameters(written[0])
+    assert table["run"].tolist() == [4, 4, 4]
+    assert table["zenith"].tolist() == [40.0] * 3
+    assert table["azimuth"].tolist() == [180.0] * 3
 
 
 def test_write_image_parameters_keeps_configurations(mocker, camera_file, tmp_test_directory):
