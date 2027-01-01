@@ -46,12 +46,17 @@ The saturation reference of a channel is the lowest unclipped intensity that pas
 cut; the onset is the lowest intensity above it with a clipped peak or a charge more than 3
 standard errors below `--saturation_fraction` (default 0.95) times the reference charge per
 photon. Channels without a reference on either side are listed under `skipped_channels`.
+The pulse timing (`rise_time_ns`, `fall_time_ns`, `mean_time_ns`, `fwhm_ns`) is compared at the
+same intensities, as an advisory check which does not change the status: a difference is above
+the limit if it exceeds the larger of 10 % of the baseline value and 0.5 ns. For each gain,
+`timing` holds per quantity the difference (candidate minus baseline) which is largest relative to
+its limit; it is `null` if a summary has no timing columns.
 `science-comparison.json` keeps the per-telescope results under `comparisons`, adds `summary`
 (`n_telescopes`, `n_skipped_channels`, `n_skipped_points` and the maxima
 `max_mean_charge_relative_difference`, `max_charge_rms_relative_difference`, and
 `max_saturation_onset_relative_difference` when available) and lists telescopes present in only
-one input under `unpaired_telescopes`. The report is a table page with one row per telescope and
-a page listing the intensities that were not compared.
+one input under `unpaired_telescopes`. The report has a table page with one row per telescope, a
+table page with the timing differences per telescope and gain, and a page listing the intensities that were not compared.
 Unpaired telescopes do not make the comparison `incomplete`.
 
 Use `--comparison_type optics` for ray-tracing results. Each input is a directory with one
@@ -70,7 +75,13 @@ default 0.01) and RMS (`pedestal_rms`, default 0.05) are compared. `rms_outlier_
 `pedestal_rms` tolerance. The report tables, per telescope and gain channel, the changes of the
 medians and the outlier fraction.
 
-For both types, `--telescopes` restricts the comparison. Without it, all telescope directories
+Use `--comparison_type mirror_structure` for mirror and structure summaries. Each input is a
+directory with one subdirectory per telescope holding the summary of
+`simtools-validate-mirror-structure`. The advisory relative tolerances are `reflectivity`
+(default 0.05) for the reflectivity means and `structure` (default 0) for all other values. The
+differences to measured reflectivities are not compared.
+
+For these three types, `--telescopes` restricts the comparison. Without it, all telescope directories
 of both inputs are compared, and a telescope or result missing on one side makes the comparison
 `incomplete`. The status is `no_reference` if the baseline directory does not exist; a missing
 candidate directory makes the comparison `incomplete`.

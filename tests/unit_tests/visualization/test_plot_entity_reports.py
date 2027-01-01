@@ -3,12 +3,16 @@
 import json
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 import pytest
 import yaml
 from astropy.table import Table
 
+from simtools.camera.waveform_metrics import TIMING_QUANTITIES
+from simtools.science_tests import flasher_compare
 from simtools.visualization import plot_entity_reports as plots
+from simtools.visualization.matplotlib_backend import pyplot as plt
 
 
 def _write_throughput(directory, name, summary, efficiency):
@@ -34,11 +38,13 @@ def _write_table(path, names, rows):
     [
         plots.plot_optics,
         plots.plot_throughput,
+        plots.plot_mirror_structure,
         plots.plot_pedestals,
         plots.plot_flasher_response,
         plots.plot_bias_curves,
         plots.plot_cumulative_psf,
         plots.atmosphere_numbers,
+        plots.plot_site_checks,
     ],
 )
 def test_without_data(tmp_test_directory, plot):
@@ -123,6 +129,51 @@ def test_plot_throughput_summary_without_spectra(tmp_test_directory, release_thr
     assert len(rows) == 1
     assert rows[0]["Source"] == "release"
     assert rows[0]["Camera efficiency"] == pytest.approx(0.8)
+
+
+def _write_mirrors(directory, reflectivity, measurements, secondary=False):
+    directory.mkdir(parents=True, exist_ok=True)
+    data = {
+        "wavelength_range_nm": [300, 550],
+        "measurements": measurements,
+        "metrics": {
+            "reflectivity_mean": {"value": reflectivity, "unit": ""},
+            "mirror_area": {"value": 100.0, "unit": "m2"},
+        },
+    }
+    summary = directory / "mirror_structure_summary_x.yml"
+    summary.write_text(yaml.safe_dump(data), encoding="utf-8")
+    columns = {"wavelength": [300, 550], "reflectivity": [reflectivity] * 2}
+    if secondary:
+        columns["secondary_reflectivity"] = [reflectivity] * 2
+    curve = directory / "mirror_reflectivity_x.ecsv"
+    Table(columns).write(curve, format="ascii.ecsv", overwrite=True)
+    return summary, curve
+
+
+@pytest.mark.parametrize("secondary", [True, False])
+def test_plot_mirror_structure_two_sources(tmp_test_directory, secondary):
+    tmp = Path(tmp_test_directory)
+    measured = {} if secondary else {"MLT": 0.886, "KPS1": 0.914}
+    sources = {
+        "release": _write_mirrors(tmp / "a", 0.9, measured, secondary),
+        "baseline": _write_mirrors(tmp / "b", 0.8, measured, secondary),
+    }
+    figure, rows = plots.plot_mirror_structure(sources, tmp / "mirrors.png")
+
+    assert figure.is_file()
+    assert [row["Source"] for row in rows] == ["release", "baseline"]
+    assert rows[1]["reflectivity_mean"] == pytest.approx(0.8)
+    assert rows[0]["mirror_area (m2)"] == pytest.approx(100.0)
+
+
+def test_plot_mirror_structure_without_curve(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    summary, _ = _write_mirrors(tmp / "a", 0.9, {})
+    figure, rows = plots.plot_mirror_structure({"release": (summary,)}, tmp / "mirrors.png")
+
+    assert figure is None
+    assert len(rows) == 1
 
 
 def test_plot_pedestals_two_sources(tmp_test_directory):
@@ -283,3 +334,204 @@ def test_ratio_axis_scales_to_ratios(ratios, limits):
     plots._ratio_axis(axes[1][0], "ref", "x")
     assert axes[1][0].get_ylim() == pytest.approx(limits)
     plots.plt.close(figure)
+
+
+def test_atmosphere_synthetic_variants(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    summary = tmp / "atmosphere_summary.json"
+    summary.write_text(
+        json.dumps(
+            {"synthetic_tables": {"aerosol_volcanic": {"max_transmission_difference": 0.1}}}
+        ),
+        encoding="utf-8",
+    )
+    variants = _write_table(
+        tmp / "atmosphere_variants.ecsv",
+        ("wavelength", "reference", "aerosol_volcanic", "layer"),
+        [(300.0, 0.5, 0.4, 0.3), (500.0, 0.8, 0.7, 0.6)],
+    )
+
+    figure, rows = plots.atmosphere_numbers(
+        {"release": (summary, variants), "baseline": (summary, variants)}, tmp / "atm.png"
+    )
+
+    assert figure.is_file()
+    assert [row["Atmosphere"] for row in rows] == ["aerosol and volcanic"] * 2
+    assert plots.atmosphere_numbers({"release": (summary, variants)}) == (None, rows[:1])
+
+
+def test_extinction_source_references(tmp_test_directory):
+    figure = plots._plot_extinction(
+        {
+            "first": [{"wavelength": 350, "model": 0.55, "patat": 0.5}],
+            "second": [{"wavelength": 350, "model": 0.54, "patat": 0.6}],
+        }
+    )
+    upper, lower = figure.axes
+    assert "Patat et al. 2011 (second)" in upper.get_legend_handles_labels()[1]
+    np.testing.assert_allclose(lower.lines[0].get_ydata(), [1.1])
+    np.testing.assert_allclose(lower.lines[1].get_ydata(), [0.9])
+    plots._save(figure, Path(tmp_test_directory) / "ratios.png")
+
+
+@pytest.mark.parametrize("with_extinction", [True, False])
+def test_site_checks(tmp_test_directory, with_extinction):
+    tmp = Path(tmp_test_directory)
+    check = {
+        "check": "reference_point",
+        "quantity": "distance",
+        "value": 2.5,
+        "unit": "m",
+        "expected": 0.0,
+        "tolerance": 10.0,
+        "within": True,
+    }
+    record = check | {"expected": None, "tolerance": None, "within": None, "unit": ""}
+    extinction = [
+        {"wavelength": 350.0, "model": 0.55, "patat": 0.5},
+        {"wavelength": 500.0, "model": 0.2, "patat": 0.18},
+    ]
+    path = tmp / "site_checks.json"
+    path.write_text(
+        json.dumps(
+            {"checks": [check, record], "extinction": extinction if with_extinction else []}
+        ),
+        encoding="utf-8",
+    )
+
+    figure, rows = plots.plot_site_checks({"release": (path,), "baseline": ()}, tmp / "s.png")
+
+    assert (figure is not None) == with_extinction
+    assert rows[0] == {
+        "Source": "release",
+        "Check": "reference point",
+        "Quantity": "distance",
+        "Value": "2.5 m",
+        "Limit": "0 +- 10",
+        "Within": "yes",
+    }
+    assert rows[1]["Limit"] is None
+    assert rows[1]["Value"] == "2.5"
+
+
+def test_plot_flasher_timing_omits_sources_without_timing(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    old = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 0.5, 0.1)
+    new = _flasher_table(tmp / "b" / "flasher_response_summary.ecsv", 1.0, 0.1)
+    table = Table.read(new)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.arange(len(table), dtype=float)
+    table.write(new, overwrite=True)
+    saved = []
+    with plt.rc_context({"figure.hooks": [f"{__name__}:_capture_figure"]}):
+        _CAPTURED_FIGURES.clear()
+        figure, rows = plots.plot_flasher_response(
+            {"release": (old,), "new": (new,)}, tmp / "flasher.png"
+        )
+        saved.extend(_CAPTURED_FIGURES)
+        _CAPTURED_FIGURES.clear()
+
+    assert figure.is_file()
+    assert len(rows) == 2
+    axes = saved[0].axes
+    assert len(axes) == 12
+    fwhm = axes[10]
+    assert fwhm.get_ylabel() == "FWHM HG (ns)"
+    assert [line.get_label() for line in fwhm.get_lines()] == ["new"]
+    assert fwhm.get_lines()[0].get_xdata().tolist() == [10.0, 100.0, 1000.0]
+
+
+def test_plot_flasher_response_single_gain(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 0.5, 0.1)
+    table = Table.read(path)
+    table[table["gain"] == "HG"].write(path, overwrite=True)
+
+    _, rows = plots.plot_flasher_response({"release": (path,)}, tmp / "flasher.png")
+
+    assert "HG charge at 1e+03 ph" in rows[0]
+    assert "LG charge at 1e+03 ph" not in rows[0]
+
+
+_CAPTURED_FIGURES = []
+
+
+def _capture_figure(figure):
+    _CAPTURED_FIGURES.append(figure)
+
+
+def test_plot_flasher_timing_hides_points_below_noise_cut(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 1.0, 0.1)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.ones(len(table))
+    # Cut at 5 x 3 ct = 15 ct: HG keeps 100 and 1000 photons (100, 1000 ct), LG only 1000.
+    table["adc_sum_noise"] = np.full(len(table), 3.0)
+    table.write(path, overwrite=True)
+    with plt.rc_context({"figure.hooks": [f"{__name__}:_capture_figure"]}):
+        _CAPTURED_FIGURES.clear()
+        plots.plot_flasher_response({"release": (path,)}, tmp / "flasher.png")
+        axes = _CAPTURED_FIGURES[0].axes
+        _CAPTURED_FIGURES.clear()
+
+    assert axes[10].get_ylabel() == "FWHM HG (ns)"
+    assert axes[10].get_lines()[0].get_xdata().tolist() == [100.0, 1000.0]
+    assert axes[11].get_ylabel() == "FWHM LG (ns)"
+    assert axes[11].get_lines()[0].get_xdata().tolist() == [1000.0]
+
+
+def test_timing_noise_cut_matches_flasher_comparison():
+    assert plots.NOISE_SIGMA == flasher_compare.NOISE_SIGMA
+
+
+def _timing_axes(path, tmp):
+    """Return the axes of the flasher figure of one source."""
+    with plt.rc_context({"figure.hooks": [f"{__name__}:_capture_figure"]}):
+        _CAPTURED_FIGURES.clear()
+        plots.plot_flasher_response({"release": (path,)}, tmp / "flasher.png")
+        axes = _CAPTURED_FIGURES[0].axes
+        _CAPTURED_FIGURES.clear()
+    return axes
+
+
+def test_plot_flasher_timing_noise_cut_uses_channel_median_noise(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 0.02, 0.1)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.ones(len(table))
+    # HG pixel 0: charges 0.2, 2 and 20 ct with noise 1, 1 and 10 ct. The channel median noise
+    # is 1 ct, so the cut is 5 ct and the 20 ct point is shown although its own noise is 10 ct.
+    table["adc_sum_noise"] = np.where(table["illumination"] > 500.0, 10.0, 1.0)
+    table.write(path, overwrite=True)
+
+    axes = _timing_axes(path, tmp)
+    assert axes[10].get_ylabel() == "FWHM HG (ns)"
+    assert axes[10].get_lines()[0].get_xdata().tolist() == [1000.0]
+
+
+def test_plot_flasher_timing_without_finite_noise_shows_no_points(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 1.0, 1.0)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.ones(len(table))
+    table["adc_sum_noise"] = np.full(len(table), np.nan)
+    table.write(path, overwrite=True)
+
+    axes = _timing_axes(path, tmp)
+    assert axes[10].get_lines()[0].get_xdata().tolist() == []
+
+
+def test_plot_flasher_timing_converts_units_to_ns(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    path = _flasher_table(tmp / "a" / "flasher_response_summary.ecsv", 1.0, 1.0)
+    table = Table.read(path)
+    for name in TIMING_QUANTITIES:
+        table[name] = np.full(len(table), 0.004) * u.us
+    table.write(path, overwrite=True)
+
+    axes = _timing_axes(path, tmp)
+    assert axes[10].get_ylabel() == "FWHM HG (ns)"
+    assert axes[10].get_lines()[0].get_ydata() == pytest.approx([4.0, 4.0, 4.0])

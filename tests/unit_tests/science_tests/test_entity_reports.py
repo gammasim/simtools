@@ -607,3 +607,18 @@ def test_write_entity_puts_paged_topics_on_subpages(tmp_test_directory):
     assert "# OBS-North: environment" in environment
     assert "## Atmosphere" in environment
     assert "## Gamma showers" in (entity / "showers" / "README.md").read_text(encoding="utf-8")
+
+
+def test_write_entity_without_content_leaves_no_empty_same_page_directory(tmp_test_directory):
+    tmp = Path(tmp_test_directory)
+    source = Source("v2", tmp / "none", tmp / "runner", {"results": []}, {}, "v2")
+
+    status, statuses = reports._write_entity(
+        ("site", "OBS-North", "north"), [source], tmp / "out", "header"
+    )
+
+    assert status == "no tests"
+    assert not statuses
+    entity = tmp / "out" / "OBS-North"
+    assert (entity / "README.md").is_file()
+    assert not (entity / "environment").exists()

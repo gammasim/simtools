@@ -582,7 +582,9 @@ def test_application_parser_registers_base_seed():
 def test_resume_requires_asynchronous_grid(monkeypatch, job_grid_file, capsys):
     with pytest.raises(SystemExit):
         _parse_with_args(monkeypatch, _job_grid_args(job_grid_file, "--resume_submission"))
-    assert "requires an HTCondor grid" in capsys.readouterr().err
+    assert "requires a job grid without --wait and a backend from: htcondor" in (
+        capsys.readouterr().err
+    )
 
 
 def test_resume_empty_grid_rejected(tmp_test_directory):

@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 from astropy.table import QTable, Table, vstack
 
+from simtools.camera.waveform_metrics import TIMING_QUANTITIES
 from simtools.science_tests.flasher_compare import (
     compare_flasher_response,
 )
@@ -508,3 +509,58 @@ def test_skipped_points_carry_the_pixel():
     ]
     assert result["telescopes"]["T"]["skipped_points"] == expected
     assert result["telescopes"]["T"]["channels"]["HG"]["skipped_points"] == expected
+
+
+def _timed(levels, rise=3.0, fall=8.0, mean=30.0, fwhm=6.0, pixel=None):
+    table = _curve(levels)
+    for name, value in zip(TIMING_QUANTITIES, (rise, fall, mean, fwhm), strict=True):
+        table[name] = np.full(len(table), value) * u.ns
+    if pixel is not None:
+        table["pixel"] = pixel
+    return table
+
+
+def test_timing_difference_limit_is_advisory():
+    baseline = _timed(LEVELS, rise=3.0, fall=20.0)
+    candidate = _timed(LEVELS, rise=3.4, fall=22.5, mean=30.0, fwhm=6.0)
+    candidate["fwhm_ns"][1] = 6.7
+
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+
+    timing = result["telescopes"]["T"]["channels"]["HG"]["timing"]
+    # 0.5 ns floor for short times, 10 % of the baseline for long ones.
+    assert timing["rise_time_ns"]["limit"] == pytest.approx(0.5)
+    assert not timing["rise_time_ns"]["exceeds_limit"]
+    assert timing["fall_time_ns"]["limit"] == pytest.approx(2.0)
+    assert timing["fall_time_ns"]["exceeds_limit"]
+    assert timing["fwhm_ns"]["difference"] == pytest.approx(0.7)
+    assert timing["fwhm_ns"]["illumination"] == pytest.approx(LEVELS[1])
+    assert timing["mean_time_ns"]["difference"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_timing_reports_worst_pixel_and_ignores_skipped_and_undefined_points():
+    baseline = vstack([_timed(LEVELS, pixel=0), _timed(LEVELS, pixel=1)])
+    candidate = vstack([_timed(LEVELS, pixel=0), _timed(LEVELS, pixel=1, rise=2.0)])
+    candidate["fall_time_ns"] = np.nan
+    candidate["adc_sum"][0] = 0.0  # below the noise cut
+    candidate["mean_time_ns"][0] = 100.0
+
+    result = compare_flasher_response({"T": candidate}, {"T": baseline})
+
+    timing = result["telescopes"]["T"]["channels"]["HG"]["timing"]
+    assert timing["rise_time_ns"]["pixel"] == 1
+    assert timing["rise_time_ns"]["difference"] == pytest.approx(-1.0)
+    assert timing["fall_time_ns"] is None
+    assert not timing["mean_time_ns"]["exceeds_limit"]
+
+
+@pytest.mark.parametrize("side", ["candidate", "baseline"])
+def test_timing_not_available_without_columns(side):
+    tables = {"candidate": _timed(LEVELS), "baseline": _timed(LEVELS)}
+    tables[side] = _curve(LEVELS)
+
+    result = compare_flasher_response({"T": tables["candidate"]}, {"T": tables["baseline"]})
+
+    channel = result["telescopes"]["T"]["channels"]["HG"]
+    assert channel["timing"] is None
+    assert channel["mean_charge_max_relative_difference"] == pytest.approx(0.0, abs=1e-12)

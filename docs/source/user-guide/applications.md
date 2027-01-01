@@ -133,8 +133,10 @@ simtools-submit-data-from-external <applications/simtools-submit-data-from-exter
 simtools-submit-model-parameter-from-external <applications/simtools-submit-model-parameter-from-external>
 simtools-validate-calibration-devices <applications/simtools-validate-calibration-devices>
 simtools-validate-file-using-schema <applications/simtools-validate-file-using-schema>
+simtools-validate-mirror-structure <applications/simtools-validate-mirror-structure>
 simtools-validate-optics <applications/simtools-validate-optics>
 simtools-validate-pulse-response <applications/simtools-validate-pulse-response>
+simtools-validate-site-parameters <applications/simtools-validate-site-parameters>
 simtools-validate-telescope-throughput <applications/simtools-validate-telescope-throughput>
 simtools-validate-repository-consistency <applications/simtools-validate-repository-consistency>
 simtools-write-production-metadata <applications/simtools-write-production-metadata>

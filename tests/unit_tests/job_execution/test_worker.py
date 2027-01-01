@@ -12,7 +12,13 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.job_execution import worker
 from simtools.job_execution.job import CommandOptions, JobSpec
-from simtools.job_execution.worker import execute_command, execute_job_spec, run, write_job_payload
+from simtools.job_execution.worker import (
+    determine_max_workers,
+    execute_command,
+    execute_job_spec,
+    run,
+    write_job_payload,
+)
 from simtools.ray_tracing import mirror_panel_psf
 
 
@@ -197,6 +203,16 @@ def test_worker_rejects_unresolvable_function(tmp_test_directory, name):
         worker.load_job_payload(path)
 
 
+def test_worker_rejects_payload_with_initializer(tmp_test_directory):
+    path = Path(tmp_test_directory) / "job.json"
+    write_job_payload(JobSpec("job", 0, command=("echo", "ok")), path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["job_spec"]["value"]["initializer"] = "json:dumps"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="initializers cannot be serialized"):
+        worker.load_job_payload(path)
+
+
 def test_worker_rejects_pickle_payload(tmp_test_directory):
     path = Path(tmp_test_directory) / "job.json"
     path.write_bytes(b"cos\nsystem\n(S'echo unsafe'\ntR.")
@@ -242,7 +258,7 @@ def test_worker_rejects_unsupported_values(tmp_test_directory, value):
 
 def test_worker_rejects_initializer(tmp_test_directory):
     path = Path(tmp_test_directory) / "job.json"
-    with pytest.raises(ValueError, match="initializers are not supported"):
+    with pytest.raises(ValueError, match="initializers cannot be serialized"):
         write_job_payload(JobSpec("job", 0, command=("echo",), initializer=_square), path)
 
 
@@ -392,3 +408,20 @@ def test_corsika_tables_follow_the_stages_of_the_chain(command, configuration, e
     )
     stages, _, _ = worker._corsika_job_settings(job)
     assert worker._runs_air_showers(stages) is expected
+
+
+def test_determine_max_workers_handles_defaults_and_explicit_values(monkeypatch):
+    """Worker-count selection handles CPU discovery and explicit limits."""
+    monkeypatch.setattr("simtools.job_execution.worker.os.cpu_count", lambda: 10)
+
+    assert determine_max_workers() == 6
+    assert determine_max_workers(3) == 3
+    assert determine_max_workers(0) == 10
+
+
+def test_determine_max_workers_handles_missing_cpu_count(monkeypatch):
+    """CPU discovery always leaves at least one usable worker."""
+    monkeypatch.setattr("simtools.job_execution.worker.os.cpu_count", lambda: None)
+
+    assert determine_max_workers() == 1
+    assert determine_max_workers(-1) == 1
