@@ -588,6 +588,19 @@ def test_group_selected_files_rejects_missing_file_type(tmp_test_directory):
         group_selected_files([manifest], file_type=CORSIKA_SOFTWARE)
 
 
+def test_group_selected_files_resolves_first_common_file_type(tmp_test_directory):
+    manifest = load_manifest(write_job_manifest(tmp_test_directory, "job-000001", 1))
+    listed = manifest.data["files"]
+
+    groups = group_selected_files([manifest], file_type=("eventio", "sim_telarray"))
+
+    assert [path.name for path in groups[0].file_paths] == [
+        Path(name).name for name in listed["sim_telarray"]
+    ]
+    with pytest.raises(ValueError, match="lists no files of type 'eventio'"):
+        group_selected_files([manifest], file_type=("eventio", CORSIKA_SOFTWARE))
+
+
 def test_write_selection_file_and_summary(tmp_test_directory):
     group = ProductionFileGroup(
         configuration={"primary": "gamma"},
