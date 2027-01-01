@@ -174,9 +174,9 @@ def _spread_error(rows):
 
 
 def _is_unbiased(row):
-    """Return True if the charge is above noise and not clipped."""
+    """Return True if the charge is above noise and known not to be clipped (finite zero)."""
     return bool(
-        row["charge"] > NOISE_SIGMA * row["charge_noise"] and not row["saturated_fraction"] > 0
+        row["charge"] > NOISE_SIGMA * row["charge_noise"] and row["saturated_fraction"] <= 0
     )
 
 

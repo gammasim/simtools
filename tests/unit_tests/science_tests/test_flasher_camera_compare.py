@@ -71,6 +71,7 @@ def test_trigger_fraction_uses_binomial_error_and_skips_biased_charges():
     [
         ("HG", {"saturated_fraction": 0.5}, False),
         ("switched", {"saturated_fraction": 0.5}, False),
+        ("switched", {"saturated_fraction": NAN}, False),
         ("switched", {}, True),
         ("LG", {"charge": 20.0}, False),
         ("LG", {}, True),

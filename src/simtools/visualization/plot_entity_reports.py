@@ -814,6 +814,7 @@ def _plot_extinction(spectra):
 _CAMERA_PANELS = (
     ("Trigger fraction", "trigger_fraction", "HG", "linear"),
     ("Charge, gain-switched (counts)", "charge", None, "log"),
+    ("Charge, high gain (counts)", "charge", "HG", "log"),
     ("Charge, low gain (counts)", "charge", "LG", "log"),
     ("Pixel-to-pixel charge spread", "pixel_spread", None, "log"),
     ("Saturated pixel fraction (HG)", "saturated_fraction", "HG", "linear"),
@@ -855,6 +856,10 @@ def plot_flasher_camera(sources, output):
         value.set_ylabel(title)
         value.grid(alpha=0.3)
         _ratio_axis(ratio, reference, _FLASHER_PHOTONS)
+    for number in range(len(_CAMERA_PANELS), groups * _CAMERA_COLUMNS):
+        line, position = divmod(number, _CAMERA_COLUMNS)
+        axes[2 * line][position].axis("off")
+        axes[2 * line + 1][position].axis("off")
     axes[0][0].legend(fontsize=7)
     rows = [_camera_numbers(label, table) for label, table in tables.items()]
     return _save(figure, output), rows
