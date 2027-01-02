@@ -63,20 +63,25 @@ def _selected(samples, margins):
 def _add_nsb_samples(baseline, candidate, reference, current):
     """Apply the reference threshold cut to both sides.
 
-    Baseline thresholds that the candidate did not simulate for a telescope it did simulate
-    are skipped, so a candidate may scan a subset of the baseline thresholds.
+    Only thresholds of telescopes on both sides are compared: baseline thresholds that the
+    candidate did not simulate (also of telescopes it did not simulate) are skipped, so a
+    candidate may scan a subset of the baseline thresholds and telescopes. Candidate thresholds
+    of a telescope without any baseline NSB data are skipped as well.
     """
     reference_rates = _nsb_samples(baseline)
     current_rates = _nsb_samples(candidate)
-    telescopes = {name.split("/")[1] for name in current_rates}
-    skipped = sorted(
-        name
-        for name in reference_rates.keys() - current_rates.keys()
-        if name.split("/")[1] in telescopes
-    )
+    reference_telescopes = {name.split("/")[1] for name in reference_rates}
+    skipped = sorted(reference_rates.keys() - current_rates.keys())
     if skipped:
         _logger.info(f"Skipping {len(skipped)} baseline-only NSB thresholds: {skipped}")
-    for name in (reference_rates.keys() | current_rates.keys()) - set(skipped):
+    unmatched = sorted(
+        name
+        for name in current_rates.keys() - reference_rates.keys()
+        if name.split("/")[1] not in reference_telescopes
+    )
+    if unmatched:
+        _logger.info(f"Skipping {len(unmatched)} candidate-only NSB thresholds: {unmatched}")
+    for name in (reference_rates.keys() | current_rates.keys()) - set(skipped) - set(unmatched):
         if name in reference_rates:
             values = reference_rates[name]
             if mean(values) * u.Hz < MINIMUM_NSB_RATE:

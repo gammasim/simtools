@@ -207,8 +207,11 @@ Declared tests can have these statuses in addition to `pass`, `warn`, `fail` and
 | `no_reference` | A comparison was not run because its reference is absent (see below). | No |
 
 A comparison is `no_reference` when it is `reference_only`, when its flavour has no baseline
-configured, or, in a flavoured release, when it is `advisory` and its declared reference lacks
-products. Otherwise a missing product of a declared reference is `incomplete`. A test whose
+configured, or, in a flavoured release, when its declared reference (the previous release or the
+other flavour) lacks products, for `required` and `advisory` comparisons alike. Per telescope, a
+candidate telescope without reference products is `no_reference` and the others are compared;
+reference telescopes that the candidate does not simulate are not compared. In a release without
+flavours, a missing product of a declared reference is `incomplete`. A test whose
 other dependencies passed but which depends on a `no_reference` test is also `no_reference` in a
 flavoured release and `blocked` otherwise. A resumed release reports these tests the same way.
 
