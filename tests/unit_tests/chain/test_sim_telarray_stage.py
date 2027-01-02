@@ -640,6 +640,24 @@ def test_light_stage_builds_the_sim_telarray_command(light_simulation, light_sou
     )
 
 
+@pytest.mark.parametrize(("item", "forced"), [("", False), (":forced_readout=true", True)])
+def test_light_stage_forced_readout(light_simulation, item, forced):
+    (stage,) = SimTelArrayStage.instances(
+        _light_inputs(light_simulation, ("light_emission", f"sim_telarray{item}"))
+    )
+    with patch.object(light_simulation, "telescope_pointing", return_value=(0.0, 0.0)):
+        line = stage.prepare(1, input_file=Path("/in/camera.iact"))[0]
+    assert ("-C force_fake_trigger=1 -C fake_trigger=0" in line) is forced
+
+
+def test_forced_readout_is_refused_for_air_showers(corsika_config_mock_array_model):
+    inputs = _inputs(
+        corsika_config_mock_array_model, ("corsika", "sim_telarray:forced_readout=true")
+    )
+    with pytest.raises(ValueError, match="applies to light sources only"):
+        SimTelArrayStage.instances(inputs)
+
+
 def test_light_stage_uses_input_file_of_upstream_stage(light_simulation):
     stage = LightSimTelArrayStage(SimTelArrayStage, light_simulation, bypass=OpticsBypass(level=3))
     (line,) = stage.prepare(1, input_file=Path("/in/camera.iact"))

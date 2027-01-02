@@ -4,7 +4,7 @@ from pathlib import Path
 
 from astropy.table import Table
 
-from simtools.science_tests import flasher_compare
+from simtools.science_tests import flasher_camera_compare, flasher_compare
 from simtools.visualization import plot_science_comparison as plots
 
 FLASHER_SUMMARY = "flasher_response_summary.ecsv"
@@ -19,6 +19,7 @@ _SATURATION_FRACTION = "saturation_fraction"
 _COMPARISONS = "comparisons"
 _DIAGNOSTICS = "diagnostics"
 _SUMMARY = "summary"
+_CAMERA_RESPONSE = "camera_response"
 _UNPAIRED_TELESCOPES = "unpaired_telescopes"
 
 
@@ -32,6 +33,14 @@ def compare(args, _tolerances, result, pdf_pages):
     result[_COMPARISONS] = comparison["telescopes"]
     result[_SUMMARY] = comparison["summary"]
     result[_UNPAIRED_TELESCOPES] = comparison["unpaired_telescopes"]
+    # Advisory: reported, never part of the returned status or of the acceptance metrics.
+    camera = flasher_camera_compare.compare_camera_directories(
+        args[_CANDIDATE_PATH], args[_BASELINE_PATH], args[_TELESCOPES]
+    )
+    result[_CAMERA_RESPONSE] = camera
+    result[_SUMMARY]["n_camera_limits_exceeded"] = sum(
+        entry["exceeds_limit"] for item in camera.values() for entry in item["metrics"].values()
+    )
     plots.plot_flasher_summary(
         comparison, (args[_BASELINE_LABEL], args[_CANDIDATE_LABEL]), pdf_pages
     )

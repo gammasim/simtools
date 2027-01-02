@@ -1,8 +1,22 @@
 #!/usr/bin/python3
-"""Plot gain-resolved pulse response from a simulated flasher intensity sequence."""
+"""Plot gain-resolved pulse response from a simulated flasher intensity sequence.
+
+With one file per intensity, the response of all pixels is written too
+(``flasher_camera_summary.ecsv``: charge, pixel-to-pixel spread and trigger fraction per
+intensity and gain; ``flasher_spe_spectrum.ecsv``: single-pe spectra at low intensities).
+With ``--model_version`` and ``--site`` the ADC ceiling of the telescope model gives the
+saturated fraction and the gain-switched charge.
+"""
 
 from simtools.application.definition import ApplicationDefinition
+from simtools.application.model_reader import create_model_reader_from_configuration
+from simtools.camera.flasher_camera_response import (
+    measure_camera_response,
+    model_saturation_adc,
+    write_camera_response,
+)
 from simtools.configuration import arguments as cli
+from simtools.model.model_utils import initialize_simulation_models
 from simtools.simtel.pulse_response import flasher_responses, write_response
 
 SIMTEL_FILES = "simtel_files"
@@ -54,8 +68,32 @@ _ARGUMENTS = (
 
 APPLICATION = ApplicationDefinition.for_module(
     __name__,
-    arguments=(*_ARGUMENTS, cli.TELESCOPE, *cli.OUTPUT_PATH_ARGUMENTS),
+    model_repository=True,
+    needs=(),
+    arguments=(
+        *_ARGUMENTS,
+        cli.TELESCOPE,
+        cli.MODEL_VERSION,
+        cli.SITE,
+        *cli.OUTPUT_PATH_ARGUMENTS,
+    ),
 )
+
+
+def _saturation_adc(context):
+    """Return the ADC ceiling of the HG and LG samples of the telescope model (None: no model)."""
+    args = context.args
+    if not (args.get("model_version") and args.get("site")):
+        return None
+    context = context.replace(model_reader=create_model_reader_from_configuration(args))
+    model, _, _ = initialize_simulation_models(
+        label=args.get("label") or args["application_label"],
+        model_version=args["model_version"],
+        site=args["site"],
+        telescope_name=args["telescope"],
+        context=context,
+    )
+    return model_saturation_adc(model)
 
 
 def main():
@@ -72,7 +110,20 @@ def main():
         args.get(THRESHOLD_ADC),
         args.get(PEDESTAL),
     )
-    write_response(table, waves, context.paths.get_output_directory(), "flasher_response")
+    output_directory = context.paths.get_output_directory()
+    write_response(table, waves, output_directory, "flasher_response")
+    if len(args[SIMTEL_FILES]) != len(args[ILLUMINATION]):
+        context.logger.info("No camera response: it needs one file per intensity.")
+        return
+    summary, spectra = measure_camera_response(
+        args[SIMTEL_FILES],
+        args[ILLUMINATION],
+        args[EVENTS_PER_LEVEL],
+        args["telescope"],
+        saturation_adc=_saturation_adc(context),
+        pedestal=args.get(PEDESTAL),
+    )
+    write_camera_response(summary, spectra, output_directory)
 
 
 if __name__ == "__main__":

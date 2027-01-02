@@ -46,6 +46,20 @@ it is `NaN` without monitoring noise.
 A pulse lacking width crossings inside the readout window is flagged as truncated;
 its ADC sum covers only the recorded window.
 
+With one file per intensity, `flasher_camera_summary.ecsv` gives the response of all pixels per
+intensity and gain: trigger fraction (triggered over simulated events), mean photoelectrons and
+charge per pixel, pixel-to-pixel spread of the mean charge, event-to-event resolution of the
+camera mean charge and saturated pixel fraction (of the gain-switched charge: the fraction
+where the channel in use clips). With `--model_version` and `--site`, the ADC
+ceiling of the telescope model also gives the gain-switched charge: the high-gain charge of a
+pixel, or, if its trace reaches the ceiling, the low-gain charge times the measured ratio of the
+two gains. Charges are the sum over the full readout window and refer to triggered events.
+
+Intensities below 0.5 photoelectrons per pixel also give the charge per photoelectron and the
+pixel charge spectrum (`flasher_spe_spectrum.ecsv`). Read out every event for such intensities
+with the chain option `sim_telarray:forced_readout=true` of `simtools-simulate-flasher`.
+obdeect writes triggered events only.
+
 ## Command line arguments
 
 ```{eval-rst}

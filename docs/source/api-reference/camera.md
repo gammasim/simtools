@@ -61,6 +61,13 @@ Camera-window transmittance derived from the measured camera filter.
    :members:
 ```
 
+## flasher_camera_response
+
+```{eval-rst}
+.. automodule:: simtools.camera.flasher_camera_response
+   :members:
+```
+
 ## waveform_metrics
 
 ```{eval-rst}

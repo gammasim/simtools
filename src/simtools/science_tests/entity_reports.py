@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from simtools.io import science_products
 from simtools.runtime.provenance import IMAGE_KEY, SOFTWARE_VERSIONS
 from simtools.science_tests import definitions as defs
 from simtools.science_tests import illuminator
@@ -178,6 +179,29 @@ TOPICS = (
         "runner:{site}/flasher_response.scan/{entity}",
         ("flasher_response_summary.ecsv",),
         plots.plot_flasher_response,
+    ),
+    Topic(
+        "flasher_camera",
+        "Camera response from the flasher scan",
+        _TELESCOPE,
+        ("flasher_response.scan", "compare.flasher_response"),
+        "All pixels: trigger fraction, charge in low and switched gain, pixel-to-pixel spread, "
+        "saturated fraction and resolution against flasher intensity. Charges are of "
+        "triggered events only.",
+        "runner:{site}/flasher_response.scan/{entity}",
+        (science_products.FLASHER_CAMERA_SUMMARY,),
+        plots.plot_flasher_camera,
+    ),
+    Topic(
+        "flasher_single_pe",
+        "Single photoelectrons",
+        _TELESCOPE,
+        ("flasher_response.single_pe",),
+        "Pixel charges at about 0.1 photoelectrons per pixel, every event read out. "
+        "sim_telarray only: obdeect writes triggered events only.",
+        "runner:{site}/flasher_response.single_pe/{entity}",
+        (science_products.FLASHER_CAMERA_SUMMARY, science_products.FLASHER_SPE_SPECTRUM),
+        plots.plot_single_pe,
     ),
     Topic(
         "illuminator",

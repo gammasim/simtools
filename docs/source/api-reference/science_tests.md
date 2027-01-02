@@ -134,6 +134,13 @@ components, camera response, and night-sky-background rates.
    :members:
 ```
 
+## flasher_camera_compare
+
+```{eval-rst}
+.. automodule:: simtools.science_tests.flasher_camera_compare
+   :members:
+```
+
 ## flasher_compare
 
 ```{eval-rst}
