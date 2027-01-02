@@ -18,10 +18,11 @@ def test_max_relative_deviation_interpolates_over_common_range():
     )
 
     # Compared at thresholds 15 (0.2) and 20 (0.25); 25 and 30 have baseline rates below 100 Hz.
-    assert deviation == pytest.approx(0.25)
+    assert np.isclose(deviation, 0.25, rtol=1e-9, atol=1e-12)
     assert common_range == [15.0, 30.0]
     assert [point["threshold"] for point in excluded] == [25.0, 30.0]
-    assert excluded[0] == {"threshold": 25.0, "baseline": pytest.approx(70.0), "candidate": 70.0}
+    rates = [excluded[0]["baseline"], excluded[0]["candidate"]]
+    assert np.allclose(rates, [70.0, 70.0], rtol=1e-9, atol=1e-12)
 
 
 def test_max_relative_deviation_rejects_no_common_range():
@@ -48,7 +49,7 @@ def test_max_relative_deviation_excludes_zero_baseline_rate():
         baseline, candidate, "NSB rate (Hz)"
     )
 
-    assert deviation == pytest.approx(0.1)
+    assert np.isclose(deviation, 0.1, rtol=1e-9, atol=1e-12)
     assert excluded == [
         {"threshold": 10.0, "baseline": 0.0, "candidate": 1.0},
         {"threshold": 40.0, "baseline": 50.0, "candidate": 45.0},
