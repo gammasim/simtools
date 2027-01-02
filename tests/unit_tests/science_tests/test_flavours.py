@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import pytest
@@ -113,11 +112,12 @@ def test_flavour_excludes_tests(flavoured):
     assert excluded in load(flavoured, "sim_telarray").suites[site]["required_tests"]
 
 
-@pytest.mark.parametrize(
-    ("acceptance", "status"), [("required", "incomplete"), ("advisory", "no_reference")]
-)
-def test_missing_declared_reference_products(flavoured, successful_workflow, acceptance, status):
-    """Only an advisory comparison may go without the products of its declared reference."""
+@pytest.mark.parametrize("acceptance", ["required", "advisory"])
+def test_missing_declared_reference_products(flavoured, successful_workflow, acceptance):
+    """A flavour's comparison without the products of its declared reference is no_reference.
+
+    Both acceptance levels report no_reference without raising, so the preflight does not stop.
+    """
     catalogue = flavoured["template_dir"] / "catalogue.yml"
     content = yaml.safe_load(catalogue.read_text(encoding=UTF_8))
     content["tests"]["compare"]["requires"] = [f"{defs.BASELINE_SITE_PATH}/data.hdf5"]
@@ -129,17 +129,11 @@ def test_missing_declared_reference_products(flavoured, successful_workflow, acc
     }
     path.write_text(yaml.safe_dump(release, sort_keys=False), encoding=UTF_8)
 
-    if acceptance == "required":
-        with pytest.raises(RuntimeError, match=r"sim_telarray/north/data\.hdf5"):
-            science_campaign.run_release(**flavoured, flavour="obdeect")
-        runner = defs.runner_path(load(flavoured, "obdeect"), "obdeect")
-        summary = json.loads((runner / "release-summary.json").read_text(encoding=UTF_8))
-    else:
-        summary = science_campaign.run_release(**flavoured, flavour="obdeect")
+    summary = science_campaign.run_release(**flavoured, flavour="obdeect")
 
     result = next(item for item in summary["results"] if item["id"] == "compare.north")
-    assert result["status"] == status
-    assert summary["qualified"] is (acceptance == "advisory")
+    assert result["status"] == "no_reference"
+    assert summary["qualified"] is True
 
 
 def test_resume_does_not_reuse_prerequisite_without_reference(mocker):

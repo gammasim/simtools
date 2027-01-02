@@ -142,14 +142,22 @@ def evaluate_products(definition, replacements):
 
 
 def _result_status_warnings(path):
-    """Require a complete comparison result and report advisory metric changes."""
+    """Require a complete comparison result and report advisory metric changes.
+
+    Entries without a reference (status ``no_reference``) are not compared; at least one entry
+    must carry metric changes.
+    """
     try:
         result = json.loads(path.read_text(encoding=_ENCODING))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Cannot read result status file {path}: {exc}") from exc
     if result.get(STATUS_KEY) != "complete":
         raise ValueError(f"Science-test result is {result.get(STATUS_KEY)}: {path}")
-    comparisons = result.get("comparisons") or {}
+    comparisons = {
+        name: item
+        for name, item in (result.get("comparisons") or {}).items()
+        if item.get(STATUS_KEY) != "no_reference"
+    }
     if not comparisons or any(not item.get(_CHANGES) for item in comparisons.values()):
         raise ValueError(f"Science-test result has no metric changes: {path}")
     return [

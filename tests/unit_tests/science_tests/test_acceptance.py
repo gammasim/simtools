@@ -359,6 +359,11 @@ def test_result_status_file_requires_complete_comparisons(tmp_test_directory):
         evaluate({_STATUS_KEY: "incomplete"})
     with pytest.raises(ValueError, match="no metric changes"):
         evaluate({_STATUS_KEY: COMPLETE, COMPARISONS: {LSTN_01: {CHANGES: {}}}})
+    no_reference = {_STATUS_KEY: "no_reference", "diagnostics": []}
+    mixed = {LSTN_01: {CHANGES: {"x": {}}}, "LSTN-02": no_reference}
+    assert evaluate({_STATUS_KEY: COMPLETE, COMPARISONS: mixed}) == {_STATUS_KEY: "pass"}
+    with pytest.raises(ValueError, match="no metric changes"):
+        evaluate({_STATUS_KEY: COMPLETE, COMPARISONS: {"LSTN-02": no_reference}})
     with pytest.raises(ValueError, match="Cannot read result status file"):
         acceptance.evaluate_products({RESULT_STATUS_FILE: "/missing.json"}, {})
 

@@ -172,16 +172,32 @@ def test_unmatched_thresholds(tmp_test_directory):
     assert current["North"].keys() - reference["North"].keys() == {"nsb_bias_rate/MSTN-01/22"}
 
 
-def test_baseline_only_telescope_is_kept(tmp_test_directory):
+def test_baseline_only_telescope_is_skipped(tmp_test_directory, caplog):
     root = Path(tmp_test_directory)
     baseline, candidate = (root / label / "north" / "derived" for label in ("baseline", "cand"))
     _write_rates(baseline)
     _write_rates(candidate)
-    shutil.move(candidate / "bias_curves" / "MSTN-01", candidate / "bias_curves" / "LSTN-01")
+    shutil.copytree(baseline / "bias_curves" / "MSTN-01", baseline / "bias_curves" / "LSTN-01")
     reference, current = {}, {}
-    samples._add_nsb_samples(baseline, candidate, reference, current)
-    assert "nsb_bias_rate/MSTN-01/22" in reference
-    assert "nsb_bias_rate/MSTN-01/22" not in current
+    with caplog.at_level("INFO"):
+        samples._add_nsb_samples(baseline, candidate, reference, current)
+    assert reference.keys() == {"nsb_bias_rate/MSTN-01/22"}
+    assert current.keys() == {"nsb_bias_rate/MSTN-01/22"}
+    assert "baseline-only NSB thresholds" in caplog.text
+
+
+def test_candidate_only_telescope_is_skipped(tmp_test_directory, caplog):
+    root = Path(tmp_test_directory)
+    baseline, candidate = (root / label / "north" / "derived" for label in ("baseline", "cand"))
+    _write_rates(baseline)
+    _write_rates(candidate)
+    shutil.copytree(candidate / "bias_curves" / "MSTN-01", candidate / "bias_curves" / "LSTN-01")
+    reference, current = {}, {}
+    with caplog.at_level("INFO"):
+        samples._add_nsb_samples(baseline, candidate, reference, current)
+    assert reference.keys() == {"nsb_bias_rate/MSTN-01/22"}
+    assert current.keys() == {"nsb_bias_rate/MSTN-01/22"}
+    assert "Skipping 2 candidate-only NSB thresholds" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -205,3 +221,26 @@ def test_selected_products(tmp_test_directory, writer, margin, expected):
     reference, current = samples.extract_samples(*paths, margins={margin: 0.02})
     assert reference == current
     assert set(reference["North"]) == {expected}
+
+
+def test_disjoint_telescopes_are_no_reference(tmp_test_directory, mocker):
+    mocker.patch.object(equivalence_comparison_report.plots, "plot_verdict_table")
+    root = Path(tmp_test_directory)
+    baseline, candidate = (root / label / "north" / "derived" for label in ("baseline", "cand"))
+    _write_rates(baseline)
+    _write_rates(candidate)
+    shutil.move(candidate / "bias_curves" / "MSTN-01", candidate / "bias_curves" / "LSTN-01")
+    result = {"status": "incomplete", "comparisons": {}, "diagnostics": [], "summary": {}}
+    args = {
+        "baseline_path": str(baseline),
+        "candidate_path": str(candidate),
+        "baseline_label": "baseline",
+        "candidate_label": "candidate",
+    }
+
+    complete = equivalence_comparison_report.compare(args, {"nsb_bias_rate": 1.0}, result, None)
+
+    assert complete is False
+    assert result["status"] == "no_reference"
+    assert result["comparisons"] == {}
+    assert result["diagnostics"] == ["No reference and candidate samples to compare."]

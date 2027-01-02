@@ -544,6 +544,24 @@ def test_resume_requires_baseline_for_each_telescope(bundle):
     campaign_runner._validate_inputs(bundle, test)
 
 
+@pytest.mark.parametrize(("flavour", "match"), [("obdeect", None), (None, "LSTN-01")])
+def test_resume_baseline_telescope_missing_only_without_flavour(bundle, flavour, match):
+    """A flavoured release compares a telescope without baseline products as no_reference."""
+    bundle.flavour = flavour
+    test = campaign_runner.prepare_test(bundle, NORTH, COMPARE, {}, "check")
+    bundle.suites[NORTH]["camera_telescopes"] = ["MSTN-01", "LSTN-01"]
+    root = Path(test.replacements[defs.BASELINE_SITE_PATH])
+    test.definition["requires"] = [
+        f"{defs.BASELINE_SITE_PATH}/derived/bias_curves/*/nsb_rates.ecsv",
+    ]
+    write_files(root, {"derived/bias_curves/MSTN-01/nsb_rates.ecsv": "rates"})
+    if match:
+        with pytest.raises(ValueError, match=match):
+            campaign_runner._validate_inputs(bundle, test)
+    else:
+        campaign_runner._validate_inputs(bundle, test)
+
+
 def test_resume_baseline_follows_test_telescope_selection(bundle):
     test = campaign_runner.prepare_test(bundle, NORTH, COMPARE, {}, "check")
     bundle.suites[NORTH]["camera_telescopes"] = ["MSTN-01", "LSTN-01"]

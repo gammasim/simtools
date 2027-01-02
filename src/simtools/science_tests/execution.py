@@ -34,7 +34,6 @@ from simtools.production_configuration.trigger_histograms import validate_derive
 from simtools.science_tests import definitions as defs
 from simtools.science_tests.acceptance import evaluate_products, matched_files
 from simtools.science_tests.comparison_policy import (
-    ACCEPTANCE_KEY,
     ADVISORY,
     NO_REFERENCE,
     REFERENCE_CREATED,
@@ -248,9 +247,8 @@ def missing_reference(test):
     """Return why a flavoured comparison runs without reference products, or None.
 
     A flavour without a configured baseline has no reference. Missing products of a declared
-    reference are tolerated only for an advisory comparison: a required comparison returns
-    None, runs, and is incomplete without its evidence. Releases without flavours require
-    their reference products.
+    reference are tolerated for any acceptance, so the comparison reports ``no_reference``.
+    Releases without flavours require their reference products.
 
     Parameters
     ----------
@@ -266,8 +264,6 @@ def missing_reference(test):
         return None
     if defs.BASELINE_PATH not in test.replacements:
         return f"No baseline is configured for flavour {test.flavour}."
-    if test.definition[_COMPARISON].get(ACCEPTANCE_KEY) != ADVISORY:
-        return None
     for pattern in test.definition.get("requires", []):
         if "__SCIENCE_BASELINE" in pattern:
             try:

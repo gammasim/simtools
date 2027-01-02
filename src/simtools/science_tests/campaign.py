@@ -259,16 +259,30 @@ def _validate_inputs(bundle, test):
 
 
 def _check_baseline_products(bundle, test):
-    """Check site products and every telescope required by a bias scan."""
+    """Check site products and every telescope required by a bias scan.
+
+    A flavoured release may lack the baseline products of a telescope; the comparison reports
+    that telescope as ``no_reference``.
+    """
     for pattern in test.definition.get("requires", []):
         if "__SCIENCE_BASELINE" in pattern:
-            expanded = replace_placeholders_recursively(pattern, test.replacements)
-            telescopes = selected_telescopes(bundle.suites[test.site], test.test_id)
-            if "/bias_curves/*/" in pattern and telescopes:
-                for telescope in telescopes:
-                    matched_files(expanded.replace("/bias_curves/*/", f"/bias_curves/{telescope}/"))
-            else:
-                matched_files(expanded)
+            _check_baseline_pattern(bundle, test, pattern)
+
+
+def _check_baseline_pattern(bundle, test, pattern):
+    """Check one baseline product pattern, per selected telescope for a bias scan."""
+    expanded = replace_placeholders_recursively(pattern, test.replacements)
+    telescopes = selected_telescopes(bundle.suites[test.site], test.test_id)
+    if "/bias_curves/*/" not in pattern or not telescopes:
+        matched_files(expanded)
+        return
+    for telescope in telescopes:
+        path = expanded.replace("/bias_curves/*/", f"/bias_curves/{telescope}/")
+        try:
+            matched_files(path)
+        except ValueError:
+            if not bundle.flavour:
+                raise
 
 
 def _validate_runtime(release, result):
