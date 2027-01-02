@@ -16,7 +16,7 @@ from simtools.production_configuration.production_file_selection import (
 from simtools.utils.names import validate_site_name
 
 _logger = logging.getLogger(__name__)
-_MINIMUM_NSB_RATE = 100 * u.Hz
+MINIMUM_NSB_RATE = 100 * u.Hz
 _RATIO = "unpaired_ratio"
 
 
@@ -79,7 +79,7 @@ def _add_nsb_samples(baseline, candidate, reference, current):
     for name in (reference_rates.keys() | current_rates.keys()) - set(skipped):
         if name in reference_rates:
             values = reference_rates[name]
-            if mean(values) * u.Hz < _MINIMUM_NSB_RATE:
+            if mean(values) * u.Hz < MINIMUM_NSB_RATE:
                 continue
             reference[name] = {"method": _RATIO, "values": values}
         if name in current_rates:
