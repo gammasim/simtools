@@ -6,7 +6,11 @@ from simtools.science_tests import bias_comparison_report, bias_curve_comparison
 
 
 def test_missing_bias_curves_report_error(tmp_test_directory):
-    args = {"baseline_path": Path(tmp_test_directory) / "missing", "telescopes": []}
+    args = {
+        "baseline_path": Path(tmp_test_directory) / "missing",
+        "candidate_path": Path(tmp_test_directory) / "missing",
+        "telescopes": [],
+    }
     with pytest.raises(ValueError, match=r"No bias_curve\.ecsv files found"):
         bias_comparison_report.compare(args, {}, {"comparisons": {}, "diagnostics": []}, None)
 
@@ -117,3 +121,19 @@ def test_missing_baseline_path_still_raises(curves):
     args = _args(Path(candidate).parent / "missing", candidate)
     with pytest.raises(ValueError, match=r"No bias_curve\.ecsv files found"):
         bias_comparison_report.compare(args, {}, {"comparisons": {}, "diagnostics": []}, None)
+
+
+def test_duplicate_curve_of_baseline_only_telescope_is_not_read(curves):
+    baseline = curves("baseline", ["MSTN-01"])
+    for name in ("a", "b"):
+        duplicate = baseline / "LSTN-01" / name
+        duplicate.mkdir(parents=True)
+        (duplicate / bias_curve_comparison.CURVE_FILE).write_text("curve", encoding="utf-8")
+    candidate = curves("candidate", ["MSTN-01"])
+    result = {"comparisons": {}, "diagnostics": []}
+
+    complete = bias_comparison_report.compare(_args(baseline, candidate), {}, result, None)
+
+    assert list(result["comparisons"]) == ["MSTN-01"]
+    assert result["diagnostics"] == []
+    assert complete is True

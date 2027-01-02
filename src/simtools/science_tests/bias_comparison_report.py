@@ -23,8 +23,8 @@ def compare(args, tolerances, result, pdf_pages):
     baseline curve.
     """
     try:
-        baselines = _load_baselines(args[_BASELINE_PATH], args[_TELESCOPES])
         candidates = bias_curve_comparison.load_results(args[_CANDIDATE_PATH], args[_TELESCOPES])
+        baselines = _load_baselines(args[_BASELINE_PATH], args[_TELESCOPES], candidates)
         telescopes = args[_TELESCOPES] or sorted(candidates)
         for telescope in telescopes:
             if telescope not in candidates:
@@ -76,16 +76,19 @@ def compare(args, tolerances, result, pdf_pages):
     return bool(result[_COMPARISONS]) and not result[_DIAGNOSTICS]
 
 
-def _load_baselines(path, telescopes):
-    """Load baseline curves of the selected telescopes.
+def _load_baselines(path, telescopes, candidates):
+    """Load baseline curves of the compared telescopes.
 
-    A baseline directory without curves, or without some of the selected telescopes, has no
-    reference for those telescopes. A missing path is an error.
+    Only the selected telescopes, or the candidate telescopes without a selection, are read, so
+    baseline-only telescopes are not compared. A baseline directory without curves of these
+    telescopes has no reference for them. A missing path is an error.
     """
     path = Path(path)
     if not path.is_dir():
         return bias_curve_comparison.load_results(path, telescopes)
-    if not any(path.rglob(bias_curve_comparison.CURVE_FILE)):
+    selected = set(telescopes or candidates)
+    if not any(
+        file.parent.name in selected for file in path.rglob(bias_curve_comparison.CURVE_FILE)
+    ):
         return {}
-    curves = bias_curve_comparison.load_results(path)
-    return {name: curve for name, curve in curves.items() if not telescopes or name in telescopes}
+    return bias_curve_comparison.load_results(path, selected)
