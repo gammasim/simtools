@@ -371,6 +371,7 @@ class Simulator:
             )
         self._derived_seeds = derived_seeds
         self.update_file_lists()
+        self._remove_previous_sim_telarray_output()
         result = execution.run_command(
             command=self.runner_service.get_file_name("sub_script", self.run_number),
             stdout=self.runner_service.get_file_name("sub_out", self.run_number),
@@ -378,6 +379,13 @@ class Simulator:
             env=self._simulation_runner.environment(),
         )
         self._runtime = result.runtime
+
+    def _remove_previous_sim_telarray_output(self):
+        """Remove output of an earlier execution of this run (sim_telarray appends to it)."""
+        for output in map(Path, self._files("sim_telarray_output", "sim_telarray_histogram")):
+            if output.is_file():
+                self.logger.info(f"Removing output of an earlier run: {output}")
+                output.unlink()
 
     @classmethod
     def simulate_direct_injection_sequence(cls, label=None, context=None):

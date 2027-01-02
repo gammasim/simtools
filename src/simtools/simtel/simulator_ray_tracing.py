@@ -120,30 +120,29 @@ class SimulatorRayTracing(SimtelRunner):
             # Defining the file name variable as an class attribute.
             self.__dict__["_" + base_name + "_file"] = file
 
-        if not file.exists() or force_simulate:
-            config_file_path = self.telescope_model.config_file_path
-            # Adding header to photon list file.
-            with self._photons_file.open("w", encoding="utf-8") as file:
-                file.write(f"#{50 * '='}\n")
-                file.write("# List of photons for RayTracing simulations\n")
-                file.write(f"#{50 * '='}\n")
-                file.write(f"# config_file = {config_file_path}\n")
-                file.write(f"# zenith_angle [deg] = {self.config.zenith_angle}\n")
-                file.write(f"# off_axis_x [deg] = {self.config.off_axis_x}\n")
-                file.write(f"# off_axis_y [deg] = {self.config.off_axis_y}\n")
-                file.write(f"# source_distance [km] = {self.config.source_distance}\n")
-                if self.config.single_mirror_mode:
-                    file.write(f"# mirror_number = {self.config.mirror_numbers}\n\n")
+        # sim_telarray appends to the photon list and analysis removes the star list:
+        # write both for every run.
+        config_file_path = self.telescope_model.config_file_path
+        # Adding header to photon list file.
+        with self._photons_file.open("w", encoding="utf-8") as file:
+            file.write(f"#{50 * '='}\n")
+            file.write("# List of photons for RayTracing simulations\n")
+            file.write(f"#{50 * '='}\n")
+            file.write(f"# config_file = {config_file_path}\n")
+            file.write(f"# zenith_angle [deg] = {self.config.zenith_angle}\n")
+            file.write(f"# off_axis_x [deg] = {self.config.off_axis_x}\n")
+            file.write(f"# off_axis_y [deg] = {self.config.off_axis_y}\n")
+            file.write(f"# source_distance [km] = {self.config.source_distance}\n")
+            if self.config.single_mirror_mode:
+                file.write(f"# mirror_number = {self.config.mirror_numbers}\n\n")
 
-            # Filling a star file with a single light source defined by
-            # - azimuth
-            # - elevation
-            # - flux
-            # - distance of light source
-            with self._stars_file.open("w", encoding="utf-8") as file:
-                file.write(
-                    f"0. {90.0 - self.config.zenith_angle} 1.0 {self.config.source_distance}\n"
-                )
+        # Filling a star file with a single light source defined by
+        # - azimuth
+        # - elevation
+        # - flux
+        # - distance of light source
+        with self._stars_file.open("w", encoding="utf-8") as file:
+            file.write(f"0. {90.0 - self.config.zenith_angle} 1.0 {self.config.source_distance}\n")
 
         if self.config.single_mirror_mode:
             self._logger.debug("For single mirror mode, need to prepare the single pixel camera.")

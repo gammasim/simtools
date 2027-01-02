@@ -1456,6 +1456,32 @@ def test_get_corsika_file(array_simulator):
     assert result is None
 
 
+def test_simulate_removes_output_of_earlier_run(array_simulator, mocker, tmp_test_directory):
+    """sim_telarray appends to existing files: a rerun must start from none."""
+    output = Path(tmp_test_directory) / "run.simtel.zst"
+    histogram = Path(tmp_test_directory) / "run.hdata.zst"
+    other = Path(tmp_test_directory) / "user_file.txt"
+    for file in (output, histogram, other):
+        file.write_text("earlier run", encoding="utf-8")
+
+    array_simulator._simulation_runner = mocker.Mock()
+    array_simulator.runner_service = mocker.Mock()
+    array_simulator.file_list = {
+        "sim_telarray_output": output,
+        "sim_telarray_histogram": [histogram],
+    }
+    mocker.patch.object(array_simulator, "update_file_lists")
+    mocker.patch(
+        "simtools.job_execution.execution.run_command", return_value=mock.Mock(runtime=1.0)
+    )
+
+    array_simulator.simulate()
+
+    assert not output.exists()
+    assert not histogram.exists()
+    assert other.exists()
+
+
 def test_simulate(array_simulator, mocker):
     mock_simulation_runner = mocker.Mock()
     mock_simulation_runner.environment.return_value = {"SIM_TELARRAY_CONFIG_PATH": ""}

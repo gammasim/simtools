@@ -445,6 +445,23 @@ def test_write_array_config_file(
         assert lines[-1] == "\n"
 
 
+def test_write_array_config_file_replaces_existing_file(
+    simtel_config_writer, telescope_model_lst, site_model_north, tmp_test_directory
+):
+    config_file = Path(tmp_test_directory) / "array-rerun.cfg"
+    config_file.write_text("earlier configuration", encoding="utf-8")
+
+    simtel_config_writer.write_array_config_file(
+        config_file_path=config_file,
+        telescope_model={"LSTN-01": telescope_model_lst},
+        site_model=site_model_north,
+    )
+
+    array_config = config_file.read_text(encoding="utf-8")
+    assert "earlier configuration" not in array_config
+    assert "TELESCOPE == 1" in array_config
+
+
 @pytest.mark.parametrize("neutral_nsb_scaling", [False, True])
 def test_write_dummy_telescope_nsb_parameters(
     simtel_config_writer,

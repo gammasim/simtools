@@ -120,7 +120,7 @@ def validate_cumulative_psf(app_context):
     )
 
     ray.simulate(test=args_dict["test"], force=False)
-    ray.analyze(force=False)
+    ray.analyze(force=True)
 
     image = ray.images()[0]
 
