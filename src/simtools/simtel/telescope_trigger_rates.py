@@ -25,6 +25,11 @@ PARTICLE_SPECTRUM_MAP = {
     "electron": IRFDOC_ELECTRON_SPECTRUM,
 }
 
+
+class NoTriggeredEventsError(ValueError):
+    """Raised when the event data contain no triggered events."""
+
+
 #: Supported spectrum type names in YAML spectrum files.
 _SPECTRUM_TYPES = {
     "PowerLaw": PowerLaw,
@@ -49,6 +54,32 @@ def telescope_trigger_rates(args_dict, context=None):
     dict
         Dictionary with array names as keys and trigger rates (astropy.units.Quantity) as values.
         Example: {"array_name": 1234.5 * u.Hz}
+    """
+    return {
+        array_name: rate
+        for array_name, (rate, _) in telescope_trigger_rates_with_errors(
+            args_dict, context=context
+        ).items()
+    }
+
+
+def telescope_trigger_rates_with_errors(args_dict, context=None):
+    """
+    Calculate trigger rates and their statistical errors.
+
+    The error propagates the binomial error of the trigger efficiency in each energy
+    bin. Events from reused showers are correlated, so the error is a lower limit.
+
+    Parameters
+    ----------
+    args_dict : dict
+        Dictionary with configuration parameters (as for ``telescope_trigger_rates``).
+
+    Returns
+    -------
+    dict
+        Dictionary with array names as keys and tuples (rate, error) of
+        astropy.units.Quantity as values.
     """
     context = context or RunContext.from_environment()
     layout_name = args_dict.get("array_layout_name") or args_dict.get("telescope")
@@ -77,10 +108,10 @@ def telescope_trigger_rates(args_dict, context=None):
         histograms.energy_only = not args_dict.get("plot_histograms")
         histograms.fill()
 
-        _, _, trigger_rate = _calculate_trigger_rates(
+        cr_rates, _, trigger_rate = _calculate_trigger_rates(
             histograms, array_name, args_dict.get("cr_spectrum")
         )
-        results[array_name] = trigger_rate
+        results[array_name] = (trigger_rate, _calculate_trigger_rate_error(histograms, cr_rates))
 
         if args_dict.get("plot_histograms"):
             plot_simtel_event_histograms.plot(
@@ -90,6 +121,42 @@ def telescope_trigger_rates(args_dict, context=None):
             )
 
     return results
+
+
+def _calculate_trigger_rate_error(histograms, cr_rates):
+    """
+    Return the statistical error of the trigger rate.
+
+    The trigger rate is the sum over energy bins of the trigger efficiency times the
+    cosmic-ray rate. Each efficiency has the binomial variance eff (1 - eff) / n_simulated.
+    This variance is zero for fully efficient bins; their efficiency error is the distance
+    1 / (n_simulated + 1) to the lower 1 sigma Wilson bound, so that a positive rate always
+    has a positive error. Bins without triggered events do not contribute.
+
+    Parameters
+    ----------
+    histograms : EventDataHistograms
+        Filled histograms with simulated (``energy_mc``) and triggered (``energy``) counts.
+    cr_rates : astropy.units.Quantity
+        Cosmic-ray rate per energy bin.
+
+    Returns
+    -------
+    astropy.units.Quantity
+        Error of the trigger rate.
+    """
+    simulated = np.asarray(histograms.histograms["energy_mc"].values, dtype=float)
+    triggered = np.asarray(histograms.histograms["energy"].values, dtype=float)
+    efficiency = np.clip(histograms.histograms["energy_eff"].values, 0.0, 1.0)
+    variance = np.divide(
+        efficiency * (1.0 - efficiency),
+        simulated,
+        out=np.zeros_like(simulated),
+        where=simulated > 0,
+    )
+    fully_efficient = (simulated > 0) & (triggered >= simulated)
+    variance[fully_efficient] = 1.0 / (simulated[fully_efficient] + 1.0) ** 2
+    return np.sqrt(np.sum(variance * cr_rates**2))
 
 
 def _calculate_trigger_rates(histograms, array_name, cr_spectrum_file=None):
@@ -107,6 +174,8 @@ def _calculate_trigger_rates(histograms, array_name, cr_spectrum_file=None):
         is selected automatically based on the primary particle in the simulation data.
     """
     efficiency = histograms.histograms.get("energy_eff")
+    if efficiency is None:
+        raise NoTriggeredEventsError(f"No triggered events for array {array_name}")
     energy_axis = efficiency.edges[0]
 
     primary_particle = histograms.file_info.get("primary_particle")

@@ -33,6 +33,13 @@ their reports.
    :members:
 ```
 
+## comparison_policy
+
+```{eval-rst}
+.. automodule:: science_tests.comparison_policy
+   :members:
+```
+
 ## definitions
 
 ```{eval-rst}
@@ -89,6 +96,13 @@ their reports.
    :members:
 ```
 
+## site_checks
+
+```{eval-rst}
+.. automodule:: science_tests.site_checks
+   :members:
+```
+
 ## telescope_throughput
 
 Read and compare validation results for overall telescope throughput, including optical
@@ -110,6 +124,20 @@ components, camera response, and night-sky-background rates.
 
 ```{eval-rst}
 .. automodule:: science_tests.equivalence_report
+   :members:
+```
+
+## equivalence_samples
+
+```{eval-rst}
+.. automodule:: science_tests.equivalence_samples
+   :members:
+```
+
+## flasher_camera_compare
+
+```{eval-rst}
+.. automodule:: simtools.science_tests.flasher_camera_compare
    :members:
 ```
 
@@ -152,5 +180,103 @@ components, camera response, and night-sky-background rates.
 
 ```{eval-rst}
 .. automodule:: simtools.science_tests.comparison_io
+   :members:
+```
+
+## entity_reports
+
+```{eval-rst}
+.. automodule:: science_tests.entity_reports
+   :members:
+```
+
+## illuminator
+
+```{eval-rst}
+.. automodule:: science_tests.illuminator
+   :members:
+```
+
+## illuminator_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.illuminator_comparison
+   :members:
+```
+
+## mirror_structure
+
+```{eval-rst}
+.. automodule:: science_tests.mirror_structure
+   :members:
+```
+
+## mirror_structure_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.mirror_structure_comparison
+   :members:
+```
+
+## optics_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.optics_comparison
+   :members:
+```
+
+## optics_extras_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.optics_extras_comparison
+   :members:
+```
+
+## pedestal_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.pedestal_comparison
+   :members:
+```
+
+## pedestals
+
+```{eval-rst}
+.. automodule:: science_tests.pedestals
+   :members:
+```
+
+## transmission
+
+```{eval-rst}
+.. automodule:: science_tests.transmission
+   :members:
+```
+
+## transmission_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.transmission_comparison
+   :members:
+```
+
+## gamma_images
+
+```{eval-rst}
+.. automodule:: science_tests.gamma_images
+   :members:
+```
+
+## image_comparison
+
+```{eval-rst}
+.. automodule:: science_tests.image_comparison
+   :members:
+```
+
+## calibration_devices
+
+```{eval-rst}
+.. automodule:: science_tests.calibration_devices
    :members:
 ```

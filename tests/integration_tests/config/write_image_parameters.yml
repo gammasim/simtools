@@ -1,0 +1,30 @@
+---
+applications:
+- application: simtools-write-image-parameters
+  docs:
+    title: Write image parameters of a gamma-ray production
+    summary: >-
+      Read a camera-event file and write size, width, length, distance, skewness, time gradient and shower identity of the triggered LST images.
+  configuration:
+    input_files:
+    - ${generated:gamma_run000007_za40deg_azm180deg_South_subsystem_lsts_7.0.0_test.simtel.zst}
+    telescopes:
+    - LSTS-02
+    picture_threshold: 8.0
+    boundary_threshold: 4.0
+    max_workers: 1
+    output_path: simtools-output
+  integration_tests:
+  - test_outputs:
+    - path_descriptor: output_path
+      output_sub_path: LSTS-02
+      file: image_parameters.fits.zst
+      validations:
+      - type: fits_tables
+        required:
+        - IMAGE_PARAMETERS
+        minimum_rows:
+          IMAGE_PARAMETERS: 1
+  test_name: gamma_images_lst_south
+schema_name: application_workflow.metaschema
+schema_version: 0.8.0

@@ -90,24 +90,6 @@ class SiteModel(ModelParameter):
             "epsg_code": self.get_parameter_value("epsg_code"),
         }
 
-    def get_corsika_site_parameters(self):
-        """
-        Get site-related CORSIKA parameters.
-
-        Returns
-        -------
-        dict
-            Site-related CORSIKA parameters.
-        """
-        return {
-            "corsika_observation_level": self.get_parameter_value_with_unit(
-                "corsika_observation_level"
-            ),
-            "geomag_horizontal": self.get_parameter_value_with_unit("geomag_horizontal"),
-            "geomag_vertical": self.get_parameter_value_with_unit("geomag_vertical"),
-            "geomag_rotation": self.get_parameter_value_with_unit("geomag_rotation"),
-        }
-
     def get_array_elements_for_layout(self, layout_name):
         """
         Return list of array elements for a given array layout.
@@ -186,8 +168,8 @@ class SiteModel(ModelParameter):
         """
         try:
             collection = names.get_collection_name_from_array_element_name(array_element_type)
-        except ValueError:
-            return []
+        except ValueError as exc:
+            raise ValueError(f"Unknown array element type {array_element_type}") from exc
 
         return self.model_reader.get_array_elements_of_type(
             array_element_type=array_element_type,

@@ -653,30 +653,29 @@ class ArrayLayout:
         Parameters
         ----------
         asset_list: list
-            List of assets to be selected (telescope names or types)
+            List of assets to be selected (telescope names or types). Telescopes keep their
+            order in the layout. An empty or missing list keeps all telescopes.
 
         Raises
         ------
         ValueError
-            If the asset list is empty.
+            If no telescope matches the asset list.
 
         """
-        _n_telescopes = len(self._telescope_list)
-        try:
-            if len(asset_list) > 0:
-                _telescope_list_from_name = [
-                    tel for tel in self._telescope_list if tel.asset_code in asset_list
-                ]
-                _telescope_list_from_type = [
-                    tel
-                    for tel in self._telescope_list
-                    if names.get_array_element_type_from_name(tel.asset_code) in asset_list
-                ]
-                self._telescope_list = list(
-                    set(_telescope_list_from_name + _telescope_list_from_type)
-                )
-            self._logger.info(
-                f"Selected {len(self._telescope_list)} telescopes (from originally {_n_telescopes})"
-            )
-        except TypeError:
+        if not asset_list:
             self._logger.info("No asset list provided, keeping all telescopes")
+            return
+        _n_telescopes = len(self._telescope_list)
+        selected = [
+            tel
+            for tel in self._telescope_list
+            if tel.name in asset_list
+            or tel.asset_code in asset_list
+            or names.get_array_element_type_from_name(tel.asset_code) in asset_list
+        ]
+        if not selected:
+            raise ValueError(f"No telescopes match the asset list {asset_list}")
+        self._telescope_list = selected
+        self._logger.info(
+            f"Selected {len(self._telescope_list)} telescopes (from originally {_n_telescopes})"
+        )

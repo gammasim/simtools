@@ -722,6 +722,7 @@ def _collect_single_production_histogram_metrics(production_descriptor, array_na
         "subset_multiplicity": defaultdict(Counter),
         "simulated_event_count": 0,
         "triggered_event_count": 0,
+        "array_layouts": set(),
     }
     matched_references = sum(
         _collect_metrics_from_trigger_histogram_file(
@@ -757,6 +758,21 @@ def _collect_single_production_histogram_metrics(production_descriptor, array_na
     )
 
 
+def _add_array_layouts(array_layouts, layout_names, source):
+    """
+    Add the array layouts of one file to those of the production.
+
+    Used without an array layout selection, where all references are summed. Raises if the
+    production then holds several layouts (in one file or across files).
+    """
+    array_layouts.update(str(name) for name in layout_names)
+    if len(array_layouts) > 1:
+        raise ValueError(
+            f"Trigger histograms of this production (up to {source}) contain several array "
+            f"layouts ({', '.join(sorted(array_layouts))}); select one with --array_layout_name."
+        )
+
+
 def _collect_metrics_from_trigger_histogram_file(
     trigger_histogram_file, accumulators, array_names=None
 ):
@@ -771,6 +787,12 @@ def _collect_metrics_from_trigger_histogram_file(
         ],
     )
     metadata = tables[TRIGGER_HISTOGRAM_METADATA_TABLE]
+    if not array_names:
+        _add_array_layouts(
+            accumulators.setdefault("array_layouts", set()),
+            metadata["array_name"],
+            trigger_histogram_file,
+        )
     topology_counts = tables[TRIGGER_TOPOLOGY_COUNTS_TABLE]
     subset_histograms = tables[TRIGGER_SUBSET_HISTOGRAMS_TABLE]
     topology_rows_by_reference = table_handler.group_table_rows(topology_counts, "reference_id")

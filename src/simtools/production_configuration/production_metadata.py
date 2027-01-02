@@ -179,7 +179,7 @@ def build_simulation_job_metadata(args_dict, simulator, include_sct=True):
     ----------
     args_dict : dict
         Resolved ``simulate_prod`` application arguments.
-    simulator : simtools.runners.simulator.Simulator
+    simulator : simtools.chain.simulator.Simulator
         Simulator for the completed run.
     include_sct : bool, optional
         Include the SCT-presence catalog field when the resolved array elements are available.
@@ -227,7 +227,7 @@ def build_production_job_manifest(
     ----------
     args_dict : dict
         Resolved ``simulate_prod`` application arguments.
-    simulator : simtools.runners.simulator.Simulator
+    simulator : simtools.chain.simulator.Simulator
         Simulator for the completed and validated run.
     output_directory : str or pathlib.Path
         Directory containing the packaged output files.
@@ -479,6 +479,9 @@ def _build_selection_configuration(args_dict, simulator, atmosphere_configuratio
             if args_dict.get(key) is not None
         }
     )
+    if args_dict.get("source_offset") is not None and args_dict["source_offset"] > 0.0 * u.deg:
+        configuration["source_offset"] = args_dict["source_offset"]
+        configuration["source_position_angle"] = args_dict.get("source_position_angle", 0.0 * u.deg)
     return {key: value for key, value in configuration.items() if value is not None}
 
 

@@ -399,11 +399,6 @@ def test_make_output_paths(mock_plotter, io_handler):
     assert "test_output" in output_path.name
 
 
-def test_plot_method_unknown_plot(mock_plotter):
-    mock_plotter.plot(["unknown_plot"], {}, Path("test.pdf"))
-    assert len(mock_plotter.figures) == 0
-
-
 def test_plot_pedestals(mock_plotter):
     rng = np.random.default_rng(42)
     event = mock_plotter.event_data[0]
@@ -453,52 +448,6 @@ def test_plot_camera_image_and_histogram(mock_plotter):
         assert len(fig.axes) == 3
         assert fig.axes[2].get_xlabel() == "Distance from camera centre [m]"
         plt.close(fig)
-
-
-def test_plot_method_with_plots(mock_plotter):
-    with mock.patch("simtools.visualization.plot_simtel_events.plot_pixel_layout_with_image"):
-        mock_plotter.plot([SIGNALS], {}, Path("test.pdf"))
-        assert len(mock_plotter.figures) == 1
-        for fig in mock_plotter.figures:
-            plt.close(fig)
-
-
-def test_plot_method_with_save_png(mock_plotter):
-    with mock.patch("simtools.visualization.plot_simtel_events.plot_pixel_layout_with_image"):
-        with mock.patch("simtools.visualization.plot_simtel_events.save_figure"):
-            mock_plotter.plot(["time_traces"], {}, Path("test.pdf"), save_png=True, dpi=150)
-            assert len(mock_plotter.figures) == 1
-            for fig in mock_plotter.figures:
-                plt.close(fig)
-
-
-def test_save_method(mock_plotter, io_handler, tmp_path):
-    fig1, fig2 = plt.figure(), plt.figure()
-    mock_plotter.figures = [fig1, fig2]
-    output_file = tmp_path / "test_output.pdf"
-
-    with mock.patch(
-        "simtools.visualization.plot_simtel_events.MetadataCollector.dump"
-    ) as mock_dump:
-        mock_plotter.save({}, output_file)
-        mock_dump.assert_called_once()
-    assert output_file.exists()
-    assert Path(output_file).stat().st_size > 0
-
-    plt.close(fig1)
-    plt.close(fig2)
-
-
-def test_save_method_no_figures(mock_plotter, tmp_path):
-    output_file = tmp_path / "test_output.pdf"
-
-    with mock.patch("simtools.visualization.plot_simtel_events.pdf_report") as mock_save:
-        with mock.patch(
-            "simtools.visualization.plot_simtel_events.MetadataCollector.dump"
-        ) as mock_dump:
-            mock_plotter.save({}, output_file)
-            mock_save.assert_not_called()
-            mock_dump.assert_not_called()
 
 
 def test_generate_and_save_plots(mock_camera, io_handler, tmp_path):

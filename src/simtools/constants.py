@@ -12,11 +12,12 @@ SCHEMA_PATH = files("simtools") / "schemas"
 # Pinned to a tag (not ``main``) so that a stored URL resolves to fixed content.
 # Update when a new simtools release is tagged.
 SIMTOOLS_SCHEMA_REF = "v0.39.0"
+# Base URL of raw files in the simtools GitHub repository (followed by a git ref)
+SCHEMA_URL_BASE = "https://raw.githubusercontent.com/gammasim/simtools"
+# Path of the schema directory in the simtools GitHub repository
+SCHEMA_URL_PATH = "src/simtools/schemas"
 # Schema URL
-SCHEMA_URL = (
-    "https://raw.githubusercontent.com/gammasim/simtools/"
-    f"{SIMTOOLS_SCHEMA_REF}/src/simtools/schemas"
-)
+SCHEMA_URL = f"{SCHEMA_URL_BASE}/{SIMTOOLS_SCHEMA_REF}/{SCHEMA_URL_PATH}"
 # URL for files in the main branch of the GitHub repository
 GITHUB_BLOB_BASE = "https://github.com/gammasim/simtools/blob/main/"
 # Path to metadata jsonschema
@@ -26,6 +27,7 @@ PLOT_CONFIG_SCHEMA = SCHEMA_PATH / "plot_configuration.metaschema.yml"
 # Path to run time environment json schema
 RUN_TIME_ENVIRONMENT_SCHEMA = SCHEMA_PATH / "run_time_environment.schema.yml"
 SCIENCE_TEST_SCHEMA_PATH = SCHEMA_PATH / "science_tests"
+EXECUTION_BACKEND_SCHEMA_PATH = SCHEMA_PATH / "execution_backends"
 # Path to model parameter metaschema
 MODEL_PARAMETER_METASCHEMA = SCHEMA_PATH / "model_parameter.metaschema.yml"
 # Path to model parameter description metaschema
@@ -34,6 +36,8 @@ MODEL_PARAMETER_DESCRIPTION_METASCHEMA = (
 )
 # Path to sim_telarray meta-parameter metaschema
 SIM_TELARRAY_META_PARAMETER_METASCHEMA = SCHEMA_PATH / "sim_telarray_meta_parameter.metaschema.yml"
+# Placeholder for unavailable provenance metadata
+METADATA_UNAVAILABLE = "not_available"
 # Path to sim_telarray meta-parameter registry
 SIM_TELARRAY_META_PARAMETER_REGISTRY = SCHEMA_PATH / "sim_telarray_meta_parameters.schema.yml"
 # Path to model parameter schema files
@@ -101,6 +105,8 @@ RAY_TRACING_INSTRUMENT_INSTANCES = 20
 SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH = 77
 # Maximum value allowed for random seeds in CORSIKA
 CORSIKA_MAX_SEED = 900000000
+# Maximum number of core positions per shower: event ids are 100 * shower + core position.
+MAX_CORE_POSITIONS_PER_SHOWER = 100
 
 # Default repository URLs for simulations and computing resources
 DEFAULT_SIMULATIONS_REPO = "https://gitlab.cta-observatory.org/cta-science/simulations"
@@ -114,7 +120,7 @@ CORSIKA_LE_INTERACTION = "urqmd"
 CORSIKA_INTERACTION_TABLE_PATH = (
     "/workdir/external/simpipe/simulation_software/corsika7-interaction-tables/interaction-tables/"
 )
-# Default exponential factor for zenith-dependent total shower scaling.
+# Default exponential factor for zenith-dependent scaling of showers per grid point.
 # Derived by the LST team for a 4-LST array, likely different for other array layouts.
 ZENITH_ANGLE_SCALING_FACTOR_DEFAULT = 3.9781
 

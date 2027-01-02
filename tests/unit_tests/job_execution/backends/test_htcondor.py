@@ -14,7 +14,7 @@ from simtools.job_execution.backends.base import (
     BackendSubmissionError,
 )
 from simtools.job_execution.backends.htcondor import HTCondorBackend
-from simtools.job_execution.job import ExecutionOptions, JobSpec, SubmissionHandle
+from simtools.job_execution.job import ExecutionOptions, JobRuntime, JobSpec, SubmissionHandle
 
 
 def _raise_submission_error(*_args, **_kwargs):
@@ -269,6 +269,14 @@ def test_htcondor_environment_line_parsing():
     )
     with pytest.raises(BackendConfigurationError, match="empty environment key"):
         HTCondorBackend._parse_environment_line("=value", "environment")
+    assert HTCondorBackend._parse_environment_line("EMPTY=", "environment") == ("EMPTY", "")
+    assert HTCondorBackend._parse_environment_line(
+        "HTTP_PROXY=http://proxy:3128", "environment"
+    ) == ("HTTP_PROXY", "http://proxy:3128")
+    assert HTCondorBackend._parse_environment_line("DIR=a//b/", "environment") == (
+        "DIR",
+        "a//b/",
+    )
 
 
 @pytest.mark.parametrize(
@@ -325,6 +333,24 @@ def test_htcondor_load_reports_binding_errors(monkeypatch, module):
     monkeypatch.setitem(sys.modules, "htcondor2", module)
     with pytest.raises(BackendConfigurationError):
         HTCondorBackend()._load_htcondor()
+
+
+def test_htcondor_check_access_queries_schedd(mocker):
+    backend = HTCondorBackend()
+    mocker.patch.object(backend, "_load_htcondor")
+    backend._schedd = mocker.Mock()
+    backend._schedd.query.return_value = iter([])
+    backend.check_access()
+    backend._schedd.query.assert_called_once_with(limit=1, projection=["ClusterId"])
+
+
+def test_htcondor_check_access_reports_expired_credentials(mocker):
+    backend = HTCondorBackend()
+    mocker.patch.object(backend, "_load_htcondor")
+    backend._schedd = mocker.Mock()
+    backend._schedd.query.side_effect = RuntimeError("AUTHENTICATE:1003:Failed to authenticate")
+    with pytest.raises(BackendConfigurationError, match="Renew them"):
+        backend.check_access()
 
 
 def test_htcondor_submit_empty_job_list_returns_handle(tmp_test_directory):
@@ -807,3 +833,77 @@ def test_collect_reports_failed_workers(mocker, tmp_test_directory):
     )
     with pytest.raises(BackendExecutionError, match="worker failed"):
         backend.collect(submission)
+
+
+def test_held_process_diagnostic():
+    record = {
+        "ProcId": 2,
+        "JobStatus": 5,
+        "HoldReasonCode": 7,
+        "HoldReasonSubCode": 2,
+        "HoldReason": "Missing executable",
+    }
+    with pytest.raises(BackendExecutionError, match=r"17\.2 held \(7/2\): Missing executable"):
+        HTCondorBackend._check_held_processes([{"JobStatus": 1}, record], 17)
+
+
+def test_htcondor_declares_scheduler_capabilities():
+    backend = HTCondorBackend()
+    assert backend.name == "htcondor"
+    assert backend.supports_submit_only
+    assert backend.supports_resume
+    assert backend.supports_recovery
+    assert not backend.runs_on_submit_host
+
+
+def test_htcondor_submission_directories_lists_only_clusters(tmp_test_directory):
+    root = Path(tmp_test_directory)
+    for name in ("htcondor-b", "htcondor-a", "results"):
+        (root / name).mkdir()
+    assert HTCondorBackend.submission_directories(root) == [
+        root / "htcondor-a",
+        root / "htcondor-b",
+    ]
+    assert HTCondorBackend.submission_directories(root / "missing") == []
+
+
+def test_htcondor_retry_options_restore_configuration_without_event_log(tmp_test_directory):
+    submission = SubmissionHandle(
+        "htcondor",
+        Path(tmp_test_directory),
+        ("job",),
+        metadata={
+            "working_directory": "/data",
+            "request_cpus": 2,
+            "request_memory": None,
+            "extra_submit_attributes": {},
+            "log_path": "scheduler.log",
+            "indices": {"job": 0},
+        },
+    )
+    options = HTCondorBackend.retry_options(submission, Path(tmp_test_directory) / "retry")
+    assert options.backend == "htcondor"
+    assert options.work_dir == Path(tmp_test_directory) / "retry"
+    assert options.backend_config == {
+        "working_directory": "/data",
+        "request_cpus": 2,
+        "extra_submit_attributes": {},
+    }
+
+
+def test_htcondor_job_runtime_prefers_job_image():
+    config = {"container_image": "base.sif", "environment_file": "job.env"}
+    runtime = HTCondorBackend.job_runtime(config)
+    assert runtime == JobRuntime(container_image="base.sif", environment_file="job.env")
+    assert HTCondorBackend.job_runtime(config, {"container_image": "job.sif"}).container_image == (
+        "job.sif"
+    )
+    assert HTCondorBackend.job_runtime({}) == JobRuntime()
+
+
+def test_htcondor_high_priority_config_copies_configuration():
+    config = {"priority": 1, "request_cpus": 2}
+    prioritized = HTCondorBackend.high_priority_config(config)
+    assert prioritized["priority"] > config["priority"]
+    assert prioritized["request_cpus"] == 2
+    assert config["priority"] == 1

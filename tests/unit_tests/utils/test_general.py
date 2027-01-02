@@ -161,56 +161,6 @@ def test_change_dict_keys_case(caplog) -> None:
     assert "Input is not a proper dictionary" in caplog.text
 
 
-def test_validate_data_type():
-    test_cases = [
-        # Test exact data type match
-        ("int", 5, None, False, True),
-        ("int", 5.5, None, False, False),
-        ("float", 3.14, None, False, True),
-        ("str", "hello", None, False, True),
-        ("bool", True, None, False, True),
-        ("bool", 1, None, False, False),
-        ("int", None, int, False, True),
-        ("float", None, float, False, True),
-        ("str", None, str, False, True),
-        ("bool", None, bool, False, True),
-        # Test allow_subtypes=True
-        ("float", 5, None, True, True),
-        ("float", [1, 2, 3], None, True, True),
-        ("int", [1, 2, 3], None, True, True),
-        ("int", np.array([1, 2, 3]), None, True, True),
-        ("float", np.array([1.0, 2.0, 3.0]), None, True, True),
-        ("file", "hello", None, True, True),
-        ("string", "hello", None, True, True),
-        ("file", None, "object", True, True),  # 'file' type with None value
-        ("boolean", True, None, True, True),
-        ("boolean", 1, None, True, True),
-        ("boolean", 0, None, True, True),
-        ("int", None, np.uint8, True, True),  # Subtype of 'int'
-        ("float", None, int, True, True),  # 'int' can be converted to 'float'
-        ("list", [1, 2, 3], None, True, True),
-        ("dict", {"a": 1}, None, True, True),
-    ]
-
-    for reference_dtype, value, dtype, allow_subtypes, expected_result in test_cases:
-        gen._logger.debug(f"{reference_dtype} {value} {dtype} {allow_subtypes} {expected_result}")
-        assert (
-            value_conversion.validate_data_type(
-                reference_dtype=reference_dtype,
-                value=value,
-                dtype=dtype,
-                allow_subtypes=allow_subtypes,
-            )
-            is expected_result
-        )
-
-    with pytest.raises(ValueError, match=r"^Either value or dtype must be given"):
-        value_conversion.validate_data_type("int", None, None, False)
-
-    assert value_conversion.validate_data_type("int", 5.0) is False
-    assert value_conversion.validate_data_type("bool", 5) is False  # allow 0/1 to be booleans
-
-
 def test_convert_list_to_string():
     assert value_conversion.convert_list_to_string(None) is None
     assert value_conversion.convert_list_to_string("a") == "a"
@@ -233,16 +183,6 @@ def test_convert_list_to_string():
         )
         == "1 1 1 1 1 1 1 1 1 1 1"
     )
-    assert (
-        value_conversion.convert_list_to_string(
-            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-            comma_separated=False,
-            shorten_list=False,
-            collapse_list=True,
-        )
-        == "1"
-    )
-    assert value_conversion.convert_list_to_string([1, 2, 3], collapse_list=True) == "1 2 3"
     assert value_conversion.convert_list_to_string([1, 2, 3], shorten_list=True) == "1 2 3"
 
 
@@ -278,44 +218,6 @@ def test_convert_string_to_list():
     # import for list of dimensionless entries in model repository
     assert value_conversion.convert_string_to_list(",") == ["", ""]
     assert value_conversion.convert_string_to_list(" , , ") == ["", "", ""]
-
-
-def test_convert_keys_in_dict_to_lowercase():
-
-    # Test with a simple dictionary.
-    input_data = {"Key1": "value1", "Key2": "value2"}
-    expected_output = {"key1": "value1", "key2": "value2"}
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
-
-    # Test with a nested dictionary.
-    input_data = {"Key1": {"NestedKey1": "value1"}, "Key2": "value2"}
-    expected_output = {"key1": {"nestedkey1": "value1"}, "key2": "value2"}
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
-
-    # Test with a dictionary containing a list.
-    input_data = {"Key1": ["Value1", {"NestedKey1": "value1"}], "Key2": "value2"}
-    expected_output = {"key1": ["Value1", {"nestedkey1": "value1"}], "key2": "value2"}
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
-
-    # Test with a list of dictionaries.
-    input_data = [{"Key1": "value1"}, {"Key2": "value2"}]
-    expected_output = [{"key1": "value1"}, {"key2": "value2"}]
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
-
-    # Test with a non-dictionary input.
-    input_data = "String"
-    expected_output = "String"
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
-
-    # Test with an empty dictionary.
-    input_data = {}
-    expected_output = {}
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
-
-    # Test with a dictionary containing mixed types.
-    input_data = {"Key1": 123, "Key2": [1, 2, 3], "Key3": {"NestedKey1": "value1"}}
-    expected_output = {"key1": 123, "key2": [1, 2, 3], "key3": {"nestedkey1": "value1"}}
-    assert value_conversion.convert_keys_in_dict_to_lowercase(input_data) == expected_output
 
 
 def test_resolve_file_patterns(tmp_test_directory):
@@ -542,6 +444,21 @@ def test_load_environment_variables(tmp_test_directory, monkeypatch):
     assert result.get("external_var") == "external_value"
 
 
+def test_load_environment_variables_keeps_values_verbatim(tmp_test_directory, monkeypatch):
+    monkeypatch.setenv("SIMTOOLS_OUTPUT_PATH", "/data/run#3")
+    monkeypatch.setenv("SIMTOOLS_BACKEND_CONFIG", '{"queue": "long"}')
+    monkeypatch.setenv("SIMTOOLS_EMPTY_VALUE", "")
+    result = gen.load_environment_variables(
+        str(tmp_test_directory / "non_existent.env"),
+        ["output_path", "backend_config", "empty_value"],
+    )
+    assert result == {
+        "output_path": "/data/run#3",
+        "backend_config": '{"queue": "long"}',
+        "empty_value": "",
+    }
+
+
 def test_find_executable_in_dir(tmp_test_directory) -> None:
     executable_file = tmp_test_directory / "test_executable"
     with open(executable_file, "w", encoding="utf-8") as f:
@@ -594,3 +511,28 @@ def test_ensure_string_lists():
     # Tests that integers (non-iterable) raise a TypeError, as per list() behavior
     with pytest.raises(TypeError):
         value_conversion.ensure_string_lists(123)
+
+
+def test_find_file_prefers_given_location_over_current_directory(
+    tmp_test_directory, monkeypatch
+) -> None:
+    location = tmp_test_directory / "config"
+    working_directory = tmp_test_directory / "working"
+    location.mkdir()
+    working_directory.mkdir()
+    (location / "mirror_list.ecsv").write_text("exported model file", encoding="utf-8")
+    (working_directory / "mirror_list.ecsv").write_text("stale file", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
+
+    assert gen.find_file("mirror_list.ecsv", location) == location / "mirror_list.ecsv"
+
+
+def test_find_file_falls_back_to_current_directory(tmp_test_directory, monkeypatch) -> None:
+    location = tmp_test_directory / "config"
+    working_directory = tmp_test_directory / "working"
+    location.mkdir()
+    working_directory.mkdir()
+    (working_directory / "mirror_list.ecsv").write_text("local file", encoding="utf-8")
+    monkeypatch.chdir(working_directory)
+
+    assert gen.find_file("mirror_list.ecsv", location) == Path("mirror_list.ecsv")

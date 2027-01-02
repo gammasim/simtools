@@ -155,3 +155,20 @@ def test_post_parse_allows_production_metadata_without_layout_selection(mocker):
     )
 
     parser.error.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "event_data", [["--event_data_files", "a*.fits.zst"], ["--event_data_directory", "events"]]
+)
+@pytest.mark.parametrize(
+    "option", [["--job_grid_file", "job_grid.ecsv"], ["--require_complete_runs"]]
+)
+def test_post_parse_rejects_job_grid_options_without_production_path(event_data, option, capsys):
+    parser = CommandLineParser()
+    parser.add_argument_definitions(write_trigger_histograms._ARGUMENTS)
+    args = parser.parse_args([*event_data, *option])
+
+    with pytest.raises(SystemExit):
+        write_trigger_histograms._post_parse(args.__dict__, {"output_path": "cli"}, parser)
+
+    assert f"'{option[0]}' requires '--production_path'" in capsys.readouterr().err

@@ -34,7 +34,7 @@ dependencies = [
   "jsonschema",
   "matplotlib",
   "numpy",
-  "obdeect>=0.18",
+  "obdeect==0.21",
   "packaging",
   "particle",
   "pillow",
@@ -75,6 +75,7 @@ urls.documentation = "https://gammasim.github.io/simtools/"
 urls.repository = "https://github.com/gammasim/simtools"
 scripts.simtools-analyze-flasher-dc = "simtools.applications.analyze_flasher_dc:main"
 scripts.simtools-analyze-flasher-response = "simtools.applications.analyze_flasher_response:main"
+scripts.simtools-analyze-pedestals = "simtools.applications.analyze_pedestals:main"
 scripts.simtools-compare-atmospheres = "simtools.applications.compare_atmospheres:main"
 scripts.simtools-compare-productions = "simtools.applications.compare_productions:main"
 scripts.simtools-compare-science-results = "simtools.applications.compare_science_results:main"
@@ -139,6 +140,7 @@ scripts.simtools-production-derive-monte-carlo-statistics = """\
   """
 scripts.simtools-production-generate-grid = "simtools.applications.production_generate_grid:main"
 scripts.simtools-production-select-files = "simtools.applications.production_select_files:main"
+scripts.simtools-report-science-tests = "simtools.applications.report_science_tests:main"
 scripts.simtools-run-application = "simtools.applications.run_application:main"
 scripts.simtools-run-science-tests = "simtools.applications.run_science_tests:main"
 scripts.simtools-simulate-flasher = "simtools.applications.simulate_flasher:main"
@@ -150,11 +152,16 @@ scripts.simtools-submit-data-from-external = "simtools.applications.submit_data_
 scripts.simtools-submit-model-parameter-from-external = """\
   simtools.applications.submit_model_parameter_from_external:main\
   """
+scripts.simtools-validate-calibration-devices = "simtools.applications.validate_calibration_devices:main"
 scripts.simtools-validate-file-using-schema = "simtools.applications.validate_file_using_schema:main"
+scripts.simtools-validate-mirror-structure = "simtools.applications.validate_mirror_structure:main"
 scripts.simtools-validate-optics = "simtools.applications.validate_optics:main"
 scripts.simtools-validate-pulse-response = "simtools.applications.validate_pulse_response:main"
 scripts.simtools-validate-repository-consistency = "simtools.applications.validate_repository_consistency:main"
+scripts.simtools-validate-site-parameters = "simtools.applications.validate_site_parameters:main"
 scripts.simtools-validate-telescope-throughput = "simtools.applications.validate_telescope_throughput:main"
+scripts.simtools-validate-transmission = "simtools.applications.validate_transmission:main"
+scripts.simtools-write-image-parameters = "simtools.applications.write_image_parameters:main"
 scripts.simtools-write-production-metadata = "simtools.applications.write_production_metadata:main"
 scripts.simtools-write-reduced-event-lists = "simtools.applications.write_reduced_event_lists:main"
 scripts.simtools-write-trigger-histograms = "simtools.applications.write_trigger_histograms:main"
@@ -167,6 +174,7 @@ package-data.simtools = [
   "resources/*.json",
   "resources/*.yml",
   "schemas/*.yml",
+  "schemas/execution_backends/*.yml",
   "schemas/input/*.yml",
   "schemas/model_parameters/*.yml",
   "schemas/science_tests/*.yml",
@@ -379,7 +387,9 @@ root_packages = [
   "simtools.application",
   "simtools.applications",
   "simtools.atmosphere",
+  "simtools.build_catalog",
   "simtools.camera",
+  "simtools.chain",
   "simtools.configuration",
   "simtools.corsika",
   "simtools.data_model",
@@ -390,18 +400,18 @@ root_packages = [
   "simtools.model",
   "simtools.model_repository",
   "simtools.simulation_software",
+  "simtools.parameter_setting",
   "simtools.production_configuration",
   "simtools.ray_tracing",
   "simtools.reporting",
-  "simtools.runners",
   "simtools.runtime",
   "simtools.science_tests",
   "simtools.sim_events",
   "simtools.simtel",
-  "simtools.simulation",
   "simtools.testing",
   "simtools.utils",
   "simtools.visualization",
+  "simtools.workflows",
 ]
 
 [[tool.importlinter.contracts]]
@@ -410,11 +420,14 @@ type = "layers"
 layers = [
   "simtools.applications",
   "simtools.application : simtools.configuration : simtools.testing",
-  "simtools.science_tests : simtools.production_configuration : simtools.reporting : simtools.runners",
+  """\
+  simtools.science_tests : simtools.production_configuration : simtools.reporting : simtools.chain : \
+  simtools.workflows : simtools.parameter_setting\
+  """,
   "simtools.simulation_software",
   """\
   simtools.corsika : simtools.simtel : simtools.ray_tracing : simtools.camera : simtools.job_execution : \
-  simtools.simulation : simtools.atmosphere\
+  simtools.atmosphere : simtools.build_catalog\
   """,
   "simtools.visualization",
   "simtools.model : simtools.model_repository : simtools.layout",
@@ -422,6 +435,15 @@ layers = [
   "simtools.histogram",
   "simtools.utils",
 ]
+
+[[tool.importlinter.contracts]]
+name = "execution backends are selected through the registry"
+type = "protected"
+protected_modules = [
+  "simtools.job_execution.backends.htcondor",
+  "simtools.job_execution.backends.local",
+]
+allowed_importers = [ "simtools.job_execution.backends.registry" ]
 
 [[tool.importlinter.contracts]]
 name = "visualization receives model and engine data"

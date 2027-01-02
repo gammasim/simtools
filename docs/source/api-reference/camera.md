@@ -27,10 +27,10 @@ etc.) are required inputs.
    :members:
 ```
 
-### flasher_dc_photons
+### flasher_dc_pixel_map
 
 ```{eval-rst}
-.. automodule:: simtools.camera.flasher_dc_photons
+.. automodule:: simtools.camera.flasher_dc_pixel_map
    :members:
 ```
 
@@ -58,6 +58,13 @@ Camera-window transmittance derived from the measured camera filter.
 
 ```{eval-rst}
 .. automodule:: simtools.camera.window_transmittance
+   :members:
+```
+
+## flasher_camera_response
+
+```{eval-rst}
+.. automodule:: simtools.camera.flasher_camera_response
    :members:
 ```
 
@@ -127,5 +134,12 @@ same reference interpretation; its common-multiplicity requirement applies to th
 
 ```{eval-rst}
 .. automodule:: simtools.camera.backends.obdeect.array_trigger
+   :members:
+```
+
+## image_parameters
+
+```{eval-rst}
+.. automodule:: simtools.camera.image_parameters
    :members:
 ```

@@ -17,7 +17,10 @@ from simtools.simtel.nsb_trigger_calculator import (
     extract_run_number,
     extract_threshold,
 )
-from simtools.simtel.telescope_trigger_rates import telescope_trigger_rates
+from simtools.simtel.telescope_trigger_rates import (
+    NoTriggeredEventsError,
+    telescope_trigger_rates_with_errors,
+)
 from simtools.visualization import visualize
 
 _logger = logging.getLogger(__name__)
@@ -213,13 +216,23 @@ def _group_fits_files_by_threshold_and_run(proton_dir):
 
 
 def _calculate_proton_statistics_for_threshold(run_files, args, context):
-    """Calculate mean proton trigger rate and error for one threshold."""
+    """
+    Calculate mean proton trigger rate and error for one threshold.
+
+    The error is the larger of the propagated statistical error of the run rates and
+    the standard error of their scatter.
+    """
     run_rates = {}
+    run_errors = {}
 
     for run, fits_file in sorted(run_files.items()):
-        rate = _calculate_proton_rate_for_file(fits_file, args, context)
-        if rate is not None:
-            run_rates[run] = rate
+        result = _calculate_proton_rate_for_file(fits_file, args, context)
+        if result is not None:
+            run_rates[run], run_errors[run] = result
+
+    lost_files = [str(run_files[run]) for run in sorted(run_files) if run not in run_rates]
+    if lost_files:
+        raise ValueError(f"Proton rate failed for {len(lost_files)} run file(s): {lost_files}")
 
     rates = list(run_rates.values())
     if not rates:
@@ -230,14 +243,15 @@ def _calculate_proton_statistics_for_threshold(run_files, args, context):
             "num_runs": 0,
         }
 
-    error_hz = 0
+    statistical_error = np.sqrt(np.sum(np.square(list(run_errors.values())))) / len(rates)
+    scatter_error = 0.0
     if len(rates) > 1:
-        error_hz = np.std(rates, ddof=1) / np.sqrt(len(rates))
+        scatter_error = np.std(rates, ddof=1) / np.sqrt(len(rates))
 
     return {
         "runs": run_rates,
         "rate_hz": float(np.mean(rates)),
-        "error_hz": float(error_hz),
+        "error_hz": float(max(statistical_error, scatter_error)),
         "num_runs": len(rates),
     }
 
@@ -255,8 +269,8 @@ def _calculate_proton_rate_for_file(fits_file, args, context):
 
     Returns
     -------
-    float
-        Trigger rate in Hz, or None if calculation fails.
+    tuple of float or None
+        Trigger rate and its statistical error in Hz, or None if the calculation fails.
     """
     if not args.get("telescope"):
         _logger.warning("No telescope configuration provided")
@@ -266,25 +280,20 @@ def _calculate_proton_rate_for_file(fits_file, args, context):
     trigger_args.update({"event_data_file": str(fits_file), "plot_histograms": False})
 
     try:
-        results = telescope_trigger_rates(trigger_args, context=context)
+        results = telescope_trigger_rates_with_errors(trigger_args, context=context)
 
         if results:
-            array_name = next(iter(results.keys()))
-            rate_with_units = results[array_name]
-            return rate_with_units.to(u.Hz).value
+            rate, error = next(iter(results.values()))
+            return rate.to_value(u.Hz), error.to_value(u.Hz)
 
         return None
 
-    except TypeError as e:
-        if "NoneType" in str(e):
-            _logger.info(f"No triggered event data found in {fits_file}; using 0 Hz")
-            return 0.0
+    except NoTriggeredEventsError:
+        _logger.info(f"No triggered event data found in {fits_file}; using 0 Hz")
+        return 0.0, 0.0
 
-        _logger.debug(f"Error calculating rate for {fits_file}: {e}")
-        return None
-
-    except (OSError, KeyError, ValueError, AttributeError) as e:
-        _logger.debug(f"Error calculating rate for {fits_file}: {e}")
+    except (OSError, KeyError, ValueError, TypeError, AttributeError) as e:
+        _logger.warning(f"Error calculating proton rate for {fits_file}: {e}")
         return None
 
 
@@ -344,6 +353,7 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
     thresholds = sorted(set(nsb_stats.keys()) | set(proton_stats.keys()))
     nsb_error_column = "NSB error (Hz)"
     nsb_rate_column = "NSB rate (Hz)"
+    nsb_upper_limit_column = "NSB upper limit (Hz)"
     proton_error_column = "Proton error (Hz)"
     proton_rate_column = "Proton rate (Hz)"
 
@@ -356,6 +366,10 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
             ],
             nsb_error_column: [
                 nsb_stats[threshold]["error_hz"] if threshold in nsb_stats else np.nan
+                for threshold in thresholds
+            ],
+            nsb_upper_limit_column: [
+                nsb_stats[threshold]["upper_limit_hz"] if threshold in nsb_stats else np.nan
                 for threshold in thresholds
             ],
             proton_rate_column: [
@@ -372,6 +386,7 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
     for column_name in (
         nsb_rate_column,
         nsb_error_column,
+        nsb_upper_limit_column,
         proton_rate_column,
         proton_error_column,
     ):
@@ -382,7 +397,7 @@ def _write_bias_curve_ecsv(nsb_stats, proton_stats, output_file):
     table.write(output_file, format="ascii.ecsv", overwrite=True)
 
 
-def fit_bias_curve(thresholds, rates):
+def fit_bias_curve(thresholds, rates, errors=None):
     """
     Fit log10(rate) as a linear function of threshold.
 
@@ -392,6 +407,9 @@ def fit_bias_curve(thresholds, rates):
         Trigger thresholds.
     rates : array-like
         Trigger rates; only finite positive values are used.
+    errors : array-like, optional
+        Rate errors. If given, each point is weighted by the inverse of its error
+        in log10(rate).
 
     Returns
     -------
@@ -399,14 +417,51 @@ def fit_bias_curve(thresholds, rates):
         Valid thresholds and fit coefficients (slope, intercept), or None if
         fewer than two distinct finite thresholds have corresponding finite,
         positive rates.
+
+    Raises
+    ------
+    ValueError
+        If errors are given and a fitted rate has no finite positive error.
+    """
+    fit = _fit_log_linear(thresholds, rates, errors)
+    return None if fit is None else fit[:2]
+
+
+def _fit_log_linear(thresholds, rates, errors=None):
+    """
+    Fit log10(rate) versus threshold, optionally weighted by the rate errors.
+
+    Returns
+    -------
+    tuple or None
+        Valid thresholds, coefficients (slope, intercept) and their covariance matrix
+        (None for an unweighted fit), or None if fewer than two distinct valid thresholds.
     """
     thresholds = np.asarray(thresholds, dtype=float)
     rates = np.asarray(rates, dtype=float)
-    valid = np.isfinite(thresholds) & np.isfinite(rates) & (rates > 0)
+    finite = np.isfinite(thresholds)
+    valid = finite & np.isfinite(rates) & (rates > 0)
+    if np.any(finite & ~valid):
+        _logger.info(
+            "Thresholds without a positive rate are not fitted: "
+            f"{thresholds[finite & ~valid].tolist()}"
+        )
     fit_thresholds = thresholds[valid]
     if len(np.unique(fit_thresholds)) < 2:
         return None
-    return fit_thresholds, np.polyfit(fit_thresholds, np.log10(rates[valid]), 1)
+    log_rates = np.log10(rates[valid])
+    if errors is None:
+        return fit_thresholds, np.polyfit(fit_thresholds, log_rates, 1), None
+    log_errors = np.asarray(errors, dtype=float)[valid] / (rates[valid] * np.log(10.0))
+    if not np.all(np.isfinite(log_errors) & (log_errors > 0)):
+        raise ValueError(
+            "Weighted bias-curve fit needs finite positive errors for all fitted rates; "
+            f"thresholds {fit_thresholds.tolist()}, errors in log10(rate) {log_errors.tolist()}"
+        )
+    coefficients, covariance = np.polyfit(
+        fit_thresholds, log_rates, 1, w=1.0 / log_errors, cov="unscaled"
+    )
+    return fit_thresholds, coefficients, covariance
 
 
 def _calculate_trigger_threshold(args, nsb_stats, proton_stats):
@@ -444,21 +499,30 @@ def _calculate_trigger_threshold(args, nsb_stats, proton_stats):
         (proton_stats, scaling_factor * intersection_fraction),
     ):
         thresholds = sorted(stats)
-        fit = fit_bias_curve(
-            thresholds, [scale * stats[threshold]["rate_hz"] for threshold in thresholds]
+        fit = _fit_log_linear(
+            thresholds,
+            [scale * stats[threshold]["rate_hz"] for threshold in thresholds],
+            [scale * stats[threshold]["error_hz"] for threshold in thresholds],
         )
         if fit is None:
             raise ValueError("At least two finite positive rates per curve are required.")
         fits.append(fit)
 
-    _, nsb_fit = fits[0]
-    _, proton_fit = fits[1]
+    _, nsb_fit, nsb_covariance = fits[0]
+    _, proton_fit, proton_covariance = fits[1]
     slope_difference = nsb_fit[0] - proton_fit[0]
     if np.isclose(slope_difference, 0):
         raise ValueError("Could not find intersection point between parallel fitted curves.")
 
     trigger_threshold = (proton_fit[1] - nsb_fit[1]) / slope_difference
-    _logger.info(f"Calculated trigger threshold: {trigger_threshold}")
+    # Derivatives of the intersection with respect to (slope, intercept) of each fit.
+    nsb_gradient = np.array([-trigger_threshold, -1.0]) / slope_difference
+    proton_gradient = np.array([trigger_threshold, 1.0]) / slope_difference
+    threshold_error = np.sqrt(
+        nsb_gradient @ nsb_covariance @ nsb_gradient
+        + proton_gradient @ proton_covariance @ proton_gradient
+    )
+    _logger.info(f"Calculated trigger threshold: {trigger_threshold} +- {threshold_error}")
     return float(trigger_threshold)
 
 
@@ -650,7 +714,7 @@ def _add_bias_curve_series(data, styles, stats, scale, label, marker, color):
         dtype=[("threshold", float), ("rate", float), ("error", float)],
     )
     styles[label] = {"color": color, "marker": marker, "linestyle": "None"}
-    fit = fit_bias_curve(thresholds, rates)
+    fit = fit_bias_curve(thresholds, rates, errors)
     if fit is None:
         _logger.info(
             "Skipping log-linear fit: need at least two distinct thresholds with "

@@ -9,7 +9,7 @@ import packaging.version
 from astropy.table import Table
 
 from simtools.constants import SCHEMA_PATH
-from simtools.io import ascii_handler, legacy_data_handler
+from simtools.io import ascii_handler
 from simtools.model_repository.reader import resolve_model_reader
 from simtools.runtime.context import RunContext
 from simtools.utils import value_conversion
@@ -82,13 +82,11 @@ def read_table_data(config, data_path=None, model_reader=None, *, context=None):
 
 
 def _read_table_file(table_config, data_path):
-    """Read one configured legacy or ECSV table file."""
+    """Read one configured ECSV table file."""
     file_name = table_config["file_name"]
     if data_path is not None and not table_config.get("ignore_table_data_path", False):
         file_name = Path(data_path) / file_name
     _logger.info(f"Reading tabular data from {file_name}")
-    if "legacy" in table_config.get("type", ""):
-        return legacy_data_handler.read_legacy_data_as_table(file_name, table_config["type"])
     if Path(file_name).suffix.lower() != ".ecsv":
         raise ValueError(f"Model table files must use ECSV format: {file_name}")
     return Table.read(file_name, format="ascii.ecsv")

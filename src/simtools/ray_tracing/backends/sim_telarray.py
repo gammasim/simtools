@@ -19,8 +19,8 @@ from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.backends.interface import image_file_name
 from simtools.ray_tracing.psf_analysis import PSFImage
 from simtools.runtime.context import RunContext
+from simtools.simtel.model_writer import get_model_writer
 from simtools.simtel.simulator_ray_tracing import SimulatorRayTracing
-from simtools.simulation.configuration import get_model_writer
 from simtools.utils.geometry import telescope_pointing
 
 
@@ -166,7 +166,7 @@ class SimtelBackend:
             containment_fraction=containment_fraction,
             context=self.context,
         )
-        image.process_photon_list(photons_file, use_rx)
+        image.process_photon_list(photons_file, use_rx, request.photon_extras)
         if not save_photons:
             for file in (photons_file_lis, photons_file_gz, stars_file):
                 file.unlink(missing_ok=True)

@@ -32,6 +32,7 @@ from simtools.production_configuration.production_file_selection import (
     discover_product_manifests,
     get_manifest_schema_metadata,
     normalize_for_comparison,
+    reject_missing_runs,
     select_file_groups,
     selection_summary,
     stable_configuration_hash,
@@ -806,6 +807,7 @@ def _write_production_selection_products(args_dict, context=None):
         selections=args_dict.get(_SELECT_KEY),
         file_type=_REDUCED_EVENT_DATA,
         require_complete_runs=args_dict.get("require_complete_runs", False),
+        job_grid_file=args_dict.get("job_grid_file"),
     )
     _logger.info("\n%s", selection_summary(selection_result))
     if not selection_result[_GROUPS_KEY]:
@@ -1229,11 +1231,13 @@ def validate_derived_workflow(applications):
 
 def validate_derived_products(configuration):
     """Check histogram metadata, run coverage, and source freshness without publishing it."""
-    groups = select_file_groups(
+    selection_result = select_file_groups(
         configuration[_PRODUCTION_PATH_KEY],
         selections=configuration.get(_SELECT_KEY),
-        require_complete_runs=True,
-    )[_GROUPS_KEY]
+        job_grid_file=configuration.get("job_grid_file"),
+    )
+    reject_missing_runs(selection_result)
+    groups = selection_result[_GROUPS_KEY]
     products = discover_product_manifests(configuration["output_path"], _TRIGGER_HISTOGRAMS)
     by_key = {}
     for product in products:

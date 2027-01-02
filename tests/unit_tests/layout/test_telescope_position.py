@@ -63,13 +63,13 @@ def test_str(crs_wgs84, crs_local, crs_utm):
     assert _tcors == (_test_string + altitude)
     tel.convert_all(crs_local=crs_local, crs_wgs84=crs_wgs84)
     _tcors = tel.__str__()
-    _test_string += "\t Longitude: 28.76262 Latitude: -17.89177"
+    _test_string += "\t Latitude: 28.76262 Longitude: -17.89177"
     assert _tcors == (_test_string + altitude)
     tel.convert_all(crs_local=crs_local, crs_wgs84=crs_wgs84, crs_utm=crs_utm)
     _tcors = tel.__str__()
     _test_string = "LSTN-01\t Ground x(->North): 50.00 y(->West): -25.00"
     _test_string += "\t UTM East: 217635.45 UTM North: 3185116.68"
-    _test_string += "\t Longitude: 28.76262 Latitude: -17.89177"
+    _test_string += "\t Latitude: 28.76262 Longitude: -17.89177"
     assert _tcors == (_test_string + altitude)
 
 

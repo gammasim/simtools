@@ -27,7 +27,12 @@ def simulator_instance(run_context):
     inst.io_handler = inst.context.paths
     inst.label = "test"
     inst._seed_pair = (11, 13)
-    writer = LightEmissionConfigWriter(inst)
-    writer._logger = inst._logger
-    inst.configuration_writers = {"light_emission": writer}
     return inst
+
+
+@pytest.fixture
+def light_emission_writer(simulator_instance):
+    """LightEmission configuration writer of the simulation."""
+    writer = LightEmissionConfigWriter(simulator_instance)
+    writer._logger = simulator_instance._logger
+    return writer

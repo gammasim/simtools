@@ -13,14 +13,14 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from simtools.constants import SCIENCE_TEST_SCHEMA_PATH
+from simtools.constants import EXECUTION_BACKEND_SCHEMA_PATH
 from simtools.data_model import schema
 from simtools.job_execution.backends.base import (
     BackendConfigurationError,
     BackendExecutionError,
     BackendSubmissionError,
 )
-from simtools.job_execution.job import JobResult, SubmissionHandle
+from simtools.job_execution.job import ExecutionOptions, JobResult, JobRuntime, SubmissionHandle
 from simtools.job_execution.worker import decode_worker_value, validate_job_id, write_job_payload
 
 logger = logging.getLogger(__name__)
@@ -42,6 +42,11 @@ _CONFIG_KEYS = {
     "extra_submit_attributes",
     "log_path",
 }
+# Configuration restored for retries; a retry writes its own scheduler event log.
+_RETRY_CONFIG_KEYS = ("working_directory", *sorted(_CONFIG_KEYS - {"log_path"}))
+_SUBMISSION_PREFIX = "htcondor-"
+# Scheduler priority of jobs that must start before queued production jobs.
+_HIGH_PRIORITY = 1_000_000
 _REQUEST_CPUS_ERROR = "request_cpus must be a positive integer."
 _PRIORITY_ERROR = "priority must be an integer."
 _DEFAULT_CONTAINER_PYTHON = "python"
@@ -52,7 +57,11 @@ _CONTAINER_LAUNCHER = "/usr/bin/env"
 class HTCondorBackend:
     """Submit one HTCondor process for every job specification."""
 
+    name = "htcondor"
     supports_submit_only = True
+    supports_resume = True
+    supports_recovery = True
+    runs_on_submit_host = False
 
     def __init__(self):
         self._htcondor = None
@@ -76,6 +85,94 @@ class HTCondorBackend:
             ) from exc
         return htcondor
 
+    def check_access(self):
+        """Confirm that the schedd accepts an authenticated query.
+
+        Credentials are only verified on the first query, so this cheap query (at most one
+        job record) reveals expired tickets before any cluster is submitted.
+
+        Raises
+        ------
+        BackendConfigurationError
+            The schedd cannot be reached or rejects every authentication method.
+        """
+        self._load_htcondor()
+        try:
+            list(self._schedd.query(limit=1, projection=["ClusterId"]))
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            raise BackendConfigurationError(
+                "Cannot access the HTCondor schedd with the current credentials. Renew them "
+                f"(for example with kinit) and retry: {exc}"
+            ) from exc
+
+    @staticmethod
+    def job_runtime(config, resources=None):
+        """Return the container image and environment file of HTCondor jobs.
+
+        Parameters
+        ----------
+        config : dict
+            HTCondor backend configuration.
+        resources : dict or None
+            Resources of one job; its ``container_image`` overrides the configured image.
+
+        Returns
+        -------
+        JobRuntime
+            Container image and environment file, or None for those not configured.
+        """
+        image = (resources or {}).get("container_image", config.get("container_image"))
+        return JobRuntime(
+            container_image=image or None,
+            environment_file=config.get("environment_file") or None,
+        )
+
+    @staticmethod
+    def high_priority_config(config):
+        """Return a copy of a configuration with the highest scheduler job priority."""
+        return dict(config) | {"priority": _HIGH_PRIORITY}
+
+    @staticmethod
+    def submission_directories(root):
+        """Return the cluster directories below a work-directory root.
+
+        Parameters
+        ----------
+        root : pathlib.Path
+            Work directory given to ``submit``.
+
+        Returns
+        -------
+        list[pathlib.Path]
+            Sorted cluster directories.
+        """
+        return sorted(Path(root).glob(f"{_SUBMISSION_PREFIX}*"))
+
+    @staticmethod
+    def retry_options(submission, work_dir):
+        """Return options resubmitting jobs with the configuration of a submission.
+
+        Parameters
+        ----------
+        submission : SubmissionHandle
+            Original submission whose metadata holds its backend configuration.
+        work_dir : pathlib.Path
+            Work-directory root of the retry cluster.
+
+        Returns
+        -------
+        ExecutionOptions
+            HTCondor options without the original event log.
+        """
+        backend_config = {
+            key: submission.metadata[key]
+            for key in _RETRY_CONFIG_KEYS
+            if submission.metadata.get(key) is not None
+        }
+        return ExecutionOptions(
+            backend=HTCondorBackend.name, work_dir=Path(work_dir), backend_config=backend_config
+        )
+
     @staticmethod
     def _validate_config(config):
         unknown = set(config) - _CONFIG_KEYS
@@ -92,7 +189,7 @@ class HTCondorBackend:
         HTCondorBackend._validate_paths(config)
         schema.validate_dict_using_schema(
             config,
-            schema_file=SCIENCE_TEST_SCHEMA_PATH / "htcondor_backend.schema.yml",
+            schema_file=EXECUTION_BACKEND_SCHEMA_PATH / "htcondor_backend.schema.yml",
             offline=True,
         )
 
@@ -266,7 +363,9 @@ class HTCondorBackend:
         value = HTCondorBackend._strip_environment_comment(value).strip().strip("\"'")
         if not key:
             raise BackendConfigurationError(f"Invalid empty environment key in {path}.")
-        value = os.path.expandvars(str(Path(value).expanduser()))
+        if value.startswith("~"):
+            value = str(Path(value).expanduser())
+        value = os.path.expandvars(value)
         return key, value
 
     @staticmethod
@@ -354,7 +453,7 @@ class HTCondorBackend:
         jobs = self._prepare_jobs(job_specs, options, config)
         if not jobs:
             return SubmissionHandle(
-                backend="htcondor",
+                backend=HTCondorBackend.name,
                 work_dir=Path(options.work_dir or Path.cwd()),
                 job_ids=(),
             )
@@ -460,7 +559,7 @@ class HTCondorBackend:
         root = Path(options.work_dir or Path.cwd() / "simtools-jobs").expanduser().resolve()
         root.mkdir(parents=True, exist_ok=True)
         HTCondorBackend._validate_work_root(root)
-        work_dir = root / f"htcondor-{uuid.uuid4().hex}"
+        work_dir = root / f"{_SUBMISSION_PREFIX}{uuid.uuid4().hex}"
         HTCondorBackend._create_shared_directory(work_dir, mode=0o2750)
         for directory in (
             work_dir / "inputs",
@@ -661,7 +760,7 @@ class HTCondorBackend:
         first_proc = int(first_proc)
         process_ids = {job.job_id: first_proc + index for index, job in enumerate(jobs)}
         return SubmissionHandle(
-            backend="htcondor",
+            backend=HTCondorBackend.name,
             work_dir=work_dir,
             job_ids=tuple(job.job_id for job in jobs),
             scheduler_id=cluster_id,
@@ -892,6 +991,18 @@ class HTCondorBackend:
             or any(not Path(path).exists() for path in outputs.get(job_id, ()))
         }
 
+    @staticmethod
+    def _check_held_processes(queued, cluster):
+        """Stop collection on held jobs without cancelling or releasing them."""
+        for record in queued:
+            if record.get("JobStatus") == 5:
+                code = record.get("HoldReasonCode")
+                subcode = record.get("HoldReasonSubCode")
+                raise BackendExecutionError(
+                    f"HTCondor job {cluster}.{record.get('ProcId')} held ({code}/{subcode}): "
+                    f"{record.get('HoldReason')}. Resolve the hold before collecting again."
+                )
+
     def is_finished(self, submission):
         """Confirm every submitted process has left the queue and reached a terminal state.
 
@@ -922,13 +1033,28 @@ class HTCondorBackend:
         self._load_htcondor()
         constraint = f"ClusterId == {int(submission.scheduler_id)}"
         try:
-            if list(self._schedd.query(constraint=constraint, projection=["ProcId"])):
+            queued = list(
+                self._schedd.query(
+                    constraint=constraint,
+                    projection=[
+                        "ProcId",
+                        "JobStatus",
+                        "HoldReason",
+                        "HoldReasonCode",
+                        "HoldReasonSubCode",
+                    ],
+                )
+            )
+            if queued:
+                self._check_held_processes(queued, submission.scheduler_id)
                 return False
             history = list(
                 self._schedd.history(
                     constraint=constraint, projection=["ProcId", "JobStatus"], match=len(processes)
                 )
             )
+        except BackendExecutionError:
+            raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
             raise BackendExecutionError(f"Cannot confirm finished HTCondor jobs: {exc}") from exc
         finished = {record.get("ProcId") for record in history if record.get("JobStatus") in {3, 4}}

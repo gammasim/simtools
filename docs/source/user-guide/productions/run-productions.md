@@ -15,7 +15,7 @@ The `simulation_software` lists the stages that are executed (default: `corsika 
 - `corsika`: run shower simulations only
 - `sim_telarray`: run detector simulation using an existing CORSIKA input file
 - `corsika sim_telarray`: run the CORSIKA to sim_telarray chain using multipipe execution
-- stages of the obdeect chain, e.g. `corsika obdeect_atmosphere obdeect_optics
+- stages of other programs, e.g. `corsika obdeect_atmosphere obdeect_optics
   sim_telarray:bypass_optics=camera_only` (converters between the stages are inserted)
 
 The stage names and options are described in

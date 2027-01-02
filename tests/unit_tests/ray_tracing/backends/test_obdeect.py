@@ -14,10 +14,16 @@ from simtools.ray_tracing.backends.obdeect import (
     ObdeectBackend,
     ObdeectRayTracer,
     camera_window_options,
+    light_source_request,
     make_shower_tracer,
     star_direction,
 )
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import get_model_writer
+from simtools.simulation_software.light_sources import (
+    AngularDistribution,
+    FlasherRequest,
+    PulseShape,
+)
 
 
 def test_star_direction():
@@ -90,15 +96,30 @@ def toy_telescope(tmp_test_directory, mocker):
 
 def test_camera_window_options():
     assert camera_window_options({"mirror_class": _record(0)}) == {}
+    assert camera_window_options({"mirror_class": _record(0)}, "flat") == {}
     window = _record({"shape": "sphere"})
     assert camera_window_options({"camera_window_parameters": window}) == {
         "camera_window": "sphere"
     }
-    for no_filter in ("none", "None", "", None):
-        records = {"camera_window_parameters": window, "camera_filter": _record(no_filter)}
+    for value in ("none", "None", "", None, "filter.ecsv"):
+        records = {"camera_window_parameters": window, "camera_filter": _record(value)}
         assert camera_window_options(records) == {"camera_window": "sphere"}
-    records = {"camera_window_parameters": window, "camera_filter": _record("filter.ecsv")}
-    assert camera_window_options(records) == {"camera_window": "flat"}
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", "none", " None "])
+def test_flat_window_rejects_disabled_camera_filter(value):
+    records = {
+        "camera_window_parameters": _record({"shape": "sphere"}),
+        "camera_filter": _record(value, file=True),
+    }
+    with pytest.raises(ValueError, match="camera_window=flat requires an active camera_filter"):
+        camera_window_options(records, "flat")
+
+
+def test_flat_window_requires_camera_filter(toy_telescope):
+    toy_telescope.parameters["camera_window_parameters"] = _record({"shape": "flat"})
+    with pytest.raises(ValueError, match="camera_window=flat requires an active camera_filter"):
+        ObdeectRayTracer(toy_telescope).optical_model(20.0, 4, camera_window="flat")
 
 
 def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mocker):
@@ -111,6 +132,11 @@ def test_optical_model_traces_the_camera_window_of_the_model(toy_telescope, mock
     toy_telescope.parameters["camera_window_parameters"] = _record({"shape": "sphere"})
     tracer.optical_model(20.0, 4)
     assert compile_records.call_args.kwargs["camera_window"] == "sphere"
+    toy_telescope.parameters["camera_filter"] = _record("filter.ecsv", file=True)
+    tracer.optical_model(20.0, 4, camera_window="flat")
+    assert compile_records.call_args.kwargs["camera_window"] == "flat"
+    with pytest.raises(ValueError, match="Unknown camera_window mode"):
+        tracer.optical_model(20.0, 4, camera_window="invalid")
 
 
 def test_make_shower_tracer(toy_telescope):
@@ -184,13 +210,14 @@ def test_perfect_and_single_mirror(toy_telescope, has_structure):
     assert np.max(np.hypot(image[:, 0], image[:, 1])) < 1.0e-3
 
 
-def _request(off_axis_x=0.0):
+def _request(off_axis_x=0.0, photon_extras=False):
     return StarImageRequest(
         off_axis_x=off_axis_x,
         off_axis_y=0.0,
         source_distance_km=10.0,
         seeds=((3, 4),),
         photons_per_instance=5000,
+        photon_extras=photon_extras,
     )
 
 
@@ -200,9 +227,25 @@ def backend(toy_telescope, run_context):
     return ObdeectBackend(toy_telescope, None, "test", 20.0, False, context=run_context)
 
 
+def test_backend_psf_image_without_photon_extras(backend):
+    request = _request()
+    backend.simulate([request], test=True, force=True, compress_photons=False, max_workers=1)
+
+    assert set(backend._images[request.key]) == {
+        "position_cm",
+        "total_photons",
+        "total_area_m2",
+        "has_structure",
+    }
+    image, _ = backend.psf_image(request, 800.0, 0.8)
+
+    assert image.photon_time_ns is None
+    assert image.photon_incidence_deg is None
+
+
 @pytest.mark.parametrize("save_photons", [False, True])
 def test_backend_psf_image(backend, run_context, save_photons):
-    request = _request()
+    request = _request(photon_extras=True)
     with pytest.raises(RuntimeError, match="simulate first"):
         backend.psf_image(request, 800.0, 0.8)
     backend.simulate([request], test=True, force=True, compress_photons=False, max_workers=1)
@@ -211,6 +254,8 @@ def test_backend_psf_image(backend, run_context, save_photons):
 
     assert traced_structure is False
     assert request.key not in backend._images
+    assert len(image.photon_time_ns) == len(image.photon_pos_x)
+    assert np.all((image.photon_incidence_deg >= 0) & (image.photon_incidence_deg < 90))
     area = image.get_effective_area()
     assert area == pytest.approx(7 * math.pi / 4 - 0.36, rel=0.05)
     files = list(run_context.paths.get_output_directory().glob("ray_tracing_photons*.ecsv"))
@@ -322,3 +367,32 @@ def test_flasher_first_pulse_continues_pulse_numbering(backend):
         assert np.array_equal(actual["position_m"], expected["position_m"])
         assert np.array_equal(actual["direction"], expected["direction"])
     assert not np.array_equal(later[0]["position_m"][:100], full[0]["position_m"][:100])
+
+
+def test_light_source_request():
+    request = FlasherRequest(
+        position_m=(0.1, 0.0, -0.5),
+        camera_radius_m=0.3,
+        camera_z_m=7.5,
+        events=(1,),
+        photons=(200_000,),
+        wavelength_nm=385.0,
+        angular=AngularDistribution("FilledCone", 2.0),
+        pulse=PulseShape("Gauss", 0.5, 0.0),
+        observation_level_m=2158.0,
+        seed=4,
+        instrument_seed=3,
+        wavelength_fwhm_nm=12.0,
+    )
+    light = light_source_request(request)
+    assert light.position_m == (0.1, 0.0, -0.5)
+    assert light.axis == (0.0, 0.0, 1.0)
+    assert light.inside_telescope
+    assert light.camera_radius_m == pytest.approx(0.3)
+    assert light.photons_per_pulse == (200_000,)
+    assert light.seeds == (3, 4)
+    assert light.telescope_zenith == pytest.approx(0.0)
+    assert light.wavelength_nm == pytest.approx(385.0)
+    assert light.wavelength_fwhm_nm == pytest.approx(12.0)
+    assert light.angular_profile[0][-1] == pytest.approx(2.0)
+    assert light.pulse is not None

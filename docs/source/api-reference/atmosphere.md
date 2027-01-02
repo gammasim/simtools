@@ -20,9 +20,9 @@ Tools to handle atmospheric models and related calculations.
    :members:
 ```
 
-## transmission
+## synthetic_atmospheres
 
 ```{eval-rst}
-.. automodule:: simtools.atmosphere.transmission
+.. automodule:: simtools.atmosphere.synthetic_atmospheres
    :members:
 ```

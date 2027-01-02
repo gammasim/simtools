@@ -1,10 +1,10 @@
 #!/usr/bin/python3
 r"""
-Derive the relative photon map of the FlashCam DC flasher from obdeect ray tracing.
+Derive the relative photon map of the FlashCam DC flasher from ray tracing.
 
-The Lambertian light of the DC flasher (365 nm) is traced pulse by pulse with obdeect to
+The Lambertian light of the DC flasher (365 nm) is traced pulse by pulse to
 the camera plane, the entrance plane of the light cones. Each photon is counted with its
-obdeect weight, so the sum of weights per pixel estimates the mean number of photons. The
+ray-tracing weight, so the sum of weights per pixel estimates the mean number of photons. The
 sums are normalised to the mean over existing pixels with photons (mean 1), and the error
 of each pixel is ``sqrt(sum of squared weights) / mean``. The result is written as the
 list-valued model parameter ``flasher_dc_relative_photons_at_pixel`` (one float64 per
@@ -36,16 +36,16 @@ from pathlib import Path
 import numpy as np
 
 from simtools.application.definition import ApplicationDefinition
-from simtools.camera.flasher_dc_photons import (
+from simtools.camera.flasher_dc_pixel_map import (
     plot_pixel_map,
     plot_radial_map,
     relative_photons,
 )
+from simtools.chain.flasher_dc_tracing import count_flasher_photons
 from simtools.configuration import arguments as cli
 from simtools.configuration.argument_helpers import scientific_int
 from simtools.data_model.model_data_writer import ModelDataWriter
 from simtools.model.model_utils import initialize_simulation_models
-from simtools.runners.flasher_dc_photons import count_flasher_photons
 
 PARAMETER_NAME = "flasher_dc_relative_photons_at_pixel"
 _logger = logging.getLogger(__name__)

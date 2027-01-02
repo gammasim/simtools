@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 from astropy.table import Table
 
@@ -262,14 +263,38 @@ def test_calculate_statistics_excludes_nonfinite_event_counts(events):
     assert stats[220]["num_runs"] == 0
 
 
-def test_calculate_statistics_has_no_error_for_equal_rates_with_unequal_exposure():
+def test_calculate_statistics_error_includes_poisson_term_for_equal_rates():
     stats = nsb_trigger_calculator.calculate_statistics(
         {220: {1: {"triggers": 10, "events": 100}, 2: {"triggers": 100, "events": 1000}}},
         time_window=0.001,
     )
 
     assert stats[220]["rate_hz"] == pytest.approx(100.0)
-    assert stats[220]["error_hz"] == pytest.approx(0.0)
+    # Poisson error sqrt(110) / 1.1 s exceeds the zero run scatter
+    assert stats[220]["error_hz"] == pytest.approx(np.sqrt(110) / 1.1)
+
+
+def test_calculate_statistics_single_run_has_poisson_error():
+    stats = nsb_trigger_calculator.calculate_statistics(
+        {220: {1: {"triggers": 10, "events": 100}}},
+        time_window=0.001,
+    )
+
+    assert stats[220]["rate_hz"] == pytest.approx(100.0)
+    assert stats[220]["error_hz"] == pytest.approx(np.sqrt(10) / 0.1)
+    assert np.isnan(stats[220]["upper_limit_hz"])
+
+
+def test_calculate_statistics_zero_triggers_gives_upper_limit():
+    stats = nsb_trigger_calculator.calculate_statistics(
+        {220: {1: {"triggers": 0, "events": 100}}},
+        time_window=0.001,
+    )
+
+    assert stats[220]["rate_hz"] == 0
+    assert stats[220]["error_hz"] == 0
+    # 95 % Poisson upper limit for zero counts: 3 events over the exposure time 0.1 s
+    assert stats[220]["upper_limit_hz"] == pytest.approx(30.0)
 
 
 @pytest.mark.parametrize("time_window", [0, -1, float("nan"), float("inf")])
@@ -289,6 +314,7 @@ def test_generate_ecsv_output_writes_table(tmp_path):
             "rate_hz": 150.0,
             "rate_khz": 0.15,
             "error_hz": 1.0,
+            "upper_limit_hz": np.nan,
             "num_runs": 2,
         },
         240: {
@@ -299,6 +325,7 @@ def test_generate_ecsv_output_writes_table(tmp_path):
             "rate_hz": 50.0,
             "rate_khz": 0.05,
             "error_hz": 0.0,
+            "upper_limit_hz": np.nan,
             "num_runs": 1,
         },
     }
@@ -310,6 +337,7 @@ def test_generate_ecsv_output_writes_table(tmp_path):
     assert "run1" in table.colnames
     assert "run2" in table.colnames
     assert table.meta["comments"][0] == "Total events: 300"
+    assert "Upper limit (Hz)" in table.colnames
 
 
 def test_generate_ecsv_output_raises_for_empty_statistics(tmp_path):

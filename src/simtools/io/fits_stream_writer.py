@@ -326,12 +326,7 @@ def write_table_chunks(
     incomplete = output_file.with_name(
         f"{output_file.name}{INCOMPLETE_SUFFIX}{activity}{general.get_uuid()}"
     )
-    scratch = (
-        tmpdir
-        or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY")
-        or os.environ.get("_CONDOR_SCRATCH_DIR")
-        or output_file.parent
-    )
+    scratch = tmpdir or os.environ.get("SIMTOOLS_WORKER_SCRATCH_DIRECTORY") or output_file.parent
     layouts = {}
     extras = list(extra_hdus or [])
     suffix = output_file.suffix.lower()

@@ -36,8 +36,8 @@ low- and high-energy models. If omitted, the selected CORSIKA build default is r
 `--simulation_software` lists the stages of the simulation in order, each as
 `STAGE` or `STAGE:KEY=VALUE,...`. The default is `corsika sim_telarray`: showers with CORSIKA,
 telescopes and cameras with sim_telarray. A stage must consume what the previous stage produces.
-The obdeect stages (for example `obdeect_atmosphere` and `obdeect_optics`), their options and the
-efficiency factors of a chain are described in [obdeect](../../components/obdeect.md#simulation-chain).
+Stages of other programs (for example `obdeect_atmosphere` and `obdeect_optics`), their options
+and the efficiency factors of a chain are described in [obdeect](../../components/obdeect.md#simulation-chain).
 Examples:
 
 ```bash
@@ -59,15 +59,27 @@ simulation_software:
 
 ## Sequential mode and temporary disk space
 
-With `--sequential` and an obdeect chain (a CORSIKA stage followed by obdeect stages), the
+With `--sequential` and a photon-stream chain without sim_telarray (a CORSIKA stage followed by
+photon-stream stages), the
 CORSIKA output stream is first spooled to a temporary file in the directory given by `TMPDIR`,
 then read once for each consumer. The spool holds the complete stream of the run, so free disk
 space of at least that size is required on the temporary-directory file system. The spool is
-released when the fan-out process exits. Without `--sequential`, obdeect streams are fanned out
+released when the fan-out process exits. Without `--sequential`, photon streams are fanned out
 concurrently without a spool file. sim_telarray chains do not use the spool.
 
 For reduced-event FITS output, `--tmpdir` overrides the
 [trigger buffer spill directory](simtools-write-reduced-event-lists.md).
+
+## Resume a grid submission
+
+Use `--resume_submission` from the first asynchronous HTCondor grid submission. The
+controller records job IDs and separate digests of the worker commands and backend
+configuration in `submission-plan.json` under the output directory. Repeat the command
+after an interruption to submit only missing rows. You can change the backend configuration,
+but changing job IDs, their order or worker commands requires a new output directory.
+Keep the plan, output directories and scheduler manifests together. If a submission
+directory lacks a manifest, reconcile it with the scheduler before retrying.
+Jobs with recorded submissions, including failed jobs, are left for collection and recovery.
 
 ## Command line arguments
 

@@ -11,6 +11,8 @@ _EFFICIENCY_LABEL = "Efficiency"
 _RELATIVE_CHANGE_LABEL = "Relative change (%)"
 _ZERO_LINE = {"color": "black", "linewidth": 0.7}
 _COMBINED_LABEL = "Combined throughput"
+# Pulse-timing quantities of the flasher comparison, in the column order of its table.
+_TIMING_COLUMNS = ("rise_time_ns", "fall_time_ns", "mean_time_ns", "fwhm_ns")
 # Optical stages and the table columns whose product forms each plotted curve.
 EFFICIENCY_COMPONENT_GROUPS = {
     "Mirrors": {
@@ -69,6 +71,81 @@ def plot_metric_changes(changes, title, pdf_pages):
     change_axis.set_xlabel(_RELATIVE_CHANGE_LABEL)
     figure.suptitle(title)
     figure.tight_layout()
+    pdf_pages.add(figure)
+
+
+def plot_offset_changes(curves, tolerances, title, pdf_pages):
+    """Add a page with the relative change of each metric versus off-axis angle.
+
+    Parameters
+    ----------
+    curves : dict
+        List of (off-axis angle in deg, relative change in percent) by metric name.
+    tolerances : dict
+        Relative tolerance by metric name, drawn as dashed lines.
+    title : str
+        Page title.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    figure, axes = plt.subplots(len(curves), 1, sharex=True, figsize=(9, 3 * len(curves)))
+    for axis, (metric, points) in zip(np.atleast_1d(axes), curves.items(), strict=True):
+        if points:
+            axis.plot(*zip(*points, strict=True), marker="o", linestyle="none")
+        axis.axhline(0, **_ZERO_LINE)
+        for limit in (-100 * tolerances[metric], 100 * tolerances[metric]):
+            axis.axhline(limit, color="red", linestyle="--", linewidth=0.7)
+        axis.set_title(metric)
+        axis.set_ylabel(_RELATIVE_CHANGE_LABEL)
+    np.atleast_1d(axes)[-1].set_xlabel("Off-axis angle (deg)")
+    figure.suptitle(title)
+    figure.tight_layout()
+    pdf_pages.add(figure)
+
+
+def plot_transmission_differences(comparisons, labels, pdf_pages):
+    """Add a page listing the largest transmission differences of each telescope.
+
+    Parameters
+    ----------
+    comparisons : dict
+        Comparisons by telescope; each change holds ``value``, ``tolerance`` and ``advisory``.
+    labels : tuple of str
+        Baseline and candidate labels.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    rows = [
+        [
+            telescope,
+            name,
+            f"{change['value']:.2e}",
+            "-" if change["tolerance"] is None else f"{change['tolerance']:.0e}",
+            "review" if change["advisory"] else "",
+        ]
+        for telescope, comparison in comparisons.items()
+        for name, change in comparison["changes"].items()
+    ]
+    if not rows:
+        return
+    figure, axis = plt.subplots(figsize=(11, 1.0 + 0.25 * len(rows)))
+    axis.axis("off")
+    axis.set_title(f"Largest transmission differences: {labels[0]} vs {labels[1]}")
+    axis.table(
+        cellText=rows,
+        colLabels=["Telescope", "Quantity", "Difference", "Tolerance", "Flag"],
+        colWidths=[0.12, 0.46, 0.14, 0.14, 0.1],
+        loc="center",
+    )
+    figure.tight_layout()
+    pdf_pages.add(figure)
+
+
+def plot_notice(message, pdf_pages):
+    """Add a page holding only a message, for comparisons without any result to plot."""
+    figure, axis = plt.subplots(figsize=(11, 3))
+    axis.axis("off")
+    axis.text(0.5, 0.5, message, ha="center", va="center", wrap=True)
     pdf_pages.add(figure)
 
 
@@ -191,7 +268,9 @@ def _component_page(wavelength, unit, groups, relative, labels):
 
 def _read_pair(baseline_path, candidate_path):
     """Read two wavelength tables and require a common wavelength grid."""
-    baseline, candidate = _read_table(baseline_path), _read_table(candidate_path)
+    baseline, candidate = (
+        Table.read(path, format="ascii") for path in (baseline_path, candidate_path)
+    )
     unit = baseline[_WAVELENGTH_COLUMN].unit or u.nm
     wavelength = np.asarray(baseline[_WAVELENGTH_COLUMN], dtype=float)
     if wavelength.ndim != 1 or not wavelength.size or not np.all(np.isfinite(wavelength)):
@@ -216,16 +295,6 @@ def _curve(table, *columns):
     return values
 
 
-def _read_table(path):
-    """Read an ECSV or plain whitespace-separated table, mapping legacy column names."""
-    table = Table.read(path, format="ascii")
-    # Column names written by earlier sim_telarray versions.
-    for legacy, name in {"C4": "cherenkov_detected", "N4": "nsb_detected"}.items():
-        if legacy in table.colnames and name not in table.colnames:
-            table.rename_column(legacy, name)
-    return table
-
-
 def _relative_percent(before, after):
     """Return the relative change in percent, NaN where the baseline is zero."""
     return 100 * np.divide(
@@ -236,6 +305,25 @@ def _relative_percent(before, after):
 def _label_wavelength_axis(axis, unit):
     axis.set_xlabel(f"Wavelength ({unit})")
     axis.tick_params(axis="x", labelbottom=True)
+
+
+def _format_timing(entry):
+    """Format one timing difference, marking values above the advisory limit."""
+    if entry is None:
+        return "n/a"
+    flag = " (above limit)" if entry["exceeds_limit"] else ""
+    return f"{entry['difference']:+.2f}{flag}"
+
+
+def _flasher_timing_rows(comparison):
+    """Return one row of formatted timing differences per telescope and gain."""
+    rows = []
+    for name, item in sorted(comparison["telescopes"].items()):
+        for gain, channel in sorted(item["channels"].items()):
+            timing = channel["timing"] or {}
+            values = [_format_timing(timing.get(key)) for key in _TIMING_COLUMNS]
+            rows.append([name, gain, *values])
+    return rows
 
 
 def plot_flasher_summary(comparison, labels, pdf_pages):
@@ -258,13 +346,15 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
             _format_value(item["charge_rms_max_relative_difference"]),
             _format_value(item["saturation_onset_relative_difference"]),
             str(len(item["skipped_channels"])),
+            str(len(item["skipped_points"])),
             str(len(item["unpaired_intensities"])),
         ]
         for name, item in sorted(comparison["telescopes"].items())
     ]
     title = (
         f"Flasher response: {labels[0]} vs {labels[1]} "
-        f"({summary['n_telescopes']} telescopes, {summary['n_skipped_channels']} skipped channels)"
+        f"({summary['n_telescopes']} telescopes, {summary['n_skipped_channels']} skipped channels, "
+        f"{summary['n_skipped_points']} skipped points)"
     )
     columns = [
         "Telescope",
@@ -272,9 +362,44 @@ def plot_flasher_summary(comparison, labels, pdf_pages):
         "Max charge RMS difference",
         "Saturation onset difference",
         "Skipped channels",
+        "Skipped points",
         "Unpaired intensities",
     ]
     _add_table_page(title, columns, rows, pdf_pages)
+    timing_rows = _flasher_timing_rows(comparison)
+    if timing_rows:
+        _add_table_page(
+            "Flasher pulse timing: largest difference candidate - baseline in ns (advisory)",
+            ["Telescope", "Gain", "Rise time", "Fall time", "Mean time", "FWHM"],
+            timing_rows,
+            pdf_pages,
+        )
+    skipped = [
+        [
+            name,
+            point["gain"],
+            str(point.get("pixel", "")),
+            f"{point['illumination']:g}",
+            point["reason"],
+        ]
+        for name, item in sorted(comparison["telescopes"].items())
+        for point in item["skipped_points"]
+    ]
+    if skipped:
+        _add_table_page(
+            "Flasher intensities not compared",
+            ["Telescope", "Gain", "Pixel", "Photons", "Reason"],
+            skipped,
+            pdf_pages,
+        )
+    unpaired = comparison.get("unpaired_telescopes", [])
+    if unpaired:
+        _add_table_page(
+            "Unpaired telescopes",
+            ["Telescope", "Present in"],
+            [[item["telescope"], item["present_in"]] for item in unpaired],
+            pdf_pages,
+        )
 
 
 def plot_verdict_table(comparison, labels, pdf_pages):
@@ -325,5 +450,59 @@ def _add_table_page(title, columns, rows, pdf_pages):
         axis.table(cellText=rows, colLabels=columns, loc="upper center")
     else:
         axis.text(0.5, 0.5, "No comparable entries.", ha="center", va="center")
+    figure.tight_layout()
+    pdf_pages.add(figure)
+
+
+def plot_pedestal_summary(comparisons, labels, pdf_pages):
+    """Add a table page with the pedestal changes per telescope and metric.
+
+    Parameters
+    ----------
+    comparisons : dict
+        Comparison per telescope as filled by ``pedestal_comparison.compare``.
+    labels : tuple of str
+        Baseline and candidate labels.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    rows = [
+        [
+            telescope,
+            name,
+            _format_value(change.get("baseline")),
+            _format_value(change.get("candidate")),
+            _format_value(change.get("relative", change.get("value"))),
+            "yes" if change["advisory"] else "no",
+        ]
+        for telescope, comparison in sorted(comparisons.items())
+        for name, change in comparison["changes"].items()
+    ]
+    columns = ["Telescope", "Metric", labels[0], labels[1], "Change / fraction", "Outside"]
+    _add_table_page(f"Pedestals: {labels[0]} vs {labels[1]}", columns, rows, pdf_pages)
+
+
+def plot_offset_differences(curves, title, pdf_pages):
+    """Add a page with the difference of each quantity versus off-axis angle and its limits.
+
+    Parameters
+    ----------
+    curves : dict
+        Limit and list of (off-axis angle in deg, difference) by panel title.
+    title : str
+        Page title.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    figure, axes = plt.subplots(len(curves), 1, sharex=True, figsize=(9, 2.5 * len(curves)))
+    for axis, (name, (limit, points)) in zip(np.atleast_1d(axes), curves.items(), strict=True):
+        axis.plot(*zip(*points, strict=True), marker="o", linestyle="none")
+        axis.axhline(0, **_ZERO_LINE)
+        for value in (-limit, limit):
+            axis.axhline(value, color="red", linestyle="--", linewidth=0.7)
+        axis.set_title(name)
+        axis.set_ylabel("candidate - baseline")
+    np.atleast_1d(axes)[-1].set_xlabel("Off-axis angle (deg)")
+    figure.suptitle(title)
     figure.tight_layout()
     pdf_pages.add(figure)

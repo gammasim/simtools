@@ -1,4 +1,5 @@
 import logging
+import math
 from types import SimpleNamespace
 from unittest import mock
 
@@ -8,6 +9,7 @@ import pytest
 
 from simtools.histogram.histogram import Histogram
 from simtools.sim_events.histograms import EventDataHistograms
+from simtools.sim_events.reader import ShowerEventData, TriggeredEventData
 
 
 @pytest.fixture
@@ -76,9 +78,21 @@ def test_energy_bins_span_simulated_range(energy_min, energy_max):
     assert np.all(np.diff(bins) > 0)
 
 
-def test_energy_bins_reject_empty_simulated_range():
+def test_energy_bins_mono_energetic_single_bin():
     histograms = EventDataHistograms.create_accumulator()
-    histograms.file_info = {"energy_min": 1.0 * u.TeV, "energy_max": 1.0 * u.TeV}
+    histograms.file_info = {"energy_min": 0.03 * u.TeV, "energy_max": 0.03 * u.TeV}
+
+    bins = histograms.energy_bins
+
+    assert len(bins) == 2
+    assert math.isclose(np.sqrt(bins[0] * bins[1]), 0.03)
+    assert math.isclose(np.log10(bins[1] / bins[0]), 1.0 / histograms.energy_bins_per_decade)
+
+
+@pytest.mark.parametrize(("energy_min", "energy_max"), [(1.0, 0.5), (0.0, 0.0), (1.0, np.inf)])
+def test_energy_bins_reject_invalid_simulated_range(energy_min, energy_max):
+    histograms = EventDataHistograms.create_accumulator()
+    histograms.file_info = {"energy_min": energy_min * u.TeV, "energy_max": energy_max * u.TeV}
 
     with pytest.raises(ValueError, match="Simulation energy bounds"):
         _ = histograms.energy_bins
@@ -645,3 +659,138 @@ def test_add_simulated_counts_bins_showers_once_and_matches_direct_fill():
     missing = definition | {"event_data": None}
     first._add_simulated_counts("other_mc", missing, {})
     assert "other_mc" not in first.histograms
+
+
+def test_accumulate_without_triggered_data(reduced_file_info):
+    """Showers-only event data (no TRIGGERS table) fills the simulated histograms."""
+    n_showers = 5
+    shower_data = ShowerEventData(
+        shower_id=np.arange(n_showers),
+        event_id=np.arange(n_showers),
+        file_id=np.zeros(n_showers, dtype=int),
+        simulated_energy=np.array([0.2, 0.5, 1.0, 5.0, 20.0]),
+        x_core=np.array([-50.0, -20.0, 0.0, 20.0, 50.0]),
+        y_core=np.zeros(n_showers),
+        shower_azimuth=np.zeros(n_showers),
+        shower_altitude=np.full(n_showers, 70.0),
+        area_weight=np.ones(n_showers),
+        x_core_shower=np.array([-50.0, -20.0, 0.0, 20.0, 50.0]),
+        y_core_shower=np.zeros(n_showers),
+        core_distance_shower=np.array([50.0, 20.0, 0.0, 20.0, 50.0]),
+        angular_distance=np.array([0.1, 0.5, 1.0, 1.5, 1.9]),
+    )
+    file_info = {
+        **reduced_file_info,
+        "spectral_index": -2.0,
+        "energy_max": 100.0 * u.TeV,
+        "core_scatter_min": 0.0 * u.m,
+        "viewcone_min": 0.0 * u.deg,
+    }
+    histograms = EventDataHistograms.create_accumulator()
+
+    histograms.accumulate(file_info, shower_data, None, None)
+    histograms.finalize()
+
+    assert "angular_distance" not in histograms.data_ranges
+    assert np.sum(histograms.histograms["energy_mc"].values) == n_showers
+    assert np.sum(histograms.histograms["core_distance_mc"].values) == n_showers
+    assert np.sum(histograms.histograms["angular_distance_mc"].values) == n_showers
+
+
+def _point_source_events(reduced_file_info, offset):
+    """Return file info, showers and triggers (all showers) of a point source without view cone."""
+    n_showers = 4
+    shower_data = ShowerEventData(
+        shower_id=np.arange(n_showers),
+        event_id=np.arange(n_showers),
+        file_id=np.zeros(n_showers, dtype=int),
+        simulated_energy=np.array([0.2, 0.5, 1.0, 5.0]),
+        x_core_shower=np.array([-50.0, -20.0, 0.0, 20.0]),
+        y_core_shower=np.zeros(n_showers),
+        core_distance_shower=np.array([50.0, 20.0, 0.0, 20.0]),
+        # rounding errors of the direction reconstruction
+        angular_distance=np.abs(offset + 1.0e-6 * np.array([-1.0, 0.0, 1.0, 2.0])),
+    )
+    triggered_data = TriggeredEventData(
+        shower_id=shower_data.shower_id,
+        event_id=shower_data.event_id,
+        file_id=shower_data.file_id,
+        angular_distance=shower_data.angular_distance,
+    )
+    file_info = {
+        **reduced_file_info,
+        "energy_max": 100.0 * u.TeV,
+        "core_scatter_min": 0.0 * u.m,
+        "viewcone_min": 0.0 * u.deg,
+        "viewcone_max": 0.0 * u.deg,
+    }
+    return file_info, shower_data, shower_data, triggered_data
+
+
+@pytest.mark.parametrize("bin_width", [None, 0.1 * u.deg])
+@pytest.mark.parametrize("offset", [0.0, 0.1, 0.5, 1.5])
+def test_point_source_events_are_in_angular_distance_bins(reduced_file_info, offset, bin_width):
+    """Events of a source displaced from the pointing are counted, in one angular bin."""
+    histograms = EventDataHistograms.create_accumulator(angular_distance_bin_width=bin_width)
+
+    for _ in range(2):
+        histograms.accumulate(*_point_source_events(reduced_file_info, offset))
+    histograms.finalize()
+
+    for name in (
+        "angular_distance",
+        "angular_distance_vs_energy",
+        "angular_distance_vs_energy_vs_core_distance",
+    ):
+        for suffix in ("", "_mc"):
+            values = histograms.histograms[f"{name}{suffix}"].values
+            assert np.sum(values) == 8
+    assert np.count_nonzero(histograms.histograms["angular_distance"].values) == 1
+
+
+@pytest.mark.parametrize(
+    ("offset", "bin_width", "expected"),
+    [
+        (1.50001, None, [1.25, 1.75]),
+        (1.5, 0.1 * u.deg, [1.45, 1.55]),
+        (1.5, 6.0 * u.arcmin, [1.45, 1.55]),
+        (0.1, None, [0.0, 0.5]),
+    ],
+)
+def test_view_cone_bins_of_off_axis_source(reduced_file_info, offset, bin_width, expected):
+    """The bin contains the source offset and has the configured width."""
+    histograms = EventDataHistograms.create_accumulator(angular_distance_bin_width=bin_width)
+
+    histograms.accumulate(*_point_source_events(reduced_file_info, offset))
+
+    np.testing.assert_allclose(histograms.view_cone_bins, expected)
+    assert np.sum(histograms.histograms["angular_distance"].values) == 4
+
+
+def test_view_cone_bins_reject_too_narrow_bin_for_off_axis_source(reduced_file_info):
+    histograms = EventDataHistograms.create_accumulator(angular_distance_bin_width=0.01 * u.deg)
+
+    with pytest.raises(ValueError, match=r"must be at least 0\.04 deg for off-axis"):
+        histograms.accumulate(*_point_source_events(reduced_file_info, 1.5))
+
+
+def test_accumulate_rejects_different_source_offsets_in_one_dataset(reduced_file_info):
+    """One dataset can contain the showers of several input files."""
+    histograms = EventDataHistograms.create_accumulator()
+    events = _point_source_events(reduced_file_info, 0.0)
+    events[1].angular_distance = np.array([0.0, 0.0, 1.5, 1.5])
+
+    message = r"source offsets in mixed\.fits\.zst: 0\.000 deg to 1\.500 deg"
+    with pytest.raises(ValueError, match=message):
+        histograms.accumulate(*events, source_file="mixed.fits.zst")
+
+
+def test_accumulate_rejects_different_source_offsets(reduced_file_info):
+    histograms = EventDataHistograms.create_accumulator()
+    first = _point_source_events(reduced_file_info, 0.0)
+    second = _point_source_events(reduced_file_info, 1.5)
+    histograms.accumulate(*first, source_file="first.fits.zst")
+
+    message = r"source offsets between first\.fits\.zst and second\.fits\.zst"
+    with pytest.raises(ValueError, match=message):
+        histograms.accumulate(*second, source_file="second.fits.zst")

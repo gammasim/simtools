@@ -25,7 +25,10 @@ _ARGUMENTS = (
     ),
     cli.ArgumentDefinition(
         "normalization",
-        help="Normalization method for histograms. Options: 'per-telescope', 'per-bin'",
+        help=(
+            "Normalization of the photon densities: 'per-telescope' (mean density at the "
+            "telescopes) or 'per-bin' (photons of all telescopes per bin area and event)."
+        ),
         type=str,
         choices=["per-telescope", "per-bin"],
         default="per-telescope",

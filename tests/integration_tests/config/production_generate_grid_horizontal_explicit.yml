@@ -29,8 +29,8 @@ applications:
     - 7.0.0
     showers_per_run: 5
     showers_per_run_power_law: 0.0 1 TeV
-    total_showers: 50
-    total_showers_scaling: zenith_scaled
+    showers_per_grid_point: 50
+    showers_per_grid_point_scaling: zenith_scaled
     output_file: job_grid_horizontal_explicit.ecsv
     output_path: simtools-output
     primary:

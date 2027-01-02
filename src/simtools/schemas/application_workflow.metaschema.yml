@@ -199,8 +199,8 @@ definitions:
     additionalProperties: false
     properties:
       application:
-        const: simtools-get-model-parameter
-        description: Retrieve a model parameter before the integration test.
+        enum: [simtools-get-model-parameter, simtools-simulate-pedestals]
+        description: Prepare a model parameter or pedestal events before the integration test.
       configuration:
         "$ref": "#/definitions/configuration"
     required:
@@ -749,8 +749,8 @@ definitions:
     additionalProperties: false
     properties:
       application:
-        const: simtools-get-model-parameter
-        description: Retrieve a model parameter before the integration test.
+        enum: [simtools-get-model-parameter, simtools-simulate-pedestals]
+        description: Prepare a model parameter or pedestal events before the integration test.
       configuration:
         "$ref": "#/definitions/configuration"
     required:

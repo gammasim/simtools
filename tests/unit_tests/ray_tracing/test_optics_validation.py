@@ -106,7 +106,7 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
         "test": True,
     }
     io_handler = MagicMock()
-    io_handler.get_output_file.return_value = Path(str(tmp_test_directory)) / "output.png"
+    io_handler.get_output_file.side_effect = lambda name: Path(str(tmp_test_directory)) / name
     app_context = SimpleNamespace(args=args_dict, paths=io_handler)
 
     measured = np.array(
@@ -120,7 +120,9 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
     mock_ray = MagicMock()
     mock_image = MagicMock()
     mock_image.get_psf.side_effect = [2.0, 4.0]
-    mock_image.get_cumulative_data.return_value = np.array([0.4, 0.9])
+    mock_image.get_cumulative_data.return_value = np.array(
+        [(1.0, 0.4), (2.0, 0.9)], dtype=[("Radius [cm]", "f8"), ("Cumulative PSF", "f8")]
+    )
     mock_image.get_image_data.return_value = np.array(
         [(0.1, -0.2)], dtype=[("X", "f8"), ("Y", "f8")]
     )
@@ -148,10 +150,17 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
         optics_validation.validate_cumulative_psf(app_context)
 
     assert mock_ray.simulate.call_count == 1
-    assert mock_ray.analyze.call_count == 1
+    # results of an earlier run in the same directory must not be reused
+    mock_ray.analyze.assert_called_once_with(force=True)
     assert mock_plot_image.call_count == 1
     assert mock_save.call_count == 2
     assert all(call.kwargs["close"] is True for call in mock_save.call_args_list)
+    table = Table.read(
+        Path(str(tmp_test_directory)) / "validate_optics_LSTN-01_cumulative_psf.ecsv"
+    )
+    assert table["radius"].unit == u.cm
+    np.testing.assert_allclose(table["measured"], [0.2, 1.0])
+    np.testing.assert_allclose(table["simulated"], [0.4, 0.9])
 
 
 def _make_results(off_x, off_y, eff_flen):
@@ -374,6 +383,43 @@ def test_validate_optics_no_images(tmp_test_directory, max_workers):
         assert mock_ray.plot.call_args_list[-1].kwargs["error_type"] == "errorbar"
 
 
+@pytest.mark.parametrize("requested", [False, True])
+def test_validate_optics_extras(tmp_test_directory, requested):
+    args_dict = {
+        "site": "North",
+        "telescope": "LSTN-01",
+        "model_version": "8.0.0",
+        "zenith_angle": 20.0 * u.deg,
+        "source_distance": 10.0 * u.km,
+        "offset_file": "offsets.ecsv",
+        "plot_images": False,
+        "test": True,
+        "max_workers": 1,
+        "optics_extras": requested,
+    }
+    app_context = SimpleNamespace(args=args_dict, paths=MagicMock())
+    app_context.paths.get_output_directory.return_value = tmp_test_directory
+    telescope, site = MagicMock(), MagicMock()
+
+    module = "simtools.ray_tracing.optics_validation"
+    with (
+        patch(f"{module}.initialize_simulation_models", return_value=(telescope, site, None)),
+        patch(f"{module}.RayTracing") as ray_class,
+        patch(f"{module}._plot_psf_summary"),
+        patch(f"{module}._export_effective_focal_length_model_parameter"),
+        patch(f"{module}.optics_extras.export") as export,
+    ):
+        optics_validation.validate_optics(app_context)
+
+    assert ray_class.call_args.kwargs["photon_extras"] is requested
+    if requested:
+        export.assert_called_once_with(
+            ray_class.return_value, telescope, site, "validate_optics", app_context
+        )
+    else:
+        export.assert_not_called()
+
+
 def test_validate_optics_exports_effective_focal_length_model_parameter(tmp_test_directory):
     args_dict = {
         "site": "North",
@@ -556,3 +602,22 @@ def test_plot_psf_images_passes_telescope_name_to_figure(tmp_test_directory):
         )
 
     assert mock_create.call_args.kwargs["telescope_name"] == "MSTS-01"
+
+
+def test_off_axis_angles_from_grid():
+    args_dict = {"max_offset": 0.3 * u.deg, "offset_step": 0.1 * u.deg, "offset_file": None}
+
+    angles = optics_validation._off_axis_angles(args_dict)
+
+    assert np.allclose(angles.to_value(u.deg), [0.0, 0.1, 0.2, 0.3], rtol=0.0, atol=1.0e-12)
+
+
+def test_off_axis_angles_offset_file_overrides_grid():
+    """An offset file overrides max_offset and offset_step; the grid is not validated."""
+    args_dict = {
+        "max_offset": 0.35 * u.deg,
+        "offset_step": 0.1 * u.deg,
+        "offset_file": "offsets.ecsv",
+    }
+
+    assert optics_validation._off_axis_angles(args_dict) is None

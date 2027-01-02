@@ -3,6 +3,7 @@
 import functools
 import json
 import logging
+import math
 import mmap
 import os
 import re
@@ -20,9 +21,12 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 from astropy import units as u
+from astropy.table import QTable
 
+from simtools.chain.corsika_stage import CorsikaStage
 from simtools.configuration.arguments import (
     OUTPUT_PATH_ARGUMENTS,
     OVERWRITE_MODEL_PARAMETERS,
@@ -36,8 +40,8 @@ from simtools.io.output_paths import OutputPaths
 from simtools.model.array_model import ArrayModel
 from simtools.model.site_model import SiteModel
 from simtools.model.telescope_model import TelescopeModel
-from simtools.runners.corsika_stage import CorsikaStage
 from simtools.runtime.context import RunContext, SimulationSoftware
+from simtools.visualization import visualize
 
 logger = logging.getLogger()
 _REPO_ROOT = Path(__file__).parent.parent.parent
@@ -109,6 +113,13 @@ def restore_environment():
     yield
     os.environ.clear()
     os.environ.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def reset_figure_output():
+    """Reset process-wide figure output options set by application ``main()`` calls."""
+    yield
+    visualize.configure_figure_output({})
 
 
 @pytest.fixture(autouse=True)
@@ -603,6 +614,56 @@ def site_model_north(model_version, run_context):
 
 
 @pytest.fixture
+def transmission_profile():
+    """Atmospheric profile for transmission tests."""
+    return "".join(
+        f"{h} {1.2e-3 * math.exp(-h / 8)} {1000 * math.exp(-h / 8)} "
+        f"{2.8e-4 * math.exp(-h / 8)} 270 800 0.0\n"
+        for h in range(100)
+    )
+
+
+@pytest.fixture
+def transmission_parameters():
+    """Build the single-mirror telescope used for transmission tests."""
+
+    def record(value, unit=None, file=False):
+        return {
+            "value": value,
+            "unit": unit,
+            "type": "float64",
+            "file": file,
+            "parameter_version": "1.0.0",
+            "model_parameter_schema_version": "1.0.0",
+        }
+
+    def build(directory, telescope_transmission):
+        (directory / "mirrors.dat").write_text("0.0 0.0 120.0 0.0 0 0.0\n", encoding="utf-8")
+        records = {
+            "array_element_position_utm": record([1.0, 2.0, 2050.0], "m"),
+            "telescope_transmission": record(telescope_transmission),
+            "camera_body_diameter": record(0.0, "cm"),
+            "camera_body_shape": record(2),
+            "camera_depth": record(0.0, "cm"),
+            "camera_transmission": record(1.0),
+            "focal_length": record(1600.0, "cm"),
+            "mirror_class": record(0),
+            "mirror_offset": record(0.0, "cm"),
+            "dish_shape_length": record(3200.0, "cm"),
+            "parabolic_dish": record(False),
+            "mirror_focal_length": record(0.0, "cm"),
+            "mirror_list": record("mirrors.dat", file=True),
+            "focus_offset": record([0.0, 0.0, 0.0, 0.0], ["cm", "deg", "null", "null"]),
+            "mirror_reflection_random_angle": record([0.0, 0.0, 0.0], ["deg", None, "deg"]),
+        }
+        for name, item in records.items():
+            item["parameter"] = name
+        return records
+
+    return build
+
+
+@pytest.fixture
 def telescope_model_lst(model_version, run_context):
     """Telescope model LST North."""
     return TelescopeModel(
@@ -856,3 +917,29 @@ def make_git_repository():
         return root, commit.strip()
 
     return _make
+
+
+@pytest.fixture
+def write_optics():
+    """Write east and north ray-tracing scans using convertible units."""
+
+    def write(path, offsets, scale=1.0, *, on_axis=True):
+        points = [(0.0, 0.0)] if on_axis else []
+        points.extend((x, 0.0) for x in offsets)
+        points.extend((0.0, y) for y in offsets)
+        x, y = np.array(points).reshape(-1, 2).T
+        angle = np.hypot(x, y)
+        table = QTable(
+            {
+                "off_x": (x * u.deg).to(u.arcmin),
+                "off_y": y * u.deg,
+                "psf_cm": (scale * (10.0 + 2.0 * angle) * u.cm).to(u.mm),
+                "eff_area": (100.0 - 10.0 * angle) * u.m**2,
+                "eff_flen": ((1000.0 + angle) * u.cm).to(u.m),
+            }
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        table.write(path, format="ascii.ecsv", overwrite=True)
+        return path
+
+    return write

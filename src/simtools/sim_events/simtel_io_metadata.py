@@ -9,6 +9,7 @@ from eventio import EventIOFile
 from eventio.iact import InputCard
 from eventio.simtel import HistoryMeta
 
+from simtools.constants import METADATA_UNAVAILABLE
 from simtools.utils import names
 
 _logger = logging.getLogger(__name__)
@@ -82,9 +83,10 @@ def normalize_sim_telarray_metadata(metadata, dependency_catalog=None):
         normalized.setdefault(canonical_name, normalized[legacy_name])
         del normalized[legacy_name]
 
-    if dependency_catalog and "simtools_corsika_source_tag" not in normalized:
+    source_tag = normalized.get("simtools_corsika_source_tag")
+    if dependency_catalog and source_tag in (None, METADATA_UNAVAILABLE):
         build_id = normalized.get("simtools_corsika_build_id")
-        if build_id is not None:
+        if build_id not in (None, METADATA_UNAVAILABLE):
             source_tag = corsika_source_tag_for_build_id(build_id, dependency_catalog)
             if source_tag is not None:
                 normalized["simtools_corsika_source_tag"] = source_tag

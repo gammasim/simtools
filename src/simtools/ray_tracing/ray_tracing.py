@@ -22,14 +22,47 @@ from simtools.ray_tracing import parameter_changes
 from simtools.ray_tracing.backends import interface
 from simtools.ray_tracing.backends.interface import StarImageRequest
 from simtools.runtime.context import RunContext
-from simtools.simulation.configuration import get_model_writer
+from simtools.simtel.model_writer import get_model_writer
 from simtools.utils import names, random
 from simtools.visualization import visualize
 
 INVALID_KEY_TO_PLOT = "Invalid key to plot"
 DEFAULT_MAX_WORKERS = 8
 BACKEND_METADATA = "ray_tracing_backend"
+PSF_DEG_DESCRIPTION = (
+    "PSF diameter converted from cm with the nominal focal length (model parameter "
+    "focal_length; mirror focal length in single-mirror mode), not the effective focal length"
+)
 _CARDINAL_OFFSETS = {"N": (0.0, 1.0), "S": (0.0, -1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
+
+
+def off_axis_grid(max_offset_deg, offset_step_deg):
+    """
+    Return off-axis angles from 0 to max_offset in steps of offset_step.
+
+    Parameters
+    ----------
+    max_offset_deg: float
+        Largest off-axis angle [deg]; must be a multiple of the step.
+    offset_step_deg: float
+        Step between off-axis angles [deg]; must be positive.
+
+    Returns
+    -------
+    numpy.ndarray
+        Off-axis angles [deg], including 0 and max_offset.
+    """
+    if offset_step_deg <= 0:
+        raise ValueError(f"offset_step must be positive, got {offset_step_deg} deg.")
+    if max_offset_deg < 0:
+        raise ValueError(f"max_offset must be non-negative, got {max_offset_deg} deg.")
+    n_steps = round(max_offset_deg / offset_step_deg)
+    if not np.isclose(n_steps * offset_step_deg, max_offset_deg, rtol=0.0, atol=1.0e-12):
+        raise ValueError(
+            f"max_offset ({max_offset_deg} deg) must be a multiple of offset_step "
+            f"({offset_step_deg} deg)."
+        )
+    return np.linspace(0, max_offset_deg, n_steps + 1)
 
 
 class RayTracing:
@@ -61,13 +94,15 @@ class RayTracing:
         ECSV file with x, y offset columns (in degrees).
     offset_directions : list, optional
         Cardinal directions ['N', 'S', 'E', 'W'] for scalar offsets.
+    photon_extras : bool, optional
+        Keep per-photon arrival times and incidence angles in the images.
     context : RunContext, optional
         Run context.
     """
 
     YLABEL = {
         "psf_cm": "PSF",
-        "psf_deg": "PSF",
+        "psf_deg": "PSF (nominal focal length)",
         "eff_area": "Eff. mirror area",
         "eff_flen": "Eff. focal length",
     }
@@ -86,6 +121,7 @@ class RayTracing:
         mirror_numbers="all",
         offset_file=None,
         offset_directions=None,
+        photon_extras=False,
         context=None,
     ):
         """Initialize RayTracing class."""
@@ -110,6 +146,7 @@ class RayTracing:
             self.off_axis_angle = self._process_offset_angles(off_axis_angle, offset_directions)
 
         self.single_mirror_mode = single_mirror_mode
+        self.photon_extras = photon_extras
         self.use_random_focal_length = use_random_focal_length
         self.random_focal_length_seed = random_focal_length_seed
         self.mirrors = self._initialize_mirror_configuration(source_distance, mirror_numbers)
@@ -190,7 +227,7 @@ class RayTracing:
             " (this is not correct for dual-mirror telescopes)."
         )
         if "all" in mirror_numbers:
-            mirror_numbers = list(range(0, self.telescope_model.mirrors.number_of_mirrors))
+            mirror_numbers = self.telescope_model.mirrors.panel_ids
         mirrors = {mirror: {"focal_length": 0, "source_distance": 0.0} for mirror in mirror_numbers}
 
         for mirror in mirror_numbers:
@@ -201,7 +238,7 @@ class RayTracing:
                 _focal_length = self._get_mirror_panel_focal_length() * u.cm
             if np.isnan(_focal_length) or np.isclose(_focal_length, 0, rtol=1.0e-3):
                 raise ValueError("Focal length is invalid (NaN or close to zero)")
-            mirrors[mirror]["focal_length"] = _focal_length
+            mirrors[mirror]["focal_length"] = _focal_length.to_value(u.cm)
             mirrors[mirror]["source_distance"] = 2 * _focal_length.to("km").value
 
         return mirrors
@@ -306,6 +343,7 @@ class RayTracing:
             photons_per_instance=photons,
             mirror_number=mirror_number if self.single_mirror_mode else None,
             parameter_changes=changes,
+            photon_extras=self.photon_extras,
         )
 
     def _instance_seeds(self, single_instance=False):
@@ -486,6 +524,10 @@ class RayTracing:
         The effective focal length is f_eff = r / tan(off_axis_angle), where r is the
         distance from the image centroid to the optical axis.
 
+        By convention, psf_deg is psf_cm converted with the nominal focal length
+        (``focal_length``; the mirror focal length in single-mirror mode), not with the
+        effective focal length.
+
         Returns
         -------
         tuple
@@ -544,6 +586,7 @@ class RayTracing:
         if self.single_mirror_mode:
             _columns.append("mirror_number")
         self._results = QTable(rows=_rows, names=_columns)
+        self._results["psf_deg"].info.description = PSF_DEG_DESCRIPTION
         self._results.meta[BACKEND_METADATA] = self.context.software.ray_tracing_backend
 
     def export_results(self):

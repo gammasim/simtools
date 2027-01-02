@@ -68,6 +68,7 @@ finite choices declared by argparse.
 
 simtools-analyze-flasher-dc <applications/simtools-analyze-flasher-dc>
 simtools-analyze-flasher-response <applications/simtools-analyze-flasher-response>
+simtools-analyze-pedestals <applications/simtools-analyze-pedestals>
 simtools-compare-atmospheres <applications/simtools-compare-atmospheres>
 simtools-compare-productions <applications/simtools-compare-productions>
 simtools-compare-science-results <applications/simtools-compare-science-results>
@@ -120,6 +121,7 @@ simtools-production-derive-corsika-limits <applications/simtools-production-deri
 simtools-production-derive-monte-carlo-statistics <applications/simtools-production-derive-monte-carlo-statistics>
 simtools-production-generate-grid <applications/simtools-production-generate-grid>
 simtools-production-select-files <applications/simtools-production-select-files>
+simtools-report-science-tests <applications/simtools-report-science-tests>
 simtools-run-application <applications/simtools-run-application>
 simtools-run-science-tests <applications/simtools-run-science-tests>
 simtools-simulate-flasher <applications/simtools-simulate-flasher>
@@ -129,11 +131,16 @@ simtools-simulate-prod <applications/simtools-simulate-prod>
 simtools-submit-array-layouts <applications/simtools-submit-array-layouts>
 simtools-submit-data-from-external <applications/simtools-submit-data-from-external>
 simtools-submit-model-parameter-from-external <applications/simtools-submit-model-parameter-from-external>
+simtools-validate-calibration-devices <applications/simtools-validate-calibration-devices>
 simtools-validate-file-using-schema <applications/simtools-validate-file-using-schema>
+simtools-validate-mirror-structure <applications/simtools-validate-mirror-structure>
 simtools-validate-optics <applications/simtools-validate-optics>
 simtools-validate-pulse-response <applications/simtools-validate-pulse-response>
+simtools-validate-site-parameters <applications/simtools-validate-site-parameters>
 simtools-validate-telescope-throughput <applications/simtools-validate-telescope-throughput>
+simtools-validate-transmission <applications/simtools-validate-transmission>
 simtools-validate-repository-consistency <applications/simtools-validate-repository-consistency>
+simtools-write-image-parameters <applications/simtools-write-image-parameters>
 simtools-write-production-metadata <applications/simtools-write-production-metadata>
 simtools-write-reduced-event-lists <applications/simtools-write-reduced-event-lists>
 simtools-write-trigger-histograms <applications/simtools-write-trigger-histograms>

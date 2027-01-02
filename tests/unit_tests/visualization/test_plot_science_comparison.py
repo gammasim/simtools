@@ -27,11 +27,11 @@ LABELS = ("v1", "v2")
 COMPONENT_COLUMNS = ("ref", "masts", "filt", "pixel", "qe", "atm_trans", "eff", "eff_atm")
 
 
-def write_table(path, scale=1.0, wavelength=(300.0, 400.0, 500.0), legacy=False, ecsv=True):
+def write_table(path, scale=1.0, wavelength=(300.0, 400.0, 500.0), ecsv=True):
     table = Table({"wl": np.array(wavelength) * u.nm})
     for column in COMPONENT_COLUMNS:
         table[column] = np.full(len(wavelength), 0.5 * scale)
-    table["C4" if legacy else "cherenkov_detected"] = np.array([1.0, 2.0, 0.0]) * scale
+    table["cherenkov_detected"] = np.array([1.0, 2.0, 0.0]) * scale
     table["nsb_detected"] = np.array([1.0, 1.0, 1.0]) * scale
     table.write(path, format=ASCII_ECSV if ecsv else "ascii.basic", overwrite=True)
     return path
@@ -52,7 +52,7 @@ def test_plot_metric_changes_writes_one_page(tmp_test_directory):
 def test_plot_spectra_compares_common_channels(tmp_test_directory):
     root = Path(tmp_test_directory)
     baseline = {
-        SHOWER: write_table(root / "b_shower.ecsv", legacy=True, ecsv=False),
+        SHOWER: write_table(root / "b_shower.ecsv", ecsv=False),
         "nsb": write_table(root / "b_nsb.ecsv"),
         "muon": write_table(root / "b_muon.ecsv", wavelength=(1, 2, 3)),
     }
@@ -143,3 +143,83 @@ def test_read_pair_rejects_invalid_grids_and_columns(tmp_test_directory):
     empty.write(root / EMPTY_ECSV, format=ASCII_ECSV)
     with pytest.raises(ValueError, match="non-empty"):
         plots._read_pair(root / EMPTY_ECSV, baseline)
+
+
+def test_flasher_report_includes_unpaired_telescopes():
+    class Report:
+        def __init__(self):
+            self.figures = []
+
+        def add(self, figure):
+            self.figures.append(figure)
+
+    report = Report()
+    comparison = {
+        "summary": {"n_telescopes": 0, "n_skipped_channels": 0, "n_skipped_points": 0},
+        "telescopes": {},
+        "unpaired_telescopes": [{"telescope": "LSTN-01", "present_in": "baseline"}],
+    }
+    plots.plot_flasher_summary(comparison, ("v1", "v2"), report)
+    assert len(report.figures) == 2
+    table = report.figures[1].axes[0].tables[0]
+    assert table[(1, 0)].get_text().get_text() == "LSTN-01"
+    assert table[(1, 1)].get_text().get_text() == "baseline"
+
+
+def test_flasher_report_lists_skipped_points():
+    class Report:
+        def __init__(self):
+            self.figures = []
+
+        def add(self, figure):
+            self.figures.append(figure)
+
+    report = Report()
+    reason = "clipped peak (saturated) in baseline"
+    comparison = {
+        "summary": {"n_telescopes": 1, "n_skipped_channels": 0, "n_skipped_points": 1},
+        "telescopes": {
+            "LSTN-01": {
+                "mean_charge_max_relative_difference": 0.05,
+                "charge_rms_max_relative_difference": 0.1,
+                "saturation_onset_relative_difference": None,
+                "skipped_channels": [],
+                "skipped_points": [{"gain": "HG", "illumination": 3.0e6, "reason": reason}],
+                "unpaired_intensities": [],
+                "channels": {
+                    "HG": {
+                        "timing": {
+                            "rise_time_ns": {"difference": 0.3, "exceeds_limit": False},
+                            "fall_time_ns": {"difference": -2.5, "exceeds_limit": True},
+                            "mean_time_ns": None,
+                            "fwhm_ns": {"difference": 0.0, "exceeds_limit": False},
+                        }
+                    },
+                    "LG": {"timing": None},
+                },
+            }
+        },
+    }
+    plots.plot_flasher_summary(comparison, ("v1", "v2"), report)
+    assert len(report.figures) == 3
+    timing = report.figures[1].axes[0].tables[0]
+    assert [timing[(1, column)].get_text().get_text() for column in range(6)] == [
+        "LSTN-01",
+        "HG",
+        "+0.30",
+        "-2.50 (above limit)",
+        "n/a",
+        "+0.00",
+    ]
+    assert timing[(2, 2)].get_text().get_text() == "n/a"
+    summary = report.figures[0].axes[0].tables[0]
+    assert summary[(1, 4)].get_text().get_text() == "0"
+    assert summary[(1, 5)].get_text().get_text() == "1"
+    table = report.figures[2].axes[0].tables[0]
+    assert [table[(1, column)].get_text().get_text() for column in range(5)] == [
+        "LSTN-01",
+        "HG",
+        "",
+        "3e+06",
+        reason,
+    ]

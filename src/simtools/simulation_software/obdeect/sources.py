@@ -1,17 +1,17 @@
 """Build obdeect flasher and illuminator commands from light-source requests."""
 
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
 
-from simtools.simulation.light_source_profiles import angular_profile, pulse_profile
-from simtools.simulation_software.light_sources import request_to_json
+from simtools.model.light_source_profiles import (
+    angular_profile,
+    pulse_profile,
+    spectrum_profile,
+)
 from simtools.simulation_software.obdeect.streams import SOFTWARE
 from simtools.simulation_software.programs import program_command
-
-FLASHER_MODULE = "simtools.simulation_software.flasher_stream"
 
 
 def _number(value):
@@ -24,17 +24,70 @@ def _numbers(values, scale=1.0):
     return ",".join(_number(float(value) * scale) for value in values)
 
 
-def _write_table(path, columns, header):
-    """Write a two-column table (comment header, one row per node) and return its path."""
+def _table_argument(path, columns, header):
+    """Write a two-column table (comment header, one row per node) as a table argument."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savetxt(path, np.column_stack(columns), header=header, fmt="%.10g")
-    return path
+    return f"table:{path}"
 
 
-def _output_tokens(output):
+def _output_arguments(output):
     """Return the output option (none: the program writes to stdout)."""
     return [] if output is None else ["-o", str(output)]
+
+
+def _program(executable):
+    """Return the obdeect program command (default: the program of the program catalog)."""
+    return [executable] if executable else program_command(SOFTWARE, SOFTWARE)
+
+
+def _angular_argument(request, work_directory, file_token):
+    """Return the angular profile option of a request (isotropic or a profile table)."""
+    if request.angular.shape.lower() == "isotropic":
+        return "isotropic"
+    angular = angular_profile(request.angular.shape, request.angular.width_deg)
+    return _table_argument(
+        Path(work_directory) / f"light_source_angular_distribution{file_token}.dat",
+        angular,
+        "angle [deg], relative intensity",
+    )
+
+
+def _pulse_argument(request, work_directory, file_token):
+    """Return the pulse option of a request (instantaneous or a profile table)."""
+    pulse = pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns)
+    if pulse is None:
+        return "fixed:time_ns=0"
+    return _table_argument(
+        Path(work_directory) / f"light_source_pulse_shape{file_token}.dat",
+        pulse,
+        "time [ns], relative rate",
+    )
+
+
+def _spectrum_argument(request, work_directory, file_token):
+    """Return the spectrum option of a flasher request (one wavelength or a Gaussian line)."""
+    spectrum = spectrum_profile(request.wavelength_nm, request.wavelength_fwhm_nm)
+    if spectrum is None:
+        return f"fixed:wavelength_nm={_number(request.wavelength_nm)}"
+    return _table_argument(
+        Path(work_directory) / f"light_source_spectrum{file_token}.dat",
+        spectrum,
+        "wavelength [nm], relative intensity",
+    )
+
+
+def _profile_arguments(request, work_directory, file_token):
+    """Return the common light-source profile and observation level arguments."""
+    return [
+        "--pulse",
+        _pulse_argument(request, work_directory, file_token),
+        "--angular",
+        _angular_argument(request, work_directory, file_token),
+        "--observation-level",
+        _number(request.observation_level_m),
+    ]
 
 
 def flasher_command(
@@ -43,53 +96,63 @@ def flasher_command(
     output=None,
     file_token="",
     executable=None,
-    simulation_models_path=None,
 ):
     """
-    Return the command tokens that make the photons of a flasher request.
+    Return the command arguments that make the photons of a flasher request.
 
-    The command runs ``simtools.simulation_software.flasher_stream``, which traces the light of
-    the flasher to the camera plane (obscurers of the telescope tested, mirrors bypassed).
+    The command is ``obdeect sources run flasher`` for a flasher in front of the camera (type
+    ``dish``) in the telescope frame: the photons start at the flasher, aimed at the camera disk,
+    and the obdeect optics stage traces them to the camera. Profile tables are written to
+    ``work_directory``.
 
     Parameters
     ----------
     request : FlasherRequest
-        Flasher request; it is written to ``work_directory``.
+        Flasher request.
     work_directory : str or Path
-        Directory of the request file and the exported model files.
+        Directory for the profile tables.
     output : str or Path, optional
         Output file; without it the program writes the photon stream to stdout.
     file_token : str
-        Suffix of the request file name.
+        Suffix of the table file names.
     executable : str, optional
-        Python interpreter (default: the running one).
-    simulation_models_path : str or Path, optional
-        Simulation models root of the run. The subprocess reads the telescope model from it
-        (without it the subprocess has no model source).
+        obdeect program (default: the obdeect program of the program catalog).
 
     Returns
     -------
     list of str
-        Command tokens.
+        Command arguments.
     """
-    request_file = request_to_json(
-        request, Path(work_directory) / f"light_source_request{file_token}.json"
-    )
-    models = (
+    emission_altitude = (
         []
-        if simulation_models_path is None
-        else ["--simulation-models-path", str(simulation_models_path)]
+        if request.emission_altitude_m is None
+        else [f"--emission-altitude={_number(request.emission_altitude_m)}"]
     )
     return [
-        executable or sys.executable,
-        "-m",
-        FLASHER_MODULE,
-        "--request",
-        str(request_file),
-        "--output-path",
-        str(work_directory),
-        *models,
-        *(["--output", str(output)] if output is not None else []),
+        *_program(executable),
+        "sources",
+        "run",
+        "flasher",
+        "--type",
+        "dish",
+        "--frame",
+        "telescope",
+        "--run-number",
+        str(request.run_number),
+        "--events",
+        *map(str, request.events),
+        "--photons",
+        *map(str, request.photons),
+        f"--position={_numbers(request.position_m)}",
+        f"--camera-z={_number(request.camera_z_m)}",
+        f"--camera-radius={_number(request.camera_radius_m)}",
+        "--spectrum",
+        _spectrum_argument(request, work_directory, file_token),
+        *_profile_arguments(request, work_directory, file_token),
+        *emission_altitude,
+        "--seed",
+        str(request.seed),
+        *_output_arguments(output),
     ]
 
 
@@ -109,9 +172,9 @@ def _horizontal_target_overrides(request):
     }
     value = json.dumps(target, separators=(",", ":"))
     return [
-        token
+        argument
         for index in range(len(request.photons))
-        for token in ("--set", f"events[{index}].emissions[0].target={value}")
+        for argument in ("--set", f"events[{index}].emissions[0].target={value}")
     ]
 
 
@@ -121,10 +184,9 @@ def illuminator_command(
     output=None,
     file_token="",
     executable=None,
-    simulation_models_path=None,
 ):
     """
-    Return the command tokens that make the photons of an illuminator request.
+    Return the command arguments that make the photons of an illuminator request.
 
     Profile tables are written to ``work_directory``.
 
@@ -140,32 +202,15 @@ def illuminator_command(
         Suffix of the table file names.
     executable : str, optional
         obdeect program (default: the obdeect program of the program catalog).
-    simulation_models_path : str or Path, optional
-        Not used: the illuminator needs no model files (same signature as the flasher).
 
     Returns
     -------
     list of str
-        Command tokens.
+        Command arguments.
     """
-    del simulation_models_path
-    program = [executable] if executable else program_command(SOFTWARE, SOFTWARE)
-    if request.angular.shape.lower() == "isotropic":
-        angular_token = "isotropic"
-    else:
-        angular = angular_profile(request.angular.shape, request.angular.width_deg)
-        angular_file = Path(work_directory) / f"light_source_angular_distribution{file_token}.dat"
-        _write_table(angular_file, angular, "angle [deg], relative intensity")
-        angular_token = f"table:{angular_file}"
-    pulse = pulse_profile(request.pulse.shape, request.pulse.width_ns, request.pulse.decay_ns)
-    pulse_token = "fixed:time_ns=0"
-    if pulse is not None:
-        pulse_file = Path(work_directory) / f"light_source_pulse_shape{file_token}.dat"
-        _write_table(pulse_file, pulse, "time [ns], relative rate")
-        pulse_token = f"table:{pulse_file}"
     telescope = (*request.telescope_position_m, request.telescope_radius_m)
     return [
-        *program,
+        *_program(executable),
         "sources",
         "run",
         "point-source",
@@ -181,15 +226,10 @@ def illuminator_command(
         _number(request.bunch_size),
         "--spectrum",
         f"fixed:wavelength_nm={_number(request.wavelength_nm)}",
-        "--pulse",
-        pulse_token,
-        "--angular",
-        angular_token,
-        "--observation-level",
-        _number(request.observation_level_m),
+        *_profile_arguments(request, work_directory, file_token),
         f"--telescope={_numbers(telescope)}",
         "--seed",
         str(request.seed),
         *_horizontal_target_overrides(request),
-        *_output_tokens(output),
+        *_output_arguments(output),
     ]

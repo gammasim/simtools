@@ -17,10 +17,15 @@ _CORE_DISTANCE = "Core Distance (m)"
 _ENERGY = "Energy (TeV)"
 _EVENT_COUNT = "Event Count"
 _REUSE_STAT_LABELS = {
-    "mean": "Mean Reuse",
+    "mean": "Mean Triggers per Shower (trigger-weighted)",
     "max": "Max Reuse",
     "std": "Reuse Std Dev",
 }
+# Largest difference (deg) between angular distances of the same source offset; covers the
+# rounding of the telescope pointing to 0.01 deg.
+_SOURCE_OFFSET_TOLERANCE = 0.01
+# Default width (deg) of the angular-distance bin of an off-axis point source.
+_SOURCE_OFFSET_BIN_WIDTH = 0.5
 _AXIS_NAMES_AND_UNITS = {
     _ENERGY: ("energy", "TeV"),
     _CORE_DISTANCE: ("core_distance", "m"),
@@ -64,6 +69,7 @@ class _FillState:
     contains_triggered_data: bool = False
     release_event_data_after_fill: bool = False
     file_info_source: str | None = None
+    source_offset: float | None = None
 
 
 class EventDataHistograms:
@@ -342,6 +348,34 @@ class EventDataHistograms:
             self._fill_state.file_info_source = source_file
         self.file_info = file_info
 
+    def _update_source_offset(self, shower_data, source_file=None):
+        """Store the angular distance (deg) of a point source and reject different offsets.
+
+        Point sources are simulated without a view cone, so that the view cone does not contain
+        their offset from the telescope pointing.
+        """
+        viewcone_min = self.file_info.get("viewcone_min")
+        if viewcone_min is None or viewcone_min != self.file_info.get("viewcone_max"):
+            return
+        angular_distance = np.asarray(shower_data.angular_distance, dtype=float)
+        if angular_distance.size == 0:
+            return
+        if np.ptp(angular_distance) > _SOURCE_OFFSET_TOLERANCE:
+            raise ValueError(
+                f"Different source offsets in {source_file or 'current input'}: "
+                f"{np.min(angular_distance):.3f} deg to {np.max(angular_distance):.3f} deg"
+            )
+        offset = float(np.median(angular_distance))
+        previous = self._fill_state.source_offset
+        if previous is None:
+            self._fill_state.source_offset = offset
+        elif abs(offset - previous) > _SOURCE_OFFSET_TOLERANCE:
+            raise ValueError(
+                "Cannot accumulate event data with different source offsets between "
+                f"{self._fill_state.file_info_source or 'the first input file'} and "
+                f"{source_file or 'current input'}: {previous:.3f} deg != {offset:.3f} deg"
+            )
+
     def _merge_histograms(self, current_histograms):
         """Carry over accumulated histogram counts before filling new data."""
         self._fill_state.histogram_specs = current_histograms
@@ -429,7 +463,9 @@ class EventDataHistograms:
         dictionary (one per dataset) to bin the simulated events only once.
         """
         self._update_file_info(file_info_table, source_file=source_file)
-        self._update_data_range("angular_distance", triggered_data.angular_distance)
+        self._update_source_offset(shower_data, source_file=source_file)
+        if triggered_data is not None:
+            self._update_data_range("angular_distance", triggered_data.angular_distance)
         current_histograms = self._define_histograms(event_data, triggered_data, shower_data)
         if self.energy_only:
             current_histograms = {
@@ -952,6 +988,8 @@ class EventDataHistograms:
 
         Use logarithmically spaced interior edges with the configured bins per decade.
         Bound the first and last bins by the energies recorded in the simulation metadata.
+        A mono-energetic simulation (equal bounds) gets one bin of the configured
+        logarithmic width centred on its energy.
 
         Returns
         -------
@@ -962,6 +1000,9 @@ class EventDataHistograms:
 
         energy_min = self.file_info.get("energy_min", 1.0e-3 * u.TeV).to("TeV").value
         energy_max = self.file_info.get("energy_max", 1.0e3 * u.TeV).to("TeV").value
+        if 0 < energy_min == energy_max < np.inf:
+            half_width = 0.5 / self.energy_bins_per_decade
+            return energy_min * np.array([10.0**-half_width, 10.0**half_width])
         if not 0 < energy_min < energy_max < np.inf:
             raise ValueError("Simulation energy bounds must be finite, positive and increasing.")
 
@@ -996,9 +1037,18 @@ class EventDataHistograms:
 
     @property
     def view_cone_bins(self):
-        """Return bins for the viewcone histogram."""
+        """
+        Return bins for the viewcone histogram.
+
+        Off-axis point sources have a single bin of the configured width (default 0.5 deg)
+        centred on the source offset, or starting at 0 deg for offsets below half the width.
+        """
         if "viewcone" in self.loaded_bin_edges:
             return self.loaded_bin_edges["viewcone"]
+
+        source_offset = self._fill_state.source_offset
+        if source_offset is not None and source_offset > _SOURCE_OFFSET_TOLERANCE:
+            return self._source_offset_bin(source_offset)
 
         viewcone_min = self.file_info.get("viewcone_min", 0.0 * u.deg).to("deg").value
         viewcone_max = self.file_info.get("viewcone_max", 20.0 * u.deg).to("deg").value
@@ -1015,6 +1065,21 @@ class EventDataHistograms:
             )
 
         return np.linspace(viewcone_min, viewcone_max, self.angular_distance_bin_count)
+
+    def _source_offset_bin(self, source_offset):
+        """Return the edges (deg) of the angular-distance bin of an off-axis point source."""
+        width = _SOURCE_OFFSET_BIN_WIDTH
+        if self.angular_distance_bin_width is not None:
+            width = self.angular_distance_bin_width.to_value(u.deg)
+        # room on both sides for the spread of the values and the rounding of the bin centre
+        if width < 4.0 * _SOURCE_OFFSET_TOLERANCE:
+            raise ValueError(
+                "angular_distance_bin_width must be at least "
+                f"{4.0 * _SOURCE_OFFSET_TOLERANCE} deg for off-axis point sources, got {width} deg"
+            )
+        centre = round(source_offset, 2)  # same edges for all productions with this offset
+        lower = max(centre - 0.5 * width, 0.0)
+        return np.array([lower, lower + width])
 
     @staticmethod
     def _fixed_width_bins(lower_edge, upper_edge, bin_width):

@@ -10,9 +10,10 @@ from astropy.utils import iers
 from simtools.production_configuration.grid import (
     MAX_SHOWERS_PER_RUN_ARGUMENT,
     NUMBER_OF_RUNS_ARGUMENT,
-    TOTAL_SHOWERS_ARGUMENT,
+    SHOWERS_PER_GRID_POINT_ARGUMENT,
     ProductionGridEngine,
     _build_rows_for_point,
+    _build_run_allocation,
     _generate_observation_grids_per_layout,
     _generate_observation_points_from_axes,
     _parse_axis_spec,
@@ -23,18 +24,15 @@ from simtools.production_configuration.grid import (
     build_observing_location,
     build_production_grid_engine,
     build_simulation_jobs,
-    calculate_log_energy_midpoint,
-    calculate_scaled_showers_per_run,
-    calculate_zenith_scaled_showers_per_run,
     ceil_with_tolerance,
     directed_circular_span_degrees,
     generate_job_grid,
     grid_point_id,
     normalize_energy_ranges,
     renumber_job_rows,
-    scale_energy_max_for_zenith_angle,
 )
 from simtools.production_configuration.jobs_io import build_job_grid_summary
+from simtools.science_tests.seeds import derive_job_seeds
 
 ZENITH_ANGLE_KEY = "zenith_angle"
 COSINE_ZENITH_SCALING = "cosine_zenith"
@@ -384,6 +382,7 @@ def test_build_production_grid_engine_resolves_layout_name(
     mock_production_grid_engine.assert_called_once_with(
         axes={
             "offset": {"range": [0.0, 10.0], "binning": 2, "scaling": "linear", "units": "deg"},
+            "position_angle": {"range": [0.0, 0.0], "binning": 1, "units": "deg"},
             "azimuth": {
                 "range": [310.0, 20.0],
                 "binning": 3,
@@ -402,6 +401,7 @@ def test_build_production_grid_engine_resolves_layout_name(
         lookup_table="limits.ecsv",
         array_layout_name="beta",
         lookup_nsb_rate=0.42,
+        allow_extrapolation=False,
     )
     mock_build_observing_location.assert_called_once_with(
         site="North", model_version="7.0.0", context=None
@@ -441,98 +441,6 @@ def test_normalize_energy_ranges_accepts_supported_shapes(energy_range, expected
         assert_quantity_allclose(actual_pair, expected_pair)
 
 
-def test_calculate_log_energy_midpoint_returns_geometric_mean():
-    midpoint = calculate_log_energy_midpoint((10 * u.GeV, 1 * u.TeV))
-
-    assert_quantity_allclose(midpoint, 100 * u.GeV)
-
-
-def test_calculate_scaled_showers_per_run_returns_baseline_without_power_law():
-    assert calculate_scaled_showers_per_run((30 * u.GeV, 100 * u.GeV), 5) == 5
-
-
-def test_calculate_scaled_showers_per_run_raises_for_invalid_power_law_tuple():
-    with pytest.raises(ValueError, match="exactly two values"):
-        calculate_scaled_showers_per_run(
-            (30 * u.GeV, 100 * u.GeV), 5, showers_per_run_power_law=(1.0,)
-        )
-
-
-def test_calculate_scaled_showers_per_run_scales_from_midpoint_energy():
-    scaled_showers_per_run = calculate_scaled_showers_per_run(
-        (10 * u.GeV, 1 * u.TeV),
-        5,
-        showers_per_run_power_law=(1.0, 10 * u.GeV),
-    )
-
-    assert scaled_showers_per_run == 50
-
-
-@patch("simtools.production_configuration.grid.np.ceil", return_value=0)
-def test_calculate_scaled_showers_per_run_raises_when_scaled_value_is_below_one(mock_ceil):
-    with pytest.raises(ValueError, match="at least 1"):
-        calculate_scaled_showers_per_run(
-            (10 * u.GeV, 1 * u.TeV),
-            5,
-            showers_per_run_power_law=(1.0, 10 * u.GeV),
-        )
-    mock_ceil.assert_called_once()
-
-
-def test_calculate_zenith_scaled_showers_per_run_returns_baseline_for_fixed_mode():
-    assert calculate_zenith_scaled_showers_per_run(20 * u.deg, 1000, "fixed") == 1000
-
-
-def test_calculate_zenith_scaled_showers_per_run_scales_with_cosine():
-    expected = int(np.ceil(1000 * np.round(np.cos(np.radians(60)), decimals=12)))
-    assert (
-        calculate_zenith_scaled_showers_per_run(60 * u.deg, 1000, COSINE_ZENITH_SCALING) == expected
-    )
-
-
-def test_calculate_zenith_scaled_showers_per_run_raises_at_zenith_90():
-    with pytest.raises(ValueError, match="at least 1"):
-        calculate_zenith_scaled_showers_per_run(90 * u.deg, 1000, COSINE_ZENITH_SCALING)
-
-
-def test_calculate_zenith_scaled_showers_per_run_raises_for_invalid_mode():
-    with pytest.raises(ValueError, match="Unknown showers_per_run_scaling mode"):
-        calculate_zenith_scaled_showers_per_run(20 * u.deg, 1000, "invalid_mode")
-
-
-def test_scale_energy_max_for_zenith_angle_returns_original_without_scaling_index():
-    energy_range = (30 * u.GeV, 100 * u.GeV)
-
-    assert scale_energy_max_for_zenith_angle(60 * u.deg, energy_range, None) == energy_range
-
-
-def test_scale_energy_max_for_zenith_angle_scales_max_energy():
-    scaled = scale_energy_max_for_zenith_angle(
-        60 * u.deg,
-        (30 * u.GeV, 100 * u.GeV),
-        (-2.0, 100 * u.GeV),
-    )
-
-    assert_quantity_allclose(scaled[0], 30 * u.GeV)
-    assert_quantity_allclose(scaled[1], 400 * u.GeV)
-
-
-def test_scale_energy_max_for_zenith_angle_returns_none_if_scaled_max_below_min():
-    assert (
-        scale_energy_max_for_zenith_angle(
-            60 * u.deg,
-            (30 * u.GeV, 100 * u.GeV),
-            (2.0, 100 * u.GeV),
-        )
-        is None
-    )
-
-
-def test_scale_energy_max_for_zenith_angle_raises_for_negative_index_at_zenith_90():
-    with pytest.raises(ValueError, match="energy_max_scaling"):
-        scale_energy_max_for_zenith_angle(90 * u.deg, (30 * u.GeV, 100 * u.GeV), (-2.0, None))
-
-
 @pytest.mark.parametrize(
     ("power_law", "expected_index", "expected_energy"),
     [
@@ -548,16 +456,16 @@ def test_resolve_shower_params_converts_showers_per_run_power_law(
         showers_per_run,
         power_law_parsed,
         showers_per_run_scaling,
-        total_showers,
-        total_showers_scaling,
+        showers_per_grid_point,
+        showers_per_grid_point_scaling,
     ) = _resolve_shower_params({"showers_per_run": 5, "showers_per_run_power_law": power_law})
 
     assert showers_per_run == 5
     assert power_law_parsed[0] == pytest.approx(expected_index)
     assert power_law_parsed[1] == expected_energy
     assert showers_per_run_scaling == "fixed"
-    assert total_showers is None
-    assert total_showers_scaling == "fixed"
+    assert showers_per_grid_point is None
+    assert showers_per_grid_point_scaling == "fixed"
 
 
 def test_build_rows_for_point_skips_energy_ranges_below_threshold():
@@ -577,7 +485,7 @@ def test_build_rows_for_point_skips_energy_ranges_below_threshold():
     assert all(row["showers_per_run"] == 5 for row in rows)
 
 
-def test_build_rows_for_point_rounds_total_showers_up_with_warning(caplog):
+def test_build_rows_for_point_rounds_showers_per_grid_point_up_with_warning(caplog):
     caplog.set_level("WARNING")
 
     rows = _build_rows_for_point(
@@ -588,7 +496,7 @@ def test_build_rows_for_point_rounds_total_showers_up_with_warning(caplog):
         showers_per_run_power_law=None,
         number_of_runs=2,
         run_number=1,
-        run_allocation=_RunAllocationConfig(total_showers=2500),
+        run_allocation=_RunAllocationConfig(showers_per_grid_point=2500),
     )
 
     assert [row["showers_per_run"] for row in rows] == [1000, 1000, 1000]
@@ -607,7 +515,7 @@ def test_build_rows_for_point_preserves_zenith_scaling_with_showers_cap():
         number_of_runs=1,
         run_number=1,
         run_allocation=_RunAllocationConfig(
-            total_showers=2500,
+            showers_per_grid_point=2500,
             max_showers_per_run=1000,
         ),
     )
@@ -615,7 +523,7 @@ def test_build_rows_for_point_preserves_zenith_scaling_with_showers_cap():
     assert [row["showers_per_run"] for row in rows] == [250] * 10
 
 
-def test_build_rows_for_point_caps_total_showers_rounding_warnings(caplog):
+def test_build_rows_for_point_caps_showers_per_grid_point_rounding_warnings(caplog):
     caplog.set_level("WARNING")
 
     _build_rows_for_point(
@@ -627,7 +535,7 @@ def test_build_rows_for_point_caps_total_showers_rounding_warnings(caplog):
         number_of_runs=1,
         run_number=1,
         run_allocation=_RunAllocationConfig(
-            total_showers=2500,
+            showers_per_grid_point=2500,
             rounding_warning_state={
                 "emitted_warnings": 0,
                 "max_warnings": 2,
@@ -644,14 +552,14 @@ def test_build_rows_for_point_caps_total_showers_rounding_warnings(caplog):
     suppression_warning_messages = [
         record.message
         for record in caplog.records
-        if "further total_showers rounding warnings will be suppressed" in record.message
+        if "further showers_per_grid_point rounding warnings will be suppressed" in record.message
     ]
 
     assert len(detailed_warning_messages) == 2
     assert len(suppression_warning_messages) == 1
 
 
-def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
+def test_build_rows_for_point_scales_showers_per_grid_point_with_zenith_scaled():
     rows = _build_rows_for_point(
         point_base={ZENITH_ANGLE_KEY: 60 * u.deg},
         energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
@@ -661,8 +569,8 @@ def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
         number_of_runs=1,
         run_number=1,
         run_allocation=_RunAllocationConfig(
-            total_showers=2500,
-            total_showers_scaling="zenith_scaled",
+            showers_per_grid_point=2500,
+            showers_per_grid_point_scaling="zenith_scaled",
         ),
     )
 
@@ -670,13 +578,77 @@ def test_build_rows_for_point_scales_total_showers_with_zenith_scaled():
     assert [row["run_number"] for row in rows] == [1, 2]
 
 
+@pytest.mark.parametrize(
+    ("mode", "key", "parameters"),
+    [
+        ("double_gaussian", "showers_per_grid_point_gaussians", [100, 0, 10, 0, 0, 1]),
+        ("sigmoid", "showers_per_grid_point_sigmoid", [50, 100, 0, 1]),
+    ],
+)
+def test_fitted_showers_per_grid_point_allocates_equal_runs_with_cap(mode, key, parameters):
+    allocation = _build_run_allocation({key: parameters, "max_showers_per_run": 40}, None, mode)
+    rows = _build_rows_for_point(
+        point_base={ZENITH_ANGLE_KEY: 0 * u.deg},
+        energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
+        lower_energy_threshold=None,
+        showers_per_run=40,
+        showers_per_run_power_law=None,
+        number_of_runs=1,
+        run_number=1,
+        run_allocation=allocation,
+    )
+    assert [row["showers_per_run"] for row in rows] == [34, 34, 34]
+    assert [row["run_index"] for row in rows] == [0, 1, 2]
+    assert len({row["grid_point_id"] for row in rows}) == 1
+
+
+@pytest.mark.parametrize(
+    ("cap", "scaling", "expected_runs", "expected_per_run"),
+    [(None, "fixed", 3, 40), (40, "cosine_zenith", 6, 17)],
+)
+def test_fitted_showers_per_grid_point_uses_run_size_scaling(
+    cap, scaling, expected_runs, expected_per_run
+):
+    allocation = _build_run_allocation(
+        {"showers_per_grid_point_sigmoid": [51, 100, 60, 1], "max_showers_per_run": cap},
+        None,
+        "sigmoid",
+    )
+    rows = _build_rows_for_point(
+        point_base={ZENITH_ANGLE_KEY: 60 * u.deg},
+        energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
+        lower_energy_threshold=None,
+        showers_per_run=40,
+        showers_per_run_power_law=None,
+        number_of_runs=1,
+        run_number=1,
+        run_allocation=allocation,
+        showers_per_run_scaling=scaling,
+    )
+    assert len(rows) == expected_runs
+    assert {row["showers_per_run"] for row in rows} == {expected_per_run}
+
+
+@pytest.mark.parametrize("conflict", ["showers_per_grid_point", "number_of_runs"])
+def test_fitted_showers_per_grid_point_rejects_conflicting_allocation(conflict):
+    options = {"showers_per_grid_point_sigmoid": [50, 100, 0, 1]}
+    showers_per_grid_point = 100 if conflict == "showers_per_grid_point" else None
+    if conflict == "number_of_runs":
+        options["number_of_runs"] = 2
+    with pytest.raises(ValueError, match=conflict):
+        _build_run_allocation(options, showers_per_grid_point, "sigmoid")
+
+
 def test_generate_observation_points_from_axes_adds_lookup_limits():
     corsika_limits = Mock()
-    corsika_limits.interpolate_point.return_value = {
-        "lower_energy_limit": 0.05,
-        "upper_radius_limit": 150.0,
-        "viewcone_radius": 3.0,
-    }
+    corsika_limits.interpolate_point.return_value = (
+        {
+            "lower_energy_limit": 0.05,
+            "upper_radius_limit": 150.0,
+            "viewcone_radius": 3.0,
+        },
+        True,
+    )
     corsika_limits.lookup_field_units = {
         "lower_energy_limit": u.TeV,
         "upper_radius_limit": u.m,
@@ -697,6 +669,7 @@ def test_generate_observation_points_from_axes_adds_lookup_limits():
         nsb=0.37,
     )
     assert points[0]["nsb_rate"] == pytest.approx(0.37)
+    assert points[0]["extrapolated_limits"] is True
     assert_quantity_allclose(points[0]["lower_energy_limit"], 0.05 * u.TeV)
     assert_quantity_allclose(points[0]["upper_radius_limit"], 150 * u.m)
     assert_quantity_allclose(points[0]["viewcone_radius"], 3 * u.deg)
@@ -801,22 +774,37 @@ def test_build_simulation_jobs_propagates_explicit_hadronic_transition_energy(
 
 
 @patch("simtools.production_configuration.grid._generate_observation_grids_per_layout")
-def test_build_simulation_jobs_raises_for_total_showers_and_number_of_runs(
+def test_build_simulation_jobs_raises_for_showers_per_grid_point_and_number_of_runs(
     mock_generate_observation_grids_per_layout,
 ):
     mock_generate_observation_grids_per_layout.return_value = ({"alpha": []}, {"6.3.0": "alpha"})
     args_dict = _base_simulation_jobs_args()
     args_dict[NUMBER_OF_RUNS_ARGUMENT] = 2
-    args_dict[TOTAL_SHOWERS_ARGUMENT] = 100
+    args_dict[SHOWERS_PER_GRID_POINT_ARGUMENT] = 100
 
-    with pytest.raises(ValueError, match="total_showers and number_of_runs"):
+    with pytest.raises(ValueError, match="showers_per_grid_point and number_of_runs"):
         build_simulation_jobs(args_dict)
+
+
+def test_grid_rejects_total_showers_input(tmp_test_directory):
+    args = _base_simulation_jobs_args()
+    args.update(
+        simulation_software=["corsika", "sim_telarray"],
+        number_of_runs=None,
+        total_showers=2500,
+        showers_per_run=1000,
+    )
+    message = "total_showers.*Use 'showers_per_grid_point'"
+    with pytest.raises(ValueError, match=message):
+        build_simulation_jobs(args)
+    with pytest.raises(ValueError, match=message):
+        generate_job_grid(args, tmp_test_directory / "job_grid.ecsv")
 
 
 @pytest.mark.parametrize("maximum", [0, -1])
 def test_build_simulation_jobs_rejects_non_positive_maximum(maximum):
     args_dict = _base_simulation_jobs_args()
-    args_dict[TOTAL_SHOWERS_ARGUMENT] = 2500
+    args_dict[SHOWERS_PER_GRID_POINT_ARGUMENT] = 2500
     args_dict[NUMBER_OF_RUNS_ARGUMENT] = None
     args_dict[MAX_SHOWERS_PER_RUN_ARGUMENT] = maximum
 
@@ -864,7 +852,7 @@ def test_build_axes_dict_from_cli_args_raises_for_missing_required_axes():
         )
 
 
-def test_build_rows_for_point_skips_when_effective_total_showers_is_zero():
+def test_build_rows_for_point_skips_when_effective_showers_per_grid_point_is_zero():
     rows = _build_rows_for_point(
         point_base={"primary": "gamma", ZENITH_ANGLE_KEY: 20 * u.deg},
         energy_ranges=[(30 * u.GeV, 100 * u.GeV)],
@@ -873,7 +861,7 @@ def test_build_rows_for_point_skips_when_effective_total_showers_is_zero():
         showers_per_run_power_law=None,
         number_of_runs=1,
         run_number=1,
-        run_allocation=_RunAllocationConfig(total_showers=0),
+        run_allocation=_RunAllocationConfig(showers_per_grid_point=0),
     )
 
     assert rows == []
@@ -1012,17 +1000,21 @@ def test_add_lookup_limits_to_point_uses_engine_lookup_nsb_rate():
     engine = _make_engine(lookup_table=None, lookup_nsb_rate=1.7)
     engine.lookup_table = "limits.ecsv"
     engine._limits_lookup = Mock(lookup_field_units=None)
-    engine._limits_lookup.interpolate_point.return_value = {
-        "lower_energy_threshold": 0.02,
-        "upper_scatter_radius": 120.0,
-        "viewcone_radius": 3.5,
-    }
+    engine._limits_lookup.interpolate_point.return_value = (
+        {
+            "lower_energy_limit": 0.02 * u.TeV,
+            "upper_radius_limit": 120.0 * u.m,
+            "viewcone_radius": 3.5 * u.deg,
+        },
+        False,
+    )
     point = {}
 
     engine._add_lookup_limits_to_point(point, zenith=20.0, azimuth=180.0)
 
     engine._limits_lookup.interpolate_point.assert_called_once_with(20.0, 180.0, 1.7)
     assert point["nsb_rate"] == pytest.approx(1.7)
+    assert point["extrapolated_limits"] is False
     assert_quantity_allclose(point["lower_energy_limit"], 0.02 * u.TeV)
     assert_quantity_allclose(point["upper_radius_limit"], 120 * u.m)
     assert_quantity_allclose(point["viewcone_radius"], 3.5 * u.deg)
@@ -1175,39 +1167,6 @@ def test_create_circular_binning_treats_full_circle_range_as_full_span():
     assert np.allclose(binning, [0, 90, 180, 270])
 
 
-def test_convert_altaz_to_hadec_returns_local_coordinates():
-    engine = _make_engine(
-        observing_location=DEFAULT_OBSERVING_LOCATION,
-    )
-
-    hadec = engine.convert_altaz_to_hadec(45 * u.deg, 180 * u.deg)
-
-    assert_quantity_allclose(hadec.ha.to(u.deg), 0 * u.deg, atol=1e-10 * u.deg)
-    assert_quantity_allclose(hadec.dec.to(u.deg), -16.24 * u.deg, atol=1e-10 * u.deg)
-
-
-def test_convert_coordinates_drops_horizontal_coordinates_when_requested():
-    engine = _make_engine(coordinate_system="ha_dec")
-    engine.convert_altaz_to_hadec = Mock(return_value=Mock(ha=10 * u.deg, dec=-20 * u.deg))
-    points = [{"zenith_angle": 20 * u.deg, "azimuth": 180 * u.deg}]
-
-    converted = engine.convert_coordinates(points, keep_horizontal_coordinates=False)
-
-    assert "zenith_angle" not in converted[0]
-    assert "azimuth" not in converted[0]
-    assert_quantity_allclose(converted[0]["ha"], 10 * u.deg)
-    assert_quantity_allclose(converted[0]["dec"], -20 * u.deg)
-
-
-def test_convert_coordinates_keeps_points_without_horizontal_values():
-    engine = _make_engine(coordinate_system="ha_dec")
-    points = [{"ha": 10 * u.deg, "dec": -20 * u.deg}]
-
-    converted = engine.convert_coordinates(points, keep_horizontal_coordinates=False)
-
-    assert converted == points
-
-
 @patch("simtools.production_configuration.grid.CorsikaLimitsLookup")
 def test_init_with_lookup_prepares_point_interpolation(mock_corsika_limits_lookup):
     ProductionGridEngine(
@@ -1220,6 +1179,7 @@ def test_init_with_lookup_prepares_point_interpolation(mock_corsika_limits_looku
     mock_corsika_limits_lookup.assert_called_once_with(
         lookup_table="limits.ecsv",
         array_layout_name="alpha",
+        allow_extrapolation=False,
     )
     mock_corsika_limits_lookup.return_value.prepare_point_interpolators.assert_called_once_with()
 
@@ -1356,3 +1316,177 @@ def test_build_rows_for_point_assigns_run_index_per_energy_range():
     assert [row["run_index"] for row in second_range] == [0, 1]
     assert first_range[0]["grid_point_id"] != second_range[0]["grid_point_id"]
     assert [row["run_number"] for row in rows] == [1, 2, 1, 2]
+
+
+def test_seed_pairing_depends_on_both_interaction_models():
+    reference = derive_job_seeds(42, grid_point_id(_identity_point(), _ENERGY_RANGE), 3)
+    for changes in ({"corsika_he_interaction": "qgs3"}, {"corsika_le_interaction": "fluka"}):
+        point = grid_point_id(_identity_point(**changes), _ENERGY_RANGE)
+        assert derive_job_seeds(42, point, 3) != reference
+    paired = grid_point_id(_identity_point(model_version="8.0.0"), _ENERGY_RANGE)
+    assert derive_job_seeds(42, paired, 3) == reference
+
+
+def _offset_axes(offset_range, position_angle_range=None):
+    axes = {
+        "zenith_angle": {"range": [20, 20], "binning": 1, "units": "deg"},
+        "azimuth": {"range": [0, 0], "binning": 1, "units": "deg"},
+        "offset": {"range": offset_range, "binning": 2, "units": "deg"},
+    }
+    if position_angle_range is not None:
+        axes["position_angle"] = {"range": position_angle_range, "binning": 2, "units": "deg"}
+    return axes
+
+
+def test_build_axes_dict_from_cli_args_defaults_position_angle_to_zero():
+    axes = build_axes_dict_from_cli_args(_horizontal_shared_axis_args({"all": "alpha"}))
+
+    assert axes["position_angle"] == {"range": [0.0, 0.0], "binning": 1, "units": "deg"}
+
+
+def test_build_axes_dict_from_cli_args_accepts_position_angle_axis():
+    args = _horizontal_shared_axis_args({"all": "alpha"})
+    args["axis"].append(["position_angle", "0", "deg", "270", "deg", "4"])
+
+    axes = build_axes_dict_from_cli_args(args)
+
+    assert axes["position_angle"]["range"] == [0.0, 270.0]
+    assert axes["position_angle"]["binning"] == 4
+
+
+def test_extra_axis_points_combine_offset_and_position_angle_without_duplicates():
+    engine = _make_engine(_offset_axes([0, 2], [0, 90]))
+
+    points = engine._extra_axis_points(("zenith_angle", "azimuth"))
+
+    assert [(p["offset"].value, p["position_angle"].value) for p in points] == [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 90.0),
+    ]
+
+
+@pytest.fixture
+def site_run_context(run_context):
+    """Run context whose shared mock model reader also provides site coordinates."""
+    model_source = run_context.model_reader
+    get_parameters = model_source.get_model_parameters.side_effect
+
+    def _with_site_coordinates(*args, **kwargs):
+        parameters = dict(get_parameters(*args, **kwargs))
+        for name, value in (
+            ("reference_point_latitude", 28.76),
+            ("reference_point_longitude", -17.89),
+        ):
+            parameters.setdefault(
+                name,
+                {
+                    "value": value,
+                    "parameter_version": "1.0.0",
+                    "type": "float64",
+                    "unit": "deg",
+                    "file": False,
+                    "model_parameter_schema_version": "1.0.0",
+                },
+            )
+        return parameters
+
+    model_source.get_model_parameters.side_effect = _with_site_coordinates
+    return run_context
+
+
+def _off_axis_grid_args(view_cone_max=0):
+    """Return job-grid arguments with real shared axes, including offset and position angle."""
+    args_dict = _base_simulation_jobs_args()
+    args_dict["view_cone"] = [0 * u.deg, view_cone_max * u.deg]
+    args_dict["axis"] = [
+        ["azimuth", "180", "deg", "180", "deg", "1"],
+        ["zenith", "20", "deg", "20", "deg", "1"],
+        ["offset", "0", "deg", "2", "deg", "2"],
+        ["position_angle", "90", "deg", "180", "deg", "2"],
+    ]
+    return args_dict
+
+
+def test_build_simulation_jobs_writes_source_offset_to_rows(site_run_context):
+    rows = build_simulation_jobs(_off_axis_grid_args(), context=site_run_context)
+
+    offsets = [
+        (row["source_offset"].to_value(u.deg), row["source_position_angle"].to_value(u.deg))
+        for row in rows
+    ]
+    assert offsets == [(0.0, 0.0), (2.0, 90.0), (2.0, 180.0)]
+    for row in rows:
+        assert row["zenith_angle"] == 20 * u.deg
+        assert row["azimuth_angle"] == 180 * u.deg
+    assert len({row["grid_point_id"] for row in rows}) == 3
+
+    on_axis_args = _off_axis_grid_args()
+    on_axis_args["axis"] = [*on_axis_args["axis"][:2], ["offset", "0", "deg", "0", "deg", "1"]]
+    on_axis = build_simulation_jobs(on_axis_args, context=site_run_context)
+    assert len(on_axis) == 1
+    assert on_axis[0]["grid_point_id"] == rows[0]["grid_point_id"]
+    assert on_axis[0]["source_position_angle"] == 0 * u.deg
+
+
+def test_build_simulation_jobs_rejects_source_offset_for_diffuse_runs(site_run_context):
+    with pytest.raises(ValueError, match="point-source"):
+        build_simulation_jobs(_off_axis_grid_args(view_cone_max=5), context=site_run_context)
+
+
+def test_build_simulation_jobs_rejects_negative_source_offset(site_run_context):
+    args_dict = _off_axis_grid_args()
+    args_dict["axis"][2] = ["offset", "-1", "deg", "1", "deg", "2"]
+
+    with pytest.raises(ValueError, match="must not be negative"):
+        build_simulation_jobs(args_dict, context=site_run_context)
+
+
+def test_grid_point_id_of_zero_offset_matches_on_axis_point():
+    on_axis = _identity_point()
+    zero_offset = _identity_point(source_offset=0 * u.deg, source_position_angle=0 * u.deg)
+    off_axis = _identity_point(source_offset=1 * u.deg, source_position_angle=0 * u.deg)
+
+    assert grid_point_id(on_axis, _ENERGY_RANGE) == grid_point_id(zero_offset, _ENERGY_RANGE)
+    assert grid_point_id(on_axis, _ENERGY_RANGE) != grid_point_id(off_axis, _ENERGY_RANGE)
+
+
+def _explicit_hadec_engine(ha_binning, dec_range, dec_binning):
+    """Return an HA/Dec engine with explicit axes at the default observing location."""
+    return _make_engine(
+        axes={
+            "ha": {"range": [0, 360], "binning": ha_binning, "units": "deg"},
+            "dec": {"range": dec_range, "binning": dec_binning, "units": "deg"},
+            "offset": {"range": [0, 0], "binning": 1, "units": "deg"},
+        },
+        coordinate_system="ha_dec",
+        observing_location=DEFAULT_OBSERVING_LOCATION,
+        lookup_table=None,
+    )
+
+
+def test_generate_target_values_full_circle_ha_excludes_duplicate_endpoint():
+    engine = _explicit_hadec_engine(ha_binning=36, dec_range=[0, 0], dec_binning=1)
+
+    ha_values = engine.target_values["ha"].to_value(u.deg)
+
+    assert len(np.unique(np.round(ha_values, 9))) == 36
+    assert not np.any(np.isclose(ha_values, 360.0))
+    assert np.isclose(ha_values[1] - ha_values[0], 10.0)
+
+
+def test_generate_grid_from_hadec_axes_drops_points_below_horizon():
+    engine = _explicit_hadec_engine(ha_binning=4, dec_range=[-90, 90], dec_binning=5)
+
+    simulation_grid = engine.generate_simulation_grid()
+
+    assert len(simulation_grid) > 0
+    assert all(point["zenith_angle"].to_value(u.deg) <= 90.0 for point in simulation_grid)
+
+
+def test_generate_grid_from_hadec_axes_keeps_one_point_at_celestial_pole():
+    engine = _explicit_hadec_engine(ha_binning=6, dec_range=[90, 90], dec_binning=1)
+
+    simulation_grid = engine.generate_simulation_grid()
+
+    assert len(simulation_grid) == 1

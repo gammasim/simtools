@@ -4,6 +4,7 @@ import math
 
 import astropy.units as u
 import numpy as np
+from astropy.coordinates import SkyCoord
 from astropy.units import UnitsError
 
 
@@ -241,6 +242,56 @@ def geographic_to_corsika_azimuth(az_deg):
     return (-az_deg + 180.0) % 360.0
 
 
+def corsika_phi_to_geographic_azimuth(phi, rotation, decimals=2):
+    """Convert CORSIKA phi to geographic arrival azimuth.
+
+    Parameters
+    ----------
+    phi : float
+        CORSIKA phi in degrees (shower frame, relative to magnetic North).
+    rotation : float
+        Rotation between geographic and magnetic North (CORSIKA ARRANG) used to simulate
+        the showers, in degrees.
+    decimals : int
+        Number of decimals of the returned azimuth.
+
+    Returns
+    -------
+    float
+        Geographic arrival azimuth in degrees, in [0, 360).
+    """
+    azimuth = geographic_to_corsika_azimuth(float(phi)) + float(rotation)
+    # modulo after rounding: single-precision header values give 359.99999 deg instead of 0 deg
+    return round(azimuth, decimals) % 360.0
+
+
+def pointing_from_corsika_header(event_header, decimals=2):
+    """Return the array pointing (centre of the simulated directions) of a CORSIKA file.
+
+    The pointing is the centre of the zenith and azimuth ranges (CORSIKA THETAP, PHIP), not
+    the direction of a single shower, which differs in runs with a view cone.
+
+    Parameters
+    ----------
+    event_header : dict
+        CORSIKA event header.
+    decimals : int
+        Number of decimals of the returned angles.
+
+    Returns
+    -------
+    tuple of float
+        Zenith angle and geographic azimuth in degrees.
+    """
+    zenith = 0.5 * (float(event_header["theta_min"]) + float(event_header["theta_max"]))
+    azimuth = corsika_phi_to_geographic_azimuth(
+        0.5 * (float(event_header["phi_min"]) + float(event_header["phi_max"])),
+        math.degrees(event_header["angle_array_x_magnetic_north"]),
+        decimals=decimals,
+    )
+    return round(zenith, decimals), azimuth
+
+
 def fiducial_radius_from_shape(width, shape):
     """
     Calculate minimum radius including different geometrical shapes.
@@ -375,39 +426,87 @@ def _rotation(alpha, beta):
     return matrix
 
 
-def ground_to_telescope_frame(point, theta_deg, phi_deg, axes_offsets=()):
+def ground_direction_to_telescope_frame(direction, theta_deg, phi_deg):
     """
-    Transform a point relative to the telescope position into the telescope frame.
+    Transform a direction from the ground frame into the telescope frame.
 
     The ground frame is the array frame (x north, y west, z up); the telescope
     frame has +z along the optical axis.
+    """
+    theta, phi = math.radians(theta_deg), math.radians(phi_deg)
+    return np.asarray(direction, dtype=float) @ _rotation(phi, -theta)
+
+
+def offset_source_direction(zenith_deg, azimuth_deg, offset_deg, position_angle_deg):
+    """Return the source direction displaced from a telescope pointing direction.
+
+    The source is moved by ``offset_deg`` on the sphere. The position angle is measured at
+    the pointing direction from the direction of increasing altitude (0 deg) towards
+    increasing azimuth (90 deg, East of North for azimuth measured clockwise from North).
 
     Parameters
     ----------
-    point: array_like
-        Point relative to the telescope position (ground frame).
-    theta_deg, phi_deg: float
-        Telescope pointing: zenith angle and azimuth (array frame) [deg].
-    axes_offsets: sequence of float
-        Offsets azimuth axis - altitude axis and altitude axis - optical axis
-        (same unit as ``point``); missing values are zero.
+    zenith_deg, azimuth_deg : float
+        Telescope pointing direction (azimuth clockwise from North) in degrees.
+    offset_deg : float
+        Angular distance between source and pointing direction in degrees.
+    position_angle_deg : float
+        Position angle of the source around the pointing direction in degrees.
 
     Returns
     -------
-    numpy.ndarray
-        Point in the telescope frame.
+    tuple of float
+        Source zenith angle and azimuth in degrees (the pointing direction is returned
+        unchanged for a zero offset).
     """
-    offsets = np.zeros(2)
-    offsets[: len(axes_offsets)] = axes_offsets
-    theta, phi = math.radians(theta_deg), math.radians(phi_deg)
-    point = np.asarray(point, dtype=float) @ _rotation(phi, 0.0)
-    point[0] -= offsets[0]
-    point = point @ _rotation(0.0, -theta)
-    point[0] += offsets[1]
-    return point
+    if not offset_deg:
+        return zenith_deg, azimuth_deg
+    pointing = SkyCoord(azimuth_deg * u.deg, (90.0 - zenith_deg) * u.deg, frame="altaz")
+    source = pointing.directional_offset_by(position_angle_deg * u.deg, offset_deg * u.deg)
+    return 90.0 - source.alt.to_value(u.deg), source.az.to_value(u.deg) % 360.0
 
 
-def ground_direction_to_telescope_frame(direction, theta_deg, phi_deg):
-    """Transform a direction from the ground frame into the telescope frame (see above)."""
-    theta, phi = math.radians(theta_deg), math.radians(phi_deg)
-    return np.asarray(direction, dtype=float) @ _rotation(phi, -theta)
+def source_zenith_angle(args, default_zenith=20.0 * u.deg):
+    """Return the zenith angle of the primary direction from simulation arguments.
+
+    The primary direction is the telescope pointing ('zenith_angle', 'azimuth_angle')
+    displaced by 'source_offset' at 'source_position_angle' (see offset_source_direction).
+
+    Parameters
+    ----------
+    args : dict
+        Simulation arguments with astropy Quantities.
+    default_zenith : astropy.units.Quantity
+        Pointing zenith angle used if 'zenith_angle' is missing.
+
+    Returns
+    -------
+    float
+        Zenith angle of the primary direction in degrees.
+    """
+    zenith, _ = offset_source_direction(
+        args.get("zenith_angle", default_zenith).to_value(u.deg),
+        args.get("azimuth_angle", 0.0 * u.deg).to_value(u.deg),
+        args.get("source_offset", 0.0 * u.deg).to_value(u.deg),
+        args.get("source_position_angle", 0.0 * u.deg).to_value(u.deg),
+    )
+    return zenith
+
+
+def uses_curved_atmosphere(primary_zenith, min_zenith_angle):
+    """Return whether a run needs the curved-atmosphere version of CORSIKA.
+
+    Parameters
+    ----------
+    primary_zenith : float
+        Zenith angle of the primary direction in degrees (see source_zenith_angle).
+    min_zenith_angle : astropy.units.Quantity or None
+        Smallest zenith angle simulated with a curved atmosphere; None for a flat atmosphere
+        at all zenith angles.
+
+    Returns
+    -------
+    bool
+        True for a curved atmosphere.
+    """
+    return min_zenith_angle is not None and bool(primary_zenith >= min_zenith_angle.to_value(u.deg))

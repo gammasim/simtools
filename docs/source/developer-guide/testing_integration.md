@@ -149,13 +149,13 @@ The resource generation and release workflow is documented in
 Use the current versioned resource set from `simtools-tests` for development,
 PR CI, and compatibility checks.
 
-### Prepared model parameters
+### Prepared inputs
 
-An integration test can prepare model-parameter inputs in its temporary directory instead of
-storing them in a versioned resource bundle. Use workflow schema version `0.6.0` for
-`preparation` steps, which run first and may only use
-`simtools-get-model-parameter`. Refer to their outputs with `${prepared:path/to/file}` in the
-tested application's `configuration` or a validation reference.
+Use `preparation` to create temporary model parameters with `simtools-get-model-parameter`
+or pedestal events with `simtools-simulate-pedestals`.
+Refer to outputs with `${prepared:path/to/file}` in the tested application's
+`configuration` or a validation reference. A filename containing `*` must match exactly
+one file, for example `${prepared:sim_telarray/run000001/pedestals_*.simtel.zst}`.
 
 ```yaml
 preparation:

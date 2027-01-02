@@ -11,7 +11,7 @@ applications:
     axis:
     - ha 0 deg 360 deg 1 linear
     - dec -40 deg 80 deg 1 linear
-    - offset 0 deg 10 deg 2 linear
+    - offset 0 deg 0 deg 1 linear
     local_zenith_range: 0 deg 70 deg
     local_azimuth_range: 300 deg 60 deg
     direction_grid_density: 0.25 1/deg^2
@@ -20,6 +20,7 @@ applications:
     corsika_le_interaction: urqmd
     energy_range: 30 GeV 300 GeV
     corsika_limits: ${downloaded:corsika_limits.ecsv}
+    allow_extrapolation: true
     model_version: 7.0.0
     showers_per_run: 5
     showers_per_run_power_law: 0.0 1 TeV

@@ -20,6 +20,7 @@ SIMULATION_SOFTWARE_COLLECTIONS = {
     "corsika": "configuration_corsika",
 }
 _SIM_TELARRAY_COLLECTION = "configuration_sim_telarray"
+_GLOBAL_OVERRIDE_ELEMENT = "global"
 _METADATA_KEYS = ("unit", "model_parameter_schema_version")
 
 
@@ -33,17 +34,46 @@ def _normalise_overrides(changes):
 
     Entry is a dict with ``value``, ``version`` and ``metadata`` (unit, schema version or None).
     Element is the top-level key of the override mapping (site, array element, design type
-    or ``global``). Unknown parameter names have collection ``None``.
+    or ``global``), validated with ``simtools.utils.names``. Unknown parameter names have
+    collection ``None``.
     """
     normalised = {}
     for element, parameters in (changes or {}).items():
         if not isinstance(parameters, dict):
             continue
+        element = _normalise_element(element)
         for par_name, par_value in parameters.items():
             normalised[(_collection_or_none(par_name), element, par_name)] = _normalise_entry(
                 par_value
             )
     return normalised
+
+
+def _normalise_element(element):
+    """Return the validated override element name (``global`` is kept as it is)."""
+    if element == _GLOBAL_OVERRIDE_ELEMENT:
+        return element
+    return names.validate_array_element_name(element)
+
+
+def unknown_override_elements(changes, loaded_elements):
+    """
+    Return override elements that match none of the loaded elements.
+
+    Parameters
+    ----------
+    changes: dict
+        Model parameter overrides as given by the user.
+    loaded_elements: set
+        Names of the loaded elements (site, array elements and their design types).
+
+    Returns
+    -------
+    list
+        Sorted list of unmatched override elements (``global`` is always matched).
+    """
+    known = set(loaded_elements) | {_GLOBAL_OVERRIDE_ELEMENT}
+    return sorted({element for (_, element, _) in _normalise_overrides(changes)} - known)
 
 
 def _collection_or_none(par_name):
@@ -71,7 +101,7 @@ class ModelParameter:
 
     Provides methods to read and manipulate parameters from the model repository.
     Writing of sim_telarray configuration files and model exports is done by the model
-    writers (see ``simulation.configuration.get_model_writer``).
+    writers (see ``simtools.simtel.model_writer.get_model_writer``).
 
     Parameters
     ----------
@@ -139,7 +169,7 @@ class ModelParameter:
         )
         self.design_model = (
             self.model_reader.get_design_model(
-                self.model_version, self.name, collection="telescopes"
+                self.model_version, self.name, collection=self.collection
             )
             if self.name is not None
             else None
@@ -369,16 +399,16 @@ class ModelParameter:
                 self.collection,
                 self.model_version,
                 parameter_names=self._model_loading_options["parameter_names"],
+                context=self.context,
             )
         )
-        selected_element = self._selected_override_element()
-        for (collection, element, par_name), entry in self._overrides.items():
-            if element != selected_element:
-                continue
+        for (collection, element, par_name), entry in self._applicable_overrides():
             if collection == _SIM_TELARRAY_COLLECTION:
                 self._route_to_sim_telarray(par_name, entry)
             elif collection not in SIMULATION_SOFTWARE_COLLECTIONS.values():
                 if par_name not in self.parameters:
+                    if element == _GLOBAL_OVERRIDE_ELEMENT:
+                        continue
                     raise ValueError(
                         f"Parameter {par_name} not found in model {self.name}, cannot overwrite it."
                     )
@@ -388,17 +418,37 @@ class ModelParameter:
         if self._model_loading_options["load_simulation_software_parameters"]:
             self._load_simulation_software_parameters()
 
-    def _selected_override_element(self):
-        """Return the override element (site, array element or design type) for this model."""
-        if self.site and not self.name:
-            return f"OBS-{self.site}"
-        elements = {element for (_, element, _) in self._overrides}
-        if self.name in elements:
-            return self.name
-        design_model = self.model_reader.get_design_model(
-            self.model_version, self.name, collection=self.collection
-        )
-        return design_model if design_model in elements else None
+    @property
+    def override_elements(self):
+        """
+        Return the override elements (scopes) that apply to this model.
+
+        Ordered from the least to the most specific element: global, design type, then the
+        element itself (site or array element). Without a design mapping and with
+        ``ignore_missing_design_model``, the ``<type>-design`` fallback scope read by the model
+        reader is used as design type.
+        """
+        if self.name is None:
+            return (_GLOBAL_OVERRIDE_ELEMENT, f"OBS-{self.site}")
+        design_model = self.design_model
+        if (
+            design_model == names.model_storage_name(self.name)
+            and not names.is_design_type(self.name)
+            and self.context.args.get("ignore_missing_design_model", False)
+        ):
+            design_model = f"{names.get_array_element_type_from_name(self.name)}-design"
+        if design_model in (None, self.name, names.model_storage_name(self.name)):
+            return (_GLOBAL_OVERRIDE_ELEMENT, self.name)
+        return (_GLOBAL_OVERRIDE_ELEMENT, design_model, self.name)
+
+    def _applicable_overrides(self):
+        """Return the overrides of this model's override elements, least specific first."""
+        return [
+            (key, entry)
+            for element in self.override_elements
+            for key, entry in self._overrides.items()
+            if key[1] == element
+        ]
 
     def _load_simulation_software_parameters(self):
         """Load simulation software parameters and apply the matching overrides."""
@@ -409,6 +459,7 @@ class ModelParameter:
                     array_element_name=self.name,
                     model_version=self.model_version,
                     simulation_software=software,
+                    context=self.context,
                 )
             except ValueError:
                 continue
@@ -419,18 +470,24 @@ class ModelParameter:
             self._apply_software_overrides(software)
 
     def _apply_software_overrides(self, software):
-        """Apply overrides for one simulation software (global and matching elements)."""
+        """
+        Apply overrides for one simulation software.
+
+        sim_telarray overrides apply for the matching override elements only. CORSIKA
+        configuration is global (read from the site model), so CORSIKA overrides apply
+        independently of the element they are given for.
+        """
         collection = SIMULATION_SOFTWARE_COLLECTIONS.get(software)
         if collection is None:
             return
         store = self._simulation_config_parameters[software]
-        for (par_collection, element, par_name), entry in self._overrides.items():
+        overrides = (
+            self._applicable_overrides()
+            if software == "sim_telarray"
+            else list(self._overrides.items())
+        )
+        for (par_collection, _element, par_name), entry in overrides:
             if par_collection != collection:
-                continue
-            if software == "sim_telarray" and not (
-                element == "global"
-                or names.matches_array_element_name_or_design_type(element, self.name)
-            ):
                 continue
             if software == "sim_telarray":
                 self._route_to_sim_telarray(par_name, entry)

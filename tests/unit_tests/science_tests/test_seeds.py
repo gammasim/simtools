@@ -1,36 +1,21 @@
 import pytest
 
+from simtools.constants import CORSIKA_MAX_SEED
 from simtools.science_tests import seeds
+from simtools.utils.run_seeds import SEED_MAX, SEED_MIN
 
 GRID_POINT = "north_LST_za20_az0"
 OTHER_GRID_POINT = "south_LST_za20_az0"
-# Seed for run 0 of GRID_POINT with base seed 1, computed once and pinned.
-PINNED_SEED = 422534672
-
-
-def test_derive_seed_is_reproducible():
-    assert seeds.derive_seed(1, GRID_POINT, 0) == PINNED_SEED
-
-
-def test_derive_seed_rejects_negative_run_index():
-    with pytest.raises(ValueError, match="run_index must be non-negative"):
-        seeds.derive_seed(1, GRID_POINT, -1)
-
-
-@pytest.mark.parametrize("grid_point_id", ["", None])
-def test_derive_seed_rejects_empty_grid_point(grid_point_id):
-    with pytest.raises(ValueError, match="grid_point_id must be a non-empty string"):
-        seeds.derive_seed(1, grid_point_id, 0)
 
 
 def test_derive_job_seeds_ranges():
     for run_index in range(50):
         job_seeds = seeds.derive_job_seeds(3, GRID_POINT, run_index)
 
-        assert seeds.SEED_MIN <= job_seeds["instrument_seed"] <= seeds.SEED_MAX
-        assert seeds.SEED_MIN <= job_seeds["simulation_seed"] <= seeds.SEED_MAX
+        assert SEED_MIN <= job_seeds["instrument_seed"] <= SEED_MAX
+        assert SEED_MIN <= job_seeds["simulation_seed"] <= SEED_MAX
         assert len(job_seeds["corsika_seeds"]) == 4
-        assert all(1 <= value <= seeds.CORSIKA_MAX_SEED for value in job_seeds["corsika_seeds"])
+        assert all(1 <= value <= CORSIKA_MAX_SEED for value in job_seeds["corsika_seeds"])
 
 
 def test_derive_job_seeds_stages_are_distinct():

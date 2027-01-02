@@ -15,15 +15,26 @@ Foundation modules `constants`, `version` and `statistics` import nothing from
 `simtools`; `tests/unit_tests/test_foundation_modules.py` checks this rule. The
 `runtime` package holds `context` and `dependencies`.
 
+The layers, from top to bottom, as enforced by the import-linter contract in
+`pyproject.toml`:
+
 ```text
-5  applications/            thin CLI wrappers
-4  workflows                simulate, production, science_tests, reporting, derive_*
-3  simulation engines       corsika, simtel, ray_tracing, camera, job_execution
-2  model                    model (site/telescope/array), model_repository, layout
-1  data                     io, data_model (schemas, metadata), sim_events readers, runtime
-0  foundation               utils, constants, names, units
-   visualization            may import 0-2 only; receives data, never computes it
+9  applications       thin CLI wrappers
+8  application setup  application, configuration, testing
+7  workflows          chain, workflows, parameter_setting, production_configuration,
+                      science_tests, reporting
+6  software catalog   simulation_software
+5  simulation engines corsika, simtel, ray_tracing, camera, job_execution,
+                      atmosphere, build_catalog
+4  visualization      receives data, never computes it
+3  model              model (site/telescope/array), model_repository, layout
+2  data               io, data_model (schemas, metadata), sim_events readers, runtime
+1  histogram          histogram
+0  utilities          utils
 ```
+
+Visualization must not import `model`, `ray_tracing` or `camera` directly; the
+data to draw is passed in.
 
 Plotting modules receive arrays, tables or dataclasses and draw them.
 Rebinning, statistics and comparison metrics belong in the module that
@@ -57,7 +68,7 @@ Each axis where simtools grows has one extension point:
 | Ray-tracing backend | `RayTracingBackend` Protocol in `ray_tracing/backends/interface.py`, declared by the `ray_tracing_backend` field of a software entry in `resources/simulation_software.yml`; see [Extend the simulation chain](extending/simulation-chain.md#ray-tracing-applications) |
 | Event-file format | `EventReader` Protocol in `sim_events/formats/readers.py` |
 | Model-repository storage | `ModelStorage` Protocol in `model_repository/storage.py` |
-| Execution backend | `job_execution/backends/registry.py` |
+| Execution backend | `ExecutionBackend` Protocol in `job_execution/backends/base.py`, registered in `job_execution/backends/registry.py` |
 | Simulation stage | entry in `resources/simulation_software.yml` with its `implementation` class; see [Extend the simulation chain](extending/simulation-chain.md#add-or-change-a-stage) |
 | Plot | `plot_tables` and `plot_configuration.metaschema.yml` |
 | Application | `ApplicationDefinition` plus the `[project.scripts]` entry |
@@ -68,6 +79,14 @@ dependencies). Do not add `register_*` functions, factories or plug-in
 machinery outside these axes. Engine-specific vocabulary (CORSIKA keywords,
 sim_telarray option names) stays inside the engine's package; other code uses
 physics terms.
+
+Scheduler-specific vocabulary and configuration keys stay inside the execution
+backend implementations and their schemas. Other code obtains a backend with
+`get_backend` and selects behavior through its capability attributes and hooks
+(for example `supports_resume` or `job_runtime`), never through its name.
+Import-linter forbids importing a concrete backend module outside the registry,
+and the `scheduler-vocabulary` pre-commit hook rejects HTCondor terms in
+`src/simtools` outside the backend, registry and HTCondor schemas.
 
 ### Adding a simple plot
 

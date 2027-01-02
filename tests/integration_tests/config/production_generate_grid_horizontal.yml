@@ -11,7 +11,7 @@ applications:
     axis:
     - azimuth 310 deg 20 deg 3 linear
     - zenith 30 deg 40 deg 2 linear
-    - offset 0 deg 10 deg 2 linear
+    - offset 0 deg 0 deg 1 linear
     core_scatter: 10 500 m
     corsika_he_interaction: epos
     corsika_le_interaction: urqmd
@@ -38,7 +38,7 @@ applications:
       - type: data_schema
         schema: job_grid_density.schema.yml
       - type: table
-        minimum_rows: 24
+        minimum_rows: 12
         unique_columns:
         - run_number
         columns:

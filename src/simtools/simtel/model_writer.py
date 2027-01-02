@@ -10,6 +10,12 @@ from simtools.data_model import parameter_catalog as catalog
 from simtools.data_model import schema
 from simtools.data_model.table_asset import get_simtel_serialization
 from simtools.model.model_utils import export_model_files
+from simtools.model.nsb import (
+    NSB_PARAMETERS,
+    nsb_rate_factor,
+    scale_nsb_parameters,
+    site_nsb_factor,
+)
 from simtools.model_repository.asset_names import get_simtel_table_file_name
 from simtools.runtime.context import RunContext
 from simtools.sim_events.formats.readers import get_reader
@@ -17,12 +23,6 @@ from simtools.sim_events.simulation_parameters import CALIBRATION_RUN_MODES
 from simtools.simtel import simtel_seeds, table_serializers
 from simtools.simtel.sim_telarray_metadata import get_ctao_simtel_metadata
 from simtools.simtel.simtel_config_writer import SimtelConfigWriter, get_simtel_site_parameters
-from simtools.simulation.nsb import (
-    NSB_PARAMETERS,
-    nsb_rate_factor,
-    scale_nsb_parameters,
-    site_nsb_factor,
-)
 from simtools.utils import names
 
 _CORSIKA_FILE = "corsika_file"
@@ -428,13 +428,19 @@ class SimtelModelWriter:
         Parameters
         ----------
         mirror_number: int
-            Number index of the mirror.
+            Mirror panel id (see ``Mirrors.panel_ids``), not a zero-based index.
         set_focal_length_to_zero: bool
             Set the focal length to zero if True.
+
+        Raises
+        ------
+        ValueError
+            If the mirror panel id is not in the mirror list.
         """
-        if mirror_number > self.model.mirrors.number_of_mirrors:
-            self._logger.error("mirror_number > number_of_mirrors")
-            return
+        if mirror_number not in self.model.mirrors.panel_ids:
+            raise ValueError(
+                f"Mirror panel id {mirror_number} not in the mirror list of {self.model.name}"
+            )
 
         file_name = names.simtel_single_mirror_list_file_name(
             self.model.site,
@@ -473,7 +479,7 @@ class SimtelModelWriter:
         Parameters
         ----------
         mirror_number : int
-            Mirror index.
+            Mirror panel id (see ``Mirrors.panel_ids``), not a zero-based index.
         set_focal_length_to_zero : bool
             Write zero focal length for the selected mirror.
 

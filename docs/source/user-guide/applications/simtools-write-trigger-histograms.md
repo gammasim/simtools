@@ -30,7 +30,8 @@ For a completed `simulate_prod` production, use `production_path` and one or mor
 expressions. The application reads the job manifests, groups reduced event-data files by their
 recorded configuration, and writes one trigger-histogram product per group. The site, model
 version, and array layout are read from each selected manifest; explicit layout or model options
-must agree with that metadata.
+must agree with that metadata. Use `--require_complete_runs` together with the job grid of the
+production (`--job_grid_file`) to fail when planned runs are missing.
 
 ## Input and output
 
@@ -40,6 +41,7 @@ must agree with that metadata.
 | Input | `event_data_directory` | Directory | Direct-child reduced event-data files. |
 | Input | `production_path` | Directory | Production job manifests and their reduced event-data files. |
 | Input | `select` | `KEY=VALUE` | Optional repeated metadata selection. |
+| Input | `job_grid_file` | ECSV | Optional job grid listing the planned runs. |
 | Output | `output_file` | FITS | Trigger-histogram product. |
 
 The output can be passed to the CORSIKA-limit and Monte Carlo-statistics applications.

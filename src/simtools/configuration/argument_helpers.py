@@ -20,31 +20,30 @@ logger = logging.getLogger(__name__)
 
 def configuration_from_file(config_file, parser):
     """Read a YAML configuration and resolve version-specific values."""
+    if not config_file:
+        return {}
     try:
         logger.debug(f"Reading configuration from {config_file}")
-        config = (
-            ascii_handler.collect_data_from_file(
-                file_name=config_file,
-                test_resources_path=constants.get_configured_test_resources_root(),
-            )
-            if config_file
-            else None
+        config = ascii_handler.collect_data_from_file(
+            file_name=config_file,
+            test_resources_path=constants.get_configured_test_resources_root(),
         )
-        config = value_conversion.remove_substring_recursively_from_dict(config, substring="\n")
-        if "configuration" in config.get("applications", [{}])[0]:
-            config = config["applications"][0]["configuration"]
-        config = version.resolve_by_version(
-            config,
-            config.get("model_version"),
-            preserve_inconsistent_keys=parser.preserve_by_version,
-        )
-        return value_conversion.change_dict_keys_case(config)
-    except TypeError, AttributeError:
-        logger.debug("No YAML configuration update applied to configuration dictionary.")
-        return {}
     except FileNotFoundError:
         logger.error(f"Configuration file not found: {config_file}")
         raise
+    if not isinstance(config, dict):
+        raise ValueError(
+            f"Configuration file {config_file} must contain a mapping of configuration parameters."
+        )
+    config = value_conversion.remove_substring_recursively_from_dict(config, substring="\n")
+    if "configuration" in config.get("applications", [{}])[0]:
+        config = config["applications"][0]["configuration"]
+    config = version.resolve_by_version(
+        config,
+        config.get("model_version"),
+        preserve_inconsistent_keys=parser.preserve_by_version,
+    )
+    return value_conversion.change_dict_keys_case(config)
 
 
 def configuration_from_environment(parser, env_file):
@@ -558,15 +557,43 @@ def parse_integer_and_quantity(input_string):
     ValueError
         If string does not contain valid integer and quantity.
     """
+    number = r"((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
     if all(char in input_string for char in ["(", ")", ","]):
-        pattern = r"\((\d+), <Quantity ([\d.]+) (.+)>\)"
-        match = re.match(pattern, input_string)
+        pattern = rf"\((\d+), <Quantity {number} (.+)>\)"
     else:
-        pattern = r"(\d+)\s+(\d+\.?\d*)\s*([a-zA-Z]+)"
-        match = re.match(pattern, input_string.strip())
+        pattern = rf"(\d+)\s+{number}\s*([a-zA-Z]+)"
+    match = re.fullmatch(pattern, input_string.strip())
     if not match:
         raise ValueError("Input string does not contain an integer and a astropy quantity.")
     return (int(match.group(1)), u.Quantity(float(match.group(2)), match.group(3)))
+
+
+def core_scatter(input_string):
+    """Parse the core scatter argument: number of core positions and maximum scatter radius.
+
+    Parameters
+    ----------
+    input_string : str
+        String containing the number of core positions and a quantity (e.g., "10 500 m").
+
+    Returns
+    -------
+    tuple
+        Tuple of (integer, astropy.Quantity).
+
+    Raises
+    ------
+    ValueError
+        If string does not contain valid integer and quantity.
+    argparse.ArgumentTypeError
+        If the number of core positions is outside the allowed range.
+    """
+    number, radius = parse_integer_and_quantity(input_string)
+    try:
+        general.validate_number_of_core_positions(number)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return number, radius
 
 
 def bounded_int(min_value, max_value):
@@ -756,8 +783,8 @@ class BuildInfoAction(argparse.Action):
         option_string : str, optional
             Option string that triggered this action.
         """
-        from simtools.runtime import dependencies  # pylint: disable=import-outside-toplevel
+        from simtools.runtime import provenance  # pylint: disable=import-outside-toplevel
 
         logger.info(self.build_info)
-        logger.info(dependencies.get_dependency_summary())
+        logger.info(provenance.get_dependency_summary())
         parser.exit()

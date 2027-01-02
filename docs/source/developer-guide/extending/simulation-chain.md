@@ -8,11 +8,12 @@ for how applications select and run stages.
 ## Add or change a stage
 
 1. Inspect `src/simtools/resources/simulation_software.yml` and the existing stage
-   implementations in `simtools.runners`. Define the input and output products, their
+   implementations in `simtools.chain`. Define the input and output products, their
    formats and frames, and which physical efficiency factors the stage applies.
 2. Implement the stage using the existing stage implementations as examples. Keep
    simulator-specific behavior in the relevant simulation software package.
-3. Declare the stage and its implementation in the software catalog. Describe its
+3. Declare the stage and its implementation in the software catalog, with the
+   `configuration` class for an air-shower stage. Describe its
    products, options, files, and applicable roles and efficiency factors. Add product
    or software entries when needed. Converters are declared as stages as well.
 4. Check that neighboring stages can exchange the declared products and that the

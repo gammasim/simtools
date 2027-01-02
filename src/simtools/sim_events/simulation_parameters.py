@@ -6,6 +6,7 @@ import astropy.units as u
 import numpy as np
 
 from simtools.sim_events.formats.readers import get_reader
+from simtools.utils.geometry import source_zenith_angle, uses_curved_atmosphere
 from simtools.utils.primary_particle import PrimaryParticle
 
 CALIBRATION_RUN_MODES = frozenset(
@@ -91,12 +92,16 @@ class SimulationParameters:
             "azimuth_angle": round(azimuth, 2),
             "zenith_min": zenith,
         }
+        # the primary direction decides the atmosphere: the displaced pointing or the file zenith
+        primary_zenith = source_zenith_angle(args)
         run_mode = args.get("run_mode")
         if run_mode in CALIBRATION_RUN_MODES:
             values.update(shower_events=1, mc_events=1, viewcone_max=0.0)
         elif args.get("corsika_file"):
+            reject_source_offset_with_input_file(args)
             reader = get_reader(args["corsika_file"], args.get("simulation_file_format", "eventio"))
             values = reader.read_simulation_parameters()
+            primary_zenith = values[ZENITH_ANGLE_PARAMETER]
             heights = values.pop("observation_levels", [])
             site_height = site_model.get_parameter_value_with_unit("corsika_observation_level")
             if heights and not np.isclose(heights[0], site_height.to_value(u.m), atol=1.0):
@@ -112,8 +117,26 @@ class SimulationParameters:
                 mc_events=int(showers * reuse),
                 viewcone_max=args.get("view_cone", [0 * u.deg, 0 * u.deg])[1].to_value(u.deg),
             )
-        curved_threshold = args.get("curved_atmosphere_min_zenith_angle")
-        curved = curved_threshold is not None and values[ZENITH_ANGLE_PARAMETER] >= (
-            curved_threshold.to_value(u.deg)
+        curved = uses_curved_atmosphere(
+            primary_zenith, args.get("curved_atmosphere_min_zenith_angle")
         )
         return cls(run_number=run_number, run_mode=run_mode, use_curved_atmosphere=curved, **values)
+
+
+def reject_source_offset_with_input_file(args):
+    """Reject a non-zero source offset for runs that read showers from a CORSIKA file.
+
+    The telescope pointing of such runs is taken from the shower direction in the file, so an
+    off-axis source cannot be reproduced.
+
+    Raises
+    ------
+    ValueError
+        If 'corsika_file' is combined with a non-zero 'source_offset'.
+    """
+    offset = args.get("source_offset")
+    if args.get("corsika_file") and offset is not None and offset.value:
+        raise ValueError(
+            f"A non-zero source_offset ({offset}) is not supported with --corsika_file: the "
+            "telescope pointing is read from the shower direction in the file."
+        )

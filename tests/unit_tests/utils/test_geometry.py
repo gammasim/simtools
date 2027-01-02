@@ -1,3 +1,5 @@
+import math
+
 import astropy.units as u
 import numpy as np
 import pytest
@@ -135,6 +137,32 @@ def test_geographic_to_corsika_azimuth(geographic_az, expected_corsika_az):
     assert transf.geographic_to_corsika_azimuth(geographic_az) == pytest.approx(expected_corsika_az)
 
 
+@pytest.mark.parametrize(
+    ("phi", "rotation", "expected_azimuth"),
+    [
+        (60.0, -4.0, 116.0),
+        (60.0, 0.0, 120.0),
+        (180.0, 0.0, 0.0),
+        (178.0, -4.0, 358.0),
+        (175.0, 6.0, 11.0),
+    ],
+)
+def test_corsika_phi_to_geographic_azimuth(phi, rotation, expected_azimuth):
+    azimuth = transf.corsika_phi_to_geographic_azimuth(phi, rotation)
+    assert azimuth == pytest.approx(expected_azimuth)
+
+
+@pytest.mark.parametrize("rotation", [-4.533, -4.26, -3.0, 0.0, 5.1])
+def test_corsika_phi_to_geographic_azimuth_north_in_single_precision(rotation):
+    """North is 0 deg, not 360 deg, with the single-precision values of CORSIKA headers."""
+    phi = np.float32((180.0 + rotation) % 360.0)
+    header_rotation = np.degrees(np.float32(np.deg2rad(rotation)))
+
+    azimuth = transf.corsika_phi_to_geographic_azimuth(phi, header_rotation)
+
+    assert math.isclose(azimuth, 0.0, abs_tol=1e-9)
+
+
 def test_geographic_to_corsika_azimuth_is_self_inverse():
     """Applying the conversion twice must return the original value (modulo 360)."""
     for az in [0.0, 45.0, 90.0, 135.0, 180.0, 270.0, 315.0]:
@@ -233,16 +261,99 @@ def test_telescope_fiducial_sphere_fixed_pointing(zenith, expected):
     assert result.to_value(u.m) == pytest.approx(expected)
 
 
-def test_ground_to_telescope_frame():
+def test_ground_direction_to_telescope_frame():
     zenith = np.radians(20.0)
     towards_star = np.array([np.sin(zenith), 0.0, np.cos(zenith)])
     # A telescope pointing at the star sees it along its optical axis.
     direction = transf.ground_direction_to_telescope_frame(towards_star, 20.0, 0.0)
     assert direction == pytest.approx([0.0, 0.0, 1.0], abs=1e-15)
-    # Points rotate like directions; the axes offsets shift the frame.
-    assert transf.ground_to_telescope_frame(towards_star, 20.0, 0.0) == pytest.approx(direction)
-    vertical = transf.ground_to_telescope_frame([0.0, 0.0, 5.0], 0.0, 0.0, [1.0, 0.25])
-    assert vertical == pytest.approx([-0.75, 0.0, 5.0])
     turned = transf.ground_direction_to_telescope_frame([1.0, 0.0, 0.0], 0.0, 90.0)
     assert np.linalg.norm(turned) == pytest.approx(1.0)
     assert turned[2] == pytest.approx(0.0)
+
+
+def test_offset_source_direction_zero_offset():
+    zenith, azimuth = transf.offset_source_direction(30.0, 120.0, 0.0, 45.0)
+    assert zenith == pytest.approx(30.0)
+    assert azimuth == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize(
+    ("zenith", "azimuth", "offset", "position_angle", "expected_zenith", "expected_azimuth"),
+    [
+        # position angle 0: towards increasing altitude (decreasing zenith)
+        (30.0, 120.0, 2.0, 0.0, 28.0, 120.0),
+        # position angle 180: towards decreasing altitude
+        (30.0, 120.0, 2.0, 180.0, 32.0, 120.0),
+        # pointing at the zenith: any position angle moves the source by the offset
+        (0.0, 0.0, 3.0, 0.0, 3.0, 180.0),
+        (0.0, 0.0, 3.0, 90.0, 3.0, 90.0),
+    ],
+)
+def test_offset_source_direction_known_cases(
+    zenith, azimuth, offset, position_angle, expected_zenith, expected_azimuth
+):
+    result = transf.offset_source_direction(zenith, azimuth, offset, position_angle)
+    assert result[0] == pytest.approx(expected_zenith)
+    if expected_zenith > 0.0 and zenith > 0.0:
+        assert result[1] == pytest.approx(expected_azimuth)
+
+
+def test_offset_source_direction_east():
+    """Position angle 90 deg moves the source towards increasing azimuth (east of north)."""
+    zenith, azimuth = transf.offset_source_direction(60.0, 0.0, 1.0, 90.0)
+    assert azimuth == pytest.approx(1.0 / np.sin(np.radians(60.0)), rel=1.0e-3)
+    assert azimuth < 180.0
+    assert zenith == pytest.approx(60.0, abs=0.01)
+
+
+def test_offset_source_direction_separation():
+    zenith, azimuth = transf.offset_source_direction(40.0, 200.0, 5.0, 37.0)
+    cos_sep = np.cos(np.radians(40.0)) * np.cos(np.radians(zenith)) + np.sin(
+        np.radians(40.0)
+    ) * np.sin(np.radians(zenith)) * np.cos(np.radians(azimuth - 200.0))
+    assert np.degrees(np.arccos(cos_sep)) == pytest.approx(5.0)
+
+
+def test_pointing_from_corsika_header():
+    header = {
+        "theta_min": np.float32(20.0),
+        "theta_max": np.float32(40.0),
+        "phi_min": np.float32(176.123),
+        "phi_max": np.float32(176.123),
+        "angle_array_x_magnetic_north": np.float32(np.deg2rad(-4.0)),
+        "zenith": 0.1,
+        "azimuth": 0.2,
+    }
+    zenith, azimuth = transf.pointing_from_corsika_header(header)
+    assert zenith == pytest.approx(30.0)
+    assert azimuth == pytest.approx(359.88)
+    _, azimuth = transf.pointing_from_corsika_header(header, decimals=4)
+    assert azimuth == pytest.approx(359.877)
+
+
+@pytest.mark.parametrize(
+    ("zenith", "threshold", "expected"),
+    [
+        (64.9, 65 * u.deg, False),
+        (65.0, 65 * u.deg, True),
+        (70.0, np.deg2rad(65) * u.rad, True),
+        (89.0, None, False),
+    ],
+)
+def test_uses_curved_atmosphere(zenith, threshold, expected):
+    assert transf.uses_curved_atmosphere(zenith, threshold) is expected
+
+
+def test_source_zenith_angle():
+    assert transf.source_zenith_angle({}) == pytest.approx(20.0)
+    assert transf.source_zenith_angle({"zenith_angle": 64 * u.deg}) == pytest.approx(64.0)
+    args = {
+        "zenith_angle": 64 * u.deg,
+        "azimuth_angle": 30 * u.deg,
+        "source_offset": 2 * u.deg,
+        "source_position_angle": 180 * u.deg,
+    }
+    assert transf.source_zenith_angle(args) == pytest.approx(66.0)
+    with pytest.raises(AttributeError):
+        transf.source_zenith_angle({}, default_zenith=None)

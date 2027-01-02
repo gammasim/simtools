@@ -62,6 +62,8 @@ class StarImageRequest:
         Mirror in single-mirror mode.
     parameter_changes: dict
         Model-parameter values replacing those of the telescope model.
+    photon_extras: bool
+        Keep per-photon arrival times and incidence angles (memory and processing cost).
     """
 
     off_axis_x: float
@@ -71,6 +73,7 @@ class StarImageRequest:
     photons_per_instance: int
     mirror_number: int | None = None
     parameter_changes: dict = field(default_factory=dict, hash=False, compare=False)
+    photon_extras: bool = False
 
     @property
     def key(self):

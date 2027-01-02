@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock
 
+import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -195,7 +196,9 @@ def test_scan_reads_both_gains_and_pedestals():
     event = {
         "event_id": 1,
         "telescope_events": {1: {"adc_samples": np.array([[[10, 12, 10]], [[20, 21, 20]]])}},
-        "camera_monitorings": {1: {"pedestal": [[20], [40]], "n_ped_slices": 2}},
+        "camera_monitorings": {
+            1: {"pedestal": [[20], [40]], "n_ped_slices": 2, "noise": [[2.0], [4.0]]}
+        },
     }
 
     class FakeStream:
@@ -226,6 +229,8 @@ def test_scan_reads_both_gains_and_pedestals():
     rows = [item[0] for item in parsed]
     assert [row[PEAK] for row in rows] == pytest.approx([2, 1])
     assert [row[ADC_SUM] for row in rows] == pytest.approx([2, 1])
+    # Noise per sample times sqrt(3 samples), per gain.
+    assert [row["adc_sum_noise"] for row in rows] == pytest.approx([2 * np.sqrt(3), 4 * np.sqrt(3)])
     assert len(parsed) == 2
     with pytest.raises(ValueError, match="count"):
         list(
@@ -352,6 +357,38 @@ def test_invalid_nonlinear_table(table):
         pulse_response._interpolate_response(table, np.arange(3), np.ones(3), 2)
 
 
+@pytest.mark.parametrize(
+    "monitoring", [{}, {"noise": None}, {"noise": [[1.0, 2.0]]}], ids=["absent", "none", "shape"]
+)
+def test_sum_noise_without_valid_monitoring_is_nan(monitoring):
+    event = {"camera_monitorings": {1: monitoring}}
+    assert np.all(np.isnan(pulse_response._sum_noise(event, 1, (2, 3, 4))))
+
+
+def test_summary_averages_finite_sum_noise():
+    table = Table(
+        {
+            "illumination": [100, 100, 200],
+            "gain": ["HG", "HG", "HG"],
+            RESPONSE: ["flasher"] * 3,
+            "step": [0, 0, 1],
+            "pixel": [0, 0, 0],
+            "truncated": [False] * 3,
+            PEAK: [10, 20, 30],
+            ADC_SUM: [10, 20, 30],
+            "integral_adc_ns": [10, 20, 30],
+            "width_ns": [1, 2, 3],
+            "adc_sum_noise": [4.0, np.nan, np.nan],
+        },
+        meta={"scan_levels": [100, 200, 300], "scan_expected_events": [2, 1, 1]},
+    )
+    table.meta["scan_pixels"] = [0]
+    summary = pulse_response.summarize_response(table)
+    assert summary["adc_sum_noise"].unit == u.ct
+    assert summary["adc_sum_noise"][0] == pytest.approx(4.0)
+    assert np.isnan(summary["adc_sum_noise"][1:]).all()
+
+
 def test_missing_or_explicit_pedestals():
     assert np.allclose(pulse_response._pedestals({}, 1, (2, 3), 10), 10)
     with pytest.raises(ValueError, match="monitoring pedestals"):
@@ -471,3 +508,53 @@ def test_summary_distinguishes_zero_and_partial_recorded_levels():
     assert summary["expected_event_count"].tolist() == [20, 20]
     assert np.isnan(summary["peak_adc"][0])
     assert summary["peak_adc"][1] == pytest.approx(1.0)
+
+
+def test_written_summary_has_pulse_timing_of_the_mean_waveform(tmp_test_directory):
+    row = {
+        "illumination": 100.0,
+        "gain": "HG",
+        RESPONSE: "flasher",
+        "step": 0,
+        "pixel": 0,
+        "truncated": False,
+        PEAK: 10.0,
+        ADC_SUM: 30.0,
+        "integral_adc_ns": 30.0,
+        "width_ns": 1.0,
+    }
+    metadata = {
+        "scan_levels": [100.0, 200.0],
+        "scan_pixels": [0],
+        "scan_expected_events": [1, 1],
+        "illumination_unit": "photons",
+        "width_fraction": 0.95,
+        "threshold_adc": None,
+    }
+    table = Table(rows=[row], meta=metadata)
+    for name in (PEAK, ADC_SUM):
+        table[name].unit = u.ct
+    table["integral_adc_ns"].unit = u.ct * u.ns
+    table["width_ns"].unit = u.ns
+    waves = [
+        {
+            "step": 0,
+            "pixel": 0,
+            "gain": "HG",
+            "illumination": 100.0,
+            RESPONSE: "flasher",
+            "time": np.arange(9) * 2.0,
+            "waveform": np.asarray([0.0, 0, 5, 10, 7.5, 5, 2.5, 0, 0]),
+        }
+    ]
+
+    pulse_response.write_response(table, waves, tmp_test_directory, RESPONSE)
+
+    summary = Table.read(tmp_test_directory / "response_summary.ecsv")
+    assert summary["fwhm_ns"].unit == u.ns
+    assert summary["rise_time_ns"][0] == pytest.approx(3.2)
+    assert summary["fall_time_ns"][0] == pytest.approx(6.4)
+    assert summary["fwhm_ns"][0] == pytest.approx(6.0)
+    assert summary["mean_time_ns"][0] > 6.0
+    # The unrecorded second level has no waveform.
+    assert np.isnan(summary["fwhm_ns"][1])

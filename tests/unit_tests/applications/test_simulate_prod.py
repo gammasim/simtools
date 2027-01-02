@@ -5,13 +5,16 @@
 import argparse
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import astropy.units as u
 import pytest
+from jsonschema.exceptions import ValidationError
 
 import simtools.applications.simulate_prod as app
 from simtools.configuration.commandline_parser import CommandLineParser
+from simtools.io import ascii_handler
 from simtools.production_configuration import jobs_io
 
 pytestmark = pytest.mark.usefixtures("_mock_settings_env_vars")
@@ -580,3 +583,92 @@ def test_application_parser_registers_base_seed():
 
     assert parser.parse_args([]).base_seed is None
     assert parser.parse_args(["--base_seed", "42"]).base_seed == 42
+
+
+def test_resume_requires_asynchronous_grid(monkeypatch, job_grid_file, capsys):
+    with pytest.raises(SystemExit):
+        _parse_with_args(monkeypatch, _job_grid_args(job_grid_file, "--resume_submission"))
+    assert "requires a job grid without --wait and a backend from: htcondor" in (
+        capsys.readouterr().err
+    )
+
+
+def test_resume_empty_grid_rejected(tmp_test_directory):
+    with pytest.raises(ValueError, match="non-empty grid"):
+        app._execute_job_grid(
+            {
+                "_job_grid_rows": [],
+                "output_path": tmp_test_directory,
+                "backend": "htcondor",
+                "resume_submission": True,
+            }
+        )
+
+
+def _metadata_args(**updates):
+    args = {
+        "array_layout_name": "CTAO-South-Alpha",
+        "site": "South",
+        "primary": "Gamma",
+        "azimuth_angle": 190 * u.deg,
+        "zenith_angle": 20 * u.deg,
+        "view_cone": (0 * u.deg, 1.5 * u.deg),
+        "energy_range": (0.03 * u.TeV, 300 * u.TeV),
+        "core_scatter": (10, 500 * u.m),
+        "showers_per_run": 100,
+        "model_version": "7.0.0",
+        "production_id": "production-42",
+        "simulation_software": ["corsika", "sim_telarray"],
+    }
+    args.update(updates)
+    return args
+
+
+def _metadata_simulator(seeds, run_number=12):
+    return SimpleNamespace(
+        array_models=[SimpleNamespace(array_elements=dict.fromkeys(["MSTS-01"]))],
+        run_number=run_number,
+        corsika_configurations=[None],
+        overwrite_model_parameter_dict={},
+        seed_record=lambda: seeds,
+    )
+
+
+def _job_output_directory(tmp_test_directory):
+    output_directory = Path(tmp_test_directory) / "job-000012"
+    output_directory.mkdir()
+    for name in (
+        "gamma_run000012.simtel.zst",
+        "gamma_run000012.corsika.zst",
+        "gamma_run000012.log_hist.tar.gz",
+    ):
+        (output_directory / name).touch()
+    return output_directory
+
+
+def test_write_job_metadata_stores_seeds_of_run(tmp_test_directory):
+    seeds = {
+        "derived": {"atmosphere": 8, "corsika0": 7, "telescope:1": 9},
+        "sim_telarray": {
+            "6.0.2": {"instrument": 5, "simulation": 6},
+            "7.0.0": {"instrument": 15, "simulation": 16},
+        },
+    }
+    output_directory = _job_output_directory(tmp_test_directory)
+
+    app._write_job_metadata(_metadata_args(), _metadata_simulator(seeds), output_directory)
+
+    written = ascii_handler.collect_data_from_file(
+        output_directory / "simulate_prod_job_metadata.yml"
+    )
+    assert written["seeds"] == seeds
+
+
+def test_write_job_metadata_rejects_incomplete_sim_telarray_seeds(tmp_test_directory):
+    seeds = {"derived": {"corsika0": 7}, "sim_telarray": {"7.0.0": {"instrument": 5}}}
+    output_directory = _job_output_directory(tmp_test_directory)
+
+    with pytest.raises(ValidationError, match="'simulation' is a required property"):
+        app._write_job_metadata(_metadata_args(), _metadata_simulator(seeds), output_directory)
+
+    assert not (output_directory / "simulate_prod_job_metadata.yml").exists()

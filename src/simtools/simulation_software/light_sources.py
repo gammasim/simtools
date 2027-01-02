@@ -1,20 +1,16 @@
 """Build flasher and illuminator requests from calibration and telescope models."""
 
-import json
-from dataclasses import asdict, dataclass
-from pathlib import Path
+from dataclasses import dataclass
 
 import astropy.units as u
-import numpy as np
 
-from simtools.model.flasher_geometry import flasher_distance_m
+from simtools.model.flasher_geometry import focal_plane_and_distance_m
+from simtools.model.illuminator_geometry import illuminator_geometry, meters
 from simtools.runtime import software_catalog
 from simtools.utils import value_conversion
 from simtools.utils.geometry import fiducial_radius_from_shape
 
 WAVELENGTH_TOLERANCE_NM = 0.5
-#: Illuminator pointing of the artificial setup with the telescope at the origin.
-POINTING_DOWN = (0.0, 0.0, -1.0)
 _CM = u.cm
 
 
@@ -46,6 +42,12 @@ class FlasherRequest:
         Flasher position in the telescope frame [m] (+z along the optical axis).
     camera_radius_m : float
         Fiducial radius of the camera [m].
+    camera_z_m : float
+        z-coordinate of the camera plane in the telescope frame [m] (same frame as
+        ``position_m``): the focal-plane height (see
+        :func:`model.flasher_geometry.focal_plane_height_m`) minus ``mirror_offset``. It is
+        above the flasher for a single-mirror telescope and above or below it for a
+        dual-mirror telescope.
     events : tuple of int
         Events (pulses) per photon level.
     photons : tuple of int
@@ -60,8 +62,6 @@ class FlasherRequest:
         Time profile of the pulse.
     observation_level_m : float
         Observation level [m].
-    telescope, site, model_version : str
-        Telescope model that traces the light.
     run_number : int
         Run number.
     seed : int
@@ -75,15 +75,13 @@ class FlasherRequest:
 
     position_m: tuple
     camera_radius_m: float
+    camera_z_m: float
     events: tuple
     photons: tuple
     wavelength_nm: float
     angular: AngularDistribution
     pulse: PulseShape
     observation_level_m: float
-    telescope: str = ""
-    site: str = ""
-    model_version: str = ""
     run_number: int = 1
     seed: int = 1
     instrument_seed: int = 1
@@ -94,24 +92,6 @@ class FlasherRequest:
     def photons_per_pulse(self):
         """Return the photons emitted into 4 pi in each pulse (one entry per event)."""
         return tuple(n for count, n in zip(self.events, self.photons) for _ in range(count))
-
-
-def request_to_json(request, path):
-    """Write a ``FlasherRequest`` as JSON and return the path."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(request)), encoding="utf-8")
-    return path
-
-
-def flasher_request_from_json(path):
-    """Return the ``FlasherRequest`` written by :func:`request_to_json`."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    for name in ("position_m", "events", "photons"):
-        data[name] = tuple(data[name])
-    data["angular"] = AngularDistribution(**data["angular"])
-    data["pulse"] = PulseShape(**data["pulse"])
-    return FlasherRequest(**data)
 
 
 @dataclass(frozen=True)
@@ -170,11 +150,6 @@ class IlluminatorRequest:
 # ---------------------------------------------------------------------------
 # Quantities of the models and the run configuration (pure functions)
 # ---------------------------------------------------------------------------
-
-
-def _meters(value):
-    """Return a length (quantity, or a number in m) as float [m]."""
-    return float(value.to_value(u.m)) if hasattr(value, "to_value") else float(value)
 
 
 def event_photon_sequences(number_of_events, photons):
@@ -298,14 +273,14 @@ def _common_settings(calibration_model, site_model, config):
         "wavelength_nm": select_wavelength(calibration_model, config.get("wavelength")),
         "angular": angular_distribution(calibration_model),
         "pulse": pulse_shape(calibration_model),
-        "observation_level_m": _meters(
+        "observation_level_m": meters(
             site_model.get_parameter_value_with_unit("corsika_observation_level")
         ),
         "run_number": int(config.get("run_number") or 1),
     }
 
 
-def _flasher_emission_altitude_m(calibration_model, telescope_model, observation_level_m):
+def _flasher_emission_altitude_m(distance_m, observation_level_m):
     """
     Return the emission altitude of the flasher [m a.s.l.] as the light-emission run.
 
@@ -317,7 +292,7 @@ def _flasher_emission_altitude_m(calibration_model, telescope_model, observation
     ValueError
         If the emission altitude is not above the observation level.
     """
-    altitude_m = observation_level_m + flasher_distance_m(calibration_model, telescope_model)
+    altitude_m = observation_level_m + distance_m
     if altitude_m <= observation_level_m:
         raise ValueError(
             f"Flasher emission altitude {altitude_m:.3f} m is not above the observation level "
@@ -331,8 +306,8 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
     """
     Return the request of a flasher (flat-fielding light source) in a telescope.
 
-    The flasher position is given in the primary-mirror frame and converted to the telescope
-    frame (``mirror_offset``).
+    The flasher position and the focal-plane height are given in the primary-mirror frame and
+    converted to the telescope frame (``mirror_offset``).
 
     Parameters
     ----------
@@ -354,18 +329,20 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
         Flasher request.
     """
     x_m, y_m, z_m = (
-        _meters(c) for c in calibration_model.get_parameter_value_with_unit("flasher_position")[:3]
+        meters(c) for c in calibration_model.get_parameter_value_with_unit("flasher_position")[:3]
     )
-    mirror_offset_m = _meters(telescope_model.get_parameter_value_with_unit("mirror_offset"))
+    mirror_offset_m = meters(telescope_model.get_parameter_value_with_unit("mirror_offset"))
     camera_radius_m = fiducial_radius_from_shape(
-        _meters(telescope_model.get_parameter_value_with_unit("camera_body_diameter")),
+        meters(telescope_model.get_parameter_value_with_unit("camera_body_diameter")),
         telescope_model.get_parameter_value("camera_body_shape"),
     )
     events, photons = _photon_settings(calibration_model, config)
     common = _common_settings(calibration_model, site_model, config)
+    height_m, distance_m = focal_plane_and_distance_m(telescope_model, z_m)
     return FlasherRequest(
         position_m=(x_m, y_m, z_m - mirror_offset_m),
         camera_radius_m=camera_radius_m,
+        camera_z_m=height_m - mirror_offset_m,
         wavelength_fwhm_nm=(
             float(
                 calibration_model.get_parameter_value_with_unit("flasher_wavelength_fwhm").to_value(
@@ -377,14 +354,9 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
         ),
         events=events,
         photons=photons,
-        telescope=str(config.get("telescope") or ""),
-        site=str(config.get("site") or ""),
-        model_version=str(config.get("model_version") or ""),
         seed=int(seed),
         instrument_seed=int(config.get("instrument_seed") or 1),
-        emission_altitude_m=_flasher_emission_altitude_m(
-            calibration_model, telescope_model, common["observation_level_m"]
-        ),
+        emission_altitude_m=_flasher_emission_altitude_m(distance_m, common["observation_level_m"]),
         **common,
     )
 
@@ -392,107 +364,6 @@ def flasher_request(calibration_model, telescope_model, site_model, config, seed
 # ---------------------------------------------------------------------------
 # Illuminator geometry (ground frame)
 # ---------------------------------------------------------------------------
-
-
-def uses_telescope_position(pointing_vector):
-    """Return False for the downward beam used with an artificial telescope at the origin."""
-    try:
-        vector = np.asarray(pointing_vector, dtype=float)
-    except TypeError, ValueError:
-        return True
-    if vector.size < 3 or not np.all(np.isfinite(vector[:3])):
-        return True
-    return not np.allclose(vector[:3], POINTING_DOWN, atol=1e-6)
-
-
-def illuminator_position_m(calibration_model, config):
-    """Return the illuminator emission position in the ground frame [m] (array)."""
-    explicit = config.get("light_source_position")
-    if explicit is not None:
-        return np.array([_meters(c) for c in explicit], dtype=float)
-    x_m, y_m, z_m = (
-        _meters(c)
-        for c in calibration_model.get_parameter_value_with_unit("array_element_position_ground")
-    )
-    tower_m = _meters(calibration_model.get_parameter_value_with_unit("illuminator_tower_height"))
-    return np.array([x_m, y_m, z_m + tower_m], dtype=float)
-
-
-def _axes_offset_position(telescope_m, offsets_m, illuminator_m):
-    """Return the telescope position corrected for the azimuth and altitude axes offsets."""
-    delta = np.asarray(illuminator_m, dtype=float) - telescope_m
-    phi = np.arctan2(delta[0], delta[1])  # From North (y-axis) towards East (x-axis).
-    elevation = np.arctan2(delta[2], np.hypot(delta[0], delta[1]))
-    pointing = np.array(
-        [
-            np.cos(elevation) * np.sin(phi),
-            np.cos(elevation) * np.cos(phi),
-            np.sin(elevation),
-        ]
-    )
-    horizontal = np.array([np.sin(phi), np.cos(phi), 0.0])
-    altitude_axis = np.array([np.cos(phi), -np.sin(phi), 0.0])
-    perpendicular = np.cross(altitude_axis, pointing)
-    perpendicular /= np.linalg.norm(perpendicular)
-    return telescope_m + offsets_m[0] * horizontal + offsets_m[1] * perpendicular
-
-
-def telescope_position_m(telescope_model, illuminator_m, config):
-    """
-    Return the telescope position in the ground frame [m], corrected for the axes offsets.
-
-    The telescope is at the origin for an illuminator at a configured position with the
-    downward beam (artificial setup).
-    """
-    if config.get("light_source_position") is not None and not uses_telescope_position(
-        config.get("light_source_pointing")
-    ):
-        return np.zeros(3)
-    telescope = np.array(
-        [
-            _meters(c)
-            for c in telescope_model.get_parameter_value_with_unit("array_element_position_ground")
-        ],
-        dtype=float,
-    )
-    offsets = telescope_model.get_parameter_value_with_unit("axes_offsets")
-    offsets_m = [_meters(offset) for offset in offsets[:2]]
-    offsets_m = [*offsets_m, 0.0, 0.0][:2]
-    if np.allclose(offsets_m, 0.0):
-        return telescope
-    return _axes_offset_position(telescope, offsets_m, illuminator_m)
-
-
-def pointing_towards_telescope(illuminator_m, telescope_m):
-    """
-    Return the illuminator pointing to the telescope and the telescope pointing angles.
-
-    Returns
-    -------
-    tuple
-        Unit vector from the illuminator to the telescope (rounded to 1e-6), and the
-        telescope zenith and azimuth angle [deg] when pointing to the illuminator.
-    """
-    direction = np.asarray(telescope_m, dtype=float) - np.asarray(illuminator_m, dtype=float)
-    norm = np.linalg.norm(direction)
-    if np.isclose(norm, 0.0):
-        raise ValueError("The illuminator is at the telescope position.")
-    zenith = 180.0 - np.round(np.rad2deg(np.arccos(direction[2] / norm)), 6)
-    azimuth = 180.0 - np.round(np.rad2deg(np.arctan2(direction[1], direction[0])), 6)
-    return np.round(direction / norm, 6), (float(zenith), float(azimuth))
-
-
-def _illuminator_geometry(calibration_model, telescope_model, config):
-    """Return position, pointing, telescope position and telescope pointing (ground frame)."""
-    position = illuminator_position_m(calibration_model, config)
-    telescope = telescope_position_m(telescope_model, position, config)
-    pointing, angles = pointing_towards_telescope(position, telescope)
-    configured = config.get("light_source_pointing")
-    if configured is not None:
-        pointing = np.asarray(configured, dtype=float)
-    if config.get("light_source_position") is not None:
-        angles = (0.0, 0.0)  # Fixed (vertical) telescope pointing.
-    return position, pointing, telescope, angles
 
 
 def illuminator_request(calibration_model, telescope_model, site_model, config, seed=1):
@@ -518,7 +389,7 @@ def illuminator_request(calibration_model, telescope_model, site_model, config, 
     IlluminatorRequest
         Illuminator request.
     """
-    position, pointing, telescope, angles = _illuminator_geometry(
+    position, pointing, telescope, angles = illuminator_geometry(
         calibration_model, telescope_model, config
     )
     events, photons = _photon_settings(calibration_model, config)
@@ -528,7 +399,7 @@ def illuminator_request(calibration_model, telescope_model, site_model, config, 
         position_m=tuple(float(c) for c in position),
         pointing=tuple(float(c) for c in pointing),
         telescope_position_m=tuple(float(c) for c in telescope),
-        telescope_radius_m=_meters(
+        telescope_radius_m=meters(
             telescope_model.get_parameter_value_with_unit("telescope_sphere_radius")
         ),
         telescope_pointing_deg=angles,
@@ -564,15 +435,7 @@ def source_command(
     output=None,
     file_token="",
     executable=None,
-    simulation_models_path=None,
 ):
     """Return the command tokens of a light-source type (``command`` in the software catalog)."""
     command = software_catalog.load_object(software_catalog.light_source(name)["command"])
-    return command(
-        request,
-        work_directory,
-        output,
-        file_token,
-        executable,
-        simulation_models_path=simulation_models_path,
-    )
+    return command(request, work_directory, output, file_token, executable)

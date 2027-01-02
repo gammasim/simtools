@@ -117,6 +117,25 @@ def test_normalize_sim_telarray_metadata_resolves_corsika_source_tag():
     }
 
 
+@pytest.mark.parametrize(
+    ("build_id", "source_tag", "expected"),
+    [
+        ("78010", "not_available", "v7.8010"),
+        ("78010", "custom", "custom"),
+        ("99999", "not_available", "not_available"),
+        ("not_available", "not_available", "not_available"),
+    ],
+)
+def test_normalize_corsika_build_metadata(build_id, source_tag, expected):
+    normalized = simtel_io_metadata.normalize_sim_telarray_metadata(
+        {"simtools_corsika_build_id": build_id, "simtools_corsika_source_tag": source_tag},
+        dependency_catalog={"corsika": [{"tag": "v7.8010"}]},
+    )
+
+    assert normalized["simtools_corsika_source_tag"] == expected
+    assert normalized["simtools_corsika_build_id"] == build_id
+
+
 def test_corsika_source_tag_for_build_id_handles_missing_and_ambiguous_values():
     assert (
         simtel_io_metadata.corsika_source_tag_for_build_id(

@@ -2,6 +2,7 @@
 
 import io
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -13,6 +14,7 @@ from astropy.table import QTable
 
 import simtools.simtel.simtel_file_writer as simtel_file_writer
 from simtools.constants import SIM_TELARRAY_INCLUDE_FILENAME_MAX_LENGTH
+from simtools.runtime import provenance, software_versions
 from simtools.simtel.simtel_config_writer import (
     SimtelConfigWriter,
     get_simtel_site_parameters,
@@ -23,7 +25,7 @@ logger = logging.getLogger()
 
 def test_incompatible_fadc_tag(simtel_config_writer, mocker, tmp_test_directory):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         return_value={"simtel_tag": "v2025-11-30-rc"},
     )
     with pytest.raises(ValueError, match=r"fadc_pulse_shape.*0\.4\.0.*v2025-11-30-rc"):
@@ -44,7 +46,7 @@ def test_incompatible_fadc_tag(simtel_config_writer, mocker, tmp_test_directory)
 )
 def test_compatible_fadc_tag(simtel_config_writer, mocker, version, tag):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         return_value={"simtel_tag": tag},
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": version})
@@ -52,7 +54,7 @@ def test_compatible_fadc_tag(simtel_config_writer, mocker, version, tag):
 
 def test_unknown_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         side_effect=FileNotFoundError,
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
@@ -61,7 +63,7 @@ def test_unknown_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
 
 def test_missing_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
     mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options", return_value={}
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options", return_value={}
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
     assert "build tag unavailable" in caplog.text
@@ -70,7 +72,7 @@ def test_missing_fadc_build_tag_warns(simtel_config_writer, mocker, caplog):
 def test_fadc_build_tag_uses_runtime(simtel_config_writer, mocker):
     simtel_config_writer._context = simtel_config_writer._context.replace(run_time=["container"])
     get_options = mocker.patch(
-        "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
+        "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
         return_value={"simtel_tag": "development"},
     )
     simtel_config_writer._check_simtel_tag({"model_parameter_schema_version": "0.4.0"})
@@ -443,6 +445,23 @@ def test_write_array_config_file(
         assert lines[-1] == "\n"
 
 
+def test_write_array_config_file_replaces_existing_file(
+    simtel_config_writer, telescope_model_lst, site_model_north, tmp_test_directory
+):
+    config_file = Path(tmp_test_directory) / "array-rerun.cfg"
+    config_file.write_text("earlier configuration", encoding="utf-8")
+
+    simtel_config_writer.write_array_config_file(
+        config_file_path=config_file,
+        telescope_model={"LSTN-01": telescope_model_lst},
+        site_model=site_model_north,
+    )
+
+    array_config = config_file.read_text(encoding="utf-8")
+    assert "earlier configuration" not in array_config
+    assert "TELESCOPE == 1" in array_config
+
+
 @pytest.mark.parametrize("neutral_nsb_scaling", [False, True])
 def test_write_dummy_telescope_nsb_parameters(
     simtel_config_writer,
@@ -554,6 +573,32 @@ def test_global_metadata_rejects_control_characters(
         simtel_config_writer.write_telescope_config_file(
             tmp_test_directory / "config.txt", {}, global_metadata=metadata
         )
+
+
+@pytest.mark.parametrize("value", ["", " None ", None])
+def test_disabled_camera_filter(simtel_config_writer, tmp_test_directory, value):
+    path = tmp_test_directory / "telescope.cfg"
+    simtel_config_writer.write_telescope_config_file(path, {"camera_filter": {"value": value}})
+    assert "camera_filter = none\n" in path.read_text(encoding="utf-8")
+
+
+def test_camera_filter_for_traced_windows(simtel_config_writer, tmp_test_directory):
+    path = tmp_test_directory / "telescope.cfg"
+    window = {"camera_window_parameters": {"value": {}}}
+    table = {"camera_filter": {"value": "filter.dat"}}
+    simtel_config_writer.write_telescope_config_file(path, table)
+    config = path.read_text(encoding="utf-8")
+    assert "OBDEECT_WINDOWS" not in config
+    assert "camera_filter = filter.dat\n" in config
+
+    traced = "#ifdef OBDEECT_WINDOWS\ncamera_filter = none\n"
+    simtel_config_writer.write_telescope_config_file(path, window)
+    assert f"{traced}#endif" in path.read_text(encoding="utf-8")
+
+    simtel_config_writer.write_telescope_config_file(path, window | table)
+    config = path.read_text(encoding="utf-8")
+    assert f"{traced}#else\ncamera_filter = filter.dat\n#endif" in config
+    assert config.count("camera_filter = ") == 2
 
 
 def test_write_tel_config_file(simtel_config_writer, io_handler, file_has_text):
@@ -978,10 +1023,10 @@ def test_write_simtools_parameters_validates_metadata_lines(simtel_config_writer
 
     with (
         mock.patch(
-            "simtools.simtel.simtel_config_writer.dependencies.get_build_options",
-            return_value={"corsika_build_id": "invalid-int"},
+            "simtools.simtel.simtel_config_writer.software_versions.get_build_options",
+            return_value={"avx_flag": ""},
         ),
-        pytest.raises(ValueError, match=r"invalid literal for int"),
+        pytest.raises(ValueError, match=r"Empty string metadata value"),
     ):
         simtel_config_writer._write_simtools_parameters(file_obj)
 
@@ -1212,6 +1257,64 @@ def test_write_light_pulse_table_gauss_exp_conv_missing_params_raises(tmp_test_d
         )
 
 
+def _trigger_entry(name, multiplicity, width, hard_stereo=False):
+    """Return an array trigger entry without minimum separation."""
+    return {
+        "name": name,
+        "multiplicity": {"value": multiplicity},
+        "width": {"value": width, "unit": "ns"},
+        "min_separation": {"value": None, "unit": None},
+        "hard_stereo": {"value": hard_stereo},
+    }
+
+
+def test_write_array_triggers_file_multiplicity_per_telescope_type(
+    simtel_config_writer, tmp_test_directory
+):
+    array_triggers = [
+        _trigger_entry("LSTS_array", 2, 120.0, hard_stereo=True),
+        _trigger_entry("MSTS_array", 3, 400.0),
+        _trigger_entry("SSTS_array", 2, 300.0, hard_stereo=True),
+    ]
+    telescope_model = dict.fromkeys(
+        ["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02", "SSTS-01", "SSTS-02"]
+    )
+    simtel_config_writer._write_array_triggers_file(
+        array_triggers, tmp_test_directory, telescope_model
+    )
+
+    lines = (tmp_test_directory / "array_triggers.dat").read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        "# Array trigger definition",
+        "Trigger 2 of 1, 2 width 120.0 hardstereo",
+        "Trigger 2 of 5, 6 width 300.0 hardstereo",
+        "Trigger 3 of 3, 4 width 400.0",
+    ]
+
+
+def test_write_array_triggers_file_missing_trigger_entry(simtel_config_writer, tmp_test_directory):
+    array_triggers = [_trigger_entry("LSTS_single_telescope", 2, 120.0)]
+    telescope_model = dict.fromkeys(["LSTS-01", "SSTS-01"])
+    with pytest.raises(ValueError, match="SSTS_single_telescope"):
+        simtel_config_writer._write_array_triggers_file(
+            array_triggers, tmp_test_directory, telescope_model
+        )
+
+
+def test_write_array_triggers_file_combined_line_mixed_multiplicity(
+    simtel_config_writer, tmp_test_directory
+):
+    array_triggers = [
+        _trigger_entry("LSTS_array", 3, 120.0),
+        _trigger_entry("MSTS_array", 2, 400.0),
+    ]
+    telescope_model = dict.fromkeys(["LSTS-01", "LSTS-02", "MSTS-01", "MSTS-02"])
+    with pytest.raises(ValueError, match="multiplicit"):
+        simtel_config_writer._write_array_triggers_file(
+            array_triggers, tmp_test_directory, telescope_model
+        )
+
+
 def test_write_array_triggers_file_without_minsep(simtel_config_writer, tmp_test_directory):
     def trigger(name, width):
         return {
@@ -1243,13 +1346,44 @@ def test_write_array_triggers_file_without_minsep(simtel_config_writer, tmp_test
     ]
 
 
-def test_write_simtools_parameters_attribute_error(simtel_config_writer, tmp_test_directory):
-    # Create a mock file to write to
+def test_write_simtools_parameters_without_corsika(
+    simtel_config_writer, tmp_test_directory, file_has_text
+):
     test_file = tmp_test_directory / "test_simtools_params.txt"
     simtel_config_writer._context.software.corsika_exe = None
-    with pytest.raises(AttributeError, match=r"CORSIKA executable path is not set in settings."):
-        with open(test_file, "w") as f:
-            simtel_config_writer._write_simtools_parameters(f)
+    with open(test_file, "w") as f:
+        simtel_config_writer._write_simtools_parameters(f)
+    assert file_has_text(test_file, "metaparam global set simtools_corsika_exec = not_available")
+
+
+def test_write_simtools_parameters_without_build_options(simtel_config_writer, tmp_test_directory):
+    simtel_config_writer._context.software.sim_telarray_path = tmp_test_directory / "nonexistent"
+    simtel_config_writer._context.software.corsika_path = tmp_test_directory / "nonexistent"
+    test_file = tmp_test_directory / "test_simtools_params_no_build.txt"
+    with open(test_file, "w") as f:
+        simtel_config_writer._write_simtools_parameters(f)
+    content = Path(test_file).read_text(encoding="utf-8")
+    for key in software_versions.SIMTEL_METADATA_BUILD_OPTION_KEYS:
+        assert f"metaparam global set simtools_{key} = not_available" in content
+    for key in provenance.DEPENDENCY_METADATA_KEYS:
+        assert f"metaparam global set {key} = " in content
+
+
+def test_write_simtools_parameters_with_minimal_dependency_manifest(
+    simtel_config_writer, tmp_test_directory, monkeypatch
+):
+    manifest = Path(tmp_test_directory) / "minimal_dependency_manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("SIMTOOLS_DEPENDENCY_MANIFEST", str(manifest))
+    test_file = Path(tmp_test_directory) / "test_simtools_params_minimal_manifest.txt"
+    with open(test_file, "w") as f:
+        simtel_config_writer._write_simtools_parameters(f)
+    content = test_file.read_text(encoding="utf-8")
+    assert "metaparam global set simtools_git_revision = not_available" in content
+    assert "metaparam global set simtools_python_version = not_available" in content
+    assert re.search(
+        r"metaparam global set simtools_dependency_manifest_sha256 = [0-9a-f]{64}\n", content
+    )
 
 
 def test_write_angular_distribution_table_lambertian(tmp_test_directory):

@@ -8,11 +8,25 @@ its summary ``astropy.table.Table`` with the columns:
 - ``gain`` : ``HG`` or ``LG``; rows with other values (``none``, unrecorded levels) are ignored
 - ``adc_sum`` : mean integrated charge per intensity in ct (the charge)
 - ``adc_sum_std`` : population standard deviation of the charge in ct
+- ``peak_adc``, ``peak_adc_std`` : mean and standard deviation of the pulse peak in ct
+- ``adc_sum_noise`` : pedestal noise of the charge in ct (candidate only)
 - ``event_count`` : number of events; rows with no events are ignored
 - ``pixel`` : optional pixel ID; without this column all rows belong to pixel 0
+- ``rise_time_ns``, ``fall_time_ns``, ``mean_time_ns``, ``fwhm_ns`` : optional pulse timing of
+  the mean waveform in ns
 
-Rows with a non-finite charge or dispersion are ignored as well and count as unpaired.
+Rows with a non-finite charge or dispersion are excluded and reported as unpaired.
+Unpaired entries identify each side where the intensity was recorded.
 Intensities are paired per pixel and gain; a pixel present in only one table is unpaired.
+
+A paired intensity is compared only if both sides have at least two events, a mean charge
+above ``NOISE_SIGMA`` times the pedestal noise, a non-zero charge dispersion, and no clipped
+pulse peak; otherwise it is listed with the reason under ``skipped_points``. Both sides use the
+same telescope model, so the pedestal noise of the candidate applies to both. A clipped peak
+(all events with the same peak) marks a saturated ADC.
+
+The pulse timing of compared intensities is checked too. This check is advisory: a difference
+above ``max(TIMING_RELATIVE_LIMIT * baseline, TIMING_ABSOLUTE_LIMIT)`` is flagged only.
 """
 
 from collections import namedtuple
@@ -20,16 +34,29 @@ from collections import namedtuple
 import astropy.units as u
 import numpy as np
 
+from simtools.camera.waveform_metrics import TIMING_QUANTITIES
+
 GAINS = ("HG", "LG")
 ILLUMINATION = "illumination"
 GAIN = "gain"
 PIXEL = "pixel"
 CHARGE = "adc_sum"
 CHARGE_STD = "adc_sum_std"
+PEAK = "peak_adc"
+PEAK_STD = "peak_adc_std"
+NOISE = "adc_sum_noise"
 EVENT_COUNT = "event_count"
-REQUIRED_COLUMNS = (ILLUMINATION, GAIN, CHARGE, CHARGE_STD, EVENT_COUNT)
-REFERENCE_SIGMA = 5.0
+REQUIRED_COLUMNS = (ILLUMINATION, GAIN, CHARGE, CHARGE_STD, PEAK, PEAK_STD, EVENT_COUNT)
+NOISE_SIGMA = 5.0
+# Peak dispersion relative to the peak below which all events reach the same (clipped) peak.
+CLIPPED_PEAK_SPREAD = 1.0e-6
+MIN_EVENTS = 2
+# Standard errors by which the charge must fall below the saturation threshold.
+ONSET_SIGMA = 3.0
 DEFAULT_SATURATION_FRACTION = 0.95
+# Advisory limit of pulse-timing differences: relative to the baseline, at least absolute (ns).
+TIMING_RELATIVE_LIMIT = 0.1
+TIMING_ABSOLUTE_LIMIT = 0.5
 _DEFAULT_PIXEL = 0
 _WORST_CASE_KEYS = (
     "mean_charge_max_relative_difference",
@@ -38,7 +65,7 @@ _WORST_CASE_KEYS = (
 )
 
 _Channels = namedtuple("_Channels", "levels samples")
-_Sample = namedtuple("_Sample", "mean std count")
+_Sample = namedtuple("_Sample", "mean std count peak peak_std noise timing")
 
 # Summary key -> per-telescope metric it is the maximum of.
 SUMMARY_METRICS = (
@@ -48,17 +75,40 @@ SUMMARY_METRICS = (
 )
 
 
-def _channel_values(table, name):
+def _count_columns(table):
+    """Return charge, dispersion, peak, peak dispersion and noise in ct (noise NaN if absent)."""
+    columns = [u.Quantity(table[name], u.ct).value for name in (CHARGE, CHARGE_STD, PEAK, PEAK_STD)]
+    if NOISE in table.colnames:
+        columns.append(u.Quantity(table[NOISE], u.ct).value)
+    else:
+        columns.append(np.full(len(table), np.nan))
+    return columns
+
+
+def _has_timing(table):
+    """Return True if the table has all pulse-timing columns."""
+    return set(TIMING_QUANTITIES) <= set(table.colnames)
+
+
+def _timing_rows(table):
+    """Return the pulse timing in ns of each row (None if the table has no timing columns)."""
+    if not _has_timing(table):
+        return [None] * len(table)
+    columns = [u.Quantity(table[name], u.ns).value for name in TIMING_QUANTITIES]
+    return list(zip(*columns, strict=True))
+
+
+def _channel_values(table, name, required=REQUIRED_COLUMNS):
     """Index recorded levels and finite samples separately by gain and pixel."""
-    missing = [column for column in REQUIRED_COLUMNS if column not in table.colnames]
+    missing = [column for column in required if column not in table.colnames]
     if missing:
         raise ValueError(f"Flasher summary for {name} lacks column(s): {', '.join(missing)}.")
     has_pixels = PIXEL in table.colnames
     levels = {}
     samples = {}
-    charges = u.Quantity(table[CHARGE], u.ct).value
-    dispersions = u.Quantity(table[CHARGE_STD], u.ct).value
-    for row, mean, std in zip(table, charges, dispersions, strict=True):
+    for row, mean, std, peak, peak_std, noise, timing in zip(
+        table, *_count_columns(table), _timing_rows(table), strict=True
+    ):
         gain = str(row[GAIN])
         count = int(row[EVENT_COUNT])
         if gain not in GAINS or count <= 0:
@@ -74,48 +124,116 @@ def _channel_values(table, name):
             )
         recorded.add(level)
         if np.isfinite(mean) and np.isfinite(std):
-            samples.setdefault(key, {})[level] = _Sample(float(mean), float(std), count)
+            samples.setdefault(key, {})[level] = _Sample(
+                float(mean), float(std), count, float(peak), float(peak_std), float(noise), timing
+            )
     return _Channels(levels, samples)
 
 
-def _relative_difference(candidate, baseline, quantity, label):
-    """Return |candidate / baseline - 1| for a quantity with a non-zero baseline."""
-    if not baseline or not np.isfinite(baseline):
-        raise ValueError(f"Baseline {quantity} is zero or invalid for {label}; cannot compare.")
-    return abs(candidate - baseline) / abs(baseline)
+def _relative_difference(candidate, baseline):
+    """Return |candidate / baseline - 1| for a positive baseline."""
+    return abs(candidate - baseline) / baseline
 
 
-def _relative_rms(sample, label):
-    """Return the charge dispersion relative to the magnitude of the mean charge."""
-    if sample.mean == 0:
-        raise ValueError(f"Zero mean charge for {label}; RMS undefined.")
-    return sample.std / abs(sample.mean)
+def _relative_rms(sample):
+    """Return the charge dispersion relative to the (positive) mean charge."""
+    return sample.std / sample.mean
 
 
-def _reference_level(channel):
-    """Return the lowest intensity whose mean exceeds REFERENCE_SIGMA standard errors, or None."""
-    for level in sorted(channel):
+def _is_clipped(sample):
+    """Return True if all events reach the same pulse peak (saturated ADC)."""
+    return (
+        sample.count >= MIN_EVENTS
+        and np.isfinite(sample.peak)
+        and sample.peak_std <= CLIPPED_PEAK_SPREAD * abs(sample.peak)
+    )
+
+
+def _above_noise(sample, noise):
+    """Return True if the mean charge exceeds NOISE_SIGMA times the pedestal noise."""
+    return sample.mean > NOISE_SIGMA * noise
+
+
+def _reference_level(channel, noise):
+    """Return the lowest unclipped intensity with a mean above the noise cut, or None."""
+    for level in sorted(channel.keys() & noise.keys()):
         sample = channel[level]
-        if sample.mean > REFERENCE_SIGMA * sample.std / np.sqrt(sample.count):
+        if (
+            sample.count >= MIN_EVENTS
+            and _above_noise(sample, noise[level])
+            and not _is_clipped(sample)
+        ):
             return level
     return None
 
 
-def _onset_for(channel, fraction):
+def _onset_for(channel, fraction, noise):
     """Return ``(onset, reference)`` for one channel of one table.
 
-    The reference is the lowest intensity exceeding REFERENCE_SIGMA standard errors. The
-    onset is the lowest intensity at or above the reference where the charge per photon
-    drops below ``fraction`` of its value at the reference. Both are None without a reference.
+    The reference is the lowest unclipped intensity with at least ``MIN_EVENTS`` events and
+    a mean charge above ``NOISE_SIGMA`` times the pedestal noise. The onset is the lowest
+    intensity above the reference with a clipped peak or a charge significantly below
+    ``fraction`` of the reference charge per photon (see ``_below_threshold``). Both are None
+    without a reference.
     """
-    reference = _reference_level(channel)
+    reference = _reference_level(channel, noise)
     if reference is None:
         return None, None
-    reference_per_photon = channel[reference].mean / reference
     for level in sorted(channel):
-        if level >= reference and channel[level].mean / level < fraction * reference_per_photon:
+        sample = channel[level]
+        if level <= reference or sample.count < MIN_EVENTS:
+            continue
+        if _is_clipped(sample) or _below_threshold(
+            sample, level, channel[reference], reference, fraction
+        ):
             return level, reference
     return None, reference
+
+
+def _standard_error(sample):
+    """Return the standard error of the mean charge."""
+    return sample.std / np.sqrt(sample.count)
+
+
+def _below_threshold(sample, level, reference_sample, reference, fraction):
+    """Return True if the charge falls below the saturation threshold by ONSET_SIGMA errors.
+
+    The threshold is ``fraction`` times the reference charge scaled to ``level``; its error
+    and the error of the mean charge add in quadrature.
+    """
+    scale = fraction * level / reference
+    deficit = scale * reference_sample.mean - sample.mean
+    error = np.hypot(_standard_error(sample), scale * _standard_error(reference_sample))
+    return deficit > ONSET_SIGMA * error
+
+
+def _sides(condition, cand_sample, base_sample):
+    """Return the sides ('candidate', 'baseline') whose sample satisfies ``condition``."""
+    return [
+        side
+        for side, sample in (("candidate", cand_sample), ("baseline", base_sample))
+        if condition(sample)
+    ]
+
+
+def _point_skip_reason(cand_sample, base_sample):
+    """Return why a paired intensity is not compared, or None when it is compared."""
+    if not np.isfinite(cand_sample.noise):
+        return "no pedestal noise in candidate"
+    checks = (
+        (lambda sample: sample.count < MIN_EVENTS, f"fewer than {MIN_EVENTS} events"),
+        (
+            lambda sample: not _above_noise(sample, cand_sample.noise),
+            f"mean charge below {NOISE_SIGMA:g} x pedestal noise",
+        ),
+        (_is_clipped, "clipped peak (saturated)"),
+        (lambda sample: sample.std == 0, "zero charge RMS"),
+    )
+    for condition, reason in checks:
+        sides = _sides(condition, cand_sample, base_sample)
+        if sides:
+            return f"{reason} in {' and '.join(sides)}"
+    return None
 
 
 def _unpaired(candidate, baseline, field, paired):
@@ -135,47 +253,85 @@ def _skip_reason(cand_reference, base_reference):
     if not sides:
         return None
     return (
-        f"no saturation reference (mean above {REFERENCE_SIGMA:g} standard errors) in "
+        f"no saturation reference (mean above {NOISE_SIGMA:g} x pedestal noise) in "
         f"{' and '.join(sides)}"
     )
 
 
-def _compare_channel(cand, base, fraction, label):
+def _timing_entry(candidate, baseline, level):
+    """Return the timing difference of one point, or None if it is undefined on a side."""
+    if not (np.isfinite(candidate) and np.isfinite(baseline)):
+        return None
+    limit = max(TIMING_RELATIVE_LIMIT * abs(baseline), TIMING_ABSOLUTE_LIMIT)
+    difference = candidate - baseline
+    return {
+        "difference": float(difference),
+        "limit": float(limit),
+        ILLUMINATION: level,
+        "exceeds_limit": bool(abs(difference) > limit),
+    }
+
+
+def _worst_timing(entries):
+    """Return the entry with the largest difference in units of its limit, or None."""
+    present = [entry for entry in entries if entry is not None]
+    if not present:
+        return None
+    return max(present, key=lambda entry: abs(entry["difference"]) / entry["limit"])
+
+
+def _compare_timing(cand, base, levels):
+    """Return the worst difference per timing quantity over the compared intensities.
+
+    None if either table has no timing columns.
+    """
+    if any(sample.timing is None for sample in (*cand.values(), *base.values())):
+        return None
+    return {
+        name: _worst_timing(
+            _timing_entry(cand[level].timing[index], base[level].timing[index], level)
+            for level in levels
+        )
+        for index, name in enumerate(TIMING_QUANTITIES)
+    }
+
+
+def _compare_channel(cand, base, fraction):
     """Compare one gain channel of one pixel over the intensities paired in both."""
+    noise = {level: sample.noise for level, sample in cand.items() if np.isfinite(sample.noise)}
     mean_differences = []
     rms_differences = []
+    compared = []
+    skipped_points = []
     for level in sorted(set(cand) & set(base)):
         cand_sample = cand[level]
         base_sample = base[level]
-        point = f"{label} {level}"
-        mean_differences.append(
-            _relative_difference(cand_sample.mean, base_sample.mean, "mean charge", point)
-        )
+        reason = _point_skip_reason(cand_sample, base_sample)
+        if reason is not None:
+            skipped_points.append({ILLUMINATION: level, "reason": reason})
+            continue
+        compared.append(level)
+        mean_differences.append(_relative_difference(cand_sample.mean, base_sample.mean))
         rms_differences.append(
-            _relative_difference(
-                _relative_rms(cand_sample, point),
-                _relative_rms(base_sample, point),
-                "relative RMS",
-                point,
-            )
+            _relative_difference(_relative_rms(cand_sample), _relative_rms(base_sample))
         )
-    onset_candidate, cand_reference = _onset_for(cand, fraction)
-    onset_baseline, base_reference = _onset_for(base, fraction)
+    onset_candidate, cand_reference = _onset_for(cand, fraction, noise)
+    onset_baseline, base_reference = _onset_for(base, fraction, noise)
     skip_reason = _skip_reason(cand_reference, base_reference)
     onset_difference = None
     if skip_reason is None and onset_candidate is not None and onset_baseline is not None:
-        onset_difference = _relative_difference(
-            onset_candidate, onset_baseline, "saturation onset", label
-        )
+        onset_difference = _relative_difference(onset_candidate, onset_baseline)
     return {
-        "mean_charge_max_relative_difference": max(mean_differences),
-        "charge_rms_max_relative_difference": max(rms_differences),
+        "mean_charge_max_relative_difference": _max_or_none(mean_differences),
+        "charge_rms_max_relative_difference": _max_or_none(rms_differences),
+        "skipped_points": skipped_points,
         "saturation_reference_candidate": cand_reference,
         "saturation_reference_baseline": base_reference,
         "saturation_onset_candidate": onset_candidate,
         "saturation_onset_baseline": onset_baseline,
         "saturation_onset_relative_difference": onset_difference,
         "skip_reason": skip_reason,
+        "timing": _compare_timing(cand, base, compared),
     }
 
 
@@ -204,6 +360,24 @@ def _worst_pixel(pixels):
     return max(with_onset, key=lambda pixel: (onset[pixel], -pixel))
 
 
+def _aggregate_timing(pixels):
+    """Return the worst timing difference per quantity over pixels (None without timing)."""
+    timings = [
+        (pixel, result["timing"])
+        for pixel, result in sorted(pixels.items())
+        if result["timing"] is not None
+    ]
+    if not timings:
+        return None
+    return {
+        name: _worst_timing(
+            None if timing[name] is None else {**timing[name], PIXEL: pixel}
+            for pixel, timing in timings
+        )
+        for name in TIMING_QUANTITIES
+    }
+
+
 def _aggregate_gain(pixels):
     """Aggregate the per-pixel results of one gain channel.
 
@@ -221,7 +395,20 @@ def _aggregate_gain(pixels):
         "saturation_onset_baseline": reference["saturation_onset_baseline"],
         "saturation_onset_relative_difference": worst["saturation_onset_relative_difference"],
         "skip_reason": reference["skip_reason"],
+        "timing": _aggregate_timing(pixels),
     }
+
+
+def _skipped_points(gain, pixels, has_pixels):
+    """List the skipped intensities of one gain channel over its pixels."""
+    entries = []
+    for pixel, result in sorted(pixels.items()):
+        for point in result["skipped_points"]:
+            entry = {"gain": gain, **point}
+            if has_pixels:
+                entry["pixel"] = pixel
+            entries.append(entry)
+    return entries
 
 
 def _summary(telescopes):
@@ -229,6 +416,7 @@ def _summary(telescopes):
     summary = {
         "n_telescopes": len(telescopes),
         "n_skipped_channels": sum(len(item["skipped_channels"]) for item in telescopes.values()),
+        "n_skipped_points": sum(len(item["skipped_points"]) for item in telescopes.values()),
     }
     for key, metric in SUMMARY_METRICS:
         value = _max_or_none(item[metric] for item in telescopes.values())
@@ -257,12 +445,15 @@ def _unpaired_by_channel(cand_values, base_values, paired_levels, has_pixels):
 
 
 def _assemble_channels(per_pixel, unpaired_by_gain, has_pixels):
-    """Return ``(channels, skipped)`` from the per-pixel results of each gain."""
+    """Return ``(channels, skipped, skipped_points)`` from the per-pixel results of each gain."""
     channels = {}
     skipped = []
+    skipped_points = []
     for gain, pixels in per_pixel.items():
         channel = _aggregate_gain(pixels)
         channel["unpaired_intensities"] = unpaired_by_gain.get(gain, [])
+        channel["skipped_points"] = _skipped_points(gain, pixels, has_pixels)
+        skipped_points += channel["skipped_points"]
         if has_pixels:
             channel["pixels"] = pixels
         channels[gain] = channel
@@ -272,13 +463,13 @@ def _assemble_channels(per_pixel, unpaired_by_gain, has_pixels):
                 if has_pixels:
                     entry["pixel"] = pixel
                 skipped.append(entry)
-    return channels, skipped
+    return channels, skipped, skipped_points
 
 
 def _compare_telescope(name, candidate_table, baseline_table, fraction):
     """Compare all gain channels and pixels of one telescope and aggregate the worst case."""
     has_pixels = PIXEL in candidate_table.colnames or PIXEL in baseline_table.colnames
-    cand_values = _channel_values(candidate_table, f"candidate {name}")
+    cand_values = _channel_values(candidate_table, f"candidate {name}", (*REQUIRED_COLUMNS, NOISE))
     base_values = _channel_values(baseline_table, f"baseline {name}")
     keys = sorted(set(cand_values.levels) | set(base_values.levels))
     paired_levels = {
@@ -294,16 +485,16 @@ def _compare_telescope(name, candidate_table, baseline_table, fraction):
     )
     per_pixel = {}
     for gain, pixel in paired:
-        label = f"{name} {gain} pixel {pixel}" if has_pixels else f"{name} {gain}"
         per_pixel.setdefault(gain, {})[pixel] = _compare_channel(
-            cand_values.samples[(gain, pixel)], base_values.samples[(gain, pixel)], fraction, label
+            cand_values.samples[(gain, pixel)], base_values.samples[(gain, pixel)], fraction
         )
-    channels, skipped = _assemble_channels(per_pixel, unpaired_by_gain, has_pixels)
+    channels, skipped, skipped_points = _assemble_channels(per_pixel, unpaired_by_gain, has_pixels)
 
     return {
         **_worst_case(channels.values()),
         "unpaired_intensities": unpaired,
         "skipped_channels": skipped,
+        "skipped_points": skipped_points,
         "channels": channels,
     }
 
@@ -323,11 +514,22 @@ def compare_flasher_response(
     difference, ties to the lowest pixel ID). A pixel present in only one table is reported
     under ``unpaired_intensities``.
 
+    Point selection: a paired intensity enters the charge comparison only if it passes the
+    noise cut (mean charge above 5 times ``adc_sum_noise`` of the candidate), has at least two
+    events and a non-zero ``adc_sum_std``, and has no clipped peak on either side; otherwise it
+    is listed under ``skipped_points`` with the reason.
+
+    Pulse timing (advisory): at the compared intensities, the difference candidate minus
+    baseline of each timing quantity is flagged if it exceeds the larger of 10 % of the
+    baseline value and 0.5 ns. Intensities where the quantity is undefined on a side are
+    not used.
+
     Saturation reference: per telescope, gain and pixel, the reference is the lowest
-    intensity whose mean charge exceeds 5 standard errors (``adc_sum_std / sqrt(event_count)``).
-    Intensities below the reference are not used for the onset. A channel without a valid
-    reference on either side is listed under ``skipped_channels`` and has no saturation onset;
-    its charge comparison is still reported.
+    unclipped intensity with at least two events that passes the noise cut. The onset is the
+    lowest intensity above it with a clipped peak or a charge more than 3 standard errors below
+    ``saturation_fraction`` times the reference charge per photon. A channel without a reference
+    on either side is listed under ``skipped_channels`` and has no saturation onset; its charge
+    comparison is still reported.
 
     Parameters
     ----------
@@ -345,20 +547,28 @@ def compare_flasher_response(
         ``{"telescopes": {...}, "unpaired_telescopes": [...], "summary": {...}}``.
 
         Per telescope: ``mean_charge_max_relative_difference`` and
-        ``charge_rms_max_relative_difference`` (worst case over gains and pixels),
+        ``charge_rms_max_relative_difference`` (worst case over gains, pixels and compared
+        intensities; None if no intensity is compared),
         ``saturation_onset_relative_difference`` (worst case over gains and pixels with an
         onset on both sides; None if none has one), ``unpaired_intensities`` (dicts with
         ``gain``, ``illumination``, ``present_in`` and ``pixel`` if the table has a pixel
         column), ``skipped_channels`` (dicts with ``gain``, ``reason`` and ``pixel`` if the
-        table has a pixel column), and ``channels`` with the metrics per gain, including
+        table has a pixel column), ``skipped_points`` (dicts with ``gain``, ``illumination``,
+        ``reason`` and ``pixel`` if the table has a pixel column), and ``channels`` with the
+        metrics per gain, including ``skipped_points`` of the gain,
         ``saturation_reference_candidate/baseline``, ``saturation_onset_candidate/baseline``
         and ``skip_reason`` (see the pixel rules above) and ``pixels`` (per-pixel results
         keyed by pixel ID) when the table has a pixel column.
 
+        ``channels[gain]["timing"]`` is None if a table lacks the timing columns. Otherwise it
+        maps each timing quantity to None (no comparable intensity) or to the point with the
+        largest difference relative to its limit: ``difference`` (ns), ``limit`` (ns),
+        ``illumination``, ``exceeds_limit`` and ``pixel``.
+
         ``unpaired_telescopes`` lists dicts with ``telescope`` and ``present_in``.
 
         ``summary``: ``n_telescopes``, ``n_skipped_channels`` (number of skipped gain and
-        pixel combinations), and the maxima over telescopes with a value:
+        pixel combinations), ``n_skipped_points``, and the maxima over telescopes with a value:
         ``max_mean_charge_relative_difference``, ``max_charge_rms_relative_difference`` and
         ``max_saturation_onset_relative_difference`` (the last key is omitted when no
         telescope has an onset on both sides).
@@ -367,8 +577,8 @@ def compare_flasher_response(
     ------
     ValueError
         If the saturation fraction is invalid, no telescope is present in both sets, a
-        summary lacks required columns, or a telescope has no paired intensity in any gain
-        and pixel.
+        summary lacks required columns (``adc_sum_noise`` is required in the candidate), or a
+        telescope has no paired intensity in any gain and pixel.
     """
     if not 0.0 < saturation_fraction < 1.0:
         raise ValueError("saturation_fraction must be between 0 and 1 (exclusive).")

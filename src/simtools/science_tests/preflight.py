@@ -1,7 +1,7 @@
 """Pre-submission path checks for science-test production runs.
 
 Checks run on the submit host and in one high-priority worker job using the production
-backend configuration. Checked are all absolute context paths and the absolute ``*_PATH``
+backend and its configuration. Checked are all absolute context paths and the absolute ``*_PATH``
 entries of the job environment file.
 """
 
@@ -9,15 +9,15 @@ import copy
 import shlex
 from pathlib import Path
 
+from simtools.job_execution.backends.registry import get_backend
 from simtools.job_execution.execution import submit_jobs, wait_for_submission
 from simtools.job_execution.job import ExecutionOptions, JobSpec
-from simtools.runners.simtools_runner import resolve_nested_configuration_files
 from simtools.runtime import software_catalog
 from simtools.science_tests.acceptance import nonempty
-from simtools.science_tests.axes import RELEASE_FIELDS, check_single_axis
+from simtools.science_tests.axes import RELEASE_FIELDS, SOFTWARE_AXES, check_single_axis
+from simtools.science_tests.definitions import DECLARED_AXIS_KEY
+from simtools.workflows.simtools_runner import resolve_nested_configuration_files
 
-PREFLIGHT_PRIORITY = 1_000_000
-DECLARED_AXIS_KEY = "declared_axis"
 _CONFIGURATION_OVERRIDES_KEY = "configuration_overrides"
 _SIMULATION_SOFTWARE_TEST = "production.gamma.grid"
 _SIMULATION_SOFTWARE_KEY = "simulation_software"
@@ -68,20 +68,50 @@ def validate_context_paths(context):
         raise ValueError("Science-test preflight failed:\n- " + "\n- ".join(errors))
 
 
-def provenance_from_release(release):
+def check_scheduler_access(tests):
+    """Require access to the backends of production tests before any job is submitted.
+
+    Parameters
+    ----------
+    tests : iterable of simtools.science_tests.execution.PreparedTest
+        Prepared production tests.
+
+    Raises
+    ------
+    BackendConfigurationError
+        If a scheduler cannot be reached or rejects the current credentials.
+    """
+    names = {
+        _application_configuration(test, application).get("backend", "local")
+        for test in tests
+        for application in test.workflow["applications"]
+    }
+    for name in sorted(names):
+        get_backend(name).check_access()
+
+
+def _application_configuration(test, application):
+    """Return the runner arguments overridden by the configuration of one application."""
+    return test.args | application.get("configuration", {})
+
+
+def provenance_from_release(release, software=None):
     """Return the provenance axes of one release configuration.
 
     Parameters
     ----------
     release : dict
         Release configuration (``release.yml`` contents).
+    software : dict, optional
+        Simulation-software versions of the release runtime, as returned by
+        :func:`simtools.runtime.provenance.runtime_software`.
 
     Returns
     -------
     dict
         Provenance keyed by ``simtools.science_tests.axes.AXES``. The simulation software
         defaults to the air-shower chain unless the gamma grid overrides it; axes not set in
-        the release are ``None`` (unknown).
+        the release or in ``software`` are ``None`` (unknown).
     """
     overrides = release.get(_CONFIGURATION_OVERRIDES_KEY, {})
     chain = overrides.get(_SIMULATION_SOFTWARE_TEST, {}).get(_SIMULATION_SOFTWARE_KEY)
@@ -91,10 +121,11 @@ def provenance_from_release(release):
         axis: release.get(field) for axis, field in RELEASE_FIELDS.items() if field is not None
     }
     provenance[_SIMULATION_SOFTWARE_KEY] = chain
+    provenance |= {axis: (software or {}).get(axis) for axis in SOFTWARE_AXES}
     return provenance
 
 
-def check_declared_axis(candidate_release, baseline_release):
+def check_declared_axis(candidate_release, baseline_release, candidate_software, baseline_software):
     """Require that the declared axis is the only provenance difference to the baseline.
 
     Does nothing when the candidate release does not declare ``declared_axis``.
@@ -105,13 +136,15 @@ def check_declared_axis(candidate_release, baseline_release):
         Candidate release configuration.
     baseline_release : dict
         Baseline release configuration.
+    candidate_software, baseline_software : dict
+        Simulation-software versions of the candidate and baseline runtimes.
     """
     declared_axis = candidate_release.get(DECLARED_AXIS_KEY)
     if declared_axis is None:
         return
     result = check_single_axis(
-        provenance_from_release(baseline_release),
-        provenance_from_release(candidate_release),
+        provenance_from_release(baseline_release, baseline_software),
+        provenance_from_release(candidate_release, candidate_software),
         declared_axis,
     )
     if not result["ok"]:
@@ -124,7 +157,8 @@ def run_worker_canary(test, context, work_dir):
     Parameters
     ----------
     test : simtools.science_tests.execution.PreparedTest
-        Prepared production test whose first application defines ``backend_config``.
+        Prepared production test whose first application defines the backend running jobs
+        in a container image.
     context : dict
         Science-test context.
     work_dir : pathlib.Path
@@ -132,17 +166,24 @@ def run_worker_canary(test, context, work_dir):
     """
     applications = copy.deepcopy(test.workflow["applications"][:1])
     resolve_nested_configuration_files(applications, test.replacements)
-    config = applications[0]["configuration"].get("backend_config") if applications else None
-    if not isinstance(config, dict) or not config.get("container_image"):
+    configuration = _application_configuration(test, applications[0]) if applications else {}
+    backend = get_backend(configuration.get("backend", "local"))
+    config = configuration.get("backend_config")
+    config = config if isinstance(config, dict) else {}
+    runtime = backend.job_runtime(config)
+    if not runtime.container_image:
         raise ValueError(
-            f"Preflight requires a backend_config with container_image: {test.result['id']}"
+            f"Preflight requires a backend running jobs in a container image: {test.result['id']}"
         )
-    config["priority"] = PREFLIGHT_PRIORITY
     paths = {key: str(path) for key, path in context_paths(context).items() if path.is_dir()}
-    paths |= _environment_paths(config.get("environment_file"))
+    paths |= _environment_paths(runtime.environment_file)
     checks = [f"check_path {shlex.quote(key)} {shlex.quote(path)}" for key, path in paths.items()]
     command = ("sh", "-c", "\n".join(["set -eu", _CHECK_PATH_FUNCTION, *checks]))
-    options = ExecutionOptions(backend="htcondor", work_dir=Path(work_dir), backend_config=config)
+    options = ExecutionOptions(
+        backend=backend.name,
+        work_dir=Path(work_dir),
+        backend_config=backend.high_priority_config(config),
+    )
     submission = submit_jobs([JobSpec("science-preflight", 0, command=command)], options)
     wait_for_submission(submission, options=options)
 

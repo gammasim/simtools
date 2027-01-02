@@ -136,9 +136,20 @@ def assert_mirror_parameters(mirror_x, mirror_y, mirror_diameter, focal_length, 
 
 
 def test_get_single_mirror_parameters_wrong_id(mirror_template_ecsv):
-    logger.info("Wrong mirror id returns the first mirror table row")
+    logger.info("Unknown mirror panel id raises")
     mirrors = mirror_template_ecsv
-    assert_mirror_parameters(*mirrors.get_single_mirror_parameters(9999))
+    with pytest.raises(ValueError, match="Mirror panel id 9999 not in the mirror table"):
+        mirrors.get_single_mirror_parameters(9999)
+
+
+def test_single_mirror_lookup_uses_panel_ids(mirror_template_ecsv):
+    mirrors = mirror_template_ecsv
+    mirrors.mirror_table["mirror_panel_id"] = list(range(1, MIRROR_COUNT + 1))
+
+    assert mirrors.panel_ids == list(range(1, MIRROR_COUNT + 1))
+    assert_mirror_parameters(*mirrors.get_single_mirror_parameters(1))
+    with pytest.raises(ValueError, match="Mirror panel id 0 not in the mirror table"):
+        mirrors.get_single_mirror_parameters(0)
 
 
 def test_get_single_mirror_parameters_missing_column(mirror_template_ecsv):

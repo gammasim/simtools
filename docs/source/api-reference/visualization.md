@@ -212,3 +212,31 @@ the visualization module.
 .. automodule:: simtools.visualization.camera_window_plots
    :members:
 ```
+
+## plot_illuminator
+
+```{eval-rst}
+.. automodule:: visualization.plot_illuminator
+   :members:
+```
+
+## plot_entity_reports
+
+```{eval-rst}
+.. automodule:: visualization.plot_entity_reports
+   :members:
+```
+
+## plot_image_parameters
+
+```{eval-rst}
+.. automodule:: visualization.plot_image_parameters
+   :members:
+```
+
+## plot_calibration_devices
+
+```{eval-rst}
+.. automodule:: visualization.plot_calibration_devices
+   :members:
+```

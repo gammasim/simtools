@@ -39,12 +39,8 @@ _ARGUMENTS = (
         exclusive_group_required=True,
     ),
     cli.SELECT,
-    cli.ArgumentDefinition(
-        "require_complete_runs",
-        help="Fail when selected run numbers are not contiguous within each configuration group.",
-        action="store_true",
-        default=False,
-    ),
+    cli.PRODUCTION_JOB_GRID_FILE,
+    cli.REQUIRE_COMPLETE_RUNS,
     cli.ArgumentDefinition(
         "energy_bins_per_decade",
         help="Number of logarithmic energy bins per decade.",
@@ -105,6 +101,14 @@ _ARGUMENTS = (
 )
 
 
+def _reject_job_grid_options_without_production_path(args_dict, parser):
+    """Reject job-grid options in modes that do not select files from a production."""
+    if not args_dict.get("production_path"):
+        for key in ("job_grid_file", "require_complete_runs"):
+            if args_dict.get(key):
+                parser.error(f"'--{key}' requires '--production_path'.")
+
+
 def _post_parse(args_dict, config_sources, parser):
     """Validate output options selected for the event-data input mode."""
     if args_dict.get("minimum_triggered_telescopes", 2) < 1:
@@ -118,6 +122,8 @@ def _post_parse(args_dict, config_sources, parser):
             parser.error("'--files_per_job' requires '--event_data_directory'.")
     elif args_dict.get("merge_partial_histograms"):
         parser.error("'--merge_partial_histograms' requires '--files_per_job'.")
+
+    _reject_job_grid_options_without_production_path(args_dict, parser)
 
     if args_dict.get("event_data_directory") or args_dict.get("production_path"):
         if config_sources.get("output_path") not in {"environment", "yaml", "cli"}:

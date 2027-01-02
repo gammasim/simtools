@@ -11,7 +11,7 @@ from simtools import constants
 from simtools.application.model_reader import create_model_reader_from_configuration
 from simtools.corsika.build_options import get_installed_corsika_build_variants
 from simtools.model.site_model import SiteModel
-from simtools.runtime.dependencies import get_corsika_version
+from simtools.runtime import software_versions
 from simtools.utils import names
 from simtools.utils.primary_particle import PrimaryParticle
 
@@ -248,7 +248,7 @@ def _get_corsika_variants(args_dict):
 
 def _get_corsika_environment(corsika_path, variants, context):
     environment = {"path": str(corsika_path)}
-    corsika_version = get_corsika_version(context=context)
+    corsika_version = software_versions.get_corsika_version(context=context)
     if corsika_version:
         environment["CORSIKA version"] = corsika_version
     executables = sorted(

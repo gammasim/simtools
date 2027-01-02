@@ -16,7 +16,9 @@ flasher:
   - sim_telarray
   obdeect_hybrid:
   - obdeect_flasher
+  - obdeect_optics
   - sim_telarray:bypass_optics=camera_entrance
   obdeect_camera:
   - obdeect_flasher
+  - obdeect_optics
   - obdeect_camera

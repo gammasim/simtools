@@ -73,20 +73,20 @@ enforce deletion or content validation.
    :members:
 ```
 
-(legacy-data-handler)=
-
-## legacy_data_handler
-
-```{eval-rst}
-.. automodule:: simtools.io.legacy_data_handler
-   :members:
-```
-
 (io_log_inspector)=
 
 ## Log inspection
 
 ```{eval-rst}
 .. automodule:: simtools.io.log_inspector
+   :members:
+```
+
+(io_science_products)=
+
+## science_products
+
+```{eval-rst}
+.. automodule:: simtools.io.science_products
    :members:
 ```

@@ -76,13 +76,6 @@ FITS keywords; the module also validates sim_telarray metadata against the meta-
    :members:
 ```
 
-## shower_transmission
-
-```{eval-rst}
-.. automodule:: simtel.shower_transmission
-   :members:
-```
-
 ## simtel_file_writer
 
 (simtel-file-writer-1)=
@@ -129,31 +122,12 @@ incomplete contracts and invalid matrix grids before creating a configuration.
 ```
 
 
-## multi_illuminator_simulator
-
-(multi-illuminator-simulator)=
-
-```{eval-rst}
-.. automodule:: simtel.multi_illuminator_simulator
-   :members:
-```
-
-## simulator_array
-
-(simulate-array-1)=
-
-```{eval-rst}
-.. automodule:: simtel.simulator_array
-   :members:
-```
-
 ## simulator_light_emission
 
 (simulate-light-1)=
 
-Use `simulate()` or `prepare_run()` to run a light-emission chain. This runner uses the shared
-runner base and does not expose `SimtelRunner`'s direct `run()` loop or per-run command seed
-modifier.
+This class holds the models and the configuration of a light-emission simulation. The chain is
+run by `chain.light_emission_runner.simulate()`.
 
 ```{eval-rst}
 .. automodule:: simtel.simulator_light_emission
@@ -169,15 +143,6 @@ modifier.
    :members:
 ```
 
-## pulse_shapes
-
-(pulse_shapes-1)=
-
-```{eval-rst}
-.. automodule:: simtel.pulse_shapes
-   :members:
-```
-
 ## Native configuration and file formats
 
 ```{eval-rst}
@@ -185,6 +150,13 @@ modifier.
    :members:
 
 .. automodule:: simtel.light_emission_config_writer
+   :members:
+```
+
+## transmission
+
+```{eval-rst}
+.. automodule:: simtel.transmission
    :members:
 ```
 
@@ -197,5 +169,10 @@ modifier.
 
 ```{eval-rst}
 .. automodule:: simtools.simulation_software.obdeect.simtel
+   :members:
+```
+
+```{eval-rst}
+.. automodule:: simtools.simulation_software.obdeect.transmission
    :members:
 ```

@@ -2,7 +2,7 @@
 
 from simtools.sim_events.fits_output_validation import (
     validate_reduced_event_data_file,
-    validate_trigger_histograms_file,
+    validate_trigger_histogram_file,
 )
 from simtools.testing import assertions
 
@@ -21,7 +21,7 @@ def validate_product(path, product):
     """Validate one structured FITS product using its registered validator."""
     validators = {
         "reduced_event_data": validate_reduced_event_data_file,
-        "trigger_histograms": validate_trigger_histograms_file,
+        "trigger_histograms": validate_trigger_histogram_file,
     }
     try:
         validator = validators[product]

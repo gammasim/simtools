@@ -4,6 +4,8 @@ import re
 from difflib import unified_diff
 from pathlib import Path
 
+from integration_tests.differential_outputs import normalize_config_lines
+
 _MAX_DIFF_LINES = 80
 
 
@@ -36,10 +38,16 @@ def _configuration_files(output_root):
     return files
 
 
+def _read_lines(path):
+    """Return normalized lines of a configuration file; trailing whitespace and the order of
+    metaparameter blocks are not significant."""
+    return normalize_config_lines(path.read_text(encoding="utf-8")) if path else []
+
+
 def _diff_file(relative_path, base_path, head_path):
     """Return a bounded markdown diff for one changed configuration."""
-    base_lines = base_path.read_text(encoding="utf-8").splitlines() if base_path else []
-    head_lines = head_path.read_text(encoding="utf-8").splitlines() if head_path else []
+    base_lines = _read_lines(base_path)
+    head_lines = _read_lines(head_path)
     diff_lines = list(
         unified_diff(
             base_lines,
@@ -54,7 +62,7 @@ def _diff_file(relative_path, base_path, head_path):
     if truncated:
         diff_lines.append(f"... diff truncated after {_MAX_DIFF_LINES} lines ...")
     if not diff_lines:
-        return [f"### `{relative_path}`", "", "File presence or line endings differ.", ""]
+        return [f"### `{relative_path}`", "", "File presence differs.", ""]
     return [f"### `{relative_path}`", "", "```diff", *diff_lines, "```", ""]
 
 
@@ -90,7 +98,7 @@ def compare_configs(base, head):
         base_path = base_files.get(relative_path)
         head_path = head_files.get(relative_path)
         if base_path is not None and head_path is not None:
-            if base_path.read_bytes() == head_path.read_bytes():
+            if _read_lines(base_path) == _read_lines(head_path):
                 continue
         markdown.extend(_diff_file(relative_path, base_path, head_path))
 

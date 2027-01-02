@@ -2,15 +2,18 @@
 
 import copy
 import re
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import astropy.units as u
 import pytest
+from astropy.table import Table
 
 from simtools.model.array_model import ArrayModel
-from simtools.simtel.model_writer import SimtelModelWriter
-from simtools.simulation.configuration import get_model_writer
-from simtools.simulation.nsb import NsbSettings
+from simtools.model.mirrors import Mirrors
+from simtools.model.nsb import NsbSettings
+from simtools.simtel.model_writer import SimtelModelWriter, get_model_writer
 from simtools.utils.primary_particle import PrimaryParticle
 
 _NORTH = "North"
@@ -439,3 +442,39 @@ def test_telescope_config_writes_scaled_nsb_without_mutating_model(telescope_mod
     assert writer.written_nsb_parameters["nsb_pixel_rate"] == parameters["nsb_pixel_rate"]
     metadata = output.write_telescope_config_file.call_args.kwargs["additional_metadata"]
     assert metadata["nsb_applied_scaling_factor"] == pytest.approx(1.0330008543)
+
+
+def test_single_mirror_list_file_uses_mirror_panel_ids(telescope_model_lst, tmp_test_directory):
+    mirror_table = Table(
+        {
+            "mirror_x": [1022.49, -462.0] * u.cm,
+            "mirror_y": [-462.0, 1022.49] * u.cm,
+            "mirror_diameter": [151.0, 151.0] * u.cm,
+            "focal_length": [2920.0, 3010.0] * u.cm,
+            "shape_type": [3, 3],
+            "mirror_panel_id": [1, 2],
+        }
+    )
+    mirror_file = Path(tmp_test_directory) / "mirrors.ecsv"
+    mirror_table.write(mirror_file, format="ascii.ecsv")
+    telescope_model = copy.deepcopy(telescope_model_lst)
+    telescope_model._mirrors = Mirrors(mirror_file, parameters=telescope_model.parameters)
+    telescope_model._config_file_directory = Path(tmp_test_directory) / "model"
+    telescope_model._config_file_directory.mkdir(exist_ok=True)
+    writer = SimtelModelWriter(telescope_model)
+
+    with pytest.raises(ValueError, match="Mirror panel id 0 not in the mirror list of LSTN-01"):
+        writer.export_single_mirror_list_file(0, set_focal_length_to_zero=False)
+
+    single_mirror_file = writer.get_single_mirror_list_file(2)
+    assert single_mirror_file.parent == telescope_model._config_file_directory
+    assert "151.0 3010.0" in single_mirror_file.read_text(encoding="utf-8")
+
+
+def test_get_model_writer_is_cached_and_rejects_unknown_software():
+    model = SimpleNamespace(configuration_writers={})
+    writer = get_model_writer(model)
+    assert isinstance(writer, SimtelModelWriter)
+    assert get_model_writer(model) is writer
+    with pytest.raises(ValueError, match="Unknown model configuration writer 'missing'"):
+        get_model_writer(model, "missing")

@@ -45,6 +45,12 @@ cover that altitude. Missing wavelength cells are not interpolated. Direct
 transmission does not account for light scattered into the camera or predict
 instrument response.
 
+With `--synthetic_tables`, two variants of the first transmission table are derived: an
+aerosol power law with a volcanic episode on all levels, and a gray layer of optical depth
+0.3 from 5 km a.s.l. They are written as `synthetic_transmission_<variant>.ecsv`, their
+transmission to the top of the table as `atmosphere_variants.ecsv`, and their differences
+under `synthetic_tables` in the summary.
+
 ## Command line arguments
 
 ```{eval-rst}

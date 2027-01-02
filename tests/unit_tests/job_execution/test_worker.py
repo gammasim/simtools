@@ -12,7 +12,13 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from simtools.job_execution import worker
 from simtools.job_execution.job import CommandOptions, JobSpec
-from simtools.job_execution.worker import execute_command, execute_job_spec, run, write_job_payload
+from simtools.job_execution.worker import (
+    determine_max_workers,
+    execute_command,
+    execute_job_spec,
+    run,
+    write_job_payload,
+)
 from simtools.ray_tracing import mirror_panel_psf
 
 
@@ -112,7 +118,7 @@ def test_corsika_settings_use_job_environment(monkeypatch):
             }
         ),
     )
-    assert worker._corsika_job_settings(job)[:2] == ("corsika", "qgs3")
+    assert worker._corsika_job_settings(job)[:2] == (("corsika",), "qgs3")
 
 
 def test_execute_job_spec_initializes_serialized_runtime(mocker):
@@ -197,6 +203,16 @@ def test_worker_rejects_unresolvable_function(tmp_test_directory, name):
         worker.load_job_payload(path)
 
 
+def test_worker_rejects_payload_with_initializer(tmp_test_directory):
+    path = Path(tmp_test_directory) / "job.json"
+    write_job_payload(JobSpec("job", 0, command=("echo", "ok")), path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["job_spec"]["value"]["initializer"] = "json:dumps"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="initializers cannot be serialized"):
+        worker.load_job_payload(path)
+
+
 def test_worker_rejects_pickle_payload(tmp_test_directory):
     path = Path(tmp_test_directory) / "job.json"
     path.write_bytes(b"cos\nsystem\n(S'echo unsafe'\ntR.")
@@ -242,7 +258,7 @@ def test_worker_rejects_unsupported_values(tmp_test_directory, value):
 
 def test_worker_rejects_initializer(tmp_test_directory):
     path = Path(tmp_test_directory) / "job.json"
-    with pytest.raises(ValueError, match="initializers are not supported"):
+    with pytest.raises(ValueError, match="initializers cannot be serialized"):
         write_job_payload(JobSpec("job", 0, command=("echo",), initializer=_square), path)
 
 
@@ -257,7 +273,9 @@ def test_worker_stages_tables_for_corsika_command_and_passes_local_path(
     scratch.mkdir()
     (run_directory / "inputs").mkdir()
     monkeypatch.setenv("SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH", str(source))
-    from tests.unit_tests.runtime.test_dependencies import _write_interaction_table_manifest
+    from tests.unit_tests.runtime.test_corsika_interaction_tables import (
+        _write_interaction_table_manifest,
+    )
 
     _write_interaction_table_manifest(source)
     job = JobSpec(
@@ -268,7 +286,8 @@ def test_worker_stages_tables_for_corsika_command_and_passes_local_path(
             "-c",
             "import os; print(os.environ['SIMTOOLS_CORSIKA_INTERACTION_TABLE_PATH'])",
             "--simulation_software",
-            "corsika_sim_telarray",
+            "corsika",
+            "sim_telarray",
             "--corsika_he_interaction",
             "epos",
             "--corsika_le_interaction",
@@ -300,7 +319,9 @@ def test_worker_does_not_stage_tables_for_non_corsika_job(tmp_test_directory, mo
 
 def test_worker_stages_selected_tables_for_non_epos_model(tmp_test_directory, monkeypatch):
     """The manifest selects the requested model, excluding other models."""
-    from tests.unit_tests.runtime.test_dependencies import _write_interaction_table_manifest
+    from tests.unit_tests.runtime.test_corsika_interaction_tables import (
+        _write_interaction_table_manifest,
+    )
 
     root = Path(tmp_test_directory)
     source = root / "source-tables"
@@ -368,3 +389,39 @@ def test_command_job_without_options_inherits_output(capfd):
 
     assert execute_job_spec(job) == 0
     assert "child output" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("command", "configuration", "expected"),
+    [
+        (("simulate", "--simulation_software", "corsika", "sim_telarray"), None, True),
+        (("simulate", "--simulation_software", "sim_telarray", "corsika"), None, True),
+        (("simulate", "--simulation_software", "corsika_to_stream"), None, False),
+        (("simulate", "--simulation_software", "sim_telarray"), None, False),
+        (("simulate",), {"simulation_software": ["corsika", "sim_telarray"]}, True),
+        (("simulate",), {"simulation_software": ["light_emission", "sim_telarray"]}, False),
+    ],
+)
+def test_corsika_tables_follow_the_stages_of_the_chain(command, configuration, expected):
+    job = JobSpec(
+        "job", 0, command=command, options=CommandOptions(configuration=configuration or {})
+    )
+    stages, _, _ = worker._corsika_job_settings(job)
+    assert worker._runs_air_showers(stages) is expected
+
+
+def test_determine_max_workers_handles_defaults_and_explicit_values(monkeypatch):
+    """Worker-count selection handles CPU discovery and explicit limits."""
+    monkeypatch.setattr("simtools.job_execution.worker.os.cpu_count", lambda: 10)
+
+    assert determine_max_workers() == 6
+    assert determine_max_workers(3) == 3
+    assert determine_max_workers(0) == 10
+
+
+def test_determine_max_workers_handles_missing_cpu_count(monkeypatch):
+    """CPU discovery always leaves at least one usable worker."""
+    monkeypatch.setattr("simtools.job_execution.worker.os.cpu_count", lambda: None)
+
+    assert determine_max_workers() == 1
+    assert determine_max_workers(-1) == 1

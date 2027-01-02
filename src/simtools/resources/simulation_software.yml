@@ -244,7 +244,6 @@ light_sources:
     description: Flat-fielding flasher in front of the camera.
     model_types: [flat_fielding]
     request: simtools.simulation_software.light_sources:flasher_request
-    model_context: true
     command: simtools.simulation_software.obdeect.sources:flasher_command
   illuminator:
     description: External illuminator (point source at a distance).
@@ -256,7 +255,8 @@ stages:
   corsika:
     description: Air showers and Cherenkov photons.
     software: corsika
-    implementation: simtools.runners.corsika_stage:CorsikaStage
+    implementation: simtools.chain.corsika_stage:CorsikaStage
+    configuration: simtools.corsika.corsika_config:CorsikaConfig
     source: air_shower
     produces: cherenkov_photons
     required_arguments: [primary]
@@ -265,17 +265,18 @@ stages:
   light_emission:
     description: Photons of a calibration light source (sim_telarray LightEmission program).
     software: sim_telarray
-    implementation: simtools.runners.light_source_stages:LightEmissionStage
+    implementation: simtools.chain.light_source_stages:LightEmissionStage
+    configuration: simtools.simtel.light_emission_config_writer:LightEmissionConfigWriter
     source: light_source
     produces: light_emission_photons
 
   obdeect_flasher:
-    description: Flasher photons traced past the telescope structure to the camera.
+    description: Flasher photons emitted inside the telescope towards the camera (telescope frame).
     software: obdeect
-    implementation: simtools.runners.light_source_stages:LightSourceStage
+    implementation: simtools.chain.light_source_stages:LightSourceStage
     source: light_source
     light_source: flasher
-    produces: photons_camera
+    produces: photons_telescope
     options_from_arguments: true
     files:
       output: photon_stream
@@ -283,7 +284,7 @@ stages:
   obdeect_illuminator:
     description: Illuminator photons emitted in the sky frame.
     software: obdeect
-    implementation: simtools.runners.light_source_stages:LightSourceStage
+    implementation: simtools.chain.light_source_stages:LightSourceStage
     source: light_source
     light_source: illuminator
     produces: photons_sky
@@ -294,8 +295,9 @@ stages:
   corsika_to_stream:
     description: CORSIKA photon bunches to a photon stream.
     software: obdeect
-    implementation: simtools.runners.adapter_stages:CorsikaToStreamStage
+    implementation: simtools.chain.adapter_stages:CorsikaToStreamStage
     converter: true
+    corsika_input: stream
     consumes: [cherenkov_photons]
     produces: photons_ground
     files:
@@ -304,7 +306,7 @@ stages:
   obdeect_atmosphere:
     description: Photons from emission to the ground, with atmospheric extinction (thinned).
     software: obdeect
-    implementation: simtools.runners.atmosphere_stage:ObdeectAtmosphereStage
+    implementation: simtools.chain.atmosphere_stage:ObdeectAtmosphereStage
     single_array_model: true
     consumes: [photons_sky, photons_ground]
     produces: photons_ground
@@ -334,12 +336,18 @@ stages:
   obdeect_optics:
     description: Mirrors, shadowing and telescope transmission; one process for all telescopes.
     software: obdeect
-    implementation: simtools.runners.optics_stage:ObdeectOpticsStage
+    implementation: simtools.chain.optics_stage:ObdeectOpticsStage
     single_array_model: true
+    traces_optics: true
     consumes: [photons_ground, photons_telescope]
     produces: photons_camera
     applies: [mirror_reflectivity, telescope_transmission]
     options:
+      camera_window:
+        type: string
+        enum: [sphere, flat]
+        default: sphere
+        description: Trace the modelled window (sphere) or leave its transmission to the camera (flat).
       telescope_transmission:
         type: string
         enum: [full]
@@ -356,7 +364,7 @@ stages:
   stream_to_simtel:
     description: Camera-frame photon stream to sim_telarray photon bunches.
     software: obdeect
-    implementation: simtools.runners.adapter_stages:StreamToSimtelStage
+    implementation: simtools.chain.adapter_stages:StreamToSimtelStage
     single_array_model: true
     converter: true
     consumes: [photons_camera]
@@ -377,9 +385,10 @@ stages:
   obdeect_camera:
     description: Camera response, local and array trigger and readout (obdeect camera run); replaces sim_telarray.
     software: obdeect
-    implementation: simtools.runners.camera_stage:ObdeectCameraStage
+    implementation: simtools.chain.camera_stage:ObdeectCameraStage
     single_array_model: true
     consumes: [photons_camera]
+    runs_without_photons: true
     produces: camera_events
     applies: [quantum_efficiency]
     production_result: production_eventio
@@ -401,10 +410,13 @@ stages:
   sim_telarray:
     description: Telescopes (optics unless bypassed), camera and electronics.
     software: sim_telarray
-    implementation: simtools.runners.sim_telarray_stage:SimTelArrayStage
+    implementation: simtools.chain.sim_telarray_stage:SimTelArrayStage
     consumes: [cherenkov_photons, camera_photons_iact, light_emission_photons]
     produces: camera_events
     production_result: production_sim_telarray
+    corsika_input: multipipe
+    files:
+      output: sim_telarray_output
     options:
       bypass_optics:
         type: string
@@ -415,6 +427,11 @@ stages:
           follows the light-source type); camera_entrance takes photons at the camera entrance
           (Bypass_Optics 1 or 2 from the mirror class); camera_only simulates the camera only
           (Bypass_Optics 3).
+      forced_readout:
+        type: boolean
+        description: >-
+          Read out every event of a light source, triggered or not (force_fake_trigger of
+          sim_telarray).
     consumes_by_option:
       bypass_optics:
         none: [cherenkov_photons, light_emission_photons]

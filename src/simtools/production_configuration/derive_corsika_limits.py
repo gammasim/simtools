@@ -735,9 +735,15 @@ def _differential_upper_limits(
     name,
     unit,
 ):
-    """Compute upper limits per energy slice of a 2D (x, energy) histogram."""
+    """
+    Compute upper limits per energy slice of a 2D (x, energy) histogram.
+
+    Energy slices with no more events than ``loss_min_events`` give no limit and are skipped
+    (logged). Raises ValueError if events exist but no slice has enough of them.
+    """
     y_centers = 0.5 * (y_bins[:-1] + y_bins[1:])
     limits, energy_centers = [], []
+    skipped_slices = 0
     n = len(diff_e_bins) - 1
     for i in range(n):
         e_low, e_high = diff_e_bins[i], diff_e_bins[i + 1]
@@ -745,6 +751,14 @@ def _differential_upper_limits(
         projected = np.sum(histogram2d[:, (y_centers >= e_low) & hi_op(y_centers, e_high)], axis=1)
         total = float(np.sum(projected))
         if total <= 0:
+            continue
+        if total <= allowed_loss["loss_min_events"]:
+            skipped_slices += 1
+            _logger.info(
+                f"Differential {name}: E=[{e_low:.4g}, {e_high:.4g}] TeV, N={int(total)} "
+                f"not more than loss_min_events ({allowed_loss['loss_min_events']}); "
+                "slice skipped"
+            )
             continue
         limit = _integral_limits(
             projected,
@@ -759,6 +773,12 @@ def _differential_upper_limits(
         _logger.info(
             f"Differential {name}: E=[{e_low:.4g}, {e_high:.4g}] TeV, "
             f"N={int(total)}, limit={limit:.4g} {unit}, loss={loss:.5f}"
+        )
+    if not limits and skipped_slices:
+        raise ValueError(
+            f"No energy slice of {name} contains more than loss_min_events "
+            f"({allowed_loss['loss_min_events']}) events; no limit can be derived. "
+            "Simulate more events."
         )
     return (
         (float(np.max(limits)), limits, energy_centers) if limits else (float(x_bins[-1]), [], [])
@@ -949,8 +969,18 @@ def _integral_limits(hist, bin_edges, loss_fraction, loss_min_events=10):
     -------
     float
         Bin edge value corresponding to the threshold.
+
+    Raises
+    ------
+    ValueError
+        If the histogram contains no more events than ``loss_min_events``.
     """
     total_events = np.sum(hist)
+    if total_events <= loss_min_events:
+        raise ValueError(
+            f"Histogram contains {total_events} events, not more than loss_min_events "
+            f"({loss_min_events}); no limit can be derived. Simulate more events."
+        )
     # Keep-threshold corresponding to a strictly greater-than requested absolute event loss.
     max_kept_for_min_loss = np.nextafter(total_events - float(loss_min_events), -np.inf)
     threshold = min(

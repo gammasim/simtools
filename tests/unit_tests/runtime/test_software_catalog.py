@@ -1,10 +1,15 @@
 """Tests for the catalog of the simulation software and the chain stages."""
 
 import copy
+from importlib.resources import files
 
+import jsonschema
 import pytest
+import yaml
 
+from simtools.corsika.corsika_config import CorsikaConfig
 from simtools.runtime import software_catalog
+from simtools.simtel.light_emission_config_writer import LightEmissionConfigWriter
 
 
 def test_catalog_declares_software_stages_and_default_chains():
@@ -237,3 +242,40 @@ def test_file_references_are_checked():
 
     with pytest.raises(ValueError, match="Unknown file product 'no_such_file'"):
         software_catalog._check_references(data)  # pylint: disable=protected-access
+
+
+def test_programs_by_role():
+    assert software_catalog.air_shower_software() == {"corsika"}
+    assert software_catalog.response_software() == {"sim_telarray", "obdeect"}
+    assert software_catalog.formats_of({"corsika"}) == {"corsika"}
+    assert software_catalog.formats_of({"sim_telarray"}) == {"sim_telarray"}
+
+
+def test_output_stage_and_type_defaults_to_end_of_default_light_chain():
+    assert software_catalog.output_stage_and_type(None) == ("sim_telarray", "sim_telarray_output")
+    assert software_catalog.output_stage_and_type(["obdeect_flasher", "obdeect_camera"]) == (
+        "obdeect_camera",
+        "obdeect_camera_events",
+    )
+
+
+def test_configuration_classes_of_stages():
+    classes = {
+        name: software_catalog.load_object(software_catalog.stage_spec(name).configuration)
+        for name in software_catalog.stage_names()
+        if software_catalog.stage_spec(name).configuration
+    }
+    assert classes == {"corsika": CorsikaConfig, "light_emission": LightEmissionConfigWriter}
+
+
+def test_air_shower_stage_needs_a_configuration():
+    data = copy.deepcopy(software_catalog.catalog())
+    del data["stages"]["corsika"]["configuration"]
+    schema = yaml.safe_load(
+        files("simtools")
+        .joinpath("schemas/simulation_software.schema.yml")
+        .read_text(encoding="utf-8")
+    )
+
+    with pytest.raises(jsonschema.ValidationError, match="'configuration' is a required property"):
+        jsonschema.Draft7Validator(schema).validate(data)

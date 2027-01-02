@@ -53,9 +53,8 @@ The compressed size depends on the event count and trigger content.
 The writer streams shower rows to the incomplete output and buffers up to 32 MiB of
 trigger rows in memory. Larger buffers spill to one temporary file per writer. Use
 `--tmpdir` to select an existing writable directory visible to the worker. Otherwise
-the writer uses `SIMTOOLS_WORKER_SCRATCH_DIRECTORY`, then `_CONDOR_SCRATCH_DIR`, then
-the output file's directory. The incomplete product stays beside the final file
-for atomic publication.
+the writer uses `SIMTOOLS_WORKER_SCRATCH_DIRECTORY`, then the output file's directory.
+The incomplete product stays beside the final file for atomic publication.
 
 By default a corrupt input fails the batch. With `--skip_corrupt_files`, the worker
 discards the partial output and retries without the affected file when the reader

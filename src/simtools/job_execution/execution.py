@@ -1,11 +1,14 @@
 """Public execution facade used by long-running applications."""
 
+import fcntl
+import hashlib
 import json
 import logging
 import shutil
 import subprocess
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,7 +16,7 @@ import yaml
 
 from simtools.io.file_type import product_filename
 from simtools.io.log_inspector import get_log_excerpt
-from simtools.job_execution.backends.registry import get_backend
+from simtools.job_execution.backends.registry import backends_with, get_backend
 from simtools.job_execution.job import (
     CommandOptions,
     ExecutionOptions,
@@ -26,6 +29,8 @@ from simtools.model_repository.reader import with_resolved_model_reader
 from simtools.runtime.context import RunContext
 
 logger = logging.getLogger(__name__)
+
+SUBMISSION_PLAN = "submission-plan.json"
 
 
 class JobExecutionError(RuntimeError):
@@ -158,11 +163,10 @@ def submit_jobs(job_specs, options=None):
         )
     backend = get_backend(options.backend)
     submission = _submit_validated(jobs, options, backend)
-    supports_submit_only = getattr(backend, "supports_submit_only", False)
-    if not supports_submit_only:
+    if not backend.supports_submit_only:
         wait_for_submission(submission, options=options, backend=backend)
     if jobs:
-        if supports_submit_only:
+        if backend.supports_submit_only:
             logger.info(
                 "Submitted %d job(s) with backend %s; manifest: %s",
                 len(jobs),
@@ -224,41 +228,37 @@ def collect_submission(submission, *, backend=None):
 
 
 def recover_submission(submission, recovery_root, *, max_attempts=3):
-    """Retry failed jobs of a finished HTCondor submission and persist retry progress.
+    """Retry failed jobs of a finished scheduler submission and persist retry progress.
 
     Successful jobs are retained. Failed job specifications are loaded from the original
     trusted worker payloads and submitted with their original commands and output paths.
+    A retry is recorded as pending before it is submitted: a later call adopts the retry
+    submission of an interrupted call instead of submitting the jobs again.
 
-    Returns ``False`` while an original or retry cluster is active, and ``True`` when every
-    job has a successful result and its declared outputs exist.
+    Returns ``False`` while an original or retry submission is active, and ``True`` when
+    every job has a successful result and its declared outputs exist.
     """
     if max_attempts < 1:
         raise ValueError("max_attempts must be at least 1.")
-    if submission.backend != "htcondor":
-        raise ValueError(f"Recovery is not supported for backend {submission.backend}.")
     backend = get_backend(submission.backend)
+    if not backend.supports_recovery:
+        raise ValueError(f"Recovery is not supported for backend {submission.backend}.")
     if not backend.is_finished(submission):
         return False
     state = submission.metadata.get("recovery", {"attempt": 0})
+    if state.get("pending_attempt") is not None:
+        retry = _pending_retry(state, recovery_root, backend)
+        if retry is not None:
+            _record_retry(submission, state, retry, recovery_root)
     if state.get("handle"):
-        retry = SubmissionHandle.from_dict(state["handle"])
-        retry_backend = get_backend(retry.backend)
-        if not retry_backend.is_finished(retry):
+        if not _collect_retry(submission, state):
             return False
-        failed = retry_backend.failed_job_ids(retry)
-        _copy_successful_retry_results(submission, retry, failed)
-        try:
-            collect_submission(retry, backend=retry_backend)
-            failed = set()
-        except OSError, RuntimeError, ValueError:
-            pass
-        state["handle"] = None
-        state["failed_job_ids"] = sorted(failed)
+    elif "failed_job_ids" not in state:
+        # No recovery has run yet: the original submission defines the failed jobs.
+        state["failed_job_ids"] = sorted(backend.failed_job_ids(submission))
         submission.metadata["recovery"] = state
-        _write_manifest(submission)
-    else:
-        failed = backend.failed_job_ids(submission)
-        state["failed_job_ids"] = sorted(failed)
+    # Otherwise state["failed_job_ids"] holds the jobs that failed in the latest completed
+    # attempt; recomputing from the original submission would resubmit recovered jobs.
     if not state["failed_job_ids"]:
         return True
     if state["attempt"] >= max_attempts:
@@ -269,16 +269,93 @@ def recover_submission(submission, recovery_root, *, max_attempts=3):
             f"Recovery exhausted {max_attempts} attempts; failed jobs: {state['failed_job_ids']}"
         )
     attempt = state["attempt"] + 1
+    job_specs = _retry_job_specs(submission, state["failed_job_ids"])
+    _archive_retry_outputs(job_specs, _retry_archive(recovery_root, attempt))
+    state["pending_attempt"] = attempt
+    submission.metadata["recovery"] = state
+    _write_manifest(submission)
+    retry_options = backend.retry_options(submission, _retry_submissions(recovery_root, attempt))
+    retry = submit_jobs(job_specs, retry_options)
+    _record_retry(submission, state, retry, recovery_root)
+    return False
+
+
+def _collect_retry(submission, state):
+    """Promote the results of a finished retry submission; return False while it is active."""
+    retry = SubmissionHandle.from_dict(state["handle"])
+    retry_backend = get_backend(retry.backend)
+    if not retry_backend.is_finished(retry):
+        return False
+    failed = retry_backend.failed_job_ids(retry)
+    _copy_successful_retry_results(submission, retry, failed)
+    try:
+        collect_submission(retry, backend=retry_backend)
+        failed = set()
+    except OSError, RuntimeError, ValueError:
+        pass
+    state["handle"] = None
+    state["failed_job_ids"] = sorted(failed)
+    submission.metadata["recovery"] = state
+    _write_manifest(submission)
+    return True
+
+
+def _retry_submissions(recovery_root, attempt):
+    """Return the directory holding the scheduler submission of a retry attempt."""
+    return Path(recovery_root) / "submissions" / str(attempt)
+
+
+def _retry_archive(recovery_root, attempt):
+    """Return the directory receiving the outputs moved aside before a retry attempt."""
+    return Path(recovery_root) / "attempts" / str(attempt)
+
+
+def _pending_retry(state, recovery_root, backend):
+    """Return the retry submission of a pending attempt, or None if it never reached the scheduler.
+
+    Refuse a retry submission without a complete manifest, several retry submissions, or
+    a retry of other jobs than the recorded failed jobs.
+    """
+    directory = _retry_submissions(recovery_root, state["pending_attempt"])
+    submissions = backend.submission_directories(directory)
+    if not submissions:
+        return None
+    if len(submissions) > 1:
+        raise ValueError(
+            f"Check the scheduler before recovering. Several retry submissions: {directory}"
+        )
+    if _recorded_jobs(directory, backend) != set(state["failed_job_ids"]):
+        raise ValueError(
+            f"Check the scheduler before recovering. Unexpected retry jobs: {directory}"
+        )
+    return load_submission(submissions[0] / product_filename("submission_manifest"))
+
+
+def _record_retry(submission, state, retry, recovery_root):
+    """Persist a submitted retry and clear the pending attempt."""
+    attempt = state.pop("pending_attempt")
+    state.setdefault("history", []).append(
+        {
+            "attempt": attempt,
+            "job_ids": list(retry.job_ids),
+            "archived_outputs": str(_retry_archive(recovery_root, attempt)),
+        }
+    )
+    state.update({"attempt": attempt, "handle": retry.as_dict(), "failed_job_ids": []})
+    submission.metadata["recovery"] = state
+    _write_manifest(submission)
+
+
+def _retry_job_specs(submission, failed_job_ids):
+    """Load the stored worker payloads of failed jobs with absolute output and mount paths."""
     job_specs = [
         load_job_payload(submission.work_dir / "inputs" / f"{job_id}.json")
-        for job_id in state["failed_job_ids"]
+        for job_id in failed_job_ids
     ]
-    if any(
-        job.job_id != job_id for job, job_id in zip(job_specs, state["failed_job_ids"], strict=True)
-    ):
+    if any(job.job_id != job_id for job, job_id in zip(job_specs, failed_job_ids, strict=True)):
         raise ValueError("Stored worker payload job ID does not match its submission manifest.")
     working_directory = Path(submission.metadata.get("working_directory", Path.cwd()))
-    job_specs = [
+    return [
         replace(
             job,
             output_paths=tuple(working_directory / path for path in job.output_paths),
@@ -286,46 +363,6 @@ def recover_submission(submission, recovery_root, *, max_attempts=3):
         )
         for job in job_specs
     ]
-    archive_root = Path(recovery_root) / "attempts" / str(attempt)
-    _archive_retry_outputs(job_specs, archive_root)
-    config_keys = (
-        "working_directory",
-        "request_cpus",
-        "request_memory",
-        "request_disk",
-        "priority",
-        "container_image",
-        "container_target_dir",
-        "python_executable",
-        "environment_file",
-        "poll_interval",
-        "timeout",
-        "cancel_on_interrupt",
-        "keep_successful_artifacts",
-        "extra_submit_attributes",
-    )
-    backend_config = {
-        key: submission.metadata[key]
-        for key in config_keys
-        if submission.metadata.get(key) is not None
-    }
-    retry_options = ExecutionOptions(
-        backend="htcondor",
-        work_dir=Path(recovery_root) / "submissions" / str(attempt),
-        backend_config=backend_config,
-    )
-    retry = submit_jobs(job_specs, retry_options)
-    state.setdefault("history", []).append(
-        {
-            "attempt": attempt,
-            "job_ids": [job.job_id for job in job_specs],
-            "archived_outputs": str(archive_root),
-        }
-    )
-    state.update({"attempt": attempt, "handle": retry.as_dict(), "failed_job_ids": []})
-    submission.metadata["recovery"] = state
-    _write_manifest(submission)
-    return False
 
 
 def _copy_successful_retry_results(original, retry, failed_job_ids):
@@ -366,6 +403,130 @@ def load_submission(path):
     except json.JSONDecodeError as exc:
         raise ValueError(f"Invalid submission manifest: {manifest}") from exc
     return SubmissionHandle.from_dict(payload)
+
+
+def read_submission_plan(path):
+    """Load a grid plan and check that its job identifiers are unambiguous.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Submission plan file.
+
+    Returns
+    -------
+    dict
+        Planned job identifiers and configuration digests.
+    """
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    jobs = plan.get("job_ids") if isinstance(plan, dict) else None
+    if not jobs:
+        raise ValueError(f"No jobs in submission plan: {path}")
+    if (
+        not isinstance(jobs, list)
+        or not all(isinstance(job, str) and job for job in jobs)
+        or len(jobs) != len(set(jobs))
+    ):
+        raise ValueError(f"Invalid or duplicate job IDs in submission plan: {path}")
+    return plan
+
+
+@contextmanager
+def resumable_jobs(jobs, options):
+    """Hold the grid lock from plan reconciliation through the final submission.
+
+    Parameters
+    ----------
+    jobs : list[JobSpec]
+        All command jobs in the original order.
+    options : ExecutionOptions
+        Execution options of a backend supporting resumption, with the grid output directory.
+
+    Yields
+    ------
+    list[JobSpec]
+        Jobs without a recorded submission, retaining their original identifiers.
+    """
+    if not get_backend(options.backend).supports_resume or not options.work_dir:
+        names = ", ".join(backends_with("supports_resume"))
+        raise ValueError(f"Resuming requires a submission directory and a backend from: {names}.")
+    if not jobs or any(job.command is None for job in jobs):
+        raise ValueError("Resuming requires a non-empty grid of command jobs.")
+    _validate_jobs(jobs)
+    options.work_dir.mkdir(parents=True, exist_ok=True)
+    with (options.work_dir / "submission.lock").open("a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError(f"Submission already running in {options.work_dir}.") from exc
+        yield _remaining_jobs(jobs, options)
+
+
+def _recorded_jobs(directory, backend):
+    """Refuse ambiguous scheduler state, including interrupted manifest writes."""
+    recorded = set()
+    for path in backend.submission_directories(directory):
+        manifest = path / product_filename("submission_manifest")
+        if not manifest.is_file():
+            raise ValueError(f"Check the scheduler before resuming. Missing manifest: {manifest}")
+        submission = load_submission(manifest)
+        jobs = set(submission.job_ids)
+        if (
+            submission.backend != backend.name
+            or submission.work_dir.resolve() != path.resolve()
+            or submission.scheduler_id is None
+        ):
+            raise ValueError(f"Unrecognized {backend.name} submission: {manifest}")
+        if (
+            not jobs
+            or len(jobs) != len(submission.job_ids)
+            or jobs != submission.process_ids.keys()
+            or len(set(submission.process_ids.values())) != len(jobs)
+            or recorded.intersection(jobs)
+        ):
+            raise ValueError(f"Ambiguous {backend.name} submission: {manifest}")
+        recorded.update(jobs)
+    return recorded
+
+
+def _sha256(data):
+    """Return the SHA-256 hex digest of a JSON-serializable value."""
+    return hashlib.sha256(json.dumps(data, default=str, sort_keys=True).encode()).hexdigest()
+
+
+def _remaining_jobs(jobs, options):
+    """Verify worker commands before resuming, allowing changes to the backend configuration."""
+    directory = options.work_dir
+    recorded = _recorded_jobs(directory, get_backend(options.backend))
+    plan = directory / SUBMISSION_PLAN
+    commands = {job.job_id: job.command for job in jobs}
+    expected = {
+        "job_ids": list(commands),
+        "commands_sha256": _sha256(commands),
+        "backend_config_sha256": _sha256(options.backend_config),
+    }
+    stored = None
+    if plan.exists():
+        stored = read_submission_plan(plan)
+        if stored["job_ids"] != expected["job_ids"]:
+            raise ValueError(f"Submission plan changed. Check the grid against {plan}.")
+        if stored.get("commands_sha256") != expected["commands_sha256"]:
+            raise ValueError(
+                f"Submission plan changed: worker commands differ from {plan}. "
+                "Restore the original grid or use a new output directory."
+            )
+    elif recorded:
+        raise ValueError(f"Existing submissions have no matching plan: {plan}")
+    if recorded - commands.keys():
+        raise ValueError(f"Unexpected jobs outside submission plan: {plan}")
+    remaining = [job for job in jobs if job.job_id not in recorded]
+    if any(path.exists() for job in remaining for path in job.output_paths):
+        raise ValueError(
+            f"Unrecorded job outputs in {directory}. Check the scheduler before resuming."
+        )
+    if stored != expected:
+        _write_json(plan, expected)
+    return remaining
 
 
 def _submit_validated(jobs, options, backend):
@@ -498,9 +659,11 @@ def _write_manifest(submission):
     """Write a durable submission manifest."""
     submission.work_dir.mkdir(parents=True, exist_ok=True)
     manifest = submission.work_dir / product_filename("submission_manifest")
-    temporary = manifest.with_suffix(".tmp")
-    temporary.write_text(
-        json.dumps(submission.as_dict(), indent=2, default=str) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(manifest)
+    _write_json(manifest, submission.as_dict())
+
+
+def _write_json(path, payload):
+    """Publish a complete manifest or plan atomically."""
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(payload, indent=2, default=str) + "\n", encoding="utf-8")
+    temporary.replace(path)

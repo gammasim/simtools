@@ -8,6 +8,7 @@ from astropy.table import Table
 
 from simtools.constants import SCHEMA_PATH
 from simtools.data_model.validate_data import DataValidator
+from simtools.io import fits_stream_writer
 
 REDUCED_EVENT_SCHEMAS = {
     "SHOWERS": "reduced_event_showers.schema.yml",
@@ -25,6 +26,53 @@ TRIGGER_HISTOGRAM_SCHEMAS = {
 def reduced_event_tables(values=None, rows=1, seed=0):
     """Build schema-valid SHOWERS, TRIGGERS, and FILE_INFO tables."""
     return _build_tables(REDUCED_EVENT_SCHEMAS, values, rows, seed)
+
+
+def write_reduced_event_file(file_path, simulated, triggered, telescope="LSTN-01"):
+    """
+    Write a reduced event file with given event counts in energy bins of 0.1 decades.
+
+    The first bin starts at 1 TeV; the simulated range is 1 TeV to 10 TeV. Energies are
+    at the logarithmic bin centers. Primary particles are protons.
+    """
+    energies = 10 ** (np.repeat(np.arange(len(simulated)), simulated) / 10 + 0.05)
+    event_ids = np.arange(len(energies))
+    first_ids = np.cumsum([0, *simulated[:-1]])
+    triggered_ids = np.concatenate(
+        [first + np.arange(count) for first, count in zip(first_ids, triggered)]
+    )
+    ids = {"shower_id": event_ids, "event_id": event_ids, "file_id": 0}
+    pointing = {"zenith": 20.0, "azimuth": 0.0}
+    ranges = {"energy_min": 1.0, "energy_max": 10.0, "viewcone_min": 0.0, "viewcone_max": 10.0}
+    scatter = {"core_scatter_min": 0.0, "core_scatter_max": 1000.0}
+    showers = reduced_event_tables(
+        {
+            "SHOWERS": ids
+            | {"simulated_energy": energies, "shower_azimuth": 0.0, "shower_altitude": 70.0}
+        },
+        rows=len(energies),
+    )["SHOWERS"]
+    triggers = reduced_event_tables(
+        {
+            "TRIGGERS": {
+                "shower_id": triggered_ids,
+                "event_id": triggered_ids,
+                "file_id": 0,
+                "array_altitude": 70.0,
+                "array_azimuth": 0.0,
+                "telescope_list": telescope,
+            }
+        },
+        rows=len(triggered_ids),
+    )["TRIGGERS"]
+    file_info = reduced_event_tables(
+        {"FILE_INFO": {"particle_id": 14} | pointing | ranges | scatter}
+    )["FILE_INFO"]
+    tables = {"SHOWERS": showers, "TRIGGERS": triggers, "FILE_INFO": file_info}
+    for name, table in tables.items():
+        table.meta["EXTNAME"] = name
+    fits_stream_writer.write_table_chunks([list(tables.values())], file_path)
+    return file_path
 
 
 def trigger_histogram_tables(values=None, rows=1, seed=0):

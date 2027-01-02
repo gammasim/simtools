@@ -353,6 +353,30 @@ def test_build_production_job_manifest_contains_selection_fields(tmp_test_direct
     }
 
 
+def test_manifest_configuration_records_source_offset_only_when_off_axis(tmp_test_directory):
+    output_directory = Path(tmp_test_directory)
+    simulator = _simulator("MSTS-01", run_number=12)
+    simulator.get_files = lambda file_type: []
+    common = {
+        "energy_range": (0.03 * u.TeV, 300 * u.TeV),
+        "core_scatter": (10, 500 * u.m),
+        "showers_per_run": 100,
+        "simulation_software": ["corsika", "sim_telarray"],
+    }
+    on_axis = build_production_job_manifest(
+        _args(**common, source_offset=0 * u.deg), simulator, output_directory
+    )
+    off_axis = build_production_job_manifest(
+        _args(**common, source_offset=2 * u.deg, source_position_angle=90 * u.deg),
+        simulator,
+        output_directory,
+    )
+
+    assert "source_offset" not in on_axis["configuration"]
+    assert off_axis["configuration"]["source_offset"].to_value(u.deg) == pytest.approx(2.0)
+    assert off_axis["configuration"]["source_position_angle"].to_value(u.deg) == pytest.approx(90.0)
+
+
 def test_filter_ctao_metadata_keeps_registry_scalar_values():
     metadata = {"dataid": "id-1", "simzen": 20.0, "unknown": "value", "nested": {"x": 1}}
 

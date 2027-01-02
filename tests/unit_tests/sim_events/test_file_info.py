@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
+import pytest
 from eventio import iact
 from eventio.simtel import MCRunHeader, MCShower, RunHeader
 
@@ -11,6 +12,7 @@ from simtools.sim_events.file_info import (
     get_corsika_run_and_event_headers,
     get_corsika_run_number,
     get_simulated_events,
+    validate_camera_output,
 )
 
 
@@ -64,3 +66,24 @@ def test_get_corsika_run_and_event_headers(mocker):
     assert "run_number" in parsed_run_header.dtype.names
     assert parsed_run_header["run_number"] == 7
     assert "event_number" in parsed_event_header.dtype.names
+
+
+def test_validate_camera_output_rejects_truncated_event_object(mocker, tmp_test_directory):
+    """eventio reports a truncated final event object as an out-of-bounds buffer access."""
+
+    class TruncatedEvents:
+        header = {"tel_id": [1]}
+        telescope_descriptions = {1: {}}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def __iter__(self):
+            raise IndexError("Out of bounds on buffer access (axis 0)")
+
+    mocker.patch("simtools.sim_events.file_info.SimTelFile", return_value=TruncatedEvents())
+    with pytest.raises(ValueError, match=r"Invalid obdeect camera output .*Out of bounds"):
+        validate_camera_output([tmp_test_directory / "truncated.simtel.zst"])

@@ -4,19 +4,20 @@ applications:
   docs:
     title: Generate an HA/Dec production grid
     summary: >-
-      Generate point-source simulation jobs at fixed hour-angle and declination offsets, applying
+      Generate diffuse simulation jobs at fixed hour-angle and declination grid points, applying
       tabulated CORSIKA limits.
   configuration:
     array_layout_name: LSTN-01
     axis:
     - ha 0 deg 360 deg 36 linear
     - dec -90 deg 90 deg 18 linear
-    - offset 0 deg 10 deg 2 linear
+    - offset 0 deg 0 deg 1 linear
     core_scatter: 10 500 m
     corsika_he_interaction: epos
     corsika_le_interaction: urqmd
     energy_range: 30 GeV 300 GeV
     corsika_limits: ${downloaded:corsika_limits.ecsv}
+    allow_extrapolation: true
     model_version: 7.0.0
     showers_per_run: 5
     showers_per_run_power_law: 0.0 1 TeV

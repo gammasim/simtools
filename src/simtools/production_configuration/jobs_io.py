@@ -10,14 +10,16 @@ import numpy as np
 from astropy import units as u
 from astropy.table import Table
 
+from simtools.chain.chain_spec import parse_chain
+from simtools.chain.stages import get_stage_class, stage_role
 from simtools.constants import SCHEMA_PATH, SCHEMA_URL
 from simtools.data_model import product_checksum, validate_data
 from simtools.data_model.metadata_keys import OBSERVATORY_KEY, normalize_observatory_key
 from simtools.io.ascii_handler import collect_data_from_file
+from simtools.job_execution.backends.registry import get_backend
 from simtools.job_execution.job import JobSpec
 from simtools.layout.array_layout_utils import resolve_array_layout_name
-from simtools.runners.chain_spec import parse_chain
-from simtools.runners.stages import get_stage_class, stage_role
+from simtools.production_configuration import source_offset
 from simtools.science_tests.seeds import derive_job_seeds
 from simtools.utils.value_conversion import get_value_as_quantity, get_value_in_unit
 
@@ -41,12 +43,15 @@ _NOT_APPLICABLE_METADATA_KEYS = (
 )
 # Row fields holding lookup-table limits; "not available" marks a failed lookup.
 _LOOKUP_ROW_KEYS = ("energy_min_lookup_limit", "lookup_core_scatter_max", "lookup_view_cone_max")
+# Row flag: True if the CORSIKA limits were extrapolated outside the lookup table.
+EXTRAPOLATED_LIMITS_KEY = "extrapolated_limits"
 # Seeds set per job from 'base_seed'; explicit seeds conflict with it.
 _SEED_FIELDS = ("instrument_seed", "simulation_seed", "corsika_seeds")
 SIMULATE_PROD_JOB_GRID_EXCLUSIVE_FIELDS = frozenset(
     """primary azimuth_angle zenith_angle energy_range core_scatter view_cone showers_per_run
     model_version array_layout_name corsika_le_interaction corsika_he_interaction
     corsika_hadronic_transition_energy run_number run_number_offset site simulation_software
+    source_offset source_position_angle
     """.split()
 )
 _SIMULATE_PROD_PATH_FIELDS = (
@@ -55,7 +60,8 @@ _SIMULATE_PROD_PATH_FIELDS = (
 ).split()
 _SIMULATE_PROD_CONTROLLER_FIELDS = frozenset(
     """activity_id application_label backend backend_config config data_search_path env_file
-    job_grid_file job_grid_row list_available_corsika_models wait submission_burst_size
+    job_grid_file job_grid_row list_available_corsika_models wait resume_submission
+    submission_burst_size
     submission_burst_delay_seconds base_seed""".split()
 )
 
@@ -164,6 +170,8 @@ def _missing_output_value(column):
         return ""
     if np.issubdtype(JOB_GRID_SCHEMA.column_dtypes[column], np.integer):
         return np.ma.masked
+    if np.issubdtype(JOB_GRID_SCHEMA.column_dtypes[column], np.bool_):
+        return False
     return None
 
 
@@ -305,7 +313,13 @@ def job_grid_row_to_simulate_prod_args(job_row, metadata=None):
     }
     if job_row.get("corsika_hadronic_transition_energy") is not None:
         args["corsika_hadronic_transition_energy"] = job_row["corsika_hadronic_transition_energy"]
-    args.update({key: job_row[key] for key in ("ha", "dec") if job_row.get(key) is not None})
+    args.update(
+        {
+            key: job_row[key]
+            for key in ("ha", "dec", "source_offset", "source_position_angle")
+            if job_row.get(key) is not None
+        }
+    )
 
     metadata = metadata or {}
     if metadata.get("simulation_software") and not isinstance(
@@ -458,7 +472,7 @@ def _job_arguments_to_cli(job_args, parser):
 
 def _normalize_simulate_prod_paths(job_args, args_dict):
     """Normalize forwarded paths in place and return the input paths to mount in jobs."""
-    is_local = args_dict.get("backend", "local") == "local"
+    is_local = get_backend(args_dict.get("backend", "local")).runs_on_submit_host
     sources = args_dict.get("_metadata_configuration_sources", {})
     mount_paths = []
     for key in _SIMULATE_PROD_PATH_FIELDS:
@@ -518,9 +532,10 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         parser.error(
             "Job grid row(s) missing array_layout_name: " + ", ".join(map(str, missing_layout_rows))
         )
+    _validate_source_offsets(rows, parser)
     is_parameter_scan = any(row.get("model_parameter_set") for row in rows)
 
-    is_local = args_dict.get("backend", "local") == "local"
+    is_local = get_backend(args_dict.get("backend", "local")).runs_on_submit_host
     selected_row = None
     if is_local or job_grid_row_is_explicit:
         selected_row, rows = _select_rows(
@@ -536,6 +551,18 @@ def resolve_job_grid_arguments(args_dict, config_sources, parser):
         args_dict.update(job_grid_row_to_simulate_prod_args(selected_row, metadata))
         args_dict.update(_job_seed_arguments(selected_row, args_dict.get("base_seed")))
         _validate_simulation_arguments(args_dict, parser)
+
+
+def _validate_source_offsets(rows, parser):
+    """Reject job-grid rows with an invalid source offset (local and dispatched runs)."""
+    for i, row in enumerate(rows, start=1):
+        if row.get(source_offset.OFFSET_ROW_KEY) is not None:
+            try:
+                source_offset.validate_source_offset(
+                    row[source_offset.OFFSET_ROW_KEY], row.get("view_cone_max", 0.0 * u.deg)
+                )
+            except ValueError as exc:
+                parser.error(f"Job grid row {i}: {exc}")
 
 
 def _select_rows(args_dict, rows, is_parameter_scan, job_grid_row_is_explicit, parser):
@@ -630,5 +657,6 @@ def build_job_grid_summary(rows, lookup_configured=False):
         "showers_per_run_used": _summary_integer_text(showers_per_run_values),
         "showers_per_run_configured_max": max(configured_showers_per_run_values),
         "showers_per_run_configured": _summary_integer_text(configured_showers_per_run_values),
+        "extrapolated_limits_rows": sum(bool(row.get(EXTRAPOLATED_LIMITS_KEY)) for row in rows),
         "total_showers": int(sum(showers_per_run_values)),
     }

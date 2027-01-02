@@ -4,9 +4,22 @@ import logging
 
 import pytest
 
-from simtools.simtel.simtel_runner import SimtelRunner
+from simtools.simtel.simtel_runner import OpticsBypass, SimtelRunner
 
 logger = logging.getLogger()
+
+
+def test_optics_bypass_arguments():
+    assert OpticsBypass().arguments() == []
+    assert OpticsBypass(level=0).arguments() == ["-C", "Bypass_Optics=0"]
+    settings = OpticsBypass(level=2, traced_windows=True, camera_transmission_unity=True)
+    assert settings.arguments() == [
+        "-C",
+        "Bypass_Optics=2",
+        "-DOBDEECT_WINDOWS",
+        "-C",
+        "camera_transmission=1",
+    ]
 
 
 @pytest.fixture

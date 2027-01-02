@@ -125,18 +125,15 @@ def test_direct_zstd_writer_interleaved_tables_and_spill(product, monkeypatch, m
         }
 
 
-@pytest.mark.parametrize("source", ["explicit", "worker", "condor", "output"])
+@pytest.mark.parametrize("source", ["explicit", "worker", "output"])
 def test_spill_directory_precedence(product, monkeypatch, mocker, source):
     monkeypatch.setattr(fits_stream_writer, "SPOOL_LIMIT", 1)
     monkeypatch.setenv("TMPDIR", "/unused")
-    for key in ("SIMTOOLS_WORKER_SCRATCH_DIRECTORY", "_CONDOR_SCRATCH_DIR"):
-        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("SIMTOOLS_WORKER_SCRATCH_DIRECTORY", raising=False)
     roots = {"output": product.parent}
-    for name in ("worker", "condor", "explicit"):
+    for name in ("worker", "explicit"):
         roots[name] = product.parent / name
         roots[name].mkdir()
-    if source != "output":
-        monkeypatch.setenv("_CONDOR_SCRATCH_DIR", str(roots["condor"]))
     if source in ("explicit", "worker"):
         monkeypatch.setenv("SIMTOOLS_WORKER_SCRATCH_DIRECTORY", str(roots["worker"]))
     spills = mocker.spy(tempfile, "TemporaryFile")

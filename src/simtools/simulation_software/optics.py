@@ -2,9 +2,9 @@
 
 An :class:`OpticsRequest` describes what is traced for one telescope of an array model: the model
 it is built from, the pointing, the seeds and the telescope transmission mode. It does not depend
-on a program. The optical model file and the command line of ``obdeect ray-tracing trace-stream``,
-which traces a photon stream (ground or telescope frame) through the optics to camera-frame
-photons, are made in ``simtools.simulation_software.obdeect.optics``.
+on a program. The program modules (e.g. ``simtools.simulation_software.obdeect.optics``) write
+the optical model file and the command line that traces a photon stream (ground or telescope
+frame) through the optics to camera-frame photons.
 
 Frames: the ground frame is the horizontal plane through the telescope sphere centre (x north,
 y west, z up); the pointing is the telescope zenith and azimuth in that frame. The camera frame is
@@ -13,21 +13,14 @@ ground-frame photons to an input plane above the incoming obscurers by itself.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-import numpy as np
-
 from simtools.model import mirrors
-from simtools.utils.run_seeds import RunSeeds
+from simtools.utils.run_seeds import RunSeeds, derive_seed, record_seed, seed_of_run
 
 #: Prefix of the seed string of a seed file, see ``SimtelSeeds``.
 SEED_FILE_PREFIX = "file-by-run:"
-
-
-def derive_seed(seed, *keys):
-    """Return a reproducible 32-bit seed for the given non-negative integer keys."""
-    return int(np.random.SeedSequence([seed, *keys]).generate_state(1, np.uint32)[0])
 
 
 @dataclass(frozen=True)
@@ -57,6 +50,8 @@ class OpticsRequest:
         Seed of the random draws of the photon tracing.
     telescope_transmission : str
         Only ``full`` (the telescope transmission is applied completely).
+    camera_window : str
+        Trace the configured window shape ("sphere") or use the filter table ("flat").
     threads : int
         Tracing threads (0 uses all cores).
     """
@@ -73,6 +68,7 @@ class OpticsRequest:
     tracing_seed: int
     telescope_transmission: str = "full"
     threads: int = 1
+    camera_window: str = "sphere"
 
     def __post_init__(self):
         """Check the request."""
@@ -88,9 +84,10 @@ class OpticsRequest:
     @property
     def model_file_name(self):
         """Name of the optical model file of this request (telescope, version, pointing, seed)."""
+        suffix = "_flat" if self.camera_window == "flat" else ""
         return (
             f"optical_model_{self.telescope_name}_{self.model_version}"
-            f"_zen{self.zenith_deg:g}_seed{self.instrument_seed}.json"
+            f"_zen{self.zenith_deg:g}_seed{self.instrument_seed}{suffix}.json"
         )
 
 
@@ -124,6 +121,7 @@ def optics_requests(
     stream_id_offset=0,
     telescope_transmission="full",
     threads=1,
+    camera_window="sphere",
 ):
     """
     Return the optics requests of an array model, one per telescope.
@@ -143,6 +141,8 @@ def optics_requests(
         Added to the IACT telescope id to give the telescope id in the photon stream.
     telescope_transmission : str
         Telescope transmission mode.
+    camera_window : str
+        Trace the configured window shape ("sphere") or use the filter table ("flat").
     threads : int
         Tracing threads of each request.
 
@@ -163,13 +163,58 @@ def optics_requests(
             dual_mirror=mirrors.is_dual_mirror(telescope),
             zenith_deg=float(simulation_parameters.zenith_angle),
             azimuth_deg=float(simulation_parameters.azimuth_angle),
-            instrument_seed=derive_seed(instrument_seed, int(telescope_ids[name])),
+            instrument_seed=derive_seed(
+                instrument_seed, f"telescope:{int(telescope_ids[name]) + stream_id_offset}"
+            ),
             tracing_seed=tracing_seed,
             telescope_transmission=telescope_transmission,
             threads=threads,
+            camera_window=camera_window,
         )
         for name, telescope in array_model.telescope_models.items()
     ]
+
+
+def requests_of_run(requests, run_number, seed_file=None):
+    """
+    Return the optics requests of one run.
+
+    The tracing seed of the run is derived from the simulation seed and the run number. Without a
+    seed file, each telescope keeps the instrument seed of the array. With a seed file, the
+    instrument seed of the run is the entry of the file for the run, and each telescope's
+    instrument seed is derived from it.
+
+    Parameters
+    ----------
+    requests : iterable of OpticsRequest
+        Optics requests of an array model (seeds of the array, not of a run).
+    run_number : int
+        Run number.
+    seed_file : pathlib.Path or None
+        Instrument seed file of the array (``RunSeeds.run_file``).
+
+    Returns
+    -------
+    list of OpticsRequest
+        Requests of the run, in the same order.
+    """
+    run_instrument = seed_of_run(seed_file, run_number) if seed_file is not None else None
+    result = []
+    for request in requests:
+        role = f"telescope:{request.telescope_id}"
+        if run_instrument is None:
+            instrument_seed = request.instrument_seed
+            record_seed(role, instrument_seed)
+        else:
+            instrument_seed = derive_seed(run_instrument, role)
+        result.append(
+            replace(
+                request,
+                instrument_seed=instrument_seed,
+                tracing_seed=derive_seed(request.tracing_seed, "optics", run_number),
+            )
+        )
+    return result
 
 
 def write_telescope_map(requests, path):

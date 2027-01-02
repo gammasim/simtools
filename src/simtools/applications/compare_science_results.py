@@ -8,9 +8,27 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``bias_curves``: derived bias-curve ECSV tables, telescope by telescope.
 - ``flasher_response``: directories with one subdirectory per telescope holding
   ``flasher_response_summary.ecsv``.
-- ``equivalence``: YAML or JSON files with samples ``{site: {test: [floats]}}``. The baseline
-  file holds the reference samples, the candidate file the candidate samples, paired by index.
-  ``--tolerance TEST=MARGIN`` gives the relative equivalence margin of each test.
+- ``optics``: directories with one subdirectory per telescope holding the field-angle table
+  of ``simtools-validate-optics`` (D80, effective area and focal length per off-axis angle).
+  The status is ``no_reference`` if the baseline directory does not exist.
+- ``pedestals``: directories with one subdirectory per telescope holding
+  ``pedestal_summary.ecsv`` (pedestal level and noise per pixel). The status is
+  ``no_reference`` if the baseline directory does not exist.
+- ``illuminator``: directories with one subdirectory per telescope holding the image summary
+  and pixel table of ``simtools-simulate-illuminator --image_summary``. The status is
+  ``no_reference`` if the baseline directory does not exist.
+- ``image_parameters``: directories with one subdirectory per telescope holding
+  ``image_parameters.fits.zst`` of ``simtools-write-image-parameters`` (mean image parameters
+  per zenith angle). The status is ``no_reference`` if the baseline directory does not exist.
+- ``mirror_structure``: directories with one subdirectory per telescope holding the summary of
+  ``simtools-validate-mirror-structure``. The status is ``no_reference`` if the baseline
+  directory does not exist.
+- ``transmission``: directories with one subdirectory per telescope holding the tables of
+  ``simtools-validate-transmission``. The status is ``no_reference`` if the baseline
+  directory does not exist.
+- ``equivalence``: site derived directories for independent gamma and NSB runs, or YAML
+  and JSON samples. Lists pair by index. Independent samples specify a method and values.
+  Use an absolute margin for differences and a relative margin for ratios.
 """
 
 from simtools.application.definition import ApplicationDefinition
@@ -22,7 +40,13 @@ from simtools.science_tests import (
     equivalence_comparison_report,
     flasher_compare,
     flasher_comparison_report,
+    illuminator_comparison,
+    image_comparison,
+    mirror_structure_comparison,
+    optics_comparison,
+    pedestal_comparison,
     throughput_comparison,
+    transmission_comparison,
 )
 from simtools.visualization.visualize import pdf_report
 
@@ -40,12 +64,24 @@ _APPEND = "append"
 _PATH_HELP = (
     "Summary or result file, telescope result directory, or directory of telescope results "
     "(telescope_throughput, bias_curves); directory of telescope flasher summaries "
-    "(flasher_response); YAML or JSON samples (equivalence)"
+    "(flasher_response); directory of telescope optics results (optics); "
+    "directory of telescope pedestal summaries (pedestals); "
+    "directory of telescope illuminator images (illuminator); "
+    "directory of telescope image-parameter tables (image_parameters); "
+    "directory of telescope mirror and structure results (mirror_structure); "
+    "directory of telescope transmission tables (transmission); "
+    "site derived directories or YAML or JSON samples (equivalence)"
 )
 _TELESCOPE_THROUGHPUT = "telescope_throughput"
 _BIAS_CURVES = "bias_curves"
 _FLASHER_RESPONSE = "flasher_response"
 _EQUIVALENCE = "equivalence"
+_OPTICS = "optics"
+_PEDESTALS = "pedestals"
+_TRANSMISSION = "transmission"
+_ILLUMINATOR = "illuminator"
+_IMAGE_PARAMETERS = "image_parameters"
+_MIRROR_STRUCTURE = "mirror_structure"
 _REPORT_FILE = "report.pdf"
 _RESULT_FILE = "science-comparison.json"
 _STATUS = "status"
@@ -63,7 +99,18 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.ArgumentDefinition(
             _COMPARISON_TYPE,
             type=str,
-            choices=(_TELESCOPE_THROUGHPUT, _BIAS_CURVES, _FLASHER_RESPONSE, _EQUIVALENCE),
+            choices=(
+                _TELESCOPE_THROUGHPUT,
+                _BIAS_CURVES,
+                _FLASHER_RESPONSE,
+                _EQUIVALENCE,
+                _OPTICS,
+                _PEDESTALS,
+                _TRANSMISSION,
+                _ILLUMINATOR,
+                _IMAGE_PARAMETERS,
+                _MIRROR_STRUCTURE,
+            ),
             default=_TELESCOPE_THROUGHPUT,
             help="Type of science results to compare.",
         ),
@@ -86,8 +133,9 @@ APPLICATION = ApplicationDefinition.for_module(
             nargs="+",
             default=[],
             help=(
-                "Advisory relative tolerances as METRIC=VALUE; for equivalence the relative "
-                "margin of each test as TEST=MARGIN."
+                "Advisory tolerances as METRIC=VALUE, relative unless stated otherwise; the "
+                "optics metrics time_delay [ns] and incidence_mean [deg] are absolute; for "
+                "equivalence the margin of each test as TEST=MARGIN."
             ),
         ),
         cli.ArgumentDefinition(
@@ -147,6 +195,12 @@ _COMPARISON_HANDLERS = {
     _BIAS_CURVES: bias_comparison_report.compare,
     _FLASHER_RESPONSE: flasher_comparison_report.compare,
     _EQUIVALENCE: equivalence_comparison_report.compare,
+    _OPTICS: optics_comparison.compare,
+    _PEDESTALS: pedestal_comparison.compare,
+    _TRANSMISSION: transmission_comparison.compare,
+    _ILLUMINATOR: illuminator_comparison.compare,
+    _IMAGE_PARAMETERS: image_comparison.compare,
+    _MIRROR_STRUCTURE: mirror_structure_comparison.compare,
 }
 
 

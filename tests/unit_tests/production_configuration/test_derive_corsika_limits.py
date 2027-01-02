@@ -739,7 +739,7 @@ def test_differential_upper_limits(mocker):
         x_bins=np.array([0.0, 1.0, 2.0, 3.0]),
         y_bins=np.array([1.0, 2.0, 4.0]),
         diff_e_bins=np.array([1.0, 2.0, 2.5, 3.0]),
-        allowed_loss=DEFAULT_ALLOWED_LOSSES["core_distance"],
+        allowed_loss={"loss_fraction": 0.2, "loss_min_events": 5},
         name="core_scatter",
         unit="m",
     )
@@ -754,6 +754,36 @@ def test_differential_upper_limits(mocker):
     assert limits == [1.5, 2.5]
     assert energy_centers == pytest.approx([np.sqrt(2.0), np.sqrt(7.5)])
     assert mock_log.call_count == 2
+
+
+def test_differential_upper_limits_skips_slices_with_too_few_events():
+    """A sparse energy slice gives no limit; the limit comes from the other slices."""
+    max_limit, limits, energy_centers = derive_corsika_limits._differential_upper_limits(
+        histogram2d=np.array([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]]),
+        x_bins=np.array([0.0, 1.0, 2.0, 3.0]),
+        y_bins=np.array([1.0, 2.0, 4.0]),
+        diff_e_bins=np.array([1.0, 2.0, 2.5, 3.0]),
+        allowed_loss={"loss_fraction": 0.2, "loss_min_events": 10},
+        name="core_scatter",
+        unit="m",
+    )
+
+    assert len(limits) == 1
+    assert energy_centers == pytest.approx([np.sqrt(7.5)])
+    assert max_limit == pytest.approx(limits[0])
+
+
+def test_differential_upper_limits_raises_if_no_slice_has_enough_events():
+    with pytest.raises(ValueError, match="No energy slice of core_scatter"):
+        derive_corsika_limits._differential_upper_limits(
+            histogram2d=np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]),
+            x_bins=np.array([0.0, 1.0, 2.0, 3.0]),
+            y_bins=np.array([1.0, 2.0, 4.0]),
+            diff_e_bins=np.array([1.0, 2.0, 2.5, 3.0]),
+            allowed_loss={"loss_fraction": 0.2, "loss_min_events": 10},
+            name="core_scatter",
+            unit="m",
+        )
 
 
 def test_parse_allowed_losses_all_and_override():
@@ -819,3 +849,13 @@ def mock_results():
             "br_viewcone_max": 10.0 * u.deg,
         }
     ]
+
+
+def test_integral_limits_raises_when_events_do_not_exceed_loss_min_events():
+    hist = np.array([1.0, 2.0, 3.0])
+    bin_edges = np.array([0.0, 25.0, 50.0, 75.0])
+
+    with pytest.raises(ValueError, match="no limit can be derived"):
+        derive_corsika_limits._integral_limits(
+            hist, bin_edges, loss_fraction=0.1, loss_min_events=10
+        )

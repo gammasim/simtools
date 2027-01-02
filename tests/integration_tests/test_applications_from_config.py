@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from simtools.chain.chain_spec import parse_chain
 from simtools.io import log_inspector
 from simtools.reporting.docs_pages import read_version_switcher
-from simtools.runners.chain_spec import parse_chain
 from simtools.simtel.simtel_config_writer import INCOMPATIBLE_SIMTEL_MARKER
 from simtools.testing import configuration, helpers, options
 from simtools.testing.output_validation.runner import validate_application_output
@@ -488,6 +488,10 @@ def test_applications_from_config(
     logger.info(f"Running application: {cmd}")
     env = os.environ.copy()
     env["SIMTOOLS_OFFLINE_IERS"] = "1"
+    # Science-test applications resolve release contexts against an empty data root.
+    science_tests_root = Path(tmp_test_directory) / "science-tests-root"
+    science_tests_root.mkdir(parents=True, exist_ok=True)
+    env["SIMTOOLS_SCIENCE_TESTS_ROOT"] = str(science_tests_root)
     result = subprocess.run(
         cmd,
         shell=True,

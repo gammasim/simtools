@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 import dotenv
 
+from simtools import constants
+
 _logger = logging.getLogger(__name__)
 
 
@@ -141,16 +143,16 @@ def find_file(name, loc):
     """
     all_locations = [loc] if not isinstance(loc, list) else loc
 
-    # Searching file locally
-    _file = _search_directory(".", name)
-    if _file:
-        return _file
-
     # Searching file in given locations
     for location in all_locations:
         _file = _search_directory(location, name, True)
         if _file:
             return _file
+
+    # Searching file in the current directory as last resort
+    _file = _search_directory(".", name)
+    if _file:
+        return _file
 
     msg = f"File {name} could not be found in {all_locations}"
     _logger.error(msg)
@@ -221,8 +223,7 @@ def load_environment_variables(env_file=".env", env_list=None):
         env_value = os.environ.get(key)
         if env_value is None:
             continue
-        cleaned_value = env_value.split("#")[0].strip().replace('"', "").replace("'", "")
-        env_values[key.removeprefix("SIMTOOLS_").lower()] = cleaned_value
+        env_values[key.removeprefix("SIMTOOLS_").lower()] = env_value.strip()
     return env_values
 
 
@@ -292,3 +293,23 @@ def extract_subdirectories_from_path(path, anchor="input"):
         raise ValueError(f"Could not find subdirectory under '{anchor}'")
 
     return str(Path(*subdirs))
+
+
+def validate_number_of_core_positions(number):
+    """Validate the number of core positions per shower.
+
+    Parameters
+    ----------
+    number : int
+        Number of core positions per shower.
+
+    Raises
+    ------
+    ValueError
+        If number is outside 1 to MAX_CORE_POSITIONS_PER_SHOWER (inclusive).
+    """
+    if not 1 <= number <= constants.MAX_CORE_POSITIONS_PER_SHOWER:
+        raise ValueError(
+            "Number of core positions per shower must be between 1 and "
+            f"{constants.MAX_CORE_POSITIONS_PER_SHOWER}; got {number}."
+        )
