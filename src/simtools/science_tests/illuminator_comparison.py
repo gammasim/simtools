@@ -2,7 +2,7 @@
 
 A result directory holds one subdirectory per telescope with the ``illuminator_summary.ecsv``
 and ``illuminator_pixels.ecsv`` of ``simtools-simulate-illuminator --image_summary``. The two
-samples are independent. The advisory limits follow the obdeect-validation illuminator cases:
+samples are independent. Advisory limits:
 
 - ``pe_total``: relative difference of the photoelectrons per event, at least 5 standard errors.
 - ``centroid``: centroid difference in pixel pitches, and at most 5 standard errors.
