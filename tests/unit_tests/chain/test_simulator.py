@@ -21,6 +21,12 @@ from simtools.sim_events import file_info
 from simtools.sim_events.simulation_parameters import SimulationParameters
 from simtools.utils.primary_particle import PrimaryParticle
 from simtools.utils.run_seeds import RunSeeds, derive_seed
+from tests.unit_tests.builders.obdeect_camera import (
+    camera_parameters,
+    camera_tables,
+    read_table_stub,
+    with_units,
+)
 
 logger = logging.getLogger()
 
@@ -1751,6 +1757,10 @@ def test_validate_simulations_obdeect_checks_configured_telescope_mapping(
 
     if valid:
         array_simulator.validate_simulations()
+        array_simulator.chain = parse_chain(["obdeect_camera"])
+        array_simulator.context.args.update(run_mode="pedestals", number_of_events=2)
+        with pytest.raises(ValueError, match=r"Expected 2 pedestal events.*found 0"):
+            array_simulator.validate_simulations()
     else:
         with pytest.raises(ValueError, match=r"telescope IDs \[2\].*array mappings \[\[1\]\]"):
             array_simulator.validate_simulations()
@@ -1991,3 +2001,55 @@ def test_add_dc_flasher_rate_length_mismatch():
 def test_add_dc_flasher_rate_rejects_invalid_inputs(nsb, dc_rate, relative, factor, message):
     with pytest.raises(ValueError, match=message):
         add_dc_flasher_rate(nsb, dc_rate, relative, factor)
+
+
+@pytest.fixture
+def camera_run_context(run_context):
+    reader = run_context.model_reader
+    get_parameters = reader.get_model_parameters.side_effect
+
+    def parameters_with_camera(site, array_element_name, collection, model_version, **kwargs):
+        parameters = get_parameters(site, array_element_name, collection, model_version, **kwargs)
+        if collection == "telescopes":
+            parameters.pop("camera_filter", None)
+            for name, entry in camera_parameters().items():
+                parameters[name] = {**entry, "model_parameter_schema_version": "1.0.0"}
+        return parameters
+
+    reader.get_model_parameters.side_effect = parameters_with_camera
+    tables = camera_tables()
+    tables["nsb_spectrum_north_dummy.dat"] = with_units(
+        {"wavelength": [350, 500], "differential_photon_rate": [1, 1]},
+        {"wavelength": "nm", "differential_photon_rate": "1 / (nm cm2 ns sr)"},
+    )
+    reader.get_parameter_table.side_effect = read_table_stub(tables)
+    return run_context
+
+
+def test_camera_pedestals_without_shower_configuration(camera_run_context, simulations_args_dict):
+    simulations_args_dict.update(
+        simulation_software=["obdeect_camera"],
+        run_mode="pedestals",
+        number_of_events=10,
+        sim_telarray_seed_file="seeds.txt",
+        simulation_seed=[1, 2],
+    )
+    simulator = Simulator(context=camera_run_context.replace(args=simulations_args_dict))
+
+    assert simulator.corsika_configurations is None
+    assert simulator._simulation_runner.stages[0][0].pedestals.events == 10
+
+
+@pytest.mark.parametrize(("event_type", "calibration_type"), [("calibration", 0), ("data", 1)])
+def test_validate_pedestal_events_rejects_wrong_type(event_type, calibration_type):
+    event = {"type": event_type, "calibration_type": calibration_type}
+    with pytest.raises(ValueError, match="Expected pedestal calibration type 1"):
+        simulator_module._validate_pedestal_events([event], "camera.simtel", 1, 1)
+
+
+@pytest.mark.parametrize("calibration_type", [0, 1])
+def test_validate_pedestal_events_requires_exact_count(calibration_type):
+    events = [{"type": "calibration", "calibration_type": calibration_type}] * 2
+    simulator_module._validate_pedestal_events(events, "camera.simtel", 2, calibration_type)
+    with pytest.raises(ValueError, match=r"Expected 3 pedestal events.*found 2"):
+        simulator_module._validate_pedestal_events(events, "camera.simtel", 3, calibration_type)

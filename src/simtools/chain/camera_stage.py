@@ -4,6 +4,7 @@ import importlib
 import importlib.metadata
 import json
 import shlex
+from typing import NamedTuple
 
 import astropy.units as u
 
@@ -19,6 +20,7 @@ from simtools.chain.stages import (
 )
 from simtools.corsika.corsika_config import corsika_telescope_ids
 from simtools.job_execution.process_accounting import build_accounting_command
+from simtools.job_execution.runner_services import RunnerServices
 from simtools.model.model_utils import export_model_files
 from simtools.model.nsb import NsbSettings, scale_nsb_parameters, site_nsb_factor
 from simtools.model.telescope_model import trigger_threshold_parameter
@@ -37,6 +39,22 @@ LIGHT_SOURCE_TELESCOPE_ID = 1
 _TELESCOPE_FIELDS = ("name", "provenance")
 #: Prefix of the parameters of the array element position, which the camera model does not use.
 _POSITION_PARAMETER_PREFIX = "array_element_position"
+#: Pedestal run modes of the camera-only chain: whether the night-sky background is simulated.
+_PEDESTAL_RUN_MODES = {"pedestals": True, "pedestals_dark": False}
+#: Pedestal run modes that obdeect cannot simulate.
+_UNSUPPORTED_PEDESTAL_RUN_MODES = ("pedestals_nsb_only", "pedestals_flasher_dc")
+#: Run type and file type of the pedestal events: the path of the sim_telarray chain, which
+#: simtools-analyze-pedestals and the science tests read.
+_PEDESTAL_RUN_TYPE = "sim_telarray"
+_PEDESTAL_FILE_TYPE = "sim_telarray_output"
+
+
+class _Pedestals(NamedTuple):
+    """Pedestal events of a camera-only run and the file naming of their output."""
+
+    events: int
+    nsb: bool
+    run_files: object
 
 
 class ObdeectCameraStage(CatalogStage):
@@ -47,6 +65,10 @@ class ObdeectCameraStage(CatalogStage):
     share one model file. The command writes the telescope events in EventIO (hessio layout), which
     is compressed with zstd. The stage takes photons in the camera frame and is the last stage of
     its chain.
+
+    A chain of this stage alone simulates pedestal events (run modes ``pedestals``, with
+    night-sky background, and ``pedestals_dark``, without it): it takes no input photons and
+    writes the events where the sim_telarray chain writes its output.
 
     Parameters
     ----------
@@ -95,11 +117,13 @@ class ObdeectCameraStage(CatalogStage):
         self.model_version = model_version
         self.in_run_directory = in_run_directory
         self.metadata = metadata
+        self.pedestals = None
         self.file_list = None
 
     @classmethod
     def instances(cls, inputs, label=None):
         """Return the camera stage of the array model (one camera per telescope)."""
+        pedestal_run = _pedestal_run(inputs)
         options = inputs.options_of(cls.name)
         array_model = inputs.array_models[0]
         pointing = inputs.simulation_parameters[0]
@@ -142,7 +166,16 @@ class ObdeectCameraStage(CatalogStage):
                 array_model, telescope_ids, context=getattr(inputs, "context", None)
             ),
         )
-        if not light_source:
+        if pedestal_run is not None:
+            run_files = RunnerServices(
+                pointing,
+                run_type=_PEDESTAL_RUN_TYPE,
+                label=label,
+                array_model=array_model,
+                context=inputs.context,
+            )
+            stage.pedestals = _Pedestals(*pedestal_run, run_files)
+        elif not light_source:
             stage.array_config = _export_array_trigger(array_model, inputs.context)
         stage.seed_file = seeds.run_file
         return [stage]
@@ -155,8 +188,9 @@ class ObdeectCameraStage(CatalogStage):
         ----------
         run_number : int
             Run number.
-        input_file : str or Path
-            Photon stream file in the camera frame, or ``STDIN`` when reading a stream.
+        input_file : str or Path or None
+            Photon stream file in the camera frame, or ``STDIN`` when reading a stream;
+            None for pedestal events.
         output : StreamTo or None
             Must be None: the camera stage writes its files and ends the chain.
 
@@ -165,8 +199,10 @@ class ObdeectCameraStage(CatalogStage):
         list[str]
             One shell line.
         """
-        if input_file is None:
+        if input_file is None and self.pedestals is None:
             raise ValueError("The obdeect camera stage needs an input photon stream.")
+        if input_file is not None and self.pedestals is not None:
+            raise ValueError("Pedestal events of the obdeect camera take no input photons.")
         if output is not None:
             raise ValueError(
                 f"Stage {self.name!r} writes its files and must end the chain; "
@@ -183,10 +219,7 @@ class ObdeectCameraStage(CatalogStage):
             *program_command(SOFTWARE, COMMAND_PROGRAM),
             "camera",
             "run",
-            STDIO if streamed else str(input_file),
-            "--seed",
-            str(self._seed_for_run(run_number)),
-            "--nsb",
+            *self._source_arguments(run_number, input_file),
             "--pointing-zenith-deg",
             str(self.zenith_deg),
             "--pointing-azimuth-deg",
@@ -232,6 +265,26 @@ class ObdeectCameraStage(CatalogStage):
         compress = shlex.join(["zstd", "-q", "-f", "--rm", str(eventio_file)])
         return [f"{simulation} && {compress}"]
 
+    def _source_arguments(self, run_number, input_file):
+        """
+        Return the command arguments of the event source: input photons or pedestal events.
+
+        The NSB rates of the camera models are already scaled (see ``_export_camera``), so no
+        ``--nsb-scale`` is given. Pedestal events have no positional argument: the camera models
+        are given by ``--telescope-model``, and obdeect reads a positional as input photons.
+        """
+        seed = ["--seed", str(self._seed_for_run(run_number))]
+        if self.pedestals is None:
+            source = STDIO if input_file == STDIN else str(input_file)
+            return [source, *seed, "--nsb"]
+        arguments = [*seed, "--run-number", str(run_number)]
+        for telescope_id in sorted(self.telescope_cameras):
+            arguments += ["--telescope", str(telescope_id)]
+        arguments += ["--pedestal-events", str(self.pedestals.events)]
+        if self.pedestals.nsb:
+            arguments.append("--nsb")
+        return arguments
+
     def _seed_for_run(self, run_number):
         """Select the instrument seed and derive the camera seed for this run."""
         if self.seed_file is None:
@@ -257,9 +310,52 @@ class ObdeectCameraStage(CatalogStage):
 
     def output_file(self, run_number):
         """Return the compressed EventIO file of the telescope events."""
+        if self.pedestals is not None:
+            return self.pedestals.run_files.get_file_name(
+                _PEDESTAL_FILE_TYPE, run_number=run_number
+            )
         return self.run_files.get_file_name(
             "obdeect_camera_events", run_number=self._directory_run(run_number)
         )
+
+
+def _pedestal_run(inputs):
+    """
+    Return (number of events, with NSB) of a pedestal run, or None for a run with photons.
+
+    Raises
+    ------
+    ValueError
+        If the run mode and the chain do not fit, or a setting cannot be simulated.
+    """
+    run_mode = inputs.args.get("run_mode")
+    camera_only = len(inputs.stages) == 1
+    if run_mode in _UNSUPPORTED_PEDESTAL_RUN_MODES:
+        raise ValueError(
+            f"obdeect cannot simulate run mode {run_mode!r}; use one of "
+            f"{list(_PEDESTAL_RUN_MODES)} or the sim_telarray chain."
+        )
+    if run_mode not in _PEDESTAL_RUN_MODES:
+        if camera_only:
+            raise ValueError(
+                "The obdeect camera stage needs input photons; a chain of this stage alone "
+                f"simulates the run modes {list(_PEDESTAL_RUN_MODES)} only."
+            )
+        return None
+    if not camera_only:
+        raise ValueError(
+            f"Run mode {run_mode!r} with obdeect needs simulation_software 'obdeect_camera' "
+            f"alone, not {list(inputs.stages)}."
+        )
+    if inputs.args.get("stars") not in (None, "none") or inputs.args.get("write_hdata"):
+        raise ValueError(
+            "obdeect pedestal events support neither 'stars' nor 'write_hdata'; "
+            "remove them or use the sim_telarray chain."
+        )
+    events = inputs.args.get("number_of_events")
+    if events is None or events < 1:
+        raise ValueError(f"number_of_events must be a positive integer, got {events!r}.")
+    return events, _PEDESTAL_RUN_MODES[run_mode]
 
 
 def _camera_module():

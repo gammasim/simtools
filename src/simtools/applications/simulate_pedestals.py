@@ -3,6 +3,7 @@
 """Simulate pedestal events."""
 
 from simtools.application.definition import ApplicationDefinition
+from simtools.chain.chain_spec import parse_chain
 from simtools.chain.simulator import Simulator
 from simtools.configuration import arguments as cli
 
@@ -50,6 +51,12 @@ APPLICATION = ApplicationDefinition.for_module(
         cli.RUN_NUMBER,
         cli.AZIMUTH_ANGLE,
         cli.ZENITH_ANGLE,
+        cli.SIMULATION_SOFTWARE(
+            help=(
+                "Stages of the simulation chain: corsika sim_telarray (default) or "
+                "obdeect_camera (run modes pedestals and pedestals_dark)."
+            ),
+        ),
         *cli.SIM_TELARRAY_ARGUMENTS,
         *cli.OUTPUT_PATH_ARGUMENTS,
         *cli.SIM_TELARRAY_PATH_ARGUMENTS,
@@ -58,9 +65,15 @@ APPLICATION = ApplicationDefinition.for_module(
 )
 
 
+def _validate_pedestal_chain(software):
+    if parse_chain(software).stages not in (("corsika", "sim_telarray"), ("obdeect_camera",)):
+        raise ValueError("Pedestal simulations require 'corsika sim_telarray' or 'obdeect_camera'.")
+
+
 def main():
     """See CLI description."""
     app_context = APPLICATION.start()
+    _validate_pedestal_chain(app_context.args["simulation_software"])
 
     simulator = Simulator(
         label=app_context.args.get("label"),
