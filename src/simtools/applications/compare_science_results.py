@@ -23,6 +23,9 @@ and ``report.pdf`` to the output path. Comparison types:
 - ``mirror_structure``: directories with one subdirectory per telescope holding the summary of
   ``simtools-validate-mirror-structure``. The status is ``no_reference`` if the baseline
   directory does not exist.
+- ``transmission``: directories with one subdirectory per telescope holding the tables of
+  ``simtools-validate-transmission``. The status is ``no_reference`` if the baseline
+  directory does not exist.
 - ``equivalence``: site derived directories for independent gamma and NSB runs, or YAML
   and JSON samples. Lists pair by index. Independent samples specify a method and values.
   Use an absolute margin for differences and a relative margin for ratios.
@@ -43,6 +46,7 @@ from simtools.science_tests import (
     optics_comparison,
     pedestal_comparison,
     throughput_comparison,
+    transmission_comparison,
 )
 from simtools.visualization.visualize import pdf_report
 
@@ -65,6 +69,7 @@ _PATH_HELP = (
     "directory of telescope illuminator images (illuminator); "
     "directory of telescope image-parameter tables (image_parameters); "
     "directory of telescope mirror and structure results (mirror_structure); "
+    "directory of telescope transmission tables (transmission); "
     "site derived directories or YAML or JSON samples (equivalence)"
 )
 _TELESCOPE_THROUGHPUT = "telescope_throughput"
@@ -73,6 +78,7 @@ _FLASHER_RESPONSE = "flasher_response"
 _EQUIVALENCE = "equivalence"
 _OPTICS = "optics"
 _PEDESTALS = "pedestals"
+_TRANSMISSION = "transmission"
 _ILLUMINATOR = "illuminator"
 _IMAGE_PARAMETERS = "image_parameters"
 _MIRROR_STRUCTURE = "mirror_structure"
@@ -100,6 +106,7 @@ APPLICATION = ApplicationDefinition.for_module(
                 _EQUIVALENCE,
                 _OPTICS,
                 _PEDESTALS,
+                _TRANSMISSION,
                 _ILLUMINATOR,
                 _IMAGE_PARAMETERS,
                 _MIRROR_STRUCTURE,
@@ -190,6 +197,7 @@ _COMPARISON_HANDLERS = {
     _EQUIVALENCE: equivalence_comparison_report.compare,
     _OPTICS: optics_comparison.compare,
     _PEDESTALS: pedestal_comparison.compare,
+    _TRANSMISSION: transmission_comparison.compare,
     _ILLUMINATOR: illuminator_comparison.compare,
     _IMAGE_PARAMETERS: image_comparison.compare,
     _MIRROR_STRUCTURE: mirror_structure_comparison.compare,

@@ -103,6 +103,44 @@ def plot_offset_changes(curves, tolerances, title, pdf_pages):
     pdf_pages.add(figure)
 
 
+def plot_transmission_differences(comparisons, labels, pdf_pages):
+    """Add a page listing the largest transmission differences of each telescope.
+
+    Parameters
+    ----------
+    comparisons : dict
+        Comparisons by telescope; each change holds ``value``, ``tolerance`` and ``advisory``.
+    labels : tuple of str
+        Baseline and candidate labels.
+    pdf_pages : PDF report object
+        Open PDF report.
+    """
+    rows = [
+        [
+            telescope,
+            name,
+            f"{change['value']:.2e}",
+            "-" if change["tolerance"] is None else f"{change['tolerance']:.0e}",
+            "review" if change["advisory"] else "",
+        ]
+        for telescope, comparison in comparisons.items()
+        for name, change in comparison["changes"].items()
+    ]
+    if not rows:
+        return
+    figure, axis = plt.subplots(figsize=(11, 1.0 + 0.25 * len(rows)))
+    axis.axis("off")
+    axis.set_title(f"Largest transmission differences: {labels[0]} vs {labels[1]}")
+    axis.table(
+        cellText=rows,
+        colLabels=["Telescope", "Quantity", "Difference", "Tolerance", "Flag"],
+        colWidths=[0.12, 0.46, 0.14, 0.14, 0.1],
+        loc="center",
+    )
+    figure.tight_layout()
+    pdf_pages.add(figure)
+
+
 def plot_notice(message, pdf_pages):
     """Add a page holding only a message, for comparisons without any result to plot."""
     figure, axis = plt.subplots(figsize=(11, 3))

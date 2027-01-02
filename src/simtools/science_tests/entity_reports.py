@@ -147,6 +147,17 @@ TOPICS = (
         chain_independent=True,
     ),
     Topic(
+        "transmission",
+        "Telescope transmission",
+        _TELESCOPE,
+        ("transmission", "compare.transmission"),
+        "Telescope transmission against off-axis angle (model parameter "
+        "telescope_transmission): sim_telarray formula and obdeect ray tracing.",
+        "products:{site}/transmission/{entity}",
+        ("telescope_transmission.ecsv",),
+        plots.plot_telescope_transmission,
+    ),
+    Topic(
         "pedestals",
         "Pedestals",
         _TELESCOPE,
@@ -239,6 +250,19 @@ TOPICS = (
         ("site_checks.json",),
         plots.plot_site_checks,
         chain_independent=True,
+        page="environment",
+    ),
+    Topic(
+        "atmospheric_transmission",
+        "Atmospheric transmission",
+        _SITE,
+        ("transmission", "compare.transmission"),
+        "Transmission to the telescope platforms against wavelength, emission altitude and "
+        "zenith angle: sim_telarray interpolation (calculated by simtools) and obdeect. "
+        "sim_telarray applies the plane-parallel airmass also to CURVED input.",
+        "products:{site}/transmission",
+        ("*/atmospheric_transmission.ecsv",),
+        plots.plot_atmospheric_transmission,
         page="environment",
     ),
     Topic(

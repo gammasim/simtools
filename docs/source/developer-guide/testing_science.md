@@ -267,6 +267,11 @@ runner, rerun the affected tests to refresh their results.
 
 The runner records effective execution settings with each external workflow.
 
+The `transmission` test runs `simtools-validate-transmission` for each telescope in every
+flavour, and `compare.transmission` compares it with the other flavour and the baseline. The
+site's `environment/` page shows the atmospheric transmission and each telescope page the
+telescope transmission.
+
 ## Reports
 
 `simtools-report-science-tests` writes one report per entity to the release's `reports/`

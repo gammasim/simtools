@@ -3,6 +3,7 @@
 import functools
 import json
 import logging
+import math
 import mmap
 import os
 import re
@@ -610,6 +611,56 @@ def site_model_north(model_version, run_context):
         model_version=model_version,
         context=run_context,
     )
+
+
+@pytest.fixture
+def transmission_profile():
+    """Atmospheric profile for transmission tests."""
+    return "".join(
+        f"{h} {1.2e-3 * math.exp(-h / 8)} {1000 * math.exp(-h / 8)} "
+        f"{2.8e-4 * math.exp(-h / 8)} 270 800 0.0\n"
+        for h in range(100)
+    )
+
+
+@pytest.fixture
+def transmission_parameters():
+    """Build the single-mirror telescope used for transmission tests."""
+
+    def record(value, unit=None, file=False):
+        return {
+            "value": value,
+            "unit": unit,
+            "type": "float64",
+            "file": file,
+            "parameter_version": "1.0.0",
+            "model_parameter_schema_version": "1.0.0",
+        }
+
+    def build(directory, telescope_transmission):
+        (directory / "mirrors.dat").write_text("0.0 0.0 120.0 0.0 0 0.0\n", encoding="utf-8")
+        records = {
+            "array_element_position_utm": record([1.0, 2.0, 2050.0], "m"),
+            "telescope_transmission": record(telescope_transmission),
+            "camera_body_diameter": record(0.0, "cm"),
+            "camera_body_shape": record(2),
+            "camera_depth": record(0.0, "cm"),
+            "camera_transmission": record(1.0),
+            "focal_length": record(1600.0, "cm"),
+            "mirror_class": record(0),
+            "mirror_offset": record(0.0, "cm"),
+            "dish_shape_length": record(3200.0, "cm"),
+            "parabolic_dish": record(False),
+            "mirror_focal_length": record(0.0, "cm"),
+            "mirror_list": record("mirrors.dat", file=True),
+            "focus_offset": record([0.0, 0.0, 0.0, 0.0], ["cm", "deg", "null", "null"]),
+            "mirror_reflection_random_angle": record([0.0, 0.0, 0.0], ["deg", None, "deg"]),
+        }
+        for name, item in records.items():
+            item["parameter"] = name
+        return records
+
+    return build
 
 
 @pytest.fixture

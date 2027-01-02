@@ -161,6 +161,7 @@ scripts.simtools-validate-pulse-response = "simtools.applications.validate_pulse
 scripts.simtools-validate-repository-consistency = "simtools.applications.validate_repository_consistency:main"
 scripts.simtools-validate-site-parameters = "simtools.applications.validate_site_parameters:main"
 scripts.simtools-validate-telescope-throughput = "simtools.applications.validate_telescope_throughput:main"
+scripts.simtools-validate-transmission = "simtools.applications.validate_transmission:main"
 scripts.simtools-write-image-parameters = "simtools.applications.write_image_parameters:main"
 scripts.simtools-write-production-metadata = "simtools.applications.write_production_metadata:main"
 scripts.simtools-write-reduced-event-lists = "simtools.applications.write_reduced_event_lists:main"

@@ -412,6 +412,138 @@ def _save_spectra(axis, ylabel, output):
     return _save(axis.figure, output)
 
 
+def _max_transmission_deviation(table):
+    deviation = np.abs(
+        np.asarray(table["transmission"], float) - np.asarray(table["reference"], float)
+    )
+    return _finite(np.max(deviation), 2)
+
+
+def plot_telescope_transmission(sources, output):
+    """Plot the telescope transmission against off-axis angle.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to ``telescope_transmission.ecsv``.
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = _read_tables(sources, contains="telescope_transmission")
+    if not tables:
+        return None, []
+    figure, axes = _figure(1)
+    reference = next(iter(tables))
+    rows = []
+    for index, (label, table) in enumerate(tables.items()):
+        x = np.asarray(table["off_axis_angle"], float)
+        y = np.asarray(table["transmission"], float)
+        axes[0][0].plot(x, y, marker="o", color=_color(index), label=label)
+        if label != reference:
+            xr, ratio = _ratio(
+                tables[reference]["off_axis_angle"], tables[reference]["transmission"], x, y
+            )
+            axes[1][0].plot(xr, _clip(ratio), marker="o", color=_color(index))
+        rows.append(
+            {
+                "Source": label,
+                "On axis": _finite(y[0]),
+                f"At {x[-1]:g} deg": _finite(y[-1]),
+                "Max. deviation from expectation": _max_transmission_deviation(table),
+            }
+        )
+    axes[0][0].set_ylabel("Telescope transmission")
+    axes[0][0].grid(alpha=0.3)
+    axes[0][0].legend(fontsize=7)
+    _ratio_axis(axes[1][0], reference, "Off-axis angle (deg)")
+    return _save(figure, output), rows
+
+
+_ATMOSPHERE_PANELS = (
+    ("flat", "wavelength", "Wavelength (nm)"),
+    ("flat", "emission_altitude", "Emission altitude (m a.s.l.)"),
+    ("flat", "zenith_angle", "Zenith (deg)"),
+    ("curved", "zenith_angle", "Zenith (deg), CURVED"),
+)
+_LINE_STYLES = ("-", "--", ":", "-.")
+
+
+def _atmosphere_slice(table, curvature, variable):
+    """Vary one coordinate around the same reference point in every panel."""
+    selected = np.asarray(table["curvature"], str) == curvature
+    for column, value in (("wavelength", 400), ("emission_altitude", 10000), ("zenith_angle", 20)):
+        if column != variable:
+            selected &= np.isclose(np.asarray(table[column], float), value)
+    return (
+        np.asarray(table[variable], float)[selected],
+        np.asarray(table["transmission"], float)[selected],
+    )
+
+
+def plot_atmospheric_transmission(sources, output):
+    """Plot the atmospheric transmission to each telescope of a site.
+
+    Parameters
+    ----------
+    sources : dict
+        Source label mapped to the ``atmospheric_transmission.ecsv`` of each telescope (in a
+        directory named after the telescope).
+    output : pathlib.Path
+        Figure file.
+
+    Returns
+    -------
+    tuple
+        Figure path or ``None``, and rows of key numbers.
+    """
+    tables = {
+        label: {Path(path).parent.name: Table.read(path) for path in paths}
+        for label, paths in sources.items()
+        if paths
+    }
+    if not tables:
+        return None, []
+    figure, axes = _figure(len(_ATMOSPHERE_PANELS))
+    reference = next(iter(tables))
+    telescopes = sorted({name for by_name in tables.values() for name in by_name})
+    rows = []
+    for index, (label, by_name) in enumerate(tables.items()):
+        for telescope, table in by_name.items():
+            style = _LINE_STYLES[telescopes.index(telescope) % len(_LINE_STYLES)]
+            for column, (curvature, variable, _) in enumerate(_ATMOSPHERE_PANELS):
+                x, y = _atmosphere_slice(table, curvature, variable)
+                axes[0][column].plot(
+                    x, y, style, color=_color(index), label=f"{label}, {telescope}"
+                )
+                if label == reference or telescope not in tables[reference]:
+                    continue
+                rx, ry = _atmosphere_slice(tables[reference][telescope], curvature, variable)
+                xr, ratio = _ratio(rx, ry, x, y)
+                axes[1][column].plot(xr, _clip(ratio), style, color=_color(index))
+            rows.append(_atmosphere_numbers_row(label, telescope, table))
+    for column, (*_, axis_label) in enumerate(_ATMOSPHERE_PANELS):
+        axes[0][column].grid(alpha=0.3)
+        _ratio_axis(axes[1][column], reference, axis_label)
+    axes[0][0].set_ylabel("Transmission")
+    axes[0][0].legend(fontsize=7)
+    return _save(figure, output), rows
+
+
+def _atmosphere_numbers_row(label, telescope, table):
+    row = {"Source": label, "Telescope": telescope}
+    for curvature in ("flat", "curved"):
+        zenith, values = _atmosphere_slice(table, curvature, "zenith_angle")
+        value = values[np.isclose(zenith, 65)]
+        row[f"400 nm, 10 km, 65 deg, {curvature}"] = _finite(value[0]) if value.size else None
+    row["Max. deviation from expectation"] = _max_transmission_deviation(table)
+    return row
+
+
 def plot_pedestals(sources, output):
     """Plot the pixel distributions of the pedestal RMS for high and low gain.
 

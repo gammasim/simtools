@@ -75,6 +75,14 @@ default 0.01) and RMS (`pedestal_rms`, default 0.05) are compared. `rms_outlier_
 `pedestal_rms` tolerance. The report tables, per telescope and gain channel, the changes of the
 medians and the outlier fraction.
 
+Use `--comparison_type transmission` for the tables of `simtools-validate-transmission`, one
+subdirectory per telescope. It reports the largest absolute difference of the transmission
+between the two inputs and, for the candidate, between `transmission` and `reference`. The
+advisory absolute tolerances are `atmosphere` (default 1e-6), `atmosphere_curved` (1e-3,
+candidate against its CURVED reference) and `telescope_transmission` (1e-6). The CURVED
+atmosphere differs between sim_telarray (plane-parallel) and obdeect (slant path); if the two
+inputs use different models, their difference is recorded without a tolerance.
+
 Use `--comparison_type illuminator` for illuminator camera images. Each input is a directory with
 one subdirectory per telescope holding the products of
 `simtools-simulate-illuminator --image_summary`. The advisory tolerances are the relative
@@ -88,7 +96,7 @@ directory with one subdirectory per telescope holding the summary of
 (default 0.05) for the reflectivity means and `structure` (default 0) for all other values. The
 differences to measured reflectivities are not compared.
 
-For these four types, `--telescopes` restricts the comparison. Without it, all telescope directories
+For these types, `--telescopes` restricts the comparison. Without it, all telescope directories
 of both inputs are compared, and a telescope or result missing on one side makes the comparison
 `incomplete`. The status is `no_reference` if the baseline directory does not exist; a missing
 candidate directory makes the comparison `incomplete`.
