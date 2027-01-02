@@ -44,7 +44,8 @@ def ray():
     )
 
 
-def test_export_single_mirror(ray, tmp_test_directory):
+def test_export_image_values(ray, tmp_test_directory, mocker):
+    mocker.patch.object(optics_extras, "_add_mirror_angles")
     path = optics_extras.export(ray, *_models(1), "label", _context(tmp_test_directory))
 
     table = science_products.read_optics_extras_file(path)
@@ -61,7 +62,8 @@ def test_export_single_mirror(ray, tmp_test_directory):
     assert np.isclose(table[(0.0, 0.0)]["time_delay"], 0.0, atol=1e-12)
 
 
-def test_export_without_on_axis_image(ray, tmp_test_directory):
+def test_export_without_on_axis_image(ray, tmp_test_directory, mocker):
+    mocker.patch.object(optics_extras, "_add_mirror_angles")
     del ray.psf_images[(0.0, 0.0)]
 
     path = optics_extras.export(ray, *_models(1), "label", _context(tmp_test_directory))
@@ -103,12 +105,16 @@ def _imaging_list(rows):
 
 
 @pytest.mark.parametrize(
-    ("test", "photons"),
-    [(False, optics_extras.MIRROR_PHOTONS), (True, optics_extras.TEST_PHOTONS)],
+    ("mirror_class", "test", "photons"),
+    [
+        (2, False, optics_extras.MIRROR_PHOTONS),
+        (2, True, optics_extras.TEST_PHOTONS),
+        (0, True, optics_extras.TEST_PHOTONS),
+    ],
 )
 @pytest.mark.usefixtures("_mock_settings_env_vars")
-def test_export_dual_mirror(
-    ray, tmp_test_directory, run_context, command_runner, test, photons, mocker
+def test_export_mirror_angles(
+    ray, tmp_test_directory, run_context, command_runner, mirror_class, test, photons, mocker
 ):
     """Real sim_telarray backend; only the external sim_telarray run is replaced."""
     debug_executable = run_context.software.sim_telarray_path / "bin" / "sim_telarray_debug_trace"
@@ -124,13 +130,14 @@ def test_export_dual_mirror(
     context = RunContext.from_arguments(
         args, model_reader=run_context.model_reader, paths=run_context.paths
     )
-    telescope, site = _models(2)
+    telescope, site = _models(mirror_class)
     telescope.configuration_writers = {"sim_telarray": MagicMock()}
 
     def run(script):
         text = Path(script).read_text()
         photons_file = Path(re.search(r"IMAGING_LIST=(\S+)", text).group(1))
-        rows = [(15.0, 9.0, 33.0), (15.0, 11.0, 33.0), (15.0, np.nan, 33.0)]
+        secondary = 33.0 if mirror_class == 2 else np.nan
+        rows = [(15.0, 9.0, secondary), (15.0, 11.0, secondary), (15.0, np.nan, secondary)]
         photons_file.write_text(_imaging_list(rows), encoding="utf-8")
         run.scripts.append(text)
 
@@ -143,7 +150,10 @@ def test_export_dual_mirror(
     row = science_products.read_optics_extras_file(path)[(1.0, 0.0)]
     assert np.isclose(row["incidence_primary_mean"], 10.0)
     assert np.isclose(row["incidence_primary_rms"], 1.0)
-    assert np.isclose(row["incidence_secondary_mean"], 33.0)
+    if mirror_class == 2:
+        assert np.isclose(row["incidence_secondary_mean"], 33.0)
+    else:
+        assert "incidence_secondary_mean" not in row
     # One additional run per offset, pointed by the field angle and with the photon number.
     assert len(run.scripts) == len(ray.psf_images)
     assert f"telescope_theta={20.0 - 1.0}" in run.scripts[1].replace("'", "")

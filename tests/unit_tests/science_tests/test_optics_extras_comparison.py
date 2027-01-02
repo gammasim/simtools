@@ -14,6 +14,8 @@ VALUES = {
     "time_delay": 0.1,
     "incidence_focal_mean": 16.0,
     "incidence_focal_rms": 5.0,
+    "incidence_primary_mean": 7.9,
+    "incidence_primary_rms": 2.5,
 }
 
 
@@ -70,6 +72,7 @@ def test_identical(run_comparison, comparison_paths):
         ({"time_rms": 0.52}, "time_rms"),
         ({"time_delay": 0.16}, "time_delay"),
         ({"incidence_focal_mean": 16.06}, "incidence_focal_mean"),
+        ({"incidence_primary_mean": 7.96}, "incidence_primary_mean"),
         ({"d68": 3.0}, None),
     ],
 )
@@ -176,6 +179,7 @@ def test_units_are_converted(run_comparison, comparison_paths):
         ("time_rms", ("baseline",)),
         ("time_rms", ("baseline", "candidate")),
         ("incidence_focal_rms", ("baseline", "candidate")),
+        ("incidence_primary_mean", ("baseline", "candidate")),
     ],
 )
 def test_missing_metric_is_incomplete(run_comparison, comparison_paths, dropped, sides):
@@ -197,12 +201,12 @@ def test_missing_metric_is_incomplete(run_comparison, comparison_paths, dropped,
 
 def test_mirror_metric_on_one_side_only(run_comparison, comparison_paths):
     write_tables(comparison_paths[0] / TELESCOPE)
-    write_tables(comparison_paths[1] / TELESCOPE, incidence_primary_mean=9.0)
+    write_tables(comparison_paths[1] / TELESCOPE, incidence_secondary_mean=33.0)
 
     complete, _, comparison, _ = compare(run_comparison)
 
     assert not complete
-    assert "column incidence_primary_mean missing in baseline" in comparison["diagnostics"][0]
+    assert "column incidence_secondary_mean missing in baseline" in comparison["diagnostics"][0]
 
 
 def test_duplicate_offsets_are_reported(run_comparison, comparison_paths):

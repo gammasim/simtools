@@ -14,16 +14,19 @@ from simtools.visualization import plot_science_comparison as plots
 
 TABLE_PATTERN = "results/optics_extras_*.ecsv"
 # Relative limit of the arrival-time RMS; absolute limits of the delay [ns] and of the mean
-# incidence angles [deg] (obdeect-validation arrival-time and optics-psf-angles cases).
+# incidence angles [deg].
 DEFAULT_TOLERANCES = {"time_rms": 0.03, "time_delay": 0.05, "incidence_mean": 0.05}
 _RELATIVE = ("time_rms",)
-# Written for every telescope; the mirror incidence angles only for dual-mirror telescopes.
+# Written for every telescope; the secondary-mirror incidence angles only for dual-mirror
+# telescopes.
 REQUIRED_METRICS = (
     "d68",
     "time_rms",
     "time_delay",
     "incidence_focal_mean",
     "incidence_focal_rms",
+    "incidence_primary_mean",
+    "incidence_primary_rms",
 )
 
 
