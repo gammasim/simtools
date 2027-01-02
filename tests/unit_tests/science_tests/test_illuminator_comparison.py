@@ -1,12 +1,12 @@
 """Tests of the illuminator image comparison."""
 
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
 from simtools.science_tests import illuminator, illuminator_comparison
+from simtools.visualization.visualize import pdf_report
 
 _X = np.array([-0.05, 0.0, 0.05, 0.0])
 _Y = np.array([0.0, 0.0, 0.0, 0.05])
@@ -37,7 +37,8 @@ def _compare(tmp_test_directory, baseline, candidate, tolerances=None, *, omit=N
         if images is not None:
             _write(root / "LSTN-01", images, omit)
     result = {"status": "incomplete", "comparisons": {}, "diagnostics": []}
-    complete = illuminator_comparison.compare(args, tolerances or {}, result, MagicMock())
+    with pdf_report(Path(tmp_test_directory) / "report.pdf") as pdf_pages:
+        complete = illuminator_comparison.compare(args, tolerances or {}, result, pdf_pages)
     return complete, result
 
 
