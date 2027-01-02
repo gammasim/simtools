@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from simtools.histogram.histogram import Histogram
-from simtools.sim_events.histograms import EventDataHistograms
+from simtools.sim_events.histograms import EventDataHistograms, fold_edge_rounding
 from simtools.sim_events.reader import ShowerEventData, TriggeredEventData
 
 
@@ -659,6 +659,67 @@ def test_add_simulated_counts_bins_showers_once_and_matches_direct_fill():
     missing = definition | {"event_data": None}
     first._add_simulated_counts("other_mc", missing, {})
     assert "other_mc" not in first.histograms
+
+
+def test_fold_edge_rounding():
+    edges = np.array([0.0, 50.0, 100.0])
+    values = np.array([-1.0e-6, 0.0, 50.0, 100.0, 100.00004, 100.01])
+
+    folded = fold_edge_rounding(values, edges)
+
+    np.testing.assert_array_equal(folded, [-1.0e-6, 0.0, 50.0, 100.0, 100.0, 100.01])
+    np.testing.assert_array_equal(values[4], 100.00004)  # input unchanged
+    np.testing.assert_array_equal(
+        fold_edge_rounding([0.99999, 2.0], np.array([1.0, 2.0])), [1.0, 2.0]
+    )
+    inside = np.array([10.0, 20.0])
+    assert fold_edge_rounding(inside, edges) is inside
+
+
+def test_accumulate_counts_showers_rounded_beyond_outer_edges(reduced_file_info):
+    """Showers just outside the simulated ranges by rounding are counted in the outer bins."""
+    n_showers = 3
+    core_distance = np.array([20.0, 100.00004, 100.00004])
+    shower_data = ShowerEventData(
+        shower_id=np.arange(n_showers),
+        event_id=np.arange(n_showers),
+        file_id=np.zeros(n_showers, dtype=int),
+        simulated_energy=np.array([0.0999999, 1.0, 100.0001]),
+        x_core_shower=-core_distance,
+        y_core_shower=np.zeros(n_showers),
+        core_distance_shower=core_distance,
+        angular_distance=np.array([0.5, 2.000003, 1.0]),
+    )
+    file_info = {
+        **reduced_file_info,
+        "energy_max": 100.0 * u.TeV,
+        "core_scatter_min": 0.0 * u.m,
+        "viewcone_min": 0.0 * u.deg,
+    }
+    histograms = EventDataHistograms.create_accumulator()
+
+    histograms.accumulate(file_info, shower_data, None, None)
+
+    for name in (
+        "energy_mc",
+        "core_distance_mc",
+        "angular_distance_mc",
+        "x_core_shower_vs_y_core_shower_mc",
+        "angular_distance_vs_energy_vs_core_distance_mc",
+    ):
+        assert np.sum(histograms.histograms[name].values) == n_showers, name
+
+
+def test_update_reuse_stat_accumulator_counts_values_rounded_beyond_edges():
+    histograms = EventDataHistograms.create_accumulator()
+    edges = np.array([0.0, 50.0, 100.0])
+    accumulator = histograms._create_reuse_stat_accumulator(edges)
+
+    histograms._update_reuse_stat_accumulator(
+        accumulator, np.array([10.0, 100.00004, 101.0]), np.ones(3), edges
+    )
+
+    np.testing.assert_array_equal(accumulator["count"], [1, 1])
 
 
 def test_accumulate_without_triggered_data(reduced_file_info):

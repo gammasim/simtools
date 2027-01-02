@@ -177,6 +177,18 @@ def test_trigger_topology_helpers_track_counts_and_subsets(mocker):
     np.testing.assert_array_equal(subset_histograms["energy"]["mixed_type"].values, [0, 2])
 
 
+def test_fill_subset_histograms_counts_values_rounded_beyond_edges():
+    subset_histograms = {"core_distance": {}}
+
+    helpers._fill_subset_histograms(
+        subset_histograms,
+        {"core_distance": {"LST": [10.0, 30.00001, 31.0]}},
+        {"core_distance": np.array([0.0, 15.0, 30.0])},
+    )
+
+    np.testing.assert_array_equal(subset_histograms["core_distance"]["LST"].values, [1, 1])
+
+
 def test_accumulate_trigger_topology_ignores_unknown_and_non_selected_telescopes(mocker):
     mocker.patch(
         "simtools.production_configuration.production_event_data_helpers."

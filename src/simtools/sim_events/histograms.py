@@ -26,6 +26,10 @@ _REUSE_STAT_LABELS = {
 _SOURCE_OFFSET_TOLERANCE = 0.01
 # Default width (deg) of the angular-distance bin of an off-axis point source.
 _SOURCE_OFFSET_BIN_WIDTH = 0.5
+# Largest distance beyond an outer bin edge, relative to the edge, at which an event value is
+# counted in the outer bin. Covers single-precision rounding of event-data inputs, e.g. a core
+# distance of 1400.00004 m for a 1400 m scatter radius or 10.000003 deg for a 10 deg view cone.
+_EDGE_ROUNDING_TOLERANCE = 1.0e-5
 _AXIS_NAMES_AND_UNITS = {
     _ENERGY: ("energy", "TeV"),
     _CORE_DISTANCE: ("core_distance", "m"),
@@ -70,6 +74,39 @@ class _FillState:
     release_event_data_after_fill: bool = False
     file_info_source: str | None = None
     source_offset: float | None = None
+
+
+def fold_edge_rounding(values, edges):
+    """
+    Move values beyond the outer bin edges by rounding only onto these edges.
+
+    Simulated showers lie within the simulated ranges that bound the histogram axes, but
+    rounding of single-precision inputs can place a value just outside. Values within
+    ``_EDGE_ROUNDING_TOLERANCE`` (relative to the edge) are set to the edge value, so that
+    they are counted in the outer bins; values further outside are not changed.
+
+    Parameters
+    ----------
+    values : array-like
+        Event values of one histogram axis.
+    edges : array-like
+        Bin edges of this axis.
+
+    Returns
+    -------
+    numpy.ndarray
+        Values with rounding overflow folded onto the outer edges.
+    """
+    values = np.asarray(values, dtype=float)
+    lower, upper = float(edges[0]), float(edges[-1])
+    below = (values < lower) & (values >= lower - _EDGE_ROUNDING_TOLERANCE * abs(lower))
+    above = (values > upper) & (values <= upper + _EDGE_ROUNDING_TOLERANCE * abs(upper))
+    if not (np.any(below) or np.any(above)):
+        return values
+    values = values.copy()
+    values[below] = lower
+    values[above] = upper
+    return values
 
 
 class EventDataHistograms:
@@ -819,6 +856,7 @@ class EventDataHistograms:
         valid = np.isfinite(reuse_counts)
         index_arrays = []
         for value, edges, size in zip(value_arrays, edge_arrays, accumulator["count"].shape):
+            value = fold_edge_rounding(value, edges)
             indices = np.digitize(value, edges) - 1
             indices[value == edges[-1]] = size - 1
             valid &= np.isfinite(value) & (indices >= 0) & (indices < size)
@@ -916,8 +954,8 @@ class EventDataHistograms:
         if any(event_data is None for event_data in event_data_list):
             return None
         return [
-            getattr(event_data, column_name)
-            for event_data, column_name in zip(event_data_list, columns)
+            fold_edge_rounding(getattr(event_data, column_name), edges)
+            for event_data, column_name, edges in zip(event_data_list, columns, data["edges"])
         ]
 
     def _fill_histogram_and_bin_edges(self, name, data):

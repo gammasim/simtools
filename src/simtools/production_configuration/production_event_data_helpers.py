@@ -7,7 +7,7 @@ import numpy as np
 from simtools.histogram.histogram import Histogram
 from simtools.layout.array_layout_sources import get_array_elements_from_model_repository
 from simtools.layout.array_layout_utils import resolve_array_layout_name
-from simtools.sim_events.histograms import EventDataHistograms
+from simtools.sim_events.histograms import EventDataHistograms, fold_edge_rounding
 from simtools.utils import names
 from simtools.utils.names import normalize_array_element_identifier_container
 
@@ -269,7 +269,7 @@ def _fill_subset_histograms(subset_histograms, values, bin_edges):
         for subset_name, subset_values in values_by_subset.items():
             if subset_name not in histograms:
                 histograms[subset_name] = Histogram.from_edges([bin_edges[quantity]])
-            histograms[subset_name].fill(subset_values)
+            histograms[subset_name].fill(fold_edge_rounding(subset_values, bin_edges[quantity]))
 
 
 def _subset_counts_for_trigger(telescopes):
