@@ -3,8 +3,9 @@
 The values come from the photons of the ray-tracing images. Arrival times are taken at the
 camera entrance; the delay is the mean arrival time relative to the on-axis image, as the
 time zero differs between ray-tracing backends. Focal-surface incidence angles are relative
-to the optical axis. For dual-mirror telescopes, incidence angles on the mirrors (relative to
-the local surface normal) come from one additional ray-tracing run per offset.
+to the optical axis. Incidence angles on the primary mirror, and for dual-mirror telescopes on
+the secondary mirror (relative to the local surface normal), come from one additional
+ray-tracing run per offset.
 """
 
 import logging
@@ -26,7 +27,6 @@ D68_FRACTION = 0.68
 # Photons of the additional run for the mirror incidence angles (test mode: TEST_PHOTONS).
 MIRROR_PHOTONS = 1_000_000
 TEST_PHOTONS = 5000
-_MIRRORS = ("primary", "secondary")
 
 
 def export(ray, telescope_model, site_model, label, app_context):
@@ -55,8 +55,10 @@ def export(ray, telescope_model, site_model, label, app_context):
         If an image holds no photon arrival times.
     """
     rows = _image_rows(ray.psf_images)
-    if telescope_model.get_parameter_value("mirror_class") == 2:
-        _add_mirror_angles(rows, telescope_model, site_model, label, app_context)
+    mirrors = ("primary", "secondary")
+    if telescope_model.get_parameter_value("mirror_class") != 2:
+        mirrors = mirrors[:1]
+    _add_mirror_angles(rows, mirrors, telescope_model, site_model, label, app_context)
 
     table = QTable(rows=rows)
     for name in table.colnames:
@@ -97,8 +99,8 @@ def _image_rows(images):
     return rows
 
 
-def _add_mirror_angles(rows, telescope_model, site_model, label, app_context):
-    """Add mean and RMS of the incidence angles on both mirrors to each row."""
+def _add_mirror_angles(rows, mirrors, telescope_model, site_model, label, app_context):
+    """Add mean and RMS of the incidence angles on the given mirrors to each row."""
     args = app_context.args
     backend = interface.get_backend(context=app_context)(
         telescope_model,
@@ -122,7 +124,7 @@ def _add_mirror_angles(rows, telescope_model, site_model, label, app_context):
             data, _ = backend.incidence_angles(
                 request, Path(directory), f"{label}_{index}", with_mirrors=True
             )
-        for mirror in _MIRRORS:
+        for mirror in mirrors:
             angles = np.asarray(data[f"angle_incidence_{mirror}"], dtype=float)
             angles = angles[np.isfinite(angles)]
             row[f"incidence_{mirror}_mean"] = float(np.mean(angles))

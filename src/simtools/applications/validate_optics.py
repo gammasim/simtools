@@ -80,8 +80,8 @@ _ARGUMENTS = (
         "optics_extras",
         help=(
             "Also write D68, photon arrival-time spread and delay, and incidence angles per "
-            "offset (type optics). Dual-mirror telescopes need one additional ray-tracing run "
-            "per offset for the mirror incidence angles."
+            "offset (type optics). The incidence angles on the mirrors need one additional "
+            "ray-tracing run per offset."
         ),
         action="store_true",
     ),
