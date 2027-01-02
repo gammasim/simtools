@@ -1,6 +1,7 @@
 """Tests for HTCondor backend validation and event handling."""
 
 import json
+import os
 import stat
 import sys
 import types
@@ -473,6 +474,18 @@ def test_htcondor_rejects_group_writable_work_root(tmp_test_directory):
     root.chmod(0o777)
     with pytest.raises(BackendConfigurationError, match="writable by others"):
         HTCondorBackend._create_work_dir(ExecutionOptions(work_dir=root))
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="Root-owned directories are always trusted")
+def test_htcondor_rejects_sticky_work_root_with_untrusted_owner(tmp_test_directory, monkeypatch):
+    root = Path(tmp_test_directory) / "sticky"
+    root.mkdir()
+    root.chmod(0o1777)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    with pytest.raises(
+        BackendConfigurationError, match=r"Untrusted work directory owner: .*sticky$"
+    ):
+        HTCondorBackend._validate_work_root(root)
 
 
 def test_htcondor_serialization_errors_are_wrapped(monkeypatch, tmp_test_directory):

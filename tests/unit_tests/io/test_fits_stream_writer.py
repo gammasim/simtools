@@ -29,10 +29,25 @@ def _table(extname="SHOWERS", **columns):
 @pytest.mark.parametrize("suffix", [".fits", ".fits.gz", ".fits.zst"])
 def test_formats(tmp_test_directory, suffix):
     path = Path(tmp_test_directory) / ("test" + suffix)
-    write_table_chunks([[_table(), _table("SHOWERS_2"), _table("SHOWERS_TEST")]], path)
+    tables = [_table(), _table("SHOWERS_2"), _table("SHOWERS_TEST")]
+    write_table_chunks([tables], path, overwrite_existing=False)
+    assert not list(path.parent.glob(f"{path.name}.incomplete*"))
     assert sorted(read_tables(path, ["SHOWERS"])) == ["SHOWERS"]
     with pytest.raises(FileExistsError, match="already exists"):
         write_table_chunks([[_table()]], path, overwrite_existing=False)
+
+
+def test_no_overwrite_keeps_output_published_during_write(tmp_test_directory):
+    path = Path(tmp_test_directory) / "raced.fits"
+
+    def chunks():
+        yield [_table()]
+        path.write_bytes(b"other worker")  # published while this writer streams
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        write_table_chunks(chunks(), path, overwrite_existing=False)
+    assert path.read_bytes() == b"other worker"
+    assert not list(path.parent.glob(f"{path.name}.incomplete*"))
 
 
 def test_rejects_unsupported_output_suffix(tmp_test_directory):

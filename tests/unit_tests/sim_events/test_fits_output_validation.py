@@ -93,6 +93,17 @@ def test_validate_reduced_event_data_file_rejects_missing_entries(reduced_produc
         validate_reduced_event_data_file(path)
 
 
+def test_validate_reduced_event_data_file_rejects_duplicate_entries(
+    reduced_product, tmp_test_directory
+):
+    path = reduced_product(_reduced_event_tables())
+    duplicate = Path(tmp_test_directory) / "duplicate.fits"
+    with table_handler.open_fits(path) as hdus:
+        fits.HDUList([hdu.copy() for hdu in hdus] + [hdus["SHOWERS"].copy()]).writeto(duplicate)
+    with pytest.raises(ValueError, match="duplicate required entries: SHOWERS"):
+        validate_reduced_event_data_file(duplicate)
+
+
 def test_validate_reduced_event_data_file_rejects_non_fits_input(mocker):
     with pytest.raises(ValueError, match="must be a FITS file"):
         validate_reduced_event_data_file("events.csv")
@@ -120,7 +131,7 @@ def test_validate_reduced_event_data_file_rejects_overflow(reduced_product):
         validate_reduced_event_data_file(path)
 
 
-def _write_trigger_histogram_file(output_file, topology_reference_id="reference_0"):
+def _write_trigger_histogram_file(output_file, topology_reference_id="reference_0", **index):
     """Write a minimal, structurally valid trigger-histogram file."""
     metadata = Table(
         {
@@ -198,7 +209,7 @@ def _write_trigger_histogram_file(output_file, topology_reference_id="reference_
     fits_stream_writer.write_table_chunks(
         [[metadata, bins, topology, subset]],
         output_file,
-        extra_hdus=_indexed_histograms(),
+        extra_hdus=_indexed_histograms(**index),
         metadata_documents={"METADATA": {"cta": {}}},
     )
 
@@ -279,6 +290,7 @@ def test_validate_trigger_histogram_file_rejects_missing_table_column(tmp_test_d
     fits_stream_writer.write_table_chunks(
         [tables],
         output_file,
+        extra_hdus=_indexed_histograms(),
         metadata_documents={"METADATA": {"cta": {}}},
     )
     mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
@@ -312,10 +324,10 @@ def test_validate_event_numbers_missing_showers_table(tmp_test_directory):
         validate_sim_events(path, 3)
 
 
-def _indexed_histograms(include_edge=True):
+def _indexed_histograms(include_edge=True, index_id="reference_0"):
     index = Table(
         {
-            "reference_id": ["reference_0"],
+            "reference_id": [index_id],
             "histogram_name": ["energy"],
             "ndim": [1],
             "values_extver": [1],
@@ -332,20 +344,16 @@ def _indexed_histograms(include_edge=True):
     return hdus
 
 
-def _indexed_histogram_file(path, include_edge=True):
-    fits.HDUList([fits.PrimaryHDU(), *_indexed_histograms(include_edge)]).writeto(path)
-
-
-def test_fits_histogram_payload_accepts_indexed_image_extensions(tmp_test_directory):
+@pytest.mark.parametrize(
+    ("index", "message"),
+    [
+        ({"include_edge": False}, "references a missing image"),
+        ({"index_id": "other"}, "histogram index references do not match"),
+    ],
+)
+def test_invalid_histogram_payload(tmp_test_directory, mocker, index, message):
     path = tmp_test_directory / "histograms.fits"
-    _indexed_histogram_file(path)
-
-    validate_run_outputs._validate_trigger_histogram_dense_payload(path, {"reference_0"})
-
-
-def test_fits_histogram_payload_rejects_missing_image_extension(tmp_test_directory):
-    path = tmp_test_directory / "histograms.fits"
-    _indexed_histogram_file(path, include_edge=False)
-
-    with pytest.raises(ValueError, match="references a missing image"):
-        validate_run_outputs._validate_trigger_histogram_dense_payload(path, {"reference_0"})
+    _write_trigger_histogram_file(path, **index)
+    mocker.patch("simtools.sim_events.fits_output_validation.schema.validate_dict_using_schema")
+    with pytest.raises(ValueError, match=message):
+        validate_trigger_histogram_file(path)

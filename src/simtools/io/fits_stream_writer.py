@@ -318,7 +318,7 @@ def write_table_chunks(
     """
     output_file = Path(output_file)
     validate_table_path(output_file)
-    if output_file.exists() and not overwrite_existing:
+    if not overwrite_existing and output_file.exists():
         raise FileExistsError(f"Output file {output_file} already exists.")
     activity = ""
     if activity_id is not None:
@@ -346,4 +346,17 @@ def write_table_chunks(
         if count_offset:
             _seal_showers(file, layouts["SHOWERS"], count_offset)
     _validate_output(incomplete, suffix, layouts, documents, extras)
-    incomplete.replace(output_file)
+    _publish(incomplete, output_file, overwrite_existing)
+
+
+def _publish(incomplete, output_file, overwrite_existing):
+    """Move validated output to its target; without overwrite, never replace an existing file."""
+    if overwrite_existing:
+        incomplete.replace(output_file)
+        return
+    try:
+        output_file.hardlink_to(incomplete)
+    except FileExistsError as exc:
+        raise FileExistsError(f"Output file {output_file} already exists.") from exc
+    finally:
+        incomplete.unlink()

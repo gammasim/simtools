@@ -25,12 +25,6 @@ _REDUCED_EVENT_TABLE_SCHEMAS = {
     "TRIGGERS": SCHEMA_PATH / "reduced_event_triggers.schema.yml",
     "FILE_INFO": SCHEMA_PATH / "reduced_event_file_info.schema.yml",
 }
-_TRIGGER_HISTOGRAM_TABLES = (
-    TRIGGER_HISTOGRAM_METADATA_TABLE,
-    TRIGGER_HISTOGRAM_BINS_TABLE,
-    TRIGGER_TOPOLOGY_COUNTS_TABLE,
-    TRIGGER_SUBSET_HISTOGRAMS_TABLE,
-)
 _TRIGGER_HISTOGRAM_TABLE_SCHEMAS = {
     TRIGGER_HISTOGRAM_METADATA_TABLE: SCHEMA_PATH
     / "trigger_histogram_reference_metadata.schema.yml",
@@ -93,13 +87,9 @@ def validate_reduced_event_data_file(data_file):
     bool
         True when the file passes all checks.
     """
-    _check_fits_file(data_file, "Reduced event data")
-    required_entries = [*_REDUCED_EVENT_TABLE_SCHEMAS, "METADATA", "SIMULATION_METADATA"]
-    with table_handler.open_fits(data_file) as hdus:
-        _check_entries_present(
-            data_file, table_handler.read_table_list(hdus, required_entries), "Reduced event data"
-        )
-        _validate_standard_metadata(hdus)
+    required = [*_REDUCED_EVENT_TABLE_SCHEMAS, "SIMULATION_METADATA"]
+    with _open_product(data_file, "Reduced event data") as hdus:
+        _validate_product(hdus, data_file, required)
         validate_simulation_metadata(
             table_handler.read_metadata_document(hdus, "SIMULATION_METADATA")
         )
@@ -107,36 +97,34 @@ def validate_reduced_event_data_file(data_file):
     return True
 
 
-def _check_fits_file(data_file, label):
-    """Raise ValueError if a file is not FITS."""
+def _open_product(data_file, label):
+    """Check the product path before opening it."""
     try:
         table_handler.validate_table_path(data_file)
     except ValueError as exc:
         raise ValueError(f"{label} file '{data_file}' must be a FITS file.") from exc
 
+    return table_handler.open_fits(data_file)
 
-def _check_entries_present(data_file, available_entries, label):
-    """Raise ValueError if any required entry is missing from a file."""
-    missing_entries = [name for name, entries in available_entries.items() if not entries]
-    if missing_entries:
+
+def _validate_product(hdus, data_file, required):
+    """Check required tables and standard metadata once per product."""
+    entries = table_handler.read_table_list(hdus, [*required, "METADATA"])
+    missing = [name for name, matches in entries.items() if not matches]
+    duplicates = [name for name, matches in entries.items() if len(matches) > 1]
+    if missing:
+        raise ValueError(f"File '{data_file}' is missing required entries: {', '.join(missing)}.")
+    if duplicates:
         raise ValueError(
-            f"{label} file '{data_file}' is missing required entries: {', '.join(missing_entries)}."
+            f"File '{data_file}' has duplicate required entries: {', '.join(duplicates)}."
         )
+    metadata = table_handler.read_metadata_document(hdus, "METADATA")
+    schema.validate_dict_using_schema(metadata, schema_file=METADATA_JSON_SCHEMA)
 
 
-def _validate_tables_against_schemas(tables, schema_files):
-    """Validate each table against its schema file."""
-    for table_name, schema_file in schema_files.items():
-        validate_data.DataValidator(
-            schema_file=schema_file,
-            data_table=tables[table_name],
-        ).validate_and_transform()
-
-
-def _validate_standard_metadata(data_file):
-    """Validate the standard METADATA document of a FITS file."""
-    standard_metadata = table_handler.read_metadata_document(data_file, "METADATA")
-    schema.validate_dict_using_schema(standard_metadata, schema_file=METADATA_JSON_SCHEMA)
+def _validate_table(table, schema_file):
+    """Validate a complete table or a batch of event rows."""
+    validate_data.DataValidator(schema_file=schema_file, data_table=table).validate_and_transform()
 
 
 def validate_trigger_histogram_file(data_file):
@@ -153,31 +141,31 @@ def validate_trigger_histogram_file(data_file):
     bool
         True when the file passes all checks.
     """
-    _check_fits_file(data_file, "Trigger histogram")
-    with table_handler.open_fits(data_file) as hdus:
-        _check_entries_present(
-            data_file,
-            table_handler.read_table_list(hdus, list(_TRIGGER_HISTOGRAM_TABLES)),
-            "Trigger histogram",
-        )
-        _validate_standard_metadata(hdus)
-        tables = table_handler.read_tables(hdus, list(_TRIGGER_HISTOGRAM_TABLES))
-        _validate_tables_against_schemas(tables, _TRIGGER_HISTOGRAM_TABLE_SCHEMAS)
+    required = [*_TRIGGER_HISTOGRAM_TABLE_SCHEMAS, HISTOGRAM_INDEX]
+    with _open_product(data_file, "Trigger histogram") as hdus:
+        _validate_product(hdus, data_file, required)
+        tables = table_handler.read_tables(hdus, _TRIGGER_HISTOGRAM_TABLE_SCHEMAS)
+        for name, schema_file in _TRIGGER_HISTOGRAM_TABLE_SCHEMAS.items():
+            _validate_table(tables[name], schema_file)
         reference_ids = _validate_trigger_histogram_table_references(tables, data_file)
-        _validate_trigger_histogram_dense_payload(hdus, reference_ids)
+        if set(read_histograms(hdus)) != reference_ids:
+            raise ValueError(
+                f"Trigger histogram file '{data_file}' histogram index references do not match "
+                "metadata."
+            )
     return True
 
 
 def _validate_trigger_histogram_table_references(tables, data_file):
     """Validate reference IDs used by trigger-histogram tables."""
-    reference_ids = {str(row["reference_id"]) for row in tables[TRIGGER_HISTOGRAM_METADATA_TABLE]}
+    ids = {name: set(map(str, table["reference_id"])) for name, table in tables.items()}
+    reference_ids = ids.pop(TRIGGER_HISTOGRAM_METADATA_TABLE)
     if not reference_ids:
         raise ValueError(f"Trigger histogram file '{data_file}' has no reference metadata rows.")
     if len(reference_ids) != len(tables[TRIGGER_HISTOGRAM_METADATA_TABLE]):
         raise ValueError(f"Trigger histogram file '{data_file}' has duplicate reference IDs.")
 
-    for table_name in _TRIGGER_HISTOGRAM_TABLES[1:]:
-        table_reference_ids = {str(row["reference_id"]) for row in tables[table_name]}
+    for table_name, table_reference_ids in ids.items():
         unknown_ids = table_reference_ids.difference(reference_ids)
         if unknown_ids:
             raise ValueError(
@@ -185,24 +173,13 @@ def _validate_trigger_histogram_table_references(tables, data_file):
                 f"reference IDs: {sorted(unknown_ids)}."
             )
 
-    bin_reference_ids = {str(row["reference_id"]) for row in tables[TRIGGER_HISTOGRAM_BINS_TABLE]}
-    missing_bin_ids = reference_ids.difference(bin_reference_ids)
+    missing_bin_ids = reference_ids.difference(ids[TRIGGER_HISTOGRAM_BINS_TABLE])
     if missing_bin_ids:
         raise ValueError(
             f"Trigger histogram file '{data_file}' has references without histogram bins: "
             f"{sorted(missing_bin_ids)}."
         )
     return reference_ids
-
-
-def _validate_trigger_histogram_dense_payload(data_file, reference_ids):
-    """Validate histogram index links to values and edge image extensions."""
-    prefix = f"Trigger histogram file '{data_file}'"
-    with table_handler.open_fits(data_file) as hdulist:
-        if HISTOGRAM_INDEX not in hdulist:
-            raise ValueError(f"{prefix} has no histogram index table.")
-        if set(read_histograms(hdulist)) != {str(value) for value in reference_ids}:
-            raise ValueError(f"{prefix} histogram index references do not match metadata.")
 
 
 _EVENT_KEY = np.dtype([("file_id", "u4"), ("event_id", "u4"), ("shower_id", "u4")])
@@ -212,9 +189,7 @@ _BATCH_ROWS = 100_000
 def _event_keys(hdu, file_ids, data_file):
     """Check each batch before packing its three schema-defined uint32 IDs."""
     for table in table_handler.iter_table_chunks(hdu, _BATCH_ROWS):
-        validate_data.DataValidator(
-            schema_file=_REDUCED_EVENT_TABLE_SCHEMAS[hdu.name], data_table=table
-        ).validate_and_transform()
+        _validate_table(table, _REDUCED_EVENT_TABLE_SCHEMAS[hdu.name])
         unknown = np.setdiff1d(table["file_id"], file_ids)
         if unknown.size:
             raise ValueError(
@@ -233,9 +208,7 @@ def _event_keys(hdu, file_ids, data_file):
 def _validate_reduced_event_table_references(hdus, data_file):
     """Index shower keys on scratch so matches and duplicates span batch boundaries."""
     info = table_handler.read_tables(hdus, ["FILE_INFO"])["FILE_INFO"]
-    validate_data.DataValidator(
-        schema_file=_REDUCED_EVENT_TABLE_SCHEMAS["FILE_INFO"], data_table=info
-    ).validate_and_transform()
+    _validate_table(info, _REDUCED_EVENT_TABLE_SCHEMAS["FILE_INFO"])
     file_ids = np.unique(info["file_id"])
     count = hdus["SHOWERS"].header["NAXIS2"]
     with TemporaryFile() as scratch:
