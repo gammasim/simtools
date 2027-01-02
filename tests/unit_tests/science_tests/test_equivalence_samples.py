@@ -221,3 +221,26 @@ def test_selected_products(tmp_test_directory, writer, margin, expected):
     reference, current = samples.extract_samples(*paths, margins={margin: 0.02})
     assert reference == current
     assert set(reference["North"]) == {expected}
+
+
+def test_disjoint_telescopes_are_no_reference(tmp_test_directory, mocker):
+    mocker.patch.object(equivalence_comparison_report.plots, "plot_verdict_table")
+    root = Path(tmp_test_directory)
+    baseline, candidate = (root / label / "north" / "derived" for label in ("baseline", "cand"))
+    _write_rates(baseline)
+    _write_rates(candidate)
+    shutil.move(candidate / "bias_curves" / "MSTN-01", candidate / "bias_curves" / "LSTN-01")
+    result = {"status": "incomplete", "comparisons": {}, "diagnostics": [], "summary": {}}
+    args = {
+        "baseline_path": str(baseline),
+        "candidate_path": str(candidate),
+        "baseline_label": "baseline",
+        "candidate_label": "candidate",
+    }
+
+    complete = equivalence_comparison_report.compare(args, {"nsb_bias_rate": 1.0}, result, None)
+
+    assert complete is False
+    assert result["status"] == "no_reference"
+    assert result["comparisons"] == {}
+    assert result["diagnostics"] == ["No reference and candidate samples to compare."]
