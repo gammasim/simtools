@@ -3,8 +3,6 @@
 Inputs are per-pixel photo-electrons, per-pixel mean photo-electron arrival times and pixel
 positions. Positions may be in any unit (angles in degrees for the science tests); the time
 gradient is in time units per position unit.
-
-Ported from ``adapters/shower_images.py`` of obdeect-validation.
 """
 
 import math

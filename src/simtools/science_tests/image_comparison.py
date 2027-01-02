@@ -1,9 +1,12 @@
 """Compare image parameters of two productions, telescope by telescope and zenith angle.
 
-Margins and the distribution test are those of the obdeect-validation Hillas cases
-(``cases/*/hillas*-8.0.0.json``). If both productions simulate the same showers (same seeds:
-equal energy, height of the first interaction and core position), images are paired by azimuth,
-run and event number; otherwise the samples are independent.
+The means of size, width, length and time gradient are tested for equivalence within relative
+margins (``DEFAULT_TOLERANCES``); distance, skewness and multiplicity are recorded without a
+margin. The distributions of the image parameters (not the multiplicity) are compared with
+Kolmogorov-Smirnov tests, Holm-corrected at a family-wise level ``DISTRIBUTION_ALPHA``. If both
+productions simulate the same showers (same seeds: equal energy, height of the first interaction
+and core position), images are paired by azimuth, run and event number; otherwise the samples
+are independent.
 """
 
 import logging
