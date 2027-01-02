@@ -44,14 +44,13 @@ def ray():
     )
 
 
-def test_export_image_values(ray, tmp_test_directory, mocker):
-    mocker.patch.object(optics_extras, "_add_mirror_angles")
-    path = optics_extras.export(ray, *_models(1), "label", _context(tmp_test_directory))
+def test_image_rows(ray):
+    rows = {(row["off_x"], row["off_y"]): row for row in optics_extras._image_rows(ray.psf_images)}
 
-    table = science_products.read_optics_extras_file(path)
-    assert path.name == "optics_extras_North_LSTN-01_label.ecsv"
-    assert table[(1.0, 0.0)] == pytest.approx(
+    assert rows[(1.0, 0.0)] == pytest.approx(
         {
+            "off_x": 1.0,
+            "off_y": 0.0,
             "d68": 3.0,
             "time_rms": 2.0,
             "time_delay": 3.0,
@@ -59,16 +58,15 @@ def test_export_image_values(ray, tmp_test_directory, mocker):
             "incidence_focal_rms": 2.0,
         }
     )
-    assert np.isclose(table[(0.0, 0.0)]["time_delay"], 0.0, atol=1e-12)
+    assert rows[(0.0, 0.0)]["time_delay"] == pytest.approx(0.0, abs=1e-12)
 
 
-def test_export_without_on_axis_image(ray, tmp_test_directory, mocker):
-    mocker.patch.object(optics_extras, "_add_mirror_angles")
+def test_image_rows_without_on_axis_image(ray):
     del ray.psf_images[(0.0, 0.0)]
 
-    path = optics_extras.export(ray, *_models(1), "label", _context(tmp_test_directory))
+    (row,) = optics_extras._image_rows(ray.psf_images)
 
-    assert np.isnan(science_products.read_optics_extras_file(path)[(1.0, 0.0)]["time_delay"])
+    assert np.isnan(row["time_delay"])
 
 
 def test_export_without_arrival_times(ray, tmp_test_directory):
@@ -95,11 +93,16 @@ _IMAGING_HEADER = "".join(
 
 
 def _imaging_list(rows):
-    """Imaging list with (focal, primary, secondary) incidence angles in the right columns."""
+    """Imaging list with (focal, primary, secondary) incidence angles in the right columns.
+
+    As sim_telarray does for single-mirror telescopes, rows with secondary None end after the
+    primary-mirror columns although the header lists the secondary-mirror columns.
+    """
     lines = [_IMAGING_HEADER]
     for focal, primary, secondary in rows:
         parts = ["0"] * 25 + [str(focal), "0", "0", "0", "0", "0", str(primary)]
-        parts += ["0", "0", "0", str(secondary)]
+        if secondary is not None:
+            parts += ["0", "0", "0", str(secondary)]
         lines.append(" ".join(parts) + "\n")
     return "".join(lines)
 
@@ -136,7 +139,7 @@ def test_export_mirror_angles(
     def run(script):
         text = Path(script).read_text()
         photons_file = Path(re.search(r"IMAGING_LIST=(\S+)", text).group(1))
-        secondary = 33.0 if mirror_class == 2 else np.nan
+        secondary = 33.0 if mirror_class == 2 else None
         rows = [(15.0, 9.0, secondary), (15.0, 11.0, secondary), (15.0, np.nan, secondary)]
         photons_file.write_text(_imaging_list(rows), encoding="utf-8")
         run.scripts.append(text)
@@ -147,7 +150,9 @@ def test_export_mirror_angles(
     seed_pairs = mocker.spy(optics_extras.simtel_seeds, "instance_seed_pairs")
     path = optics_extras.export(ray, telescope, site, "label", context)
 
+    assert path.name == "optics_extras_North_LSTN-01_label.ecsv"
     row = science_products.read_optics_extras_file(path)[(1.0, 0.0)]
+    assert row["d68"] == pytest.approx(3.0)
     assert np.isclose(row["incidence_primary_mean"], 10.0)
     assert np.isclose(row["incidence_primary_rms"], 1.0)
     if mirror_class == 2:
