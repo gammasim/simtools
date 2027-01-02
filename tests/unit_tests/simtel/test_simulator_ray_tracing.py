@@ -166,6 +166,19 @@ def test_load_required_files(simulator_ray_tracing_sst):
     ).exists()
 
 
+def test_load_required_files_rerun(simulator_ray_tracing_sst):
+    """A second run writes the star list again and starts a new photon list."""
+    simulator = simulator_ray_tracing_sst
+    simulator._log_file.write_text("earlier run", encoding="utf-8")
+    simulator._photons_file.write_text("earlier photons", encoding="utf-8")
+    simulator._stars_file.unlink(missing_ok=True)
+
+    simulator._load_required_files(force_simulate=False)
+
+    assert simulator._stars_file.exists()
+    assert "earlier photons" not in simulator._photons_file.read_text(encoding="utf-8")
+
+
 def assert_single_pixel_and_perfect_funnel_files(
     simulator_ray_tracing_to_test, single_pixel_camera_file_content, funnel_perfect_file_content
 ):

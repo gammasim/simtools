@@ -150,7 +150,8 @@ def test_validate_cumulative_psf_saves_cumulative_and_image_plots(tmp_test_direc
         optics_validation.validate_cumulative_psf(app_context)
 
     assert mock_ray.simulate.call_count == 1
-    assert mock_ray.analyze.call_count == 1
+    # results of an earlier run in the same directory must not be reused
+    mock_ray.analyze.assert_called_once_with(force=True)
     assert mock_plot_image.call_count == 1
     assert mock_save.call_count == 2
     assert all(call.kwargs["close"] is True for call in mock_save.call_args_list)
