@@ -2,14 +2,18 @@
 
 from pathlib import Path
 
+import astropy.units as u
 import numpy as np
 from astropy.table import Table
 
+from simtools.science_tests.equivalence_samples import MINIMUM_NSB_RATE
 from simtools.visualization.matplotlib_backend import pyplot as plt
 
 THRESHOLD = "threshold"
 RATE_COLUMNS = ("NSB rate (Hz)", "Proton rate (Hz)")
 CURVE_FILE = "bias_curve.ecsv"
+# Deviations are only evaluated where the baseline rate reaches the NSB equivalence minimum.
+MIN_BASELINE_RATE = MINIMUM_NSB_RATE.to_value(u.Hz)
 
 
 def load_results(path, telescopes=None):
@@ -48,13 +52,14 @@ def compare_results(baseline, candidate, tolerances=None):
         raise ValueError(f"Tolerance given for unknown bias-curve metric(s): {names}.")
     changes = {}
     for column in RATE_COLUMNS:
-        deviation, common_range = _max_relative_deviation(baseline, candidate, column)
+        deviation, common_range, excluded = _max_relative_deviation(baseline, candidate, column)
         tolerance = tolerances.get(column)
         changes[column] = {
             "max_relative_deviation": deviation,
             "common_threshold_range": common_range,
+            "excluded_thresholds": excluded,
             "tolerance": tolerance,
-            "advisory": bool(tolerance is not None and deviation > tolerance),
+            "advisory": _advisory(deviation, tolerance),
         }
     return changes
 
@@ -95,8 +100,20 @@ def _read_curve(path):
     return table
 
 
+def _advisory(deviation, tolerance):
+    """Return the advisory verdict, or None when no threshold was compared."""
+    if deviation is None:
+        return None
+    return bool(tolerance is not None and deviation > tolerance)
+
+
 def _max_relative_deviation(baseline, candidate, column):
-    """Return the largest relative curve deviation and shared x range."""
+    """Return the largest relative deviation, shared x range and excluded thresholds.
+
+    Only thresholds with a baseline rate of at least ``MIN_BASELINE_RATE`` are compared.
+    Other thresholds are returned as recorded, with both rates. The deviation is None if
+    no threshold qualifies.
+    """
     base_x, base_y = _finite_curve(baseline, column)
     candidate_x, candidate_y = _finite_curve(candidate, column)
     lower = max(base_x[0], candidate_x[0])
@@ -114,20 +131,22 @@ def _max_relative_deviation(baseline, candidate, column):
     )
     base_rates = np.interp(points, base_x, base_y)
     candidate_rates = np.interp(points, candidate_x, candidate_y)
-    zero_baseline = base_rates == 0
-    if np.any(zero_baseline & (candidate_rates != 0)):
-        raise ValueError(f"{column} relative deviation is undefined for zero baseline rate.")
-    relative = np.zeros_like(base_rates)
-    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-        np.divide(
-            np.abs(candidate_rates - base_rates),
-            np.abs(base_rates),
-            out=relative,
-            where=~zero_baseline,
+    compared = base_rates >= MIN_BASELINE_RATE
+    excluded = [
+        {"threshold": float(x), "baseline": float(base), "candidate": float(cand)}
+        for x, base, cand in zip(
+            points[~compared], base_rates[~compared], candidate_rates[~compared], strict=True
         )
+    ]
+    common_range = [float(lower), float(upper)]
+    if not np.any(compared):
+        return None, common_range, excluded
+    base_compared = base_rates[compared]
+    with np.errstate(over="ignore", invalid="ignore"):
+        relative = np.abs(candidate_rates[compared] - base_compared) / base_compared
     if not np.all(np.isfinite(relative)):
         raise ValueError(f"{column} relative deviation is not finite.")
-    return float(np.max(relative)), [float(lower), float(upper)]
+    return float(np.max(relative)), common_range, excluded
 
 
 def _finite_curve(table, column):
